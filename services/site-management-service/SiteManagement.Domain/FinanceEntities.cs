@@ -90,6 +90,8 @@ public sealed class LedgerEntry
     public DateOnly? DueDate { get; set; }
     public string Description { get; set; } = string.Empty;
     public Guid? ReversalOfEntryId { get; set; }
+    /// <summary>Site-wide sequential receipt number of a payment, e.g. "2026-000123".</summary>
+    public string? ReceiptNumber { get; set; }
     public Guid CreatedByUserId { get; set; }
     public DateTimeOffset CreatedAtUtc { get; set; }
 }

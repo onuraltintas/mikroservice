@@ -101,6 +101,7 @@ public sealed class SiteManagementPhase3Operations(SiteManagementDbContext db, T
         return [.. Encoding.UTF8.GetPreamble(), .. Encoding.UTF8.GetBytes(sb.ToString())];
     }
 
+    /// <summary>Plan 2.8: balances and aging from the charges (cancelled ones excluded, drafts not yet debts).</summary>
     public async Task<IReadOnlyList<UnitBalanceAgingDto>> GetUnitBalancesWithAgingAsync(Guid propertyId, DateOnly asOfDate, CancellationToken ct)
     {
         var units = await db.Units.AsNoTracking()
@@ -115,51 +116,26 @@ public sealed class SiteManagementPhase3Operations(SiteManagementDbContext db, T
             .Where(o => o.PropertyId == propertyId && o.IsActive)
             .ToListAsync(ct);
 
-        var entries = await db.LedgerEntries.AsNoTracking()
-            .Where(e => e.PropertyId == propertyId && e.UnitId != null)
+        var charges = await db.Charges.AsNoTracking()
+            .Where(c => c.PropertyId == propertyId && c.Status != ChargeStatus.Cancelled)
+            .Where(c => db.ChargeBatches.Any(b => b.Id == c.BatchId && b.Status == ChargeBatchStatus.Published))
+            .Select(c => new { c.UnitId, c.AmountMinorUnits, c.PaidMinorUnits, c.DueDate })
             .ToListAsync(ct);
+        var byUnit = charges.GroupBy(c => c.UnitId).ToDictionary(g => g.Key, g => g.ToList());
 
-        var occByUnit = occs.GroupBy(o => o.UnitId).ToDictionary(g => g.Key, g => g.ToList());
-        var entriesByUnit = entries.GroupBy(e => e.UnitId!.Value).ToDictionary(g => g.Key, g => g.ToList());
-
-        var result = new List<UnitBalanceAgingDto>(units.Count);
-        foreach (var u in units)
+        return units.Select(u =>
         {
-            var uEntries = entriesByUnit.GetValueOrDefault(u.Id) ?? [];
-            var assessed = uEntries.Where(e => e.EntryType is LedgerEntryType.AssessmentDebit or LedgerEntryType.LateFeeDebit).Sum(e => e.AmountMinorUnits);
-            var paid = uEntries.Where(e => e.EntryType == LedgerEntryType.PaymentCredit).Sum(e => e.AmountMinorUnits);
-            var paidReversals = uEntries.Where(e => e.EntryType == LedgerEntryType.Reversal && e.PaymentMethod != null).Sum(e => e.AmountMinorUnits);
-            var netPaid = Math.Max(0, paid + paidReversals);
-            var balance = Math.Max(0, assessed - netPaid);
-
-            var maxOverdueDays = 0;
-            if (balance > 0)
-            {
-                var oldestDue = uEntries
-                    .Where(e => e.EntryType == LedgerEntryType.AssessmentDebit && e.DueDate.HasValue && e.DueDate.Value < asOfDate)
-                    .Select(e => e.DueDate!.Value)
-                    .OrderBy(d => d)
-                    .FirstOrDefault();
-
-                if (oldestDue != default)
-                    maxOverdueDays = asOfDate.DayNumber - oldestDue.DayNumber;
-            }
-
-            var bucket = balance == 0 ? "Borçsuz"
-                : maxOverdueDays <= 0 ? "Vadesi Gelmemiş"
-                : maxOverdueDays <= 30 ? "1–30 Gün"
-                : maxOverdueDays <= 60 ? "31–60 Gün"
-                : maxOverdueDays <= 90 ? "61–90 Gün"
-                : "90+ Gün";
-
-            var uOccs = occByUnit.GetValueOrDefault(u.Id) ?? [];
-            var primary = uOccs.FirstOrDefault(o => o.Role == OccupancyRole.Tenant)?.FullName
-                ?? uOccs.FirstOrDefault(o => o.Role == OccupancyRole.Owner)?.FullName;
-
-            result.Add(new UnitBalanceAgingDto(u.Id, u.Block?.Name ?? "", u.UnitNumber, primary, assessed, netPaid, balance, maxOverdueDays, bucket));
-        }
-
-        return result;
+            var list = byUnit.GetValueOrDefault(u.Id) ?? [];
+            var assessed = list.Sum(c => c.AmountMinorUnits);
+            var paid = list.Sum(c => c.PaidMinorUnits);
+            var oldestOverdue = list.Where(c => c.AmountMinorUnits > c.PaidMinorUnits && c.DueDate < asOfDate)
+                .Select(c => (DateOnly?)c.DueDate).Min();
+            var days = oldestOverdue is { } d ? asOfDate.DayNumber - d.DayNumber : 0;
+            var bucket = days == 0 ? "Güncel" : days <= 30 ? "0–30 Gün" : days <= 60 ? "31–60 Gün" : days <= 90 ? "61–90 Gün" : "90+ Gün";
+            var resident = occs.Where(o => o.UnitId == u.Id).OrderByDescending(o => o.Role == OccupancyRole.Tenant).FirstOrDefault()?.FullName;
+            return new UnitBalanceAgingDto(u.Id, u.Block?.Name ?? "", u.UnitNumber, resident, assessed, paid,
+                Math.Max(0, assessed - paid), days, bucket);
+        }).ToList();
     }
 
     public async Task<IReadOnlyList<AuditLogItemDto>> GetAuditLogsAsync(Guid propertyId, int take, CancellationToken ct)

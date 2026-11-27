@@ -3,6 +3,8 @@ using Microsoft.EntityFrameworkCore;
 using SiteManagement.Application;
 using SiteManagement.API.Security;
 using SiteManagement.Infrastructure;
+using SiteManagement.Infrastructure.Charges;
+using SiteManagement.Application.Charges;
 
 namespace SiteManagement.API;
 
@@ -21,26 +23,7 @@ public static class Phase2FinanceEndpoints
             CancellationToken ct) =>
             Results.Ok(await finance.GetFinanceSummaryAsync(propertyId, ct)));
 
-        managers.MapPost("/assessments/preview", async (
-            Guid propertyId,
-            AssessmentPreviewRequest request,
-            ISiteManagementFinanceOperations finance,
-            CancellationToken ct) =>
-            Results.Ok(await finance.PreviewAssessmentAsync(propertyId, request, ct)));
-
-        managers.MapPost("/assessments/commit", async (
-            Guid propertyId,
-            AssessmentPreviewRequest request,
-            ClaimsPrincipal user,
-            ISiteManagementFinanceOperations finance,
-            CancellationToken ct) =>
-        {
-            if (request.TotalOrPerUnitAmountMinorUnits <= 0 || string.IsNullOrWhiteSpace(request.Description))
-                return Results.BadRequest(new { code = "Assessment.Invalid", message = "Tutar ve açıklama zorunludur." });
-
-            var result = await finance.CommitAssessmentAsync(propertyId, request, GetUserId(user), ct);
-            return Results.Ok(result);
-        });
+        // Plan 2: single and bulk charges moved to ChargeEndpoints (/charges, /charges/preview).
 
         managers.MapPost("/payments/manual", async (
             Guid propertyId,
@@ -48,7 +31,7 @@ public static class Phase2FinanceEndpoints
             ClaimsPrincipal user,
             HttpContext http,
             SiteManagementDbContext db,
-            ISiteManagementFinanceOperations finance,
+            ChargeOperations charges,
             CancellationToken ct) =>
         {
             if (request.AmountMinorUnits <= 0)
@@ -57,8 +40,14 @@ public static class Phase2FinanceEndpoints
             if (!await access.CanActOnUnitAsync(db, request.UnitId, ct) || !await access.AccountBelongsAsync(db, request.FinancialAccountId, ct))
                 return Results.BadRequest(new { code = "Payment.InvalidTarget", message = "Daire ya da hesap bu siteye ait değil." });
 
-            var entryId = await finance.RecordManualPaymentAsync(propertyId, request, GetUserId(user), ct);
-            return Results.Created($"/api/site-management/v1/properties/{propertyId}/finance/summary", new { ledgerEntryId = entryId });
+            // Plan 2.4: a payment is allocated to the unit's charges and gets a receipt number.
+            try
+            {
+                var result = await charges.RecordPaymentAsync(propertyId, new RecordPaymentRequest(request.UnitId, request.FinancialAccountId,
+                    request.PaymentMethod, request.AmountMinorUnits, request.PaymentDate, request.Description), GetUserId(user), ct);
+                return Results.Created($"/api/site-management/v1/properties/{propertyId}/finance/summary", new { ledgerEntryId = result.LedgerEntryId, result.ReceiptNumber, result.Allocations, result.CreditMinorUnits });
+            }
+            catch (FinanceRuleException ex) { return Results.BadRequest(new { code = ex.Code, message = ex.Message }); }
         });
 
         managers.MapPost("/ledger/{entryId:guid}/reverse", async (
@@ -66,9 +55,29 @@ public static class Phase2FinanceEndpoints
             Guid entryId,
             ReverseLedgerPayload payload,
             ClaimsPrincipal user,
+            SiteManagementDbContext db,
+            ChargeOperations charges,
             ISiteManagementFinanceOperations finance,
             CancellationToken ct) =>
         {
+            // Payments and charges are reversed by their own rules (allocations are released, charges cancelled).
+            var entry = await db.LedgerEntries.AsNoTracking().FirstOrDefaultAsync(e => e.Id == entryId && e.PropertyId == propertyId, ct);
+            if (entry is null) return Results.NotFound();
+            try
+            {
+                if (entry.EntryType == SiteManagement.Domain.LedgerEntryType.PaymentCredit)
+                {
+                    await charges.ReversePaymentAsync(propertyId, entryId, payload.Reason ?? "Düzeltme", GetUserId(user), ct);
+                    return Results.NoContent();
+                }
+                var chargeId = await db.Charges.Where(c => c.LedgerEntryId == entryId).Select(c => (Guid?)c.Id).FirstOrDefaultAsync(ct);
+                if (chargeId is { } id)
+                {
+                    await charges.CancelChargeAsync(propertyId, id, payload.Reason ?? "Düzeltme", GetUserId(user), ct);
+                    return Results.NoContent();
+                }
+            }
+            catch (FinanceRuleException ex) { return Results.BadRequest(new { code = ex.Code, message = ex.Message }); }
             var reversalId = await finance.ReverseLedgerEntryAsync(propertyId, entryId, payload.Reason ?? "Düzeltme", GetUserId(user), ct);
             return reversalId is null ? Results.NotFound() : Results.Ok(new { reversalEntryId = reversalId });
         });
@@ -79,6 +88,7 @@ public static class Phase2FinanceEndpoints
             ClaimsPrincipal user,
             HttpContext http,
             SiteManagementDbContext db,
+            ChargeOperations charges,
             ISiteManagementFinanceOperations finance,
             CancellationToken ct) =>
         {
@@ -86,6 +96,8 @@ public static class Phase2FinanceEndpoints
                 return Results.BadRequest(new { code = "Expense.Invalid", message = "Kategori, başlık ve tutar zorunludur." });
             if (!await PropertyAccessContext.Get(http).AccountBelongsAsync(db, request.FinancialAccountId, ct))
                 return Results.BadRequest(new { code = "Expense.InvalidAccount", message = "Hesap bu siteye ait değil." });
+            try { await charges.EnsurePeriodOpenAsync(propertyId, request.ExpenseDate, ct); }
+            catch (FinanceRuleException ex) { return Results.BadRequest(new { code = ex.Code, message = ex.Message }); }
 
             var created = await finance.RecordExpenseAsync(propertyId, request, GetUserId(user), ct);
             return Results.Created($"/api/site-management/v1/properties/{propertyId}/expenses", created);
@@ -136,6 +148,7 @@ public static class Phase2FinanceEndpoints
             ApplyBankStatementRequest request,
             ClaimsPrincipal user,
             SiteManagementDbContext db,
+            ChargeOperations charges,
             ISiteManagementFinanceOperations finance,
             CancellationToken ct) =>
         {
@@ -143,7 +156,11 @@ public static class Phase2FinanceEndpoints
             var known = await db.Units.AsNoTracking().CountAsync(u => targetUnits.Contains(u.Id) && u.PropertyId == propertyId, ct);
             if (known != targetUnits.Count)
                 return Results.BadRequest(new { code = "BankStatement.InvalidUnit", message = "Seçilen daire bu siteye ait değil." });
-            return Results.Ok(await finance.ApplyBankStatementAsync(propertyId, importId, request, GetUserId(user), ct));
+            var applied = await finance.ApplyBankStatementAsync(propertyId, importId, request, GetUserId(user), ct);
+            // Incoming payments from the statement are allocated to the units' charges.
+            foreach (var unitId in targetUnits)
+                await charges.ApplyCreditAsync(propertyId, unitId, GetUserId(user), ct);
+            return Results.Ok(applied);
         });
     }
 

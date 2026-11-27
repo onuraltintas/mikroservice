@@ -75,9 +75,11 @@ public sealed class Phase3Tests
             "Vadi Sitesi", PropertyType.Complex, null, null, null, 5m, "Banka", AccountType.Bank, null, null, 0,
             [new SetupBlockInput("A Blok", 1, 1, "A")]), managerId, CancellationToken.None);
 
-        await finance.CommitAssessmentAsync(setup.PropertyId, new AssessmentPreviewRequest(
-            ChargeScope.Operating, AssessmentDistributionMethod.FixedPerUnit, 150_000,
-            new DateOnly(2026, 9, 1), new DateOnly(2026, 9, 15), "Eylül Aidatı", null), managerId, CancellationToken.None);
+        var charges = new SiteManagement.Infrastructure.Charges.ChargeOperations(db, TimeProvider.System);
+        var aidat = (await charges.GetChargeTypesAsync(setup.PropertyId, CancellationToken.None)).First(t => t.Code == "AIDAT").Id;
+        await charges.CreateAsync(setup.PropertyId, new SiteManagement.Application.Charges.ChargeRequest(
+            aidat, DistributionMethod.FixedPerUnit, 150_000, "2026-09", new DateOnly(2026, 9, 15), "Eylül Aidatı", null, null, Publish: true),
+            ChargeBatchKind.Bulk, managerId, CancellationToken.None);
 
         var aging = await p3.GetUnitBalancesWithAgingAsync(setup.PropertyId, new DateOnly(2026, 11, 27), CancellationToken.None);
         aging.Should().HaveCount(1);

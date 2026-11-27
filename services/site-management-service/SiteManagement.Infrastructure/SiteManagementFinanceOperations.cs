@@ -545,29 +545,34 @@ public sealed class SiteManagementFinanceOperations(SiteManagementDbContext db, 
         return new ApplyBankStatementResult(payments, expenses, savedRules, ignored);
     }
 
+    /// <summary>Plan 2.8: totals from charges and the books; reversals count against what they reverse.</summary>
     public async Task<PropertyFinanceSummaryDto> GetFinanceSummaryAsync(Guid propertyId, CancellationToken ct)
     {
         var opening = await db.FinancialAccounts.AsNoTracking()
             .Where(x => x.PropertyId == propertyId && x.IsActive)
             .SumAsync(x => (long?)x.OpeningBalanceMinorUnits, ct) ?? 0;
 
-        var entries = await db.LedgerEntries.AsNoTracking()
-            .Where(x => x.PropertyId == propertyId)
-            .ToListAsync(ct);
+        var today = DateOnly.FromDateTime(timeProvider.GetUtcNow().UtcDateTime);
+        var charges = db.Charges.AsNoTracking().Where(c => c.PropertyId == propertyId && c.Status != ChargeStatus.Cancelled)
+            .Where(c => db.ChargeBatches.Any(b => b.Id == c.BatchId && b.Status == ChargeBatchStatus.Published));
+        var assessed = await charges.SumAsync(c => (long?)c.AmountMinorUnits, ct) ?? 0;
+        var paidOnCharges = await charges.SumAsync(c => (long?)c.PaidMinorUnits, ct) ?? 0;
+        var overdue = await charges.Where(c => c.DueDate < today).SumAsync(c => (long?)(c.AmountMinorUnits - c.PaidMinorUnits), ct) ?? 0;
 
-        var assessed = entries.Where(x => x.EntryType is LedgerEntryType.AssessmentDebit or LedgerEntryType.LateFeeDebit).Sum(x => x.AmountMinorUnits);
-        var collected = entries.Where(x => x.EntryType == LedgerEntryType.PaymentCredit).Sum(x => x.AmountMinorUnits);
-        var expenses = entries.Where(x => x.EntryType == LedgerEntryType.ExpenseDebit).Sum(x => x.AmountMinorUnits);
-        var reversalsOnCollected = entries.Where(x => x.EntryType == LedgerEntryType.Reversal && x.PaymentMethod != null).Sum(x => x.AmountMinorUnits);
+        var entries = db.LedgerEntries.AsNoTracking().Where(x => x.PropertyId == propertyId);
+        var collected = await entries.Where(e => e.EntryType == LedgerEntryType.PaymentCredit
+                || (e.EntryType == LedgerEntryType.Reversal && entries.Any(o => o.Id == e.ReversalOfEntryId && o.EntryType == LedgerEntryType.PaymentCredit)))
+            .SumAsync(e => (long?)e.AmountMinorUnits, ct) ?? 0;
+        var expenses = await entries.Where(e => e.EntryType == LedgerEntryType.ExpenseDebit
+                || (e.EntryType == LedgerEntryType.Reversal && entries.Any(o => o.Id == e.ReversalOfEntryId && o.EntryType == LedgerEntryType.ExpenseDebit)))
+            .SumAsync(e => (long?)e.AmountMinorUnits, ct) ?? 0;
 
-        var netCollected = Math.Max(0, collected + reversalsOnCollected);
-        var cashAndBank = opening + netCollected - expenses;
-        var overdue = Math.Max(0, assessed - netCollected);
-        var rate = assessed > 0 ? Math.Round((decimal)netCollected / assessed * 100m, 1) : 0m;
+        var cashAndBank = opening + collected - expenses;
+        var rate = assessed > 0 ? Math.Round((decimal)paidOnCharges / assessed * 100m, 1) : 0m;
 
         var docCount = await db.ExpenseRecords.CountAsync(x => x.PropertyId == propertyId && x.HasDocument, ct);
         var undocCount = await db.ExpenseRecords.CountAsync(x => x.PropertyId == propertyId && !x.HasDocument, ct);
 
-        return new PropertyFinanceSummaryDto(cashAndBank, assessed, netCollected, expenses, overdue, docCount, undocCount, rate);
+        return new PropertyFinanceSummaryDto(cashAndBank, assessed, collected, expenses, Math.Max(0, overdue), docCount, undocCount, rate);
     }
 }

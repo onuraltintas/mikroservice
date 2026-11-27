@@ -119,7 +119,7 @@ public sealed class SiteManagementHost : IAsyncLifetime
         return client;
     }
 
-    private async Task<Guid> SetupAsync(Guid manager, string name)
+    public async Task<Guid> SetupAsync(Guid manager, string name, int units = 2)
     {
         var response = await Client(manager).PostAsJsonAsync("/api/site-management/v1/properties/setup", new
         {
@@ -132,7 +132,7 @@ public sealed class SiteManagementHost : IAsyncLifetime
             bankName = "Banka",
             iban = "TR000000000000000000000000",
             openingBalanceMinorUnits = 0,
-            blocks = new[] { new { name = "A Blok", floorCount = 1, unitsPerFloor = 2, unitPrefix = "A" } }
+            blocks = new[] { new { name = "A Blok", floorCount = 1, unitsPerFloor = units, unitPrefix = "A" } }
         });
         response.EnsureSuccessStatusCode();
         var body = await response.Content.ReadFromJsonAsync<SetupResponse>();

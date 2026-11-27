@@ -37,6 +37,13 @@ public sealed class SiteManagementDbContext(DbContextOptions<SiteManagementDbCon
     public DbSet<ExpenseAttachment> ExpenseAttachments => Set<ExpenseAttachment>();
     public DbSet<MobileDeviceToken> MobileDeviceTokens => Set<MobileDeviceToken>();
     public DbSet<PushProviderConfig> PushProviderConfigs => Set<PushProviderConfig>();
+    public DbSet<ChargeType> ChargeTypes => Set<ChargeType>();
+    public DbSet<UnitChargeCoefficient> UnitChargeCoefficients => Set<UnitChargeCoefficient>();
+    public DbSet<ChargeBatch> ChargeBatches => Set<ChargeBatch>();
+    public DbSet<Charge> Charges => Set<Charge>();
+    public DbSet<PaymentAllocation> PaymentAllocations => Set<PaymentAllocation>();
+    public DbSet<RecurringChargePlan> RecurringChargePlans => Set<RecurringChargePlan>();
+    public DbSet<PeriodLock> PeriodLocks => Set<PeriodLock>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -58,6 +65,8 @@ public sealed class SiteManagementDbContext(DbContextOptions<SiteManagementDbCon
             entity.Property(x => x.JoinCode).HasMaxLength(32).IsRequired();
             entity.HasIndex(x => x.JoinCode).IsUnique();
             entity.Property(x => x.MonthlyLateFeePercent).HasPrecision(5, 2);
+            entity.Property(x => x.AllocationOrder).HasDefaultValue(AllocationOrder.LateFeeFirst);
+            entity.Property(x => x.MidMonthMoveRule).HasDefaultValue(MidMonthMoveRule.PeriodStart);
         });
 
         modelBuilder.Entity<Block>(entity =>
@@ -128,6 +137,8 @@ public sealed class SiteManagementDbContext(DbContextOptions<SiteManagementDbCon
             entity.HasKey(x => x.Id);
             entity.Property(x => x.Currency).HasMaxLength(8).IsRequired();
             entity.Property(x => x.Description).HasMaxLength(320).IsRequired();
+            entity.Property(x => x.ReceiptNumber).HasMaxLength(16);
+            entity.HasIndex(x => x.ReversalOfEntryId);
             entity.HasIndex(x => new { x.PropertyId, x.EntryDate });
             entity.HasIndex(x => new { x.PropertyId, x.UnitId });
         });
@@ -351,6 +362,73 @@ public sealed class SiteManagementDbContext(DbContextOptions<SiteManagementDbCon
             entity.Property(x => x.ClientEmail).HasMaxLength(200);
             entity.Property(x => x.ProtectedPrivateKey).HasMaxLength(8192);
             entity.HasIndex(x => x.ProviderKey).IsUnique();
+        });
+
+        // ---- Finance core (plan section 2) ----
+        modelBuilder.Entity<ChargeType>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Code).HasMaxLength(16).IsRequired();
+            entity.Property(x => x.Name).HasMaxLength(80).IsRequired();
+            entity.Property(x => x.Color).HasMaxLength(16).IsRequired();
+            entity.Property(x => x.TenantSharePercent).HasPrecision(5, 2);
+            entity.HasIndex(x => new { x.PropertyId, x.Code }).IsUnique();
+        });
+
+        modelBuilder.Entity<UnitChargeCoefficient>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Coefficient).HasPrecision(9, 4);
+            entity.HasIndex(x => new { x.PropertyId, x.UnitId, x.ChargeTypeId }).IsUnique();
+        });
+
+        modelBuilder.Entity<ChargeBatch>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Period).HasMaxLength(7).IsRequired();
+            entity.Property(x => x.Description).HasMaxLength(320).IsRequired();
+            entity.Property(x => x.CancelReason).HasMaxLength(320);
+            entity.HasIndex(x => new { x.PropertyId, x.CreatedAtUtc });
+            // One batch per recurring plan and period: a second run or server creates nothing.
+            entity.HasIndex(x => new { x.RecurringPlanId, x.Period }).IsUnique().HasFilter("\"RecurringPlanId\" IS NOT NULL");
+        });
+
+        modelBuilder.Entity<Charge>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Period).HasMaxLength(7).IsRequired();
+            entity.Property(x => x.Description).HasMaxLength(320).IsRequired();
+            entity.Property(x => x.DebtorName).HasMaxLength(160).IsRequired();
+            entity.Property(x => x.Version).IsRowVersion();
+            entity.Ignore(x => x.RemainingMinorUnits);
+            entity.HasIndex(x => new { x.PropertyId, x.UnitId, x.Status });
+            entity.HasIndex(x => new { x.PropertyId, x.DueDate });
+            entity.HasIndex(x => x.BatchId);
+            entity.HasIndex(x => x.UnitOccupancyId);
+            entity.HasIndex(x => x.LateFeeSourceChargeId);
+        });
+
+        modelBuilder.Entity<PaymentAllocation>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.HasIndex(x => x.PaymentLedgerEntryId);
+            entity.HasIndex(x => x.ChargeId);
+        });
+
+        modelBuilder.Entity<RecurringChargePlan>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Name).HasMaxLength(120).IsRequired();
+            entity.Property(x => x.ExcludedUnitIdsJson).HasMaxLength(8000).IsRequired();
+            entity.Property(x => x.LastGeneratedPeriod).HasMaxLength(7);
+            entity.HasIndex(x => new { x.PropertyId, x.IsActive });
+        });
+
+        modelBuilder.Entity<PeriodLock>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Period).HasMaxLength(7).IsRequired();
+            entity.HasIndex(x => new { x.PropertyId, x.Period }).IsUnique();
         });
     }
 }

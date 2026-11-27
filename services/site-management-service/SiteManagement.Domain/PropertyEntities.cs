@@ -51,6 +51,16 @@ public sealed class Property
     public string? TaxNumber { get; set; }
     /// <summary>KMK m.20 varsayılan aylık gecikme tazminatı oranı (%5 = 5.00m).</summary>
     public decimal MonthlyLateFeePercent { get; set; } = 5.00m;
+    /// <summary>Plan 2.5: the manager decides whether late fees apply at all (default off).</summary>
+    public bool LateFeeEnabled { get; set; }
+    public int LateFeeGraceDays { get; set; }
+    /// <summary>True: once the grace is exceeded the fee runs from the due date; false: from the end of the grace.</summary>
+    public bool LateFeeFromDueDate { get; set; } = true;
+    public long LateFeeMinimumMinorUnits { get; set; }
+    public AllocationOrder AllocationOrder { get; set; } = AllocationOrder.LateFeeFirst;
+    public MidMonthMoveRule MidMonthMoveRule { get; set; } = MidMonthMoveRule.PeriodStart;
+    public bool OwnerSeesTenantBalance { get; set; } = true;
+    public int LastReceiptNumber { get; set; }
     public int UnitCapacityLimit { get; set; } = 25;
     public string? PlanName { get; set; }
     /// <summary>Sakinlerin kayıt sonrası bina/siteye katılım talebi göndermesi için kısa kod (ör. PALMIYE-4821).</summary>

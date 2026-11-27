@@ -1,0 +1,109 @@
+using SiteManagement.Domain;
+
+namespace SiteManagement.Application.Charges;
+
+public sealed record FinanceSettingsDto(
+    bool LateFeeEnabled,
+    decimal MonthlyLateFeePercent,
+    int LateFeeGraceDays,
+    bool LateFeeFromDueDate,
+    long LateFeeMinimumMinorUnits,
+    AllocationOrder AllocationOrder,
+    MidMonthMoveRule MidMonthMoveRule,
+    bool OwnerSeesTenantBalance);
+
+public sealed record ChargeTypeDto(
+    Guid Id, string Code, string Name, string Color, ChargeAssignment Assignment, decimal TenantSharePercent,
+    bool LateFeeApplies, bool CardPayable, bool IsSystem, bool IsActive, int SortOrder);
+
+public sealed record UpsertChargeTypeRequest(
+    string Name, string? Color, ChargeAssignment Assignment, decimal TenantSharePercent,
+    bool LateFeeApplies, bool CardPayable, bool IsActive, int SortOrder);
+
+public sealed record UnitCoefficientInput(Guid UnitId, decimal Coefficient);
+
+public sealed record SetCoefficientsRequest(Guid? ChargeTypeId, IReadOnlyList<UnitCoefficientInput> Units);
+
+public sealed record UnitCoefficientDto(Guid UnitId, Guid? ChargeTypeId, decimal Coefficient);
+
+public sealed record ChargeScopeInput(
+    IReadOnlyList<Guid>? BlockIds = null,
+    IReadOnlyList<Guid>? UnitIds = null,
+    IReadOnlyList<UnitType>? UnitTypes = null,
+    bool IncludeVacant = true,
+    IReadOnlyList<Guid>? ExcludedUnitIds = null);
+
+public sealed record UnitAmountInput(Guid UnitId, long AmountMinorUnits);
+
+public sealed record ChargeRequest(
+    Guid ChargeTypeId,
+    DistributionMethod Method,
+    long AmountMinorUnits,
+    string Period,
+    DateOnly DueDate,
+    string Description,
+    ChargeScopeInput? Scope,
+    IReadOnlyList<UnitAmountInput>? CustomAmounts,
+    bool Publish);
+
+public sealed record ChargePreviewLine(
+    Guid UnitId, string BlockName, string UnitNumber, Guid? OccupancyId, OccupancyRole? DebtorRole, string DebtorName, long AmountMinorUnits);
+
+public sealed record ChargePreviewResult(long TotalMinorUnits, IReadOnlyList<ChargePreviewLine> Lines, IReadOnlyList<string> Warnings);
+
+public sealed record ChargeBatchDto(
+    Guid Id, ChargeBatchKind Kind, ChargeBatchStatus Status, Guid ChargeTypeId, string Period, string Description,
+    long TotalMinorUnits, int LineCount, DateOnly DueDate, DateTimeOffset CreatedAtUtc, DateTimeOffset? PublishedAtUtc);
+
+public sealed record ChargeDto(
+    Guid Id, Guid BatchId, Guid UnitId, string BlockName, string UnitNumber, Guid? OccupancyId, OccupancyRole? DebtorRole,
+    string DebtorName, Guid ChargeTypeId, string ChargeTypeName, string ChargeTypeColor, string Period, string Description,
+    long AmountMinorUnits, long PaidMinorUnits, long RemainingMinorUnits, DateOnly DueDate, ChargeStatus Status, bool IsLateFee);
+
+public sealed record UpsertRecurringPlanRequest(
+    Guid ChargeTypeId,
+    string Name,
+    DistributionMethod Method,
+    long AmountMinorUnits,
+    int FrequencyMonths,
+    int CreateDayOfMonth,
+    int DueDayOfMonth,
+    string StartPeriod,
+    string? EndPeriod,
+    bool IncludeVacantUnits,
+    IReadOnlyList<Guid>? ExcludedUnitIds,
+    bool AutoPublish,
+    bool IsActive);
+
+public sealed record RecurringPlanDto(
+    Guid Id, Guid ChargeTypeId, string Name, DistributionMethod Method, long AmountMinorUnits, int FrequencyMonths,
+    int CreateDayOfMonth, int DueDayOfMonth, string StartPeriod, string? EndPeriod, bool IncludeVacantUnits,
+    IReadOnlyList<Guid> ExcludedUnitIds, bool AutoPublish, bool IsActive, string? LastGeneratedPeriod, IReadOnlyList<string> NextPeriods);
+
+public sealed record RecurringRunResult(int PlansChecked, int BatchesCreated, int ChargesCreated);
+
+public sealed record RecordPaymentRequest(
+    Guid UnitId,
+    Guid FinancialAccountId,
+    PaymentMethod PaymentMethod,
+    long AmountMinorUnits,
+    DateOnly PaymentDate,
+    string? Description,
+    IReadOnlyList<Guid>? ChargeIds = null);
+
+public sealed record AllocationDto(Guid ChargeId, long AmountMinorUnits);
+
+public sealed record PaymentResultDto(Guid LedgerEntryId, string ReceiptNumber, IReadOnlyList<AllocationDto> Allocations, long CreditMinorUnits);
+
+public sealed record UnitAccountDto(
+    Guid UnitId, IReadOnlyList<ChargeDto> Charges, long OpenMinorUnits, long OverdueMinorUnits, long CreditMinorUnits);
+
+public sealed record LateFeeRunResult(int ChargesCreated, long TotalMinorUnits);
+
+public sealed record PeriodLockDto(string Period, DateTimeOffset LockedAtUtc);
+
+/// <summary>A finance rule was broken; <see cref="Code"/> is stable for clients.</summary>
+public sealed class FinanceRuleException(string code, string message) : Exception(message)
+{
+    public string Code { get; } = code;
+}

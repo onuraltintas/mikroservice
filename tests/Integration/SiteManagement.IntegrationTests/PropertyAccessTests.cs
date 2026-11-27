@@ -33,8 +33,6 @@ public sealed class PropertyAccessTests(SiteManagementHost host)
         ["POST /units/{unitId:guid}/transfer"] = M,
         ["POST /units/bulk-import-csv"] = M,
         ["GET /finance/summary"] = O,
-        ["POST /assessments/preview"] = M,
-        ["POST /assessments/commit"] = M,
         ["POST /payments/manual"] = M,
         ["POST /ledger/{entryId:guid}/reverse"] = M,
         ["POST /expenses"] = M,
@@ -77,6 +75,33 @@ public sealed class PropertyAccessTests(SiteManagementHost host)
         ["POST /invitations"] = M,
         ["GET /join-requests"] = M,
         ["POST /join-requests/{requestId:guid}/review"] = M,
+        ["GET /finance/settings"] = O,
+        ["PUT /finance/settings"] = M,
+        ["GET /charge-types"] = Any,
+        ["POST /charge-types"] = M,
+        ["PUT /charge-types/{typeId:guid}"] = M,
+        ["GET /coefficients"] = O,
+        ["PUT /coefficients"] = M,
+        ["POST /charges/preview"] = M,
+        ["POST /charges"] = M,
+        ["GET /charges"] = O,
+        ["POST /charges/{chargeId:guid}/cancel"] = M,
+        ["GET /charge-batches"] = O,
+        ["GET /charge-batches/{batchId:guid}/charges"] = O,
+        ["POST /charge-batches/{batchId:guid}/publish"] = M,
+        ["POST /charge-batches/{batchId:guid}/cancel"] = M,
+        ["GET /recurring-plans"] = O,
+        ["POST /recurring-plans"] = M,
+        ["PUT /recurring-plans/{planId:guid}"] = M,
+        ["POST /recurring-plans/run"] = M,
+        ["POST /payments"] = M,
+        ["POST /payments/{entryId:guid}/reverse"] = M,
+        ["POST /late-fees/run"] = M,
+        ["GET /units/{unitId:guid}/account"] = O,
+        ["GET /me/charges"] = Any,
+        ["GET /period-locks"] = O,
+        ["POST /period-locks"] = M,
+        ["POST /period-locks/{period}/unlock"] = M,
     };
 
     [Fact]
@@ -117,8 +142,8 @@ public sealed class PropertyAccessTests(SiteManagementHost host)
     [Fact]
     public async Task Only_the_manager_writes_money_the_auditor_and_board_only_read()
     {
-        var commit = $"/api/site-management/v1/properties/{host.PropertyId}/assessments/commit";
-        var body = new { chargeScope = 1, method = 1, totalOrPerUnitAmountMinorUnits = 0, description = "" };
+        var commit = $"/api/site-management/v1/properties/{host.PropertyId}/charges";
+        var body = new { chargeTypeId = Guid.NewGuid(), method = 1, amountMinorUnits = 0, period = "2026-11", dueDate = "2026-11-10", description = "", publish = false };
         foreach (var user in new[] { host.Auditor, host.Board, host.Owner, host.Tenant, host.Staff, host.OtherManager })
             Assert.Equal(HttpStatusCode.NotFound, (await host.Client(user).PostAsJsonAsync(commit, body)).StatusCode);
         // The manager passes the filter and reaches validation.
