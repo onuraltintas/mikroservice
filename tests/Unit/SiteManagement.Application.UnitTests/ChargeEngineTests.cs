@@ -93,3 +93,22 @@ public sealed class ChargeEngineTests
         Assert.Equal(925_00, credit);
     }
 }
+
+public sealed class CardPricingTests
+{
+    [Fact]
+    public void Commission_passed_to_the_resident_follows_the_plan_example()
+    {
+        Assert.Equal((38_31, 1_538_31), SiteManagement.Infrastructure.Payments.CardPaymentOperations.Price(1_500_00, 2.49m, true));
+        Assert.Equal((37_35, 1_500_00), SiteManagement.Infrastructure.Payments.CardPaymentOperations.Price(1_500_00, 2.49m, false));
+    }
+
+    [Fact]
+    public void Iyzico_authorisation_header_has_the_documented_shape()
+    {
+        var header = SiteManagement.Infrastructure.Payments.IyzicoCardGateway.Authorization("api", "secret", "123", "/payment/bin/check", "{}");
+        Assert.StartsWith("IYZWSv2 ", header);
+        var decoded = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(header["IYZWSv2 ".Length..]));
+        Assert.Matches("^apiKey:api&randomKey:123&signature:[0-9a-f]{64}$", decoded);
+    }
+}

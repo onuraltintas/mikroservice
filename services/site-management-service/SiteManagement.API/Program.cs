@@ -46,6 +46,11 @@ builder.Services.AddScoped<ChargeOperations>();
 builder.Services.AddSingleton(new SiteManagement.Infrastructure.Payments.SiteFileStorageOptions(
     builder.Configuration["SiteManagement:Attachments:RootPath"] ?? Path.Combine(Path.GetTempPath(), "site-management-attachments")));
 builder.Services.AddScoped<SiteManagement.Infrastructure.Payments.PaymentChannelOperations>();
+builder.Services.AddHttpClient<SiteManagement.Infrastructure.Payments.IyzicoCardGateway>(c => c.Timeout = TimeSpan.FromSeconds(20));
+builder.Services.AddHttpClient<SiteManagement.Infrastructure.Payments.PaytrCardGateway>(c => c.Timeout = TimeSpan.FromSeconds(20));
+builder.Services.AddTransient<SiteManagement.Infrastructure.Payments.ICardGateway>(sp => sp.GetRequiredService<SiteManagement.Infrastructure.Payments.IyzicoCardGateway>());
+builder.Services.AddTransient<SiteManagement.Infrastructure.Payments.ICardGateway>(sp => sp.GetRequiredService<SiteManagement.Infrastructure.Payments.PaytrCardGateway>());
+builder.Services.AddScoped<SiteManagement.Infrastructure.Payments.CardPaymentOperations>();
 if (builder.Configuration.GetValue("SiteManagement:RunJobs", !builder.Environment.IsEnvironment("Testing")))
     builder.Services.AddHostedService<FinanceScheduler>();
 builder.Services.AddScoped<ISiteManagementAccountErasureService, SiteManagementAccountErasureService>();
@@ -187,6 +192,7 @@ app.MapPhase1Endpoints();
 app.MapPhase2FinanceEndpoints();
 app.MapChargeEndpoints();
 app.MapPaymentChannelEndpoints();
+app.MapCardPaymentEndpoints();
 app.MapPhase3Endpoints();
 app.MapPhase4Endpoints();
 app.MapPhase5Endpoints();

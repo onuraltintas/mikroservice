@@ -174,6 +174,13 @@ public sealed class PaymentIntent
     public long AmountMinorUnits { get; set; }
     public string Currency { get; set; } = "TRY";
     public PaymentIntentStatus Status { get; set; } = PaymentIntentStatus.Pending;
+    public long CommissionMinorUnits { get; set; }
+    public long TotalMinorUnits { get; set; }
+    public string ChargeIdsJson { get; set; } = "[]";
+    public Guid? PayerUserId { get; set; }
+    public string? ProviderToken { get; set; }
+    public Guid? PaymentLedgerEntryId { get; set; }
+    public string? FailureReason { get; set; }
     public DateTimeOffset CreatedAtUtc { get; set; }
     public DateTimeOffset? CompletedAtUtc { get; set; }
 }

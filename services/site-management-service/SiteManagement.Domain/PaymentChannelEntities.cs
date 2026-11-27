@@ -31,3 +31,25 @@ public sealed class PaymentNotice
     public DateTimeOffset? ReviewedAtUtc { get; set; }
     public DateTimeOffset CreatedAtUtc { get; set; }
 }
+
+/// <summary>Plan 2.6a: the site's own card acquirer (iyzico or PayTR). Secrets are stored encrypted.</summary>
+public sealed class PropertyCardSettings
+{
+    public Guid Id { get; set; }
+    public Guid PropertyId { get; set; }
+    public string ProviderKey { get; set; } = "iyzico";
+    public bool IsEnabled { get; set; }
+    public bool TestMode { get; set; } = true;
+    /// <summary>iyzico API key / PayTR merchant id.</summary>
+    public string? MerchantIdOrApiKey { get; set; }
+    /// <summary>iyzico secret key / PayTR merchant key (protected).</summary>
+    public string? ProtectedSecret { get; set; }
+    /// <summary>PayTR merchant salt (protected); unused for iyzico.</summary>
+    public string? ProtectedSalt { get; set; }
+    public decimal CommissionPercent { get; set; }
+    public bool PassCommissionToResident { get; set; }
+    public long MinAmountMinorUnits { get; set; } = 100;
+    public Guid? SettlementAccountId { get; set; }
+    public Guid? UpdatedByUserId { get; set; }
+    public DateTimeOffset UpdatedAtUtc { get; set; }
+}

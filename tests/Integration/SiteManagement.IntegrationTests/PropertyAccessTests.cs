@@ -51,8 +51,10 @@ public sealed class PropertyAccessTests(SiteManagementHost host)
         ["GET /tickets"] = Any,
         ["POST /tickets"] = Any,
         ["PATCH /tickets/{ticketId:guid}/status"] = Op,
-        ["GET /payment-providers"] = Any,
-        ["POST /payments/online/initiate"] = Any,
+        ["GET /card-settings"] = M,
+        ["PUT /card-settings"] = M,
+        ["POST /payments/card/start"] = Any,
+        ["GET /payments/card/{intentId:guid}"] = Any,
         ["POST /reminders/run-due-check"] = M,
         ["POST /meters/distribute"] = M,
         ["POST /visitors/passes"] = Any,
@@ -276,26 +278,21 @@ public sealed class PropertyAccessTests(SiteManagementHost host)
     }
 
     [Fact]
-    public async Task Card_payment_is_closed_and_a_payment_notification_fails_closed()
+    public async Task Card_payment_is_closed_until_configured_and_forged_notifications_are_refused()
     {
-        var initiate = await host.Client(host.Tenant).PostAsJsonAsync(
-            $"/api/site-management/v1/properties/{host.PropertyId}/payments/online/initiate",
-            new { unitId = host.UnitA1, providerKey = "iyzico", principalMinorUnits = 150_000, passCommissionToResident = false, commissionPercent = 0m, description = "Aidat" });
-        Assert.Equal(HttpStatusCode.Conflict, initiate.StatusCode);
+        var start = await host.Client(host.Tenant).PostAsJsonAsync(
+            $"/api/site-management/v1/properties/{host.PropertyId}/payments/card/start", new { unitId = host.UnitA1 });
+        Assert.Equal(HttpStatusCode.BadRequest, start.StatusCode);
+        Assert.Contains("Card.Disabled", await start.Content.ReadAsStringAsync());
 
-        var body = JsonSerializer.Serialize(new { externalEventId = "e1", paymentIntentId = Guid.NewGuid(), status = "Succeeded", paidMinorUnits = 1 });
         var anonymous = host.Client(null);
-        // No secret configured for this provider: nothing is accepted.
-        Assert.Equal(HttpStatusCode.ServiceUnavailable,
-            (await anonymous.PostAsync("/api/site-management/v1/webhooks/payments/paytr", new StringContent(body, Encoding.UTF8, "application/json"))).StatusCode);
-
-        var unsigned = new StringContent(body, Encoding.UTF8, "application/json");
-        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.PostAsync("/api/site-management/v1/webhooks/payments/iyzico", unsigned)).StatusCode);
-
-        var signed = new StringContent(body, Encoding.UTF8, "application/json");
-        signed.Headers.Add("X-Webhook-Signature", Convert.ToHexString(HMACSHA256.HashData(Encoding.UTF8.GetBytes(SiteManagementHost.WebhookSecret), Encoding.UTF8.GetBytes(body))).ToLowerInvariant());
-        // Correctly signed but for an unknown intent.
-        Assert.Equal(HttpStatusCode.NotFound, (await anonymous.PostAsync("/api/site-management/v1/webhooks/payments/iyzico", signed)).StatusCode);
+        var forged = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["merchant_oid"] = Guid.NewGuid().ToString("N"), ["status"] = "success", ["total_amount"] = "100", ["hash"] = "x"
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, (await anonymous.PostAsync("/api/site-management/v1/webhooks/card/paytr", forged)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await anonymous.PostAsync($"/api/site-management/v1/webhooks/card/iyzico/{Guid.NewGuid()}",
+            new FormUrlEncodedContent(new Dictionary<string, string> { ["token"] = "t" }))).StatusCode);
     }
 
     [Fact]

@@ -35,10 +35,10 @@ public static class PaymentChannelEndpoints
             Results.Ok(await ops.UpsertAccountAsync(propertyId, accountId, request, UserId(user), ct)));
 
         // ---- What a resident needs to pay: accounts, unit reference codes, whether card payment is open ----
-        members.MapGet("/payment-info", async (Guid propertyId, HttpContext http, IEnumerable<IPaymentGatewayProvider> providers,
+        members.MapGet("/payment-info", async (Guid propertyId, HttpContext http, CardPaymentOperations cards,
             PaymentChannelOperations ops, CancellationToken ct) =>
             Results.Ok(await ops.GetResidentPaymentInfoAsync(propertyId, PropertyAccessContext.Get(http).UserId,
-                providers.Any(p => p.SupportsOnlineCheckout), ct)));
+                await cards.IsEnabledAsync(propertyId, ct), ct)));
 
         // ---- Transfer notices ----
         members.MapPost("/payment-notices", async (Guid propertyId, CreatePaymentNoticeRequest request, HttpContext http, SiteManagementDbContext db,

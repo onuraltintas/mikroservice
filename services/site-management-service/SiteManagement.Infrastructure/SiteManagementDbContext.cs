@@ -45,6 +45,7 @@ public sealed class SiteManagementDbContext(DbContextOptions<SiteManagementDbCon
     public DbSet<RecurringChargePlan> RecurringChargePlans => Set<RecurringChargePlan>();
     public DbSet<PeriodLock> PeriodLocks => Set<PeriodLock>();
     public DbSet<PaymentNotice> PaymentNotices => Set<PaymentNotice>();
+    public DbSet<PropertyCardSettings> PropertyCardSettings => Set<PropertyCardSettings>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -438,6 +439,20 @@ public sealed class SiteManagementDbContext(DbContextOptions<SiteManagementDbCon
             entity.HasIndex(x => new { x.PropertyId, x.Status });
             entity.HasIndex(x => new { x.PropertyId, x.UnitId });
         });
+
+        modelBuilder.Entity<PropertyCardSettings>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.ProviderKey).HasMaxLength(16).IsRequired();
+            entity.Property(x => x.MerchantIdOrApiKey).HasMaxLength(200);
+            entity.Property(x => x.ProtectedSecret).HasMaxLength(4000);
+            entity.Property(x => x.ProtectedSalt).HasMaxLength(4000);
+            entity.Property(x => x.CommissionPercent).HasPrecision(5, 2);
+            entity.HasIndex(x => x.PropertyId).IsUnique();
+        });
+        modelBuilder.Entity<PaymentIntent>().Property(x => x.ChargeIdsJson).HasMaxLength(8000);
+        modelBuilder.Entity<PaymentIntent>().Property(x => x.ProviderToken).HasMaxLength(200);
+        modelBuilder.Entity<PaymentIntent>().Property(x => x.FailureReason).HasMaxLength(320);
 
         modelBuilder.Entity<Unit>().Property(x => x.PaymentReference).HasMaxLength(24);
         modelBuilder.Entity<Unit>().HasIndex(x => new { x.PropertyId, x.PaymentReference }).IsUnique().HasFilter("\"PaymentReference\" IS NOT NULL");
