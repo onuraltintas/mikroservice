@@ -142,7 +142,10 @@ public sealed class SiteManagementOperations(SiteManagementDbContext db, TimePro
                 p.UnitCapacityLimit,
                 p.PlanName,
                 p.MonthlyLateFeePercent,
-                p.CreatedAtUtc))
+                p.CreatedAtUtc,
+                p.TrialEndsAtUtc,
+                p.PlanEndsAtUtc,
+                p.BillingOwnerUserId))
             .ToListAsync(ct);
     }
 
@@ -157,6 +160,9 @@ public sealed class SiteManagementOperations(SiteManagementDbContext db, TimePro
         property.UnitCapacityLimit = Math.Max(1, req.UnitCapacityLimit);
         property.Status = req.Status;
         property.MonthlyLateFeePercent = Math.Clamp(req.MonthlyLateFeePercent, 0m, 50m);
+        property.PlanEndsAtUtc = req.PlanEndsAtUtc;
+        property.TrialEndsAtUtc = req.TrialEndsAtUtc;
+        property.BillingOwnerUserId = req.BillingOwnerUserId ?? property.BillingOwnerUserId;
         property.UpdatedAtUtc = now;
 
         db.AuditLogEntries.Add(new AuditLogEntry
@@ -177,7 +183,8 @@ public sealed class SiteManagementOperations(SiteManagementDbContext db, TimePro
         return new AdminPropertyListItemDto(
             property.Id, property.Name, property.PropertyType, property.Status,
             property.City, property.District, blockCount, unitCount,
-            property.UnitCapacityLimit, property.PlanName, property.MonthlyLateFeePercent, property.CreatedAtUtc);
+            property.UnitCapacityLimit, property.PlanName, property.MonthlyLateFeePercent, property.CreatedAtUtc,
+            property.TrialEndsAtUtc, property.PlanEndsAtUtc, property.BillingOwnerUserId);
     }
 
     public async Task<PropertyStructureDto> SetupPropertyAsync(PropertySetupRequest req, Guid actorUserId, CancellationToken ct)

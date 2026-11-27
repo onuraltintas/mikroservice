@@ -82,6 +82,16 @@ public sealed class PropertyAccessFilter(IReadOnlyList<PropertyRole> allowed) : 
         if (!roles.Any(allowed.Contains))
             return Results.NotFound();
 
+        // Plan section 8: when the site's plan has ended, management cannot change anything; residents still can.
+        if (!HttpMethods.IsGet(http.Request.Method) && !HttpMethods.IsHead(http.Request.Method)
+            && !allowed.Any(r => r is PropertyRole.ResidentOwner or PropertyRole.ResidentTenant))
+        {
+            var plan = await http.RequestServices.GetRequiredService<SiteManagement.Infrastructure.Billing.PropertyPlans>().GetAsync(propertyId, http.RequestAborted);
+            if (!plan.CanWrite)
+                return Results.Json(new { code = "Plan.Expired", message = "Aboneliğinizin süresi doldu; site salt okunur. Planınızı yenileyin." },
+                    statusCode: StatusCodes.Status402PaymentRequired);
+        }
+
         http.Items[PropertyAccessContext.ItemKey] = new PropertyAccessContext(propertyId, userId, false, roles);
         return await next(context);
     }

@@ -862,6 +862,142 @@ namespace SiteManagement.Infrastructure.Migrations
                     b.ToTable("CmsPageContents");
                 });
 
+            modelBuilder.Entity("SiteManagement.Domain.CompanyProfile", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Address")
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)");
+
+                    b.Property<string>("BrandName")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<string>("City")
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<string>("CompanyWebsite")
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)");
+
+                    b.Property<string>("Domain")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<string>("Facebook")
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)");
+
+                    b.Property<string>("FaviconUrl")
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)");
+
+                    b.Property<string>("Instagram")
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)");
+
+                    b.Property<string>("KepAddress")
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<string>("LegalName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("LinkedIn")
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)");
+
+                    b.Property<string>("LogoDarkUrl")
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)");
+
+                    b.Property<string>("LogoUrl")
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)");
+
+                    b.Property<string>("MersisNumber")
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<string>("Phone")
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<string>("SecondaryPhone")
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<string>("SupportEmail")
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<string>("TaxNumber")
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<string>("TaxOffice")
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("WhatsApp")
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<string>("WorkingHours")
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<string>("X")
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)");
+
+                    b.Property<string>("YouTube")
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("CompanyProfiles");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("5a7e0000-0000-4000-8000-000000000001"),
+                            Address = "Karatepe Mahallesi, Merkez",
+                            BrandName = "OnAl Site Takip",
+                            City = "Yozgat",
+                            CompanyWebsite = "https://onalotomasyon.com",
+                            Domain = "onalsitetakip.com",
+                            Email = "info@onalotomasyon.com",
+                            LegalName = "OnAl Yazılım Otomasyon Eğitim ve Danışmanlık Ltd. Şti.",
+                            LogoUrl = "https://onalotomasyon.com/logo-compact-dark.svg",
+                            Phone = "0505 707 20 05",
+                            SecondaryPhone = "0541 876 11 61",
+                            SupportEmail = "info@onalotomasyon.com",
+                            UpdatedAtUtc = new DateTimeOffset(new DateTime(2026, 11, 28, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            WhatsApp = "905057072005",
+                            WorkingHours = "Hafta içi 09:00–18:00"
+                        });
+                });
+
             modelBuilder.Entity("SiteManagement.Domain.ContactInquiry", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1631,6 +1767,9 @@ namespace SiteManagement.Infrastructure.Migrations
                         .HasColumnType("integer")
                         .HasDefaultValue(1);
 
+                    b.Property<Guid?>("BillingOwnerUserId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("City")
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)");
@@ -1690,6 +1829,9 @@ namespace SiteManagement.Infrastructure.Migrations
                     b.Property<bool>("OwnerSeesTenantBalance")
                         .HasColumnType("boolean");
 
+                    b.Property<DateTimeOffset?>("PlanEndsAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("PlanName")
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)");
@@ -1712,6 +1854,9 @@ namespace SiteManagement.Infrastructure.Migrations
                     b.Property<string>("TaxNumber")
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");
+
+                    b.Property<DateTimeOffset?>("TrialEndsAtUtc")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<int>("UnitCapacityLimit")
                         .HasColumnType("integer");

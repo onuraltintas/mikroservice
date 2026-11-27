@@ -393,6 +393,15 @@ namespace Billing.Infrastructure.Migrations
                             Key = "course-management.workspace",
                             Name = "Kurs Yönetimi çalışma alanı (etkin öğrenci sınırı)",
                             ProductId = new Guid("b1110000-0000-4000-8000-000000000003")
+                        },
+                        new
+                        {
+                            Id = new Guid("b1120000-0000-4000-8000-000000000007"),
+                            CreatedAt = new DateTime(2026, 11, 14, 0, 0, 0, 0, DateTimeKind.Utc),
+                            HasLimit = true,
+                            Key = "site-management.property",
+                            Name = "Site Takip sitesi (daire sınırı)",
+                            ProductId = new Guid("b1110000-0000-4000-8000-000000000004")
                         });
                 });
 
@@ -975,6 +984,19 @@ namespace Billing.Infrastructure.Migrations
                             Name = "Kurs Yönetimi",
                             RequireSubscription = false,
                             SortOrder = 3,
+                            StaffSeatsRequired = false
+                        },
+                        new
+                        {
+                            Id = new Guid("b1110000-0000-4000-8000-000000000004"),
+                            BankTransferApproval = "Manual",
+                            BusinessSales = true,
+                            Code = "site-management",
+                            CreatedAt = new DateTime(2026, 11, 14, 0, 0, 0, 0, DateTimeKind.Utc),
+                            IsActive = true,
+                            Name = "OnAl Site Takip",
+                            RequireSubscription = false,
+                            SortOrder = 4,
                             StaffSeatsRequired = false
                         });
                 });

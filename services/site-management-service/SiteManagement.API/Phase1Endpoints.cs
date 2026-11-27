@@ -1,3 +1,6 @@
+using Microsoft.EntityFrameworkCore;
+using SiteManagement.Application.Charges;
+using SiteManagement.Infrastructure.Billing;
 using System.Security.Claims;
 using SiteManagement.Application;
 using SiteManagement.API.Security;
@@ -82,12 +85,27 @@ public static class Phase1Endpoints
             PropertySetupRequest request,
             ClaimsPrincipal user,
             ISiteManagementOperations ops,
+            SiteManagementDbContext db,
+            IConfiguration configuration,
+            TimeProvider time,
             CancellationToken ct) =>
         {
             if (string.IsNullOrWhiteSpace(request.Name))
                 return Results.BadRequest(new { code = "Property.NameRequired", message = "Apartman / site adı zorunludur." });
 
+            // Plan section 8: a new site starts a free trial, paid for later by the manager who set it up.
+            var trialUnits = configuration.GetValue("SiteManagement:TrialUnitLimit", 300);
+            var requested = request.Blocks.Count == 0 ? 8 : request.Blocks.Sum(b => Math.Max(1, b.FloorCount) * Math.Max(1, b.UnitsPerFloor));
+            if (requested > trialUnits)
+                return Results.BadRequest(new { code = "Plan.UnitLimit", message = $"Deneme sürümünde en çok {trialUnits} daire açılabilir. Daha büyük siteler için bizimle iletişime geçin." });
+
             var structure = await ops.SetupPropertyAsync(request, GetUserId(user), ct);
+            var created = await db.Properties.FirstAsync(p => p.Id == structure.PropertyId, ct);
+            created.BillingOwnerUserId = GetUserId(user);
+            created.TrialEndsAtUtc = time.GetUtcNow().AddDays(configuration.GetValue("SiteManagement:TrialDays", 30));
+            created.UnitCapacityLimit = trialUnits;
+            created.PlanName = "Deneme";
+            await db.SaveChangesAsync(ct);
             return Results.Created($"/api/site-management/v1/properties/{structure.PropertyId}/structure", structure);
         });
 
@@ -127,12 +145,15 @@ public static class Phase1Endpoints
         managers.MapPost("/properties/{propertyId:guid}/units", async (
             Guid propertyId,
             CreateUnitRequest request,
+            PropertyPlans plans,
             ClaimsPrincipal user,
             ISiteManagementOperations ops,
             CancellationToken ct) =>
         {
             if (string.IsNullOrWhiteSpace(request.UnitNumber))
                 return Results.BadRequest(new { code = "Unit.NumberRequired", message = "Daire numarası zorunludur." });
+            try { await plans.EnsureUnitsAsync(propertyId, 1, ct); }
+            catch (FinanceRuleException ex) { return Results.BadRequest(new { code = ex.Code, message = ex.Message }); }
 
             var unit = await ops.AddUnitAsync(propertyId, request, GetUserId(user), ct);
             return unit is null ? Results.NotFound() : Results.Created($"/api/site-management/v1/properties/{propertyId}/structure", unit);
@@ -156,6 +177,7 @@ public static class Phase1Endpoints
         managers.MapPost("/properties/{propertyId:guid}/units/bulk-import-csv", async (
             Guid propertyId,
             BulkCsvImportPayload payload,
+            PropertyPlans plans,
             ClaimsPrincipal user,
             ISiteManagementOperations ops,
             CancellationToken ct) =>
@@ -163,6 +185,8 @@ public static class Phase1Endpoints
             var (rows, errors) = UnitCsvImportParser.Parse(payload.CsvContent);
             if (errors.Count > 0 && rows.Count == 0)
                 return Results.BadRequest(new { code = "Import.InvalidCsv", errors });
+            try { await plans.EnsureUnitsAsync(propertyId, rows.Count, ct); }
+            catch (FinanceRuleException ex) { return Results.BadRequest(new { code = ex.Code, message = ex.Message }); }
 
             var result = await ops.BulkImportUnitsAsync(propertyId, rows, GetUserId(user), ct);
             return Results.Ok(result with { Warnings = [.. result.Warnings, .. errors] });

@@ -53,13 +53,19 @@ public sealed record AdminPropertyListItemDto(
     int UnitCapacityLimit,
     string? PlanName,
     decimal MonthlyLateFeePercent,
-    DateTimeOffset CreatedAtUtc);
+    DateTimeOffset CreatedAtUtc,
+    DateTimeOffset? TrialEndsAtUtc = null,
+    DateTimeOffset? PlanEndsAtUtc = null,
+    Guid? BillingOwnerUserId = null);
 
 public sealed record UpdateAdminPropertyPlanRequest(
     string? PlanName,
     int UnitCapacityLimit,
     PropertyStatus Status,
-    decimal MonthlyLateFeePercent);
+    decimal MonthlyLateFeePercent,
+    DateTimeOffset? PlanEndsAtUtc = null,
+    DateTimeOffset? TrialEndsAtUtc = null,
+    Guid? BillingOwnerUserId = null);
 
 // ---- Setup Wizard & Core Property Hierarchy ----
 public sealed record SetupBlockInput(

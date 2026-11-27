@@ -72,6 +72,12 @@ public sealed class Property
     public bool NotifyNewCharges { get; set; } = true;
     public int UnitCapacityLimit { get; set; } = 25;
     public string? PlanName { get; set; }
+    /// <summary>Plan section 8: whose subscription in the billing service pays for this site (the manager who set it up).</summary>
+    public Guid? BillingOwnerUserId { get; set; }
+    /// <summary>Free trial after setup; null for a site that never had one.</summary>
+    public DateTimeOffset? TrialEndsAtUtc { get; set; }
+    /// <summary>A plan the system admin gave by hand (e.g. paid outside the billing service); null when not given.</summary>
+    public DateTimeOffset? PlanEndsAtUtc { get; set; }
     /// <summary>Sakinlerin kayıt sonrası bina/siteye katılım talebi göndermesi için kısa kod (ör. PALMIYE-4821).</summary>
     public string JoinCode { get; set; } = string.Empty;
     public DateTimeOffset CreatedAtUtc { get; set; }

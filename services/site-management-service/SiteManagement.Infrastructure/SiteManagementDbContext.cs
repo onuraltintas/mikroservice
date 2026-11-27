@@ -51,6 +51,7 @@ public sealed class SiteManagementDbContext(DbContextOptions<SiteManagementDbCon
     public DbSet<Broadcast> Broadcasts => Set<Broadcast>();
     public DbSet<NotificationOutboxItem> NotificationOutbox => Set<NotificationOutboxItem>();
     public DbSet<BudgetLine> BudgetLines => Set<BudgetLine>();
+    public DbSet<CompanyProfile> CompanyProfiles => Set<CompanyProfile>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -482,6 +483,31 @@ public sealed class SiteManagementDbContext(DbContextOptions<SiteManagementDbCon
             entity.HasIndex(x => new { x.PropertyId, x.SentAtUtc, x.ScheduledAtUtc });
         });
         modelBuilder.Entity<Property>().Property(x => x.OverdueReminderDays).HasMaxLength(40);
+        modelBuilder.Entity<CompanyProfile>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.BrandName).HasMaxLength(80).IsRequired();
+            entity.Property(x => x.LegalName).HasMaxLength(200).IsRequired();
+            entity.Property(x => x.Domain).HasMaxLength(120).IsRequired();
+            foreach (var name in new[] { nameof(CompanyProfile.CompanyWebsite), nameof(CompanyProfile.LogoUrl), nameof(CompanyProfile.LogoDarkUrl),
+                         nameof(CompanyProfile.FaviconUrl), nameof(CompanyProfile.Instagram), nameof(CompanyProfile.LinkedIn), nameof(CompanyProfile.X),
+                         nameof(CompanyProfile.YouTube), nameof(CompanyProfile.Facebook), nameof(CompanyProfile.Address) })
+                entity.Property(name).HasMaxLength(400);
+            foreach (var name in new[] { nameof(CompanyProfile.Phone), nameof(CompanyProfile.SecondaryPhone), nameof(CompanyProfile.WhatsApp),
+                         nameof(CompanyProfile.Email), nameof(CompanyProfile.SupportEmail), nameof(CompanyProfile.City), nameof(CompanyProfile.TaxOffice),
+                         nameof(CompanyProfile.TaxNumber), nameof(CompanyProfile.MersisNumber), nameof(CompanyProfile.KepAddress), nameof(CompanyProfile.WorkingHours) })
+                entity.Property(name).HasMaxLength(160);
+            // From onalotomasyon.com (28.11.2026); the admin edits it.
+            entity.HasData(new CompanyProfile
+            {
+                Id = CompanyProfile.SingletonId, BrandName = "OnAl Site Takip",
+                LegalName = "OnAl Yazılım Otomasyon Eğitim ve Danışmanlık Ltd. Şti.", Domain = "onalsitetakip.com",
+                CompanyWebsite = "https://onalotomasyon.com", Phone = "0505 707 20 05", SecondaryPhone = "0541 876 11 61", WhatsApp = "905057072005",
+                Email = "info@onalotomasyon.com", SupportEmail = "info@onalotomasyon.com", Address = "Karatepe Mahallesi, Merkez", City = "Yozgat",
+                LogoUrl = "https://onalotomasyon.com/logo-compact-dark.svg", WorkingHours = "Hafta içi 09:00–18:00",
+                UpdatedAtUtc = new DateTimeOffset(2026, 11, 28, 0, 0, 0, TimeSpan.Zero)
+            });
+        });
         modelBuilder.Entity<BudgetLine>(entity =>
         {
             entity.HasKey(x => x.Id);
