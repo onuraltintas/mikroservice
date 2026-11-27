@@ -1,0 +1,157 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_animate/flutter_animate.dart';
+
+import '../app/theme.dart';
+import '../core/api.dart';
+
+/// A module accent (icon tile colour and its soft background).
+class Accent {
+  const Accent(this.fg, this.bg);
+  final Color fg;
+  final Color bg;
+  static Accent finance(BuildContext c) => Accent(c.c.mFinance, c.c.mFinanceSoft);
+  static Accent payment(BuildContext c) => Accent(c.c.mPayment, c.c.mPaymentSoft);
+  static Accent notice(BuildContext c) => Accent(c.c.mNotice, c.c.mNoticeSoft);
+  static Accent announce(BuildContext c) => Accent(c.c.mAnnounce, c.c.mAnnounceSoft);
+  static Accent ticket(BuildContext c) => Accent(c.c.mTicket, c.c.mTicketSoft);
+  static Accent report(BuildContext c) => Accent(c.c.mReport, c.c.mReportSoft);
+  static Accent structure(BuildContext c) => Accent(c.c.mStructure, c.c.mStructureSoft);
+  static Accent member(BuildContext c) => Accent(c.c.mMember, c.c.mMemberSoft);
+}
+
+class IconTile extends StatelessWidget {
+  const IconTile(this.icon, this.accent, {super.key, this.size = 44});
+  final IconData icon;
+  final Accent accent;
+  final double size;
+  @override
+  Widget build(BuildContext context) => Container(
+        width: size, height: size,
+        decoration: BoxDecoration(color: accent.bg, borderRadius: BorderRadius.circular(size * .3)),
+        child: Icon(icon, color: accent.fg, size: size * .5));
+}
+
+class StatCard extends StatelessWidget {
+  const StatCard({super.key, required this.label, required this.value, required this.icon, required this.accent, this.hint, this.valueColor, this.onTap});
+  final String label, value;
+  final String? hint;
+  final IconData icon;
+  final Accent accent;
+  final Color? valueColor;
+  final VoidCallback? onTap;
+  @override
+  Widget build(BuildContext context) => Card(
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16), onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Row(children: [
+              IconTile(icon, accent),
+              const SizedBox(width: 12),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(label, style: TextStyle(color: context.c.text3, fontWeight: FontWeight.w600, fontSize: 13)),
+                FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft,
+                    child: Text(value, style: Theme.of(context).textTheme.titleLarge?.copyWith(color: valueColor, fontFeatures: const [FontFeature.tabularFigures()]))),
+                if (hint != null) Text(hint!, style: TextStyle(color: context.c.text3, fontSize: 12)),
+              ])),
+            ]),
+          ),
+        ),
+      );
+}
+
+class Section extends StatelessWidget {
+  const Section({super.key, required this.title, required this.child, this.action});
+  final String title;
+  final Widget child;
+  final Widget? action;
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Padding(padding: const EdgeInsets.fromLTRB(4, 18, 4, 8),
+            child: Row(children: [Expanded(child: Text(title, style: Theme.of(context).textTheme.titleMedium)), if (action != null) action!])),
+        child,
+      ]);
+}
+
+class EmptyView extends StatelessWidget {
+  const EmptyView({super.key, required this.icon, required this.title, this.text, this.accent});
+  final IconData icon;
+  final String title;
+  final String? text;
+  final Accent? accent;
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 20),
+        child: Column(children: [
+          IconTile(icon, accent ?? Accent.finance(context), size: 60).animate().scale(duration: 320.ms, curve: Curves.easeOutBack),
+          const SizedBox(height: 12),
+          Text(title, style: Theme.of(context).textTheme.titleMedium, textAlign: TextAlign.center),
+          if (text != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text(text!, textAlign: TextAlign.center, style: TextStyle(color: context.c.text3))),
+        ]),
+      );
+}
+
+class Pill extends StatelessWidget {
+  const Pill(this.text, {super.key, this.fg, this.bg});
+  final String text;
+  final Color? fg, bg;
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+        decoration: BoxDecoration(color: bg ?? context.c.surface2, borderRadius: BorderRadius.circular(99)),
+        child: Text(text, style: TextStyle(color: fg ?? context.c.text2, fontSize: 11.5, fontWeight: FontWeight.w700)));
+}
+
+/// Loads [load] and shows a spinner, an error with retry, or [builder]; pull to refresh.
+class Loader<T> extends StatefulWidget {
+  const Loader({super.key, required this.load, required this.builder});
+  final Future<T> Function() load;
+  final Widget Function(BuildContext, T, Future<void> Function() reload) builder;
+  @override
+  State<Loader<T>> createState() => _LoaderState<T>();
+}
+
+class _LoaderState<T> extends State<Loader<T>> {
+  late Future<T> _f = widget.load();
+  Future<void> reload() async {
+    final f = widget.load();
+    setState(() { _f = f; });
+    await f;
+  }
+  @override
+  Widget build(BuildContext context) => FutureBuilder<T>(
+        future: _f,
+        builder: (context, s) {
+          if (s.connectionState != ConnectionState.done) return const Center(child: Padding(padding: EdgeInsets.all(40), child: CircularProgressIndicator()));
+          if (s.hasError) {
+            return ListView(children: [
+              EmptyView(icon: Icons.cloud_off_rounded, title: 'Yüklenemedi', text: s.error is ApiError ? s.error.toString() : 'Bağlantınızı kontrol edin.', accent: Accent.ticket(context)),
+              Center(child: OutlinedButton.icon(onPressed: reload, icon: const Icon(Icons.refresh), label: const Text('Tekrar dene'))),
+            ]);
+          }
+          return RefreshIndicator(onRefresh: reload, child: widget.builder(context, s.data as T, reload));
+        },
+      );
+}
+
+void toast(BuildContext context, String text, {bool error = false}) {
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(text), backgroundColor: error ? context.c.danger : null));
+}
+
+Future<String?> askReason(BuildContext context, String title, {String confirm = 'Onayla', bool danger = false}) {
+  final ctl = TextEditingController();
+  return showDialog<String>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: Text(title),
+      content: TextField(controller: ctl, maxLines: 3, decoration: const InputDecoration(labelText: 'Gerekçe')),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c), child: const Text('Vazgeç')),
+        FilledButton(style: danger ? FilledButton.styleFrom(backgroundColor: c.c.danger) : null,
+            onPressed: () { if (ctl.text.trim().isNotEmpty) Navigator.pop(c, ctl.text.trim()); }, child: Text(confirm)),
+      ],
+    ),
+  );
+}

@@ -1,66 +1,72 @@
-import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
-import 'core/auth/session_provider.dart';
-import 'core/theme/sm_theme.dart';
-import 'features/auth/forgot_password_screen.dart';
-import 'features/auth/invite_accept_screen.dart';
-import 'features/auth/login_screen.dart';
-import 'features/auth/register_screen.dart';
-import 'features/onboarding/join_property_screen.dart';
-import 'features/onboarding/profile_onboarding_screen.dart';
-import 'features/shell/main_shell_screen.dart';
+import 'dart:async';
 
-void main() {
-  runApp(const ProviderScope(child: SiteManagementMobileApp()));
+import 'package:app_links/app_links.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/date_symbol_data_local.dart';
+
+import 'app/links.dart';
+import 'app/router.dart';
+import 'app/theme.dart';
+import 'core/api.dart';
+import 'core/push.dart';
+import 'core/session.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await initializeDateFormatting('tr_TR');
+  await Push.init();
+  final api = await Api.create();
+  runApp(ProviderScope(overrides: [apiProvider.overrideWithValue(api)], child: const SiteTakipApp()));
 }
 
-GoRouter createSmRouter({String initialLocation = '/login'}) => GoRouter(
-      initialLocation: initialLocation,
-      routes: [
-        GoRoute(path: '/login', builder: (_, __) => const LoginScreen()),
-        GoRoute(
-          path: '/register',
-          builder: (_, state) => RegisterScreen(inviteToken: state.uri.queryParameters['invite']),
-        ),
-        GoRoute(path: '/forgot-password', builder: (_, __) => const ForgotPasswordScreen()),
-        GoRoute(
-          path: '/invite/:token',
-          builder: (_, state) => InviteAcceptScreen(token: state.pathParameters['token'] ?? ''),
-        ),
-        GoRoute(path: '/onboarding', builder: (_, __) => const ProfileOnboardingScreen()),
-        GoRoute(path: '/onboarding/join', builder: (_, __) => const JoinPropertyScreen()),
-        GoRoute(path: '/app', builder: (_, __) => const MainShellScreen()),
-      ],
-    );
+class SiteTakipApp extends ConsumerStatefulWidget {
+  const SiteTakipApp({super.key});
+  @override
+  ConsumerState<SiteTakipApp> createState() => _SiteTakipAppState();
+}
 
-class SiteManagementMobileApp extends ConsumerStatefulWidget {
-  const SiteManagementMobileApp({super.key, this.initialLocation = '/login'});
-  final String initialLocation;
+class _SiteTakipAppState extends ConsumerState<SiteTakipApp> {
+  StreamSubscription<Uri>? _links;
+  bool _pushRegistered = false;
 
   @override
-  ConsumerState<SiteManagementMobileApp> createState() => _SiteManagementMobileAppState();
-}
-
-class _SiteManagementMobileAppState extends ConsumerState<SiteManagementMobileApp> {
-  late final GoRouter _router = createSmRouter(initialLocation: widget.initialLocation);
+  void initState() {
+    super.initState();
+    ref.read(sessionProvider.notifier).bootstrap();
+    _links = AppLinks().uriLinkStream.listen(_open, onError: (_) {});
+  }
 
   @override
   void dispose() {
-    _router.dispose();
+    _links?.cancel();
     super.dispose();
+  }
+
+  void _open(Uri uri) {
+    final to = mobileRoute(uri.toString());
+    if (to != null) ref.read(routerProvider).go(to);
   }
 
   @override
   Widget build(BuildContext context) {
-    final themeMode = ref.watch(themeModeProvider);
+    ref.listen(sessionProvider, (prev, next) {
+      if (next.signedIn && next.sites.isNotEmpty && !_pushRegistered) {
+        _pushRegistered = true;
+        Push.register(ref.read(apiProvider), (link) => _open(Uri.parse(link)));
+      }
+      if (!next.signedIn) _pushRegistered = false;
+    });
     return MaterialApp.router(
-      title: 'Site Yönetimi',
+      title: 'OnAl Site Takip',
       debugShowCheckedModeBanner: false,
-      theme: SmTheme.light(),
-      darkTheme: SmTheme.dark(),
-      themeMode: themeMode,
-      routerConfig: _router,
+      theme: buildTheme(Brightness.light),
+      darkTheme: buildTheme(Brightness.dark),
+      locale: const Locale('tr', 'TR'),
+      supportedLocales: const [Locale('tr', 'TR')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      routerConfig: ref.watch(routerProvider),
     );
   }
 }

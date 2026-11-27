@@ -1,4 +1,4 @@
-package com.eduplatform.site_management_mobile
+package com.onalyazilim.sitetakip
 
 import io.flutter.embedding.android.FlutterActivity
 

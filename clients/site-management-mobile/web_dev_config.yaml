@@ -1,0 +1,7 @@
+# Local `flutter run -d web-server` only: send API calls to the site-management API on this machine.
+server:
+  host: localhost
+  port: 8090
+  proxy:
+    - target: "http://localhost:5010/"
+      prefix: "/api/site-management/"
