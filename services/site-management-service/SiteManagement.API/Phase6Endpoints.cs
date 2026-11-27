@@ -44,13 +44,16 @@ public static class Phase6Endpoints
         });
 
         // Sunucu Taraflı QuestPDF Rapor & Tahsilat Makbuzu
+        // Plan section 6: the old summary PDF is the new audit report for this year (ReportEndpoints has the period version).
         readers.MapGet("/reports/finance-summary/pdf", async (
             Guid propertyId,
-            ISitePdfReportService pdf,
+            TimeProvider time,
+            SiteManagement.Infrastructure.Reports.ReportOperations ops,
             CancellationToken ct) =>
         {
-            var bytes = await pdf.GenerateFinanceAuditReportPdfAsync(propertyId, ct);
-            return bytes is null ? Results.NotFound() : Results.File(bytes, "application/pdf", $"denetim-mizan-raporu-{propertyId:N}.pdf");
+            var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(time.GetUtcNow(), TimeZoneInfo.FindSystemTimeZoneById("Europe/Istanbul")).DateTime);
+            var bytes = SiteManagement.Infrastructure.Reports.AuditReportPdf.Build(await ops.AuditPackAsync(propertyId, new DateOnly(today.Year, 1, 1), today, ct));
+            return Results.File(bytes, "application/pdf", $"denetim-raporu-{today.Year}.pdf");
         });
 
         readers.MapGet("/ledger/{entryId:guid}/receipt/pdf", async (

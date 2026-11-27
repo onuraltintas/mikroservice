@@ -52,6 +52,7 @@ builder.Services.AddTransient<SiteManagement.Infrastructure.Payments.ICardGatewa
 builder.Services.AddTransient<SiteManagement.Infrastructure.Payments.ICardGateway>(sp => sp.GetRequiredService<SiteManagement.Infrastructure.Payments.PaytrCardGateway>());
 builder.Services.AddScoped<SiteManagement.Infrastructure.Payments.CardPaymentOperations>();
 builder.Services.AddScoped<SiteManagement.Infrastructure.Notifications.NotificationOperations>();
+builder.Services.AddScoped<SiteManagement.Infrastructure.Reports.ReportOperations>();
 if (builder.Configuration.GetValue("SiteManagement:RunJobs", !builder.Environment.IsEnvironment("Testing")))
 {
     builder.Services.AddHostedService<FinanceScheduler>();
@@ -198,6 +199,7 @@ app.MapChargeEndpoints();
 app.MapPaymentChannelEndpoints();
 app.MapCardPaymentEndpoints();
 app.MapNotificationEndpoints();
+app.MapReportEndpoints();
 app.MapPhase3Endpoints();
 app.MapPhase4Endpoints();
 app.MapPhase5Endpoints();

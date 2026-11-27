@@ -79,3 +79,22 @@ public sealed class NotificationOutboxItem
     public DateTimeOffset CreatedAtUtc { get; set; }
     public int Attempts { get; set; }
 }
+
+public enum BudgetLineKind
+{
+    Income = 1,
+    Expense = 2
+}
+
+/// <summary>Plan section 6: the yearly budget the general assembly approves; actuals are compared with it.</summary>
+public sealed class BudgetLine
+{
+    public Guid Id { get; set; }
+    public Guid PropertyId { get; set; }
+    public int Year { get; set; }
+    public BudgetLineKind Kind { get; set; }
+    /// <summary>Income: a charge type code (AIDAT, ISINMA...). Expense: an expense category as written on expenses.</summary>
+    public string Category { get; set; } = string.Empty;
+    public long PlannedMinorUnits { get; set; }
+    public DateTimeOffset UpdatedAtUtc { get; set; }
+}

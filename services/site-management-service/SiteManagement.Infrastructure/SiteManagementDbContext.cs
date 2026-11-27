@@ -50,6 +50,7 @@ public sealed class SiteManagementDbContext(DbContextOptions<SiteManagementDbCon
     public DbSet<NotificationPreference> NotificationPreferences => Set<NotificationPreference>();
     public DbSet<Broadcast> Broadcasts => Set<Broadcast>();
     public DbSet<NotificationOutboxItem> NotificationOutbox => Set<NotificationOutboxItem>();
+    public DbSet<BudgetLine> BudgetLines => Set<BudgetLine>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -481,6 +482,12 @@ public sealed class SiteManagementDbContext(DbContextOptions<SiteManagementDbCon
             entity.HasIndex(x => new { x.PropertyId, x.SentAtUtc, x.ScheduledAtUtc });
         });
         modelBuilder.Entity<Property>().Property(x => x.OverdueReminderDays).HasMaxLength(40);
+        modelBuilder.Entity<BudgetLine>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Category).HasMaxLength(80).IsRequired();
+            entity.HasIndex(x => new { x.PropertyId, x.Year, x.Kind, x.Category }).IsUnique();
+        });
         modelBuilder.Entity<NotificationOutboxItem>(entity =>
         {
             entity.HasKey(x => x.Id);
