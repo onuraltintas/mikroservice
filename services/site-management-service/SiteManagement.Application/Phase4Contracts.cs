@@ -5,59 +5,6 @@ using System.Text.RegularExpressions;
 
 namespace SiteManagement.Application;
 
-public sealed record OnlinePaymentInitiateRequest(
-    Guid UnitId,
-    string ProviderKey,
-    long PrincipalMinorUnits,
-    bool PassCommissionToResident,
-    decimal CommissionPercent,
-    string Description);
-
-public sealed record OnlinePaymentInitiateResponse(
-    Guid PaymentIntentId,
-    string ProviderKey,
-    long PrincipalMinorUnits,
-    long CommissionMinorUnits,
-    long TotalChargedMinorUnits,
-    string? CheckoutUrl,
-    string ExternalReference);
-
-public sealed record PaymentWebhookPayload(
-    string ExternalEventId,
-    Guid PaymentIntentId,
-    string Status, // "Succeeded" | "Failed"
-    long PaidMinorUnits);
-
-public sealed record DueReminderRunResult(
-    int CheckedDebits,
-    int DispatchedReminders,
-    int SkippedAlreadySent);
-
-public static class PaymentSecurityHelper
-{
-    public static long CalculateCommissionMinorUnits(long principalMinorUnits, decimal commissionPercent, bool passToResident)
-    {
-        if (!passToResident || principalMinorUnits <= 0 || commissionPercent <= 0) return 0;
-        return (long)Math.Round(principalMinorUnits * (commissionPercent / 100m), 0, MidpointRounding.AwayFromZero);
-    }
-
-    public static string ComputeHmacSha256(string payload, string secret)
-    {
-        var keyBytes = Encoding.UTF8.GetBytes(secret);
-        var dataBytes = Encoding.UTF8.GetBytes(payload);
-        return Convert.ToHexString(HMACSHA256.HashData(keyBytes, dataBytes)).ToLowerInvariant();
-    }
-
-    public static bool VerifyHmacSha256(string payload, string secret, string providedSignature)
-    {
-        if (string.IsNullOrWhiteSpace(providedSignature)) return false;
-        var expected = ComputeHmacSha256(payload, secret);
-        var a = Encoding.UTF8.GetBytes(expected);
-        var b = Encoding.UTF8.GetBytes(providedSignature.Trim().ToLowerInvariant());
-        return a.Length == b.Length && CryptographicOperations.FixedTimeEquals(a, b);
-    }
-}
-
 /// <summary>
 /// SWIFT MT940 banka ekstresi çift yönlü ayrıştırıcısı (:61: işlem satırı + :86: açıklama satırı).
 /// C = Credit (Gelen Ödeme), D = Debit (Giden Harcama).

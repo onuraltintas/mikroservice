@@ -64,39 +64,46 @@ public sealed class Phase6ProductionReadinessTests
     }
 
     [Fact]
-    public async Task QuestPdfReportService_GeneratesValidAuditReportAndPaymentReceiptPdfs()
+    public async Task Receipt_and_audit_report_pdfs_are_valid()
     {
         await using var db = CreateDb();
         var ops1 = new SiteManagementOperations(db, TimeProvider.System);
-        var fin = new SiteManagementFinanceOperations(db, TimeProvider.System);
-        var p3 = new SiteManagementPhase3Operations(db, TimeProvider.System);
-        var pdf = new QuestPdfReportService(db, fin, p3, TimeProvider.System);
+        var pdf = new QuestPdfReportService(db, TimeProvider.System);
 
         var managerId = Guid.NewGuid();
         var setup = await ops1.SetupPropertyAsync(new PropertySetupRequest(
             "Çınar Park Sitesi", PropertyType.Complex, "İstanbul", "Kadıköy", null, 5m, "Banka", AccountType.Bank, "Garanti", "TR00", 500_000,
             [new SetupBlockInput("A Blok", 1, 2, "A")]), managerId, CancellationToken.None);
-
         var accountId = (await db.FinancialAccounts.FirstAsync()).Id;
         var unitId = setup.Blocks[0].Units[0].Id;
+        var payId = SeedPayment(db, setup.PropertyId, unitId, accountId, 145_000, managerId);
+        await db.SaveChangesAsync();
 
-        await fin.CommitAssessmentAsync(setup.PropertyId, new AssessmentPreviewRequest(
-            ChargeScope.Operating, AssessmentDistributionMethod.FixedPerUnit, 145_000,
-            new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 30), "Kasım Aidatı", null), managerId, CancellationToken.None);
-
-        var payId = await fin.RecordManualPaymentAsync(setup.PropertyId, new RecordManualPaymentRequest(
-            unitId, accountId, PaymentMethod.ManualBankTransfer, 145_000, new DateOnly(2026, 11, 10), "Kasım Aidatı Ödemesi"), managerId, CancellationToken.None);
-
-        var reportPdf = await pdf.GenerateFinanceAuditReportPdfAsync(setup.PropertyId, CancellationToken.None);
         var receiptPdf = await pdf.GeneratePaymentReceiptPdfAsync(setup.PropertyId, payId, CancellationToken.None);
-
-        reportPdf.Should().NotBeNull();
-        reportPdf!.Length.Should().BeGreaterThan(500);
-        Encoding.ASCII.GetString(reportPdf, 0, 5).Should().Be("%PDF-");
-
         receiptPdf.Should().NotBeNull();
         receiptPdf!.Length.Should().BeGreaterThan(500);
         Encoding.ASCII.GetString(receiptPdf, 0, 5).Should().Be("%PDF-");
+
+        var empty = new SiteManagement.Infrastructure.Reports.IncomeExpenseReportDto(new DateOnly(2026, 1, 1), new DateOnly(2026, 11, 30),
+            [new("AIDAT", "Aidat", 145_000, 1)], 145_000, [new("ManualBankTransfer", "Havale/EFT", 145_000, 1)], 145_000, [], 0, 145_000,
+            [new(accountId, "Banka", "TR00", 500_000, 145_000, 0, 645_000)]);
+        var report = SiteManagement.Infrastructure.Reports.AuditReportPdf.Build(new SiteManagement.Infrastructure.Reports.AuditPack(
+            "Çınar Park Sitesi", "Kadıköy, İstanbul", new DateOnly(2026, 1, 1), new DateOnly(2026, 11, 30), DateTimeOffset.UtcNow, empty,
+            new SiteManagement.Infrastructure.Reports.TrialBalanceDto(new DateOnly(2026, 1, 1), new DateOnly(2026, 11, 30), [], 0, 0, 0, 0),
+            null, [], [], [], ["2026-10"]));
+        Encoding.ASCII.GetString(report, 0, 5).Should().Be("%PDF-");
+    }
+
+    private static Guid SeedPayment(SiteManagementDbContext db, Guid propertyId, Guid unitId, Guid accountId, long amount, Guid actor)
+    {
+        var id = Guid.NewGuid();
+        db.LedgerEntries.Add(new LedgerEntry
+        {
+            Id = id, PropertyId = propertyId, UnitId = unitId, FinancialAccountId = accountId, EntryType = LedgerEntryType.PaymentCredit,
+            PaymentMethod = PaymentMethod.ManualBankTransfer, AmountMinorUnits = amount, EntryDate = new DateOnly(2026, 11, 10),
+            Description = "Kasım Aidatı Ödemesi", ReceiptNumber = "2026-000001", CreatedByUserId = actor, CreatedAtUtc = DateTimeOffset.UtcNow
+        });
+        return id;
     }
 
     [Fact]
@@ -104,7 +111,6 @@ public sealed class Phase6ProductionReadinessTests
     {
         await using var db = CreateDb();
         var ops1 = new SiteManagementOperations(db, TimeProvider.System);
-        var fin = new SiteManagementFinanceOperations(db, TimeProvider.System);
         var roleOps = new SiteManagementProfileAndRoleOperations(db, TimeProvider.System);
         var erasure = new SiteManagementAccountErasureService(db, TimeProvider.System);
 
@@ -118,8 +124,8 @@ public sealed class Phase6ProductionReadinessTests
 
         var accountId = (await db.FinancialAccounts.FirstAsync()).Id;
         var unitId = setup.Blocks[0].Units[0].Id;
-        await fin.RecordManualPaymentAsync(setup.PropertyId, new RecordManualPaymentRequest(
-            unitId, accountId, PaymentMethod.ManualCash, 100_000, new DateOnly(2026, 11, 1), "Aidat"), userId, CancellationToken.None);
+        SeedPayment(db, setup.PropertyId, unitId, accountId, 100_000, userId);
+        await db.SaveChangesAsync();
 
         var result = await erasure.AnonymizeUserAsync(userId, CancellationToken.None);
 

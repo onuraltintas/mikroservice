@@ -36,16 +36,23 @@ public sealed class Phase3Tests
 
         var unitA = setup.Blocks[0].Units[0].Id;
         var unitB = setup.Blocks[0].Units[1].Id;
+        var occA = Guid.NewGuid();
+        var occB = Guid.NewGuid();
 
         db.UnitOccupancies.AddRange(
-            new UnitOccupancy { Id = Guid.NewGuid(), PropertyId = setup.PropertyId, UnitId = unitA, IdentityUserId = residentA, Role = OccupancyRole.Tenant, FullName = "Sakin A", StartDate = new DateOnly(2026, 1, 1), IsActive = true, CreatedAtUtc = DateTimeOffset.UtcNow },
-            new UnitOccupancy { Id = Guid.NewGuid(), PropertyId = setup.PropertyId, UnitId = unitB, IdentityUserId = residentB, Role = OccupancyRole.Owner, FullName = "Komşu B", StartDate = new DateOnly(2026, 1, 1), IsActive = true, CreatedAtUtc = DateTimeOffset.UtcNow }
+            new UnitOccupancy { Id = occA, PropertyId = setup.PropertyId, UnitId = unitA, IdentityUserId = residentA, Role = OccupancyRole.Tenant, FullName = "Sakin A", StartDate = new DateOnly(2026, 1, 1), IsActive = true, CreatedAtUtc = DateTimeOffset.UtcNow },
+            new UnitOccupancy { Id = occB, PropertyId = setup.PropertyId, UnitId = unitB, IdentityUserId = residentB, Role = OccupancyRole.Owner, FullName = "Komşu B", StartDate = new DateOnly(2026, 1, 1), IsActive = true, CreatedAtUtc = DateTimeOffset.UtcNow }
         );
         await db.SaveChangesAsync();
 
-        await finance.CommitAssessmentAsync(setup.PropertyId, new AssessmentPreviewRequest(
-            ChargeScope.Operating, AssessmentDistributionMethod.FixedPerUnit, 100_000,
-            new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 15), "Kasım Aidatı", null), managerId, CancellationToken.None);
+        foreach (var (unit, occ) in new[] { (unitA, occA), (unitB, occB) })
+            db.LedgerEntries.Add(new LedgerEntry
+            {
+                Id = Guid.NewGuid(), PropertyId = setup.PropertyId, UnitId = unit, UnitOccupancyId = occ, EntryType = LedgerEntryType.AssessmentDebit, AmountMinorUnits = 100_000,
+                EntryDate = new DateOnly(2026, 11, 1), DueDate = new DateOnly(2026, 11, 15), Description = "Kasım Aidatı", CreatedByUserId = managerId,
+                CreatedAtUtc = DateTimeOffset.UtcNow
+            });
+        await db.SaveChangesAsync();
 
         // Sadece Komşu B'ye ekstra özel borç yazalım
         db.LedgerEntries.Add(new LedgerEntry

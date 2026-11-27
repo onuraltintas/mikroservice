@@ -38,7 +38,6 @@ builder.Services.AddScoped<ISiteManagementStore, SiteManagementStore>();
 builder.Services.AddScoped<ISiteManagementOperations, SiteManagementOperations>();
 builder.Services.AddScoped<ISiteManagementFinanceOperations, SiteManagementFinanceOperations>();
 builder.Services.AddScoped<ISiteManagementPhase3Operations, SiteManagementPhase3Operations>();
-builder.Services.AddScoped<ISiteManagementPhase4Operations, SiteManagementPhase4Operations>();
 builder.Services.AddScoped<ISiteManagementPhase5Operations, SiteManagementPhase5Operations>();
 builder.Services.AddScoped<ISiteManagementProfileAndRoleOperations, SiteManagementProfileAndRoleOperations>();
 builder.Services.AddScoped<ISitePdfReportService, QuestPdfReportService>();
@@ -79,9 +78,6 @@ builder.Services.AddScoped<ISiteAttachmentService>(sp => new LocalSiteAttachment
     sp.GetRequiredService<ISiteAttachmentScanner>(),
     sp.GetRequiredService<TimeProvider>(),
     builder.Configuration["SiteManagement:Attachments:RootPath"] ?? Path.Combine(Path.GetTempPath(), "site-management-attachments")));
-builder.Services.AddScoped<IPaymentGatewayProvider, ManualPaymentProvider>();
-builder.Services.AddScoped<IBankFeedProvider, StatementFileBankFeedProvider>();
-builder.Services.AddScoped<IBankFeedProvider, Mt940BankFeedProvider>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddMemoryCache();
 
@@ -205,7 +201,6 @@ app.MapNotificationEndpoints();
 app.MapReportEndpoints();
 app.MapPlanAndCompanyEndpoints();
 app.MapPhase3Endpoints();
-app.MapPhase4Endpoints();
 app.MapPhase5Endpoints();
 app.MapProfileAndRoleEndpoints();
 app.MapPhase6Endpoints();

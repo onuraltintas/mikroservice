@@ -41,32 +41,3 @@ public sealed class SiteManagementStore(SiteManagementDbContext db) : ISiteManag
             .ToListAsync(cancellationToken);
     }
 }
-
-public sealed class ManualPaymentProvider : IPaymentGatewayProvider
-{
-    public string ProviderKey => "manual";
-    public bool SupportsOnlineCheckout => false;
-
-    public Task<PaymentInitiationResult> InitiateAsync(PaymentInitiationRequest request, CancellationToken cancellationToken)
-    {
-        return Task.FromResult(new PaymentInitiationResult(
-            Succeeded: true,
-            ProviderKey: ProviderKey,
-            ExternalReference: $"MAN-{Guid.NewGuid():N}"[..16],
-            RedirectUrl: null,
-            ErrorMessage: null));
-    }
-}
-
-public sealed class StatementFileBankFeedProvider : IBankFeedProvider
-{
-    public string ProviderKey => "statement-file";
-    public bool SupportsAutomaticSync => false;
-
-    public Task<IReadOnlyList<BankFeedLineDto>> ParseOrFetchAsync(Stream? statementStream, string? fileName, CancellationToken cancellationToken)
-    {
-        // Faz 2'de CSV/Excel çift yönlü parser (gelen ödeme + giden harcama) buraya eklenecek.
-        IReadOnlyList<BankFeedLineDto> empty = [];
-        return Task.FromResult(empty);
-    }
-}
