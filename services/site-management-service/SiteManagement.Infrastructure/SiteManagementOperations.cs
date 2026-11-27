@@ -224,8 +224,11 @@ public sealed class SiteManagementOperations(SiteManagementDbContext db, TimePro
             PropertyId = property.Id,
             Name = string.IsNullOrWhiteSpace(req.OpeningAccountName) ? "Ana Kasa" : req.OpeningAccountName.Trim(),
             AccountType = req.OpeningAccountType,
-            BankName = req.BankName?.Trim(),
-            Iban = req.Iban?.Trim(),
+            BankName = string.IsNullOrWhiteSpace(req.BankName) ? Payments.PaymentChannelOperations.BankFromIban(req.Iban?.Replace(" ", "").ToUpperInvariant()) : req.BankName.Trim(),
+            Iban = req.Iban?.Replace(" ", "").Trim().ToUpperInvariant(),
+            // A bank account given at setup is where residents pay; the cash box is not shown to them.
+            ShowToResidents = req.OpeningAccountType == AccountType.Bank && !string.IsNullOrWhiteSpace(req.Iban),
+            AccountHolderName = req.OpeningAccountType == AccountType.Bank ? $"{req.Name.Trim()} Yönetimi" : null,
             Currency = "TRY",
             OpeningBalanceMinorUnits = req.OpeningBalanceMinorUnits,
             IsActive = true,

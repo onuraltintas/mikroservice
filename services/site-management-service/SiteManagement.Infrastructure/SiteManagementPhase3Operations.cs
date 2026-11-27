@@ -58,12 +58,15 @@ public sealed class SiteManagementPhase3Operations(SiteManagementDbContext db, T
             items = items.Where(x => x.Description.ToUpperInvariant().Contains(term)).ToList();
         }
 
+        var ids = items.Select(x => x.Id).ToList();
+        var reversed = (await db.LedgerEntries.AsNoTracking().Where(e => e.ReversalOfEntryId != null && ids.Contains(e.ReversalOfEntryId.Value))
+            .Select(e => e.ReversalOfEntryId!.Value).ToListAsync(ct)).ToHashSet();
         return items.Select(x =>
         {
             Unit? u = x.UnitId.HasValue ? units.GetValueOrDefault(x.UnitId.Value) : null;
             return new LedgerReportRowDto(
                 x.Id, x.EntryDate, x.DueDate, x.EntryType, x.ChargeScope, x.PaymentMethod,
-                u?.Block?.Name, u?.UnitNumber, x.AmountMinorUnits, x.Description, x.ReversalOfEntryId, x.CreatedAtUtc);
+                u?.Block?.Name, u?.UnitNumber, x.AmountMinorUnits, x.Description, x.ReversalOfEntryId, x.CreatedAtUtc, x.ReceiptNumber, reversed.Contains(x.Id));
         }).ToList();
     }
 

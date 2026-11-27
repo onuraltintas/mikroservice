@@ -30,7 +30,9 @@ public sealed record ExpenseListItemDto(
     DateOnly ExpenseDate,
     bool HasDocument,
     string? NoDocumentReason,
-    DateTimeOffset CreatedAtUtc);
+    DateTimeOffset CreatedAtUtc,
+    Guid? LedgerEntryId = null,
+    bool IsReversed = false);
 
 public sealed record PropertyFinanceSummaryDto(
     long TotalCashAndBankMinorUnits,

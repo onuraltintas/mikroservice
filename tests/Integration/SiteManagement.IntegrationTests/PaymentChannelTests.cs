@@ -87,7 +87,8 @@ public sealed class PaymentChannelTests(SiteManagementHost host)
     {
         var site = await NewSiteAsync();
         var info = await Json(await site.Tenant.GetAsync(site.Url("/payment-info")));
-        Assert.Equal(1, info.GetProperty("accounts").GetArrayLength());
+        // The bank account given at setup and the one added in the test are both shown to residents.
+        Assert.Equal(2, info.GetProperty("accounts").GetArrayLength());
         var reference = info.GetProperty("units")[0].GetProperty("paymentReference").GetString();
         Assert.Matches("^OST-[A-HJ-NP-Z2-9]{6}$", reference);
 

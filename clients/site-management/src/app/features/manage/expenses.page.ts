@@ -1,0 +1,119 @@
+import { Component, computed, effect, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { LucideDynamicIcon } from '@lucide/angular';
+import { ApiService } from '../../core/api.service';
+import { Account, Expense } from '../../core/models';
+import { money, parseMoney, todayIso } from '../../core/format';
+import { SessionService, errorText } from '../../core/session.service';
+import { ToastService } from '../../core/toast.service';
+import { ConfirmService } from '../../ui/confirm.service';
+import { EmptyStateComponent } from '../../ui/empty-state.component';
+import { ModalComponent } from '../../ui/modal.component';
+import { PageHeaderComponent } from '../../ui/page-header.component';
+import { MoneyPipe, TrDatePipe } from '../../ui/pipes';
+
+const CATEGORIES = ['Elektrik', 'Su', 'Doğalgaz', 'Temizlik', 'Güvenlik', 'Asansör bakım', 'Bahçe', 'Personel maaş', 'SGK', 'Sigorta', 'Banka masrafı', 'Tamir-bakım', 'Kırtasiye', 'Diğer'];
+
+@Component({
+  selector: 'app-expenses',
+  imports: [FormsModule, LucideDynamicIcon, PageHeaderComponent, EmptyStateComponent, ModalComponent, MoneyPipe, TrDatePipe],
+  template: `
+    <div class="page">
+      <app-page-header title="Giderler" subtitle="Faturalar, maaşlar ve bakım; belgesiz giderler denetim raporunda ayrıca listelenir" icon="banknote" module="m-announce">
+        @if (session.isManager()) { <button class="btn btn-primary" (click)="openNew()"><svg lucideIcon="plus"></svg>Gider ekle</button> }
+      </app-page-header>
+
+      <div class="card card-pad row items-end">
+        <div class="field"><label for="ff">Başlangıç</label><input id="ff" class="input" type="date" [(ngModel)]="from" (ngModelChange)="load()" /></div>
+        <div class="field"><label for="ft">Bitiş</label><input id="ft" class="input" type="date" [(ngModel)]="to" (ngModelChange)="load()" /></div>
+        <div class="field"><label for="fd">Belge</label><select id="fd" class="select" [(ngModel)]="doc" (ngModelChange)="load()"><option [ngValue]="null">Hepsi</option><option [ngValue]="true">Belgeli</option><option [ngValue]="false">Belgesiz</option></select></div>
+        <span class="spacer"></span>
+        <div class="text-right"><p class="text-sm muted">{{ live().length }} gider</p><p class="font-display num text-xl font-extrabold">{{ total() | money }}</p></div>
+      </div>
+
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>Tarih</th><th>Kategori</th><th>Açıklama</th><th>Hesap</th><th>Belge</th><th class="right">Tutar</th><th></th></tr></thead>
+          <tbody>
+            @for (x of items(); track x.id) {
+              <tr [style.opacity]="x.isReversed ? .5 : 1">
+                <td class="whitespace-nowrap">{{ x.expenseDate | trDate }}</td>
+                <td><span class="chip">{{ x.category }}</span></td>
+                <td><p class="font-semibold">{{ x.title }}</p>@if (x.vendorName) { <p class="text-xs muted">{{ x.vendorName }}</p> }</td>
+                <td class="text-sm">{{ accountName(x.financialAccountId) }}</td>
+                <td>@if (x.hasDocument) { <span class="chip chip-success">Var</span> } @else { <span class="chip chip-warning" [title]="x.noDocumentReason ?? ''">Yok</span> }</td>
+                <td class="right num font-bold">@if (x.isReversed) { <s>{{ x.amountMinorUnits | money }}</s> } @else { {{ x.amountMinorUnits | money }} }</td>
+                <td class="right whitespace-nowrap">
+                  @if (session.isManager() && !x.isReversed) {
+                    @if (!x.hasDocument) { <button class="btn btn-ghost btn-sm" (click)="markDoc(x)" title="Belge geldi"><svg lucideIcon="file-text"></svg></button> }
+                    @if (x.ledgerEntryId) { <button class="btn btn-ghost btn-sm" (click)="reverse(x)" aria-label="Gideri iptal et"><svg lucideIcon="rotate-ccw"></svg></button> }
+                  }
+                </td>
+              </tr>
+            } @empty { <tr><td colspan="7"><app-empty title="Gider yok" icon="banknote" module="m-announce" /></td></tr> }
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <app-modal [open]="open()" title="Gider ekle" (closed)="open.set(false)">
+      <div class="stack">
+        <div class="grid sm:grid-cols-2 gap-3">
+          <div class="field"><label for="ec">Kategori</label><input id="ec" class="input" list="cats" [(ngModel)]="category" /><datalist id="cats">@for (c of categories; track c) { <option [value]="c"></option> }</datalist></div>
+          <div class="field"><label for="ea">Tutar (₺)</label><input id="ea" class="input num" inputmode="decimal" [(ngModel)]="amount" /></div>
+          <div class="field sm:col-span-2"><label for="et">Açıklama</label><input id="et" class="input" [(ngModel)]="title" placeholder="Ör. Kasım ortak alan elektrik faturası" maxlength="200" /></div>
+          <div class="field"><label for="ev">Tedarikçi</label><input id="ev" class="input" [(ngModel)]="vendor" /></div>
+          <div class="field"><label for="ed">Tarih</label><input id="ed" class="input" type="date" [(ngModel)]="date" [max]="today" /></div>
+          <div class="field sm:col-span-2"><label for="eacc">Ödendiği hesap</label><select id="eacc" class="select" [(ngModel)]="accountId">@for (a of accounts(); track a.id) { <option [value]="a.id">{{ a.name }}</option> }</select></div>
+        </div>
+        <label class="switch"><input type="checkbox" [(ngModel)]="hasDocument" /><span>Fatura ya da fiş var</span></label>
+        @if (!hasDocument) { <div class="field"><label for="er">Belge neden yok?</label><input id="er" class="input" [(ngModel)]="reason" placeholder="Ör. Fatura sonra gelecek" /></div> }
+        <div class="row justify-end"><button class="btn btn-secondary" (click)="open.set(false)">Vazgeç</button><button class="btn btn-primary" (click)="save()" [disabled]="busy()">Kaydet</button></div>
+      </div>
+    </app-modal>
+  `
+})
+export class ExpensesPage {
+  readonly session = inject(SessionService);
+  private readonly api = inject(ApiService);
+  private readonly toast = inject(ToastService);
+  private readonly confirm = inject(ConfirmService);
+  readonly categories = CATEGORIES;
+  readonly today = todayIso();
+  readonly items = signal<Expense[]>([]);
+  readonly accounts = signal<Account[]>([]);
+  readonly open = signal(false);
+  readonly busy = signal(false);
+  readonly live = computed(() => this.items().filter(x => !x.isReversed));
+  readonly total = computed(() => this.live().reduce((s, x) => s + x.amountMinorUnits, 0));
+  from = `${new Date().getFullYear()}-01-01`; to = todayIso(); doc: boolean | null = null;
+  category = ''; amount = ''; title = ''; vendor = ''; date = todayIso(); accountId = ''; hasDocument = true; reason = '';
+
+  constructor() {
+    effect(() => { if (this.session.propertyId()) { this.load(); this.api.accounts().subscribe(a => { this.accounts.set(a.filter(x => x.isActive)); this.accountId ||= this.accounts()[0]?.id ?? ''; }); } });
+  }
+
+  load(): void { this.api.expenses({ from: this.from, to: this.to, hasDocument: this.doc ?? undefined }).subscribe(x => this.items.set([...x].sort((a, b) => b.expenseDate.localeCompare(a.expenseDate)))); }
+  accountName(id: string): string { return this.accounts().find(a => a.id === id)?.name ?? ''; }
+  openNew(): void { this.category = ''; this.amount = ''; this.title = ''; this.vendor = ''; this.date = todayIso(); this.hasDocument = true; this.reason = ''; this.open.set(true); }
+
+  save(): void {
+    const amount = parseMoney(this.amount);
+    if (!this.category.trim() || !this.title.trim() || !amount) { this.toast.error('Kategori, açıklama ve tutar zorunludur.'); return; }
+    if (!this.hasDocument && !this.reason.trim()) { this.toast.error('Belgenin neden olmadığını yazın.'); return; }
+    this.busy.set(true);
+    this.api.recordExpense({ financialAccountId: this.accountId, category: this.category.trim(), title: this.title.trim(), vendorName: this.vendor.trim() || null,
+      amountMinorUnits: amount, expenseDate: this.date, hasDocument: this.hasDocument, noDocumentReason: this.hasDocument ? null : this.reason.trim() }).subscribe({
+      next: () => { this.busy.set(false); this.open.set(false); this.toast.success('Gider kaydedildi.'); this.load(); },
+      error: e => { this.busy.set(false); this.toast.error(errorText(e)); }
+    });
+  }
+
+  markDoc(x: Expense): void { this.api.markExpenseDocument(x.id).subscribe({ next: () => { this.toast.success('Belge işaretlendi.'); this.load(); }, error: e => this.toast.error(errorText(e)) }); }
+
+  async reverse(x: Expense): Promise<void> {
+    const r = await this.confirm.ask({ title: 'Gider iptal edilsin mi?', text: `${x.title} · ${money(x.amountMinorUnits)}. Kayıt silinmez; iptal kaydı oluşur.`, reasonLabel: 'Gerekçe', danger: true, confirmText: 'İptal et' });
+    if (!r.ok) return;
+    this.api.reverseEntry(x.ledgerEntryId!, r.reason).subscribe({ next: () => { this.toast.success('Gider iptal edildi.'); this.load(); }, error: e => this.toast.error(errorText(e)) });
+  }
+}

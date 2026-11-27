@@ -88,7 +88,7 @@ public sealed class PaymentChannelOperations(
         ["00203"] = "Albaraka Türk", ["00123"] = "HSBC", ["00099"] = "ING", ["00146"] = "Odeabank", ["00143"] = "Aktif Bank"
     };
 
-    private static string? BankFromIban(string? iban) =>
+    public static string? BankFromIban(string? iban) =>
         iban is { Length: 26 } && Banks.TryGetValue(iban[4..9], out var bank) ? bank : null;
 
     private static string? Mask(string? iban) => iban is { Length: > 8 } ? $"{iban[..4]}…{iban[^4..]}" : iban;

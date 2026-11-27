@@ -25,7 +25,9 @@ public sealed record LedgerReportRowDto(
     long AmountMinorUnits,
     string Description,
     Guid? ReversalOfEntryId,
-    DateTimeOffset CreatedAtUtc);
+    DateTimeOffset CreatedAtUtc,
+    string? ReceiptNumber = null,
+    bool IsReversed = false);
 
 public sealed record UnitBalanceAgingDto(
     Guid UnitId,

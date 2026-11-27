@@ -110,7 +110,7 @@ public sealed class SiteManagementFinanceOperations(SiteManagementDbContext db, 
         await db.SaveChangesAsync(ct);
         return new ExpenseListItemDto(
             expense.Id, expense.FinancialAccountId, expense.Category, expense.Title, expense.VendorName,
-            expense.AmountMinorUnits, expense.ExpenseDate, expense.HasDocument, expense.NoDocumentReason, expense.CreatedAtUtc);
+            expense.AmountMinorUnits, expense.ExpenseDate, expense.HasDocument, expense.NoDocumentReason, expense.CreatedAtUtc, expense.LedgerEntryId);
     }
 
     public async Task<IReadOnlyList<ExpenseListItemDto>> GetExpensesAsync(
@@ -127,7 +127,8 @@ public sealed class SiteManagementFinanceOperations(SiteManagementDbContext db, 
             .ThenByDescending(x => x.CreatedAtUtc)
             .Select(x => new ExpenseListItemDto(
                 x.Id, x.FinancialAccountId, x.Category, x.Title, x.VendorName,
-                x.AmountMinorUnits, x.ExpenseDate, x.HasDocument, x.NoDocumentReason, x.CreatedAtUtc))
+                x.AmountMinorUnits, x.ExpenseDate, x.HasDocument, x.NoDocumentReason, x.CreatedAtUtc, x.LedgerEntryId,
+                x.LedgerEntryId != null && db.LedgerEntries.Any(e => e.ReversalOfEntryId == x.LedgerEntryId)))
             .ToListAsync(ct);
     }
 
