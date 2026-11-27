@@ -25,6 +25,18 @@ export interface AdminPropertyItem {
   planName?: string | null;
   monthlyLateFeePercent: number;
   createdAtUtc: string;
+  trialEndsAtUtc?: string | null;
+  planEndsAtUtc?: string | null;
+  billingOwnerUserId?: string | null;
+}
+
+/** OnAl Site Takip company details shown on the site, e-mails and receipts. */
+export interface SiteCompanyProfile {
+  brandName: string; legalName: string; domain: string; companyWebsite?: string | null; phone?: string | null; secondaryPhone?: string | null;
+  whatsApp?: string | null; email?: string | null; supportEmail?: string | null; address?: string | null; city?: string | null;
+  taxOffice?: string | null; taxNumber?: string | null; mersisNumber?: string | null; kepAddress?: string | null; logoUrl?: string | null;
+  logoDarkUrl?: string | null; faviconUrl?: string | null; instagram?: string | null; linkedIn?: string | null; x?: string | null;
+  youTube?: string | null; facebook?: string | null; workingHours?: string | null; updatedAtUtc?: string;
 }
 
 export interface AdminCmsSection {
@@ -82,9 +94,18 @@ export class SiteManagementAdminService {
 
   updatePropertyPlan(
     propertyId: string,
-    payload: { planName?: string | null; unitCapacityLimit: number; status: number; monthlyLateFeePercent: number }
+    payload: { planName?: string | null; unitCapacityLimit: number; status: number; monthlyLateFeePercent: number;
+      planEndsAtUtc: string | null; trialEndsAtUtc: string | null; billingOwnerUserId?: string | null }
   ): Observable<AdminPropertyItem> {
     return this.http.put<AdminPropertyItem>(`${this.base}/properties/${propertyId}/plan`, payload);
+  }
+
+  getCompany(): Observable<SiteCompanyProfile> {
+    return this.http.get<SiteCompanyProfile>(`${this.base}/company`);
+  }
+
+  saveCompany(payload: SiteCompanyProfile): Observable<SiteCompanyProfile> {
+    return this.http.put<SiteCompanyProfile>(`${this.base}/company`, payload);
   }
 
   getCmsSections(): Observable<AdminCmsSection[]> {

@@ -7,11 +7,23 @@ import {
   AdminPropertyItem,
   ContactInquiryItem,
   PushProviderConfig,
+  SiteCompanyProfile,
   SiteManagementAdminOverview,
   SiteManagementAdminService
 } from './site-management-admin.service';
 
-type AdminTab = 'overview' | 'properties' | 'cms' | 'inquiries' | 'push';
+type AdminTab = 'overview' | 'properties' | 'company' | 'cms' | 'inquiries' | 'push';
+
+const COMPANY_FIELDS: { key: keyof SiteCompanyProfile; label: string; type?: string; wide?: boolean }[] = [
+  { key: 'brandName', label: 'Marka adı' }, { key: 'legalName', label: 'Ticari unvan', wide: true }, { key: 'domain', label: 'Alan adı' },
+  { key: 'companyWebsite', label: 'Şirket sitesi (https://)' }, { key: 'phone', label: 'Telefon' }, { key: 'secondaryPhone', label: 'İkinci telefon' },
+  { key: 'whatsApp', label: 'WhatsApp (90…)' }, { key: 'email', label: 'E-posta', type: 'email' }, { key: 'supportEmail', label: 'Destek e-postası', type: 'email' },
+  { key: 'address', label: 'Adres', wide: true }, { key: 'city', label: 'İl' }, { key: 'workingHours', label: 'Çalışma saatleri' },
+  { key: 'taxOffice', label: 'Vergi dairesi' }, { key: 'taxNumber', label: 'Vergi no' }, { key: 'mersisNumber', label: 'MERSİS no' }, { key: 'kepAddress', label: 'KEP adresi' },
+  { key: 'logoUrl', label: 'Logo (https://)', wide: true }, { key: 'logoDarkUrl', label: 'Koyu zemin logosu (https://)', wide: true }, { key: 'faviconUrl', label: 'Favicon (https://)' },
+  { key: 'instagram', label: 'Instagram (https://)' }, { key: 'linkedIn', label: 'LinkedIn (https://)' }, { key: 'x', label: 'X (https://)' },
+  { key: 'youTube', label: 'YouTube (https://)' }, { key: 'facebook', label: 'Facebook (https://)' }
+];
 
 @Component({
   selector: 'app-site-management-admin',
@@ -21,10 +33,10 @@ type AdminTab = 'overview' | 'properties' | 'cms' | 'inquiries' | 'push';
     <section class="ui-page space-y-6" aria-labelledby="site-admin-title">
       <header class="ui-page-header">
         <div>
-          <p class="text-xs font-bold uppercase tracking-wider" style="color: var(--ui-brand);">ÜRÜN OPERASYONLARI · SİTE YÖNETİMİ</p>
-          <h1 id="site-admin-title" class="ui-page-title">Site &amp; Apartman Yönetimi</h1>
+          <p class="text-xs font-bold uppercase tracking-wider" style="color: var(--ui-brand);">ÜRÜN OPERASYONLARI · ONAL SİTE TAKİP</p>
+          <h1 id="site-admin-title" class="ui-page-title">OnAl Site Takip</h1>
           <p class="ui-page-description">
-            Sistem yöneticisi merkezi: tüm siteler, abonelik/daire limitleri, ana sayfa (CMS) içerikleri, demo talepleri ve kontrollü panel önizleme (View-As).
+            OnAl Site Takip yönetimi: tüm siteler, abonelik ve daire sınırları, şirket bilgileri, ana sayfa içerikleri, demo talepleri ve push ayarı.
           </p>
         </div>
         <button type="button" class="primary" (click)="refreshCurrent()" [disabled]="loading()">Yenile</button>
@@ -34,6 +46,7 @@ type AdminTab = 'overview' | 'properties' | 'cms' | 'inquiries' | 'push';
       <nav class="flex flex-wrap gap-2 border-b pb-3" style="border-color: var(--ui-border);">
         <button type="button" [class]="tab() === 'overview' ? 'primary' : 'secondary'" (click)="switchTab('overview')">Genel Bakış</button>
         <button type="button" [class]="tab() === 'properties' ? 'primary' : 'secondary'" (click)="switchTab('properties')">Siteler &amp; Paketler</button>
+        <button type="button" [class]="tab() === 'company' ? 'primary' : 'secondary'" (click)="switchTab('company')">Şirket bilgileri</button>
         <button type="button" [class]="tab() === 'cms' ? 'primary' : 'secondary'" (click)="switchTab('cms')">Ana Sayfa (CMS)</button>
         <button type="button" [class]="tab() === 'inquiries' ? 'primary' : 'secondary'" (click)="switchTab('inquiries')">Demo Talepleri</button>
         <button type="button" [class]="tab() === 'push' ? 'primary' : 'secondary'" (click)="switchTab('push')">Push &amp; Firebase (FCM)</button>
@@ -86,7 +99,7 @@ type AdminTab = 'overview' | 'properties' | 'cms' | 'inquiries' | 'push';
                 <th>Paket</th>
                 <th>KMK %</th>
                 <th>Durum</th>
-                <th>İşlemler &amp; View-As</th>
+                <th>İşlemler</th>
               </tr>
             </thead>
             <tbody>
@@ -98,7 +111,7 @@ type AdminTab = 'overview' | 'properties' | 'cms' | 'inquiries' | 'push';
                   </td>
                   <td>{{ propertyTypeLabel(item.propertyType) }}</td>
                   <td>{{ item.activeUnitCount }} / {{ item.unitCapacityLimit }}</td>
-                  <td>{{ item.planName || 'Standart' }}</td>
+                  <td>{{ item.planName || 'Standart' }}<div class="text-xs muted">{{ planText(item) }}</div></td>
                   <td>%{{ item.monthlyLateFeePercent }}</td>
                   <td>
                     <span class="ui-status" [class]="item.status === 1 ? 'ui-status--success' : 'ui-status--warning'">
@@ -108,9 +121,6 @@ type AdminTab = 'overview' | 'properties' | 'cms' | 'inquiries' | 'push';
                   <td>
                     <div class="flex flex-wrap gap-1.5">
                       <button type="button" class="secondary" (click)="selectProperty(item)">Plan/Ayar</button>
-                      <button type="button" class="secondary" (click)="openViewAs(item, 'manager')">Yönetici Gör</button>
-                      <button type="button" class="secondary" (click)="openViewAs(item, 'auditor')">Denetmen Gör</button>
-                      <button type="button" class="secondary" (click)="openViewAs(item, 'resident')">Oturan Gör</button>
                     </div>
                   </td>
                 </tr>
@@ -144,11 +154,39 @@ type AdminTab = 'overview' | 'properties' | 'cms' | 'inquiries' | 'push';
                   <option [ngValue]="2">Askıya Alınmış</option>
                 </select>
               </label>
+              <label class="block space-y-1">
+                <span class="text-xs font-bold muted">Elle verilen plan bitişi (boş = yok)</span>
+                <input name="planEnds" type="date" [(ngModel)]="editPlanEnds" class="w-full p-2 rounded-lg border" />
+              </label>
+              <label class="block space-y-1">
+                <span class="text-xs font-bold muted">Deneme bitişi (boş = yok)</span>
+                <input name="trialEnds" type="date" [(ngModel)]="editTrialEnds" class="w-full p-2 rounded-lg border" />
+              </label>
             </div>
+            <p class="text-xs muted">Sıra: elle verilen plan → deneme → abonelik servisi (billing). Plan da deneme de bitmişse site yönetimi salt okunur olur; sakinler ödemeye devam eder.</p>
             <div class="ui-actions">
               <button type="button" class="secondary" (click)="editingProperty.set(null)">Vazgeç</button>
               <button type="submit" class="primary">Kaydet</button>
             </div>
+          </form>
+        }
+      }
+
+      @if (tab() === 'company') {
+        @if (company(); as c) {
+          <form class="ui-card p-5 space-y-4" (ngSubmit)="saveCompany()">
+            <h2 class="ui-card-title">OnAl Site Takip — şirket bilgileri</h2>
+            <p class="text-sm muted">onalsitetakip.com alt bilgisinde, iletişim sayfasında, yasal metinlerde ve e-postalarda kullanılır.</p>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              @for (f of companyFields; track f.key) {
+                <label class="block space-y-1" [class.lg:col-span-2]="f.wide">
+                  <span class="text-xs font-bold muted">{{ f.label }}</span>
+                  <input [name]="f.key" [type]="f.type ?? 'text'" [(ngModel)]="$any(c)[f.key]" class="w-full p-2 rounded-lg border" />
+                </label>
+              }
+            </div>
+            @if (c.logoUrl) { <img [src]="c.logoUrl" alt="Logo önizleme" class="h-12" /> }
+            <div class="ui-actions"><button type="submit" class="primary">Kaydet</button></div>
           </form>
         }
       }
@@ -357,6 +395,10 @@ export class SiteManagementAdminComponent implements OnInit {
 
   readonly editingProperty = signal<AdminPropertyItem | null>(null);
   editPlanName = '';
+  editPlanEnds = '';
+  editTrialEnds = '';
+  readonly companyFields = COMPANY_FIELDS;
+  readonly company = signal<SiteCompanyProfile | null>(null);
   editUnitLimit = 25;
   editLateFee = 5;
   editStatus = 1;
@@ -383,6 +425,7 @@ export class SiteManagementAdminComponent implements OnInit {
     switch (this.tab()) {
       case 'overview': this.loadOverview(); break;
       case 'properties': this.loadProperties(); break;
+      case 'company': this.loadCompany(); break;
       case 'cms': this.loadCms(); break;
       case 'inquiries': this.loadInquiries(); break;
       case 'push': this.loadPushConfig(); break;
@@ -405,6 +448,30 @@ export class SiteManagementAdminComponent implements OnInit {
     this.editUnitLimit = item.unitCapacityLimit;
     this.editLateFee = item.monthlyLateFeePercent;
     this.editStatus = item.status;
+    this.editPlanEnds = item.planEndsAtUtc?.slice(0, 10) ?? '';
+    this.editTrialEnds = item.trialEndsAtUtc?.slice(0, 10) ?? '';
+  }
+
+  planText(item: AdminPropertyItem): string {
+    const now = Date.now();
+    const d = (v: string) => new Date(v).toLocaleDateString('tr-TR');
+    if (item.planEndsAtUtc && new Date(item.planEndsAtUtc).getTime() > now) return `Plan ${d(item.planEndsAtUtc)} tarihine kadar`;
+    if (item.trialEndsAtUtc && new Date(item.trialEndsAtUtc).getTime() > now) return `Deneme ${d(item.trialEndsAtUtc)} tarihine kadar`;
+    if (item.planEndsAtUtc || item.trialEndsAtUtc) return 'Süresi doldu (abonelik servisi yoksa salt okunur)';
+    return 'Süresiz';
+  }
+
+  loadCompany(): void {
+    this.service.getCompany().subscribe({ next: c => this.company.set(c), error: () => this.error.set('Şirket bilgileri alınamadı.') });
+  }
+
+  saveCompany(): void {
+    const c = this.company();
+    if (!c) return;
+    this.service.saveCompany(c).subscribe({
+      next: saved => { this.company.set(saved); this.feedback.set('Şirket bilgileri kaydedildi.'); },
+      error: err => this.error.set(err?.error?.message ?? 'Şirket bilgileri kaydedilemedi.')
+    });
   }
 
   savePropertyPlan(): void {
@@ -414,7 +481,9 @@ export class SiteManagementAdminComponent implements OnInit {
       planName: this.editPlanName,
       unitCapacityLimit: this.editUnitLimit,
       status: this.editStatus,
-      monthlyLateFeePercent: this.editLateFee
+      monthlyLateFeePercent: this.editLateFee,
+      planEndsAtUtc: this.editPlanEnds ? new Date(this.editPlanEnds + 'T23:59:59+03:00').toISOString() : null,
+      trialEndsAtUtc: this.editTrialEnds ? new Date(this.editTrialEnds + 'T23:59:59+03:00').toISOString() : null
     }).subscribe({
       next: () => {
         this.editingProperty.set(null);
@@ -423,12 +492,6 @@ export class SiteManagementAdminComponent implements OnInit {
       },
       error: () => this.error.set('Plan ayarları güncellenemedi.')
     });
-  }
-
-  openViewAs(item: AdminPropertyItem, role: 'manager' | 'auditor' | 'resident'): void {
-    const url = `http://localhost:4204/portal?propertyId=${encodeURIComponent(item.id)}&viewAs=${role}`;
-    window.open(url, '_blank', 'noopener');
-    this.feedback.set(`${item.name} için ${role} önizleme penceresi açıldı (AuditLog destekli).`);
   }
 
   editCms(sec: AdminCmsSection): void {
