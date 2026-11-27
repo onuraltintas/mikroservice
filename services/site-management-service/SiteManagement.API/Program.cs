@@ -51,8 +51,12 @@ builder.Services.AddHttpClient<SiteManagement.Infrastructure.Payments.PaytrCardG
 builder.Services.AddTransient<SiteManagement.Infrastructure.Payments.ICardGateway>(sp => sp.GetRequiredService<SiteManagement.Infrastructure.Payments.IyzicoCardGateway>());
 builder.Services.AddTransient<SiteManagement.Infrastructure.Payments.ICardGateway>(sp => sp.GetRequiredService<SiteManagement.Infrastructure.Payments.PaytrCardGateway>());
 builder.Services.AddScoped<SiteManagement.Infrastructure.Payments.CardPaymentOperations>();
+builder.Services.AddScoped<SiteManagement.Infrastructure.Notifications.NotificationOperations>();
 if (builder.Configuration.GetValue("SiteManagement:RunJobs", !builder.Environment.IsEnvironment("Testing")))
+{
     builder.Services.AddHostedService<FinanceScheduler>();
+    builder.Services.AddHostedService<SiteManagement.Infrastructure.Notifications.NotificationDispatcher>();
+}
 builder.Services.AddScoped<ISiteManagementAccountErasureService, SiteManagementAccountErasureService>();
 // Review K6: the shared, persistent (and in production certificate-protected) key ring; FCM keys stay readable after a restart.
 builder.Services.AddPersistentDataProtection(builder.Configuration, "EduPlatform.SiteManagement", builder.Environment.IsProduction());
@@ -193,6 +197,7 @@ app.MapPhase2FinanceEndpoints();
 app.MapChargeEndpoints();
 app.MapPaymentChannelEndpoints();
 app.MapCardPaymentEndpoints();
+app.MapNotificationEndpoints();
 app.MapPhase3Endpoints();
 app.MapPhase4Endpoints();
 app.MapPhase5Endpoints();

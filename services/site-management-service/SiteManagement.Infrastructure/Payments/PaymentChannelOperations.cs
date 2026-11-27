@@ -148,6 +148,7 @@ public sealed class PaymentChannelOperations(
             ChargeIdsJson = JsonSerializer.Serialize(req.ChargeIds ?? []), CreatedAtUtc = Now
         };
         db.PaymentNotices.Add(notice);
+        db.NotificationOutbox.Add(new NotificationOutboxItem { Id = Guid.NewGuid(), PropertyId = propertyId, Kind = NotificationEventKind.NoticeCreated, RefId = notice.Id, CreatedAtUtc = Now });
         Audit(propertyId, userId, "PaymentNoticeCreated", nameof(PaymentNotice), notice.Id.ToString(), new { notice.AmountMinorUnits, notice.TransferDate });
         await db.SaveChangesAsync(ct);
         return (await GetNoticesAsync(propertyId, null, null, notice.Id, ct)).Single();
@@ -226,6 +227,7 @@ public sealed class PaymentChannelOperations(
         if (notice.Status != PaymentNoticeStatus.Pending) throw new FinanceRuleException("Notice.Done", "Bu bildirim zaten sonuçlanmış.");
         notice.Status = PaymentNoticeStatus.Rejected;
         notice.RejectionReason = reason.Trim();
+        db.NotificationOutbox.Add(new NotificationOutboxItem { Id = Guid.NewGuid(), PropertyId = propertyId, Kind = NotificationEventKind.NoticeRejected, RefId = notice.Id, CreatedAtUtc = Now });
         notice.ReviewedByUserId = actor;
         notice.ReviewedAtUtc = Now;
         Audit(propertyId, actor, "PaymentNoticeRejected", nameof(PaymentNotice), notice.Id.ToString(), new { reason });

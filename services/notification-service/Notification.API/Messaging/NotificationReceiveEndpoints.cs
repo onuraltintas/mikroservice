@@ -65,6 +65,7 @@ public static class NotificationReceiveEndpoints
         new("course-management-owner-email", typeof(CourseManagementOwnerEmailConsumer), CourseManagement: true),
         new("site-management-due-reminder", typeof(SiteManagementDueReminderConsumer), SiteManagement: true),
         new("site-management-online-payment", typeof(SiteManagementOnlinePaymentConsumer), SiteManagement: true),
+        new("site-management-email", typeof(SiteManagementEmailConsumer), SiteManagement: true),
         new("notification-privacy-erasure-assessment", typeof(NotificationErasureAssessmentRequestedConsumer)),
         new("notification-privacy-erasure-execution", typeof(NotificationErasureExecutionRequestedConsumer)),
         new("notification-realtime", typeof(NotificationRealtimeConsumer)),

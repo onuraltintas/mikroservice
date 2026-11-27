@@ -244,6 +244,7 @@ public sealed class SiteManagementProfileAndRoleOperations(
             IsRevoked = false
         };
         db.PropertyInvitations.Add(inv);
+        db.NotificationOutbox.Add(new NotificationOutboxItem { Id = Guid.NewGuid(), PropertyId = propertyId, Kind = NotificationEventKind.InvitationCreated, RefId = inv.Id, CreatedAtUtc = now });
 
         db.AuditLogEntries.Add(new AuditLogEntry
         {

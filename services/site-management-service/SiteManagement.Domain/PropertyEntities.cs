@@ -63,6 +63,13 @@ public sealed class Property
     public int LastReceiptNumber { get; set; }
     /// <summary>Plan 2.6c: statement lines matched with at least this score are applied without asking (0 = never).</summary>
     public int StatementAutoApplyThreshold { get; set; } = 85;
+    /// <summary>Plan section 3: reminder N days before the due date (0 = off).</summary>
+    public int ReminderDaysBefore { get; set; } = 3;
+    public bool ReminderOnDueDate { get; set; } = true;
+    /// <summary>Days after the due date on which an overdue reminder goes out, e.g. "1,7,30".</summary>
+    public string OverdueReminderDays { get; set; } = "1,7,30";
+    public bool NotifyOwnerOfTenantDebt { get; set; } = true;
+    public bool NotifyNewCharges { get; set; } = true;
     public int UnitCapacityLimit { get; set; } = 25;
     public string? PlanName { get; set; }
     /// <summary>Sakinlerin kayıt sonrası bina/siteye katılım talebi göndermesi için kısa kod (ör. PALMIYE-4821).</summary>

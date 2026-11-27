@@ -46,6 +46,10 @@ public sealed class SiteManagementDbContext(DbContextOptions<SiteManagementDbCon
     public DbSet<PeriodLock> PeriodLocks => Set<PeriodLock>();
     public DbSet<PaymentNotice> PaymentNotices => Set<PaymentNotice>();
     public DbSet<PropertyCardSettings> PropertyCardSettings => Set<PropertyCardSettings>();
+    public DbSet<UserNotification> UserNotifications => Set<UserNotification>();
+    public DbSet<NotificationPreference> NotificationPreferences => Set<NotificationPreference>();
+    public DbSet<Broadcast> Broadcasts => Set<Broadcast>();
+    public DbSet<NotificationOutboxItem> NotificationOutbox => Set<NotificationOutboxItem>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -450,6 +454,39 @@ public sealed class SiteManagementDbContext(DbContextOptions<SiteManagementDbCon
             entity.Property(x => x.CommissionPercent).HasPrecision(5, 2);
             entity.HasIndex(x => x.PropertyId).IsUnique();
         });
+        modelBuilder.Entity<UserNotification>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Category).HasMaxLength(32).IsRequired();
+            entity.Property(x => x.Title).HasMaxLength(160).IsRequired();
+            entity.Property(x => x.Body).HasMaxLength(1000).IsRequired();
+            entity.Property(x => x.Link).HasMaxLength(300);
+            entity.HasIndex(x => new { x.UserId, x.ReadAtUtc, x.CreatedAtUtc });
+            entity.HasIndex(x => x.BroadcastId);
+            entity.HasIndex(x => x.PushPending);
+        });
+        modelBuilder.Entity<NotificationPreference>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.PushOffJson).HasMaxLength(1000).IsRequired();
+            entity.Property(x => x.EmailOffJson).HasMaxLength(1000).IsRequired();
+            entity.HasIndex(x => x.UserId).IsUnique();
+        });
+        modelBuilder.Entity<Broadcast>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Title).HasMaxLength(160).IsRequired();
+            entity.Property(x => x.Body).HasMaxLength(2000).IsRequired();
+            entity.Property(x => x.TargetIdsJson).HasMaxLength(8000).IsRequired();
+            entity.HasIndex(x => new { x.PropertyId, x.SentAtUtc, x.ScheduledAtUtc });
+        });
+        modelBuilder.Entity<Property>().Property(x => x.OverdueReminderDays).HasMaxLength(40);
+        modelBuilder.Entity<NotificationOutboxItem>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.HasIndex(x => x.CreatedAtUtc);
+        });
+
         modelBuilder.Entity<PaymentIntent>().Property(x => x.ChargeIdsJson).HasMaxLength(8000);
         modelBuilder.Entity<PaymentIntent>().Property(x => x.ProviderToken).HasMaxLength(200);
         modelBuilder.Entity<PaymentIntent>().Property(x => x.FailureReason).HasMaxLength(320);

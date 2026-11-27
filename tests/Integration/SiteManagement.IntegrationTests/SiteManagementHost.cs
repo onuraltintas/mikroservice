@@ -56,6 +56,8 @@ public sealed class SiteManagementHost : IAsyncLifetime
             builder.UseSetting("JWT_KEY_ID", "tests");
             builder.UseSetting("AllowedHosts", "*");
             builder.UseSetting("SiteManagement:Payments:iyzico:WebhookSecret", WebhookSecret);
+            // Messages stay in the bus outbox, so tests can read what would have been sent.
+            builder.UseSetting("SiteManagement:OutboxQueryDelaySeconds", "3600");
         });
 
         PropertyId = await SetupAsync(Manager, "Çınar Park");

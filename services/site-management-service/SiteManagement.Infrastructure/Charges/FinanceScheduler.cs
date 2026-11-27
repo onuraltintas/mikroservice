@@ -44,7 +44,20 @@ public sealed class FinanceScheduler(IServiceScopeFactory scopes, TimeProvider t
                 db.ChangeTracker.Clear();
                 fees += (await ops.RunLateFeesAsync(propertyId, today, Guid.Empty, ct)).ChargesCreated;
             }
-            logger.LogInformation("Site Takip finance run: {Batches} recurring batches, {Fees} late fees.", recurring.BatchesCreated, fees);
+            // Plan section 3: reminders from 09:00 (Istanbul) on; each charge and kind is sent once.
+            var reminders = 0;
+            var localHour = TimeZoneInfo.ConvertTime(time.GetUtcNow(), TimeZoneInfo.FindSystemTimeZoneById("Europe/Istanbul")).Hour;
+            if (localHour >= 9)
+            {
+                var notifications = scope.ServiceProvider.GetRequiredService<Notifications.NotificationOperations>();
+                var active = await db.Properties.AsNoTracking().Where(p => p.Status == Domain.PropertyStatus.Active).Select(p => p.Id).ToListAsync(ct);
+                foreach (var propertyId in active)
+                {
+                    db.ChangeTracker.Clear();
+                    reminders += (await notifications.RunRemindersAsync(propertyId, today, ct)).Sent;
+                }
+            }
+            logger.LogInformation("Site Takip finance run: {Batches} recurring batches, {Fees} late fees, {Reminders} reminders.", recurring.BatchesCreated, fees, reminders);
         }
         finally
         {

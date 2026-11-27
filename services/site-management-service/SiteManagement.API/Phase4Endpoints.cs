@@ -16,15 +16,7 @@ public static class Phase4Endpoints
         var members = api.MapGroup("").RequirePropertyRoles(PropertyRoleSets.AnyMember);
 
         // Plan 2.6a: card payments moved to CardPaymentEndpoints (the site's own iyzico/PayTR account).
-        managers.MapPost("/reminders/run-due-check", async (
-            Guid propertyId,
-            DateOnly? asOf,
-            ISiteManagementPhase4Operations ops,
-            CancellationToken ct) =>
-        {
-            var date = asOf ?? DateOnly.FromDateTime(DateTime.UtcNow);
-            return Results.Ok(await ops.RunDueRemindersAsync(propertyId, date, ct));
-        });
+        // Plan section 3: due reminders moved to NotificationEndpoints (based on charges with a balance).
 
     }
 

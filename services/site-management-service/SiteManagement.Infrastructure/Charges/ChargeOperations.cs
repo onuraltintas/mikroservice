@@ -229,6 +229,7 @@ public sealed class ChargeOperations(SiteManagementDbContext db, TimeProvider ti
 
         batch.Status = ChargeBatchStatus.Published;
         batch.PublishedAtUtc = Now;
+        db.NotificationOutbox.Add(new NotificationOutboxItem { Id = Guid.NewGuid(), PropertyId = propertyId, Kind = NotificationEventKind.ChargesPublished, RefId = batch.Id, CreatedAtUtc = Now });
         Audit(propertyId, actor, "ChargeBatchPublished", nameof(ChargeBatch), batch.Id.ToString(), new { batch.TotalMinorUnits, batch.LineCount });
         await db.SaveChangesAsync(ct);
 
@@ -530,6 +531,7 @@ public sealed class ChargeOperations(SiteManagementDbContext db, TimeProvider ti
             ReceiptNumber = receipt, CreatedByUserId = actor, CreatedAtUtc = Now
         };
         db.LedgerEntries.Add(entry);
+        db.NotificationOutbox.Add(new NotificationOutboxItem { Id = Guid.NewGuid(), PropertyId = propertyId, Kind = NotificationEventKind.PaymentRecorded, RefId = entry.Id, CreatedAtUtc = Now });
         Audit(propertyId, actor, "PaymentRecorded", nameof(LedgerEntry), entry.Id.ToString(), new { req.AmountMinorUnits, receipt, req.PaymentMethod });
         await db.SaveChangesAsync(ct);
 
