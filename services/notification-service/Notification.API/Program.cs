@@ -95,6 +95,7 @@ builder.Services.AddOptions<PublicAppUrlOptions>()
 
 // Add services
 var courseManagementEnabled = CourseManagementFeature.IsEnabled(builder.Configuration);
+var siteManagementEnabled = builder.Configuration.GetValue<bool>("SiteManagement:Enabled");
 builder.Services.AddControllers(options => options.Conventions.Add(new CourseManagementFeature.ControllerConvention(courseManagementEnabled)))
     .AddEduPlatformApiConventions();
 builder.Services.AddEduPlatformApiVersioning();
@@ -221,7 +222,7 @@ builder.Services.AddAuthorization(options => options.AddPolicy("CourseManagement
 builder.Services.AddMassTransit(x =>
 {
     // Consumers and their queues are listed once, in NotificationReceiveEndpoints.
-    x.AddNotificationConsumers(courseManagementEnabled);
+    x.AddNotificationConsumers(courseManagementEnabled, siteManagementEnabled);
     
     // Outbox Pattern Configuration
     x.AddEntityFrameworkOutbox<NotificationDbContext>(o =>
@@ -250,7 +251,7 @@ builder.Services.AddMassTransit(x =>
             h.Password(rabbitPass);
         });
 
-        cfg.ConfigureNotificationEndpoints(context, courseManagementEnabled);
+        cfg.ConfigureNotificationEndpoints(context, courseManagementEnabled, siteManagementEnabled);
     });
 });
 

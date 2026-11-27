@@ -1,0 +1,176 @@
+using System.Security.Claims;
+using SiteManagement.Application;
+using SiteManagement.Infrastructure;
+
+namespace SiteManagement.API;
+
+public static class Phase1Endpoints
+{
+    public static void MapPhase1Endpoints(this WebApplication app)
+    {
+        // ---- Public CMS & Inquiry ----
+        var publicGroup = app.MapGroup("/api/site-management/v1/cms").AllowAnonymous();
+
+        publicGroup.MapPost("/inquiries", async (
+            CreateContactInquiryRequest request,
+            ISiteManagementOperations ops,
+            CancellationToken ct) =>
+        {
+            if (string.IsNullOrWhiteSpace(request.FullName)
+                || string.IsNullOrWhiteSpace(request.Email)
+                || string.IsNullOrWhiteSpace(request.Message))
+            {
+                return Results.BadRequest(new { code = "Validation.Required", message = "Ad soyad, e-posta ve mesaj zorunludur." });
+            }
+
+            var created = await ops.CreateInquiryAsync(request, ct);
+            return Results.Created($"/api/site-management/v1/admin/cms/inquiries/{created.Id}", created);
+        });
+
+        // ---- SystemAdmin Endpoints (consumed by clients/admin-panel) ----
+        var adminGroup = app.MapGroup("/api/site-management/v1/admin").RequireAuthorization("SiteManagementAdmin");
+
+        adminGroup.MapGet("/cms/sections", async (ISiteManagementOperations ops, CancellationToken ct) =>
+            Results.Ok(await ops.GetAllCmsSectionsAsync(ct)));
+
+        adminGroup.MapPut("/cms/sections", async (
+            UpsertCmsSectionRequest request,
+            ClaimsPrincipal user,
+            ISiteManagementOperations ops,
+            CancellationToken ct) =>
+        {
+            if (string.IsNullOrWhiteSpace(request.SectionKey) || string.IsNullOrWhiteSpace(request.Title))
+                return Results.BadRequest(new { code = "Cms.InvalidSection", message = "Bölüm anahtarı ve başlık zorunludur." });
+
+            var saved = await ops.UpsertCmsSectionAsync(request, GetUserId(user), ct);
+            return Results.Ok(saved);
+        });
+
+        adminGroup.MapGet("/cms/inquiries", async (ISiteManagementOperations ops, CancellationToken ct) =>
+            Results.Ok(await ops.GetInquiriesAsync(ct)));
+
+        adminGroup.MapPost("/cms/inquiries/{inquiryId:guid}/review", async (
+            Guid inquiryId,
+            ISiteManagementOperations ops,
+            CancellationToken ct) =>
+        {
+            var ok = await ops.MarkInquiryReviewedAsync(inquiryId, ct);
+            return ok ? Results.NoContent() : Results.NotFound();
+        });
+
+        adminGroup.MapGet("/properties", async (ISiteManagementOperations ops, CancellationToken ct) =>
+            Results.Ok(await ops.GetAllPropertiesForAdminAsync(ct)));
+
+        adminGroup.MapPut("/properties/{propertyId:guid}/plan", async (
+            Guid propertyId,
+            UpdateAdminPropertyPlanRequest request,
+            ClaimsPrincipal user,
+            ISiteManagementOperations ops,
+            CancellationToken ct) =>
+        {
+            var updated = await ops.UpdateAdminPropertyPlanAsync(propertyId, request, GetUserId(user), ct);
+            return updated is null ? Results.NotFound() : Results.Ok(updated);
+        });
+
+        // ---- Product Endpoints (PropertyManager / Auditor / Resident / SystemAdmin View-As) ----
+        var api = app.MapGroup("/api/site-management/v1").RequireAuthorization("SiteManagement");
+
+        api.MapPost("/properties/setup", async (
+            PropertySetupRequest request,
+            ClaimsPrincipal user,
+            ISiteManagementOperations ops,
+            CancellationToken ct) =>
+        {
+            if (string.IsNullOrWhiteSpace(request.Name))
+                return Results.BadRequest(new { code = "Property.NameRequired", message = "Apartman / site adı zorunludur." });
+
+            var structure = await ops.SetupPropertyAsync(request, GetUserId(user), ct);
+            return Results.Created($"/api/site-management/v1/properties/{structure.PropertyId}/structure", structure);
+        });
+
+        api.MapGet("/properties", async (
+            ClaimsPrincipal user,
+            ISiteManagementOperations ops,
+            CancellationToken ct) =>
+        {
+            var isAdmin = user.IsInRole("SystemAdmin");
+            var list = await ops.GetUserPropertiesAsync(GetUserId(user), isAdmin, ct);
+            return Results.Ok(list);
+        });
+
+        api.MapGet("/properties/{propertyId:guid}/structure", async (
+            Guid propertyId,
+            ISiteManagementOperations ops,
+            CancellationToken ct) =>
+        {
+            var structure = await ops.GetPropertyStructureAsync(propertyId, ct);
+            return structure is null ? Results.NotFound() : Results.Ok(structure);
+        });
+
+        api.MapPost("/properties/{propertyId:guid}/blocks", async (
+            Guid propertyId,
+            CreateBlockRequest request,
+            ClaimsPrincipal user,
+            ISiteManagementOperations ops,
+            CancellationToken ct) =>
+        {
+            if (string.IsNullOrWhiteSpace(request.Name))
+                return Results.BadRequest(new { code = "Block.NameRequired", message = "Blok adı zorunludur." });
+
+            var block = await ops.AddBlockAsync(propertyId, request, GetUserId(user), ct);
+            return block is null ? Results.NotFound() : Results.Created($"/api/site-management/v1/properties/{propertyId}/structure", block);
+        });
+
+        api.MapPost("/properties/{propertyId:guid}/units", async (
+            Guid propertyId,
+            CreateUnitRequest request,
+            ClaimsPrincipal user,
+            ISiteManagementOperations ops,
+            CancellationToken ct) =>
+        {
+            if (string.IsNullOrWhiteSpace(request.UnitNumber))
+                return Results.BadRequest(new { code = "Unit.NumberRequired", message = "Daire numarası zorunludur." });
+
+            var unit = await ops.AddUnitAsync(propertyId, request, GetUserId(user), ct);
+            return unit is null ? Results.NotFound() : Results.Created($"/api/site-management/v1/properties/{propertyId}/structure", unit);
+        });
+
+        api.MapPost("/properties/{propertyId:guid}/units/{unitId:guid}/transfer", async (
+            Guid propertyId,
+            Guid unitId,
+            TransferOccupancyRequest request,
+            ClaimsPrincipal user,
+            ISiteManagementOperations ops,
+            CancellationToken ct) =>
+        {
+            if (string.IsNullOrWhiteSpace(request.NewFullName))
+                return Results.BadRequest(new { code = "Occupancy.NameRequired", message = "Yeni sakin adı zorunludur." });
+
+            var created = await ops.TransferOccupancyAsync(propertyId, unitId, request, GetUserId(user), ct);
+            return created is null ? Results.NotFound() : Results.Ok(created);
+        });
+
+        api.MapPost("/properties/{propertyId:guid}/units/bulk-import-csv", async (
+            Guid propertyId,
+            BulkCsvImportPayload payload,
+            ClaimsPrincipal user,
+            ISiteManagementOperations ops,
+            CancellationToken ct) =>
+        {
+            var (rows, errors) = UnitCsvImportParser.Parse(payload.CsvContent);
+            if (errors.Count > 0 && rows.Count == 0)
+                return Results.BadRequest(new { code = "Import.InvalidCsv", errors });
+
+            var result = await ops.BulkImportUnitsAsync(propertyId, rows, GetUserId(user), ct);
+            return Results.Ok(result with { Warnings = [.. result.Warnings, .. errors] });
+        });
+    }
+
+    private static Guid GetUserId(ClaimsPrincipal user)
+    {
+        var raw = user.FindFirstValue("sub");
+        return Guid.TryParse(raw, out var id) ? id : Guid.Empty;
+    }
+
+    public sealed record BulkCsvImportPayload(string CsvContent);
+}

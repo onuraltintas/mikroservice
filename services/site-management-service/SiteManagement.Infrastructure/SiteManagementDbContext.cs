@@ -1,0 +1,356 @@
+using MassTransit;
+using Microsoft.EntityFrameworkCore;
+using SiteManagement.Domain;
+
+namespace SiteManagement.Infrastructure;
+
+public sealed class SiteManagementDbContext(DbContextOptions<SiteManagementDbContext> options) : DbContext(options)
+{
+    public DbSet<Property> Properties => Set<Property>();
+    public DbSet<Block> Blocks => Set<Block>();
+    public DbSet<Unit> Units => Set<Unit>();
+    public DbSet<UnitOccupancy> UnitOccupancies => Set<UnitOccupancy>();
+    public DbSet<PropertyMembership> PropertyMemberships => Set<PropertyMembership>();
+    public DbSet<FinancialAccount> FinancialAccounts => Set<FinancialAccount>();
+    public DbSet<LedgerEntry> LedgerEntries => Set<LedgerEntry>();
+    public DbSet<ExpenseRecord> ExpenseRecords => Set<ExpenseRecord>();
+    public DbSet<BankStatementImport> BankStatementImports => Set<BankStatementImport>();
+    public DbSet<BankStatementLine> BankStatementLines => Set<BankStatementLine>();
+    public DbSet<BankMatchRule> BankMatchRules => Set<BankMatchRule>();
+    public DbSet<PaymentIntent> PaymentIntents => Set<PaymentIntent>();
+    public DbSet<AuditLogEntry> AuditLogEntries => Set<AuditLogEntry>();
+    public DbSet<CmsPageContent> CmsPageContents => Set<CmsPageContent>();
+    public DbSet<ContactInquiry> ContactInquiries => Set<ContactInquiry>();
+    public DbSet<Announcement> Announcements => Set<Announcement>();
+    public DbSet<MaintenanceTicket> MaintenanceTickets => Set<MaintenanceTicket>();
+    public DbSet<PaymentWebhookLog> PaymentWebhookLogs => Set<PaymentWebhookLog>();
+    public DbSet<ReminderDispatchLog> ReminderDispatchLogs => Set<ReminderDispatchLog>();
+    public DbSet<UtilityMeterReading> UtilityMeterReadings => Set<UtilityMeterReading>();
+    public DbSet<VisitorPass> VisitorPasses => Set<VisitorPass>();
+    public DbSet<ParcelRecord> ParcelRecords => Set<ParcelRecord>();
+    public DbSet<AmenityFacility> AmenityFacilities => Set<AmenityFacility>();
+    public DbSet<AmenityReservation> AmenityReservations => Set<AmenityReservation>();
+    public DbSet<MaintenanceSchedule> MaintenanceSchedules => Set<MaintenanceSchedule>();
+    public DbSet<SiteUserProfile> UserProfiles => Set<SiteUserProfile>();
+    public DbSet<PropertyInvitation> PropertyInvitations => Set<PropertyInvitation>();
+    public DbSet<PropertyJoinRequest> PropertyJoinRequests => Set<PropertyJoinRequest>();
+    public DbSet<ExpenseAttachment> ExpenseAttachments => Set<ExpenseAttachment>();
+    public DbSet<MobileDeviceToken> MobileDeviceTokens => Set<MobileDeviceToken>();
+    public DbSet<PushProviderConfig> PushProviderConfigs => Set<PushProviderConfig>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        base.OnModelCreating(modelBuilder);
+
+        modelBuilder.AddInboxStateEntity();
+        modelBuilder.AddOutboxMessageEntity();
+        modelBuilder.AddOutboxStateEntity();
+
+        modelBuilder.Entity<Property>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Name).HasMaxLength(160).IsRequired();
+            entity.Property(x => x.City).HasMaxLength(80);
+            entity.Property(x => x.District).HasMaxLength(80);
+            entity.Property(x => x.Address).HasMaxLength(400);
+            entity.Property(x => x.TaxNumber).HasMaxLength(32);
+            entity.Property(x => x.PlanName).HasMaxLength(80);
+            entity.Property(x => x.JoinCode).HasMaxLength(32).IsRequired();
+            entity.HasIndex(x => x.JoinCode);
+            entity.Property(x => x.MonthlyLateFeePercent).HasPrecision(5, 2);
+        });
+
+        modelBuilder.Entity<Block>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Name).HasMaxLength(80).IsRequired();
+            entity.HasIndex(x => new { x.PropertyId, x.Name }).IsUnique();
+            entity.HasOne(x => x.Property)
+                .WithMany(p => p.Blocks)
+                .HasForeignKey(x => x.PropertyId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Unit>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.UnitNumber).HasMaxLength(32).IsRequired();
+            entity.Property(x => x.AreaSquareMeters).HasPrecision(10, 2);
+            entity.Property(x => x.LandShareRatio).HasPrecision(10, 6);
+            entity.HasIndex(x => new { x.BlockId, x.UnitNumber }).IsUnique();
+            entity.HasIndex(x => x.PropertyId);
+            entity.HasOne(x => x.Block)
+                .WithMany(b => b.Units)
+                .HasForeignKey(x => x.BlockId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<UnitOccupancy>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.FullName).HasMaxLength(160).IsRequired();
+            entity.Property(x => x.PhoneNumber).HasMaxLength(32);
+            entity.Property(x => x.Email).HasMaxLength(160);
+            entity.HasIndex(x => new { x.PropertyId, x.UnitId, x.IsActive });
+            entity.HasIndex(x => x.IdentityUserId);
+            entity.HasOne(x => x.Unit)
+                .WithMany(u => u.Occupancies)
+                .HasForeignKey(x => x.UnitId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<PropertyMembership>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.HasIndex(x => new { x.PropertyId, x.IdentityUserId, x.Role }).IsUnique();
+            entity.HasOne(x => x.Property)
+                .WithMany(p => p.Memberships)
+                .HasForeignKey(x => x.PropertyId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<FinancialAccount>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Name).HasMaxLength(120).IsRequired();
+            entity.Property(x => x.BankName).HasMaxLength(120);
+            entity.Property(x => x.Iban).HasMaxLength(40);
+            entity.Property(x => x.Currency).HasMaxLength(8).IsRequired();
+            entity.HasIndex(x => x.PropertyId);
+            entity.HasOne(x => x.Property)
+                .WithMany(p => p.Accounts)
+                .HasForeignKey(x => x.PropertyId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<LedgerEntry>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Currency).HasMaxLength(8).IsRequired();
+            entity.Property(x => x.Description).HasMaxLength(320).IsRequired();
+            entity.HasIndex(x => new { x.PropertyId, x.EntryDate });
+            entity.HasIndex(x => new { x.PropertyId, x.UnitId });
+        });
+
+        modelBuilder.Entity<ExpenseRecord>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Category).HasMaxLength(80).IsRequired();
+            entity.Property(x => x.Title).HasMaxLength(180).IsRequired();
+            entity.Property(x => x.VendorName).HasMaxLength(160);
+            entity.Property(x => x.NoDocumentReason).HasMaxLength(240);
+            entity.HasIndex(x => new { x.PropertyId, x.ExpenseDate });
+            entity.HasIndex(x => new { x.PropertyId, x.HasDocument });
+        });
+
+        modelBuilder.Entity<BankStatementImport>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.SourceFileName).HasMaxLength(260).IsRequired();
+            entity.Property(x => x.ProviderKey).HasMaxLength(64).IsRequired();
+            entity.HasIndex(x => new { x.PropertyId, x.UploadedAtUtc });
+        });
+
+        modelBuilder.Entity<BankStatementLine>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Description).HasMaxLength(400).IsRequired();
+            entity.Property(x => x.CounterpartyName).HasMaxLength(180);
+            entity.Property(x => x.CounterpartyIban).HasMaxLength(40);
+            entity.Property(x => x.ExternalTransactionHash).HasMaxLength(128).IsRequired();
+            entity.Property(x => x.MatchedExpenseCategory).HasMaxLength(80);
+            entity.HasIndex(x => new { x.PropertyId, x.ExternalTransactionHash }).IsUnique();
+        });
+
+        modelBuilder.Entity<BankMatchRule>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.MatchPattern).HasMaxLength(200).IsRequired();
+            entity.Property(x => x.TargetExpenseCategory).HasMaxLength(80);
+            entity.HasIndex(x => new { x.PropertyId, x.Direction });
+        });
+
+        modelBuilder.Entity<PaymentIntent>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.ProviderKey).HasMaxLength(64).IsRequired();
+            entity.Property(x => x.ExternalReference).HasMaxLength(160);
+            entity.Property(x => x.Currency).HasMaxLength(8).IsRequired();
+            entity.HasIndex(x => new { x.PropertyId, x.Status });
+        });
+
+        modelBuilder.Entity<AuditLogEntry>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Action).HasMaxLength(100).IsRequired();
+            entity.Property(x => x.EntityType).HasMaxLength(80).IsRequired();
+            entity.Property(x => x.EntityId).HasMaxLength(80);
+            entity.HasIndex(x => new { x.PropertyId, x.CreatedAtUtc });
+        });
+
+        modelBuilder.Entity<CmsPageContent>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.SectionKey).HasMaxLength(80).IsRequired();
+            entity.Property(x => x.Title).HasMaxLength(200).IsRequired();
+            entity.Property(x => x.Subtitle).HasMaxLength(400);
+            entity.HasIndex(x => x.SectionKey).IsUnique();
+        });
+
+        modelBuilder.Entity<ContactInquiry>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.FullName).HasMaxLength(140).IsRequired();
+            entity.Property(x => x.Email).HasMaxLength(160).IsRequired();
+            entity.Property(x => x.PhoneNumber).HasMaxLength(32);
+            entity.Property(x => x.PropertyName).HasMaxLength(160);
+            entity.Property(x => x.Message).HasMaxLength(2000).IsRequired();
+            entity.HasIndex(x => x.CreatedAtUtc);
+        });
+
+        modelBuilder.Entity<Announcement>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Title).HasMaxLength(180).IsRequired();
+            entity.Property(x => x.Content).HasMaxLength(4000).IsRequired();
+            entity.HasIndex(x => new { x.PropertyId, x.CreatedAtUtc });
+        });
+
+        modelBuilder.Entity<MaintenanceTicket>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Category).HasMaxLength(80).IsRequired();
+            entity.Property(x => x.Title).HasMaxLength(180).IsRequired();
+            entity.Property(x => x.Description).HasMaxLength(2000).IsRequired();
+            entity.Property(x => x.ManagerNote).HasMaxLength(1000);
+            entity.HasIndex(x => new { x.PropertyId, x.Status });
+        });
+
+        modelBuilder.Entity<PaymentWebhookLog>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.ProviderKey).HasMaxLength(64).IsRequired();
+            entity.Property(x => x.ExternalEventId).HasMaxLength(160).IsRequired();
+            entity.Property(x => x.Status).HasMaxLength(40).IsRequired();
+            entity.HasIndex(x => new { x.ProviderKey, x.ExternalEventId }).IsUnique();
+        });
+
+        modelBuilder.Entity<ReminderDispatchLog>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.ReminderKind).HasMaxLength(40).IsRequired();
+            entity.HasIndex(x => new { x.LedgerEntryId, x.ReminderKind }).IsUnique();
+        });
+
+        modelBuilder.Entity<UtilityMeterReading>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.BillingPeriod).HasMaxLength(16).IsRequired();
+            entity.Property(x => x.PreviousIndex).HasPrecision(12, 3);
+            entity.Property(x => x.CurrentIndex).HasPrecision(12, 3);
+            entity.Property(x => x.Consumption).HasPrecision(12, 3);
+            entity.HasIndex(x => new { x.PropertyId, x.MeterType, x.BillingPeriod });
+        });
+
+        modelBuilder.Entity<VisitorPass>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.VisitorName).HasMaxLength(140).IsRequired();
+            entity.Property(x => x.VehiclePlate).HasMaxLength(24);
+            entity.Property(x => x.QrToken).HasMaxLength(64).IsRequired();
+            entity.HasIndex(x => x.QrToken).IsUnique();
+            entity.HasIndex(x => new { x.PropertyId, x.Status });
+        });
+
+        modelBuilder.Entity<ParcelRecord>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.CarrierName).HasMaxLength(80).IsRequired();
+            entity.Property(x => x.TrackingCode).HasMaxLength(80);
+            entity.HasIndex(x => new { x.PropertyId, x.Status });
+        });
+
+        modelBuilder.Entity<AmenityFacility>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Name).HasMaxLength(100).IsRequired();
+            entity.HasIndex(x => x.PropertyId);
+        });
+
+        modelBuilder.Entity<AmenityReservation>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.HasIndex(x => new { x.FacilityId, x.StartsAtUtc, x.EndsAtUtc });
+        });
+
+        modelBuilder.Entity<MaintenanceSchedule>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.AssetName).HasMaxLength(140).IsRequired();
+            entity.Property(x => x.VendorName).HasMaxLength(140);
+            entity.HasIndex(x => new { x.PropertyId, x.NextDueDate });
+        });
+
+        modelBuilder.Entity<SiteUserProfile>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.FullName).HasMaxLength(160).IsRequired();
+            entity.Property(x => x.Email).HasMaxLength(160);
+            entity.Property(x => x.PhoneNumber).HasMaxLength(32);
+            entity.Property(x => x.PreferredTheme).HasMaxLength(16).IsRequired();
+            entity.HasIndex(x => x.IdentityUserId).IsUnique();
+        });
+
+        modelBuilder.Entity<PropertyInvitation>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Email).HasMaxLength(160).IsRequired();
+            entity.Property(x => x.InviteToken).HasMaxLength(64).IsRequired();
+            entity.HasIndex(x => x.InviteToken).IsUnique();
+            entity.HasIndex(x => new { x.PropertyId, x.Email });
+        });
+
+        modelBuilder.Entity<PropertyJoinRequest>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.FullName).HasMaxLength(160).IsRequired();
+            entity.Property(x => x.Email).HasMaxLength(160);
+            entity.Property(x => x.PhoneNumber).HasMaxLength(32);
+            entity.Property(x => x.BlockName).HasMaxLength(80);
+            entity.Property(x => x.UnitNumber).HasMaxLength(32).IsRequired();
+            entity.Property(x => x.Note).HasMaxLength(400);
+            entity.Property(x => x.RejectionReason).HasMaxLength(320);
+            entity.HasIndex(x => new { x.PropertyId, x.Status });
+            entity.HasIndex(x => new { x.RequesterIdentityUserId, x.Status });
+        });
+
+        modelBuilder.Entity<ExpenseAttachment>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.OriginalFileName).HasMaxLength(260).IsRequired();
+            entity.Property(x => x.ContentType).HasMaxLength(80).IsRequired();
+            entity.Property(x => x.StorageRelativePath).HasMaxLength(400).IsRequired();
+            entity.Property(x => x.Sha256Hex).HasMaxLength(64).IsRequired();
+            entity.HasIndex(x => new { x.PropertyId, x.ExpenseRecordId });
+        });
+
+        modelBuilder.Entity<MobileDeviceToken>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.PushToken).HasMaxLength(512).IsRequired();
+            entity.Property(x => x.DeviceName).HasMaxLength(120);
+            entity.HasIndex(x => x.PushToken).IsUnique();
+            entity.HasIndex(x => new { x.IdentityUserId, x.IsActive });
+        });
+
+        modelBuilder.Entity<PushProviderConfig>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.ProviderKey).HasMaxLength(32).IsRequired();
+            entity.Property(x => x.ProjectId).HasMaxLength(128);
+            entity.Property(x => x.ClientEmail).HasMaxLength(200);
+            entity.Property(x => x.ProtectedPrivateKey).HasMaxLength(8192);
+            entity.HasIndex(x => x.ProviderKey).IsUnique();
+        });
+    }
+}

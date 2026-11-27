@@ -1,0 +1,124 @@
+namespace SiteManagement.Domain;
+
+public enum PropertyType
+{
+    Apartment = 1,
+    Complex = 2,
+    Residence = 3,
+    BusinessCenter = 4
+}
+
+public enum PropertyStatus
+{
+    Active = 1,
+    Suspended = 2,
+    Archived = 3
+}
+
+public enum UnitType
+{
+    Residential = 1,
+    Commercial = 2,
+    Office = 3,
+    CommonArea = 4
+}
+
+public enum OccupancyRole
+{
+    Owner = 1,
+    Tenant = 2
+}
+
+public enum PropertyRole
+{
+    PropertyManager = 1,
+    BoardMember = 2,
+    Auditor = 3,
+    ResidentOwner = 4,
+    ResidentTenant = 5,
+    Staff = 6
+}
+
+public sealed class Property
+{
+    public Guid Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public PropertyType PropertyType { get; set; } = PropertyType.Apartment;
+    public PropertyStatus Status { get; set; } = PropertyStatus.Active;
+    public string? City { get; set; }
+    public string? District { get; set; }
+    public string? Address { get; set; }
+    public string? TaxNumber { get; set; }
+    /// <summary>KMK m.20 varsayılan aylık gecikme tazminatı oranı (%5 = 5.00m).</summary>
+    public decimal MonthlyLateFeePercent { get; set; } = 5.00m;
+    public int UnitCapacityLimit { get; set; } = 25;
+    public string? PlanName { get; set; }
+    /// <summary>Sakinlerin kayıt sonrası bina/siteye katılım talebi göndermesi için kısa kod (ör. PALMIYE-4821).</summary>
+    public string JoinCode { get; set; } = string.Empty;
+    public DateTimeOffset CreatedAtUtc { get; set; }
+    public DateTimeOffset UpdatedAtUtc { get; set; }
+
+    public ICollection<Block> Blocks { get; set; } = [];
+    public ICollection<PropertyMembership> Memberships { get; set; } = [];
+    public ICollection<FinancialAccount> Accounts { get; set; } = [];
+}
+
+public sealed class Block
+{
+    public Guid Id { get; set; }
+    public Guid PropertyId { get; set; }
+    public string Name { get; set; } = "Ana Bina";
+    public int FloorCount { get; set; } = 1;
+    public bool IsDefault { get; set; }
+    public DateTimeOffset CreatedAtUtc { get; set; }
+
+    public Property? Property { get; set; }
+    public ICollection<Unit> Units { get; set; } = [];
+}
+
+public sealed class Unit
+{
+    public Guid Id { get; set; }
+    public Guid PropertyId { get; set; }
+    public Guid BlockId { get; set; }
+    public string UnitNumber { get; set; } = string.Empty;
+    public int FloorNumber { get; set; }
+    public UnitType UnitType { get; set; } = UnitType.Residential;
+    public decimal AreaSquareMeters { get; set; }
+    public decimal LandShareRatio { get; set; }
+    public bool IsActive { get; set; } = true;
+    public DateTimeOffset CreatedAtUtc { get; set; }
+
+    public Block? Block { get; set; }
+    public ICollection<UnitOccupancy> Occupancies { get; set; } = [];
+}
+
+public sealed class UnitOccupancy
+{
+    public Guid Id { get; set; }
+    public Guid PropertyId { get; set; }
+    public Guid UnitId { get; set; }
+    public Guid? IdentityUserId { get; set; }
+    public OccupancyRole Role { get; set; }
+    public string FullName { get; set; } = string.Empty;
+    public string? PhoneNumber { get; set; }
+    public string? Email { get; set; }
+    public DateOnly StartDate { get; set; }
+    public DateOnly? EndDate { get; set; }
+    public bool IsActive { get; set; } = true;
+    public DateTimeOffset CreatedAtUtc { get; set; }
+
+    public Unit? Unit { get; set; }
+}
+
+public sealed class PropertyMembership
+{
+    public Guid Id { get; set; }
+    public Guid PropertyId { get; set; }
+    public Guid IdentityUserId { get; set; }
+    public PropertyRole Role { get; set; }
+    public bool IsActive { get; set; } = true;
+    public DateTimeOffset CreatedAtUtc { get; set; }
+
+    public Property? Property { get; set; }
+}

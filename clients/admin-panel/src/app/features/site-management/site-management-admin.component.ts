@@ -1,0 +1,550 @@
+import { CommonModule } from '@angular/common';
+import { Component, OnInit, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { finalize } from 'rxjs';
+import {
+  AdminCmsSection,
+  AdminPropertyItem,
+  ContactInquiryItem,
+  PushProviderConfig,
+  SiteManagementAdminOverview,
+  SiteManagementAdminService
+} from './site-management-admin.service';
+
+type AdminTab = 'overview' | 'properties' | 'cms' | 'inquiries' | 'push';
+
+@Component({
+  selector: 'app-site-management-admin',
+  standalone: true,
+  imports: [CommonModule, FormsModule],
+  template: `
+    <section class="ui-page space-y-6" aria-labelledby="site-admin-title">
+      <header class="ui-page-header">
+        <div>
+          <p class="text-xs font-bold uppercase tracking-wider" style="color: var(--ui-brand);">ÜRÜN OPERASYONLARI · SİTE YÖNETİMİ</p>
+          <h1 id="site-admin-title" class="ui-page-title">Site &amp; Apartman Yönetimi</h1>
+          <p class="ui-page-description">
+            Sistem yöneticisi merkezi: tüm siteler, abonelik/daire limitleri, ana sayfa (CMS) içerikleri, demo talepleri ve kontrollü panel önizleme (View-As).
+          </p>
+        </div>
+        <button type="button" class="primary" (click)="refreshCurrent()" [disabled]="loading()">Yenile</button>
+      </header>
+
+      <!-- Tabs -->
+      <nav class="flex flex-wrap gap-2 border-b pb-3" style="border-color: var(--ui-border);">
+        <button type="button" [class]="tab() === 'overview' ? 'primary' : 'secondary'" (click)="switchTab('overview')">Genel Bakış</button>
+        <button type="button" [class]="tab() === 'properties' ? 'primary' : 'secondary'" (click)="switchTab('properties')">Siteler &amp; Paketler</button>
+        <button type="button" [class]="tab() === 'cms' ? 'primary' : 'secondary'" (click)="switchTab('cms')">Ana Sayfa (CMS)</button>
+        <button type="button" [class]="tab() === 'inquiries' ? 'primary' : 'secondary'" (click)="switchTab('inquiries')">Demo Talepleri</button>
+        <button type="button" [class]="tab() === 'push' ? 'primary' : 'secondary'" (click)="switchTab('push')">Push &amp; Firebase (FCM)</button>
+      </nav>
+
+      @if (feedback()) {
+        <div class="ui-card p-3.5 text-sm font-semibold" style="border-inline-start: 4px solid var(--ui-success);">
+          {{ feedback() }}
+        </div>
+      }
+
+      @if (error()) {
+        <div class="ui-card p-4" role="alert" style="border-inline-start: 4px solid var(--ui-danger);">
+          <p class="font-semibold">{{ error() }}</p>
+        </div>
+      }
+
+      <!-- TAB 1: OVERVIEW -->
+      @if (tab() === 'overview' && overview(); as data) {
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <article class="ui-card p-5">
+            <h2 class="text-sm font-bold muted">Toplam Site / Apartman</h2>
+            <p class="text-2xl font-extrabold mt-2">{{ data.propertyCount | number }}</p>
+            <p class="text-xs muted mt-1">{{ data.apartmentCount }} apartman · {{ data.complexCount }} site</p>
+          </article>
+          <article class="ui-card p-5">
+            <h2 class="text-sm font-bold muted">Etkin Bağımsız Bölüm</h2>
+            <p class="text-2xl font-extrabold mt-2">{{ data.activeUnitCount | number }}</p>
+          </article>
+          <article class="ui-card p-5">
+            <h2 class="text-sm font-bold muted">Etkin Üyelik / Rol</h2>
+            <p class="text-2xl font-extrabold mt-2">{{ data.activeMembershipCount | number }}</p>
+          </article>
+          <article class="ui-card p-5">
+            <h2 class="text-sm font-bold muted">CMS Bölümü &amp; Bekleyen Talep</h2>
+            <p class="text-2xl font-extrabold mt-2">{{ data.publishedCmsSectionCount }} · {{ data.pendingInquiryCount }}</p>
+          </article>
+        </div>
+      }
+
+      <!-- TAB 2: PROPERTIES & PLAN / VIEW-AS -->
+      @if (tab() === 'properties') {
+        <div class="ui-table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Site / Apartman</th>
+                <th>Tür</th>
+                <th>Daire / Limit</th>
+                <th>Paket</th>
+                <th>KMK %</th>
+                <th>Durum</th>
+                <th>İşlemler &amp; View-As</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (item of properties(); track item.id) {
+                <tr>
+                  <td>
+                    <div class="font-bold">{{ item.name }}</div>
+                    <div class="text-xs muted">{{ item.city || '—' }} {{ item.district ? '/ ' + item.district : '' }}</div>
+                  </td>
+                  <td>{{ propertyTypeLabel(item.propertyType) }}</td>
+                  <td>{{ item.activeUnitCount }} / {{ item.unitCapacityLimit }}</td>
+                  <td>{{ item.planName || 'Standart' }}</td>
+                  <td>%{{ item.monthlyLateFeePercent }}</td>
+                  <td>
+                    <span class="ui-status" [class]="item.status === 1 ? 'ui-status--success' : 'ui-status--warning'">
+                      {{ item.status === 1 ? 'Aktif' : 'Askıda' }}
+                    </span>
+                  </td>
+                  <td>
+                    <div class="flex flex-wrap gap-1.5">
+                      <button type="button" class="secondary" (click)="selectProperty(item)">Plan/Ayar</button>
+                      <button type="button" class="secondary" (click)="openViewAs(item, 'manager')">Yönetici Gör</button>
+                      <button type="button" class="secondary" (click)="openViewAs(item, 'auditor')">Denetmen Gör</button>
+                      <button type="button" class="secondary" (click)="openViewAs(item, 'resident')">Oturan Gör</button>
+                    </div>
+                  </td>
+                </tr>
+              } @empty {
+                <tr><td colspan="7" class="empty">Henüz kayıtlı site veya apartman yok.</td></tr>
+              }
+            </tbody>
+          </table>
+        </div>
+
+        @if (editingProperty(); as prop) {
+          <form class="ui-card p-5 space-y-4" (ngSubmit)="savePropertyPlan()">
+            <h2 class="ui-card-title">{{ prop.name }} — Plan, Limit ve KMK Ayarları</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <label class="block space-y-1">
+                <span class="text-xs font-bold muted">Paket Adı</span>
+                <input name="planName" [(ngModel)]="editPlanName" class="w-full p-2 rounded-lg border" />
+              </label>
+              <label class="block space-y-1">
+                <span class="text-xs font-bold muted">Daire Kapasite Limiti</span>
+                <input name="unitLimit" type="number" min="1" [(ngModel)]="editUnitLimit" class="w-full p-2 rounded-lg border" />
+              </label>
+              <label class="block space-y-1">
+                <span class="text-xs font-bold muted">KMK Gecikme Oranı (%)</span>
+                <input name="lateFee" type="number" step="0.5" min="0" [(ngModel)]="editLateFee" class="w-full p-2 rounded-lg border" />
+              </label>
+              <label class="block space-y-1">
+                <span class="text-xs font-bold muted">Durum</span>
+                <select name="status" [(ngModel)]="editStatus" class="w-full p-2 rounded-lg border">
+                  <option [ngValue]="1">Aktif</option>
+                  <option [ngValue]="2">Askıya Alınmış</option>
+                </select>
+              </label>
+            </div>
+            <div class="ui-actions">
+              <button type="button" class="secondary" (click)="editingProperty.set(null)">Vazgeç</button>
+              <button type="submit" class="primary">Kaydet</button>
+            </div>
+          </form>
+        }
+      }
+
+      <!-- TAB 3: CMS MANAGEMENT -->
+      @if (tab() === 'cms') {
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div class="ui-card p-5 space-y-3">
+            <h2 class="ui-card-title">Yayınlanan Ana Sayfa Bölümleri</h2>
+            @for (sec of cmsSections(); track sec.id) {
+              <div class="p-3 rounded-xl border flex items-center justify-between gap-3" style="border-color: var(--ui-border);">
+                <div>
+                  <div class="font-bold">{{ sec.title }} <span class="text-xs muted">({{ sec.sectionKey }})</span></div>
+                  <div class="text-xs muted">{{ sec.subtitle || 'Alt başlık yok' }}</div>
+                </div>
+                <div class="flex items-center gap-2">
+                  <span class="ui-status" [class]="sec.isPublished ? 'ui-status--success' : 'ui-status--warning'">
+                    {{ sec.isPublished ? 'Yayında' : 'Taslak' }}
+                  </span>
+                  <button type="button" class="secondary" (click)="editCms(sec)">Düzenle</button>
+                </div>
+              </div>
+            } @empty {
+              <p class="muted text-sm">Henüz CMS bölümü eklenmedi. Sağdaki formdan Hero, Duyuru Bandı veya SSS ekleyebilirsiniz.</p>
+            }
+          </div>
+
+          <form class="ui-card p-5 space-y-4" (ngSubmit)="saveCms()">
+            <h2 class="ui-card-title">CMS Bölümü Ekle / Güncelle</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label class="block space-y-1">
+                <span class="text-xs font-bold muted">Bölüm Anahtarı</span>
+                <select name="cmsKey" [(ngModel)]="cmsKey" class="w-full p-2 rounded-lg border">
+                  <option value="announcement">announcement (Üst Duyuru Bandı)</option>
+                  <option value="hero">hero (Ana Vitrin)</option>
+                  <option value="features">features (Özellik Kartları)</option>
+                  <option value="faq">faq (Sıkça Sorulan Sorular)</option>
+                </select>
+              </label>
+              <label class="block space-y-1">
+                <span class="text-xs font-bold muted">Sıra</span>
+                <input name="cmsOrder" type="number" [(ngModel)]="cmsOrder" class="w-full p-2 rounded-lg border" />
+              </label>
+            </div>
+            <label class="block space-y-1">
+              <span class="text-xs font-bold muted">Başlık</span>
+              <input name="cmsTitle" [(ngModel)]="cmsTitle" required class="w-full p-2 rounded-lg border" placeholder="Örn. Aidat, Harcama ve Şeffaf Denetim Tek Ekranda" />
+            </label>
+            <label class="block space-y-1">
+              <span class="text-xs font-bold muted">Alt Başlık</span>
+              <input name="cmsSubtitle" [(ngModel)]="cmsSubtitle" class="w-full p-2 rounded-lg border" />
+            </label>
+            <label class="block space-y-1">
+              <span class="text-xs font-bold muted">Ek İçerik (JSON)</span>
+              <textarea name="cmsPayload" rows="4" [(ngModel)]="cmsPayload" class="w-full p-2 rounded-lg border font-mono text-xs"></textarea>
+            </label>
+            <label class="flex items-center gap-2 text-sm font-semibold">
+              <input type="checkbox" name="cmsPublished" [(ngModel)]="cmsPublished" />
+              Ana sayfada yayında olsun
+            </label>
+            <div class="ui-actions">
+              <button type="submit" class="primary">CMS Bölümünü Kaydet</button>
+            </div>
+          </form>
+        </div>
+      }
+
+      <!-- TAB 4: INQUIRIES -->
+      @if (tab() === 'inquiries') {
+        <div class="ui-table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Ad Soyad / İletişim</th>
+                <th>Site / Daire</th>
+                <th>Mesaj</th>
+                <th>Durum</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (inq of inquiries(); track inq.id) {
+                <tr>
+                  <td>
+                    <div class="font-bold">{{ inq.fullName }}</div>
+                    <div class="text-xs muted">{{ inq.email }} {{ inq.phoneNumber ? '· ' + inq.phoneNumber : '' }}</div>
+                  </td>
+                  <td>{{ inq.propertyName || '—' }} {{ inq.estimatedUnitCount ? '(' + inq.estimatedUnitCount + ' daire)' : '' }}</td>
+                  <td class="text-sm">{{ inq.message }}</td>
+                  <td>
+                    <span class="ui-status" [class]="inq.isReviewed ? 'ui-status--success' : 'ui-status--warning'">
+                      {{ inq.isReviewed ? 'İncelendi' : 'Bekliyor' }}
+                    </span>
+                  </td>
+                  <td>
+                    @if (!inq.isReviewed) {
+                      <button type="button" class="secondary" (click)="markReviewed(inq.id)">İncelendi İşaretle</button>
+                    }
+                  </td>
+                </tr>
+              } @empty {
+                <tr><td colspan="5" class="empty">Henüz demo veya iletişim talebi yok.</td></tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+
+      <!-- TAB 5: PUSH & FIREBASE (FCM v1) -->
+      @if (tab() === 'push') {
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <form class="ui-card p-5 space-y-4" (ngSubmit)="savePushConfig()">
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <h2 class="ui-card-title">Firebase Cloud Messaging (FCM v1) Ayarları</h2>
+                <p class="text-xs muted mt-0.5">
+                  Ücretsiz Firebase projenizden aldığınız Service Account JSON'ı yapıştırın. Private key veritabanında şifrelenerek saklanır ve bir daha düz metin olarak gösterilmez.
+                </p>
+              </div>
+              <span class="ui-status" [class]="pushConfig()?.isEnabled ? 'ui-status--success' : 'ui-status--warning'">
+                {{ pushConfig()?.isEnabled ? 'Aktif' : 'Pasif' }}
+              </span>
+            </div>
+
+            @if (pushConfig(); as cfg) {
+              <div class="p-3 rounded-lg border text-xs space-y-1" style="border-color: var(--ui-border);">
+                <div><strong>Proje ID:</strong> {{ cfg.projectId || 'Henüz tanımlı değil' }}</div>
+                <div><strong>Service Account:</strong> {{ cfg.clientEmail || '—' }}</div>
+                <div><strong>Private Key:</strong> {{ cfg.hasPrivateKey ? 'Şifreli olarak kayıtlı ✓' : 'Eksik' }} · <strong>Kayıtlı Mobil Cihaz:</strong> {{ cfg.activeDeviceCount }}</div>
+              </div>
+            }
+
+            <label class="flex items-center gap-2 text-sm font-bold cursor-pointer">
+              <input type="checkbox" name="pushEnabled" [(ngModel)]="pushEnabled" />
+              Mobil Push Bildirimlerini Etkinleştir (Android &amp; iOS)
+            </label>
+
+            <label class="block space-y-1">
+              <span class="text-xs font-bold muted">Firebase Service Account JSON (Tek Seferde Yapıştırın)</span>
+              <textarea name="pushServiceJson" [(ngModel)]="pushServiceJson" rows="6"
+                placeholder='{"type":"service_account","project_id":"...","client_email":"...","private_key":"-----BEGIN PRIVATE KEY-----..."}'
+                class="w-full p-2.5 rounded-lg border font-mono text-xs"></textarea>
+            </label>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label class="block space-y-1">
+                <span class="text-xs font-bold muted">Veya Project ID</span>
+                <input name="pushProjectId" [(ngModel)]="pushProjectId" placeholder="site-yonetimi-prod" class="w-full p-2 rounded-lg border text-sm" />
+              </label>
+              <label class="block space-y-1">
+                <span class="text-xs font-bold muted">Client Email</span>
+                <input name="pushClientEmail" [(ngModel)]="pushClientEmail" placeholder="firebase-adminsdk@..." class="w-full p-2 rounded-lg border text-sm" />
+              </label>
+            </div>
+
+            <button type="submit" class="primary" [disabled]="loading()">Firebase Yapılandırmasını Şifrele &amp; Kaydet</button>
+          </form>
+
+          <form class="ui-card p-5 space-y-4" (ngSubmit)="sendTestPush()">
+            <div>
+              <h2 class="ui-card-title">Test Push Bildirimi Gönder</h2>
+              <p class="text-xs muted mt-0.5">
+                Kaydettiğiniz Firebase FCM bağlantısını doğrulamak için bir cihaz token'ına (veya kendi mobil cihazınıza) test bildirimi gönderin.
+              </p>
+            </div>
+            <label class="block space-y-1">
+              <span class="text-xs font-bold muted">Hedef FCM Cihaz Token'ı (Boş bırakılırsa kendi cihazınız)</span>
+              <input name="testPushToken" [(ngModel)]="testPushToken" placeholder="fcm-device-token..." class="w-full p-2 rounded-lg border font-mono text-xs" />
+            </label>
+            <label class="block space-y-1">
+              <span class="text-xs font-bold muted">Başlık</span>
+              <input name="testPushTitle" [(ngModel)]="testPushTitle" class="w-full p-2 rounded-lg border text-sm" />
+            </label>
+            <label class="block space-y-1">
+              <span class="text-xs font-bold muted">Mesaj</span>
+              <input name="testPushBody" [(ngModel)]="testPushBody" class="w-full p-2 rounded-lg border text-sm" />
+            </label>
+            <button type="submit" class="secondary" [disabled]="loading()">Test Bildirimi Gönder</button>
+          </form>
+        </div>
+      }
+    </section>
+  `
+})
+export class SiteManagementAdminComponent implements OnInit {
+  private readonly service = inject(SiteManagementAdminService);
+
+  readonly tab = signal<AdminTab>('overview');
+  readonly loading = signal(false);
+  readonly error = signal<string | null>(null);
+  readonly feedback = signal<string | null>(null);
+
+  readonly overview = signal<SiteManagementAdminOverview | null>(null);
+  readonly properties = signal<AdminPropertyItem[]>([]);
+  readonly cmsSections = signal<AdminCmsSection[]>([]);
+  readonly inquiries = signal<ContactInquiryItem[]>([]);
+  readonly pushConfig = signal<PushProviderConfig | null>(null);
+
+  pushEnabled = false;
+  pushServiceJson = '';
+  pushProjectId = '';
+  pushClientEmail = '';
+  testPushToken = '';
+  testPushTitle = 'Site Yönetimi Test Bildirimi';
+  testPushBody = 'Firebase FCM push bağlantınız başarıyla çalışıyor!';
+
+  readonly editingProperty = signal<AdminPropertyItem | null>(null);
+  editPlanName = '';
+  editUnitLimit = 25;
+  editLateFee = 5;
+  editStatus = 1;
+
+  cmsKey = 'hero';
+  cmsTitle = '';
+  cmsSubtitle = '';
+  cmsPayload = '{}';
+  cmsOrder = 1;
+  cmsPublished = true;
+
+  ngOnInit(): void {
+    this.loadOverview();
+  }
+
+  switchTab(next: AdminTab): void {
+    this.tab.set(next);
+    this.feedback.set(null);
+    this.error.set(null);
+    this.refreshCurrent();
+  }
+
+  refreshCurrent(): void {
+    switch (this.tab()) {
+      case 'overview': this.loadOverview(); break;
+      case 'properties': this.loadProperties(); break;
+      case 'cms': this.loadCms(); break;
+      case 'inquiries': this.loadInquiries(); break;
+      case 'push': this.loadPushConfig(); break;
+    }
+  }
+
+  propertyTypeLabel(type: number): string {
+    switch (type) {
+      case 1: return 'Apartman';
+      case 2: return 'Site';
+      case 3: return 'Rezidans';
+      case 4: return 'İş Merkezi';
+      default: return 'Diğer';
+    }
+  }
+
+  selectProperty(item: AdminPropertyItem): void {
+    this.editingProperty.set(item);
+    this.editPlanName = item.planName ?? '';
+    this.editUnitLimit = item.unitCapacityLimit;
+    this.editLateFee = item.monthlyLateFeePercent;
+    this.editStatus = item.status;
+  }
+
+  savePropertyPlan(): void {
+    const prop = this.editingProperty();
+    if (!prop) return;
+    this.service.updatePropertyPlan(prop.id, {
+      planName: this.editPlanName,
+      unitCapacityLimit: this.editUnitLimit,
+      status: this.editStatus,
+      monthlyLateFeePercent: this.editLateFee
+    }).subscribe({
+      next: () => {
+        this.editingProperty.set(null);
+        this.feedback.set(`${prop.name} plan ve limit ayarları güncellendi.`);
+        this.loadProperties();
+      },
+      error: () => this.error.set('Plan ayarları güncellenemedi.')
+    });
+  }
+
+  openViewAs(item: AdminPropertyItem, role: 'manager' | 'auditor' | 'resident'): void {
+    const url = `http://localhost:4204/portal?propertyId=${encodeURIComponent(item.id)}&viewAs=${role}`;
+    window.open(url, '_blank', 'noopener');
+    this.feedback.set(`${item.name} için ${role} önizleme penceresi açıldı (AuditLog destekli).`);
+  }
+
+  editCms(sec: AdminCmsSection): void {
+    this.cmsKey = sec.sectionKey;
+    this.cmsTitle = sec.title;
+    this.cmsSubtitle = sec.subtitle ?? '';
+    this.cmsPayload = sec.payloadJson;
+    this.cmsOrder = sec.displayOrder;
+    this.cmsPublished = sec.isPublished;
+  }
+
+  saveCms(): void {
+    this.service.upsertCmsSection({
+      sectionKey: this.cmsKey,
+      title: this.cmsTitle,
+      subtitle: this.cmsSubtitle,
+      payloadJson: this.cmsPayload,
+      isPublished: this.cmsPublished,
+      displayOrder: this.cmsOrder
+    }).subscribe({
+      next: () => {
+        this.feedback.set(`CMS bölümü (${this.cmsKey}) kaydedildi.`);
+        this.loadCms();
+      },
+      error: () => this.error.set('CMS bölümü kaydedilemedi.')
+    });
+  }
+
+  markReviewed(id: string): void {
+    this.service.markInquiryReviewed(id).subscribe({
+      next: () => {
+        this.feedback.set('Talep incelendi olarak işaretlendi.');
+        this.loadInquiries();
+      },
+      error: () => this.error.set('Talep güncellenemedi.')
+    });
+  }
+
+  private loadOverview(): void {
+    this.loading.set(true);
+    this.error.set(null);
+    this.service.getOverview().pipe(finalize(() => this.loading.set(false))).subscribe({
+      next: data => this.overview.set(data),
+      error: () => this.error.set('Site yönetimi servisi yanıt vermedi.')
+    });
+  }
+
+  private loadProperties(): void {
+    this.loading.set(true);
+    this.error.set(null);
+    this.service.getProperties().pipe(finalize(() => this.loading.set(false))).subscribe({
+      next: list => this.properties.set(list),
+      error: () => this.error.set('Site listesi yüklenemedi.')
+    });
+  }
+
+  private loadCms(): void {
+    this.loading.set(true);
+    this.error.set(null);
+    this.service.getCmsSections().pipe(finalize(() => this.loading.set(false))).subscribe({
+      next: list => this.cmsSections.set(list),
+      error: () => this.error.set('CMS bölümleri yüklenemedi.')
+    });
+  }
+
+  private loadInquiries(): void {
+    this.loading.set(true);
+    this.error.set(null);
+    this.service.getInquiries().pipe(finalize(() => this.loading.set(false))).subscribe({
+      next: list => this.inquiries.set(list),
+      error: () => this.error.set('Demo talepleri yüklenemedi.')
+    });
+  }
+
+  private loadPushConfig(): void {
+    this.loading.set(true);
+    this.error.set(null);
+    this.service.getPushConfig().pipe(finalize(() => this.loading.set(false))).subscribe({
+      next: cfg => {
+        this.pushConfig.set(cfg);
+        this.pushEnabled = cfg.isEnabled;
+        this.pushProjectId = cfg.projectId ?? '';
+        this.pushClientEmail = cfg.clientEmail ?? '';
+      },
+      error: () => this.error.set('Push yapılandırması yüklenemedi.')
+    });
+  }
+
+  savePushConfig(): void {
+    this.loading.set(true);
+    this.error.set(null);
+    this.service.upsertPushConfig({
+      isEnabled: this.pushEnabled,
+      serviceAccountJson: this.pushServiceJson.trim() || null,
+      projectId: this.pushProjectId.trim() || null,
+      clientEmail: this.pushClientEmail.trim() || null
+    }).pipe(finalize(() => this.loading.set(false))).subscribe({
+      next: cfg => {
+        this.pushConfig.set(cfg);
+        this.pushServiceJson = ''; // Güvenlik: textarea temizlenir
+        this.feedback.set('Firebase FCM yapılandırması şifrelenerek kaydedildi ve AuditLog\'a işlendi.');
+      },
+      error: err => this.error.set(err?.error?.message || 'Firebase yapılandırması kaydedilemedi.')
+    });
+  }
+
+  sendTestPush(): void {
+    this.loading.set(true);
+    this.error.set(null);
+    this.service.sendTestPush({
+      targetToken: this.testPushToken.trim() || null,
+      title: this.testPushTitle,
+      body: this.testPushBody
+    }).pipe(finalize(() => this.loading.set(false))).subscribe({
+      next: res => this.feedback.set(`Test sonucu: ${res.statusMessage}`),
+      error: err => this.error.set(err?.error?.statusMessage || err?.error?.message || 'Test push gönderilemedi.')
+    });
+  }
+}

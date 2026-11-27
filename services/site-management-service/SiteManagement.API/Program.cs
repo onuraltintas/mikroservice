@@ -1,0 +1,187 @@
+using System.Security.Claims;
+using EduPlatform.Shared.Infrastructure.Observability;
+using EduPlatform.Shared.Security.Extensions;
+using MassTransit;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.EntityFrameworkCore;
+using SiteManagement.API;
+using SiteManagement.Application;
+using SiteManagement.Infrastructure;
+
+var builder = WebApplication.CreateBuilder(args);
+
+var migrationOnly = args.Any(argument =>
+    string.Equals(argument, "--migrate-only", StringComparison.OrdinalIgnoreCase));
+
+var connectionString = builder.Configuration["SITE_MANAGEMENT_CONNECTION_STRING"]
+    ?? builder.Configuration.GetConnectionString("SiteManagement")
+    ?? throw new InvalidOperationException("Site management database connection is not configured.");
+
+builder.Services.AddDbContext<SiteManagementDbContext>(options => options.UseNpgsql(connectionString));
+
+if (migrationOnly)
+{
+    await using var migrationApp = builder.Build();
+    await using var migrationScope = migrationApp.Services.CreateAsyncScope();
+    var migrationDb = migrationScope.ServiceProvider.GetRequiredService<SiteManagementDbContext>();
+    var hasMigrations = migrationDb.Database.GetMigrations().Any();
+    if (hasMigrations)
+        await migrationDb.Database.MigrateAsync();
+    else
+        await migrationDb.Database.EnsureCreatedAsync();
+    return;
+}
+
+builder.Services.AddScoped<ISiteManagementStore, SiteManagementStore>();
+builder.Services.AddScoped<ISiteManagementOperations, SiteManagementOperations>();
+builder.Services.AddScoped<ISiteManagementFinanceOperations, SiteManagementFinanceOperations>();
+builder.Services.AddScoped<ISiteManagementPhase3Operations, SiteManagementPhase3Operations>();
+builder.Services.AddScoped<ISiteManagementPhase4Operations, SiteManagementPhase4Operations>();
+builder.Services.AddScoped<ISiteManagementPhase5Operations, SiteManagementPhase5Operations>();
+builder.Services.AddScoped<ISiteManagementProfileAndRoleOperations, SiteManagementProfileAndRoleOperations>();
+builder.Services.AddScoped<ISitePdfReportService, QuestPdfReportService>();
+builder.Services.AddScoped<ISiteManagementAccountErasureService, SiteManagementAccountErasureService>();
+builder.Services.AddScoped<ISiteManagementDirectMutationOperations, SiteManagementDirectMutationOperations>();
+builder.Services.AddDataProtection();
+builder.Services.AddHttpClient<IMobilePushProvider, FcmMobilePushProvider>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(10);
+});
+builder.Services.AddScoped<ISiteManagementPushOperations, SiteManagementPushOperations>();
+builder.Services.AddSingleton<ISiteAttachmentScanner, DevelopmentSiteAttachmentScanner>();
+builder.Services.AddScoped<ISiteAttachmentService>(sp => new LocalSiteAttachmentService(
+    sp.GetRequiredService<SiteManagementDbContext>(),
+    sp.GetRequiredService<ISiteAttachmentScanner>(),
+    sp.GetRequiredService<TimeProvider>(),
+    builder.Configuration["SiteManagement:Attachments:RootPath"] ?? Path.Combine(Path.GetTempPath(), "site-management-attachments")));
+builder.Services.AddScoped<IPaymentGatewayProvider, ManualPaymentProvider>();
+builder.Services.AddSingleton<IPaymentGatewayProvider>(_ => new LicensedPosPaymentProvider("iyzico", "https://sandbox-cpp.iyzipay.com"));
+builder.Services.AddSingleton<IPaymentGatewayProvider>(_ => new LicensedPosPaymentProvider("paytr", "https://www.paytr.com/odeme"));
+builder.Services.AddScoped<IBankFeedProvider, StatementFileBankFeedProvider>();
+builder.Services.AddScoped<IBankFeedProvider, Mt940BankFeedProvider>();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddMemoryCache();
+
+builder.Services.AddEduPlatformOpenTelemetry(builder.Configuration, builder.Environment, "EduPlatform.SiteManagement");
+
+var rabbitHost = Environment.GetEnvironmentVariable("RABBITMQ_HOST") ?? builder.Configuration["RabbitMQ:Host"];
+var rabbitUser = Environment.GetEnvironmentVariable("RABBITMQ_DEFAULT_USER") ?? builder.Configuration["RabbitMQ:Username"];
+var rabbitPassword = Environment.GetEnvironmentVariable("RABBITMQ_DEFAULT_PASS") ?? builder.Configuration["RabbitMQ:Password"];
+var useRabbitMq = !string.IsNullOrWhiteSpace(rabbitHost)
+    && !string.IsNullOrWhiteSpace(rabbitUser)
+    && !string.IsNullOrWhiteSpace(rabbitPassword);
+
+if (builder.Environment.IsProduction() && !useRabbitMq)
+    throw new InvalidOperationException("Production Site Management event delivery requires RabbitMQ host and credentials.");
+
+builder.Services.AddMassTransit(x =>
+{
+    x.AddEntityFrameworkOutbox<SiteManagementDbContext>(options =>
+    {
+        options.UsePostgres();
+        options.UseBusOutbox();
+        options.QueryDelay = TimeSpan.FromSeconds(builder.Configuration.GetValue("SiteManagement:OutboxQueryDelaySeconds", 1));
+    });
+
+    if (useRabbitMq)
+    {
+        x.UsingRabbitMq((context, bus) =>
+        {
+            bus.Host(rabbitHost!, "/", host =>
+            {
+                host.Username(rabbitUser!);
+                host.Password(rabbitPassword!);
+            });
+            bus.ConfigureEndpoints(context);
+        });
+    }
+    else
+    {
+        x.UsingInMemory((context, bus) => bus.ConfigureEndpoints(context));
+    }
+});
+
+builder.Services.AddCustomAuthentication(builder.Configuration);
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy("SiteManagement", policy => policy.RequireAuthenticatedUser()
+        .RequireClaim("platform_product", "site-management")
+        .RequireAssertion(context => Guid.TryParse(context.User.FindFirstValue("sub"), out var id) && id != Guid.Empty));
+
+    options.AddPolicy("SiteManagementAdmin", policy => policy.RequireAuthenticatedUser()
+        .RequireRole("SystemAdmin")
+        .RequireAssertion(context => Guid.TryParse(context.User.FindFirstValue("sub"), out var id) && id != Guid.Empty));
+});
+
+builder.Services.AddProblemDetails();
+builder.Services.AddHealthChecks()
+    .AddDbContextCheck<SiteManagementDbContext>("site-management-db", tags: ["ready"]);
+
+var app = builder.Build();
+app.UseExceptionHandler();
+app.UseAuthentication();
+app.UseAuthorization();
+
+app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false }).AllowAnonymous();
+app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") }).AllowAnonymous();
+
+// Public CMS & foundation endpoints (anonymous)
+var publicApi = app.MapGroup("/api/site-management/v1").AllowAnonymous();
+publicApi.MapGet("/foundation", () => Results.Ok(new
+{
+    product = "site-management",
+    phase = "phase-0-foundation",
+    paymentProvider = "manual",
+    bankFeedProvider = "statement-file",
+    capabilities = new[]
+    {
+        "multi-tenant-property-hierarchy",
+        "immutable-ledger-schema",
+        "bidirectional-bank-statement-ready",
+        "v2-payment-gateway-ready",
+        "public-cms"
+    }
+}));
+
+publicApi.MapGet("/cms/public", async (ISiteManagementStore store, CancellationToken cancellationToken) =>
+{
+    var sections = await store.GetPublishedCmsSectionsAsync(cancellationToken);
+    return Results.Ok(new { sections });
+});
+
+// SystemAdmin endpoints (consumed by clients/admin-panel)
+var adminApi = app.MapGroup("/api/site-management/v1/admin").RequireAuthorization("SiteManagementAdmin");
+adminApi.MapGet("/overview", async (ISiteManagementStore store, CancellationToken cancellationToken) =>
+{
+    var overview = await store.GetAdminOverviewAsync(cancellationToken);
+    return Results.Ok(overview);
+});
+
+// Authenticated product endpoints (PropertyManager, Auditor, Resident)
+var productApi = app.MapGroup("/api/site-management/v1").RequireAuthorization("SiteManagement");
+productApi.MapGet("/me/context", (ClaimsPrincipal user) =>
+{
+    var userId = user.FindFirstValue("sub");
+    var email = user.FindFirstValue(ClaimTypes.Email) ?? user.FindFirstValue("email");
+    var impersonatedBy = user.FindFirstValue("impersonated_by");
+    return Results.Ok(new
+    {
+        userId,
+        email,
+        product = "site-management",
+        impersonatedBy
+    });
+});
+
+app.MapPhase1Endpoints();
+app.MapPhase2FinanceEndpoints();
+app.MapPhase3Endpoints();
+app.MapPhase4Endpoints();
+app.MapPhase5Endpoints();
+app.MapProfileAndRoleEndpoints();
+app.MapPhase6Endpoints();
+app.MapPushNotificationEndpoints();
+
+app.Run();
+
+public partial class Program;

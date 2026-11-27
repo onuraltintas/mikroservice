@@ -4,7 +4,8 @@ public enum PlatformProduct
 {
     Coaching = 1,
     SpeedReading = 2,
-    CourseManagement = 3
+    CourseManagement = 3,
+    SiteManagement = 4
 }
 
 public enum UserProductAccessSource
@@ -23,6 +24,7 @@ public static class PlatformProductExtensions
         PlatformProduct.Coaching => "coaching",
         PlatformProduct.SpeedReading => "speed-reading",
         PlatformProduct.CourseManagement => "course-management",
+        PlatformProduct.SiteManagement => "site-management",
         _ => throw new ArgumentOutOfRangeException(nameof(product))
     };
 
@@ -38,6 +40,9 @@ public static class PlatformProductExtensions
                 return true;
             case "course-management":
                 product = PlatformProduct.CourseManagement;
+                return true;
+            case "site-management":
+                product = PlatformProduct.SiteManagement;
                 return true;
             default:
                 product = default;

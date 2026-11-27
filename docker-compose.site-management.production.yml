@@ -1,0 +1,52 @@
+# Production overlay for Site Management service; existing product services remain untouched.
+services:
+  site-management-db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: site_management
+      POSTGRES_USER: site_management
+      POSTGRES_PASSWORD: ${SITE_MANAGEMENT_DB_PASSWORD:?Set strong production DB password}
+    volumes:
+      - site_management_prod_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U site_management -d site_management"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [edu-network]
+
+  site-management-service:
+    build:
+      context: .
+      dockerfile: services/site-management-service/Dockerfile
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      SITE_MANAGEMENT_CONNECTION_STRING: "Host=site-management-db;Database=site_management;Username=site_management;Password=${SITE_MANAGEMENT_DB_PASSWORD};SSL Mode=Prefer"
+      JWT_SECRET: ${JWT_SECRET:?Set Identity JWT secret}
+      JWT_ISSUER: ${JWT_ISSUER:?Set Identity JWT issuer}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:?Set Identity JWT audience}
+      INTERNAL_SERVICE_API_KEY: ${INTERNAL_SERVICE_API_KEY:?Set internal service key}
+      RabbitMQ__Host: rabbitmq
+      RabbitMQ__Username: ${RABBITMQ_DEFAULT_USER:?Set RabbitMQ user}
+      RabbitMQ__Password: ${RABBITMQ_DEFAULT_PASS:?Set RabbitMQ password}
+      SiteManagement__Attachments__RootPath: /var/lib/site-management/attachments
+      SiteManagement__Payments__DefaultWebhookSecret: ${SITE_MANAGEMENT_WEBHOOK_SECRET:?Set webhook HMAC secret}
+    depends_on:
+      site-management-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    volumes:
+      - site_management_prod_attachments:/var/lib/site-management/attachments
+    networks: [edu-network]
+
+  api-gateway:
+    environment:
+      - SiteManagement__Enabled=true
+      - ReverseProxy__Clusters__site-management-cluster__Destinations__destination1__Address=http://site-management-service:8080
+
+volumes:
+  site_management_prod_data:
+  site_management_prod_attachments:
