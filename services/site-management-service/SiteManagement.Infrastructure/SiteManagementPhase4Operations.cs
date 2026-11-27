@@ -6,19 +6,6 @@ using SiteManagement.Domain;
 
 namespace SiteManagement.Infrastructure;
 
-public sealed class LicensedPosPaymentProvider(string providerKey, string checkoutBaseUrl) : IPaymentGatewayProvider
-{
-    public string ProviderKey => providerKey;
-    public bool SupportsOnlineCheckout => true;
-
-    public Task<PaymentInitiationResult> InitiateAsync(PaymentInitiationRequest request, CancellationToken cancellationToken)
-    {
-        var extRef = $"{providerKey.ToUpperInvariant()}-{Guid.NewGuid():N}"[..20];
-        var checkoutUrl = $"{checkoutBaseUrl.TrimEnd('/')}/checkout/{extRef}";
-        return Task.FromResult(new PaymentInitiationResult(true, ProviderKey, extRef, checkoutUrl, null));
-    }
-}
-
 public sealed class Mt940BankFeedProvider : IBankFeedProvider
 {
     public string ProviderKey => "mt940";
@@ -105,6 +92,13 @@ public sealed class SiteManagementPhase4Operations(
         var intent = await db.PaymentIntents.FirstOrDefaultAsync(x => x.Id == payload.PaymentIntentId, ct);
         if (intent is null)
             return (false, false, "PaymentIntent bulunamadı.");
+
+        // Review K3: the notification must belong to the intent's provider and, when it reports success,
+        // carry exactly the intent's amount. Anything else is refused without a change.
+        if (!string.Equals(intent.ProviderKey, providerKey, StringComparison.OrdinalIgnoreCase))
+            return (false, false, "Sağlayıcı ödeme niyetiyle eşleşmiyor.");
+        if (payload.Status.Equals("Succeeded", StringComparison.OrdinalIgnoreCase) && payload.PaidMinorUnits != intent.AmountMinorUnits)
+            return (false, false, "Ödenen tutar ödeme niyetiyle eşleşmiyor.");
 
         var now = timeProvider.GetUtcNow();
         db.PaymentWebhookLogs.Add(new PaymentWebhookLog

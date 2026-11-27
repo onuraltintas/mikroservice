@@ -187,23 +187,37 @@ public sealed class SiteManagementPhase3Operations(SiteManagementDbContext db, T
             .ThenInclude(u => u!.Block)
             .ToListAsync(ct);
 
-        var myUnitIds = myOccs.Select(o => o.UnitId).Distinct().ToHashSet();
         var unitLabel = myOccs.FirstOrDefault()?.Unit is { } firstUnit
             ? $"{firstUnit.Block?.Name} · Daire {firstUnit.UnitNumber}"
             : null;
 
-        var myEntries = myUnitIds.Count == 0
+        // Review (KVKK): an owner sees the unit's whole history; a tenant only the entries of their own tenancy,
+        // never a previous tenant's.
+        var ownedUnitIds = myOccs.Where(o => o.Role == OccupancyRole.Owner).Select(o => o.UnitId).Distinct().ToList();
+        var myOccupancyIds = myOccs.Select(o => o.Id).ToList();
+
+        var scoped = myOccs.Count == 0
             ? []
             : await db.LedgerEntries.AsNoTracking()
-                .Where(e => e.PropertyId == propertyId && e.UnitId.HasValue && myUnitIds.Contains(e.UnitId.Value))
-                .OrderByDescending(e => e.EntryDate)
-                .ThenByDescending(e => e.CreatedAtUtc)
-                .Take(100)
+                .Where(e => e.PropertyId == propertyId && (
+                    (e.UnitId.HasValue && ownedUnitIds.Contains(e.UnitId.Value))
+                    || (e.UnitOccupancyId.HasValue && myOccupancyIds.Contains(e.UnitOccupancyId.Value))))
                 .ToListAsync(ct);
 
-        var assessed = myEntries.Where(e => e.EntryType is LedgerEntryType.AssessmentDebit or LedgerEntryType.LateFeeDebit).Sum(e => e.AmountMinorUnits);
-        var paid = myEntries.Where(e => e.EntryType == LedgerEntryType.PaymentCredit).Sum(e => e.AmountMinorUnits);
+        // Totals over the whole scope (not only the latest page); a reversal counts against the entry it reverses.
+        var typeById = scoped.ToDictionary(e => e.Id, e => e.EntryType);
+        LedgerEntryType EffectiveType(LedgerEntry e) =>
+            e.EntryType == LedgerEntryType.Reversal && e.ReversalOfEntryId is { } original && typeById.TryGetValue(original, out var t) ? t : e.EntryType;
+
+        var assessed = scoped.Where(e => EffectiveType(e) is LedgerEntryType.AssessmentDebit or LedgerEntryType.LateFeeDebit).Sum(e => e.AmountMinorUnits);
+        var paid = scoped.Where(e => EffectiveType(e) == LedgerEntryType.PaymentCredit).Sum(e => e.AmountMinorUnits);
         var balance = Math.Max(0, assessed - paid);
+
+        var myEntries = scoped
+            .OrderByDescending(e => e.EntryDate)
+            .ThenByDescending(e => e.CreatedAtUtc)
+            .Take(100)
+            .ToList();
 
         // Anonim site toplamları (KVKK uyumlu)
         var siteIncome = await db.LedgerEntries.AsNoTracking()
@@ -318,6 +332,8 @@ public sealed class SiteManagementPhase3Operations(SiteManagementDbContext db, T
     private static string Escape(string? value)
     {
         if (string.IsNullOrEmpty(value)) return "";
-        return value.Replace(";", ",").Replace("\r", " ").Replace("\n", " ");
+        var cleaned = value.Replace(";", ",").Replace("\r", " ").Replace("\n", " ");
+        // Review: a cell that starts like a formula is opened as text by Excel (CSV formula injection).
+        return cleaned.Length > 0 && cleaned[0] is '=' or '+' or '-' or '@' or '\t' ? "'" + cleaned : cleaned;
     }
 }

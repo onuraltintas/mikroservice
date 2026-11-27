@@ -15,6 +15,13 @@ public sealed class DevelopmentSiteAttachmentScanner : ISiteAttachmentScanner
         Task.FromResult((true, (string?)null));
 }
 
+/// <summary>Outside Development no file is accepted until a real virus scanner (ClamAV) is configured.</summary>
+public sealed class UnavailableSiteAttachmentScanner : ISiteAttachmentScanner
+{
+    public Task<(bool IsClean, string? Reason)> ScanAsync(byte[] content, string fileName, CancellationToken ct) =>
+        Task.FromResult((false, (string?)"Dosya yükleme şu anda kapalı: virüs taraması yapılandırılmadı."));
+}
+
 public sealed record AttachmentUploadResult(bool Succeeded, string? Error, Guid? AttachmentId, string? FileName, long SizeBytes);
 
 public interface ISiteAttachmentService

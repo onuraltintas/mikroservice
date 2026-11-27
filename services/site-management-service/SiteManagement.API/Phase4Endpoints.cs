@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using System.Text.Json;
 using SiteManagement.Application;
+using SiteManagement.API.Security;
 using SiteManagement.Infrastructure;
 
 namespace SiteManagement.API;
@@ -11,44 +12,58 @@ public static class Phase4Endpoints
     {
         var api = app.MapGroup("/api/site-management/v1/properties/{propertyId:guid}")
             .RequireAuthorization("SiteManagement");
+        var managers = api.MapGroup("").RequirePropertyRoles(PropertyRoleSets.Manager);
+        var members = api.MapGroup("").RequirePropertyRoles(PropertyRoleSets.AnyMember);
 
-        api.MapGet("/payment-providers", (IEnumerable<IPaymentGatewayProvider> providers) =>
+        members.MapGet("/payment-providers", (IEnumerable<IPaymentGatewayProvider> providers) =>
             Results.Ok(providers.Select(p => new
             {
                 providerKey = p.ProviderKey,
                 supportsOnlineCheckout = p.SupportsOnlineCheckout
             })));
 
-        api.MapPost("/payments/online/initiate", async (
+        members.MapPost("/payments/online/initiate", async (
             Guid propertyId,
             OnlinePaymentInitiateRequest request,
             ClaimsPrincipal user,
+            HttpContext http,
+            SiteManagementDbContext db,
+            IEnumerable<IPaymentGatewayProvider> providers,
             ISiteManagementPhase4Operations ops,
             CancellationToken ct) =>
         {
             if (request.PrincipalMinorUnits <= 0)
                 return Results.BadRequest(new { code = "OnlinePayment.InvalidAmount", message = "Ödeme tutarı sıfırdan büyük olmalıdır." });
+            // Review K3: until a real provider (iyzico/PayTR, the site's own account) is configured, card payment is closed.
+            if (!providers.Any(p => p.SupportsOnlineCheckout && p.ProviderKey.Equals(request.ProviderKey, StringComparison.OrdinalIgnoreCase)))
+                return Results.Conflict(new { code = "OnlinePayment.NotAvailable", message = "Bu sitede kartla ödeme henüz açık değil." });
+            if (!await PropertyAccessContext.Get(http).CanActOnUnitAsync(db, request.UnitId, ct))
+                return Results.BadRequest(new { code = "OnlinePayment.UnitNotAllowed", message = "Bu daire için ödeme başlatamazsınız." });
 
             var result = await ops.InitiateOnlinePaymentAsync(propertyId, request, GetUserId(user), ct);
             return Results.Ok(result);
         });
 
-        api.MapPost("/bank-statements/import-mt940", async (
+        managers.MapPost("/bank-statements/import-mt940", async (
             Guid propertyId,
             Mt940ImportPayload payload,
             ClaimsPrincipal user,
+            HttpContext http,
+            SiteManagementDbContext db,
             ISiteManagementPhase4Operations ops,
             CancellationToken ct) =>
         {
             if (string.IsNullOrWhiteSpace(payload.Mt940Content))
                 return Results.BadRequest(new { code = "Mt940.Empty", message = "MT940 içeriği boş olamaz." });
+            if (!await PropertyAccessContext.Get(http).AccountBelongsAsync(db, payload.FinancialAccountId, ct))
+                return Results.BadRequest(new { code = "Mt940.InvalidAccount", message = "Hesap bu siteye ait değil." });
 
             var result = await ops.ImportMt940StatementAsync(
                 propertyId, payload.FinancialAccountId, payload.SourceFileName ?? "ekstre.sta", payload.Mt940Content, GetUserId(user), ct);
             return Results.Ok(result);
         });
 
-        api.MapPost("/reminders/run-due-check", async (
+        managers.MapPost("/reminders/run-due-check", async (
             Guid propertyId,
             DateOnly? asOf,
             ISiteManagementPhase4Operations ops,
@@ -72,12 +87,13 @@ public static class Phase4Endpoints
             var secret = configuration[$"SiteManagement:Payments:{providerKey}:WebhookSecret"]
                 ?? configuration["SiteManagement:Payments:DefaultWebhookSecret"];
 
-            if (!string.IsNullOrWhiteSpace(secret))
-            {
-                var sig = httpRequest.Headers["X-Webhook-Signature"].ToString();
-                if (!PaymentSecurityHelper.VerifyHmacSha256(rawBody, secret, sig))
-                    return Results.Unauthorized();
-            }
+            // Review K3: fail closed. Without a configured secret no notification is accepted.
+            if (string.IsNullOrWhiteSpace(secret))
+                return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+
+            var sig = httpRequest.Headers["X-Webhook-Signature"].ToString();
+            if (!PaymentSecurityHelper.VerifyHmacSha256(rawBody, secret, sig))
+                return Results.Unauthorized();
 
             var payload = JsonSerializer.Deserialize<PaymentWebhookPayload>(rawBody, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
             if (payload is null || string.IsNullOrWhiteSpace(payload.ExternalEventId))

@@ -116,10 +116,9 @@ class SessionNotifier extends StateNotifier<SmSessionState> {
         return true;
       }
     } catch (_) {
-      // Backend kapalıyken önizleme akışına izin ver
+      // Review: a failed sign-in (wrong password or no connection) never opens the app.
     }
-    state = state.copyWith(isAuthenticated: true, isProfileCompleted: false, hasActiveMembership: false);
-    return true;
+    return false;
   }
 
   Future<SmRegisterResult> register({

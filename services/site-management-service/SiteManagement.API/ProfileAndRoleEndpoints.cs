@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using SiteManagement.Application;
+using SiteManagement.API.Security;
 using SiteManagement.Infrastructure;
 
 namespace SiteManagement.API;
@@ -83,12 +84,12 @@ public static class ProfileAndRoleEndpoints
             ISiteManagementProfileAndRoleOperations ops,
             CancellationToken ct) =>
         {
-            var (ok, error, propertyId, role) = await ops.AcceptInvitationByTokenAsync(token, GetUserId(user), ct);
+            var (ok, error, propertyId, role) = await ops.AcceptInvitationByTokenAsync(token, GetUserId(user), GetEmail(user), ct);
             return ok ? Results.Ok(new { propertyId, role }) : Results.BadRequest(new { message = error });
         });
 
         // ---- Site Yöneticisi -> Denetmen / Üye Yetki Yönetimi ----
-        var propApi = api.MapGroup("/properties/{propertyId:guid}");
+        var propApi = api.MapGroup("/properties/{propertyId:guid}").RequirePropertyRoles(PropertyRoleSets.Manager);
 
         propApi.MapGet("/members", async (
             Guid propertyId,

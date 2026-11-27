@@ -104,7 +104,7 @@ public sealed class ProfileAndRoleTests
             [new SetupBlockInput("A Blok", 2, 2, null)]), managerId, CancellationToken.None);
 
         var prop = await db.Properties.FirstAsync(x => x.Id == setup.PropertyId);
-        prop.JoinCode.Should().StartWith("PALMIY-");
+        prop.JoinCode.Should().MatchRegex("^PALM-[A-HJ-NP-Z2-9]{6}$");
 
         // Sakin profilini ve KVKK onayını tamamlar
         await roleOps.CompleteMyProfileAsync(tenantId, "kiraci@palmiye.com",

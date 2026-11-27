@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using SiteManagement.API.Security;
 using SiteManagement.Infrastructure;
 
 namespace SiteManagement.API;
@@ -9,9 +10,11 @@ public static class Phase6Endpoints
     {
         var api = app.MapGroup("/api/site-management/v1/properties/{propertyId:guid}")
             .RequireAuthorization("SiteManagement");
+        var readers = api.MapGroup("").RequirePropertyRoles(PropertyRoleSets.Oversight);
+        var managers = api.MapGroup("").RequirePropertyRoles(PropertyRoleSets.Manager);
 
         // Gerçek Fiş / Fatura Upload (PDF, PNG, JPEG — max 10 MB, magic-byte + scanner doğrulamalı)
-        api.MapPost("/expenses/{expenseId:guid}/attachments", async (
+        managers.MapPost("/expenses/{expenseId:guid}/attachments", async (
             Guid propertyId,
             Guid expenseId,
             IFormFile file,
@@ -30,7 +33,7 @@ public static class Phase6Endpoints
                 : Results.BadRequest(new { code = "Attachment.Rejected", message = res.Error });
         }).DisableAntiforgery();
 
-        api.MapGet("/attachments/{attachmentId:guid}", async (
+        readers.MapGet("/attachments/{attachmentId:guid}", async (
             Guid propertyId,
             Guid attachmentId,
             ISiteAttachmentService attachments,
@@ -41,7 +44,7 @@ public static class Phase6Endpoints
         });
 
         // Sunucu Taraflı QuestPDF Rapor & Tahsilat Makbuzu
-        api.MapGet("/reports/finance-summary/pdf", async (
+        readers.MapGet("/reports/finance-summary/pdf", async (
             Guid propertyId,
             ISitePdfReportService pdf,
             CancellationToken ct) =>
@@ -50,7 +53,7 @@ public static class Phase6Endpoints
             return bytes is null ? Results.NotFound() : Results.File(bytes, "application/pdf", $"denetim-mizan-raporu-{propertyId:N}.pdf");
         });
 
-        api.MapGet("/ledger/{entryId:guid}/receipt/pdf", async (
+        readers.MapGet("/ledger/{entryId:guid}/receipt/pdf", async (
             Guid propertyId,
             Guid entryId,
             ISitePdfReportService pdf,
@@ -67,43 +70,7 @@ public static class Phase6Endpoints
             CancellationToken ct) =>
             Results.Ok(await erasure.AnonymizeUserAsync(identityUserId, ct)))
             .RequireAuthorization("SiteManagementAdmin");
-
-        // Doğrudan Düzenleme & Silme (SystemAdmin her zaman, Bina Yöneticisi 48 saat içinde — AuditLog eski/yeni JSON snapshot)
-        api.MapPut("/ledger/{entryId:guid}", async (
-            Guid propertyId,
-            Guid entryId,
-            EditLedgerEntryRequest request,
-            ClaimsPrincipal user,
-            ISiteManagementDirectMutationOperations mutations,
-            CancellationToken ct) =>
-        {
-            var res = await mutations.UpdateLedgerEntryAsync(propertyId, entryId, request, GetUserId(user), user.IsInRole("SystemAdmin"), ct);
-            return res.Succeeded ? Results.Ok(res) : Results.BadRequest(new { message = res.Error });
-        });
-
-        api.MapDelete("/ledger/{entryId:guid}", async (
-            Guid propertyId,
-            Guid entryId,
-            string? reason,
-            ClaimsPrincipal user,
-            ISiteManagementDirectMutationOperations mutations,
-            CancellationToken ct) =>
-        {
-            var res = await mutations.DeleteLedgerEntryAsync(propertyId, entryId, reason ?? "", GetUserId(user), user.IsInRole("SystemAdmin"), ct);
-            return res.Succeeded ? Results.Ok(res) : Results.BadRequest(new { message = res.Error });
-        });
-
-        api.MapDelete("/expenses/{expenseId:guid}", async (
-            Guid propertyId,
-            Guid expenseId,
-            string? reason,
-            ClaimsPrincipal user,
-            ISiteManagementDirectMutationOperations mutations,
-            CancellationToken ct) =>
-        {
-            var res = await mutations.DeleteExpenseAsync(propertyId, expenseId, reason ?? "", GetUserId(user), user.IsInRole("SystemAdmin"), ct);
-            return res.Succeeded ? Results.Ok(res) : Results.BadRequest(new { message = res.Error });
-        });
+        // Review: the ledger is immutable. Direct edit/delete endpoints were removed; corrections are reversals.
     }
 
     private static Guid GetUserId(ClaimsPrincipal user)

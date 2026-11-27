@@ -526,7 +526,7 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
                   Expanded(
                     child: OutlinedButton(
                       style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Colors.white54)),
-                      onPressed: () => showSmToast(context, 'Site IBAN kopyalandı: TR45 0006 ...'),
+                      onPressed: () => showSmToast(context, 'Sitenin banka hesabı yönetici eklediğinde burada görünür.'),
                       child: const Text('IBAN Kopyala'),
                     ),
                   ),

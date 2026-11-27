@@ -195,7 +195,7 @@ public sealed class SiteManagementOperations(SiteManagementDbContext db, TimePro
             MonthlyLateFeePercent = req.MonthlyLateFeePercent <= 0 ? 5.00m : req.MonthlyLateFeePercent,
             UnitCapacityLimit = req.PropertyType == PropertyType.Apartment ? 25 : 150,
             PlanName = req.PropertyType == PropertyType.Apartment ? "Apartman (1-25)" : "Site (26-150)",
-            JoinCode = GenerateJoinCode(req.Name),
+            JoinCode = await GenerateUniqueJoinCodeAsync(req.Name, ct),
             CreatedAtUtc = now,
             UpdatedAtUtc = now
         };
@@ -552,16 +552,29 @@ public sealed class SiteManagementOperations(SiteManagementDbContext db, TimePro
         return new BulkUnitImportResult(createdBlocks, createdUnits, createdOccupancies, skipped, warnings);
     }
 
-    private static string GenerateJoinCode(string propertyName)
+    private const string JoinCodeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+    /// <summary>
+    /// Review: the join code is unique and not guessable — a name prefix plus six characters from a
+    /// cryptographic generator (32^6 ≈ 1 billion per prefix); a clash is retried.
+    /// </summary>
+    private async Task<string> GenerateUniqueJoinCodeAsync(string propertyName, CancellationToken ct)
     {
         var letters = new string(propertyName
             .ToUpperInvariant()
             .Replace('Ç', 'C').Replace('Ğ', 'G').Replace('İ', 'I').Replace('Ö', 'O').Replace('Ş', 'S').Replace('Ü', 'U')
             .Where(char.IsAsciiLetter)
-            .Take(6)
+            .Take(4)
             .ToArray());
         var prefix = string.IsNullOrWhiteSpace(letters) ? "SITE" : letters;
-        var suffix = Random.Shared.Next(1000, 9999);
-        return $"{prefix}-{suffix}";
+        for (var attempt = 0; attempt < 10; attempt++)
+        {
+            var suffix = System.Security.Cryptography.RandomNumberGenerator.GetString(JoinCodeAlphabet, 6);
+            var code = $"{prefix}-{suffix}";
+            if (!await db.Properties.AnyAsync(p => p.JoinCode == code, ct))
+                return code;
+        }
+
+        throw new InvalidOperationException("A unique join code could not be generated.");
     }
 }

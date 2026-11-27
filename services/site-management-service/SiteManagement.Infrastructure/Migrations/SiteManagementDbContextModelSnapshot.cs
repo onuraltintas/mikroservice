@@ -1105,7 +1105,8 @@ namespace SiteManagement.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("JoinCode");
+                    b.HasIndex("JoinCode")
+                        .IsUnique();
 
                     b.ToTable("Properties");
                 });

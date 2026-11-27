@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using EduPlatform.Shared.Infrastructure.Extensions;
 using EduPlatform.Shared.Infrastructure.Observability;
 using EduPlatform.Shared.Security.Extensions;
 using MassTransit;
@@ -41,22 +42,24 @@ builder.Services.AddScoped<ISiteManagementPhase5Operations, SiteManagementPhase5
 builder.Services.AddScoped<ISiteManagementProfileAndRoleOperations, SiteManagementProfileAndRoleOperations>();
 builder.Services.AddScoped<ISitePdfReportService, QuestPdfReportService>();
 builder.Services.AddScoped<ISiteManagementAccountErasureService, SiteManagementAccountErasureService>();
-builder.Services.AddScoped<ISiteManagementDirectMutationOperations, SiteManagementDirectMutationOperations>();
-builder.Services.AddDataProtection();
+// Review K6: the shared, persistent (and in production certificate-protected) key ring; FCM keys stay readable after a restart.
+builder.Services.AddPersistentDataProtection(builder.Configuration, "EduPlatform.SiteManagement", builder.Environment.IsProduction());
 builder.Services.AddHttpClient<IMobilePushProvider, FcmMobilePushProvider>(client =>
 {
     client.Timeout = TimeSpan.FromSeconds(10);
 });
 builder.Services.AddScoped<ISiteManagementPushOperations, SiteManagementPushOperations>();
-builder.Services.AddSingleton<ISiteAttachmentScanner, DevelopmentSiteAttachmentScanner>();
+// Review K6: the pass-through scanner only in Development/Testing; elsewhere uploads stay closed until ClamAV is wired.
+if (builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing"))
+    builder.Services.AddSingleton<ISiteAttachmentScanner, DevelopmentSiteAttachmentScanner>();
+else
+    builder.Services.AddSingleton<ISiteAttachmentScanner, UnavailableSiteAttachmentScanner>();
 builder.Services.AddScoped<ISiteAttachmentService>(sp => new LocalSiteAttachmentService(
     sp.GetRequiredService<SiteManagementDbContext>(),
     sp.GetRequiredService<ISiteAttachmentScanner>(),
     sp.GetRequiredService<TimeProvider>(),
     builder.Configuration["SiteManagement:Attachments:RootPath"] ?? Path.Combine(Path.GetTempPath(), "site-management-attachments")));
 builder.Services.AddScoped<IPaymentGatewayProvider, ManualPaymentProvider>();
-builder.Services.AddSingleton<IPaymentGatewayProvider>(_ => new LicensedPosPaymentProvider("iyzico", "https://sandbox-cpp.iyzipay.com"));
-builder.Services.AddSingleton<IPaymentGatewayProvider>(_ => new LicensedPosPaymentProvider("paytr", "https://www.paytr.com/odeme"));
 builder.Services.AddScoped<IBankFeedProvider, StatementFileBankFeedProvider>();
 builder.Services.AddScoped<IBankFeedProvider, Mt940BankFeedProvider>();
 builder.Services.AddSingleton(TimeProvider.System);

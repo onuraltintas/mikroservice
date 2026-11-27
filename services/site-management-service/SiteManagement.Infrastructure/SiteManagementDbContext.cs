@@ -56,7 +56,7 @@ public sealed class SiteManagementDbContext(DbContextOptions<SiteManagementDbCon
             entity.Property(x => x.TaxNumber).HasMaxLength(32);
             entity.Property(x => x.PlanName).HasMaxLength(80);
             entity.Property(x => x.JoinCode).HasMaxLength(32).IsRequired();
-            entity.HasIndex(x => x.JoinCode);
+            entity.HasIndex(x => x.JoinCode).IsUnique();
             entity.Property(x => x.MonthlyLateFeePercent).HasPrecision(5, 2);
         });
 

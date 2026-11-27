@@ -135,46 +135,4 @@ public sealed class Phase6ProductionReadinessTests
         // Finansal defter silinmedi, tutar bütünlüğü korundu
         (await db.LedgerEntries.CountAsync(x => x.PropertyId == setup.PropertyId)).Should().Be(1);
     }
-
-    [Fact]
-    public async Task DirectEditAndDelete_AllowsManagerWithin48h_BlocksAfter48h_AlwaysAllowsSystemAdminWithAuditJson()
-    {
-        await using var db = CreateDb();
-        var ops1 = new SiteManagementOperations(db, TimeProvider.System);
-        var fin = new SiteManagementFinanceOperations(db, TimeProvider.System);
-        var mut = new SiteManagementDirectMutationOperations(db, TimeProvider.System);
-
-        var managerId = Guid.NewGuid();
-        var adminId = Guid.NewGuid();
-        var setup = await ops1.SetupPropertyAsync(new PropertySetupRequest(
-            "Kaya Apt", PropertyType.Apartment, null, null, null, 5m, "Kasa", AccountType.Cash, null, null, 0,
-            [new SetupBlockInput("Ana Bina", 1, 1, null)]), managerId, CancellationToken.None);
-
-        var accountId = (await db.FinancialAccounts.FirstAsync()).Id;
-        var unitId = setup.Blocks[0].Units[0].Id;
-
-        var payId = await fin.RecordManualPaymentAsync(setup.PropertyId, new RecordManualPaymentRequest(
-            unitId, accountId, PaymentMethod.ManualCash, 150_000, new DateOnly(2026, 11, 10), "Yanlış tutar"), managerId, CancellationToken.None);
-
-        // 48 saat içinde Bina Yöneticisi doğrudan düzenleyebilir
-        var editOk = await mut.UpdateLedgerEntryAsync(setup.PropertyId, payId, new EditLedgerEntryRequest(
-            145_000, new DateOnly(2026, 11, 10), null, "Düzeltilmiş Kasım Aidatı", "Sıfır fazla girildi"), managerId, isSystemAdmin: false, CancellationToken.None);
-        editOk.Succeeded.Should().BeTrue();
-
-        var editAudit = await db.AuditLogEntries.FirstAsync(a => a.Action == "ManagerLedgerEntryEdited");
-        editAudit.DetailsJson.Should().Contain("150000").And.Contain("145000").And.Contain("Sıfır fazla girildi");
-
-        // Kayıt 72 saat öncesine çekilince Bina Yöneticisi silemez ama SystemAdmin silebilir
-        var entry = await db.LedgerEntries.FirstAsync(x => x.Id == payId);
-        entry.CreatedAtUtc = DateTimeOffset.UtcNow.AddHours(-72);
-        await db.SaveChangesAsync();
-
-        var managerDeleteBlocked = await mut.DeleteLedgerEntryAsync(setup.PropertyId, payId, "Geç silme", managerId, isSystemAdmin: false, CancellationToken.None);
-        managerDeleteBlocked.Succeeded.Should().BeFalse();
-
-        var adminDeleteOk = await mut.DeleteLedgerEntryAsync(setup.PropertyId, payId, "Kurulum test verisi temizliği", adminId, isSystemAdmin: true, CancellationToken.None);
-        adminDeleteOk.Succeeded.Should().BeTrue();
-        (await db.LedgerEntries.AnyAsync(x => x.Id == payId)).Should().BeFalse();
-        (await db.AuditLogEntries.AnyAsync(a => a.Action == "AdminLedgerEntryDeleted" && a.DetailsJson!.Contains("Kurulum test verisi"))).Should().BeTrue();
-    }
 }

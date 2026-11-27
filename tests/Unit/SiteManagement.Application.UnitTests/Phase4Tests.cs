@@ -74,7 +74,7 @@ public sealed class Phase4Tests
         var ops1 = new SiteManagementOperations(db, TimeProvider.System);
         var p4 = new SiteManagementPhase4Operations(
             db,
-            [new ManualPaymentProvider(), new LicensedPosPaymentProvider("iyzico", "https://sandbox-cpp.iyzipay.com")],
+            [new ManualPaymentProvider(), new TestCardProvider("iyzico")],
             publisher,
             TimeProvider.System);
 
@@ -90,6 +90,13 @@ public sealed class Phase4Tests
 
         init.ProviderKey.Should().Be("iyzico");
         init.TotalChargedMinorUnits.Should().Be(148_176);
+
+        // Review K3: a notification from another provider or with another amount changes nothing.
+        (await p4.ProcessPaymentWebhookAsync("paytr", new PaymentWebhookPayload("evt-x1", init.PaymentIntentId, "Succeeded", 145_000), CancellationToken.None))
+            .Accepted.Should().BeFalse();
+        (await p4.ProcessPaymentWebhookAsync("iyzico", new PaymentWebhookPayload("evt-x2", init.PaymentIntentId, "Succeeded", 1), CancellationToken.None))
+            .Accepted.Should().BeFalse();
+        (await db.LedgerEntries.CountAsync(x => x.PaymentMethod == PaymentMethod.OnlineCard)).Should().Be(0);
 
         var webhook = new PaymentWebhookPayload("evt-12345", init.PaymentIntentId, "Succeeded", 145_000);
         var first = await p4.ProcessPaymentWebhookAsync("iyzico", webhook, CancellationToken.None);
@@ -130,4 +137,13 @@ public sealed class Phase4Tests
         run2.SkippedAlreadySent.Should().Be(2);
         publisher.Published.OfType<SiteManagementDueReminderEvent>().Should().HaveCount(2);
     }
+}
+
+internal sealed class TestCardProvider(string key) : IPaymentGatewayProvider
+{
+    public string ProviderKey => key;
+    public bool SupportsOnlineCheckout => true;
+
+    public Task<PaymentInitiationResult> InitiateAsync(PaymentInitiationRequest request, CancellationToken cancellationToken) =>
+        Task.FromResult(new PaymentInitiationResult(true, key, $"TEST-{Guid.NewGuid():N}", "https://example.invalid/checkout", null));
 }

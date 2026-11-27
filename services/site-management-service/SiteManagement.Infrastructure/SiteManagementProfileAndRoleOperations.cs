@@ -16,7 +16,7 @@ public interface ISiteManagementProfileAndRoleOperations
     Task<(bool Succeeded, string? Error, PropertyInvitationDto? Invitation)> CreateInvitationAsync(
         Guid propertyId, CreatePropertyInvitationRequest req, Guid actorUserId, bool isSystemAdmin, CancellationToken ct);
     Task<(bool Succeeded, string? Error, Guid? PropertyId, PropertyRole? Role)> AcceptInvitationByTokenAsync(
-        string token, Guid identityUserId, CancellationToken ct);
+        string token, Guid identityUserId, string? emailFromToken, CancellationToken ct);
 
     Task<PublicInvitationPreviewDto> GetPublicInvitationPreviewAsync(string token, CancellationToken ct);
     Task<bool> VerifyInvitationEmailAsync(string token, string email, CancellationToken ct);
@@ -108,9 +108,7 @@ public sealed class SiteManagementProfileAndRoleOperations(
 
             foreach (var inv in pending)
             {
-                await EnsureMembershipAsync(inv.PropertyId, identityUserId, inv.Role, now, ct);
-                inv.AcceptedByUserId = identityUserId;
-                inv.AcceptedAtUtc = now;
+                await AcceptCoreAsync(inv, identityUserId, profile, now, ct);
 
                 db.AuditLogEntries.Add(new AuditLogEntry
                 {
@@ -156,7 +154,8 @@ public sealed class SiteManagementProfileAndRoleOperations(
             .Where(x => x.PropertyId == propertyId && !x.IsRevoked && x.AcceptedAtUtc == null && x.ExpiresAtUtc > now)
             .OrderByDescending(x => x.CreatedAtUtc)
             .Select(x => new PropertyInvitationDto(
-                x.Id, x.PropertyId, x.Email, x.Role, x.UnitId, x.InviteToken, x.ExpiresAtUtc, false, x.IsRevoked))
+                // Review K2: the token is shown once, in the create response; never in a list.
+                x.Id, x.PropertyId, x.Email, x.Role, x.UnitId, string.Empty, x.ExpiresAtUtc, false, x.IsRevoked))
             .ToListAsync(ct);
 
         return new PropertyMembersAndInvitationsDto(memberDtos, invDtos);
@@ -263,7 +262,7 @@ public sealed class SiteManagementProfileAndRoleOperations(
     }
 
     public async Task<(bool Succeeded, string? Error, Guid? PropertyId, PropertyRole? Role)> AcceptInvitationByTokenAsync(
-        string token, Guid identityUserId, CancellationToken ct)
+        string token, Guid identityUserId, string? emailFromToken, CancellationToken ct)
     {
         var normalized = token.Trim().ToUpperInvariant();
         var now = timeProvider.GetUtcNow();
@@ -272,9 +271,13 @@ public sealed class SiteManagementProfileAndRoleOperations(
         if (inv.AcceptedAtUtc.HasValue) return (false, "Bu davet daha önce kullanılmış.", null, null);
         if (inv.ExpiresAtUtc <= now) return (false, "Davet linkinin süresi dolmuş.", null, null);
 
-        await EnsureMembershipAsync(inv.PropertyId, identityUserId, inv.Role, now, ct);
-        inv.AcceptedByUserId = identityUserId;
-        inv.AcceptedAtUtc = now;
+        // Review K2: an invitation is accepted only by the account of the invited e-mail address.
+        var email = emailFromToken?.Trim().ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(email) || !string.Equals(email, inv.Email, StringComparison.Ordinal))
+            return (false, "Bu davet başka bir e-posta adresine gönderilmiş. Davet edilen adresle giriş yapın.", null, null);
+
+        var profile = await db.UserProfiles.AsNoTracking().FirstOrDefaultAsync(x => x.IdentityUserId == identityUserId, ct);
+        await AcceptCoreAsync(inv, identityUserId, profile, now, ct);
 
         db.AuditLogEntries.Add(new AuditLogEntry
         {
@@ -289,6 +292,61 @@ public sealed class SiteManagementProfileAndRoleOperations(
 
         await db.SaveChangesAsync(ct);
         return (true, null, inv.PropertyId, inv.Role);
+    }
+
+    /// <summary>
+    /// Membership for the invited role; a resident invited to a unit also gets the unit's occupancy (a new tenant
+    /// closes the previous active tenant of that unit).
+    /// </summary>
+    private async Task AcceptCoreAsync(PropertyInvitation inv, Guid identityUserId, SiteUserProfile? profile, DateTimeOffset now, CancellationToken ct)
+    {
+        await EnsureMembershipAsync(inv.PropertyId, identityUserId, inv.Role, now, ct);
+        inv.AcceptedByUserId = identityUserId;
+        inv.AcceptedAtUtc = now;
+
+        if (inv.UnitId is { } unitId && inv.Role is PropertyRole.ResidentOwner or PropertyRole.ResidentTenant
+            && await db.Units.AnyAsync(u => u.Id == unitId && u.PropertyId == inv.PropertyId, ct))
+        {
+            await AddOccupancyAsync(inv.PropertyId, unitId, identityUserId,
+                inv.Role == PropertyRole.ResidentOwner ? OccupancyRole.Owner : OccupancyRole.Tenant,
+                profile?.FullName ?? inv.Email, inv.Email, profile?.PhoneNumber, now, ct);
+        }
+    }
+
+    private async Task AddOccupancyAsync(Guid propertyId, Guid unitId, Guid identityUserId, OccupancyRole role,
+        string fullName, string? email, string? phone, DateTimeOffset now, CancellationToken ct)
+    {
+        var active = await db.UnitOccupancies
+            .Where(x => x.PropertyId == propertyId && x.UnitId == unitId && x.Role == role && x.IsActive)
+            .ToListAsync(ct);
+        if (active.Any(x => x.IdentityUserId == identityUserId))
+            return;
+
+        var today = DateOnly.FromDateTime(now.UtcDateTime);
+        if (role == OccupancyRole.Tenant)
+        {
+            // One tenant per unit: the new tenant ends the previous tenancy.
+            foreach (var previous in active)
+            {
+                previous.IsActive = false;
+                previous.EndDate = today;
+            }
+        }
+
+        db.UnitOccupancies.Add(new UnitOccupancy
+        {
+            Id = Guid.NewGuid(),
+            PropertyId = propertyId,
+            UnitId = unitId,
+            IdentityUserId = identityUserId,
+            Role = role,
+            FullName = fullName,
+            Email = email,
+            PhoneNumber = phone,
+            StartDate = today,
+            IsActive = true,
+            CreatedAtUtc = now
+        });
     }
 
     private async Task<bool> CanManageRolesAsync(Guid propertyId, Guid actorUserId, bool isSystemAdmin, CancellationToken ct)
@@ -397,19 +455,23 @@ public sealed class SiteManagementProfileAndRoleOperations(
             var code = joinCode.Trim().ToUpperInvariant();
             propsQuery = propsQuery.Where(x => x.JoinCode.ToUpper() == code);
         }
-        else if (!string.IsNullOrWhiteSpace(query))
+        else if (!string.IsNullOrWhiteSpace(query) && query.Trim().Length >= 3)
         {
+            // Review: the join code is matched only exactly (above); a name search never reveals it.
             var term = query.Trim().ToLowerInvariant();
             propsQuery = propsQuery.Where(x =>
                 x.Name.ToLower().Contains(term)
                 || (x.City != null && x.City.ToLower().Contains(term))
-                || (x.District != null && x.District.ToLower().Contains(term))
-                || x.JoinCode.ToLower().Contains(term));
+                || (x.District != null && x.District.ToLower().Contains(term)));
+        }
+        else
+        {
+            return [];
         }
 
         var list = await propsQuery.OrderBy(x => x.Name).Take(20).ToListAsync(ct);
         return list.Select(p => new PropertyDirectoryItemDto(
-            p.Id, p.Name, p.City, p.District, p.JoinCode, p.PropertyType,
+            p.Id, p.Name, p.City, p.District, string.Empty, p.PropertyType,
             p.Blocks.OrderBy(b => b.Name).Select(b => b.Name).ToList())).ToList();
     }
 
@@ -547,9 +609,13 @@ public sealed class SiteManagementProfileAndRoleOperations(
 
         if (req.Approve)
         {
-            entity.Status = JoinRequestStatus.Approved;
             if (req.AssignedUnitId.HasValue && req.AssignedUnitId.Value != Guid.Empty)
+            {
+                if (!await db.Units.AnyAsync(u => u.Id == req.AssignedUnitId.Value && u.PropertyId == propertyId, ct))
+                    return (false, "Seçilen daire bu siteye ait değil.", null);
                 entity.UnitId = req.AssignedUnitId.Value;
+            }
+            entity.Status = JoinRequestStatus.Approved;
 
             await EnsureMembershipAsync(propertyId, entity.RequesterIdentityUserId, entity.RequestedRole, now, ct);
 
@@ -559,27 +625,8 @@ public sealed class SiteManagementProfileAndRoleOperations(
                 var occRole = entity.RequestedRole == PropertyRole.ResidentOwner
                     ? OccupancyRole.Owner
                     : OccupancyRole.Tenant;
-
-                var hasSameOcc = await db.UnitOccupancies.AnyAsync(
-                    x => x.PropertyId == propertyId && x.UnitId == entity.UnitId.Value
-                        && x.IdentityUserId == entity.RequesterIdentityUserId && x.Role == occRole && x.IsActive, ct);
-                if (!hasSameOcc)
-                {
-                    db.UnitOccupancies.Add(new UnitOccupancy
-                    {
-                        Id = Guid.NewGuid(),
-                        PropertyId = propertyId,
-                        UnitId = entity.UnitId.Value,
-                        IdentityUserId = entity.RequesterIdentityUserId,
-                        Role = occRole,
-                        FullName = entity.FullName,
-                        Email = entity.Email,
-                        PhoneNumber = entity.PhoneNumber,
-                        StartDate = DateOnly.FromDateTime(now.UtcDateTime),
-                        IsActive = true,
-                        CreatedAtUtc = now
-                    });
-                }
+                await AddOccupancyAsync(propertyId, entity.UnitId.Value, entity.RequesterIdentityUserId, occRole,
+                    entity.FullName, entity.Email, entity.PhoneNumber, now, ct);
             }
 
             db.AuditLogEntries.Add(new AuditLogEntry

@@ -465,7 +465,8 @@ export class PortalShellComponent implements OnInit {
   }
 
   copyIban(): void {
-    this.toast.show('info', 'Site IBAN bilgisi kopyalandı: TR45 0006 2000 0001 2345 6789 01');
+    // Review: never show a sample IBAN; the site's own account is shown once the manager adds it.
+    this.toast.show('info', 'Sitenin banka hesabı yönetici tarafından eklendiğinde burada görünür.');
   }
 
   submitTicket(): void {

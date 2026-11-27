@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using SiteManagement.Application;
+using SiteManagement.API.Security;
 using SiteManagement.Domain;
 using SiteManagement.Infrastructure;
 
@@ -11,9 +12,13 @@ public static class Phase3Endpoints
     {
         var api = app.MapGroup("/api/site-management/v1/properties/{propertyId:guid}")
             .RequireAuthorization("SiteManagement");
+        var readers = api.MapGroup("").RequirePropertyRoles(PropertyRoleSets.Oversight);
+        var managers = api.MapGroup("").RequirePropertyRoles(PropertyRoleSets.Manager);
+        var operations = api.MapGroup("").RequirePropertyRoles(PropertyRoleSets.Operations);
+        var members = api.MapGroup("").RequirePropertyRoles(PropertyRoleSets.AnyMember);
 
         // ---- Detailed Filtering & Reports (Manager & Auditor) ----
-        api.MapGet("/reports/ledger", async (
+        readers.MapGet("/reports/ledger", async (
             Guid propertyId,
             DateOnly? from,
             DateOnly? to,
@@ -31,7 +36,7 @@ public static class Phase3Endpoints
             return Results.Ok(await ops.QueryLedgerAsync(propertyId, filter, ct));
         });
 
-        api.MapGet("/reports/ledger/export-csv", async (
+        readers.MapGet("/reports/ledger/export-csv", async (
             Guid propertyId,
             DateOnly? from,
             DateOnly? to,
@@ -48,7 +53,7 @@ public static class Phase3Endpoints
             return Results.File(bytes, "text/csv; charset=utf-8", $"hesap-hareketleri-{propertyId:N}.csv");
         });
 
-        api.MapGet("/reports/expenses/export-csv", async (
+        readers.MapGet("/reports/expenses/export-csv", async (
             Guid propertyId,
             bool? hasDocument,
             string? category,
@@ -61,7 +66,7 @@ public static class Phase3Endpoints
             return Results.File(bytes, "text/csv; charset=utf-8", $"harcama-raporu-{propertyId:N}.csv");
         });
 
-        api.MapGet("/reports/unit-balances", async (
+        readers.MapGet("/reports/unit-balances", async (
             Guid propertyId,
             DateOnly? asOf,
             ISiteManagementPhase3Operations ops,
@@ -71,7 +76,7 @@ public static class Phase3Endpoints
             return Results.Ok(await ops.GetUnitBalancesWithAgingAsync(propertyId, date, ct));
         });
 
-        api.MapGet("/audit-logs", async (
+        readers.MapGet("/audit-logs", async (
             Guid propertyId,
             int? take,
             ISiteManagementPhase3Operations ops,
@@ -79,7 +84,7 @@ public static class Phase3Endpoints
             Results.Ok(await ops.GetAuditLogsAsync(propertyId, take ?? 100, ct)));
 
         // ---- KVKK-safe Resident Dashboard ----
-        api.MapGet("/me/resident-summary", async (
+        members.MapGet("/me/resident-summary", async (
             Guid propertyId,
             ClaimsPrincipal user,
             ISiteManagementPhase3Operations ops,
@@ -90,10 +95,10 @@ public static class Phase3Endpoints
         });
 
         // ---- Announcements & Maintenance Tickets ----
-        api.MapGet("/announcements", async (Guid propertyId, ISiteManagementPhase3Operations ops, CancellationToken ct) =>
+        members.MapGet("/announcements", async (Guid propertyId, ISiteManagementPhase3Operations ops, CancellationToken ct) =>
             Results.Ok(await ops.GetAnnouncementsAsync(propertyId, ct)));
 
-        api.MapPost("/announcements", async (
+        managers.MapPost("/announcements", async (
             Guid propertyId,
             CreateAnnouncementRequest request,
             ClaimsPrincipal user,
@@ -107,29 +112,38 @@ public static class Phase3Endpoints
             return Results.Created($"/api/site-management/v1/properties/{propertyId}/announcements", created);
         });
 
-        api.MapGet("/tickets", async (
+        members.MapGet("/tickets", async (
             Guid propertyId,
             bool? mineOnly,
-            ClaimsPrincipal user,
+            HttpContext http,
             ISiteManagementPhase3Operations ops,
             CancellationToken ct) =>
-            Results.Ok(await ops.GetTicketsAsync(propertyId, mineOnly == true ? GetUserId(user) : null, ct)));
+        {
+            // A resident sees only their own requests; management and staff may filter.
+            var access = PropertyAccessContext.Get(http);
+            var onlyMine = mineOnly == true || !access.Has(PropertyRole.PropertyManager, PropertyRole.BoardMember, PropertyRole.Staff);
+            return Results.Ok(await ops.GetTicketsAsync(propertyId, onlyMine ? access.UserId : null, ct));
+        });
 
-        api.MapPost("/tickets", async (
+        members.MapPost("/tickets", async (
             Guid propertyId,
             CreateTicketRequest request,
             ClaimsPrincipal user,
+            HttpContext http,
+            SiteManagementDbContext db,
             ISiteManagementPhase3Operations ops,
             CancellationToken ct) =>
         {
             if (string.IsNullOrWhiteSpace(request.Title) || string.IsNullOrWhiteSpace(request.Category))
                 return Results.BadRequest(new { code = "Ticket.Invalid", message = "Kategori ve başlık zorunludur." });
+            if (!await PropertyAccessContext.Get(http).CanActOnUnitAsync(db, request.UnitId, ct))
+                return Results.BadRequest(new { code = "Ticket.UnitNotAllowed", message = "Bu daire için talep açamazsınız." });
 
             var created = await ops.CreateTicketAsync(propertyId, request, GetUserId(user), ct);
             return Results.Created($"/api/site-management/v1/properties/{propertyId}/tickets", created);
         });
 
-        api.MapPatch("/tickets/{ticketId:guid}/status", async (
+        operations.MapPatch("/tickets/{ticketId:guid}/status", async (
             Guid propertyId,
             Guid ticketId,
             UpdateTicketStatusRequest request,

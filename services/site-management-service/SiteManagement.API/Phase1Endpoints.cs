@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using SiteManagement.Application;
+using SiteManagement.API.Security;
 using SiteManagement.Infrastructure;
 
 namespace SiteManagement.API;
@@ -74,6 +75,8 @@ public static class Phase1Endpoints
 
         // ---- Product Endpoints (PropertyManager / Auditor / Resident / SystemAdmin View-As) ----
         var api = app.MapGroup("/api/site-management/v1").RequireAuthorization("SiteManagement");
+        var structureReaders = api.MapGroup("").RequirePropertyRoles(PropertyRoleSets.StructureReaders);
+        var managers = api.MapGroup("").RequirePropertyRoles(PropertyRoleSets.Manager);
 
         api.MapPost("/properties/setup", async (
             PropertySetupRequest request,
@@ -98,7 +101,7 @@ public static class Phase1Endpoints
             return Results.Ok(list);
         });
 
-        api.MapGet("/properties/{propertyId:guid}/structure", async (
+        structureReaders.MapGet("/properties/{propertyId:guid}/structure", async (
             Guid propertyId,
             ISiteManagementOperations ops,
             CancellationToken ct) =>
@@ -107,7 +110,7 @@ public static class Phase1Endpoints
             return structure is null ? Results.NotFound() : Results.Ok(structure);
         });
 
-        api.MapPost("/properties/{propertyId:guid}/blocks", async (
+        managers.MapPost("/properties/{propertyId:guid}/blocks", async (
             Guid propertyId,
             CreateBlockRequest request,
             ClaimsPrincipal user,
@@ -121,7 +124,7 @@ public static class Phase1Endpoints
             return block is null ? Results.NotFound() : Results.Created($"/api/site-management/v1/properties/{propertyId}/structure", block);
         });
 
-        api.MapPost("/properties/{propertyId:guid}/units", async (
+        managers.MapPost("/properties/{propertyId:guid}/units", async (
             Guid propertyId,
             CreateUnitRequest request,
             ClaimsPrincipal user,
@@ -135,7 +138,7 @@ public static class Phase1Endpoints
             return unit is null ? Results.NotFound() : Results.Created($"/api/site-management/v1/properties/{propertyId}/structure", unit);
         });
 
-        api.MapPost("/properties/{propertyId:guid}/units/{unitId:guid}/transfer", async (
+        managers.MapPost("/properties/{propertyId:guid}/units/{unitId:guid}/transfer", async (
             Guid propertyId,
             Guid unitId,
             TransferOccupancyRequest request,
@@ -150,7 +153,7 @@ public static class Phase1Endpoints
             return created is null ? Results.NotFound() : Results.Ok(created);
         });
 
-        api.MapPost("/properties/{propertyId:guid}/units/bulk-import-csv", async (
+        managers.MapPost("/properties/{propertyId:guid}/units/bulk-import-csv", async (
             Guid propertyId,
             BulkCsvImportPayload payload,
             ClaimsPrincipal user,
