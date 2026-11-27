@@ -209,6 +209,38 @@ maxkampus.com:80 {
 	}
 }
 
+www.onalsitetakip.com:80 {
+	redir https://onalsitetakip.com{uri} 301
+}
+
+# OnAl Site Takip (28.11.2026): the public pages, sign-in and the /panel app are one web app (site-management-web,
+# from docker-compose.site-management.production.yml); /api goes to the gateway, which routes /api/site-management only
+# where that overlay runs. iyzico/PayTR callbacks arrive under /api/site-management/v1/... like every other call.
+onalsitetakip.com:80 {
+	encode gzip zstd
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "SAMEORIGIN"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+	}
+
+	route {
+		@api path /api/*
+		reverse_proxy @api api-gateway:8080 {
+			header_up X-Forwarded-Proto https
+		}
+
+		@health path /health /health/*
+		reverse_proxy @health api-gateway:8080 {
+			header_up X-Forwarded-Proto https
+		}
+
+		reverse_proxy site-management-web:8080
+	}
+}
+
 admin.eduivme.com:80 {
 	encode gzip zstd
 	header {

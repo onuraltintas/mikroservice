@@ -19,6 +19,11 @@ if grep -q '^COURSE_MANAGEMENT_CONNECTION_STRING=' .env; then
   services="$services course-management-service"
   overlays="$overlays -f docker-compose.course-management.production.yml"
 fi
+# OnAl Site Takip (28.11.2026) likewise runs only where its database is configured.
+if grep -q '^SITE_MANAGEMENT_CONNECTION_STRING=' .env; then
+  services="$services site-management-service site-management-web"
+  overlays="$overlays -f docker-compose.site-management.production.yml"
+fi
 # shellcheck disable=SC2086
 RELEASE_TAG="$tag" docker compose --env-file .env -p "${EDUIVME_PROJECT:-eduivme-production}" $overlays pull --quiet $services
 status=0

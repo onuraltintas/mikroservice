@@ -12,9 +12,7 @@ public interface ISitePdfReportService
     Task<byte[]?> GeneratePaymentReceiptPdfAsync(Guid propertyId, Guid ledgerEntryId, CancellationToken ct);
 }
 
-public sealed class QuestPdfReportService(
-    SiteManagementDbContext db,
-    TimeProvider timeProvider) : ISitePdfReportService
+public sealed class QuestPdfReportService(SiteManagementDbContext db) : ISitePdfReportService
 {
     static QuestPdfReportService()
     {

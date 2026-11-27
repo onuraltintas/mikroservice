@@ -68,7 +68,7 @@ public sealed class Phase6ProductionReadinessTests
     {
         await using var db = CreateDb();
         var ops1 = new SiteManagementOperations(db, TimeProvider.System);
-        var pdf = new QuestPdfReportService(db, TimeProvider.System);
+        var pdf = new QuestPdfReportService(db);
 
         var managerId = Guid.NewGuid();
         var setup = await ops1.SetupPropertyAsync(new PropertySetupRequest(

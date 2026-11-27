@@ -1,5 +1,10 @@
 # Optional development overlay for Site Management; existing product services stay untouched.
 services:
+  identity-service:
+    environment:
+      SiteManagement__Enabled: "true"
+      SiteManagement__InternalBaseUrl: http://site-management-service:8080
+
   notification-service:
     environment:
       SiteManagement__Enabled: "true"
@@ -41,6 +46,7 @@ services:
       RabbitMQ__Host: rabbitmq
       RabbitMQ__Username: ${RABBITMQ_DEFAULT_USER:?Set RabbitMQ user}
       RabbitMQ__Password: ${RABBITMQ_DEFAULT_PASS:?Set RabbitMQ password}
+      SiteManagement__WebBaseUrl: ${SITE_MANAGEMENT_PUBLIC_URL:-http://localhost:4204}
       AllowedHosts: "localhost;127.0.0.1;site-management-service"
     ports:
       - "127.0.0.1:${SITE_MANAGEMENT_PORT:-5010}:8080"

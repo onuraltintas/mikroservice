@@ -1,52 +1,126 @@
-# Production overlay for Site Management service; existing product services remain untouched.
+# Production overlay for OnAl Site Takip (onalsitetakip.com).
+# Use with docker-compose.yml, docker-compose.production.yml and docker-compose.production.litespeed.yml; add
+# docker-compose.billing.production.yml first when plans are sold through Billing (BILLING_ENABLED=true).
+# Provision a dedicated database and least-privilege role on the shared PostgreSQL before the migration job runs
+# (docs/SITE_TAKIP_OPERATIONS_RUNBOOK.md). Card-payment and push secrets are encrypted with the Data Protection key
+# ring kept in the site_management_data_protection volume: back it up with the database, or saved provider keys
+# cannot be read after a restore.
 services:
-  site-management-db:
-    image: postgres:16-alpine
-    restart: unless-stopped
+  # Account erasure and invitation sign-up ask Site Takip; e-mails and notifications are routed for it.
+  identity-service:
     environment:
-      POSTGRES_DB: site_management
-      POSTGRES_USER: site_management
-      POSTGRES_PASSWORD: ${SITE_MANAGEMENT_DB_PASSWORD:?Set strong production DB password}
-    volumes:
-      - site_management_prod_data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U site_management -d site_management"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-    networks: [edu-network]
+      SiteManagement__Enabled: "true"
+      SiteManagement__InternalBaseUrl: http://site-management-service:8080
 
-  site-management-service:
+  notification-service:
+    environment:
+      SiteManagement__Enabled: "true"
+
+  site-management-migrations:
+    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/site-management-service:${RELEASE_TAG:?RELEASE_TAG must be set for production}
     build:
       context: .
       dockerfile: services/site-management-service/Dockerfile
-    restart: unless-stopped
+    command: ["--migrate-only"]
+    restart: "no"
     environment:
       ASPNETCORE_ENVIRONMENT: Production
-      SITE_MANAGEMENT_CONNECTION_STRING: "Host=site-management-db;Database=site_management;Username=site_management;Password=${SITE_MANAGEMENT_DB_PASSWORD};SSL Mode=Prefer"
-      JWT_SECRET: ${JWT_SECRET:?Set Identity JWT secret}
-      JWT_ISSUER: ${JWT_ISSUER:?Set Identity JWT issuer}
-      JWT_AUDIENCE: ${JWT_AUDIENCE:?Set Identity JWT audience}
-      INTERNAL_SERVICE_API_KEY: ${INTERNAL_SERVICE_API_KEY:?Set internal service key}
-      RabbitMQ__Host: rabbitmq
-      RabbitMQ__Username: ${RABBITMQ_DEFAULT_USER:?Set RabbitMQ user}
-      RabbitMQ__Password: ${RABBITMQ_DEFAULT_PASS:?Set RabbitMQ password}
-      SiteManagement__Attachments__RootPath: /var/lib/site-management/attachments
-      SiteManagement__Payments__DefaultWebhookSecret: ${SITE_MANAGEMENT_WEBHOOK_SECRET:?Set webhook HMAC secret}
+      SITE_MANAGEMENT_CONNECTION_STRING: ${SITE_MANAGEMENT_CONNECTION_STRING:?SITE_MANAGEMENT_CONNECTION_STRING must target the dedicated Site Takip database and role}
     depends_on:
-      site-management-db:
+      postgres:
+        condition: service_healthy
+    networks:
+      - edu-network
+
+  site-management-service:
+    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/site-management-service:${RELEASE_TAG:?RELEASE_TAG must be set for production}
+    build:
+      context: .
+      dockerfile: services/site-management-service/Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      SITE_MANAGEMENT_CONNECTION_STRING: ${SITE_MANAGEMENT_CONNECTION_STRING:?SITE_MANAGEMENT_CONNECTION_STRING must target the dedicated Site Takip database and role}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set}
+      JWT_ISSUER: ${JWT_ISSUER:?JWT_ISSUER must be set}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:?JWT_AUDIENCE must be set}
+      JWT_KEY_ID: ${JWT_KEY_ID:-}
+      JWT_PREVIOUS_SECRETS: ${JWT_PREVIOUS_SECRETS:-}
+      JWT_PREVIOUS_KEY_IDS: ${JWT_PREVIOUS_KEY_IDS:-}
+      INTERNAL_SERVICE_API_KEY: ${INTERNAL_SERVICE_API_KEY:?INTERNAL_SERVICE_API_KEY must be set}
+      Services__IdentityService: http://identity-service:8080
+      # Set BILLING_ENABLED=true where the billing overlay runs: a site's plan is then read from the billing service.
+      Billing__Enabled: ${BILLING_ENABLED:-false}
+      Services__BillingService: http://billing-service:8080
+      RabbitMQ__Host: rabbitmq
+      RabbitMQ__Username: ${RABBITMQ_DEFAULT_USER:?RABBITMQ_DEFAULT_USER must be set}
+      RabbitMQ__Password: ${RABBITMQ_DEFAULT_PASS:?RABBITMQ_DEFAULT_PASS must be set}
+      # Links in e-mails and pushes, and the card-payment return and callback addresses.
+      SiteManagement__WebBaseUrl: ${SITE_MANAGEMENT_PUBLIC_URL:-https://onalsitetakip.com}
+      SiteManagement__PublicApiBaseUrl: ${SITE_MANAGEMENT_PUBLIC_URL:-https://onalsitetakip.com}
+      SiteManagement__TrialDays: ${SITE_MANAGEMENT_TRIAL_DAYS:-30}
+      SiteManagement__TrialUnitLimit: ${SITE_MANAGEMENT_TRIAL_UNIT_LIMIT:-300}
+      SiteManagement__Attachments__RootPath: /var/lib/site-management/attachments
+      DataProtection__KeysPath: /var/lib/eduplatform/data-protection-keys
+      DataProtection__CertificatePath: /run/secrets/eduplatform-dataprotection.pfx
+      DataProtection__CertificatePassword: ${DATAPROTECTION_CERTIFICATE_PASSWORD:?DATAPROTECTION_CERTIFICATE_PASSWORD must be set}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${SITE_MANAGEMENT_OTLP_ENDPOINT:-}
+      OTEL_SERVICE_NAME: EduPlatform.SiteManagement
+      OTEL_TRACES_SAMPLER_ARG: ${OTEL_TRACES_SAMPLER_ARG:-0.1}
+      AllowedHosts: ${SITE_MANAGEMENT_ALLOWED_HOSTS:-site-management-service}
+    secrets:
+      - source: dataprotection_certificate
+        target: eduplatform-dataprotection.pfx
+    depends_on:
+      site-management-migrations:
+        condition: service_completed_successfully
+      postgres:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      identity-service:
+        condition: service_started
+    restart: unless-stopped
+    healthcheck:
+      # The runtime image has no curl/wget; bash's /dev/tcp is enough. The Host header must be an allowed host.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /health/ready HTTP/1.0\\r\\nHost: site-management-service\\r\\n\\r\\n' >&3 && head -n 1 <&3 | grep -q ' 200 '"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
     volumes:
-      - site_management_prod_attachments:/var/lib/site-management/attachments
-    networks: [edu-network]
+      - site_management_attachments:/var/lib/site-management/attachments
+      - site_management_data_protection:/var/lib/eduplatform/data-protection-keys
+    networks:
+      - edu-network
+
+  # The onalsitetakip.com web app (public pages, sign-in and /panel). Caddy sends /api to the gateway.
+  site-management-web:
+    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/site-management-web:${RELEASE_TAG:?RELEASE_TAG must be set for production}
+    build:
+      context: ./clients
+      dockerfile: site-management/Dockerfile
+    expose:
+      - "8080"
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "--no-verbose", "http://127.0.0.1:8080/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    restart: unless-stopped
+    depends_on:
+      api-gateway:
+        condition: service_started
+    networks:
+      - edu-network
 
   api-gateway:
     environment:
-      - SiteManagement__Enabled=true
-      - ReverseProxy__Clusters__site-management-cluster__Destinations__destination1__Address=http://site-management-service:8080
+      SiteManagement__Enabled: "true"
+      ReverseProxy__Clusters__site-management-cluster__Destinations__destination1__Address: http://site-management-service:8080
+    depends_on:
+      site-management-service:
+        condition: service_started
 
 volumes:
-  site_management_prod_data:
-  site_management_prod_attachments:
+  site_management_attachments:
+  site_management_data_protection:

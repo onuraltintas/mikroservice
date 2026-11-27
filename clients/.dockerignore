@@ -13,3 +13,5 @@
 **/.env
 **/.env.*
 !**/.env.example
+# The Flutter app is not part of any web image.
+site-management-mobile

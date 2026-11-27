@@ -1,0 +1,88 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+
+// OnAl Site Takip (onalsitetakip.com, 28.11.2026): the service, its web app and its edge run only where
+// docker-compose.site-management.production.yml is used. These checks keep the pieces in step.
+const root = new URL('../../', import.meta.url);
+const read = file => readFileSync(new URL(file, root), 'utf8').replace(/\r\n/g, '\n');
+
+test('the gateway routes Site Takip only when switched on and opens only CMS, public and payment callbacks', () => {
+  const routing = read('services/api-gateway/Configuration/OptionalProductRouting.cs');
+  assert.match(routing, /new\("SiteManagement:Enabled", "site-management-cluster", "\/api\/site-management"\)/);
+  assert.match(routing, /Products = \[[^\]]*SiteManagement[^\]]*\]/);
+  const proxy = JSON.parse(read('services/api-gateway/appsettings.json')).ReverseProxy;
+  const routes = Object.entries(proxy.Routes).filter(([, route]) => route.ClusterId === 'site-management-cluster');
+  const anonymous = routes.filter(([, route]) => route.AuthorizationPolicy === 'Anonymous').map(([, route]) => route.Match.Path).sort();
+  assert.deepEqual(anonymous, [
+    '/api/site-management/v1/cms/{**catch-all}',
+    '/api/site-management/v1/public/{**catch-all}',
+    '/api/site-management/v1/webhooks/{**catch-all}',
+  ]);
+  assert.ok(routes.some(([, route]) => route.Match.Path === '/api/site-management/{**catch-all}' && !route.AuthorizationPolicy),
+    'Everything else needs a signed-in user.');
+});
+
+test('the production overlay runs migrations first, keeps the key ring and never publishes a port', () => {
+  const overlay = read('docker-compose.site-management.production.yml');
+  const block = name => overlay.split(/\n(?=  [a-z0-9-]+:\n)/).find(part => part.startsWith(`  ${name}:\n`)) ?? '';
+  const service = block('site-management-service');
+  assert.match(block('site-management-migrations'), /command: \["--migrate-only"\]/);
+  assert.match(service, /site-management-migrations:\n\s+condition: service_completed_successfully/);
+  assert.match(service, /ASPNETCORE_ENVIRONMENT: Production/);
+  // Card-payment and push secrets are encrypted with Data Protection: the key ring must survive restarts.
+  assert.match(service, /DataProtection__KeysPath: \/var\/lib\/eduplatform\/data-protection-keys/);
+  assert.match(service, /DataProtection__CertificatePath: \/run\/secrets\/eduplatform-dataprotection\.pfx/);
+  assert.match(service, /- site_management_data_protection:\/var\/lib\/eduplatform\/data-protection-keys/);
+  assert.match(service, /SITE_MANAGEMENT_CONNECTION_STRING: \$\{SITE_MANAGEMENT_CONNECTION_STRING:\?/);
+  assert.match(service, /INTERNAL_SERVICE_API_KEY: \$\{INTERNAL_SERVICE_API_KEY:\?/);
+  assert.match(service, /SiteManagement__WebBaseUrl: \$\{SITE_MANAGEMENT_PUBLIC_URL:-https:\/\/onalsitetakip\.com\}/);
+  assert.match(block('identity-service'), /SiteManagement__InternalBaseUrl: http:\/\/site-management-service:8080/);
+  assert.match(block('api-gateway'), /SiteManagement__Enabled: "true"/);
+  assert.doesNotMatch(overlay, /\n\s+ports:/, 'Only the edge is reachable from outside.');
+  assert.doesNotMatch(read('docker-compose.production.yml'), /site-management/, 'Production runs Site Takip only through its overlay.');
+});
+
+test('the service image runs as the app user and owns its attachment and key directories', () => {
+  const dockerfile = read('services/site-management-service/Dockerfile');
+  assert.match(dockerfile, /mkdir -p \/var\/lib\/site-management\/attachments \/var\/lib\/eduplatform\/data-protection-keys/);
+  assert.match(dockerfile, /chown -R app:app \/var\/lib\/site-management \/var\/lib\/eduplatform/);
+  assert.match(dockerfile, /\nUSER app\n/);
+});
+
+test('onalsitetakip.com sends /api to the gateway and everything else to the web app', () => {
+  const caddy = read('infrastructure/caddy/Caddyfile.production.litespeed');
+  assert.match(caddy, /www\.onalsitetakip\.com:80 \{\n\tredir https:\/\/onalsitetakip\.com\{uri\} 301\n\}/);
+  const site = /\nonalsitetakip\.com:80 \{\n([\s\S]*?)\n\}\n/.exec(caddy)?.[1] ?? '';
+  assert.match(site, /@api path \/api\/\*\n\t\treverse_proxy @api api-gateway:8080/);
+  assert.match(site, /Strict-Transport-Security/);
+  assert.match(site, /\n\t\treverse_proxy site-management-web:8080\n\t\}$/);
+});
+
+test('the web image allows only its own scripts: the theme line in index.html matches the CSP hash', () => {
+  const index = read('clients/site-management/src/index.html');
+  const inline = [...index.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(match => match[1]);
+  assert.equal(inline.length, 1, 'index.html has one inline script (the theme line).');
+  const hash = createHash('sha256').update(inline[0]).digest('base64');
+  const headers = read('clients/site-management/deploy/nginx-security-headers.conf');
+  assert.ok(headers.includes(`'sha256-${hash}'`), `CSP must allow the theme script by its hash sha256-${hash}`);
+  assert.doesNotMatch(headers, /script-src[^;]*'unsafe-inline'/);
+  const nginx = read('clients/site-management/deploy/nginx.conf');
+  assert.match(nginx, /try_files \$uri \$uri\/ \/index\.html;/);
+  assert.match(nginx, /location = \/health\/live/);
+  assert.match(read('clients/site-management/Dockerfile'), /FROM nginxinc\/nginx-unprivileged/);
+});
+
+test('CI builds, tests and checks Site Takip', () => {
+  const workflow = read('.github/workflows/ci.yml');
+  assert.match(workflow, /- name: site-management\s+project: services\/site-management-service\/SiteManagement\.API\/SiteManagement\.API\.csproj/);
+  assert.match(workflow, /dotnet test tests\/Unit\/SiteManagement\.Application\.UnitTests\/SiteManagement\.Application\.UnitTests\.csproj/);
+  assert.match(workflow, /dotnet test tests\/Integration\/SiteManagement\.IntegrationTests\/SiteManagement\.IntegrationTests\.csproj/);
+  assert.match(workflow, /has-pending-model-changes \\\s+--project services\/site-management-service\/SiteManagement\.Infrastructure\/SiteManagement\.Infrastructure\.csproj/);
+  assert.match(workflow, /- name: site-management-service\s+context: \.\s+dockerfile: services\/site-management-service\/Dockerfile/);
+  assert.match(workflow, /- name: site-management-web\s+context: clients\s+dockerfile: clients\/site-management\/Dockerfile/);
+  assert.match(workflow, /Validate the Site Takip production overlay/);
+  assert.match(workflow, /working-directory: clients\/site-management-mobile[\s\S]*?flutter analyze --no-fatal-infos[\s\S]*?flutter test/);
+  assert.match(workflow, /node --test tests\/E2E\/site-takip-wiring\.contract\.test\.mjs/);
+});

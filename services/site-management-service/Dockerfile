@@ -8,8 +8,9 @@ RUN dotnet publish services/site-management-service/SiteManagement.API/SiteManag
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
 WORKDIR /app
 COPY --from=build /app/publish .
-RUN mkdir -p /var/lib/site-management/attachments \
-    && chown -R app:app /var/lib/site-management
+# New named volumes copy this ownership, so the non-root app user can write attachments and the key ring.
+RUN mkdir -p /var/lib/site-management/attachments /var/lib/eduplatform/data-protection-keys \
+    && chown -R app:app /var/lib/site-management /var/lib/eduplatform
 ENV ASPNETCORE_URLS=http://+:8080
 EXPOSE 8080
 USER app
