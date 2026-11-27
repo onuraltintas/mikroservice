@@ -44,6 +44,7 @@ public sealed class SiteManagementDbContext(DbContextOptions<SiteManagementDbCon
     public DbSet<PaymentAllocation> PaymentAllocations => Set<PaymentAllocation>();
     public DbSet<RecurringChargePlan> RecurringChargePlans => Set<RecurringChargePlan>();
     public DbSet<PeriodLock> PeriodLocks => Set<PeriodLock>();
+    public DbSet<PaymentNotice> PaymentNotices => Set<PaymentNotice>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -423,6 +424,24 @@ public sealed class SiteManagementDbContext(DbContextOptions<SiteManagementDbCon
             entity.Property(x => x.LastGeneratedPeriod).HasMaxLength(7);
             entity.HasIndex(x => new { x.PropertyId, x.IsActive });
         });
+
+        modelBuilder.Entity<PaymentNotice>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.SenderName).HasMaxLength(160).IsRequired();
+            entity.Property(x => x.Note).HasMaxLength(500);
+            entity.Property(x => x.ChargeIdsJson).HasMaxLength(8000).IsRequired();
+            entity.Property(x => x.ReceiptPath).HasMaxLength(400);
+            entity.Property(x => x.ReceiptContentType).HasMaxLength(80);
+            entity.Property(x => x.ReceiptFileName).HasMaxLength(200);
+            entity.Property(x => x.RejectionReason).HasMaxLength(320);
+            entity.HasIndex(x => new { x.PropertyId, x.Status });
+            entity.HasIndex(x => new { x.PropertyId, x.UnitId });
+        });
+
+        modelBuilder.Entity<Unit>().Property(x => x.PaymentReference).HasMaxLength(24);
+        modelBuilder.Entity<Unit>().HasIndex(x => new { x.PropertyId, x.PaymentReference }).IsUnique().HasFilter("\"PaymentReference\" IS NOT NULL");
+        modelBuilder.Entity<FinancialAccount>().Property(x => x.AccountHolderName).HasMaxLength(160);
 
         modelBuilder.Entity<PeriodLock>(entity =>
         {

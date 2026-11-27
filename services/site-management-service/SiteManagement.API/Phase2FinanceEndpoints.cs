@@ -124,44 +124,7 @@ public static class Phase2FinanceEndpoints
             return ok ? Results.NoContent() : Results.NotFound();
         });
 
-        managers.MapPost("/bank-statements/import", async (
-            Guid propertyId,
-            ImportBankStatementRequest request,
-            ClaimsPrincipal user,
-            HttpContext http,
-            SiteManagementDbContext db,
-            ISiteManagementFinanceOperations finance,
-            CancellationToken ct) =>
-        {
-            if (string.IsNullOrWhiteSpace(request.CsvContent))
-                return Results.BadRequest(new { code = "BankStatement.Empty", message = "Ekstre içeriği boş olamaz." });
-            if (!await PropertyAccessContext.Get(http).AccountBelongsAsync(db, request.FinancialAccountId, ct))
-                return Results.BadRequest(new { code = "BankStatement.InvalidAccount", message = "Hesap bu siteye ait değil." });
-
-            var result = await finance.ImportBankStatementAsync(propertyId, request, GetUserId(user), ct);
-            return Results.Ok(result);
-        });
-
-        managers.MapPost("/bank-statements/{importId:guid}/apply", async (
-            Guid propertyId,
-            Guid importId,
-            ApplyBankStatementRequest request,
-            ClaimsPrincipal user,
-            SiteManagementDbContext db,
-            ChargeOperations charges,
-            ISiteManagementFinanceOperations finance,
-            CancellationToken ct) =>
-        {
-            var targetUnits = request.Selections.Where(s => s.TargetUnitId.HasValue).Select(s => s.TargetUnitId!.Value).Distinct().ToList();
-            var known = await db.Units.AsNoTracking().CountAsync(u => targetUnits.Contains(u.Id) && u.PropertyId == propertyId, ct);
-            if (known != targetUnits.Count)
-                return Results.BadRequest(new { code = "BankStatement.InvalidUnit", message = "Seçilen daire bu siteye ait değil." });
-            var applied = await finance.ApplyBankStatementAsync(propertyId, importId, request, GetUserId(user), ct);
-            // Incoming payments from the statement are allocated to the units' charges.
-            foreach (var unitId in targetUnits)
-                await charges.ApplyCreditAsync(propertyId, unitId, GetUserId(user), ct);
-            return Results.Ok(applied);
-        });
+        // Plan 2.6c: statement import and apply moved to PaymentChannelEndpoints.
     }
 
     private static Guid GetUserId(ClaimsPrincipal user)

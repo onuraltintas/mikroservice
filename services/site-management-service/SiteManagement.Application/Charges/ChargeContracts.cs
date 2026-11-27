@@ -10,7 +10,8 @@ public sealed record FinanceSettingsDto(
     long LateFeeMinimumMinorUnits,
     AllocationOrder AllocationOrder,
     MidMonthMoveRule MidMonthMoveRule,
-    bool OwnerSeesTenantBalance);
+    bool OwnerSeesTenantBalance,
+    int StatementAutoApplyThreshold = 85);
 
 public sealed record ChargeTypeDto(
     Guid Id, string Code, string Name, string Color, ChargeAssignment Assignment, decimal TenantSharePercent,

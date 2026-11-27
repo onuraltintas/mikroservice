@@ -43,6 +43,9 @@ builder.Services.AddScoped<ISiteManagementPhase5Operations, SiteManagementPhase5
 builder.Services.AddScoped<ISiteManagementProfileAndRoleOperations, SiteManagementProfileAndRoleOperations>();
 builder.Services.AddScoped<ISitePdfReportService, QuestPdfReportService>();
 builder.Services.AddScoped<ChargeOperations>();
+builder.Services.AddSingleton(new SiteManagement.Infrastructure.Payments.SiteFileStorageOptions(
+    builder.Configuration["SiteManagement:Attachments:RootPath"] ?? Path.Combine(Path.GetTempPath(), "site-management-attachments")));
+builder.Services.AddScoped<SiteManagement.Infrastructure.Payments.PaymentChannelOperations>();
 if (builder.Configuration.GetValue("SiteManagement:RunJobs", !builder.Environment.IsEnvironment("Testing")))
     builder.Services.AddHostedService<FinanceScheduler>();
 builder.Services.AddScoped<ISiteManagementAccountErasureService, SiteManagementAccountErasureService>();
@@ -183,6 +186,7 @@ productApi.MapGet("/me/context", (ClaimsPrincipal user) =>
 app.MapPhase1Endpoints();
 app.MapPhase2FinanceEndpoints();
 app.MapChargeEndpoints();
+app.MapPaymentChannelEndpoints();
 app.MapPhase3Endpoints();
 app.MapPhase4Endpoints();
 app.MapPhase5Endpoints();

@@ -64,6 +64,9 @@ public sealed class FinancialAccount
     public string? Iban { get; set; }
     public string Currency { get; set; } = "TRY";
     public long OpeningBalanceMinorUnits { get; set; }
+    public string? AccountHolderName { get; set; }
+    /// <summary>Plan 2.1: the account residents see as the site's payment account.</summary>
+    public bool ShowToResidents { get; set; }
     public bool IsActive { get; set; } = true;
     public DateTimeOffset CreatedAtUtc { get; set; }
 
@@ -140,6 +143,9 @@ public sealed class BankStatementLine
     /// <summary>Aynı ekstrenin iki kez yüklenmesini engelleyen tekil hash.</summary>
     public string ExternalTransactionHash { get; set; } = string.Empty;
     public BankLineMatchStatus MatchStatus { get; set; } = BankLineMatchStatus.Unmatched;
+    public int MatchScore { get; set; }
+    public Guid? MatchedNoticeId { get; set; }
+    public int LineIndex { get; set; }
     public Guid? MatchedUnitId { get; set; }
     public string? MatchedExpenseCategory { get; set; }
     public Guid? AppliedLedgerEntryId { get; set; }

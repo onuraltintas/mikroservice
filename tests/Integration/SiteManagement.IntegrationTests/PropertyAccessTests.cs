@@ -53,7 +53,6 @@ public sealed class PropertyAccessTests(SiteManagementHost host)
         ["PATCH /tickets/{ticketId:guid}/status"] = Op,
         ["GET /payment-providers"] = Any,
         ["POST /payments/online/initiate"] = Any,
-        ["POST /bank-statements/import-mt940"] = M,
         ["POST /reminders/run-due-check"] = M,
         ["POST /meters/distribute"] = M,
         ["POST /visitors/passes"] = Any,
@@ -102,6 +101,18 @@ public sealed class PropertyAccessTests(SiteManagementHost host)
         ["GET /period-locks"] = O,
         ["POST /period-locks"] = M,
         ["POST /period-locks/{period}/unlock"] = M,
+        ["GET /accounts"] = O,
+        ["POST /accounts"] = M,
+        ["PUT /accounts/{accountId:guid}"] = M,
+        ["GET /payment-info"] = Any,
+        ["POST /payment-notices"] = Any,
+        ["POST /payment-notices/{noticeId:guid}/receipt"] = Any,
+        ["GET /payment-notices"] = Any,
+        ["GET /payment-notices/{noticeId:guid}/receipt"] = Any,
+        ["POST /payment-notices/{noticeId:guid}/approve"] = M,
+        ["POST /payment-notices/{noticeId:guid}/reject"] = M,
+        ["POST /bank-statements/upload"] = M,
+        ["GET /bank-statements/{importId:guid}/lines"] = O,
     };
 
     [Fact]

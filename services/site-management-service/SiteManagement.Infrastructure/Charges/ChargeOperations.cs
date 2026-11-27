@@ -41,6 +41,7 @@ public sealed class ChargeOperations(SiteManagementDbContext db, TimeProvider ti
         p.AllocationOrder = req.AllocationOrder;
         p.MidMonthMoveRule = req.MidMonthMoveRule;
         p.OwnerSeesTenantBalance = req.OwnerSeesTenantBalance;
+        p.StatementAutoApplyThreshold = Math.Clamp(req.StatementAutoApplyThreshold, 0, 100);
         p.UpdatedAtUtc = Now;
         Audit(propertyId, actor, "FinanceSettingsUpdated", nameof(Property), propertyId.ToString(), new { before, after = req });
         await db.SaveChangesAsync(ct);
@@ -48,7 +49,8 @@ public sealed class ChargeOperations(SiteManagementDbContext db, TimeProvider ti
     }
 
     private static FinanceSettingsDto ToSettings(Property p) => new(p.LateFeeEnabled, p.MonthlyLateFeePercent, p.LateFeeGraceDays,
-        p.LateFeeFromDueDate, p.LateFeeMinimumMinorUnits, p.AllocationOrder, p.MidMonthMoveRule, p.OwnerSeesTenantBalance);
+        p.LateFeeFromDueDate, p.LateFeeMinimumMinorUnits, p.AllocationOrder, p.MidMonthMoveRule, p.OwnerSeesTenantBalance,
+        p.StatementAutoApplyThreshold);
 
     // ---------------- Charge types ----------------
 

@@ -61,6 +61,8 @@ public sealed class Property
     public MidMonthMoveRule MidMonthMoveRule { get; set; } = MidMonthMoveRule.PeriodStart;
     public bool OwnerSeesTenantBalance { get; set; } = true;
     public int LastReceiptNumber { get; set; }
+    /// <summary>Plan 2.6c: statement lines matched with at least this score are applied without asking (0 = never).</summary>
+    public int StatementAutoApplyThreshold { get; set; } = 85;
     public int UnitCapacityLimit { get; set; } = 25;
     public string? PlanName { get; set; }
     /// <summary>Sakinlerin kayıt sonrası bina/siteye katılım talebi göndermesi için kısa kod (ör. PALMIYE-4821).</summary>
@@ -97,6 +99,8 @@ public sealed class Unit
     public decimal AreaSquareMeters { get; set; }
     public decimal LandShareRatio { get; set; }
     public bool IsActive { get; set; } = true;
+    /// <summary>Plan 2.6b: the code residents write into a bank transfer's description (e.g. "OST-7K3QX2").</summary>
+    public string? PaymentReference { get; set; }
     public DateTimeOffset CreatedAtUtc { get; set; }
 
     public Block? Block { get; set; }

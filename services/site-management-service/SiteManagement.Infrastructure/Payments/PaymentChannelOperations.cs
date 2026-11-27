@@ -1,0 +1,496 @@
+using System.Numerics;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using SiteManagement.Application;
+using SiteManagement.Application.Charges;
+using SiteManagement.Application.Payments;
+using SiteManagement.Domain;
+using SiteManagement.Infrastructure.Charges;
+
+namespace SiteManagement.Infrastructure.Payments;
+
+public sealed record SiteFileStorageOptions(string RootPath);
+
+/// <summary>Plan 2.6: the site's accounts, bank transfer notices with receipts, and statement import with automatic matching.</summary>
+public sealed class PaymentChannelOperations(
+    SiteManagementDbContext db,
+    ChargeOperations charges,
+    ISiteAttachmentScanner scanner,
+    SiteFileStorageOptions storage,
+    TimeProvider timeProvider)
+{
+    private DateTimeOffset Now => timeProvider.GetUtcNow();
+
+    // ---------------- Accounts ----------------
+
+    public async Task<IReadOnlyList<AccountDto>> GetAccountsAsync(Guid propertyId, CancellationToken ct) =>
+        await db.FinancialAccounts.AsNoTracking().Where(a => a.PropertyId == propertyId).OrderBy(a => a.Name)
+            .Select(a => new AccountDto(a.Id, a.Name, a.AccountType, a.BankName, a.Iban, a.AccountHolderName, a.OpeningBalanceMinorUnits,
+                a.ShowToResidents, a.IsActive)).ToListAsync(ct);
+
+    public async Task<AccountDto> UpsertAccountAsync(Guid propertyId, Guid? id, UpsertAccountRequest req, Guid actor, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(req.Name)) throw new FinanceRuleException("Account.Name", "Hesap adı zorunludur.");
+        var iban = NormalizeIban(req.Iban);
+        if (req.AccountType == AccountType.Bank && (iban is null || !IsValidTurkishIban(iban)))
+            throw new FinanceRuleException("Account.Iban", "Geçerli bir TR IBAN girin (26 karakter).");
+        if (req.ShowToResidents && req.AccountType != AccountType.Bank)
+            throw new FinanceRuleException("Account.ShowCash", "Sakinlere yalnız banka hesabı gösterilebilir.");
+
+        FinancialAccount account;
+        if (id is null)
+        {
+            account = new FinancialAccount { Id = Guid.NewGuid(), PropertyId = propertyId, Currency = "TRY", CreatedAtUtc = Now };
+            db.FinancialAccounts.Add(account);
+        }
+        else
+        {
+            account = await db.FinancialAccounts.FirstOrDefaultAsync(a => a.Id == id && a.PropertyId == propertyId, ct)
+                ?? throw new FinanceRuleException("Account.NotFound", "Hesap bulunamadı.");
+            if (account.OpeningBalanceMinorUnits != req.OpeningBalanceMinorUnits
+                && await db.LedgerEntries.AnyAsync(e => e.FinancialAccountId == account.Id, ct))
+                throw new FinanceRuleException("Account.OpeningLocked", "Hareket gören hesabın açılış bakiyesi değiştirilemez.");
+        }
+
+        account.Name = req.Name.Trim();
+        account.AccountType = req.AccountType;
+        account.BankName = string.IsNullOrWhiteSpace(req.BankName) ? BankFromIban(iban) : req.BankName.Trim();
+        account.Iban = req.AccountType == AccountType.Bank ? iban : null;
+        account.AccountHolderName = req.AccountHolderName?.Trim();
+        account.OpeningBalanceMinorUnits = req.OpeningBalanceMinorUnits;
+        account.ShowToResidents = req.ShowToResidents;
+        account.IsActive = req.IsActive;
+        Audit(propertyId, actor, id is null ? "AccountCreated" : "AccountUpdated", nameof(FinancialAccount), account.Id.ToString(),
+            new { account.Name, account.AccountType, account.BankName, Iban = Mask(account.Iban), account.ShowToResidents, account.IsActive });
+        await db.SaveChangesAsync(ct);
+        return new AccountDto(account.Id, account.Name, account.AccountType, account.BankName, account.Iban, account.AccountHolderName,
+            account.OpeningBalanceMinorUnits, account.ShowToResidents, account.IsActive);
+    }
+
+    public static string? NormalizeIban(string? iban) =>
+        string.IsNullOrWhiteSpace(iban) ? null : new string(iban.Where(char.IsLetterOrDigit).ToArray()).ToUpperInvariant();
+
+    /// <summary>TR + 24 digits with a valid ISO 13616 (mod 97) check.</summary>
+    public static bool IsValidTurkishIban(string iban)
+    {
+        if (iban.Length != 26 || !iban.StartsWith("TR", StringComparison.Ordinal) || !iban[2..].All(char.IsDigit)) return false;
+        var rearranged = iban[4..] + "2927" + iban[2..4]; // T=29, R=27
+        return BigInteger.Parse(rearranged) % 97 == 1;
+    }
+
+    private static readonly Dictionary<string, string> Banks = new()
+    {
+        ["00010"] = "Ziraat Bankası", ["00012"] = "Halkbank", ["00015"] = "VakıfBank", ["00032"] = "TEB", ["00046"] = "Akbank",
+        ["00059"] = "Şekerbank", ["00062"] = "Garanti BBVA", ["00064"] = "İş Bankası", ["00067"] = "Yapı Kredi", ["00111"] = "QNB",
+        ["00134"] = "DenizBank", ["00205"] = "Kuveyt Türk", ["00206"] = "Türkiye Finans", ["00209"] = "Ziraat Katılım", ["00210"] = "Vakıf Katılım",
+        ["00203"] = "Albaraka Türk", ["00123"] = "HSBC", ["00099"] = "ING", ["00146"] = "Odeabank", ["00143"] = "Aktif Bank"
+    };
+
+    private static string? BankFromIban(string? iban) =>
+        iban is { Length: 26 } && Banks.TryGetValue(iban[4..9], out var bank) ? bank : null;
+
+    private static string? Mask(string? iban) => iban is { Length: > 8 } ? $"{iban[..4]}…{iban[^4..]}" : iban;
+
+    // ---------------- Payment info and reference codes ----------------
+
+    public async Task<ResidentPaymentInfoDto> GetResidentPaymentInfoAsync(Guid propertyId, Guid userId, bool cardEnabled, CancellationToken ct)
+    {
+        var accounts = await db.FinancialAccounts.AsNoTracking()
+            .Where(a => a.PropertyId == propertyId && a.IsActive && a.ShowToResidents && a.Iban != null)
+            .Select(a => new ResidentPaymentAccountDto(a.Id, a.Name, a.BankName, a.Iban!, a.AccountHolderName)).ToListAsync(ct);
+        var unitIds = await db.UnitOccupancies.AsNoTracking()
+            .Where(o => o.PropertyId == propertyId && o.IdentityUserId == userId && o.IsActive).Select(o => o.UnitId).Distinct().ToListAsync(ct);
+        var units = new List<ResidentUnitReferenceDto>();
+        foreach (var unitId in unitIds)
+        {
+            var unit = await db.Units.Include(u => u.Block).FirstAsync(u => u.Id == unitId, ct);
+            units.Add(new ResidentUnitReferenceDto(unit.Id, unit.Block?.Name ?? "", unit.UnitNumber, await EnsureReferenceAsync(unit, ct)));
+        }
+        return new ResidentPaymentInfoDto(accounts, units, cardEnabled);
+    }
+
+    private const string ReferenceAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+    public async Task<string> EnsureReferenceAsync(Unit unit, CancellationToken ct)
+    {
+        if (!string.IsNullOrEmpty(unit.PaymentReference)) return unit.PaymentReference;
+        for (var attempt = 0; attempt < 10; attempt++)
+        {
+            var code = "OST-" + RandomNumberGenerator.GetString(ReferenceAlphabet, 6);
+            if (await db.Units.AnyAsync(u => u.PropertyId == unit.PropertyId && u.PaymentReference == code, ct)) continue;
+            unit.PaymentReference = code;
+            await db.SaveChangesAsync(ct);
+            return code;
+        }
+        throw new InvalidOperationException("A unique payment reference could not be generated.");
+    }
+
+    // ---------------- Payment notices (havale bildirimi) ----------------
+
+    public async Task<PaymentNoticeDto> CreateNoticeAsync(Guid propertyId, Guid userId, CreatePaymentNoticeRequest req, CancellationToken ct)
+    {
+        if (req.AmountMinorUnits <= 0) throw new FinanceRuleException("Notice.Amount", "Tutar sıfırdan büyük olmalıdır.");
+        if (string.IsNullOrWhiteSpace(req.SenderName)) throw new FinanceRuleException("Notice.Sender", "Gönderen adı zorunludur.");
+        var today = DateOnly.FromDateTime(Now.UtcDateTime);
+        if (req.TransferDate > today.AddDays(1) || req.TransferDate < today.AddDays(-90))
+            throw new FinanceRuleException("Notice.Date", "Havale tarihi son 90 gün içinde olmalıdır.");
+        if (!await db.FinancialAccounts.AnyAsync(a => a.Id == req.FinancialAccountId && a.PropertyId == propertyId && a.ShowToResidents && a.IsActive, ct))
+            throw new FinanceRuleException("Notice.Account", "Seçilen hesap sitenin ödeme hesabı değil.");
+        if (await db.PaymentNotices.CountAsync(n => n.PropertyId == propertyId && n.SubmittedByUserId == userId && n.Status == PaymentNoticeStatus.Pending, ct) >= 10)
+            throw new FinanceRuleException("Notice.TooMany", "Onay bekleyen çok fazla bildiriminiz var.");
+
+        var notice = new PaymentNotice
+        {
+            Id = Guid.NewGuid(), PropertyId = propertyId, UnitId = req.UnitId, SubmittedByUserId = userId, FinancialAccountId = req.FinancialAccountId,
+            AmountMinorUnits = req.AmountMinorUnits, TransferDate = req.TransferDate, SenderName = req.SenderName.Trim(), Note = req.Note?.Trim(),
+            ChargeIdsJson = JsonSerializer.Serialize(req.ChargeIds ?? []), CreatedAtUtc = Now
+        };
+        db.PaymentNotices.Add(notice);
+        Audit(propertyId, userId, "PaymentNoticeCreated", nameof(PaymentNotice), notice.Id.ToString(), new { notice.AmountMinorUnits, notice.TransferDate });
+        await db.SaveChangesAsync(ct);
+        return (await GetNoticesAsync(propertyId, null, null, notice.Id, ct)).Single();
+    }
+
+    public async Task<(bool Ok, string? Error)> AttachReceiptAsync(Guid propertyId, Guid noticeId, Guid userId, string fileName, byte[] content, CancellationToken ct)
+    {
+        var notice = await db.PaymentNotices.FirstOrDefaultAsync(n => n.Id == noticeId && n.PropertyId == propertyId && n.SubmittedByUserId == userId, ct);
+        if (notice is null) return (false, "Bildirim bulunamadı.");
+        if (notice.Status != PaymentNoticeStatus.Pending) return (false, "Sonuçlanmış bildirime dekont eklenemez.");
+        if (content.Length == 0 || content.Length > 5 * 1024 * 1024) return (false, "Dekont 5 MB'tan küçük olmalıdır.");
+        var (valid, contentType, error) = LocalSiteAttachmentService.ValidateMagicBytes(content, fileName);
+        if (!valid) return (false, error);
+        var (clean, reason) = await scanner.ScanAsync(content, fileName, ct);
+        if (!clean) return (false, reason ?? "Dosya güvenlik taramasından geçemedi.");
+
+        var relative = Path.Combine(propertyId.ToString("N"), "notices", $"{notice.Id:N}{Path.GetExtension(fileName).ToLowerInvariant()}");
+        var full = Path.Combine(storage.RootPath, relative);
+        Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+        await File.WriteAllBytesAsync(full, content, ct);
+        notice.ReceiptPath = relative;
+        notice.ReceiptContentType = contentType;
+        notice.ReceiptFileName = Path.GetFileName(fileName);
+        await db.SaveChangesAsync(ct);
+        return (true, null);
+    }
+
+    public async Task<(byte[] Bytes, string ContentType, string FileName)?> GetReceiptAsync(Guid propertyId, Guid noticeId, Guid? onlySubmitter, CancellationToken ct)
+    {
+        var notice = await db.PaymentNotices.AsNoTracking().FirstOrDefaultAsync(n => n.Id == noticeId && n.PropertyId == propertyId
+            && (onlySubmitter == null || n.SubmittedByUserId == onlySubmitter), ct);
+        if (notice?.ReceiptPath is null) return null;
+        var full = Path.Combine(storage.RootPath, notice.ReceiptPath);
+        if (!File.Exists(full)) return null;
+        return (await File.ReadAllBytesAsync(full, ct), notice.ReceiptContentType ?? "application/octet-stream", notice.ReceiptFileName ?? "dekont");
+    }
+
+    public async Task<IReadOnlyList<PaymentNoticeDto>> GetNoticesAsync(Guid propertyId, Guid? submitter, PaymentNoticeStatus? status, Guid? id, CancellationToken ct) =>
+        await (from n in db.PaymentNotices.AsNoTracking()
+               join u in db.Units on n.UnitId equals u.Id
+               join b in db.Blocks on u.BlockId equals b.Id
+               where n.PropertyId == propertyId && (submitter == null || n.SubmittedByUserId == submitter)
+                     && (status == null || n.Status == status) && (id == null || n.Id == id)
+               orderby n.CreatedAtUtc descending
+               select new PaymentNoticeDto(n.Id, n.UnitId, b.Name, u.UnitNumber, n.FinancialAccountId, n.AmountMinorUnits, n.TransferDate,
+                   n.SenderName, n.Note, n.ReceiptPath != null, n.Status, n.RejectionReason, n.PaymentLedgerEntryId,
+                   db.LedgerEntries.Where(e => e.Id == n.PaymentLedgerEntryId).Select(e => e.ReceiptNumber).FirstOrDefault(),
+                   n.CreatedAtUtc, n.ReviewedAtUtc))
+            .Take(500).ToListAsync(ct);
+
+    /// <summary>The manager confirms the money arrived: a payment is recorded and allocated; the resident gets a receipt.</summary>
+    public async Task<PaymentNoticeDto> ApproveNoticeAsync(Guid propertyId, Guid noticeId, Guid actor, CancellationToken ct, Guid? statementLineId = null)
+    {
+        var notice = await db.PaymentNotices.FirstOrDefaultAsync(n => n.Id == noticeId && n.PropertyId == propertyId, ct)
+            ?? throw new FinanceRuleException("Notice.NotFound", "Bildirim bulunamadı.");
+        if (notice.Status != PaymentNoticeStatus.Pending) throw new FinanceRuleException("Notice.Done", "Bu bildirim zaten sonuçlanmış.");
+        var result = await charges.RecordPaymentAsync(propertyId, new RecordPaymentRequest(notice.UnitId, notice.FinancialAccountId,
+                statementLineId is null ? PaymentMethod.ManualBankTransfer : PaymentMethod.BankStatementAuto, notice.AmountMinorUnits,
+                notice.TransferDate, $"Havale bildirimi: {notice.SenderName}", JsonSerializer.Deserialize<List<Guid>>(notice.ChargeIdsJson)),
+            actor, ct);
+        notice.Status = PaymentNoticeStatus.Approved;
+        notice.PaymentLedgerEntryId = result.LedgerEntryId;
+        notice.StatementLineId = statementLineId;
+        notice.ReviewedByUserId = actor;
+        notice.ReviewedAtUtc = Now;
+        Audit(propertyId, actor, "PaymentNoticeApproved", nameof(PaymentNotice), notice.Id.ToString(), new { result.ReceiptNumber });
+        await db.SaveChangesAsync(ct);
+        return (await GetNoticesAsync(propertyId, null, null, notice.Id, ct)).Single();
+    }
+
+    public async Task<PaymentNoticeDto> RejectNoticeAsync(Guid propertyId, Guid noticeId, string reason, Guid actor, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(reason)) throw new FinanceRuleException("Notice.Reason", "Red gerekçesi zorunludur.");
+        var notice = await db.PaymentNotices.FirstOrDefaultAsync(n => n.Id == noticeId && n.PropertyId == propertyId, ct)
+            ?? throw new FinanceRuleException("Notice.NotFound", "Bildirim bulunamadı.");
+        if (notice.Status != PaymentNoticeStatus.Pending) throw new FinanceRuleException("Notice.Done", "Bu bildirim zaten sonuçlanmış.");
+        notice.Status = PaymentNoticeStatus.Rejected;
+        notice.RejectionReason = reason.Trim();
+        notice.ReviewedByUserId = actor;
+        notice.ReviewedAtUtc = Now;
+        Audit(propertyId, actor, "PaymentNoticeRejected", nameof(PaymentNotice), notice.Id.ToString(), new { reason });
+        await db.SaveChangesAsync(ct);
+        return (await GetNoticesAsync(propertyId, null, null, notice.Id, ct)).Single();
+    }
+
+    // ---------------- Statements ----------------
+
+    public async Task<StatementImportResultDto> ImportStatementAsync(Guid propertyId, Guid accountId, string fileName, byte[] content, Guid actor, CancellationToken ct)
+    {
+        if (!await db.FinancialAccounts.AnyAsync(a => a.Id == accountId && a.PropertyId == propertyId && a.AccountType == AccountType.Bank, ct))
+            throw new FinanceRuleException("Statement.Account", "Ekstre yalnız sitenin banka hesabına yüklenebilir.");
+        IReadOnlyList<StatementFileLine> parsed;
+        try { parsed = StatementFileParser.Parse(fileName, content); }
+        catch (Exception ex) when (ex is InvalidDataException or IOException or FormatException or DocumentFormat.OpenXml.Packaging.OpenXmlPackageException)
+        { throw new FinanceRuleException("Statement.Unreadable", "Ekstre dosyası okunamadı. Excel, CSV ya da MT940 yükleyin."); }
+        if (parsed.Count == 0) throw new FinanceRuleException("Statement.Empty", "Dosyada işlem satırı bulunamadı.");
+
+        var keys = parsed.Select(p => p.Key).ToList();
+        var existing = (await db.BankStatementLines.AsNoTracking().Where(l => l.PropertyId == propertyId && keys.Contains(l.ExternalTransactionHash))
+            .Select(l => l.ExternalTransactionHash).ToListAsync(ct)).ToHashSet();
+
+        var import = new BankStatementImport
+        {
+            Id = Guid.NewGuid(), PropertyId = propertyId, FinancialAccountId = accountId, SourceFileName = Path.GetFileName(fileName),
+            ProviderKey = "statement-file", UploadedByUserId = actor, UploadedAtUtc = Now
+        };
+        db.BankStatementImports.Add(import);
+
+        var context = await MatchContextAsync(propertyId, ct);
+        var created = new List<BankStatementLine>();
+        foreach (var line in parsed.Where(p => !existing.Contains(p.Key)))
+        {
+            var entity = new BankStatementLine
+            {
+                Id = Guid.NewGuid(), ImportId = import.Id, PropertyId = propertyId, TransactionDate = line.Date, LineIndex = line.Index,
+                Direction = line.IsIncoming ? BankLineDirection.IncomingCredit : BankLineDirection.OutgoingDebit, AmountMinorUnits = line.AmountMinorUnits,
+                Description = line.Description.Length > 500 ? line.Description[..500] : line.Description, CounterpartyName = line.Counterparty,
+                CounterpartyIban = line.Iban, ExternalTransactionHash = line.Key
+            };
+            Score(entity, context);
+            db.BankStatementLines.Add(entity);
+            created.Add(entity);
+        }
+        import.TotalLineCount = created.Count;
+        await db.SaveChangesAsync(ct);
+
+        var threshold = (await db.Properties.AsNoTracking().FirstAsync(p => p.Id == propertyId, ct)).StatementAutoApplyThreshold;
+        var auto = threshold > 0
+            ? created.Where(l => l.MatchStatus == BankLineMatchStatus.Suggested && l.MatchScore >= threshold
+                && (l.MatchedUnitId != null || l.MatchedNoticeId != null || l.Direction == BankLineDirection.OutgoingDebit && l.MatchScore >= 85)).ToList()
+            : [];
+        var autoApplied = 0;
+        if (auto.Count > 0)
+        {
+            var applied = await ApplyAsync(propertyId, import.Id,
+                auto.Select(l => new StatementLineDecision(l.Id, l.MatchedUnitId, l.MatchedExpenseCategory, false, false)).ToList(), actor, ct);
+            autoApplied = applied.Payments + applied.Expenses + applied.LinkedToNotices;
+        }
+
+        return new StatementImportResultDto(import.Id, created.Count, parsed.Count - created.Count, autoApplied, await GetLinesAsync(propertyId, import.Id, ct));
+    }
+
+    private sealed record MatchContext(
+        List<(Guid UnitId, string Reference)> References,
+        List<BankMatchRule> Rules,
+        List<PaymentNotice> Notices,
+        List<(Guid UnitId, string Name)> Residents,
+        Dictionary<Guid, long> OpenByUnit);
+
+    private async Task<MatchContext> MatchContextAsync(Guid propertyId, CancellationToken ct)
+    {
+        var references = (await db.Units.AsNoTracking().Where(u => u.PropertyId == propertyId && u.PaymentReference != null)
+            .Select(u => new { u.Id, u.PaymentReference }).ToListAsync(ct)).Select(u => (u.Id, u.PaymentReference!)).ToList();
+        var rules = await db.BankMatchRules.AsNoTracking().Where(r => r.PropertyId == propertyId).ToListAsync(ct);
+        var notices = await db.PaymentNotices.AsNoTracking().Where(n => n.PropertyId == propertyId
+            && (n.Status == PaymentNoticeStatus.Pending || (n.Status == PaymentNoticeStatus.Approved && n.StatementLineId == null))).ToListAsync(ct);
+        var residents = (await db.UnitOccupancies.AsNoTracking().Where(o => o.PropertyId == propertyId && o.IsActive)
+            .Select(o => new { o.UnitId, o.FullName }).ToListAsync(ct)).Select(o => (o.UnitId, Normalize(o.FullName))).ToList();
+        var open = await db.Charges.AsNoTracking().Where(c => c.PropertyId == propertyId && (c.Status == ChargeStatus.Open || c.Status == ChargeStatus.PartiallyPaid))
+            .GroupBy(c => c.UnitId).Select(g => new { g.Key, Sum = g.Sum(c => c.AmountMinorUnits - c.PaidMinorUnits) }).ToListAsync(ct);
+        return new MatchContext(references, rules, notices, residents, open.ToDictionary(o => o.Key, o => o.Sum));
+    }
+
+    /// <summary>Plan 2.6c scores: reference 100, transfer notice 95, known IBAN 90, learned rule 85, name + open amount 70, name 50.</summary>
+    private static void Score(BankStatementLine line, MatchContext context)
+    {
+        var text = Normalize($"{line.Description} {line.CounterpartyName}");
+        if (line.Direction == BankLineDirection.OutgoingDebit)
+        {
+            var rule = context.Rules.FirstOrDefault(r => r.Direction == BankLineDirection.OutgoingDebit && text.Contains(Normalize(r.MatchPattern)));
+            line.MatchedExpenseCategory = rule?.TargetExpenseCategory ?? BankStatementCsvParser.SuggestExpenseCategory(line.Description, line.CounterpartyName);
+            line.MatchScore = rule is not null ? 85 : 50;
+            line.MatchStatus = BankLineMatchStatus.Suggested;
+            return;
+        }
+
+        void Set(Guid? unit, int score, Guid? notice = null)
+        {
+            if (score <= line.MatchScore) return;
+            line.MatchedUnitId = unit;
+            line.MatchScore = score;
+            line.MatchedNoticeId = notice;
+            line.MatchStatus = BankLineMatchStatus.Suggested;
+        }
+
+        var compact = text.Replace(" ", "").Replace("-", "");
+        foreach (var (unitId, reference) in context.References)
+            if (compact.Contains(reference.Replace("-", ""), StringComparison.Ordinal)) Set(unitId, 100);
+
+        foreach (var notice in context.Notices.Where(n => n.AmountMinorUnits == line.AmountMinorUnits
+                     && Math.Abs(n.TransferDate.DayNumber - line.TransactionDate.DayNumber) <= 2))
+        {
+            var sameName = NameMatches(text, Normalize(notice.SenderName));
+            Set(notice.UnitId, sameName ? 95 : 80, notice.Id);
+        }
+
+        var iban = line.CounterpartyIban;
+        if (!string.IsNullOrEmpty(iban))
+        {
+            var ibanRule = context.Rules.FirstOrDefault(r => r.Direction == BankLineDirection.IncomingCredit && r.MatchPattern == iban && r.TargetUnitId != null);
+            if (ibanRule is not null) Set(ibanRule.TargetUnitId, 90);
+        }
+
+        var learned = context.Rules.FirstOrDefault(r => r.Direction == BankLineDirection.IncomingCredit && r.TargetUnitId != null
+            && r.MatchPattern.Length >= 4 && text.Contains(Normalize(r.MatchPattern)));
+        if (learned is not null) Set(learned.TargetUnitId, 85);
+
+        foreach (var (unitId, name) in context.Residents)
+        {
+            if (!NameMatches(text, name)) continue;
+            Set(unitId, context.OpenByUnit.GetValueOrDefault(unitId) == line.AmountMinorUnits ? 70 : 50);
+        }
+
+        if (line.MatchScore == 0) line.MatchStatus = BankLineMatchStatus.Unmatched;
+    }
+
+    private static bool NameMatches(string text, string name)
+    {
+        var parts = name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(p => p.Length >= 2).ToArray();
+        return parts.Length >= 2 && parts.All(p => text.Contains(p, StringComparison.Ordinal));
+    }
+
+    public static string Normalize(string? value) => (value ?? "").ToUpperInvariant()
+        .Replace('İ', 'I').Replace('Ş', 'S').Replace('Ğ', 'G').Replace('Ü', 'U').Replace('Ö', 'O').Replace('Ç', 'C').Replace('ı', 'I');
+
+    public async Task<IReadOnlyList<StatementLineDto>> GetLinesAsync(Guid propertyId, Guid importId, CancellationToken ct)
+    {
+        var labels = await db.Units.AsNoTracking().Where(u => u.PropertyId == propertyId).Include(u => u.Block)
+            .ToDictionaryAsync(u => u.Id, u => $"{u.Block!.Name} {u.UnitNumber}", ct);
+        return (await db.BankStatementLines.AsNoTracking().Where(l => l.ImportId == importId && l.PropertyId == propertyId)
+                .OrderBy(l => l.LineIndex).ToListAsync(ct))
+            .Select(l => new StatementLineDto(l.Id, l.LineIndex, l.TransactionDate, l.Direction, l.AmountMinorUnits, l.Description, l.CounterpartyName,
+                l.CounterpartyIban, l.MatchStatus, l.MatchScore, l.MatchedUnitId, l.MatchedUnitId is { } u ? labels.GetValueOrDefault(u) : null,
+                l.MatchedNoticeId, l.MatchedExpenseCategory, l.AppliedLedgerEntryId)).ToList();
+    }
+
+    /// <summary>
+    /// Applies statement lines: incoming money becomes a payment allocated to the unit's charges (or closes the matching
+    /// transfer notice); outgoing money an expense. A notice already approved by hand is only linked — never paid twice.
+    /// </summary>
+    public async Task<StatementApplyResultDto> ApplyAsync(Guid propertyId, Guid importId, IReadOnlyList<StatementLineDecision> decisions, Guid actor, CancellationToken ct)
+    {
+        var import = await db.BankStatementImports.FirstOrDefaultAsync(i => i.Id == importId && i.PropertyId == propertyId, ct)
+            ?? throw new FinanceRuleException("Statement.NotFound", "Ekstre bulunamadı.");
+        var ids = decisions.Select(d => d.LineId).ToList();
+        var lines = await db.BankStatementLines.Where(l => l.ImportId == importId && ids.Contains(l.Id)).ToDictionaryAsync(l => l.Id, ct);
+        var targetUnits = decisions.Where(d => d.TargetUnitId.HasValue).Select(d => d.TargetUnitId!.Value).Distinct().ToList();
+        if (await db.Units.CountAsync(u => targetUnits.Contains(u.Id) && u.PropertyId == propertyId, ct) != targetUnits.Count)
+            throw new FinanceRuleException("Statement.Unit", "Seçilen daire bu siteye ait değil.");
+
+        int payments = 0, expenses = 0, linked = 0, ignored = 0, rules = 0;
+        foreach (var decision in decisions)
+        {
+            if (!lines.TryGetValue(decision.LineId, out var line) || line.MatchStatus is BankLineMatchStatus.Applied or BankLineMatchStatus.Ignored) continue;
+            if (decision.Ignore) { line.MatchStatus = BankLineMatchStatus.Ignored; ignored++; continue; }
+
+            if (line.Direction == BankLineDirection.IncomingCredit)
+            {
+                var notice = line.MatchedNoticeId is { } noticeId && (decision.TargetUnitId is null || decision.TargetUnitId == line.MatchedUnitId)
+                    ? await db.PaymentNotices.FirstOrDefaultAsync(n => n.Id == noticeId, ct) : null;
+                if (notice is { Status: PaymentNoticeStatus.Approved, StatementLineId: null })
+                {
+                    notice.StatementLineId = line.Id;
+                    line.AppliedLedgerEntryId = notice.PaymentLedgerEntryId;
+                    line.MatchStatus = BankLineMatchStatus.Applied;
+                    linked++;
+                }
+                else if (notice is { Status: PaymentNoticeStatus.Pending })
+                {
+                    var approved = await ApproveNoticeAsync(propertyId, notice.Id, actor, ct, line.Id);
+                    line.AppliedLedgerEntryId = approved.PaymentLedgerEntryId;
+                    line.MatchStatus = BankLineMatchStatus.Applied;
+                    linked++;
+                }
+                else
+                {
+                    var unitId = decision.TargetUnitId ?? line.MatchedUnitId;
+                    if (unitId is null) continue;
+                    var result = await charges.RecordPaymentAsync(propertyId, new RecordPaymentRequest(unitId.Value, import.FinancialAccountId,
+                        PaymentMethod.BankStatementAuto, line.AmountMinorUnits, line.TransactionDate, $"Ekstre: {line.Description}"), actor, ct);
+                    line.MatchedUnitId = unitId;
+                    line.AppliedLedgerEntryId = result.LedgerEntryId;
+                    line.MatchStatus = BankLineMatchStatus.Applied;
+                    payments++;
+                }
+
+                // The payer's IBAN is learned for this unit; a name rule only when the manager asks.
+                if (line.MatchedUnitId is { } learnedUnit)
+                {
+                    if (!string.IsNullOrEmpty(line.CounterpartyIban) && !await db.BankMatchRules.AnyAsync(r => r.PropertyId == propertyId && r.MatchPattern == line.CounterpartyIban, ct))
+                    { AddRule(propertyId, BankLineDirection.IncomingCredit, line.CounterpartyIban, learnedUnit, null); rules++; }
+                    if (decision.SaveAsRule && !string.IsNullOrWhiteSpace(line.CounterpartyName))
+                    { AddRule(propertyId, BankLineDirection.IncomingCredit, line.CounterpartyName!, learnedUnit, null); rules++; }
+                }
+            }
+            else
+            {
+                var category = string.IsNullOrWhiteSpace(decision.ExpenseCategory) ? line.MatchedExpenseCategory ?? "Genel Gider" : decision.ExpenseCategory.Trim();
+                await charges.EnsurePeriodOpenAsync(propertyId, line.TransactionDate, ct);
+                var entry = new LedgerEntry
+                {
+                    Id = Guid.NewGuid(), PropertyId = propertyId, FinancialAccountId = import.FinancialAccountId, EntryType = LedgerEntryType.ExpenseDebit,
+                    AmountMinorUnits = line.AmountMinorUnits, Currency = "TRY", EntryDate = line.TransactionDate,
+                    Description = Trim($"Ekstre gider ({category}): {line.Description}"), CreatedByUserId = actor, CreatedAtUtc = Now
+                };
+                db.LedgerEntries.Add(entry);
+                db.ExpenseRecords.Add(new ExpenseRecord
+                {
+                    Id = Guid.NewGuid(), PropertyId = propertyId, FinancialAccountId = import.FinancialAccountId, LedgerEntryId = entry.Id, Category = category,
+                    Title = line.Description.Length > 180 ? line.Description[..180] : line.Description, VendorName = line.CounterpartyName,
+                    AmountMinorUnits = line.AmountMinorUnits, ExpenseDate = line.TransactionDate, HasDocument = false,
+                    NoDocumentReason = "Banka ekstresinden aktarıldı (fatura sonradan eklenebilir).", CreatedByUserId = actor, CreatedAtUtc = Now
+                });
+                line.MatchedExpenseCategory = category;
+                line.AppliedLedgerEntryId = entry.Id;
+                line.MatchStatus = BankLineMatchStatus.Applied;
+                expenses++;
+                if (decision.SaveAsRule && !string.IsNullOrWhiteSpace(line.CounterpartyName))
+                { AddRule(propertyId, BankLineDirection.OutgoingDebit, line.CounterpartyName!, null, category); rules++; }
+            }
+            await db.SaveChangesAsync(ct);
+        }
+
+        Audit(propertyId, actor, "BankStatementApplied", nameof(BankStatementImport), import.Id.ToString(), new { payments, expenses, linked, ignored });
+        await db.SaveChangesAsync(ct);
+        import.AppliedLineCount = await db.BankStatementLines.CountAsync(l => l.ImportId == importId && l.MatchStatus == BankLineMatchStatus.Applied, ct);
+        await db.SaveChangesAsync(ct);
+        return new StatementApplyResultDto(payments, expenses, linked, ignored, rules);
+    }
+
+    private void AddRule(Guid propertyId, BankLineDirection direction, string pattern, Guid? unitId, string? category) =>
+        db.BankMatchRules.Add(new BankMatchRule
+        {
+            Id = Guid.NewGuid(), PropertyId = propertyId, Direction = direction, MatchPattern = pattern.Trim(), TargetUnitId = unitId,
+            TargetExpenseCategory = category, CreatedAtUtc = Now
+        });
+
+    private static string Trim(string value) => value.Length <= 320 ? value : value[..320];
+
+    private void Audit(Guid propertyId, Guid actor, string action, string entity, string? entityId, object? details) =>
+        db.AuditLogEntries.Add(new AuditLogEntry
+        {
+            Id = Guid.NewGuid(), PropertyId = propertyId, ActorUserId = actor, Action = action, EntityType = entity, EntityId = entityId,
+            DetailsJson = details is null ? null : JsonSerializer.Serialize(details), CreatedAtUtc = Now
+        });
+}

@@ -44,25 +44,6 @@ public static class Phase4Endpoints
             return Results.Ok(result);
         });
 
-        managers.MapPost("/bank-statements/import-mt940", async (
-            Guid propertyId,
-            Mt940ImportPayload payload,
-            ClaimsPrincipal user,
-            HttpContext http,
-            SiteManagementDbContext db,
-            ISiteManagementPhase4Operations ops,
-            CancellationToken ct) =>
-        {
-            if (string.IsNullOrWhiteSpace(payload.Mt940Content))
-                return Results.BadRequest(new { code = "Mt940.Empty", message = "MT940 içeriği boş olamaz." });
-            if (!await PropertyAccessContext.Get(http).AccountBelongsAsync(db, payload.FinancialAccountId, ct))
-                return Results.BadRequest(new { code = "Mt940.InvalidAccount", message = "Hesap bu siteye ait değil." });
-
-            var result = await ops.ImportMt940StatementAsync(
-                propertyId, payload.FinancialAccountId, payload.SourceFileName ?? "ekstre.sta", payload.Mt940Content, GetUserId(user), ct);
-            return Results.Ok(result);
-        });
-
         managers.MapPost("/reminders/run-due-check", async (
             Guid propertyId,
             DateOnly? asOf,

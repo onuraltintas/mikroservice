@@ -442,12 +442,21 @@ namespace SiteManagement.Infrastructure.Migrations
                     b.Property<Guid>("ImportId")
                         .HasColumnType("uuid");
 
+                    b.Property<int>("LineIndex")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("MatchScore")
+                        .HasColumnType("integer");
+
                     b.Property<int>("MatchStatus")
                         .HasColumnType("integer");
 
                     b.Property<string>("MatchedExpenseCategory")
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)");
+
+                    b.Property<Guid?>("MatchedNoticeId")
+                        .HasColumnType("uuid");
 
                     b.Property<Guid?>("MatchedUnitId")
                         .HasColumnType("uuid");
@@ -917,6 +926,10 @@ namespace SiteManagement.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("AccountHolderName")
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
                     b.Property<int>("AccountType")
                         .HasColumnType("integer");
 
@@ -949,6 +962,9 @@ namespace SiteManagement.Infrastructure.Migrations
 
                     b.Property<Guid>("PropertyId")
                         .HasColumnType("uuid");
+
+                    b.Property<bool>("ShowToResidents")
+                        .HasColumnType("boolean");
 
                     b.HasKey("Id");
 
@@ -1278,6 +1294,87 @@ namespace SiteManagement.Infrastructure.Migrations
                     b.ToTable("PaymentIntents");
                 });
 
+            modelBuilder.Entity("SiteManagement.Domain.PaymentNotice", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("AmountMinorUnits")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("ChargeIdsJson")
+                        .IsRequired()
+                        .HasMaxLength(8000)
+                        .HasColumnType("character varying(8000)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("FinancialAccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<Guid?>("PaymentLedgerEntryId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("PropertyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ReceiptContentType")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<string>("ReceiptFileName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("ReceiptPath")
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)");
+
+                    b.Property<string>("RejectionReason")
+                        .HasMaxLength(320)
+                        .HasColumnType("character varying(320)");
+
+                    b.Property<DateTimeOffset?>("ReviewedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ReviewedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("SenderName")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<Guid?>("StatementLineId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("SubmittedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly>("TransferDate")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("UnitId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PropertyId", "Status");
+
+                    b.HasIndex("PropertyId", "UnitId");
+
+                    b.ToTable("PaymentNotices");
+                });
+
             modelBuilder.Entity("SiteManagement.Domain.PaymentWebhookLog", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1409,6 +1506,9 @@ namespace SiteManagement.Infrastructure.Migrations
                         .HasColumnType("character varying(80)");
 
                     b.Property<int>("PropertyType")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("StatementAutoApplyThreshold")
                         .HasColumnType("integer");
 
                     b.Property<int>("Status")
@@ -1796,6 +1896,10 @@ namespace SiteManagement.Infrastructure.Migrations
                         .HasPrecision(10, 6)
                         .HasColumnType("numeric(10,6)");
 
+                    b.Property<string>("PaymentReference")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
                     b.Property<Guid>("PropertyId")
                         .HasColumnType("uuid");
 
@@ -1813,6 +1917,10 @@ namespace SiteManagement.Infrastructure.Migrations
 
                     b.HasIndex("BlockId", "UnitNumber")
                         .IsUnique();
+
+                    b.HasIndex("PropertyId", "PaymentReference")
+                        .IsUnique()
+                        .HasFilter("\"PaymentReference\" IS NOT NULL");
 
                     b.ToTable("Units");
                 });
