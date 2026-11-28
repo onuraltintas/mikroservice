@@ -63,6 +63,13 @@ yetkisini ürün denetler. Ağ geçidinden yalnız `/api/payments/callbacks/*` a
 Veritabanı gece yedeğindedir. **`payment_data_protection` volume'ü ayrıca yedeklenmelidir**: yalnız veritabanı geri
 yüklenirse kayıtlı sağlayıcı anahtarları çözülemez ve sahipler anahtarlarını yeniden girmek zorunda kalır.
 
+## Yerel uçtan uca deneme (28.11.2026)
+
+Site Takip (5010) + ödeme servisi (5011) + RabbitMQ ile denendi: kart ayarı ödeme servisine kaydedildi (anahtar geri
+dönmedi), iç anahtarsız çağrı 401, ödeme başlatma gerçek PayTR'ye ulaştı (sahte mağaza reddedildi, mesaj kullanıcıya
+döndü), imzalı PayTR bildirimi kabul edildi, sahte imza reddedildi, sonuç RabbitMQ ile Site Takip'e geldi ve borç bir kez
+kapandı; ekstre ödeme servisinde okunup Site Takip'te koduyla eşleşti. Gerçek mağaza hesabıyla deneme canlı ortamda yapılacak.
+
 ## Sorun giderme
 
 - Ödeme başlamıyor (`Payment.Disabled`): sahibin hesabı kapalı ya da eksik (PayTR'de salt da gerekir).
