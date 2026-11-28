@@ -1,10 +1,10 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { finalize } from 'rxjs';
 import { ToasterService } from '../../core/services/toaster.service';
+import { SiteContentEditorComponent } from './site-content-editor.component';
 import {
-  AdminCmsSection,
   AdminPropertyItem,
   ContactInquiryItem,
   SiteCompanyProfile,
@@ -12,7 +12,7 @@ import {
   SiteManagementAdminService
 } from './site-management-admin.service';
 
-type AdminTab = 'overview' | 'properties' | 'company' | 'cms' | 'inquiries';
+type AdminTab = 'overview' | 'properties' | 'company' | 'content' | 'inquiries';
 
 const COMPANY_FIELDS: { key: keyof SiteCompanyProfile; label: string; type?: string; wide?: boolean }[] = [
   { key: 'brandName', label: 'Marka adı' }, { key: 'legalName', label: 'Ticari unvan', wide: true }, { key: 'domain', label: 'Alan adı' },
@@ -28,7 +28,7 @@ const COMPANY_FIELDS: { key: keyof SiteCompanyProfile; label: string; type?: str
 @Component({
   selector: 'app-site-management-admin',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, SiteContentEditorComponent],
   template: `
     <section class="ui-page space-y-6" aria-labelledby="site-admin-title">
       <header class="ui-page-header">
@@ -36,7 +36,7 @@ const COMPANY_FIELDS: { key: keyof SiteCompanyProfile; label: string; type?: str
           <p class="text-xs font-bold uppercase tracking-wider" style="color: var(--ui-brand);">ÜRÜN OPERASYONLARI · ONAL SİTE TAKİP</p>
           <h1 id="site-admin-title" class="ui-page-title">OnAl Site Takip</h1>
           <p class="ui-page-description">
-            OnAl Site Takip yönetimi: tüm siteler, abonelik ve daire sınırları, şirket bilgileri, ana sayfa içerikleri, demo talepleri. Push ve SMS ayarları Destek ve bildirim menüsünde (tüm ürünler için ortak).
+            OnAl Site Takip yönetimi: tüm siteler, abonelik ve daire sınırları, şirket bilgileri, onalsitetakip.com'un bütün metinleri, iletişim mesajları. Push ve SMS ayarları Destek ve bildirim menüsünde (tüm ürünler için ortak).
           </p>
         </div>
         <button type="button" class="primary" (click)="refreshCurrent()" [disabled]="loading()">Yenile</button>
@@ -47,8 +47,8 @@ const COMPANY_FIELDS: { key: keyof SiteCompanyProfile; label: string; type?: str
         <button type="button" [class]="tab() === 'overview' ? 'primary' : 'secondary'" (click)="switchTab('overview')">Genel Bakış</button>
         <button type="button" [class]="tab() === 'properties' ? 'primary' : 'secondary'" (click)="switchTab('properties')">Siteler &amp; Paketler</button>
         <button type="button" [class]="tab() === 'company' ? 'primary' : 'secondary'" (click)="switchTab('company')">Şirket bilgileri</button>
-        <button type="button" [class]="tab() === 'cms' ? 'primary' : 'secondary'" (click)="switchTab('cms')">Ana Sayfa (CMS)</button>
-        <button type="button" [class]="tab() === 'inquiries' ? 'primary' : 'secondary'" (click)="switchTab('inquiries')">Demo Talepleri</button>
+        <button type="button" [class]="tab() === 'content' ? 'primary' : 'secondary'" (click)="switchTab('content')">Site içeriği</button>
+        <button type="button" [class]="tab() === 'inquiries' ? 'primary' : 'secondary'" (click)="switchTab('inquiries')">İletişim mesajları @if (pendingCount()) { <span class="ui-status ui-status--warning">{{ pendingCount() }}</span> }</button>
       </nav>
 
       @if (error()) {
@@ -74,7 +74,7 @@ const COMPANY_FIELDS: { key: keyof SiteCompanyProfile; label: string; type?: str
             <p class="text-2xl font-extrabold mt-2">{{ data.activeMembershipCount | number }}</p>
           </article>
           <article class="ui-card p-5">
-            <h2 class="text-sm font-bold muted">CMS Bölümü &amp; Bekleyen Talep</h2>
+            <h2 class="text-sm font-bold muted">Düzenlenen içerik · Yanıt bekleyen mesaj</h2>
             <p class="text-2xl font-extrabold mt-2">{{ data.publishedCmsSectionCount }} · {{ data.pendingInquiryCount }}</p>
           </article>
         </div>
@@ -192,110 +192,58 @@ const COMPANY_FIELDS: { key: keyof SiteCompanyProfile; label: string; type?: str
         }
       }
 
-      <!-- TAB 3: CMS MANAGEMENT -->
-      @if (tab() === 'cms') {
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div class="ui-card p-5 space-y-3">
-            <h2 class="ui-card-title">Ana Sayfa Bölümleri</h2>
-            @for (sec of cmsSections(); track sec.id) {
-              <div class="p-3 rounded-xl border flex items-center justify-between gap-3" style="border-color: var(--ui-border);">
+      <!-- TAB 3: SITE CONTENT (every text of onalsitetakip.com, 28.11.2026) -->
+      @if (tab() === 'content') { <app-site-content-editor /> }
+
+      <!-- TAB 4: CONTACT MESSAGES (answered from here by e-mail, 28.11.2026) -->
+      @if (tab() === 'inquiries') {
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" [class]="inquiryFilter() === 'pending' ? 'primary' : 'secondary'" (click)="inquiryFilter.set('pending')">Yanıt bekleyen ({{ pendingCount() }})</button>
+          <button type="button" [class]="inquiryFilter() === 'all' ? 'primary' : 'secondary'" (click)="inquiryFilter.set('all')">Tümü ({{ inquiries().length }})</button>
+          <span class="text-xs muted">Yanıtınız e-postayla gider; kişi yanıtlarsa şirket e-posta adresinize gelir.</span>
+        </div>
+        <div class="space-y-3">
+          @for (inq of visibleInquiries(); track inq.id) {
+            <article class="ui-card p-4 space-y-3">
+              <div class="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <div class="font-bold">{{ sec.title }} <span class="text-xs muted">({{ sec.sectionKey }})</span></div>
-                  <div class="text-xs muted">{{ sec.subtitle || 'Alt başlık yok' }}</div>
+                  <h3 class="font-bold">{{ inq.fullName }}
+                    <span class="ui-status" [class]="inq.isReviewed ? 'ui-status--success' : 'ui-status--warning'">{{ statusOf(inq) }}</span></h3>
+                  <p class="text-xs muted">
+                    <a [href]="'mailto:' + inq.email">{{ inq.email }}</a>{{ inq.phoneNumber ? ' · ' + inq.phoneNumber : '' }}
+                    {{ inq.propertyName ? ' · ' + inq.propertyName : '' }}{{ inq.estimatedUnitCount ? ' (' + inq.estimatedUnitCount + ' daire)' : '' }}
+                    · {{ inq.createdAtUtc | date: 'dd.MM.yyyy HH:mm' }}
+                  </p>
                 </div>
-                <div class="flex items-center gap-2">
-                  <span class="ui-status" [class]="sec.isPublished ? 'ui-status--success' : 'ui-status--warning'">
-                    {{ sec.isPublished ? 'Yayında' : 'Taslak' }}
-                  </span>
-                  <button type="button" class="secondary" (click)="editCms(sec)">Düzenle</button>
+                <div class="flex gap-2">
+                  @if (!inq.isReviewed) { <button type="button" class="secondary" (click)="markReviewed(inq.id)">Yanıtsız kapat</button> }
+                  <button type="button" [class]="openInquiry() === inq.id ? 'primary' : 'secondary'" (click)="toggleInquiry(inq.id)">{{ openInquiry() === inq.id ? 'Kapat' : 'Yanıtla' }}</button>
                 </div>
               </div>
-            } @empty {
-              <p class="muted text-sm">Henüz CMS bölümü eklenmedi. Sağdaki formdan Hero, Duyuru Bandı veya SSS ekleyebilirsiniz.</p>
-            }
-          </div>
-
-          <form class="ui-card p-5 space-y-4" (ngSubmit)="saveCms()">
-            <h2 class="ui-card-title">CMS Bölümü Ekle / Güncelle</h2>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <label class="block space-y-1">
-                <span class="text-xs font-bold muted">Bölüm Anahtarı</span>
-                <select name="cmsKey" [(ngModel)]="cmsKey" class="w-full p-2 rounded-lg border">
-                  <option value="announcement">announcement (Üst Duyuru Bandı)</option>
-                  <option value="hero">hero (Ana Vitrin)</option>
-                  <option value="features">features (Özellik Kartları)</option>
-                  <option value="faq">faq (Sıkça Sorulan Sorular)</option>
-                </select>
-              </label>
-              <label class="block space-y-1">
-                <span class="text-xs font-bold muted">Sıra</span>
-                <input name="cmsOrder" type="number" [(ngModel)]="cmsOrder" class="w-full p-2 rounded-lg border" />
-              </label>
-            </div>
-            <label class="block space-y-1">
-              <span class="text-xs font-bold muted">Başlık</span>
-              <input name="cmsTitle" [(ngModel)]="cmsTitle" required class="w-full p-2 rounded-lg border" placeholder="Örn. Aidat, Harcama ve Şeffaf Denetim Tek Ekranda" />
-            </label>
-            <label class="block space-y-1">
-              <span class="text-xs font-bold muted">Alt Başlık</span>
-              <input name="cmsSubtitle" [(ngModel)]="cmsSubtitle" class="w-full p-2 rounded-lg border" />
-            </label>
-            <label class="block space-y-1">
-              <span class="text-xs font-bold muted">Ek İçerik (JSON)</span>
-              <textarea name="cmsPayload" rows="4" [(ngModel)]="cmsPayload" class="w-full p-2 rounded-lg border font-mono text-xs"></textarea>
-            </label>
-            <label class="flex items-center gap-2 text-sm font-semibold">
-              <input type="checkbox" name="cmsPublished" [(ngModel)]="cmsPublished" />
-              Ana sayfada yayında olsun
-            </label>
-            <div class="ui-actions">
-              <button type="submit" class="primary" [disabled]="savingCms()">{{ savingCms() ? 'Kaydediliyor…' : 'CMS Bölümünü Kaydet' }}</button>
-            </div>
-          </form>
-        </div>
-      }
-
-      <!-- TAB 4: INQUIRIES -->
-      @if (tab() === 'inquiries') {
-        <div class="ui-table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Ad Soyad / İletişim</th>
-                <th>Site / Daire</th>
-                <th>Mesaj</th>
-                <th>Durum</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (inq of inquiries(); track inq.id) {
-                <tr>
-                  <td>
-                    <div class="font-bold">{{ inq.fullName }}</div>
-                    <div class="text-xs muted">{{ inq.email }} {{ inq.phoneNumber ? '· ' + inq.phoneNumber : '' }}</div>
-                  </td>
-                  <td>{{ inq.propertyName || '—' }} {{ inq.estimatedUnitCount ? '(' + inq.estimatedUnitCount + ' daire)' : '' }}</td>
-                  <td class="text-sm">{{ inq.message }}</td>
-                  <td>
-                    <span class="ui-status" [class]="inq.isReviewed ? 'ui-status--success' : 'ui-status--warning'">
-                      {{ inq.isReviewed ? 'İncelendi' : 'Bekliyor' }}
-                    </span>
-                  </td>
-                  <td>
-                    @if (!inq.isReviewed) {
-                      <button type="button" class="secondary" (click)="markReviewed(inq.id)">İncelendi İşaretle</button>
-                    }
-                  </td>
-                </tr>
-              } @empty {
-                <tr><td colspan="5" class="empty">Henüz demo veya iletişim talebi yok.</td></tr>
+              <p class="text-sm whitespace-pre-line">{{ inq.message }}</p>
+              @for (r of inq.replies ?? []; track r.id) {
+                <div class="p-3 rounded-xl text-sm space-y-1" style="background: var(--ui-surface-2, var(--ui-bg));">
+                  <p class="text-xs muted">Yanıt · {{ r.sentAtUtc | date: 'dd.MM.yyyy HH:mm' }} · {{ r.subject }}</p>
+                  <p class="whitespace-pre-line">{{ r.body }}</p>
+                </div>
               }
-            </tbody>
-          </table>
+              @if (openInquiry() === inq.id) {
+                <form class="space-y-2" (ngSubmit)="sendReply(inq)">
+                  <label class="block space-y-1"><span class="text-xs font-bold muted">Konu (boş: “OnAl Site Takip: mesajınıza yanıt”)</span>
+                    <input name="replySubject" maxlength="200" [(ngModel)]="replySubject" class="w-full p-2 rounded-lg border" /></label>
+                  <label class="block space-y-1"><span class="text-xs font-bold muted">Yanıtınız ({{ replyBody.length }}/5000)</span>
+                    <textarea name="replyBody" rows="6" maxlength="5000" [(ngModel)]="replyBody" class="w-full p-2 rounded-lg border" placeholder="E-posta “Merhaba {{ inq.fullName }},” ile başlar; onların mesajı altta alıntılanır."></textarea></label>
+                  <div class="ui-actions">
+                    <button type="submit" class="primary" [disabled]="sendingReply() || replyBody.trim().length < 2">{{ sendingReply() ? 'Gönderiliyor…' : 'Yanıtı gönder' }}</button>
+                  </div>
+                </form>
+              }
+            </article>
+          } @empty {
+            <div class="ui-card p-5"><p class="muted">{{ inquiryFilter() === 'pending' ? 'Yanıt bekleyen mesaj yok.' : 'Henüz iletişim mesajı yok.' }}</p></div>
+          }
         </div>
       }
-
     </section>
   `
 })
@@ -309,11 +257,9 @@ export class SiteManagementAdminComponent implements OnInit {
   readonly error = signal<string | null>(null);
   readonly savingCompany = signal(false);
   readonly savingPlan = signal(false);
-  readonly savingCms = signal(false);
 
   readonly overview = signal<SiteManagementAdminOverview | null>(null);
   readonly properties = signal<AdminPropertyItem[]>([]);
-  readonly cmsSections = signal<AdminCmsSection[]>([]);
   readonly inquiries = signal<ContactInquiryItem[]>([]);
   editSmsLimit = 0;
 
@@ -328,15 +274,16 @@ export class SiteManagementAdminComponent implements OnInit {
   editLateFee = 5;
   editStatus = 1;
 
-  cmsKey = 'hero';
-  cmsTitle = '';
-  cmsSubtitle = '';
-  cmsPayload = '{}';
-  cmsOrder = 1;
-  cmsPublished = true;
+  readonly inquiryFilter = signal<'pending' | 'all'>('pending');
+  readonly openInquiry = signal<string | null>(null);
+  readonly sendingReply = signal(false);
+  replySubject = '';
+  replyBody = '';
 
   ngOnInit(): void {
     this.loadOverview();
+    // The tab shows how many messages wait for an answer.
+    this.service.getInquiries().subscribe({ next: list => this.inquiries.set(list), error: () => {} });
   }
 
   switchTab(next: AdminTab): void {
@@ -350,7 +297,7 @@ export class SiteManagementAdminComponent implements OnInit {
       case 'overview': this.loadOverview(); break;
       case 'properties': this.loadProperties(); break;
       case 'company': this.loadCompany(); break;
-      case 'cms': this.loadCms(); break;
+      case 'content': break;
       case 'inquiries': this.loadInquiries(); break;
     }
   }
@@ -429,40 +376,40 @@ export class SiteManagementAdminComponent implements OnInit {
     });
   }
 
-  editCms(sec: AdminCmsSection): void {
-    this.cmsKey = sec.sectionKey;
-    this.cmsTitle = sec.title;
-    this.cmsSubtitle = sec.subtitle ?? '';
-    this.cmsPayload = sec.payloadJson;
-    this.cmsOrder = sec.displayOrder;
-    this.cmsPublished = sec.isPublished;
+  readonly pendingCount = computed(() => this.inquiries().filter(i => !i.isReviewed).length);
+  readonly visibleInquiries = computed(() => this.inquiryFilter() === 'pending' ? this.inquiries().filter(i => !i.isReviewed) : this.inquiries());
+
+  statusOf(inq: ContactInquiryItem): string {
+    if (inq.replies?.length) return `Yanıtlandı (${inq.replies.length})`;
+    return inq.isReviewed ? 'Kapatıldı' : 'Yanıt bekliyor';
   }
 
-  saveCms(): void {
-    if (this.savingCms()) return;
-    if (!this.cmsTitle.trim()) { this.toaster.error('Başlık zorunludur.'); return; }
-    if (!isJson(this.cmsPayload)) { this.toaster.error('Ek içerik geçerli bir JSON olmalıdır (boş bırakılırsa {}).'); return; }
-    this.savingCms.set(true);
-    this.service.upsertCmsSection({
-      sectionKey: this.cmsKey,
-      title: this.cmsTitle,
-      subtitle: this.cmsSubtitle,
-      payloadJson: this.cmsPayload,
-      isPublished: this.cmsPublished,
-      displayOrder: Number(this.cmsOrder) || 0
-    }).pipe(finalize(() => this.savingCms.set(false))).subscribe({
-      next: () => {
-        this.toaster.success(`CMS bölümü (${this.cmsKey}) kaydedildi.`);
-        this.loadCms();
+  toggleInquiry(id: string): void {
+    this.openInquiry.set(this.openInquiry() === id ? null : id);
+    this.replySubject = '';
+    this.replyBody = '';
+  }
+
+  sendReply(inq: ContactInquiryItem): void {
+    const body = this.replyBody.trim();
+    if (this.sendingReply() || body.length < 2) return;
+    this.sendingReply.set(true);
+    this.service.replyToInquiry(inq.id, { subject: this.replySubject.trim() || null, body }).pipe(finalize(() => this.sendingReply.set(false))).subscribe({
+      next: reply => {
+        this.inquiries.update(list => list.map(x => x.id === inq.id ? { ...x, isReviewed: true, replies: [...(x.replies ?? []), reply] } : x));
+        this.openInquiry.set(null);
+        this.replyBody = '';
+        this.replySubject = '';
+        this.toaster.success(`Yanıt ${inq.email} adresine gönderildi.`);
       },
-      error: err => this.toaster.error(serverMessage(err, 'CMS bölümü kaydedilemedi.'))
+      error: err => this.toaster.error(serverMessage(err, 'Yanıt gönderilemedi.'))
     });
   }
 
   markReviewed(id: string): void {
     this.service.markInquiryReviewed(id).subscribe({
       next: () => {
-        this.toaster.success('Talep incelendi olarak işaretlendi.');
+        this.toaster.success('Mesaj yanıtsız kapatıldı.');
         this.loadInquiries();
       },
       error: err => this.toaster.error(serverMessage(err, 'Talep güncellenemedi.'))
@@ -487,21 +434,12 @@ export class SiteManagementAdminComponent implements OnInit {
     });
   }
 
-  private loadCms(): void {
-    this.loading.set(true);
-    this.error.set(null);
-    this.service.getCmsSections().pipe(finalize(() => this.loading.set(false))).subscribe({
-      next: list => this.cmsSections.set(list),
-      error: () => this.error.set('CMS bölümleri yüklenemedi.')
-    });
-  }
-
   private loadInquiries(): void {
     this.loading.set(true);
     this.error.set(null);
     this.service.getInquiries().pipe(finalize(() => this.loading.set(false))).subscribe({
       next: list => this.inquiries.set(list),
-      error: () => this.error.set('Demo talepleri yüklenemedi.')
+      error: () => this.error.set('İletişim mesajları yüklenemedi.')
     });
   }
 
@@ -523,9 +461,4 @@ function planProblem(unitLimit: unknown, lateFee: unknown, smsLimit: unknown): s
   const sms = smsLimit === null || smsLimit === undefined || smsLimit === '' ? 0 : Number(smsLimit);
   if (!(sms >= 0 && sms <= 100_000)) return 'Aylık SMS hakkı 0 ile 100.000 arasında olmalıdır.';
   return null;
-}
-
-function isJson(value: string): boolean {
-  if (!value || !value.trim()) return true;
-  try { JSON.parse(value); return true; } catch { return false; }
 }

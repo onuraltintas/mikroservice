@@ -62,10 +62,7 @@ public static class PlanAndCompanyEndpoints
         });
 
         app.MapGet("/api/site-management/v1/public/company", async (SiteManagementDbContext db, HttpContext http, CancellationToken ct) =>
-        {
-            http.Response.Headers.CacheControl = "public, max-age=300";
-            return Results.Ok(ToDto(await LoadAsync(db, ct)));
-        }).AllowAnonymous();
+            PublicCache.Json(http, ToDto(await LoadAsync(db, ct)))).AllowAnonymous();
     }
 
     private static async Task<CompanyProfile> LoadAsync(SiteManagementDbContext db, CancellationToken ct) =>

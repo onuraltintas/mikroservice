@@ -50,6 +50,7 @@ public sealed class SiteManagementDbContext(DbContextOptions<SiteManagementDbCon
     public DbSet<NotificationOutboxItem> NotificationOutbox => Set<NotificationOutboxItem>();
     public DbSet<BudgetLine> BudgetLines => Set<BudgetLine>();
     public DbSet<CompanyProfile> CompanyProfiles => Set<CompanyProfile>();
+    public DbSet<ContactInquiryReply> ContactInquiryReplies => Set<ContactInquiryReply>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -223,6 +224,16 @@ public sealed class SiteManagementDbContext(DbContextOptions<SiteManagementDbCon
             entity.Property(x => x.PropertyName).HasMaxLength(160);
             entity.Property(x => x.Message).HasMaxLength(2000).IsRequired();
             entity.HasIndex(x => x.CreatedAtUtc);
+            entity.HasMany(x => x.Replies).WithOne().HasForeignKey(x => x.InquiryId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ContactInquiryReply>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Subject).HasMaxLength(200).IsRequired();
+            entity.Property(x => x.Body).HasMaxLength(5000).IsRequired();
+            entity.Property(x => x.RecipientEmail).HasMaxLength(160).IsRequired();
+            entity.HasIndex(x => new { x.InquiryId, x.SentAtUtc });
         });
 
         modelBuilder.Entity<Announcement>(entity =>

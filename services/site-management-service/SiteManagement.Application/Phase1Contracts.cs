@@ -27,7 +27,11 @@ public sealed record CreateContactInquiryRequest(
     string? PhoneNumber,
     string? PropertyName,
     int? EstimatedUnitCount,
-    string Message);
+    string Message,
+    /// <summary>reCAPTCHA v3 token (action <c>site_takip_contact</c>), checked through Identity.</summary>
+    string? CaptchaToken = null,
+    /// <summary>A field people never see: a filled one is a bot (the form "succeeds" but nothing is kept).</summary>
+    string? Website = null);
 
 public sealed record ContactInquiryDto(
     Guid Id,
@@ -38,7 +42,12 @@ public sealed record ContactInquiryDto(
     int? EstimatedUnitCount,
     string Message,
     bool IsReviewed,
-    DateTimeOffset CreatedAtUtc);
+    DateTimeOffset CreatedAtUtc,
+    IReadOnlyList<ContactInquiryReplyDto>? Replies = null);
+
+public sealed record ContactInquiryReplyDto(Guid Id, string Subject, string Body, DateTimeOffset SentAtUtc);
+
+public sealed record ReplyToInquiryRequest(string? Subject, string Body);
 
 // ---- Admin Property Management ----
 public sealed record AdminPropertyListItemDto(

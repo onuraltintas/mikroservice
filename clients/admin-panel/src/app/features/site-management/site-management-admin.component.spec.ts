@@ -46,9 +46,7 @@ describe('Site Takip admin: plan and CMS forms', () => {
     const toaster = { success: vi.fn(), error: vi.fn() };
     const service = {
       updatePropertyPlan: vi.fn(() => new Subject<never>()),
-      upsertCmsSection: vi.fn(() => new Subject<never>()),
-      getProperties: vi.fn(() => of([])),
-      getCmsSections: vi.fn(() => of([]))
+      getProperties: vi.fn(() => of([]))
     };
     TestBed.configureTestingModule({
       providers: [{ provide: SiteManagementAdminService, useValue: service }, { provide: ToasterService, useValue: toaster }]
@@ -84,12 +82,47 @@ describe('Site Takip admin: plan and CMS forms', () => {
     expect(component.savingPlan()).toBe(true);
   });
 
-  it('does not send a CMS section with broken JSON', () => {
-    const { component, toaster, service } = setup();
-    component.cmsTitle = 'Başlık';
-    component.cmsPayload = '{ bozuk';
-    component.saveCms();
-    expect(service.upsertCmsSection).not.toHaveBeenCalled();
-    expect(toaster.error).toHaveBeenCalledWith('Ek içerik geçerli bir JSON olmalıdır (boş bırakılırsa {}).');
+});
+
+describe('Site Takip admin: contact messages', () => {
+  function setup(reply: () => Observable<unknown>) {
+    const toaster = { success: vi.fn(), error: vi.fn() };
+    const service = { replyToInquiry: vi.fn(reply), getInquiries: vi.fn(() => of([])) };
+    TestBed.configureTestingModule({
+      providers: [{ provide: SiteManagementAdminService, useValue: service }, { provide: ToasterService, useValue: toaster }]
+    });
+    const component = TestBed.runInInjectionContext(() => new SiteManagementAdminComponent());
+    const inquiry = { id: 'i1', fullName: 'Ali', email: 'ali@example.com', message: 'Demo', isReviewed: false, createdAtUtc: '2026-11-28T10:00:00Z', replies: [] };
+    component.inquiries.set([inquiry as never, { ...inquiry, id: 'i2', isReviewed: true } as never]);
+    return { component, toaster, service, inquiry };
+  }
+
+  it('counts and lists the messages waiting for an answer', () => {
+    const { component } = setup(() => of({}));
+    expect(component.pendingCount()).toBe(1);
+    expect(component.visibleInquiries().map(i => i.id)).toEqual(['i1']);
+    component.inquiryFilter.set('all');
+    expect(component.visibleInquiries().length).toBe(2);
+  });
+
+  it('sends the answer once, adds it to the message and says so', () => {
+    const reply = { id: 'r1', subject: 'Yanıt', body: 'Salı uygun.', sentAtUtc: '2026-11-28T11:00:00Z' };
+    const { component, toaster, service, inquiry } = setup(() => of(reply));
+    component.toggleInquiry('i1');
+    component.replyBody = '  Salı uygun.  ';
+    component.sendReply(inquiry as never);
+    expect(service.replyToInquiry).toHaveBeenCalledWith('i1', { subject: null, body: 'Salı uygun.' });
+    expect(component.inquiries()[0].replies).toEqual([reply]);
+    expect(component.inquiries()[0].isReviewed).toBe(true);
+    expect(component.statusOf(component.inquiries()[0])).toBe('Yanıtlandı (1)');
+    expect(toaster.success).toHaveBeenCalledWith('Yanıt ali@example.com adresine gönderildi.');
+    expect(component.openInquiry()).toBeNull();
+  });
+
+  it('shows the server message when the answer cannot be sent', () => {
+    const { component, toaster, inquiry } = setup(() => throwError(() => ({ error: { message: 'Yanıt en çok 5000 karakter olabilir.' } })));
+    component.replyBody = 'Merhaba';
+    component.sendReply(inquiry as never);
+    expect(toaster.error).toHaveBeenCalledWith('Yanıt en çok 5000 karakter olabilir.');
   });
 });

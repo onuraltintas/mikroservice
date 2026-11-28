@@ -14,7 +14,9 @@ public sealed record SiteManagementEmailRequestedV1(
     IReadOnlyList<string> Paragraphs,
     string? ActionUrl,
     string? ActionText,
-    string PreferencesUrl);
+    string PreferencesUrl,
+    /// <summary>28.11.2026: answers to contact messages reply to the company address. Null: the platform's own.</summary>
+    string? ReplyTo = null);
 
 /// <summary>
 /// OnAl Site Takip (28.11.2026): an SMS to a resident. Site Takip has already applied the site's SMS switches, its

@@ -18,16 +18,25 @@ public static class Phase1Endpoints
         publicGroup.MapPost("/inquiries", async (
             CreateContactInquiryRequest request,
             ISiteManagementOperations ops,
+            SiteManagementDbContext db,
+            MassTransit.IPublishEndpoint publish,
+            ContactCaptcha captcha,
             CancellationToken ct) =>
         {
-            if (string.IsNullOrWhiteSpace(request.FullName)
-                || string.IsNullOrWhiteSpace(request.Email)
-                || string.IsNullOrWhiteSpace(request.Message))
-            {
-                return Results.BadRequest(new { code = "Validation.Required", message = "Ad soyad, e-posta ve mesaj zorunludur." });
-            }
+            // A bot that filled the hidden field is told "sent" and nothing is kept or e-mailed.
+            if (!string.IsNullOrWhiteSpace(request.Website))
+                return Results.Created("/api/site-management/v1/cms/inquiries", new { id = Guid.Empty });
+            var invalid = ContactInquiryEndpoints.Validate(request);
+            if (invalid is not null)
+                return Results.BadRequest(new { code = "Validation.Required", message = invalid });
+            if (!await captcha.AcceptedAsync(request.CaptchaToken, ct))
+                return Results.Json(new { code = "Captcha.Failed", message = "Güvenlik doğrulaması tamamlanamadı. Sayfayı yenileyip yeniden deneyin." },
+                    statusCode: StatusCodes.Status403Forbidden);
 
             var created = await ops.CreateInquiryAsync(request, ct);
+            // The e-mail to the company goes through the outbox with its own save.
+            await ContactInquiryEndpoints.NotifyCompanyAsync(created, db, publish, ct);
+            await db.SaveChangesAsync(ct);
             return Results.Created($"/api/site-management/v1/admin/cms/inquiries/{created.Id}", created);
         });
 

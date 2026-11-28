@@ -112,7 +112,8 @@ public sealed class SiteManagementOperations(SiteManagementDbContext db, TimePro
             .Take(200)
             .Select(x => new ContactInquiryDto(
                 x.Id, x.FullName, x.Email, x.PhoneNumber, x.PropertyName,
-                x.EstimatedUnitCount, x.Message, x.IsReviewed, x.CreatedAtUtc))
+                x.EstimatedUnitCount, x.Message, x.IsReviewed, x.CreatedAtUtc,
+                x.Replies.OrderBy(r => r.SentAtUtc).Select(r => new ContactInquiryReplyDto(r.Id, r.Subject, r.Body, r.SentAtUtc)).ToList()))
             .ToListAsync(ct);
     }
 

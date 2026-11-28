@@ -1,0 +1,362 @@
+{
+  "announcement": {
+    "enabled": false,
+    "text": "",
+    "linkText": "",
+    "linkUrl": "",
+    "tone": "brand"
+  },
+  "home.hero": {
+    "badge": "30 gün ücretsiz, kart gerekmez",
+    "titleStart": "Aidattan rapora, ",
+    "titleHighlight": "sitenizin tüm işleri",
+    "titleEnd": " tek yerde.",
+    "text": "Aidatlar her ay kendiliğinden borçlandırılır, ödemeler banka ekstresinden eşleşir, sakinler kartla ya da havaleyle öder. Yönetici, kat maliki, kiracı ve denetçi; herkes yalnız kendi işini görür.",
+    "primaryCta": "Ücretsiz başlayın",
+    "secondaryCta": "Demo isteyin",
+    "trust": [
+      {
+        "icon": "shield-check",
+        "text": "KVKK uyumlu"
+      },
+      {
+        "icon": "scale",
+        "text": "KMK m.20 gecikme hesabı"
+      },
+      {
+        "icon": "smartphone",
+        "text": "Web ve mobil"
+      }
+    ]
+  },
+  "home.features": {
+    "title": "Yöneticinin iş yükünü alır, sakine şeffaflık verir",
+    "text": "Türkiye'deki apartman ve sitelerin gerçek işleyişine göre: Kat Mülkiyeti Kanunu, kiracı-malik ayrımı, bankaların ekstre biçimleri.",
+    "items": [
+      {
+        "icon": "repeat",
+        "title": "Otomatik aidat",
+        "text": "Aylık plan bir kez kurulur; her dönem kendiliğinden borçlandırılır. Arsa payı, m², eşit ya da katsayıyla dağıtım.",
+        "color": "m-finance"
+      },
+      {
+        "icon": "file-spreadsheet",
+        "title": "Banka ekstresi",
+        "text": "Excel, CSV ya da MT940 yükleyin; ödeme kodu, IBAN ve isimden eşleşir, öğrendiği kuralları hatırlar.",
+        "color": "m-payment"
+      },
+      {
+        "icon": "credit-card",
+        "title": "Kartla ödeme",
+        "text": "Sitenin kendi iyzico ya da PayTR hesabı; para doğrudan siteye. Komisyonu sakine yansıtma seçeneği.",
+        "color": "m-payment"
+      },
+      {
+        "icon": "bell-ring",
+        "title": "Hatırlatmalar",
+        "text": "Vadeden önce, vade gününde ve gecikmede telefon bildirimi ve e-posta. Kiracı geciktirince malike de haber.",
+        "color": "m-notice"
+      },
+      {
+        "icon": "percent",
+        "title": "Gecikme tazminatı",
+        "text": "KMK m.20'ye uygun, bileşik olmayan, gün bazlı hesap; açıp kapatmak ve oranı yöneticinin elinde.",
+        "color": "m-ticket"
+      },
+      {
+        "icon": "chart-column",
+        "title": "Denetime hazır",
+        "text": "Gelir-gider, mizan, bütçe-gerçekleşen, belgesiz giderler; tek tıkla denetim raporu PDF ve Excel.",
+        "color": "m-report"
+      },
+      {
+        "icon": "megaphone",
+        "title": "Duyuru ve mesaj",
+        "text": "Bloklara, borçlulara ya da kiracılara hedefli mesaj; zamanlama ve okunma takibi.",
+        "color": "m-announce"
+      },
+      {
+        "icon": "shield-check",
+        "title": "Değiştirilemez defter",
+        "text": "Kayıt silinmez, iptal kaydıyla düzeltilir. Dönem kilidi; her işlem kim tarafından yapıldığıyla saklanır.",
+        "color": "m-structure"
+      }
+    ]
+  },
+  "home.roles": {
+    "items": [
+      {
+        "icon": "briefcase",
+        "title": "Site yöneticisi",
+        "color": "m-finance",
+        "points": [
+          "Toplu ve otomatik borçlandırma",
+          "Tahsilat, makbuz, ekstre eşleştirme",
+          "IBAN, kart ve gecikme ayarları",
+          "Sakinlere hedefli bildirim"
+        ]
+      },
+      {
+        "icon": "house",
+        "title": "Kat maliki ve kiracı",
+        "color": "m-payment",
+        "points": [
+          "Kendi borçlarını ve makbuzlarını görür",
+          "Kartla öder ya da havale bildirir",
+          "Duyurular ve arıza talepleri",
+          "Komşunun borcunu asla görmez"
+        ]
+      },
+      {
+        "icon": "shield-check",
+        "title": "Denetçi ve kurul",
+        "color": "m-report",
+        "points": [
+          "Yalnız raporları görür",
+          "Gelir-gider, mizan, bütçe",
+          "Belgesiz gider ve iptal listeleri",
+          "İmzaya hazır denetim raporu"
+        ]
+      }
+    ]
+  },
+  "home.steps": {
+    "title": "Üç adımda hazır",
+    "items": [
+      {
+        "title": "Sitenizi kurun",
+        "text": "Bloklar, daireler ve banka hesabı. Daire ve sakin listesini Excel'den aktarın."
+      },
+      {
+        "title": "Aidat planını oluşturun",
+        "text": "Tutarı ve son ödeme gününü bir kez girin; her ay kendiliğinden yazılsın."
+      },
+      {
+        "title": "Sakinleri davet edin",
+        "text": "Davet e-postası ya da katılım koduyla sakinler kendi borçlarını görür ve öder."
+      }
+    ]
+  },
+  "home.cta": {
+    "title": "Sitenizi bugün taşıyın",
+    "text": "Excel'deki daire ve sakin listenizi aktarın, ilk aidatı yazın. Kurulumda yardım isterseniz arayın.",
+    "primary": "30 gün ücretsiz dene",
+    "secondary": "Fiyatlar"
+  },
+  "pricing": {
+    "title": "Daire sayısına göre, sade fiyat",
+    "text": "Her planda tüm özellikler var. 30 gün ücretsiz deneyin; beğenirseniz havale/EFT ile yıllık ya da aylık ödeyin.",
+    "tiers": [
+      {
+        "name": "Apartman",
+        "units": "1–25 daire",
+        "text": "Tek bina apartmanlar için.",
+        "icon": "building",
+        "color": "m-structure",
+        "popular": false
+      },
+      {
+        "name": "Site",
+        "units": "26–100 daire",
+        "text": "Birkaç bloklu siteler için.",
+        "icon": "building-complex",
+        "color": "m-finance",
+        "popular": true
+      },
+      {
+        "name": "Büyük site",
+        "units": "101–300 daire",
+        "text": "Personeli olan büyük siteler.",
+        "icon": "layers",
+        "color": "m-payment",
+        "popular": false
+      },
+      {
+        "name": "Kurumsal",
+        "units": "300+ daire",
+        "text": "Yönetim şirketleri ve çoklu siteler.",
+        "icon": "briefcase",
+        "color": "m-report",
+        "popular": false
+      }
+    ],
+    "includedTitle": "Her planda",
+    "included": [
+      "Sınırsız yönetici, denetçi ve sakin",
+      "Otomatik aidat ve hatırlatma",
+      "Banka ekstresi eşleştirme",
+      "Kartla ödeme (sitenin kendi POS'u)",
+      "Gecikme tazminatı (KMK m.20)",
+      "Raporlar, Excel ve PDF",
+      "Mobil uygulama",
+      "E-posta ve telefon desteği"
+    ],
+    "faqTitle": "Sık sorulanlar",
+    "faq": [
+      {
+        "q": "Deneme bitince verilerim ne olur?",
+        "a": "Silinmez. Site salt okunur olur; sakinler ödeme yapmaya devam eder. Planı aldığınızda kaldığınız yerden sürer."
+      },
+      {
+        "q": "Kartla ödemelerde para nereye gider?",
+        "a": "Doğrudan sitenin kendi iyzico ya da PayTR hesabına. OnAl parayı tutmaz."
+      },
+      {
+        "q": "Daire sayım artarsa?",
+        "a": "Bir üst plana geçersiniz; fark gün sayısına göre hesaplanır."
+      },
+      {
+        "q": "Eski kayıtlarımı aktarabilir miyim?",
+        "a": "Daire ve sakin listesini Excel'den, açılış bakiyelerini hesaplardan girersiniz. Kurulumda yardımcı oluyoruz."
+      }
+    ]
+  },
+  "contact": {
+    "title": "Konuşalım",
+    "text": "Demo, fiyat teklifi ya da kurulum desteği için yazın; aynı gün dönüyoruz.",
+    "sentTitle": "Mesajınız ulaştı",
+    "sentText": "En kısa sürede size dönüyoruz."
+  },
+  "footer": {
+    "text": "Aidat, tahsilat, banka ekstresi, bildirimler ve şeffaf raporlar tek yerde. Yöneticiler, kat malikleri ve kiracılar için."
+  },
+  "seo": {
+    "home": {
+      "title": "OnAl Site Takip — Apartman ve site yönetimi yazılımı",
+      "description": "Apartman ve site yönetimi yazılımı: aidat, tahsilat ve makbuz, banka ekstresi eşleştirme, kartla ödeme, duyuru ve SMS. 30 gün ücretsiz deneyin."
+    },
+    "pricing": {
+      "title": "Fiyatlar — OnAl Site Takip",
+      "description": "OnAl Site Takip fiyatları: daire sayısına göre planlar, her planda tüm özellikler, 30 gün ücretsiz deneme, havale/EFT ile yıllık ya da aylık ödeme."
+    },
+    "contact": {
+      "title": "İletişim — OnAl Site Takip",
+      "description": "OnAl Site Takip ile iletişim: demo, fiyat teklifi ve kurulum desteği için telefon, WhatsApp ya da e-posta; aynı gün dönüş."
+    }
+  },
+  "legal.kvkk": {
+    "title": "KVKK aydınlatma metni",
+    "updated": "28.11.2026",
+    "description": "OnAl Site Takip KVKK aydınlatma metni: hangi kişisel veriler, hangi amaçla ve hangi hukuki sebeple işlenir; haklarınız ve başvuru yolu.",
+    "sections": [
+      {
+        "heading": "Veri sorumlusu",
+        "paragraphs": [
+          "{legal} (\"OnAl\"), 6698 sayılı Kişisel Verilerin Korunması Kanunu (\"KVKK\") kapsamında OnAl Site Takip hizmetini kullanan yöneticilerin ve platform hesabı açan kişilerin verileri için veri sorumlusudur. Site sakinlerinin site yönetimi amacıyla işlenen verileri bakımından veri sorumlusu ilgili apartman/site yönetimidir; OnAl bu verileri yönetim adına veri işleyen olarak işler."
+        ]
+      },
+      {
+        "heading": "İşlenen veriler",
+        "paragraphs": [
+          "Kimlik (ad, soyad), iletişim (e-posta, telefon), daire ve oturum bilgileri (blok, daire no, malik/kiracı), finansal kayıtlar (borç, tahsilat, makbuz, havale bildirimi ve dekontu), işlem güvenliği kayıtları (oturum, IP, işlem kayıtları) ve bildirim tercihleri.",
+          "Kart bilgileri OnAl tarafından işlenmez ve saklanmaz; kartla ödemeler doğrudan sitenin anlaşmalı ödeme kuruluşu (iyzico, PayTR) üzerinden yapılır."
+        ]
+      },
+      {
+        "heading": "Amaçlar ve hukuki sebepler",
+        "paragraphs": [
+          "Site yönetiminin yürütülmesi, aidat ve giderlerin tahakkuk ve tahsili, makbuz ve raporların düzenlenmesi, bildirim gönderilmesi (KVKK m.5/2-c sözleşmenin ifası, m.5/2-ç hukuki yükümlülük, m.5/2-f meşru menfaat); KMK ve vergi mevzuatından doğan saklama yükümlülükleri."
+        ]
+      },
+      {
+        "heading": "Aktarım",
+        "paragraphs": [
+          "Veriler; barındırma, e-posta ve bildirim altyapısı sağlayıcılarına, ödeme kuruluşlarına ve talep hâlinde yetkili kamu kurumlarına, amaçla sınırlı olarak aktarılabilir. Bir sakin, komşusunun borç bilgisini göremez."
+        ]
+      },
+      {
+        "heading": "Saklama süresi",
+        "paragraphs": [
+          "Finansal kayıtlar ilgili mevzuatta öngörülen süre (genel olarak 10 yıl) boyunca saklanır; hesabını kapatan kullanıcının kimlik bilgileri anonimleştirilir, finansal defter bütünlüğü korunur."
+        ]
+      },
+      {
+        "heading": "Haklarınız",
+        "paragraphs": [
+          "KVKK m.11 uyarınca verilerinizin işlenip işlenmediğini öğrenme, düzeltilmesini, silinmesini isteme ve itiraz haklarına sahipsiniz. Başvurularınızı {email} adresine iletebilirsiniz."
+        ]
+      }
+    ]
+  },
+  "legal.gizlilik": {
+    "title": "Gizlilik politikası",
+    "updated": "28.11.2026",
+    "description": "OnAl Site Takip gizlilik politikası: verilerin nasıl korunduğu, kimlerle paylaşıldığı ve ne kadar saklandığı.",
+    "sections": [
+      {
+        "heading": "Kapsam",
+        "paragraphs": [
+          "Bu politika {domain} ve OnAl Site Takip mobil uygulamasında kişisel verilerin nasıl korunduğunu açıklar."
+        ]
+      },
+      {
+        "heading": "Güvenlik",
+        "paragraphs": [
+          "Bağlantılar şifrelidir (HTTPS). Ödeme kuruluşu anahtarları şifreli saklanır. Muhasebe kayıtları silinmez; düzeltmeler iptal kaydıyla yapılır ve kim tarafından yapıldığı kaydedilir."
+        ]
+      },
+      {
+        "heading": "Erişim",
+        "paragraphs": [
+          "Her kullanıcı yalnız rolünün gerektirdiği bilgiye erişir: sakin kendi dairesini, denetçi raporları, yönetici sitesini görür."
+        ]
+      },
+      {
+        "heading": "İletişim",
+        "paragraphs": [
+          "Sorularınız için {email}."
+        ]
+      }
+    ]
+  },
+  "legal.kullanim": {
+    "title": "Kullanım koşulları",
+    "updated": "28.11.2026",
+    "description": "OnAl Site Takip kullanım koşulları: hizmetin kapsamı, yönetici ve sakin sorumlulukları, ödeme ve deneme süresi.",
+    "sections": [
+      {
+        "heading": "Taraflar",
+        "paragraphs": [
+          "Bu koşullar {legal} ile OnAl Site Takip hizmetini kullanan kişiler arasında geçerlidir."
+        ]
+      },
+      {
+        "heading": "Hizmet",
+        "paragraphs": [
+          "OnAl Site Takip; borçlandırma, tahsilat kaydı, bildirim ve raporlama araçları sunar. Site yönetimine ilişkin kararlar ve kayıtların doğruluğu site yönetiminin sorumluluğundadır."
+        ]
+      },
+      {
+        "heading": "Abonelik",
+        "paragraphs": [
+          "Yeni siteler 30 günlük deneme ile başlar. Abonelik sona erdiğinde site salt okunur olur; veriler silinmez."
+        ]
+      },
+      {
+        "heading": "Ödemeler",
+        "paragraphs": [
+          "Kartla ödemeler sitenin kendi ödeme kuruluşu hesabına yapılır; OnAl tahsil edilen paraya aracılık etmez ve parayı tutmaz."
+        ]
+      },
+      {
+        "heading": "Uyuşmazlık",
+        "paragraphs": [
+          "Bu koşullardan doğan uyuşmazlıklarda Türkiye Cumhuriyeti hukuku uygulanır."
+        ]
+      }
+    ]
+  },
+  "legal.cerez": {
+    "title": "Çerez politikası",
+    "updated": "28.11.2026",
+    "description": "OnAl Site Takip çerez politikası: hangi çerezlerin neden kullanıldığı ve nasıl yönetileceği.",
+    "sections": [
+      {
+        "heading": "Kullandığımız çerezler",
+        "paragraphs": [
+          "Yalnız hizmetin çalışması için zorunlu çerezler kullanılır: oturumun yenilenmesini sağlayan güvenli (httpOnly) çerez ve tema tercihiniz. Reklam ya da izleme çerezi kullanılmaz."
+        ]
+      }
+    ]
+  }
+}
