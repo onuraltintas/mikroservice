@@ -178,3 +178,14 @@ test('SEO: the public pages are prerendered, listed in the site map and indexabl
   // Prerendering has no API: requests fail at once instead of hanging the build.
   assert.match(read('clients/site-management/src/app/app.config.ts'), /withInterceptors\(\[offlineWhenPrerendering, authInterceptor\]\)/);
 });
+
+test('LiteSpeed serves onalsitetakip.com through production-edge and its certificate renewal reloads LiteSpeed', () => {
+  const vhost = read('infrastructure/litespeed/onalsitetakip.com.vhost.conf');
+  assert.match(vhost, /vhDomain\s+onalsitetakip\.com/);
+  assert.match(vhost, /vhAliases\s+www\.onalsitetakip\.com/);
+  assert.match(vhost, /address\s+127\.0\.0\.1:5200/);
+  assert.match(vhost, /context \/\.well-known\/acme-challenge/);
+  assert.match(vhost, /\/etc\/letsencrypt\/live\/onalsitetakip\.com\/fullchain\.pem/);
+  assert.doesNotMatch(vhost, /maxkampus/);
+  assert.match(read('infrastructure/litespeed/eduivme-certbot-deploy-hook.sh'), /\/etc\/letsencrypt\/live\/onalsitetakip\.com\) ;;/);
+});

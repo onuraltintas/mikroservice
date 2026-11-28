@@ -215,7 +215,7 @@ www.onalsitetakip.com:80 {
 
 # OnAl Site Takip (28.11.2026): the public pages, sign-in and the /panel app are one web app (site-management-web,
 # from docker-compose.site-management.production.yml); /api goes to the gateway, which routes /api/site-management only
-# where that overlay runs. iyzico/PayTR callbacks arrive under /api/site-management/v1/... like every other call.
+# where that overlay runs. iyzico/PayTR callbacks go to the shared payment service: /api/payments/callbacks/... (28.11.2026).
 onalsitetakip.com:80 {
 	encode gzip zstd
 	header {
