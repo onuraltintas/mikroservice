@@ -61,13 +61,9 @@ if (builder.Configuration.GetValue("SiteManagement:RunJobs", !builder.Environmen
     builder.Services.AddHostedService<SiteManagement.Infrastructure.Notifications.NotificationDispatcher>();
 }
 builder.Services.AddScoped<ISiteManagementAccountErasureService, SiteManagementAccountErasureService>();
-// Review K6: the shared, persistent (and in production certificate-protected) key ring; FCM keys stay readable after a restart.
+// Review K6: the shared, persistent (and in production certificate-protected) key ring; card-payment keys stay readable
+// after a restart. Push moved to notification-service (28.11.2026).
 builder.Services.AddPersistentDataProtection(builder.Configuration, "EduPlatform.SiteManagement", builder.Environment.IsProduction());
-builder.Services.AddHttpClient<IMobilePushProvider, FcmMobilePushProvider>(client =>
-{
-    client.Timeout = TimeSpan.FromSeconds(10);
-});
-builder.Services.AddScoped<ISiteManagementPushOperations, SiteManagementPushOperations>();
 // Review K6: the pass-through scanner only in Development/Testing; elsewhere uploads stay closed until ClamAV is wired.
 if (builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing"))
     builder.Services.AddSingleton<ISiteAttachmentScanner, DevelopmentSiteAttachmentScanner>();
@@ -204,7 +200,6 @@ app.MapPhase3Endpoints();
 app.MapPhase5Endpoints();
 app.MapProfileAndRoleEndpoints();
 app.MapPhase6Endpoints();
-app.MapPushNotificationEndpoints();
 
 app.Run();
 

@@ -1364,46 +1364,6 @@ namespace SiteManagement.Infrastructure.Migrations
                     b.ToTable("MaintenanceTickets");
                 });
 
-            modelBuilder.Entity("SiteManagement.Domain.MobileDeviceToken", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTimeOffset>("CreatedAtUtc")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("DeviceName")
-                        .HasMaxLength(120)
-                        .HasColumnType("character varying(120)");
-
-                    b.Property<Guid>("IdentityUserId")
-                        .HasColumnType("uuid");
-
-                    b.Property<bool>("IsActive")
-                        .HasColumnType("boolean");
-
-                    b.Property<DateTimeOffset>("LastSeenAtUtc")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<int>("Platform")
-                        .HasColumnType("integer");
-
-                    b.Property<string>("PushToken")
-                        .IsRequired()
-                        .HasMaxLength(512)
-                        .HasColumnType("character varying(512)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("PushToken")
-                        .IsUnique();
-
-                    b.HasIndex("IdentityUserId", "IsActive");
-
-                    b.ToTable("MobileDeviceTokens");
-                });
-
             modelBuilder.Entity("SiteManagement.Domain.NotificationOutboxItem", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2107,46 +2067,6 @@ namespace SiteManagement.Infrastructure.Migrations
                     b.ToTable("PropertyMemberships");
                 });
 
-            modelBuilder.Entity("SiteManagement.Domain.PushProviderConfig", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("ClientEmail")
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
-
-                    b.Property<bool>("IsEnabled")
-                        .HasColumnType("boolean");
-
-                    b.Property<string>("ProjectId")
-                        .HasMaxLength(128)
-                        .HasColumnType("character varying(128)");
-
-                    b.Property<string>("ProtectedPrivateKey")
-                        .HasMaxLength(8192)
-                        .HasColumnType("character varying(8192)");
-
-                    b.Property<string>("ProviderKey")
-                        .IsRequired()
-                        .HasMaxLength(32)
-                        .HasColumnType("character varying(32)");
-
-                    b.Property<DateTimeOffset>("UpdatedAtUtc")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<Guid?>("UpdatedByUserId")
-                        .HasColumnType("uuid");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("ProviderKey")
-                        .IsUnique();
-
-                    b.ToTable("PushProviderConfigs");
-                });
-
             modelBuilder.Entity("SiteManagement.Domain.RecurringChargePlan", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2489,9 +2409,6 @@ namespace SiteManagement.Infrastructure.Migrations
                     b.Property<Guid?>("PropertyId")
                         .HasColumnType("uuid");
 
-                    b.Property<bool>("PushPending")
-                        .HasColumnType("boolean");
-
                     b.Property<DateTimeOffset?>("ReadAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -2506,8 +2423,6 @@ namespace SiteManagement.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("BroadcastId");
-
-                    b.HasIndex("PushPending");
 
                     b.HasIndex("UserId", "ReadAtUtc", "CreatedAtUtc");
 

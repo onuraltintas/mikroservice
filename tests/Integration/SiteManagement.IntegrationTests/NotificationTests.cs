@@ -196,6 +196,26 @@ public sealed class NotificationTests(SiteManagementHost host)
     }
 
     [Fact]
+    public async Task Push_goes_through_notification_service_for_the_site_takip_app()
+    {
+        var site = await NewSiteAsync();
+        await ChargeAsync(site, 100_000, Today.AddDays(20), "Push aidatı");
+        await FlushAsync();
+
+        await using var db = host.NewDb();
+        var bodies = await db.Set<MassTransit.EntityFrameworkCoreIntegration.OutboxMessage>().AsNoTracking()
+            .Where(m => m.MessageType.Contains("PushNotificationRequestedV1")).Select(m => m.Body).ToListAsync();
+        var push = bodies.Select(b => JsonDocument.Parse(b).RootElement.GetProperty("message"))
+            .First(m => m.GetProperty("title").GetString() == "Yeni borç: Push aidatı");
+        Assert.Equal("site-takip", push.GetProperty("app").GetString());
+        Assert.Equal(new[] { site.TenantId }, push.GetProperty("userIds").EnumerateArray().Select(u => u.GetGuid()));
+        Assert.Equal("/panel/odemeler", push.GetProperty("link").GetString());
+        // In quiet hours (22:00-08:00 Istanbul) the push waits for 08:00; otherwise it goes at once.
+        if (push.TryGetProperty("notBeforeUtc", out var notBefore) && notBefore.ValueKind == JsonValueKind.String)
+            Assert.Equal(8, TimeZoneInfo.ConvertTime(notBefore.GetDateTimeOffset(), TimeZoneInfo.FindSystemTimeZoneById("Europe/Istanbul")).Hour);
+    }
+
+    [Fact]
     public async Task An_invitation_is_e_mailed_with_its_link()
     {
         var site = await NewSiteAsync();

@@ -173,6 +173,13 @@ builder.Services.AddHttpClient<Notification.Infrastructure.Services.ITextMessage
     client.Timeout = TimeSpan.FromSeconds(15);
 });
 builder.Services.AddScoped<Notification.Infrastructure.Services.TextMessagingSettingsService>();
+// 28.11.2026: push for every product (one Firebase project per app, set in the admin panel).
+builder.Services.AddMemoryCache();
+builder.Services.AddHttpClient<Notification.Infrastructure.Services.IPushProvider, Notification.Infrastructure.Services.FcmPushProvider>(client =>
+    client.Timeout = TimeSpan.FromSeconds(15));
+builder.Services.AddScoped<Notification.Infrastructure.Services.PushOperations>();
+builder.Services.AddScoped<IPushQueue>(provider => provider.GetRequiredService<Notification.Infrastructure.Services.PushOperations>());
+builder.Services.AddHostedService<Notification.Infrastructure.Services.PushDeliveryWorker>();
 builder.Services.AddHostedService<Notification.Infrastructure.Services.TextMessageDeliveryWorker>();
 builder.Services.AddScoped<ICommercialConsentService, Notification.Infrastructure.Services.CommercialConsentService>();
 builder.Services.AddHttpClient<IRecipientDirectory, Notification.Infrastructure.ExternalServices.IdentityRecipientDirectory>()

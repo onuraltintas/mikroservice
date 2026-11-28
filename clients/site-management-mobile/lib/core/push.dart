@@ -8,8 +8,12 @@ import 'api.dart';
 import 'config.dart';
 
 /// Registers this phone for push (FCM) when Firebase is configured at build time; otherwise does nothing.
+/// Phones are kept by notification-service for every product (28.11.2026); this app's key there is "site-takip".
 class Push {
+  static const app = 'site-takip';
+  static const _devices = '/api/notifications/push/devices';
   static bool _ready = false;
+  static String? _token;
 
   static Future<void> init() async {
     if (!AppConfig.pushConfigured || kIsWeb) return;
@@ -31,9 +35,9 @@ class Push {
     if (perm.authorizationStatus == AuthorizationStatus.denied) return;
     Future<void> send(String? t) async {
       if (t == null) return;
+      _token = t;
       try {
-        await api.post('/api/site-management/v1/devices/register',
-            {'pushToken': t, 'platform': Platform.isIOS ? 2 : 1, 'deviceName': Platform.operatingSystem});
+        await api.post(_devices, {'app': app, 'token': t, 'platform': Platform.isIOS ? 2 : 1, 'deviceName': Platform.operatingSystem});
       } catch (_) {}
     }
     await send(await fcm.getToken());
@@ -42,5 +46,12 @@ class Push {
     final initial = await fcm.getInitialMessage();
     final l = initial?.data['link'];
     if (l is String) onOpen(l);
+  }
+
+  /// On sign-out the phone stops receiving this user's notifications.
+  static Future<void> unregister(Api api) async {
+    final t = _token;
+    if (!_ready || t == null) return;
+    try { await api.delete(_devices, {'app': app, 'token': t}); } catch (_) {}
   }
 }

@@ -35,8 +35,6 @@ public sealed class SiteManagementDbContext(DbContextOptions<SiteManagementDbCon
     public DbSet<PropertyInvitation> PropertyInvitations => Set<PropertyInvitation>();
     public DbSet<PropertyJoinRequest> PropertyJoinRequests => Set<PropertyJoinRequest>();
     public DbSet<ExpenseAttachment> ExpenseAttachments => Set<ExpenseAttachment>();
-    public DbSet<MobileDeviceToken> MobileDeviceTokens => Set<MobileDeviceToken>();
-    public DbSet<PushProviderConfig> PushProviderConfigs => Set<PushProviderConfig>();
     public DbSet<ChargeType> ChargeTypes => Set<ChargeType>();
     public DbSet<UnitChargeCoefficient> UnitChargeCoefficients => Set<UnitChargeCoefficient>();
     public DbSet<ChargeBatch> ChargeBatches => Set<ChargeBatch>();
@@ -354,25 +352,6 @@ public sealed class SiteManagementDbContext(DbContextOptions<SiteManagementDbCon
             entity.HasIndex(x => new { x.PropertyId, x.ExpenseRecordId });
         });
 
-        modelBuilder.Entity<MobileDeviceToken>(entity =>
-        {
-            entity.HasKey(x => x.Id);
-            entity.Property(x => x.PushToken).HasMaxLength(512).IsRequired();
-            entity.Property(x => x.DeviceName).HasMaxLength(120);
-            entity.HasIndex(x => x.PushToken).IsUnique();
-            entity.HasIndex(x => new { x.IdentityUserId, x.IsActive });
-        });
-
-        modelBuilder.Entity<PushProviderConfig>(entity =>
-        {
-            entity.HasKey(x => x.Id);
-            entity.Property(x => x.ProviderKey).HasMaxLength(32).IsRequired();
-            entity.Property(x => x.ProjectId).HasMaxLength(128);
-            entity.Property(x => x.ClientEmail).HasMaxLength(200);
-            entity.Property(x => x.ProtectedPrivateKey).HasMaxLength(8192);
-            entity.HasIndex(x => x.ProviderKey).IsUnique();
-        });
-
         // ---- Finance core (plan section 2) ----
         modelBuilder.Entity<ChargeType>(entity =>
         {
@@ -466,7 +445,6 @@ public sealed class SiteManagementDbContext(DbContextOptions<SiteManagementDbCon
             entity.Property(x => x.Link).HasMaxLength(300);
             entity.HasIndex(x => new { x.UserId, x.ReadAtUtc, x.CreatedAtUtc });
             entity.HasIndex(x => x.BroadcastId);
-            entity.HasIndex(x => x.PushPending);
         });
         modelBuilder.Entity<NotificationPreference>(entity =>
         {

@@ -13,7 +13,7 @@ Site Takip yalnız `docker-compose.site-management.production.yml` kullanılan o
 | `site-management-web` | onalsitetakip.com web uygulaması (nginx, 8080). |
 | `production-edge` (Caddy) | `onalsitetakip.com` bloğu: `/api` ve `/health` gateway'e, geri kalanı web uygulamasına. |
 | Paylaşılan PostgreSQL | Ayrı veritabanı ve en az yetkili rol (aşağıda). Gece yedeği tüm veritabanlarını alır. |
-| Volume `site_management_data_protection` | Data Protection anahtar halkası. Sitelerin iyzico/PayTR anahtarları ve push ayarı bununla şifrelenir. |
+| Volume `site_management_data_protection` | Data Protection anahtar halkası. Sitelerin iyzico/PayTR anahtarları bununla şifrelenir. |
 | Volume `site_management_attachments` | Havale dekontları ve ek dosyalar. |
 
 ## İlk kurulum
@@ -80,7 +80,7 @@ Tüm siteler için tek OnAl Netgsm hesabı kullanılır (karar 28.11.2026). Gön
 2. `.env`'e `TEXT_MESSAGING_ENABLED=true` yazıp `notification-service`'i yeniden başlatın. Bu olmadan hiçbir SMS gitmez.
    Overlay yalnız Site Takip mesajlarına izin verir (`TextMessaging__Consumers__0=SiteManagementText`); koçluk gibi diğer
    ürünlerdeki eski SMS tercihleri kapalı kalır.
-3. Admin paneli → Site Takip → **SMS (Netgsm)**: abone numarası, API şifresi ve gönderici adı girilip "SMS gönderimini aç"
+3. Admin paneli → Destek ve bildirim → **SMS (Netgsm)**: abone numarası, API şifresi ve gönderici adı girilip "SMS gönderimini aç"
    ile kaydedilir. Kaydederken hesap ve başlık Netgsm'den doğrulanır (kredi harcamaz); şifre şifreli saklanır.
    "Deneme SMS'i" ile bir numaraya gerçek SMS gönderilir.
 4. Her siteye **Siteler & Paketler → Plan/Ayar → Aylık SMS hakkı** verilir (0 = SMS yok). Site yöneticisi Ayarlar →
@@ -94,13 +94,29 @@ Davranış:
   eder); toplu mesaj hak yetmiyorsa gönderilmez ve yönetici uyarılır.
 - Geçici hatalar (bağlantı, Netgsm 80/85) beklemeli olarak en çok 8 kez denenir; kalıcı hatalar (kimlik 30, başlık 40, metin 20,
   İYS 50/51, parametre 70) denenmez. 24 saatte gönderilemeyen SMS gönderilmez (`TEXT_MESSAGING_MAX_AGE_HOURS`).
-- Son 30 günün gönderildi/bekliyor/gitmedi sayıları ve son hatalar SMS sekmesinde görünür.
+- Son 30 günün gönderildi/bekliyor/gitmedi sayıları ve son hatalar SMS sayfasında görünür.
+
+## Push bildirimleri
+
+Push gönderimi 28.11.2026'dan beri ortak bildirim servisindedir; her mobil uygulamanın kendi Firebase projesi olur.
+
+1. Firebase konsolunda projeyi açın, Android/iOS uygulamasını ekleyin; Proje ayarları → Hizmet hesapları → "Yeni özel anahtar
+   oluştur" ile JSON dosyasını indirin.
+2. Admin paneli → Destek ve bildirim → **Push bildirimleri** → uygulama anahtarı `site-takip`, ad "OnAl Site Takip",
+   JSON'u yapıştırın, "Açık" işaretleyip kaydedin. Özel anahtar şifreli saklanır (bildirim servisinin anahtar halkası).
+3. "Deneme" ile kendi telefonunuza (boş token) ya da bir cihaz token'ına bildirim gönderin.
+
+Davranış:
+- Uygulama girişte cihazını `POST /api/notifications/push/devices` ile kaydeder, çıkışta siler. Firebase'in reddettiği
+  token'lar kendiliğinden pasife alınır.
+- Site Takip sessiz saatlerde (22:00–08:00) gelen bildirimlerin push'unu 08:00'e erteler; uygulama içi bildirim hemen düşer.
+- Geçici hatalar (401/429/5xx) beklemeli 6 kez denenir; 12 saatte gidemeyen push gönderilmez.
 
 ## Yedekleme ve geri yükleme
 
 - Veritabanı gece yedeğindedir (`infrastructure/backup/eduivme-db-backup.sh` tüm veritabanlarını alır).
 - **Anahtar halkası volume'ü (`site_management_data_protection`) ayrıca yedeklenmelidir.** Yalnız veritabanı geri yüklenip
-  anahtar halkası kaybolursa sitelerin kayıtlı ödeme anahtarları ve push ayarı çözülemez; her site yöneticisi anahtarlarını
+  anahtar halkası kaybolursa sitelerin kayıtlı ödeme anahtarları çözülemez (push ve SMS anahtarları bildirim servisinin anahtar halkasındadır); her site yöneticisi anahtarlarını
   yeniden girmek zorunda kalır. Anahtarlar Data Protection sertifikasıyla şifreli durur; sertifika ayrı saklanır.
 - Ek dosyalar (`site_management_attachments`) veritabanıyla aynı zaman noktasında yedeklenmelidir.
 
@@ -113,7 +129,7 @@ Davranış:
   Apple ekip kimliği belli olunca `clients/site-management/public/.well-known/assetlinks.json` ve
   `apple-app-site-association` eklenir; nginx bunları `application/json` olarak sunar. Bu dosyalar olmadan bağlantılar
   tarayıcıda açılır, uygulama yine çalışır.
-- Push için site yöneticisi değil sistem yöneticisi admin panelinden Firebase hizmet hesabını girer (şifreli saklanır).
+- Push için sistem yöneticisi admin panelinden Firebase hizmet hesabını girer (bkz. Push bildirimleri).
 
 ## Geri alma
 

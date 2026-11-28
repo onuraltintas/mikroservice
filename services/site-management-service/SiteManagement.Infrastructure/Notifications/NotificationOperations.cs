@@ -75,7 +75,6 @@ public sealed record ReminderRunResult(int Sent);
 /// </summary>
 public sealed class NotificationOperations(
     SiteManagementDbContext db,
-    ISiteManagementPushOperations push,
     IPublishEndpoint publish,
     IConfiguration configuration,
     TimeProvider timeProvider,
@@ -88,6 +87,21 @@ public sealed class NotificationOperations(
 
     public bool IsQuietHour => LocalNow.Hour is >= 22 or < 8;
 
+    /// <summary>The mobile app's key in notification-service (its Firebase project).</summary>
+    public const string PushApp = "site-takip";
+
+    /// <summary>08:00 Istanbul after a quiet hour: the earliest a held-back push may go.</summary>
+    public DateTimeOffset QuietHoursEnd
+    {
+        get
+        {
+            var local = LocalNow;
+            var morning = local.Date.AddHours(8);
+            if (local.Hour >= 22) morning = morning.AddDays(1);
+            return new DateTimeOffset(morning, Istanbul.GetUtcOffset(morning));
+        }
+    }
+
     public async Task NotifyAsync(NotificationRequest request, CancellationToken ct)
     {
         var users = request.UserIds.Where(u => u != Guid.Empty).Distinct().ToList();
@@ -98,6 +112,7 @@ public sealed class NotificationOperations(
             : "OnAl Site Takip";
         var emails = new List<string>();
         var pushNow = new List<Guid>();
+        var pushMorning = new List<Guid>();
 
         foreach (var user in users)
         {
@@ -109,9 +124,9 @@ public sealed class NotificationOperations(
             db.UserNotifications.Add(new UserNotification
             {
                 Id = Guid.NewGuid(), PropertyId = request.PropertyId, UserId = user, Category = request.Category, Title = Cut(request.Title, 160),
-                Body = Cut(request.Body, 1000), Link = request.Link, BroadcastId = request.BroadcastId, PushPending = deferPush, CreatedAtUtc = Now
+                Body = Cut(request.Body, 1000), Link = request.Link, BroadcastId = request.BroadcastId, CreatedAtUtc = Now
             });
-            if (wantsPush && !deferPush) pushNow.Add(user);
+            if (wantsPush) (deferPush ? pushMorning : pushNow).Add(user);
             var wantsEmail = request.Email && (request.Mandatory || !emailOff.Contains(request.Category));
             if (wantsEmail && profiles.GetValueOrDefault(user)?.Email is { Length: > 3 } email) emails.Add(email);
         }
@@ -125,17 +140,13 @@ public sealed class NotificationOperations(
                 request.Title, request.Body.Split('\n', StringSplitOptions.RemoveEmptyEntries), request.Link is null ? null : WebBase + request.Link,
                 request.ActionText ?? "Görüntüle", $"{WebBase}/panel/profil/bildirimler"), ct);
         }
+        // Push goes through notification-service (28.11.2026); in quiet hours it is held back until 08:00.
+        if (pushNow.Count > 0)
+            await publish.Publish(new PushNotificationRequestedV1(Guid.NewGuid(), PushApp, pushNow, Cut(request.Title, 160), Cut(request.Body, 500), request.Link), ct);
+        if (pushMorning.Count > 0)
+            await publish.Publish(new PushNotificationRequestedV1(Guid.NewGuid(), PushApp, pushMorning, Cut(request.Title, 160), Cut(request.Body, 500), request.Link,
+                NotBeforeUtc: QuietHoursEnd), ct);
         await db.SaveChangesAsync(ct);
-
-        foreach (var user in pushNow)
-        {
-            try
-            {
-                await push.SendPushToUserAsync(user, new PushMessagePayload(request.Title, request.Body,
-                    request.Link is null ? null : new Dictionary<string, string> { ["link"] = request.Link }), ct);
-            }
-            catch (Exception ex) { logger.LogWarning(ex, "Site Takip push failed for one user."); }
-        }
     }
 
     // ---------------- SMS (28.11.2026) ----------------
@@ -207,21 +218,6 @@ public sealed class NotificationOperations(
         var off = (await db.NotificationPreferences.AsNoTracking().Where(p => users.Contains(p.UserId)).Select(p => new { p.UserId, p.SmsOffJson }).ToListAsync(ct))
             .Where(p => Off(p.SmsOffJson).Contains(category)).Select(p => p.UserId).ToHashSet();
         return profiles.Count(p => SmsPhone(p.PhoneNumber) is not null && !off.Contains(p.IdentityUserId));
-    }
-
-    /// <summary>Push messages held back during quiet hours go out once it is morning.</summary>
-    public async Task<int> SendDeferredPushAsync(CancellationToken ct)
-    {
-        if (IsQuietHour) return 0;
-        var pending = await db.UserNotifications.Where(n => n.PushPending).OrderBy(n => n.CreatedAtUtc).Take(500).ToListAsync(ct);
-        foreach (var item in pending)
-        {
-            item.PushPending = false;
-            try { await push.SendPushToUserAsync(item.UserId, new PushMessagePayload(item.Title, item.Body), ct); }
-            catch (Exception ex) { logger.LogWarning(ex, "Deferred push failed."); }
-        }
-        await db.SaveChangesAsync(ct);
-        return pending.Count;
     }
 
     // ---------------- Outbox ----------------

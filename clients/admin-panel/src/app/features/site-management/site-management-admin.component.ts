@@ -6,15 +6,12 @@ import {
   AdminCmsSection,
   AdminPropertyItem,
   ContactInquiryItem,
-  PushProviderConfig,
   SiteCompanyProfile,
   SiteManagementAdminOverview,
-  SiteManagementAdminService,
-  TextMessagingSettings,
-  TextMessagingStats
+  SiteManagementAdminService
 } from './site-management-admin.service';
 
-type AdminTab = 'overview' | 'properties' | 'company' | 'cms' | 'inquiries' | 'push' | 'sms';
+type AdminTab = 'overview' | 'properties' | 'company' | 'cms' | 'inquiries';
 
 const COMPANY_FIELDS: { key: keyof SiteCompanyProfile; label: string; type?: string; wide?: boolean }[] = [
   { key: 'brandName', label: 'Marka adı' }, { key: 'legalName', label: 'Ticari unvan', wide: true }, { key: 'domain', label: 'Alan adı' },
@@ -38,7 +35,7 @@ const COMPANY_FIELDS: { key: keyof SiteCompanyProfile; label: string; type?: str
           <p class="text-xs font-bold uppercase tracking-wider" style="color: var(--ui-brand);">ÜRÜN OPERASYONLARI · ONAL SİTE TAKİP</p>
           <h1 id="site-admin-title" class="ui-page-title">OnAl Site Takip</h1>
           <p class="ui-page-description">
-            OnAl Site Takip yönetimi: tüm siteler, abonelik ve daire sınırları, şirket bilgileri, ana sayfa içerikleri, demo talepleri, push ve SMS (Netgsm) ayarı.
+            OnAl Site Takip yönetimi: tüm siteler, abonelik ve daire sınırları, şirket bilgileri, ana sayfa içerikleri, demo talepleri. Push ve SMS ayarları Destek ve bildirim menüsünde (tüm ürünler için ortak).
           </p>
         </div>
         <button type="button" class="primary" (click)="refreshCurrent()" [disabled]="loading()">Yenile</button>
@@ -51,8 +48,6 @@ const COMPANY_FIELDS: { key: keyof SiteCompanyProfile; label: string; type?: str
         <button type="button" [class]="tab() === 'company' ? 'primary' : 'secondary'" (click)="switchTab('company')">Şirket bilgileri</button>
         <button type="button" [class]="tab() === 'cms' ? 'primary' : 'secondary'" (click)="switchTab('cms')">Ana Sayfa (CMS)</button>
         <button type="button" [class]="tab() === 'inquiries' ? 'primary' : 'secondary'" (click)="switchTab('inquiries')">Demo Talepleri</button>
-        <button type="button" [class]="tab() === 'push' ? 'primary' : 'secondary'" (click)="switchTab('push')">Push &amp; Firebase (FCM)</button>
-        <button type="button" [class]="tab() === 'sms' ? 'primary' : 'secondary'" (click)="switchTab('sms')">SMS (Netgsm)</button>
       </nav>
 
       @if (feedback()) {
@@ -306,147 +301,6 @@ const COMPANY_FIELDS: { key: keyof SiteCompanyProfile; label: string; type?: str
       }
 
       <!-- TAB 5: PUSH & FIREBASE (FCM v1) -->
-      @if (tab() === 'sms') {
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <form class="ui-card p-5 space-y-4" (ngSubmit)="saveSms()">
-            <div class="flex items-center justify-between gap-2">
-              <div>
-                <h2 class="ui-card-title">Netgsm hesabı (tüm siteler için tek hesap)</h2>
-                <p class="text-xs muted mt-0.5">SMS'ler bilgilendirme iletisi olarak (İYS filtresi 0) bu hesaptan ve onaylı gönderici adıyla gider.
-                  API şifresi Netgsm'de "API Kullanıcısı" türündeki alt kullanıcının şifresidir; şifreli saklanır ve bir daha gösterilmez.</p>
-              </div>
-              <span class="ui-status" [class]="smsSettings()?.enabled ? 'ui-status--success' : 'ui-status--warning'">{{ smsSettings()?.enabled ? 'Açık' : 'Kapalı' }}</span>
-            </div>
-            @if (smsSettings(); as cfg) {
-              @if (!cfg.sendingSwitchedOn) {
-                <div class="p-3 rounded-lg border text-xs" style="border-inline-start: 4px solid var(--ui-warning);">
-                  Bu sunucuda SMS gönderimi kapalı (<code>TextMessaging__Enabled</code>). Ayarları kaydedebilirsiniz; gönderim için sunucu ayarı da açılmalı.
-                </div>
-              }
-              <div class="text-xs muted">Gönderebilen ürünler: {{ cfg.products.length ? cfg.products.join(', ') : 'hepsi' }}
-                @if (cfg.updatedAt) { · Son değişiklik {{ cfg.updatedAt | date: 'dd.MM.yyyy HH:mm' }} }</div>
-            }
-            <label class="flex items-center gap-2 text-sm font-bold cursor-pointer">
-              <input type="checkbox" name="smsEnabled" [(ngModel)]="smsEnabled" /> SMS gönderimini aç
-            </label>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <label class="block space-y-1">
-                <span class="text-xs font-bold muted">Kullanıcı adı (abone numarası)</span>
-                <input name="smsUser" [(ngModel)]="smsUserCode" inputmode="numeric" placeholder="850xxxxxxx" class="w-full p-2 rounded-lg border" autocomplete="off" />
-              </label>
-              <label class="block space-y-1">
-                <span class="text-xs font-bold muted">Gönderici adı (onaylı başlık)</span>
-                <input name="smsSender" [(ngModel)]="smsSender" maxlength="11" placeholder="ONALSITE" class="w-full p-2 rounded-lg border" style="text-transform: uppercase" />
-              </label>
-            </div>
-            <label class="block space-y-1">
-              <span class="text-xs font-bold muted">API şifresi</span>
-              <input name="smsPassword" type="password" [(ngModel)]="smsPassword" class="w-full p-2 rounded-lg border" autocomplete="new-password"
-                [placeholder]="smsSettings()?.passwordSet ? 'Kayıtlı — değiştirmek için yeni şifreyi yazın' : 'Netgsm API kullanıcısının şifresi'" />
-            </label>
-            <p class="text-xs muted">Açarken hesap ve gönderici adı Netgsm'den doğrulanır (kredi harcamaz). Sitelerin aylık SMS hakkı "Siteler &amp; Paketler" sekmesinden verilir.</p>
-            <div class="ui-actions">
-              <button type="submit" class="primary" [disabled]="smsBusy()">Kaydet</button>
-            </div>
-          </form>
-
-          <div class="space-y-6">
-            <form class="ui-card p-5 space-y-3" (ngSubmit)="sendSmsTest()">
-              <h2 class="ui-card-title">Deneme SMS'i</h2>
-              <p class="text-xs muted">Kayıtlı hesapla hemen bir SMS gönderir (1 SMS kredisi harcar).</p>
-              <input name="smsTestPhone" [(ngModel)]="smsTestPhone" type="tel" placeholder="05xx xxx xx xx" class="w-full p-2 rounded-lg border" />
-              <div class="ui-actions"><button type="submit" class="secondary" [disabled]="smsBusy() || !smsTestPhone.trim()">Gönder</button></div>
-            </form>
-            @if (smsStats(); as st) {
-              <div class="ui-card p-5 space-y-3">
-                <h2 class="ui-card-title">Son {{ st.days }} gün</h2>
-                <div class="grid grid-cols-4 gap-2 text-center">
-                  <div><div class="text-xl font-bold">{{ st.sent }}</div><div class="text-xs muted">Gönderildi</div></div>
-                  <div><div class="text-xl font-bold">{{ st.waiting }}</div><div class="text-xs muted">Bekliyor</div></div>
-                  <div><div class="text-xl font-bold" [style.color]="st.failed ? 'var(--ui-danger)' : null">{{ st.failed }}</div><div class="text-xs muted">Gitmedi</div></div>
-                  <div><div class="text-xl font-bold">{{ st.suppressed }}</div><div class="text-xs muted">Kapalıyken</div></div>
-                </div>
-                @for (f of st.recentFailures; track $index) {
-                  <div class="text-xs border-t pt-2" style="border-color: var(--ui-border);">{{ f.createdAt | date: 'dd.MM HH:mm' }} · {{ f.recipient }} · {{ f.error }}</div>
-                }
-              </div>
-            }
-          </div>
-        </div>
-      }
-
-      @if (tab() === 'push') {
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <form class="ui-card p-5 space-y-4" (ngSubmit)="savePushConfig()">
-            <div class="flex items-center justify-between gap-2">
-              <div>
-                <h2 class="ui-card-title">Firebase Cloud Messaging (FCM v1) Ayarları</h2>
-                <p class="text-xs muted mt-0.5">
-                  Ücretsiz Firebase projenizden aldığınız Service Account JSON'ı yapıştırın. Private key veritabanında şifrelenerek saklanır ve bir daha düz metin olarak gösterilmez.
-                </p>
-              </div>
-              <span class="ui-status" [class]="pushConfig()?.isEnabled ? 'ui-status--success' : 'ui-status--warning'">
-                {{ pushConfig()?.isEnabled ? 'Aktif' : 'Pasif' }}
-              </span>
-            </div>
-
-            @if (pushConfig(); as cfg) {
-              <div class="p-3 rounded-lg border text-xs space-y-1" style="border-color: var(--ui-border);">
-                <div><strong>Proje ID:</strong> {{ cfg.projectId || 'Henüz tanımlı değil' }}</div>
-                <div><strong>Service Account:</strong> {{ cfg.clientEmail || '—' }}</div>
-                <div><strong>Private Key:</strong> {{ cfg.hasPrivateKey ? 'Şifreli olarak kayıtlı ✓' : 'Eksik' }} · <strong>Kayıtlı Mobil Cihaz:</strong> {{ cfg.activeDeviceCount }}</div>
-              </div>
-            }
-
-            <label class="flex items-center gap-2 text-sm font-bold cursor-pointer">
-              <input type="checkbox" name="pushEnabled" [(ngModel)]="pushEnabled" />
-              Mobil Push Bildirimlerini Etkinleştir (Android &amp; iOS)
-            </label>
-
-            <label class="block space-y-1">
-              <span class="text-xs font-bold muted">Firebase Service Account JSON (Tek Seferde Yapıştırın)</span>
-              <textarea name="pushServiceJson" [(ngModel)]="pushServiceJson" rows="6"
-                placeholder='{"type":"service_account","project_id":"...","client_email":"...","private_key":"-----BEGIN PRIVATE KEY-----..."}'
-                class="w-full p-2.5 rounded-lg border font-mono text-xs"></textarea>
-            </label>
-
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <label class="block space-y-1">
-                <span class="text-xs font-bold muted">Veya Project ID</span>
-                <input name="pushProjectId" [(ngModel)]="pushProjectId" placeholder="site-yonetimi-prod" class="w-full p-2 rounded-lg border text-sm" />
-              </label>
-              <label class="block space-y-1">
-                <span class="text-xs font-bold muted">Client Email</span>
-                <input name="pushClientEmail" [(ngModel)]="pushClientEmail" placeholder="firebase-adminsdk@..." class="w-full p-2 rounded-lg border text-sm" />
-              </label>
-            </div>
-
-            <button type="submit" class="primary" [disabled]="loading()">Firebase Yapılandırmasını Şifrele &amp; Kaydet</button>
-          </form>
-
-          <form class="ui-card p-5 space-y-4" (ngSubmit)="sendTestPush()">
-            <div>
-              <h2 class="ui-card-title">Test Push Bildirimi Gönder</h2>
-              <p class="text-xs muted mt-0.5">
-                Kaydettiğiniz Firebase FCM bağlantısını doğrulamak için bir cihaz token'ına (veya kendi mobil cihazınıza) test bildirimi gönderin.
-              </p>
-            </div>
-            <label class="block space-y-1">
-              <span class="text-xs font-bold muted">Hedef FCM Cihaz Token'ı (Boş bırakılırsa kendi cihazınız)</span>
-              <input name="testPushToken" [(ngModel)]="testPushToken" placeholder="fcm-device-token..." class="w-full p-2 rounded-lg border font-mono text-xs" />
-            </label>
-            <label class="block space-y-1">
-              <span class="text-xs font-bold muted">Başlık</span>
-              <input name="testPushTitle" [(ngModel)]="testPushTitle" class="w-full p-2 rounded-lg border text-sm" />
-            </label>
-            <label class="block space-y-1">
-              <span class="text-xs font-bold muted">Mesaj</span>
-              <input name="testPushBody" [(ngModel)]="testPushBody" class="w-full p-2 rounded-lg border text-sm" />
-            </label>
-            <button type="submit" class="secondary" [disabled]="loading()">Test Bildirimi Gönder</button>
-          </form>
-        </div>
-      }
     </section>
   `
 })
@@ -462,24 +316,8 @@ export class SiteManagementAdminComponent implements OnInit {
   readonly properties = signal<AdminPropertyItem[]>([]);
   readonly cmsSections = signal<AdminCmsSection[]>([]);
   readonly inquiries = signal<ContactInquiryItem[]>([]);
-  readonly pushConfig = signal<PushProviderConfig | null>(null);
-  readonly smsSettings = signal<TextMessagingSettings | null>(null);
-  readonly smsStats = signal<TextMessagingStats | null>(null);
-  readonly smsBusy = signal(false);
-  smsEnabled = false;
-  smsUserCode = '';
-  smsSender = '';
-  smsPassword = '';
-  smsTestPhone = '';
   editSmsLimit = 0;
 
-  pushEnabled = false;
-  pushServiceJson = '';
-  pushProjectId = '';
-  pushClientEmail = '';
-  testPushToken = '';
-  testPushTitle = 'Site Yönetimi Test Bildirimi';
-  testPushBody = 'Firebase FCM push bağlantınız başarıyla çalışıyor!';
 
   readonly editingProperty = signal<AdminPropertyItem | null>(null);
   editPlanName = '';
@@ -516,8 +354,6 @@ export class SiteManagementAdminComponent implements OnInit {
       case 'company': this.loadCompany(); break;
       case 'cms': this.loadCms(); break;
       case 'inquiries': this.loadInquiries(); break;
-      case 'push': this.loadPushConfig(); break;
-      case 'sms': this.loadSms(); break;
     }
   }
 
@@ -540,33 +376,6 @@ export class SiteManagementAdminComponent implements OnInit {
     this.editPlanEnds = item.planEndsAtUtc?.slice(0, 10) ?? '';
     this.editTrialEnds = item.trialEndsAtUtc?.slice(0, 10) ?? '';
     this.editSmsLimit = item.smsMonthlyLimit ?? 0;
-  }
-
-  loadSms(): void {
-    this.service.getTextMessaging().subscribe({
-      next: s => { this.smsSettings.set(s); this.smsEnabled = s.enabled; this.smsUserCode = s.userCode; this.smsSender = s.senderName; this.smsPassword = ''; },
-      error: () => this.error.set('SMS ayarları alınamadı.')
-    });
-    this.service.getTextMessagingStats().subscribe({ next: s => this.smsStats.set(s), error: () => this.smsStats.set(null) });
-  }
-
-  saveSms(): void {
-    this.smsBusy.set(true);
-    this.error.set(null);
-    this.service.saveTextMessaging({ enabled: this.smsEnabled, userCode: this.smsUserCode.trim(), senderName: this.smsSender.trim(), password: this.smsPassword.trim() || null })
-      .subscribe({
-        next: s => { this.smsBusy.set(false); this.smsSettings.set(s); this.smsEnabled = s.enabled; this.smsPassword = ''; this.feedback.set(s.enabled ? 'Netgsm hesabı doğrulandı, SMS açık.' : 'SMS ayarları kaydedildi (kapalı).'); },
-        error: err => { this.smsBusy.set(false); this.error.set(err?.error?.message ?? 'SMS ayarları kaydedilemedi.'); }
-      });
-  }
-
-  sendSmsTest(): void {
-    this.smsBusy.set(true);
-    this.error.set(null);
-    this.service.sendTestText(this.smsTestPhone.trim()).subscribe({
-      next: r => { this.smsBusy.set(false); this.feedback.set(`Deneme SMS'i gönderildi (Netgsm iş no: ${r.providerMessageId ?? '—'}).`); this.loadSms(); },
-      error: err => { this.smsBusy.set(false); this.error.set(err?.error?.message ?? 'Deneme SMS\'i gönderilemedi.'); }
-    });
   }
 
   planText(item: AdminPropertyItem): string {
@@ -684,48 +493,4 @@ export class SiteManagementAdminComponent implements OnInit {
     });
   }
 
-  private loadPushConfig(): void {
-    this.loading.set(true);
-    this.error.set(null);
-    this.service.getPushConfig().pipe(finalize(() => this.loading.set(false))).subscribe({
-      next: cfg => {
-        this.pushConfig.set(cfg);
-        this.pushEnabled = cfg.isEnabled;
-        this.pushProjectId = cfg.projectId ?? '';
-        this.pushClientEmail = cfg.clientEmail ?? '';
-      },
-      error: () => this.error.set('Push yapılandırması yüklenemedi.')
-    });
-  }
-
-  savePushConfig(): void {
-    this.loading.set(true);
-    this.error.set(null);
-    this.service.upsertPushConfig({
-      isEnabled: this.pushEnabled,
-      serviceAccountJson: this.pushServiceJson.trim() || null,
-      projectId: this.pushProjectId.trim() || null,
-      clientEmail: this.pushClientEmail.trim() || null
-    }).pipe(finalize(() => this.loading.set(false))).subscribe({
-      next: cfg => {
-        this.pushConfig.set(cfg);
-        this.pushServiceJson = ''; // Güvenlik: textarea temizlenir
-        this.feedback.set('Firebase FCM yapılandırması şifrelenerek kaydedildi ve AuditLog\'a işlendi.');
-      },
-      error: err => this.error.set(err?.error?.message || 'Firebase yapılandırması kaydedilemedi.')
-    });
-  }
-
-  sendTestPush(): void {
-    this.loading.set(true);
-    this.error.set(null);
-    this.service.sendTestPush({
-      targetToken: this.testPushToken.trim() || null,
-      title: this.testPushTitle,
-      body: this.testPushBody
-    }).pipe(finalize(() => this.loading.set(false))).subscribe({
-      next: res => this.feedback.set(`Test sonucu: ${res.statusMessage}`),
-      error: err => this.error.set(err?.error?.statusMessage || err?.error?.message || 'Test push gönderilemedi.')
-    });
-  }
 }

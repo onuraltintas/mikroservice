@@ -75,6 +75,7 @@ class Api {
   Future<dynamic> post(String path, [Object? body]) => _send(() => _dio.post(path, data: body ?? {}));
   Future<dynamic> put(String path, Object body) => _send(() => _dio.put(path, data: body));
   Future<dynamic> patch(String path, Object body) => _send(() => _dio.patch(path, data: body));
+  Future<dynamic> delete(String path, [Object? body]) => _send(() => _dio.delete(path, data: body));
 
   Future<Uint8List> bytes(String path, {Map<String, dynamic>? query}) async {
     try {

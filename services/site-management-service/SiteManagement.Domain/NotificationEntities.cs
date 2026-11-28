@@ -11,7 +11,6 @@ public sealed class UserNotification
     public string Body { get; set; } = string.Empty;
     public string? Link { get; set; }
     public Guid? BroadcastId { get; set; }
-    public bool PushPending { get; set; }
     public DateTimeOffset CreatedAtUtc { get; set; }
     public DateTimeOffset? ReadAtUtc { get; set; }
 }

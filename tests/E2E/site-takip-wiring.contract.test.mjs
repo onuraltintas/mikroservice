@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 
 // OnAl Site Takip (onalsitetakip.com, 28.11.2026): the service, its web app and its edge run only where
 // docker-compose.site-management.production.yml is used. These checks keep the pieces in step.
 const root = new URL('../../', import.meta.url);
 const read = file => readFileSync(new URL(file, root), 'utf8').replace(/\r\n/g, '\n');
+const exists = file => existsSync(new URL(file, root));
 
 test('the gateway routes Site Takip only when switched on and opens only CMS, public and payment callbacks', () => {
   const routing = read('services/api-gateway/Configuration/OptionalProductRouting.cs');
@@ -103,4 +104,21 @@ test('SMS: the Netgsm sender is wired, Site Takip texts have their own queue, an
   assert.match(provider, /"sms\/rest\/v2\/send"/);
   assert.match(provider, /new SendBody\([^)]*"0"/, 'informational messages only (iysfilter 0)');
   assert.doesNotMatch(provider, /password=|usercode=/i, 'credentials go in the Authorization header, never the address');
+});
+
+test('Push: one shared sender in the notification service; Site Takip only publishes requests for its app key', () => {
+  const endpoints = read('services/notification-service/Notification.API/Messaging/NotificationReceiveEndpoints.cs');
+  assert.match(endpoints, /new\("push-notification-requested", typeof\(PushNotificationRequestedConsumer\)\)/);
+  const program = read('services/notification-service/Notification.API/Program.cs');
+  assert.match(program, /AddHttpClient<[^>]*IPushProvider, [^>]*FcmPushProvider>/);
+  assert.match(program, /AddHostedService<[^>]*PushDeliveryWorker>/);
+  const controller = read('services/notification-service/Notification.API/Controllers/PushController.cs');
+  assert.match(controller, /\[Route\("api\/notifications\/push"\)\]/);
+  const ops = read('services/site-management-service/SiteManagement.Infrastructure/Notifications/NotificationOperations.cs');
+  assert.match(ops, /PushApp = "site-takip"/);
+  assert.match(ops, /PushNotificationRequestedV1/);
+  assert.ok(!exists('services/site-management-service/SiteManagement.Infrastructure/SiteManagementPushOperations.cs'), 'Site Takip no longer talks to Firebase itself');
+  const mobile = read('clients/site-management-mobile/lib/core/push.dart');
+  assert.match(mobile, /\/api\/notifications\/push\/devices/);
+  assert.match(mobile, /'site-takip'/);
 });

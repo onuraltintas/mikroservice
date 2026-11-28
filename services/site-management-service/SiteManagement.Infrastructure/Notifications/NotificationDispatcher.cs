@@ -21,7 +21,6 @@ public sealed class NotificationDispatcher(IServiceScopeFactory scopes, ILogger<
                 var ops = scope.ServiceProvider.GetRequiredService<NotificationOperations>();
                 await ops.FlushOutboxAsync(stoppingToken);
                 await ops.SendDueBroadcastsAsync(stoppingToken);
-                await ops.SendDeferredPushAsync(stoppingToken);
             }
             catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogError(ex, "Site Takip notification run failed."); }
         }

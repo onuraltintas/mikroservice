@@ -58,6 +58,9 @@ public sealed class NotificationErasureExecutionService(
         context.TextMessageDeliveries.RemoveRange(await context.TextMessageDeliveries.Where(item => item.SubjectUserId == message.SubjectUserId).ToListAsync(cancellationToken));
         context.PendingContactDeliveries.RemoveRange(await context.PendingContactDeliveries.Where(item => item.UserId == message.SubjectUserId).ToListAsync(cancellationToken));
         context.CommercialMessageConsents.RemoveRange(await context.CommercialMessageConsents.Where(item => item.UserId == message.SubjectUserId).ToListAsync(cancellationToken));
+        // Push (28.11.2026): the user's phones and any message still waiting for them.
+        context.PushDevices.RemoveRange(await context.PushDevices.Where(item => item.UserId == message.SubjectUserId).ToListAsync(cancellationToken));
+        context.PushDeliveries.RemoveRange(await context.PushDeliveries.Where(item => item.UserId == message.SubjectUserId).ToListAsync(cancellationToken));
         var receipt = NotificationErasureExecutionReceipt.Complete(
             message.RequestId,
             notifications.Count + emailDeliveries.Count + supportRequests.Count
