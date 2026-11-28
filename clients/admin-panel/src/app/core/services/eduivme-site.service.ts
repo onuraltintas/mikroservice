@@ -98,14 +98,6 @@ export interface SiteEntryRequest {
 }
 
 export interface SitePage<T> { total: number; items: T[]; }
-export interface SiteContactMessage {
-  id: string; name: string; organization: string | null; email: string; phone: string | null; message: string;
-  createdAt: string; answeredAt: string | null;
-}
-export type SubscriberStatus = 'Pending' | 'Confirmed' | 'Unsubscribed';
-export interface SiteSubscriber {
-  id: string; email: string; status: SubscriberStatus; source: string | null; createdAt: string; confirmedAt: string | null; unsubscribedAt: string | null;
-}
 
 export interface SiteRevision { id: string; version: number; createdAt: string; title: string; }
 export interface SiteMedia { id: string; fileName: string; contentType: string; sizeBytes: number; altText: string | null; url: string; createdAt: string; }
@@ -140,21 +132,6 @@ export class EduivmeSiteService {
   }
   deleteMedia(id: string) { return this.http.delete<void>(`${this.adminUrl}/media/${id}`); }
 
-  // maxkampus.com's contact messages and newsletter addresses (personal data: the system admin only).
-  getMessages(status: 'open' | 'answered' | null, skip = 0, take = 50) {
-    const params: Record<string, string | number> = { skip, take };
-    if (status) params['status'] = status;
-    return this.http.get<SitePage<SiteContactMessage>>(`${this.adminUrl}/sites/maxkampus/messages`, { params });
-  }
-  markAnswered(id: string, answered: boolean) { return this.http.put<void>(`${this.adminUrl}/sites/maxkampus/messages/${id}/answered`, { answered }); }
-  deleteMessage(id: string) { return this.http.delete<void>(`${this.adminUrl}/sites/maxkampus/messages/${id}`); }
-  getSubscribers(status: SubscriberStatus | null, skip = 0, take = 100) {
-    const params: Record<string, string | number> = { skip, take };
-    if (status) params['status'] = status;
-    return this.http.get<SitePage<SiteSubscriber>>(`${this.adminUrl}/sites/maxkampus/subscribers`, { params });
-  }
-  exportSubscribers() { return this.http.get(`${this.adminUrl}/sites/maxkampus/subscribers.csv`, { responseType: 'blob' }); }
-  deleteSubscriber(id: string) { return this.http.delete<void>(`${this.adminUrl}/sites/maxkampus/subscribers/${id}`); }
 }
 
 /** Builds a request from an existing entry (for edits that change only a few fields, such as publishing). */

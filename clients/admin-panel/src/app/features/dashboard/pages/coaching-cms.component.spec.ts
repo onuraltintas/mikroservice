@@ -17,15 +17,12 @@ describe('CoachingCmsComponent', () => {
     expect(text).toContain('Yorumlar');
   });
 
-  it('loads newsletter subscribers in the Coaching CMS and displays consent state', () => {
-    const { fixture, service } = setup();
+  it('sends the newsletter list to the shared İletişim ve bülten screen (28.11.2026)', () => {
+    const { fixture } = setup();
     fixture.detectChanges();
-    clickTab(fixture, 'Bülten aboneleri');
 
-    expect(service.getCoachingNewsletterSubscribers).toHaveBeenLastCalledWith(1, 25, '', '');
-    expect(fixture.nativeElement.textContent).toContain('learner@example.com');
-    expect(fixture.nativeElement.textContent).toContain('Onaylandı');
-    expect(fixture.nativeElement.textContent).toContain('Onay zamanı');
+    const link = fixture.nativeElement.querySelector('[data-testid="forms-moved"]') as HTMLAnchorElement;
+    expect(link.getAttribute('href')).toBe('/dashboard/forms/maxkoc/subscribers');
   });
 
   it('loads FAQ entries from their own Coaching CMS group', () => {

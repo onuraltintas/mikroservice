@@ -50,6 +50,14 @@ www.masterhizliokuma.com:80 {
         }
     }
 
+    # The shared contact form and newsletter of the four sites (site-service, 28.11.2026); only this site's own key.
+    @siteForms path /api/site/sites/masterhizliokuma/*
+    handle @siteForms {
+        reverse_proxy api-gateway:8080 {
+            header_up X-Forwarded-Proto https
+        }
+    }
+
     # Registration and legal pages read shared, public legal documents from Identity.
     @sharedLegalPages {
         method GET

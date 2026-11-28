@@ -92,21 +92,29 @@ public static class SiteEndpoints
             builder.Append("</urlset>\n");
             return Results.Text(builder.ToString(), "application/xml; charset=utf-8");
         });
-        sites.MapPost("/contact", async (string siteKey, ContactRequest request, SiteForms forms, CancellationToken cancellationToken) =>
+        // The four sites' forms (28.11.2026): eduivme.com, maxkampus.com, maxkoc.com and masterhizliokuma.com.
+        var forms = site.MapGroup("/sites/{siteKey}").AddEndpointFilter(FormSite);
+        forms.MapPost("/contact", async (string siteKey, ContactRequest request, SiteForms service, CancellationToken cancellationToken) =>
         {
-            await forms.SendContactAsync(siteKey, request, cancellationToken);
+            await service.SendContactAsync(siteKey, request, cancellationToken);
             return Results.Accepted();
         });
-        sites.MapPost("/newsletter", async (string siteKey, SubscribeRequest request, SiteForms forms, CancellationToken cancellationToken) =>
+        // Which privacy policy and consent text the form shows (their versions are sent back with the subscription).
+        forms.MapGet("/newsletter/terms", async (string siteKey, HttpContext http, SiteForms service, CancellationToken cancellationToken) =>
         {
-            await forms.SubscribeAsync(siteKey, request, cancellationToken);
+            http.Response.Headers.CacheControl = "no-store";
+            return Results.Ok(await service.GetTermsAsync(siteKey, cancellationToken));
+        });
+        forms.MapPost("/newsletter", async (string siteKey, SubscribeRequest request, SiteForms service, CancellationToken cancellationToken) =>
+        {
+            await service.SubscribeAsync(siteKey, request, cancellationToken);
             return Results.Accepted();
         });
-        sites.MapPost("/newsletter/confirm", async (string siteKey, NewsletterTokenRequest request, SiteForms forms, CancellationToken cancellationToken) =>
-            await forms.ConfirmAsync(request.Token, cancellationToken) ? Results.NoContent()
+        forms.MapPost("/newsletter/confirm", async (string siteKey, NewsletterTokenRequest request, SiteForms service, CancellationToken cancellationToken) =>
+            await service.ConfirmAsync(siteKey, request.Token, cancellationToken) ? Results.NoContent()
                 : Results.Problem(detail: "Bu onay bağlantısı geçersiz ya da süresi dolmuş. Bülten formundan yeniden abone olabilirsiniz.", statusCode: 404));
-        sites.MapPost("/newsletter/unsubscribe", async (string siteKey, NewsletterTokenRequest request, SiteForms forms, CancellationToken cancellationToken) =>
-            await forms.UnsubscribeAsync(request.Token, cancellationToken) ? Results.NoContent()
+        forms.MapPost("/newsletter/unsubscribe", async (string siteKey, NewsletterTokenRequest request, SiteForms service, CancellationToken cancellationToken) =>
+            await service.UnsubscribeAsync(siteKey, request.Token, cancellationToken) ? Results.NoContent()
                 : Results.Problem(detail: "Bu bağlantı geçersiz. Bültenden ayrılmak için bize iletişim formundan yazabilirsiniz.", statusCode: 404));
 
         var admin = app.MapGroup("/api/site-admin").RequireAuthorization(SitePolicies.Admin).AddEndpointFilter(Refusals);
@@ -143,27 +151,50 @@ public static class SiteEndpoints
         admin.MapDelete("/media/{id:guid}", async (Guid id, SiteContent content, CancellationToken cancellationToken) =>
             await content.DeleteMediaAsync(id, cancellationToken) ? Results.NoContent() : Results.NotFound());
 
-        var forms = admin.MapGroup("/sites/{siteKey}").AddEndpointFilter(KnownSite);
-        forms.MapGet("/messages", (string siteKey, string? status, int? skip, int? take, SiteForms service, CancellationToken cancellationToken) =>
-            service.GetMessagesAsync(siteKey, status, skip ?? 0, take ?? 50, cancellationToken));
-        forms.MapPut("/messages/{id:guid}/answered", async (string siteKey, Guid id, AnsweredRequest request, HttpContext http, SiteForms service, CancellationToken cancellationToken) =>
-            await service.MarkAnsweredAsync(id, AdminId(http), request.Answered, cancellationToken) ? Results.NoContent() : Results.NotFound());
-        forms.MapDelete("/messages/{id:guid}", async (string siteKey, Guid id, SiteForms service, CancellationToken cancellationToken) =>
-            await service.DeleteMessageAsync(id, cancellationToken) ? Results.NoContent() : Results.NotFound());
-        forms.MapGet("/subscribers", (string siteKey, string? status, int? skip, int? take, SiteForms service, CancellationToken cancellationToken) =>
-            service.GetSubscribersAsync(siteKey, status, skip ?? 0, take ?? 100, cancellationToken));
-        forms.MapGet("/subscribers.csv", async (string siteKey, HttpContext http, SiteForms service, CancellationToken cancellationToken) =>
+        var inbox = admin.MapGroup("/sites/{siteKey}").AddEndpointFilter(FormSite);
+        inbox.MapGet("/messages", (string siteKey, string? status, string? q, int? skip, int? take, SiteForms service, CancellationToken cancellationToken) =>
+            service.GetMessagesAsync(siteKey, status, q, skip ?? 0, take ?? 50, cancellationToken));
+        inbox.MapPut("/messages/{id:guid}/answered", async (string siteKey, Guid id, AnsweredRequest request, HttpContext http, SiteForms service, CancellationToken cancellationToken) =>
+            await service.MarkAnsweredAsync(siteKey, id, AdminId(http), request.Answered, cancellationToken) ? Results.NoContent() : Results.NotFound());
+        inbox.MapPost("/messages/{id:guid}/reply", async (string siteKey, Guid id, ReplyRequest request, HttpContext http, SiteForms service, CancellationToken cancellationToken) =>
+            await service.ReplyAsync(siteKey, id, AdminId(http), request, cancellationToken) is { } message ? Results.Ok(message) : Results.NotFound());
+        inbox.MapDelete("/messages/{id:guid}", async (string siteKey, Guid id, SiteForms service, CancellationToken cancellationToken) =>
+            await service.DeleteMessageAsync(siteKey, id, cancellationToken) ? Results.NoContent() : Results.NotFound());
+        inbox.MapGet("/subscribers", (string siteKey, string? status, string? q, int? skip, int? take, SiteForms service, CancellationToken cancellationToken) =>
+            service.GetSubscribersAsync(siteKey, status, q, skip ?? 0, take ?? 100, cancellationToken));
+        inbox.MapGet("/subscribers.csv", async (string siteKey, HttpContext http, SiteForms service, CancellationToken cancellationToken) =>
         {
             http.Response.Headers.CacheControl = "no-store";
             return Results.File(System.Text.Encoding.UTF8.GetBytes(await service.ExportConfirmedCsvAsync(siteKey, cancellationToken)),
                 "text/csv; charset=utf-8", $"{siteKey}-bulten-aboneleri.csv");
         });
-        forms.MapDelete("/subscribers/{id:guid}", async (string siteKey, Guid id, SiteForms service, CancellationToken cancellationToken) =>
-            await service.DeleteSubscriberAsync(id, cancellationToken) ? Results.NoContent() : Results.NotFound());
+        inbox.MapDelete("/subscribers/{id:guid}", async (string siteKey, Guid id, SiteForms service, CancellationToken cancellationToken) =>
+            await service.DeleteSubscriberAsync(siteKey, id, cancellationToken) ? Results.NoContent() : Results.NotFound());
+        inbox.MapGet("/campaigns", (string siteKey, SiteForms service, CancellationToken cancellationToken) =>
+            service.GetCampaignsAsync(siteKey, cancellationToken));
+        inbox.MapGet("/campaigns/{id:guid}", async (string siteKey, Guid id, SiteForms service, CancellationToken cancellationToken) =>
+            await service.GetCampaignAsync(siteKey, id, cancellationToken) is { } campaign ? Results.Ok(campaign) : Results.NotFound());
+        inbox.MapPost("/campaigns", async (string siteKey, CampaignRequest request, HttpContext http, SiteForms service, CancellationToken cancellationToken) =>
+            Results.Ok(await service.CreateCampaignAsync(siteKey, AdminId(http), request, cancellationToken)));
+        inbox.MapPut("/campaigns/{id:guid}", async (string siteKey, Guid id, CampaignRequest request, SiteForms service, CancellationToken cancellationToken) =>
+            await service.UpdateCampaignAsync(siteKey, id, request, cancellationToken) is { } campaign ? Results.Ok(campaign) : Results.NotFound());
+        inbox.MapDelete("/campaigns/{id:guid}", async (string siteKey, Guid id, SiteForms service, CancellationToken cancellationToken) =>
+            await service.DeleteCampaignAsync(siteKey, id, cancellationToken) ? Results.NoContent() : Results.NotFound());
+        inbox.MapPost("/campaigns/{id:guid}/test", async (string siteKey, Guid id, HttpContext http, SiteForms service, CancellationToken cancellationToken) =>
+            await service.SendTestAsync(siteKey, id, AdminEmail(http), cancellationToken) ? Results.NoContent() : Results.NotFound());
+        inbox.MapPost("/campaigns/{id:guid}/send", async (string siteKey, Guid id, HttpContext http, SiteForms service, CancellationToken cancellationToken) =>
+            await service.StartSendingAsync(siteKey, id, AdminId(http), cancellationToken) is { } campaign ? Results.Ok(campaign) : Results.NotFound());
     }
 
     private static Guid AdminId(HttpContext http) =>
         Guid.TryParse(http.User.FindFirst("sub")?.Value, out var id) ? id : Guid.Empty;
+
+    private static string? AdminEmail(HttpContext http) =>
+        http.User.FindFirst("email")?.Value ?? http.User.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value;
+
+    /// <summary>The four sites with a contact form and a newsletter.</summary>
+    private static async ValueTask<object?> FormSite(EndpointFilterInvocationContext context, EndpointFilterDelegate next) =>
+        context.HttpContext.Request.RouteValues["siteKey"] is string key && SiteRules.FormSites.Contains(key) ? await next(context) : Results.NotFound();
 
     /// <summary>Only maxkampus.com has these routes; eduivme.com keeps its own (above).</summary>
     private static async ValueTask<object?> KnownSite(EndpointFilterInvocationContext context, EndpointFilterDelegate next) =>

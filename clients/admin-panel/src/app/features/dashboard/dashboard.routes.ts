@@ -83,17 +83,20 @@ export const DASHBOARD_ROUTES: Routes = [
         data: { role: 'SystemAdmin', site: 'maxkampus' },
         loadComponent: () => import('../eduivme-site/eduivme-site-admin.component').then(m => m.EduivmeSiteAdminComponent)
     },
+    // 28.11.2026: the four sites' contact messages, newsletter addresses and newsletters are one screen with a site picker.
+    { path: 'maxkampus/messages', redirectTo: 'forms/maxkampus/messages', pathMatch: 'full' },
+    { path: 'maxkampus/subscribers', redirectTo: 'forms/maxkampus/subscribers', pathMatch: 'full' },
     {
-        path: 'maxkampus/messages',
+        path: 'forms/:tab',
         canActivate: [permissionGuard],
-        data: { role: 'SystemAdmin', inbox: 'messages' },
-        loadComponent: () => import('../maxkampus/maxkampus-inbox.component').then(m => m.MaxkampusInboxComponent)
+        data: { role: 'SystemAdmin' },
+        loadComponent: () => import('../site-forms/site-forms-admin.component').then(m => m.SiteFormsAdminComponent)
     },
     {
-        path: 'maxkampus/subscribers',
+        path: 'forms/:site/:tab',
         canActivate: [permissionGuard],
-        data: { role: 'SystemAdmin', inbox: 'subscribers' },
-        loadComponent: () => import('../maxkampus/maxkampus-inbox.component').then(m => m.MaxkampusInboxComponent)
+        data: { role: 'SystemAdmin' },
+        loadComponent: () => import('../site-forms/site-forms-admin.component').then(m => m.SiteFormsAdminComponent)
     },
     {
         path: 'site-management',

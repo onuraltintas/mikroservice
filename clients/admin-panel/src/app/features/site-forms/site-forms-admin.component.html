@@ -1,0 +1,180 @@
+<main class="site-admin" aria-labelledby="forms-title">
+  <header class="site-admin__head">
+    <div>
+      <p class="site-admin__eyebrow">İletişim ve bülten</p>
+      <h1 id="forms-title">{{ title() }}</h1>
+      <p class="site-admin__lead">
+        @switch (tab()) {
+          @case ('messages') { {{ addresses[site()] }} iletişim formundan gelen mesajlar. Yanıtınızı buradan yazın; e-postayla gider ve mesaj yanıtlandı olur. Yanıtlanan mesajlar 180 gün, diğerleri bir yıl sonra kendiliğinden silinir. }
+          @case ('subscribers') { Onay e-postasındaki bağlantıya tıklayan adresler bültene kayıtlıdır. Ayrılan bir adrese bir daha bülten gitmez. }
+          @default { Bülteni yazın, kendinize deneme gönderin, sonra {{ names[site()] }} sitesinin onaylı abonelerine gönderin. Her e-postada okurun kendi ayrılma bağlantısı olur. }
+        }
+      </p>
+    </div>
+    @if (tab() === 'subscribers') {
+      <button type="button" class="ds-btn ds-btn--secondary" (click)="download()" [disabled]="busy()">Onaylı adresleri indir (CSV)</button>
+    } @else if (tab() === 'campaigns' && !editing()) {
+      <button type="button" class="ds-btn ds-btn--primary" (click)="startNew()">Yeni bülten</button>
+    }
+  </header>
+
+  <div class="forms-bar">
+    <div class="site-picker" role="group" aria-label="Site">
+      @for (item of sites; track item) {
+        <button type="button" class="site-picker__item" [class.site-picker__item--on]="site() === item" [attr.aria-pressed]="site() === item" (click)="chooseSite(item)">
+          <strong>{{ names[item] }}</strong><span>{{ addresses[item] }}</span>
+        </button>
+      }
+    </div>
+    <nav class="forms-tabs" aria-label="Bölüm">
+      <a routerLink="/dashboard/forms/messages" [class.forms-tabs__on]="tab() === 'messages'" [attr.aria-current]="tab() === 'messages' ? 'page' : null">Mesajlar</a>
+      <a routerLink="/dashboard/forms/subscribers" [class.forms-tabs__on]="tab() === 'subscribers'" [attr.aria-current]="tab() === 'subscribers' ? 'page' : null">Aboneler</a>
+      <a routerLink="/dashboard/forms/campaigns" [class.forms-tabs__on]="tab() === 'campaigns'" [attr.aria-current]="tab() === 'campaigns' ? 'page' : null">Bültenler</a>
+    </nav>
+  </div>
+
+  @if (tab() !== 'campaigns') {
+    <div class="filters">
+      <div class="choices" role="group" [attr.aria-label]="tab() === 'messages' ? 'Mesajları süz' : 'Aboneleri süz'">
+        @if (tab() === 'messages') {
+          <button type="button" class="page-tab" [attr.aria-pressed]="messageFilter() === 'open'" (click)="filterMessages('open')">Yanıt bekleyen</button>
+          <button type="button" class="page-tab" [attr.aria-pressed]="messageFilter() === 'answered'" (click)="filterMessages('answered')">Yanıtlanan</button>
+          <button type="button" class="page-tab" [attr.aria-pressed]="messageFilter() === null" (click)="filterMessages(null)">Hepsi</button>
+        } @else {
+          <button type="button" class="page-tab" [attr.aria-pressed]="subscriberFilter() === 'Confirmed'" (click)="filterSubscribers('Confirmed')">Onaylı</button>
+          <button type="button" class="page-tab" [attr.aria-pressed]="subscriberFilter() === 'Pending'" (click)="filterSubscribers('Pending')">Onay bekleyen</button>
+          <button type="button" class="page-tab" [attr.aria-pressed]="subscriberFilter() === 'Unsubscribed'" (click)="filterSubscribers('Unsubscribed')">Ayrılan</button>
+          <button type="button" class="page-tab" [attr.aria-pressed]="subscriberFilter() === null" (click)="filterSubscribers(null)">Hepsi</button>
+        }
+      </div>
+      <form class="search" role="search" (ngSubmit)="find()">
+        <label class="ds-visually-hidden" for="forms-search">{{ tab() === 'messages' ? 'Ad ya da e-posta ara' : 'E-posta ara' }}</label>
+        <input id="forms-search" class="ds-input" type="search" name="search" [(ngModel)]="search" maxlength="100"
+          [placeholder]="tab() === 'messages' ? 'Ad ya da e-posta ara' : 'E-posta ara'">
+        <button type="submit" class="ds-btn ds-btn--secondary">Ara</button>
+      </form>
+    </div>
+  }
+
+  @if (loading()) {
+    <p class="site-admin__muted" role="status"><span class="ds-spinner" aria-hidden="true"></span> Yükleniyor</p>
+  } @else if (loadError()) {
+    <div class="ds-alert ds-alert--warning" role="alert"><p>{{ loadError() }}</p><button type="button" class="ds-btn ds-btn--secondary" (click)="load()">Yeniden dene</button></div>
+  } @else {
+    @switch (tab()) {
+      @case ('messages') {
+        <section class="card" aria-label="Mesajlar">
+          <p class="site-admin__muted" role="status">{{ total() }} mesaj</p>
+          @if (!messages().length) { <p class="site-admin__muted">Bu süzgeçte mesaj yok.</p> }
+          <ul>
+            @for (item of messages(); track item.id) {
+              <li class="row message">
+                <div class="message__head">
+                  <span class="row__main">
+                    <strong>{{ item.name }}{{ item.organization ? ', ' + item.organization : '' }}</strong>
+                    <span class="site-admin__muted"><a [href]="'mailto:' + item.email">{{ item.email }}</a>{{ item.phone ? ', ' + item.phone : '' }}, {{ time(item.createdAt) }}</span>
+                  </span>
+                  <span class="pill pill--{{ item.answeredAt ? 'success' : 'warning' }}">{{ item.answeredAt ? 'Yanıtlandı' : 'Yanıt bekliyor' }}</span>
+                </div>
+                <p class="message__text">{{ item.message }}</p>
+                @if (item.reply) {
+                  <div class="message__reply"><span class="site-admin__muted">Yanıtınız, {{ time(item.repliedAt) }}</span><p>{{ item.reply }}</p></div>
+                }
+                @if (replying() === item.id) {
+                  <form class="reply" (ngSubmit)="sendReply(item)">
+                    <label class="field"><span>{{ item.email }} adresine yanıt</span>
+                      <textarea name="reply" rows="6" maxlength="4000" [(ngModel)]="replyText" required></textarea></label>
+                    <p class="site-admin__muted">Yanıt {{ names[site()] }} adıyla gider; okur yanıtlarsa ekip adresinize ulaşır. Mesajın kısa bir alıntısı e-postanın altına eklenir.</p>
+                    <div class="actions">
+                      <button type="submit" class="ds-btn ds-btn--primary" [disabled]="busy()">{{ busy() ? 'Gönderiliyor' : 'Yanıtı gönder' }}</button>
+                      <button type="button" class="ds-btn ds-btn--quiet" (click)="replying.set(null)">Vazgeç</button>
+                    </div>
+                  </form>
+                } @else {
+                  <div class="actions">
+                    <button type="button" class="ds-btn ds-btn--secondary" (click)="openReply(item)">{{ item.reply ? 'Yeniden yanıtla' : 'Yanıtla' }}<span class="ds-visually-hidden"> ({{ item.name }})</span></button>
+                    <button type="button" class="ds-btn ds-btn--quiet" (click)="answered(item, !item.answeredAt)">{{ item.answeredAt ? 'Yanıtlanmadı yap' : 'Başka yoldan yanıtladım' }}<span class="ds-visually-hidden"> ({{ item.name }})</span></button>
+                    <button type="button" class="ds-btn ds-btn--quiet editor__delete" (click)="removeMessage(item)">{{ confirming() === item.id ? 'Silmeyi onayla' : 'Sil' }}<span class="ds-visually-hidden"> ({{ item.name }})</span></button>
+                  </div>
+                }
+              </li>
+            }
+          </ul>
+          @if (total() > messages().length) { <button type="button" class="ds-btn ds-btn--secondary" (click)="more()">Daha fazla göster</button> }
+        </section>
+      }
+      @case ('subscribers') {
+        <section class="card" aria-label="Aboneler">
+          <p class="site-admin__muted" role="status">{{ total() }} adres</p>
+          @if (!subscribers().length) { <p class="site-admin__muted">Bu süzgeçte adres yok.</p> }
+          <ul>
+            @for (item of subscribers(); track item.id) {
+              <li class="row">
+                <span class="row__main">
+                  <strong>{{ item.email }}</strong>
+                  <span class="site-admin__muted">{{ statusLabel(item.status) }}, {{ time(item.confirmedAt ?? item.createdAt) }}{{ item.source ? ', ' + item.source : '' }}{{ item.consentVersion ? ', onay metni sürüm ' + item.consentVersion : '' }}</span>
+                </span>
+                <button type="button" class="ds-btn ds-btn--quiet editor__delete" (click)="removeSubscriber(item)">{{ confirming() === item.id ? 'Silmeyi onayla' : 'Sil' }}<span class="ds-visually-hidden"> ({{ item.email }})</span></button>
+              </li>
+            }
+          </ul>
+          @if (total() > subscribers().length) { <button type="button" class="ds-btn ds-btn--secondary" (click)="more()">Daha fazla göster</button> }
+        </section>
+      }
+      @default {
+        @if (editing(); as current) {
+          <form class="card" (ngSubmit)="save()" aria-labelledby="editor-title">
+            <h2 id="editor-title">{{ current === 'new' ? 'Yeni bülten' : 'Taslağı düzenle' }}</h2>
+            <label class="field"><span>Konu</span>
+              <input name="subject" maxlength="200" [(ngModel)]="subject" required [attr.aria-invalid]="!!editorErrors()['subject']"></label>
+            @if (editorErrors()['subject']) { <p class="ds-field__error">{{ editorErrors()['subject'] }}</p> }
+            <label class="field"><span>Metin</span>
+              <textarea name="body" rows="14" maxlength="20000" [(ngModel)]="body" required [attr.aria-invalid]="!!editorErrors()['body']"></textarea></label>
+            @if (editorErrors()['body']) { <p class="ds-field__error">{{ editorErrors()['body'] }}</p> }
+            <p class="site-admin__muted">Paragrafları boş satırla ayırın. "## " ile başlayan satır başlık, "- " ile başlayan satırlar liste olur. Bağlantı: [metin](https://adres). Ayrılma bağlantısı her e-postanın altına kendiliğinden eklenir.</p>
+            <div class="actions">
+              <button type="submit" class="ds-btn ds-btn--primary" [disabled]="busy()">Taslağı kaydet</button>
+              <button type="button" class="ds-btn ds-btn--quiet" (click)="editing.set(null)">Vazgeç</button>
+            </div>
+          </form>
+        }
+        <section class="card" aria-label="Bültenler">
+          @if (!campaigns().length) { <p class="site-admin__muted">{{ names[site()] }} için henüz bülten yok. "Yeni bülten" ile ilk taslağı yazın.</p> }
+          <ul>
+            @for (item of campaigns(); track item.id) {
+              <li class="row campaign">
+                <div class="message__head">
+                  <span class="row__main">
+                    <strong>{{ item.subject }}</strong>
+                    <span class="site-admin__muted">
+                      @if (item.status === 'Draft') { Son değişiklik {{ time(item.updatedAt) }} }
+                      @else { {{ item.recipientCount }} alıcı, {{ item.queuedCount }} e-posta sıraya alındı{{ item.sentAt ? ', ' + time(item.sentAt) : '' }} }
+                    </span>
+                    @if (item.delivery; as delivery) {
+                      <span class="site-admin__muted">Teslim: {{ delivery.sent }} gönderildi, {{ delivery.failed }} gönderilemedi, {{ delivery.pending }} sırada</span>
+                    }
+                  </span>
+                  <span class="pill pill--{{ item.status === 'Sent' ? 'success' : item.status === 'Sending' ? 'warning' : 'muted' }}">{{ campaignLabel(item.status) }}</span>
+                </div>
+                <div class="actions">
+                  @if (item.status === 'Draft') {
+                    <button type="button" class="ds-btn ds-btn--secondary" (click)="edit(item)">Düzenle<span class="ds-visually-hidden"> ({{ item.subject }})</span></button>
+                    <button type="button" class="ds-btn ds-btn--secondary" (click)="test(item)" [disabled]="busy()">Kendime deneme gönder</button>
+                    <button type="button" class="ds-btn ds-btn--primary" (click)="send(item)" [disabled]="busy()">
+                      {{ sendCheck()?.id === item.id ? sendCheck()!.count + ' aboneye göndermeyi onayla' : 'Gönder' }}</button>
+                    <button type="button" class="ds-btn ds-btn--quiet editor__delete" (click)="removeCampaign(item)">{{ confirming() === item.id ? 'Silmeyi onayla' : 'Sil' }}<span class="ds-visually-hidden"> ({{ item.subject }})</span></button>
+                  } @else {
+                    <button type="button" class="ds-btn ds-btn--quiet" (click)="delivery(item)">Teslim durumunu göster</button>
+                  }
+                </div>
+                @if (sendCheck()?.id === item.id) {
+                  <p class="site-admin__muted" role="status">{{ sendCheck()!.count }} onaylı aboneye gidecek. Gönderim başlayınca durdurulamaz; önce kendinize deneme göndermeniz önerilir.</p>
+                }
+              </li>
+            }
+          </ul>
+        </section>
+      }
+    }
+  }
+</main>

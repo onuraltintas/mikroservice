@@ -41,6 +41,7 @@ import { ThemeToggleComponent } from '../../../shared/public-site/theme-toggle.c
             @for (item of footerNavigation(); track item.id) {
               <a [href]="item.url" [target]="item.openInNewTab ? '_blank' : null" [rel]="item.openInNewTab ? 'noopener noreferrer' : null">{{ item.label }}</a>
             }
+            <a routerLink="/coaching/iletisim">İletişim</a>
             <a routerLink="/coaching/newsletter">Bültene abone ol</a>
             <a routerLink="/legal/privacy">Gizlilik politikası</a>
             <a routerLink="/legal/kvkk">KVKK aydınlatma metni</a>

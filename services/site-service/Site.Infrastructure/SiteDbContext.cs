@@ -83,6 +83,10 @@ public sealed class SiteContactMessage
     public DateTime CreatedAt { get; set; }
     public DateTime? AnsweredAt { get; set; }
     public Guid? AnsweredByUserId { get; set; }
+    /// <summary>The last answer sent from the admin panel by e-mail (28.11.2026); null when the team answered elsewhere.</summary>
+    public string? Reply { get; set; }
+    public DateTime? RepliedAt { get; set; }
+    public Guid? RepliedByUserId { get; set; }
 }
 
 public enum SiteSubscriberStatus
@@ -95,18 +99,74 @@ public enum SiteSubscriberStatus
 /// <summary>
 /// A newsletter address (double opt-in: it counts only after the link in the confirmation e-mail is opened). An address
 /// that left stays as "Unsubscribed" so it is not written to again; a confirmation never opened is deleted after a week.
+/// Links are kept only as SHA-256 digests (28.11.2026): the confirmation digest here, the ways out in
+/// <see cref="SiteSubscriberToken"/>. The privacy policy and the site's newsletter consent text the reader agreed to are
+/// kept by version, as Koçluk and Hızlı Okuma did before the four sites shared one newsletter.
 /// </summary>
 public sealed class SiteSubscriber
 {
     public Guid Id { get; set; }
     public string Site { get; set; } = string.Empty;
     public string Email { get; set; } = string.Empty;
-    public string Token { get; set; } = string.Empty;
     public SiteSubscriberStatus Status { get; set; }
     public string? Source { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime? ConfirmedAt { get; set; }
     public DateTime? UnsubscribedAt { get; set; }
+    public string? ConfirmationTokenHash { get; set; }
+    public DateTime? ConfirmationExpiresAt { get; set; }
+    public DateTime? ConfirmationSentAt { get; set; }
+    public int? PrivacyVersion { get; set; }
+    public int? ConsentVersion { get; set; }
+    public DateTime? ConsentedAt { get; set; }
+}
+
+/// <summary>
+/// One way out for a subscriber: every confirmation e-mail and every newsletter carries its own, and all of them keep
+/// working (an old e-mail's link must still unsubscribe). Only the digest is stored.
+/// </summary>
+public sealed class SiteSubscriberToken
+{
+    public Guid Id { get; set; }
+    public Guid SubscriberId { get; set; }
+    public string TokenHash { get; set; } = string.Empty;
+    public DateTime CreatedAt { get; set; }
+}
+
+public enum SiteCampaignStatus
+{
+    Draft = 1,
+    Sending = 2,
+    Sent = 3
+}
+
+/// <summary>A newsletter written in the admin panel and sent to the site's confirmed subscribers (28.11.2026).</summary>
+public sealed class SiteCampaign
+{
+    public Guid Id { get; set; }
+    public string Site { get; set; } = string.Empty;
+    public string Subject { get; set; } = string.Empty;
+    public string Body { get; set; } = string.Empty;
+    public SiteCampaignStatus Status { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public Guid CreatedByUserId { get; set; }
+    public DateTime UpdatedAt { get; set; }
+    public DateTime? SentAt { get; set; }
+    public Guid? SentByUserId { get; set; }
+    public int RecipientCount { get; set; }
+}
+
+/// <summary>One address a campaign goes to; the row is written when sending starts and marked once its e-mail is queued.</summary>
+public sealed class SiteCampaignRecipient
+{
+    public Guid Id { get; set; }
+    public Guid CampaignId { get; set; }
+    public Guid SubscriberId { get; set; }
+    public string Email { get; set; } = string.Empty;
+    public Guid MessageId { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public DateTime? QueuedAt { get; set; }
+    public int Attempts { get; set; }
 }
 
 /// <summary>
@@ -120,6 +180,9 @@ public sealed class SiteDbContext(DbContextOptions<SiteDbContext> options) : DbC
     public DbSet<SiteMedia> Media => Set<SiteMedia>();
     public DbSet<SiteContactMessage> ContactMessages => Set<SiteContactMessage>();
     public DbSet<SiteSubscriber> Subscribers => Set<SiteSubscriber>();
+    public DbSet<SiteSubscriberToken> SubscriberTokens => Set<SiteSubscriberToken>();
+    public DbSet<SiteCampaign> Campaigns => Set<SiteCampaign>();
+    public DbSet<SiteCampaignRecipient> CampaignRecipients => Set<SiteCampaignRecipient>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -182,6 +245,7 @@ public sealed class SiteDbContext(DbContextOptions<SiteDbContext> options) : DbC
             entity.Property(item => item.Email).HasMaxLength(320).IsRequired();
             entity.Property(item => item.Phone).HasMaxLength(40);
             entity.Property(item => item.Message).HasMaxLength(SiteRules.MessageLength).IsRequired();
+            entity.Property(item => item.Reply).HasMaxLength(SiteRules.MessageLength);
             entity.HasIndex(item => new { item.Site, item.CreatedAt });
         });
 
@@ -191,11 +255,40 @@ public sealed class SiteDbContext(DbContextOptions<SiteDbContext> options) : DbC
             entity.HasKey(item => item.Id);
             entity.Property(item => item.Site).HasMaxLength(20).IsRequired();
             entity.Property(item => item.Email).HasMaxLength(320).IsRequired();
-            entity.Property(item => item.Token).HasMaxLength(64).IsRequired();
             entity.Property(item => item.Source).HasMaxLength(40);
+            entity.Property(item => item.ConfirmationTokenHash).HasMaxLength(64);
             entity.HasIndex(item => new { item.Site, item.Email }).IsUnique();
-            entity.HasIndex(item => item.Token).IsUnique();
+            entity.HasIndex(item => item.ConfirmationTokenHash).IsUnique();
             entity.HasIndex(item => new { item.Site, item.Status });
+        });
+
+        modelBuilder.Entity<SiteSubscriberToken>(entity =>
+        {
+            entity.ToTable("subscriber_tokens");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.TokenHash).HasMaxLength(64).IsRequired();
+            entity.HasIndex(item => item.TokenHash).IsUnique();
+            entity.HasIndex(item => item.SubscriberId);
+        });
+
+        modelBuilder.Entity<SiteCampaign>(entity =>
+        {
+            entity.ToTable("campaigns");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Site).HasMaxLength(20).IsRequired();
+            entity.Property(item => item.Subject).HasMaxLength(SiteRules.CampaignSubjectLength).IsRequired();
+            entity.Property(item => item.Body).HasMaxLength(SiteRules.CampaignBodyLength).IsRequired();
+            entity.HasIndex(item => new { item.Site, item.CreatedAt });
+        });
+
+        modelBuilder.Entity<SiteCampaignRecipient>(entity =>
+        {
+            entity.ToTable("campaign_recipients");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Email).HasMaxLength(320).IsRequired();
+            entity.HasIndex(item => item.MessageId).IsUnique();
+            entity.HasIndex(item => new { item.CampaignId, item.SubscriberId }).IsUnique();
+            entity.HasIndex(item => new { item.CampaignId, item.QueuedAt });
         });
     }
 }

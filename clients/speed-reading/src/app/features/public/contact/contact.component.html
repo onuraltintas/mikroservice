@@ -13,67 +13,57 @@
         <div class="content-grid">
             <!-- Contact Form -->
             <mat-card class="form-card">
-                <h2>Bize Ulaşın</h2>
-                <p class="subtitle">Formu doldurun, en kısa sürede size dönüş yapalım.</p>
+                <h2>Bize yazın</h2>
+                <p class="subtitle">Bir iş günü içinde yazdığınız e-posta adresine yanıt veririz.</p>
 
-                <form [formGroup]="contactForm" (ngSubmit)="onSubmit()">
+                <div *ngIf="sent" class="sent" role="status" tabindex="-1" id="contact-sent">
+                    <mat-icon aria-hidden="true">check_circle</mat-icon>
+                    <div><strong>Mesajınız bize ulaştı.</strong>
+                        <p>Bir iş günü içinde e-postayla dönüyoruz. Gönderdiğinizi gösteren bir e-posta da adresinize geldi.</p></div>
+                </div>
+                <form *ngIf="!sent" [formGroup]="contactForm" (ngSubmit)="onSubmit()" novalidate>
                     <mat-form-field appearance="outline" class="full-width">
-                        <mat-label>Adınız Soyadınız</mat-label>
-                        <input matInput formControlName="name" placeholder="Ahmet Yılmaz">
+                        <mat-label>Adınız soyadınız</mat-label>
+                        <input matInput formControlName="name" autocomplete="name" maxlength="120">
                         <mat-icon matPrefix>person</mat-icon>
-                        <mat-error *ngIf="contactForm.get('name')?.hasError('required')">
-                            Ad soyad gereklidir
-                        </mat-error>
-                        <mat-error *ngIf="contactForm.get('name')?.hasError('minlength')">
-                            En az 2 karakter olmalıdır
-                        </mat-error>
+                        <mat-error *ngIf="contactForm.get('name')?.hasError('required')">Adınızı yazın.</mat-error>
+                        <mat-error *ngIf="contactForm.get('name')?.hasError('minlength')">En az 2 karakter olmalı.</mat-error>
                     </mat-form-field>
 
                     <mat-form-field appearance="outline" class="full-width">
-                        <mat-label>E-posta Adresiniz</mat-label>
-                        <input matInput type="email" formControlName="email" placeholder="ornek@email.com">
+                        <mat-label>E-posta</mat-label>
+                        <input matInput type="email" formControlName="email" autocomplete="email" maxlength="320">
                         <mat-icon matPrefix>email</mat-icon>
-                        <mat-error *ngIf="contactForm.get('email')?.hasError('required')">
-                            E-posta gereklidir
-                        </mat-error>
-                        <mat-error *ngIf="contactForm.get('email')?.hasError('email')">
-                            Geçerli bir e-posta adresi giriniz
-                        </mat-error>
+                        <mat-error *ngIf="contactForm.get('email')?.hasError('required')">E-posta adresinizi yazın.</mat-error>
+                        <mat-error *ngIf="contactForm.get('email')?.hasError('email')">Geçerli bir e-posta adresi yazın.</mat-error>
                     </mat-form-field>
 
                     <mat-form-field appearance="outline" class="full-width">
-                        <mat-label>Konu</mat-label>
-                        <input matInput formControlName="subject" placeholder="Nasıl yardımcı olabiliriz?">
-                        <mat-icon matPrefix>subject</mat-icon>
-                        <mat-error *ngIf="contactForm.get('subject')?.hasError('required')">
-                            Konu gereklidir
-                        </mat-error>
+                        <mat-label>Telefon (isteğe bağlı)</mat-label>
+                        <input matInput type="tel" formControlName="phone" autocomplete="tel" maxlength="40">
+                        <mat-icon matPrefix>phone</mat-icon>
                     </mat-form-field>
 
                     <mat-form-field appearance="outline" class="full-width">
                         <mat-label>Mesajınız</mat-label>
-                        <textarea matInput formControlName="message" rows="6"
-                            placeholder="Mesajınızı buraya yazın..."></textarea>
+                        <textarea matInput formControlName="message" rows="6" maxlength="4000"></textarea>
                         <mat-icon matPrefix>message</mat-icon>
-                        <mat-error *ngIf="contactForm.get('message')?.hasError('required')">
-                            Mesaj gereklidir
-                        </mat-error>
-                        <mat-error *ngIf="contactForm.get('message')?.hasError('minlength')">
-                            En az 10 karakter olmalıdır
-                        </mat-error>
+                        <mat-error *ngIf="contactForm.get('message')?.hasError('required')">Mesajınızı yazın.</mat-error>
+                        <mat-error *ngIf="contactForm.get('message')?.hasError('minlength')">En az 10 karakter olmalı.</mat-error>
                     </mat-form-field>
 
-                    <button mat-raised-button color="primary" type="submit" [disabled]="!contactForm.valid || loading()"
-                        class="submit-button">
+                    <div class="trap" aria-hidden="true"><label>Web sitesi <input formControlName="website" tabindex="-1" autocomplete="off"></label></div>
+
+                    <label class="ds-check consent"><input type="checkbox" formControlName="consent">
+                        <span><a routerLink="/legal/kvkk" target="_blank" rel="noopener">KVKK aydınlatma metnini</a> okudum; mesajıma yanıt verilmesi için bilgilerimin kullanılmasını kabul ediyorum.</span></label>
+                    <p *ngIf="consentMissing" class="consent-error" role="alert">Aydınlatma metnini okuduğunuzu onaylayın.</p>
+
+                    <button mat-raised-button color="primary" type="submit" [disabled]="loading()" class="submit-button">
                         <mat-spinner *ngIf="loading()" diameter="20" class="button-spinner"></mat-spinner>
                         <mat-icon *ngIf="!loading()">send</mat-icon>
-                        {{ loading() ? 'Gönderiliyor...' : 'Gönder' }}
+                        {{ loading() ? 'Gönderiliyor' : 'Mesajı gönder' }}
                     </button>
-                    <p *ngIf="recaptchaConfiguration?.enabled" class="recaptcha-notice">
-                        Bu form reCAPTCHA ile korunur. Google’ın
-                        <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Gizlilik Politikası</a>
-                        ve <a href="https://policies.google.com/terms" target="_blank" rel="noopener noreferrer">Hizmet Şartları</a> geçerlidir.
-                    </p>
+                    <p class="recaptcha-notice">Bu form robot doğrulamasıyla korunur. Mesajınız yalnız Master Hızlı Okuma ekibine ulaşır.</p>
                 </form>
             </mat-card>
 

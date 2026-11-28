@@ -1,0 +1,8 @@
+/* maxkoç contact, newsletter and newsletter-link pages (28.11.2026). */
+.form-card { margin-top: 28px; padding: 28px; border: 1px solid var(--ds-line); border-radius: 18px; background: var(--ds-surface); }
+.form-grid { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 32px; align-items: start; margin-top: 28px; }
+.form-grid .form-card { margin-top: 0; }
+.steps { display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.steps li { display: flex; gap: 12px; align-items: flex-start; color: var(--ds-text); line-height: 1.5; }
+.steps__dot { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--ds-soft); color: var(--ds-primary); font-weight: 700; font-size: 14px; }
+@media (max-width: 860px) { .form-grid { grid-template-columns: 1fr; } .form-card { padding: 20px; } }

@@ -29,7 +29,11 @@ if (migrationOnly)
 builder.Services.AddScoped<SiteContent>();
 builder.Services.AddScoped<SiteForms>();
 builder.Services.AddHttpClient<SiteIntegrations>(client => client.Timeout = TimeSpan.FromSeconds(10));
-if (!builder.Environment.IsEnvironment("Testing")) builder.Services.AddHostedService<SiteRetention>();
+if (!builder.Environment.IsEnvironment("Testing"))
+{
+    builder.Services.AddHostedService<SiteRetention>();
+    builder.Services.AddHostedService<SiteCampaignSender>();
+}
 builder.Services.AddEduPlatformOpenTelemetry(builder.Configuration, builder.Environment, "EduPlatform.Site");
 builder.Services.AddCustomAuthentication(builder.Configuration);
 builder.Services.AddAuthorization(options =>

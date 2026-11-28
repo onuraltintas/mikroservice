@@ -1,0 +1,29 @@
+/* İletişim ve bülten (28.11.2026); the rest comes from the site admin's shared styles. */
+.forms-bar { display: flex; flex-direction: column; gap: 14px; }
+.site-picker { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.site-picker__item { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 56px; padding: 10px 14px;
+  border: 1px solid var(--ds-line); border-radius: 12px; background: var(--ds-surface); color: var(--ds-text); font: inherit; text-align: left; cursor: pointer;
+  transition: border-color 150ms ease, background-color 150ms ease; }
+.site-picker__item span { color: var(--ds-muted); font-size: 13px; }
+.site-picker__item:hover { border-color: var(--ds-primary); }
+.site-picker__item:focus-visible { outline: 3px solid var(--ds-focus); outline-offset: 2px; }
+.site-picker__item--on { border-color: var(--ds-primary); background: var(--ds-soft); box-shadow: inset 3px 0 0 var(--ds-accent); }
+.forms-tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--ds-line); }
+.forms-tabs a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; color: var(--ds-muted); font-weight: 600; text-decoration: none;
+  border-bottom: 3px solid transparent; margin-bottom: -1px; }
+.forms-tabs a:hover { color: var(--ds-text); }
+.forms-tabs a:focus-visible { outline: 3px solid var(--ds-focus); outline-offset: -3px; }
+.forms-tabs .forms-tabs__on { color: var(--ds-text); border-bottom-color: var(--ds-primary); }
+.filters { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.search { display: flex; gap: 8px; flex: 0 1 380px; }
+.search .ds-input { flex: 1 1 auto; min-width: 0; }
+.message, .campaign { flex-direction: column; align-items: stretch; gap: 10px; }
+.message__head { display: flex; align-items: flex-start; gap: 12px; }
+.message__head .row__main { flex: 1 1 auto; }
+.message__text { margin: 0; white-space: pre-wrap; color: var(--ds-text); line-height: 1.55; overflow-wrap: anywhere; }
+.message__reply { padding: 10px 14px; border-left: 3px solid var(--ds-primary); border-radius: 0 10px 10px 0; background: var(--ds-soft); }
+.message__reply p { margin: 4px 0 0; white-space: pre-wrap; line-height: 1.55; overflow-wrap: anywhere; }
+.row__main a { color: var(--ds-primary); }
+.reply { display: flex; flex-direction: column; gap: 10px; }
+.reply p { margin: 0; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }

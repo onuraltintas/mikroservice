@@ -59,6 +59,15 @@ public static partial class SiteRules
     public const string Eduivme = "eduivme";
     public const string Maxkampus = "maxkampus";
     public static readonly IReadOnlySet<string> Sites = new HashSet<string> { Eduivme, Maxkampus };
+    public const string Maxkoc = "maxkoc";
+    public const string MasterHizliOkuma = "masterhizliokuma";
+    /// <summary>
+    /// 28.11.2026: the four sites share one contact form, reply, team notice and newsletter. Content (pages, blog) stays
+    /// with <see cref="Sites"/>; maxkoç and Master Hızlı Okuma keep their own content services.
+    /// </summary>
+    public static readonly IReadOnlySet<string> FormSites = new HashSet<string> { Eduivme, Maxkampus, Maxkoc, MasterHizliOkuma };
+    public const int CampaignSubjectLength = 200;
+    public const int CampaignBodyLength = 20000;
     public const int LabelLength = 80;
     public const int UrlLength = 500;
     public const int SeoTitleLength = 120;
