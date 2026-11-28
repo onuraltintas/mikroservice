@@ -1,7 +1,6 @@
 import { Routes } from '@angular/router';
 import { authGuard, guestGuard, profileGuard, roleGuard, siteGuard } from './core/guards';
 import { PropertyRole as R } from './core/models';
-import { CONTACT_JSON_LD, HOME_JSON_LD, PRICING_JSON_LD } from './core/public-seo';
 
 const M = [R.Manager];
 const OVERSIGHT = [R.Manager, R.Board, R.Auditor];
@@ -12,12 +11,9 @@ export const APP_ROUTES: Routes = [
     path: '',
     loadComponent: () => import('./layout/public-layout.component').then(m => m.PublicLayoutComponent),
     children: [
-      { path: '', loadComponent: () => import('./features/public/landing.page').then(m => m.LandingPage), title: 'OnAl Site Takip — Apartman ve site yönetimi yazılımı',
-        data: { seo: { index: true, jsonLd: HOME_JSON_LD, description: 'Apartman ve site yönetimi yazılımı: aidat, tahsilat ve makbuz, banka ekstresi eşleştirme, kartla ödeme, duyuru ve SMS. 30 gün ücretsiz deneyin.' } } },
-      { path: 'fiyatlar', loadComponent: () => import('./features/public/pricing.page').then(m => m.PricingPage), title: 'Fiyatlar — OnAl Site Takip',
-        data: { seo: { index: true, jsonLd: PRICING_JSON_LD, description: 'OnAl Site Takip fiyatları: daire sayısına göre planlar, her planda tüm özellikler, 30 gün ücretsiz deneme, havale/EFT ile yıllık ya da aylık ödeme.' } } },
-      { path: 'iletisim', loadComponent: () => import('./features/public/contact.page').then(m => m.ContactPage), title: 'İletişim — OnAl Site Takip',
-        data: { seo: { index: true, jsonLd: CONTACT_JSON_LD, description: 'OnAl Site Takip ile iletişim: demo, fiyat teklifi ve kurulum desteği için telefon, WhatsApp ya da e-posta; aynı gün dönüş.' } } },
+      { path: '', loadComponent: () => import('./features/public/landing.page').then(m => m.LandingPage), data: { seo: { own: true } } },
+      { path: 'fiyatlar', loadComponent: () => import('./features/public/pricing.page').then(m => m.PricingPage), data: { seo: { own: true } } },
+      { path: 'iletisim', loadComponent: () => import('./features/public/contact.page').then(m => m.ContactPage), data: { seo: { own: true } } },
       { path: 'yasal/:doc', loadComponent: () => import('./features/public/legal.page').then(m => m.LegalPage), data: { seo: { own: true } } }
     ]
   },

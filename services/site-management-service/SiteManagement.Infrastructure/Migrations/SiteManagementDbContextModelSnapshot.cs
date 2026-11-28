@@ -1046,6 +1046,43 @@ namespace SiteManagement.Infrastructure.Migrations
                     b.ToTable("ContactInquiries");
                 });
 
+            modelBuilder.Entity("SiteManagement.Domain.ContactInquiryReply", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasMaxLength(5000)
+                        .HasColumnType("character varying(5000)");
+
+                    b.Property<Guid>("InquiryId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("RecipientEmail")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<DateTimeOffset>("SentAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("SentByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InquiryId", "SentAtUtc");
+
+                    b.ToTable("ContactInquiryReplies");
+                });
+
             modelBuilder.Entity("SiteManagement.Domain.ExpenseAttachment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2479,6 +2516,15 @@ namespace SiteManagement.Infrastructure.Migrations
                     b.Navigation("Property");
                 });
 
+            modelBuilder.Entity("SiteManagement.Domain.ContactInquiryReply", b =>
+                {
+                    b.HasOne("SiteManagement.Domain.ContactInquiry", null)
+                        .WithMany("Replies")
+                        .HasForeignKey("InquiryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("SiteManagement.Domain.FinancialAccount", b =>
                 {
                     b.HasOne("SiteManagement.Domain.Property", "Property")
@@ -2526,6 +2572,11 @@ namespace SiteManagement.Infrastructure.Migrations
             modelBuilder.Entity("SiteManagement.Domain.Block", b =>
                 {
                     b.Navigation("Units");
+                });
+
+            modelBuilder.Entity("SiteManagement.Domain.ContactInquiry", b =>
+                {
+                    b.Navigation("Replies");
                 });
 
             modelBuilder.Entity("SiteManagement.Domain.Property", b =>

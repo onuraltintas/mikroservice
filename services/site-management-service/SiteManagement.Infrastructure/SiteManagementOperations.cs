@@ -112,7 +112,8 @@ public sealed class SiteManagementOperations(SiteManagementDbContext db, TimePro
             .Take(200)
             .Select(x => new ContactInquiryDto(
                 x.Id, x.FullName, x.Email, x.PhoneNumber, x.PropertyName,
-                x.EstimatedUnitCount, x.Message, x.IsReviewed, x.CreatedAtUtc))
+                x.EstimatedUnitCount, x.Message, x.IsReviewed, x.CreatedAtUtc,
+                x.Replies.OrderBy(r => r.SentAtUtc).Select(r => new ContactInquiryReplyDto(r.Id, r.Subject, r.Body, r.SentAtUtc)).ToList()))
             .ToListAsync(ct);
     }
 
@@ -172,7 +173,7 @@ public sealed class SiteManagementOperations(SiteManagementDbContext db, TimePro
         property.PlanName = req.PlanName?.Trim();
         property.UnitCapacityLimit = Math.Max(1, req.UnitCapacityLimit);
         property.Status = req.Status;
-        property.MonthlyLateFeePercent = Math.Clamp(req.MonthlyLateFeePercent, 0m, 50m);
+        property.MonthlyLateFeePercent = Math.Clamp(req.MonthlyLateFeePercent, 0m, 10m);
         property.PlanEndsAtUtc = req.PlanEndsAtUtc;
         property.TrialEndsAtUtc = req.TrialEndsAtUtc;
         property.BillingOwnerUserId = req.BillingOwnerUserId ?? property.BillingOwnerUserId;

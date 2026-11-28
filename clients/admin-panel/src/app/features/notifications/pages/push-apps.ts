@@ -1,6 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { ToasterService } from '../../../core/services/toaster.service';
 import { NotificationChannelsService, PushApp } from '../../../core/services/notification-channels.service';
 
 /** Known apps offered when the list is empty; any key can be added. */
@@ -18,7 +19,6 @@ const SUGGESTED = [{ key: 'site-takip', name: 'OnAl Site Takip' }, { key: 'maxko
           ortak bildirim servisine bırakır; telefonlar uygulamanın anahtarıyla kaydolur.</p>
       </header>
 
-      @if (feedback()) { <div class="ui-card p-3.5 text-sm font-semibold" style="border-inline-start: 4px solid var(--ui-success);">{{ feedback() }}</div> }
       @if (error()) { <div class="rounded-lg bg-(--ui-danger-soft) p-3 text-(--ui-danger)" role="alert">{{ error() }}</div> }
 
       <div class="ui-card overflow-x-auto">
@@ -79,13 +79,13 @@ const SUGGESTED = [{ key: 'site-takip', name: 'OnAl Site Takip' }, { key: 'maxko
 })
 export class PushAppsComponent implements OnInit {
   private readonly service = inject(NotificationChannelsService);
+  private readonly toaster = inject(ToasterService);
   readonly apps = signal<PushApp[]>([]);
   readonly editing = signal(false);
   readonly isNew = signal(false);
   readonly privateKeySet = signal(false);
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
-  readonly feedback = signal<string | null>(null);
   readonly suggested = SUGGESTED;
   key = ''; name = ''; enabled = false; serviceJson = ''; testToken = '';
 
@@ -106,16 +106,16 @@ export class PushAppsComponent implements OnInit {
   save(): void {
     this.busy.set(true); this.error.set(null);
     this.service.savePushApp(this.key.trim(), { name: this.name.trim(), enabled: this.enabled, serviceAccountJson: this.serviceJson.trim() || null }).subscribe({
-      next: a => { this.busy.set(false); this.feedback.set(`${a.name} kaydedildi${a.enabled ? ', push açık' : ''}.`); this.edit(a); this.load(); },
-      error: e => { this.busy.set(false); this.error.set(e?.error?.message ?? 'Kaydedilemedi.'); }
+      next: a => { this.busy.set(false); this.toaster.success(`${a.name} kaydedildi${a.enabled ? ', push açık' : ''}.`); this.edit(a); this.load(); },
+      error: e => { this.busy.set(false); this.toaster.error(e?.error?.message ?? 'Kaydedilemedi.'); }
     });
   }
 
   test(): void {
     this.busy.set(true); this.error.set(null);
     this.service.testPush(this.key, this.testToken.trim() || null).subscribe({
-      next: r => { this.busy.set(false); this.feedback.set(`Deneme bildirimi ${r.sent} cihaza gönderildi${r.failed ? `, ${r.failed} cihaza gitmedi` : ''}.`); },
-      error: e => { this.busy.set(false); this.error.set(e?.error?.message ?? 'Deneme bildirimi gönderilemedi.'); }
+      next: r => { this.busy.set(false); this.toaster.success(`Deneme bildirimi ${r.sent} cihaza gönderildi${r.failed ? `, ${r.failed} cihaza gitmedi` : ''}.`); },
+      error: e => { this.busy.set(false); this.toaster.error(e?.error?.message ?? 'Deneme bildirimi gönderilemedi.'); }
     });
   }
 }

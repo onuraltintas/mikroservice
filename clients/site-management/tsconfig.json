@@ -6,7 +6,8 @@
     "target": "ES2022",
     "moduleResolution": "bundler",
     "skipLibCheck": true,
-    "isolatedModules": true
+    "isolatedModules": true,
+    "resolveJsonModule": true
   },
   "angularCompilerOptions": { "strictTemplates": true, "strictInjectionParameters": true }
 }

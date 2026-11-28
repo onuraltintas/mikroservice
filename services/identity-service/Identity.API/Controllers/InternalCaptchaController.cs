@@ -20,6 +20,8 @@ public sealed class InternalCaptchaController(IAuthRecaptchaVerifier verifier) :
         // maxkampus.com's contact form and newsletter (site-service).
         "site_contact",
         "newsletter_subscribe",
+        // onalsitetakip.com's contact form (site-management-service, 28.11.2026).
+        "site_takip_contact",
     };
 
     [HttpPost("verify")]

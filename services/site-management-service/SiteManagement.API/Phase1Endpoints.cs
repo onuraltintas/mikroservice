@@ -18,16 +18,25 @@ public static class Phase1Endpoints
         publicGroup.MapPost("/inquiries", async (
             CreateContactInquiryRequest request,
             ISiteManagementOperations ops,
+            SiteManagementDbContext db,
+            MassTransit.IPublishEndpoint publish,
+            ContactCaptcha captcha,
             CancellationToken ct) =>
         {
-            if (string.IsNullOrWhiteSpace(request.FullName)
-                || string.IsNullOrWhiteSpace(request.Email)
-                || string.IsNullOrWhiteSpace(request.Message))
-            {
-                return Results.BadRequest(new { code = "Validation.Required", message = "Ad soyad, e-posta ve mesaj zorunludur." });
-            }
+            // A bot that filled the hidden field is told "sent" and nothing is kept or e-mailed.
+            if (!string.IsNullOrWhiteSpace(request.Website))
+                return Results.Created("/api/site-management/v1/cms/inquiries", new { id = Guid.Empty });
+            var invalid = ContactInquiryEndpoints.Validate(request);
+            if (invalid is not null)
+                return Results.BadRequest(new { code = "Validation.Required", message = invalid });
+            if (!await captcha.AcceptedAsync(request.CaptchaToken, ct))
+                return Results.Json(new { code = "Captcha.Failed", message = "Güvenlik doğrulaması tamamlanamadı. Sayfayı yenileyip yeniden deneyin." },
+                    statusCode: StatusCodes.Status403Forbidden);
 
             var created = await ops.CreateInquiryAsync(request, ct);
+            // The e-mail to the company goes through the outbox with its own save.
+            await ContactInquiryEndpoints.NotifyCompanyAsync(created, db, publish, ct);
+            await db.SaveChangesAsync(ct);
             return Results.Created($"/api/site-management/v1/admin/cms/inquiries/{created.Id}", created);
         });
 
@@ -45,6 +54,11 @@ public static class Phase1Endpoints
         {
             if (string.IsNullOrWhiteSpace(request.SectionKey) || string.IsNullOrWhiteSpace(request.Title))
                 return Results.BadRequest(new { code = "Cms.InvalidSection", message = "Bölüm anahtarı ve başlık zorunludur." });
+            // Longer values used to fail in the database with a 500 (28.11.2026).
+            if (request.SectionKey.Trim().Length > 80 || request.Title.Trim().Length > 200 || (request.Subtitle?.Trim().Length ?? 0) > 400)
+                return Results.BadRequest(new { code = "Cms.TooLong", message = "Bölüm anahtarı en çok 80, başlık 200, alt başlık 400 karakter olabilir." });
+            if (!IsJson(request.PayloadJson))
+                return Results.BadRequest(new { code = "Cms.InvalidJson", message = "Ek içerik geçerli bir JSON olmalıdır (boş bırakılırsa {})." });
 
             var saved = await ops.UpsertCmsSectionAsync(request, GetUserId(user), ct);
             return Results.Ok(saved);
@@ -72,6 +86,8 @@ public static class Phase1Endpoints
             ISiteManagementOperations ops,
             CancellationToken ct) =>
         {
+            var invalid = ValidatePlan(request);
+            if (invalid is not null) return Results.BadRequest(new { code = "Plan.Invalid", message = invalid });
             var updated = await ops.UpdateAdminPropertyPlanAsync(propertyId, request, GetUserId(user), ct);
             return updated is null ? Results.NotFound() : Results.Ok(updated);
         });
@@ -191,6 +207,24 @@ public static class Phase1Endpoints
             var result = await ops.BulkImportUnitsAsync(propertyId, rows, GetUserId(user), ct);
             return Results.Ok(result with { Warnings = [.. result.Warnings, .. errors] });
         });
+    }
+
+    private static bool IsJson(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return true;
+        try { using var _ = System.Text.Json.JsonDocument.Parse(value); return true; }
+        catch (System.Text.Json.JsonException) { return false; }
+    }
+
+    /// <summary>The admin plan form: the same late-fee range as the site's finance settings (0–10 %).</summary>
+    private static string? ValidatePlan(UpdateAdminPropertyPlanRequest r)
+    {
+        if ((r.PlanName?.Trim().Length ?? 0) > 80) return "Paket adı en çok 80 karakter olabilir.";
+        if (r.UnitCapacityLimit < 1) return "Daire kapasite limiti en az 1 olmalıdır.";
+        if (r.MonthlyLateFeePercent is < 0 or > 10) return "Aylık gecikme oranı %0 ile %10 arasında olmalıdır.";
+        if (!Enum.IsDefined(r.Status)) return "Durum geçerli değil.";
+        if (r.SmsMonthlyLimit is < 0 or > 100_000) return "Aylık SMS hakkı 0 ile 100.000 arasında olmalıdır.";
+        return null;
     }
 
     private static Guid GetUserId(ClaimsPrincipal user)

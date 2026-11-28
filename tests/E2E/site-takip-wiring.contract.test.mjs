@@ -166,8 +166,11 @@ test('SEO: the public pages are prerendered, listed in the site map and indexabl
   assert.deepEqual([...sitemap.matchAll(/<loc>https:\/\/onalsitetakip\.com([^<]*)<\/loc>/g)].map(m => m[1]), pages, 'the site map lists exactly the public pages');
   for (const path of ['fiyatlar', 'iletisim']) {
     assert.match(serverRoutes, new RegExp(`path: '${path}', renderMode: RenderMode\\.Prerender`));
-    assert.match(routes, new RegExp(`path: '${path}'[\\s\\S]{0,400}?seo: \\{ index: true`));
+    // Since 28.11.2026 each public page writes its own tags from the admin-edited content (index: true, its own path).
+    assert.match(routes, new RegExp(`path: '${path}'[\\s\\S]{0,200}?seo: \\{ own: true \\}`));
   }
+  for (const [file, path] of [['landing', '/'], ['pricing', '/fiyatlar'], ['contact', '/iletisim']])
+    assert.match(read(`clients/site-management/src/app/features/public/${file}.page.ts`), new RegExp(`path: '${path}', index: true`), file);
   assert.match(serverRoutes, /path: '\*\*', renderMode: RenderMode\.Client/);
   // The app shell (sign-in, panel, unknown addresses) is noindex; nginx serves it for every path that is not a page.
   assert.match(read('clients/site-management/src/index.html'), /<meta name="robots" content="noindex, nofollow" \/>/);
