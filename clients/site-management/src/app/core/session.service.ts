@@ -158,7 +158,8 @@ export function errorText(error: unknown, fallback = 'Bir sorun oluştu. Lütfen
     if (error.status === 0) return 'Sunucuya ulaşılamadı. İnternet bağlantınızı kontrol edin.';
     if (error.status === 402) return body?.message ?? 'Aboneliğinizin süresi doldu; site salt okunur.';
     if (error.status === 404) return body?.message ?? 'Kayıt bulunamadı ya da bu işlem için yetkiniz yok.';
-    if (error.status === 403) return 'Bu işlem için yetkiniz yok.';
+    // A refusal with its own reason (robot check, plan limit…) says it; a bare 403 is a permission problem (28.11.2026).
+    if (error.status === 403) return body?.message ?? 'Bu işlem için yetkiniz yok.';
     if (body?.message) return body.message;
     if (body?.description) return body.description;
     if (Array.isArray(body?.errors)) return body.errors.join(' ');
