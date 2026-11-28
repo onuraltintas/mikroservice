@@ -428,10 +428,6 @@ public sealed class SiteManagementDbContext(DbContextOptions<SiteManagementDbCon
         modelBuilder.Entity<PropertyCardSettings>(entity =>
         {
             entity.HasKey(x => x.Id);
-            entity.Property(x => x.ProviderKey).HasMaxLength(16).IsRequired();
-            entity.Property(x => x.MerchantIdOrApiKey).HasMaxLength(200);
-            entity.Property(x => x.ProtectedSecret).HasMaxLength(4000);
-            entity.Property(x => x.ProtectedSalt).HasMaxLength(4000);
             entity.Property(x => x.CommissionPercent).HasPrecision(5, 2);
             entity.HasIndex(x => x.PropertyId).IsUnique();
         });

@@ -45,10 +45,8 @@ builder.Services.AddScoped<ChargeOperations>();
 builder.Services.AddSingleton(new SiteManagement.Infrastructure.Payments.SiteFileStorageOptions(
     builder.Configuration["SiteManagement:Attachments:RootPath"] ?? Path.Combine(Path.GetTempPath(), "site-management-attachments")));
 builder.Services.AddScoped<SiteManagement.Infrastructure.Payments.PaymentChannelOperations>();
-builder.Services.AddHttpClient<SiteManagement.Infrastructure.Payments.IyzicoCardGateway>(c => c.Timeout = TimeSpan.FromSeconds(20));
-builder.Services.AddHttpClient<SiteManagement.Infrastructure.Payments.PaytrCardGateway>(c => c.Timeout = TimeSpan.FromSeconds(20));
-builder.Services.AddTransient<SiteManagement.Infrastructure.Payments.ICardGateway>(sp => sp.GetRequiredService<SiteManagement.Infrastructure.Payments.IyzicoCardGateway>());
-builder.Services.AddTransient<SiteManagement.Infrastructure.Payments.ICardGateway>(sp => sp.GetRequiredService<SiteManagement.Infrastructure.Payments.PaytrCardGateway>());
+// Card payments and statement reading: the shared payment service (28.11.2026).
+builder.Services.AddHttpClient<SiteManagement.Infrastructure.Payments.IPaymentService, SiteManagement.Infrastructure.Payments.PaymentServiceClient>(c => c.Timeout = TimeSpan.FromSeconds(30));
 builder.Services.AddScoped<SiteManagement.Infrastructure.Payments.CardPaymentOperations>();
 builder.Services.AddScoped<SiteManagement.Infrastructure.Notifications.NotificationOperations>();
 builder.Services.AddHttpClient<SiteManagement.Infrastructure.Notifications.IInboxReadCounts, SiteManagement.Infrastructure.Notifications.NotificationInboxReadCounts>(c => c.Timeout = TimeSpan.FromSeconds(5));
@@ -62,8 +60,8 @@ if (builder.Configuration.GetValue("SiteManagement:RunJobs", !builder.Environmen
     builder.Services.AddHostedService<SiteManagement.Infrastructure.Notifications.NotificationDispatcher>();
 }
 builder.Services.AddScoped<ISiteManagementAccountErasureService, SiteManagementAccountErasureService>();
-// Review K6: the shared, persistent (and in production certificate-protected) key ring; card-payment keys stay readable
-// after a restart. Push moved to notification-service (28.11.2026).
+// Review K6: the shared, persistent (and in production certificate-protected) key ring. Card keys moved to the payment
+// service and push to notification-service (28.11.2026).
 builder.Services.AddPersistentDataProtection(builder.Configuration, "EduPlatform.SiteManagement", builder.Environment.IsProduction());
 // Review K6: the pass-through scanner only in Development/Testing; elsewhere uploads stay closed until ClamAV is wired.
 if (builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing"))
@@ -92,6 +90,8 @@ if (builder.Environment.IsProduction() && !useRabbitMq)
 
 builder.Services.AddMassTransit(x =>
 {
+    x.AddConsumer<SiteManagement.Infrastructure.Payments.PaymentCheckoutCompletedConsumer>()
+        .Endpoint(e => e.Name = SiteManagement.Infrastructure.Payments.PaymentCheckoutCompletedConsumer.Queue);
     x.AddEntityFrameworkOutbox<SiteManagementDbContext>(options =>
     {
         options.UsePostgres();

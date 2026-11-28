@@ -305,8 +305,9 @@ public sealed class PropertyAccessTests(SiteManagementHost host)
         {
             ["merchant_oid"] = Guid.NewGuid().ToString("N"), ["status"] = "success", ["total_amount"] = "100", ["hash"] = "x"
         });
-        Assert.Equal(HttpStatusCode.BadRequest, (await anonymous.PostAsync("/api/site-management/v1/webhooks/card/paytr", forged)).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await anonymous.PostAsync($"/api/site-management/v1/webhooks/card/iyzico/{Guid.NewGuid()}",
+        // Provider notifications go to the shared payment service since 28.11.2026: Site Takip has no public payment address left.
+        Assert.Equal(HttpStatusCode.NotFound, (await anonymous.PostAsync("/api/site-management/v1/webhooks/card/paytr", forged)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await anonymous.PostAsync($"/api/site-management/v1/webhooks/card/iyzico/{Guid.NewGuid()}",
             new FormUrlEncodedContent(new Dictionary<string, string> { ["token"] = "t" }))).StatusCode);
     }
 

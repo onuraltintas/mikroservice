@@ -12,7 +12,7 @@
 | Veritabanı `payment` | Paylaşılan PostgreSQL üzerinde ayrı veritabanı ve en az yetkili rol. |
 | Volume `payment_data_protection` | Data Protection anahtar halkası: sağlayıcı anahtarları bununla şifrelenir. |
 
-Ürünler (Site Takip, sonra Abonelik/Billing) servise iç servis anahtarıyla (`INTERNAL_SERVICE_API_KEY`) bağlanır; kullanıcı
+Ürünler (Site Takip: kart ve ekstre; Abonelik/Billing: ekstre) servise iç servis anahtarıyla (`INTERNAL_SERVICE_API_KEY`) bağlanır; kullanıcı
 yetkisini ürün denetler. Ağ geçidinden yalnız `/api/payments/callbacks/*` açıktır (`Payments:Enabled`).
 
 ## İlk kurulum
@@ -45,8 +45,18 @@ yetkisini ürün denetler. Ağ geçidinden yalnız `/api/payments/callbacks/*` a
 
 - `POST /api/internal/payments/statements/parse`: Excel (.xlsx), CSV ya da MT940; en çok 5 MB ve 5.000 satır. Her satır
   için tekrar yüklemede aynı kalan bir anahtar ve istenirse açıklamadaki ödeme kodu (`codePrefix`, ör. `OST`) döner.
+- `POST /api/internal/payments/statements/preview` ve `/statements/read`: sütunları kullanıcının onayladığı tablo okuma
+  (Abonelik/Billing yönetim ekranı). Önizleme ilk 40 satırı ve tahmin edilen sütunları verir (Halkbank'ın "B/A" sütunu dahil);
+  okuma yalnız gelen ödemeleri, ekstrenin kendi IBAN'ını ve `EDU-` kodlarını (Billing'in alfabesiyle) döndürür.
 - `GET /api/internal/payments/iban/{iban}`: TR IBAN denetimi ve banka adı. `POST /api/internal/payments/payment-codes/{önek}`: yeni kod.
 - Borçlarla eşleştirme ve onay ürünündedir (Site Takip'te yönetici ekranı).
+
+## Ürünlerde kalanlar
+
+- Site Takip: komisyon kuralı, alt sınır, tahsilat hesabı, borç kapatma, ekstre satırlarının borçlarla eşleştirilmesi.
+  Ödeme sonucu `site-management-payment-checkout-completed` kuyruğundan gelir; sonuç sayfası gecikmiş sonucu servisten sorar.
+- Billing: sipariş, ödeme kodu üretimi, satırın kimliği (aynı dosya ikinci kez eklenmez), siparişle eşleştirme ve onay.
+- Servis yoksa: kartla ödeme ve ekstre yükleme "ödeme servisine ulaşılamıyor" der; havale bildirimi ve elle tahsilat çalışır.
 
 ## Yedekleme
 

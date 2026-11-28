@@ -26,6 +26,7 @@ if grep -q '^PAYMENT_CONNECTION_STRING=' .env; then
 fi
 # OnAl Site Takip (28.11.2026) likewise runs only where its database is configured.
 if grep -q '^SITE_MANAGEMENT_CONNECTION_STRING=' .env; then
+  grep -q '^PAYMENT_CONNECTION_STRING=' .env || { echo "Site Takip needs the payment service: set PAYMENT_CONNECTION_STRING in .env" >&2; exit 3; }
   services="$services site-management-service site-management-web"
   overlays="$overlays -f docker-compose.site-management.production.yml"
 fi

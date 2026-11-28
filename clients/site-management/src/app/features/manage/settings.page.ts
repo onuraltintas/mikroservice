@@ -75,6 +75,7 @@ type Tab = 'finans' | 'hesaplar' | 'kart' | 'bildirim' | 'donem' | 'plan';
               <div class="field"><label for="ck">{{ c.providerKey === 'paytr' ? 'Mağaza no (merchant_id)' : 'API anahtarı' }}</label><input id="ck" class="input font-mono" [(ngModel)]="c.merchantIdOrApiKey" autocomplete="off" /></div>
               <div class="field"><label for="cs">{{ c.providerKey === 'paytr' ? 'merchant_key' : 'Gizli anahtar' }}</label><input id="cs" class="input font-mono" type="password" [(ngModel)]="secret" [placeholder]="c.hasSecret ? '•••••• kayıtlı (değiştirmek için yazın)' : ''" autocomplete="new-password" /></div>
               @if (c.providerKey === 'paytr') { <div class="field"><label for="ct">merchant_salt</label><input id="ct" class="input font-mono" type="password" [(ngModel)]="salt" [placeholder]="c.hasSalt ? '•••••• kayıtlı' : ''" autocomplete="new-password" /></div> }
+              @if (c.providerKey === 'paytr') { <p class="text-xs muted sm:col-span-2">PayTR mağaza panelinde <b>Bildirim URL</b> olarak <span class="font-mono select-all">{{ paytrNotifyUrl }}</span> yazın.</p> }
               <div class="field"><label for="cc">Komisyon oranı (%)</label><input id="cc" class="input num" type="number" min="0" max="10" step="0.01" [(ngModel)]="c.commissionPercent" /></div>
               <div class="field"><label for="cm">En az ödeme (₺)</label><input id="cm" class="input num" inputmode="decimal" [(ngModel)]="minCard" /></div>
               <div class="field"><label for="ca">Paranın geçtiği hesap</label><select id="ca" class="select" [(ngModel)]="c.settlementAccountId">@for (a of accounts(); track a.id) { <option [value]="a.id">{{ a.name }}</option> }</select></div>
@@ -176,6 +177,8 @@ type Tab = 'finans' | 'hesaplar' | 'kart' | 'bildirim' | 'donem' | 'plan';
   `
 })
 export class SettingsPage {
+  /** PayTR posts payment results here (shared payment service, 28.11.2026). */
+  readonly paytrNotifyUrl = `${typeof location === 'undefined' ? 'https://onalsitetakip.com' : location.origin}/api/payments/callbacks/paytr`;
   readonly session = inject(SessionService);
   private readonly api = inject(ApiService);
   private readonly toast = inject(ToastService);

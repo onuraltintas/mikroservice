@@ -27,6 +27,8 @@
     <ProjectReference Include="../../../services/billing-service/Billing.API/Billing.API.csproj" />
     <ProjectReference Include="../../../services/billing-service/Billing.Infrastructure/Billing.Infrastructure.csproj" />
     <ProjectReference Include="../../Shared.IntegrationTests/Shared.IntegrationTests.csproj" />
+    <!-- Statements are read by the shared payment service; the fake reader uses its real reader. -->
+    <ProjectReference Include="../../../services/payment-service/Payment.Domain/Payment.Domain.csproj" />
   </ItemGroup>
 
 </Project>

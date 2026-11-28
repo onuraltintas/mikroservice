@@ -33,6 +33,8 @@ builder.Services.AddScoped<IBillingCatalog, BillingCatalog>();
 builder.Services.AddScoped<BillingOrders>();
 builder.Services.AddScoped<IBillingOrders>(services => services.GetRequiredService<BillingOrders>());
 builder.Services.AddScoped<IBillingBankStatements, BillingBankStatements>();
+// Statement files are read by the shared payment service (28.11.2026).
+builder.Services.AddHttpClient<IStatementReader, PaymentStatementReader>(client => client.Timeout = TimeSpan.FromSeconds(30));
 builder.Services.AddScoped<IBillingSeats, BillingSeats>();
 builder.Services.AddScoped<IBillingExtras, BillingExtras>();
 builder.Services.AddScoped<IBillingLifecycle, BillingLifecycle>();

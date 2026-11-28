@@ -17,7 +17,7 @@ public static class BankStatementEndpoints
         admin.MapPost("/bank-statements/preview", async (HttpRequest request, IBillingBankStatements statements, CancellationToken cancellationToken) =>
         {
             var file = await ReadFileAsync(request, cancellationToken);
-            return file is null ? Missing() : Results.Ok(statements.Preview(file.Value.Name, file.Value.Content));
+            return file is null ? Missing() : Results.Ok(await statements.PreviewAsync(file.Value.Name, file.Value.Content, cancellationToken));
         }).DisableAntiforgery().WithMetadata(upload);
 
         admin.MapPost("/bank-statements", async (HttpRequest request, ClaimsPrincipal principal, IBillingBankStatements statements,

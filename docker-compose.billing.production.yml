@@ -35,6 +35,9 @@ services:
       JWT_PREVIOUS_KEY_IDS: ${JWT_PREVIOUS_KEY_IDS:-}
       INTERNAL_SERVICE_API_KEY: ${INTERNAL_SERVICE_API_KEY:?INTERNAL_SERVICE_API_KEY must be set}
       Services__IdentityService: http://identity-service:8080
+      # Bank statements are read by the shared payment service (28.11.2026; docker-compose.payment*.yml). Without it the
+      # statement upload says the file cannot be read now; everything else works.
+      Services__PaymentService: http://payment-service:8080
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:?RABBITMQ_DEFAULT_USER must be set}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:?RABBITMQ_DEFAULT_PASS must be set}

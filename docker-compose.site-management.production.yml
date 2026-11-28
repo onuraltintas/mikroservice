@@ -3,9 +3,8 @@
 # docker-compose.billing.production.yml first when plans are sold through Billing (BILLING_ENABLED=true), and
 # docker-compose.payment.production.yml before this file (card payments and statement reading, 28.11.2026).
 # Provision a dedicated database and least-privilege role on the shared PostgreSQL before the migration job runs
-# (docs/SITE_TAKIP_OPERATIONS_RUNBOOK.md). Card-payment and push secrets are encrypted with the Data Protection key
-# ring kept in the site_management_data_protection volume: back it up with the database, or saved provider keys
-# cannot be read after a restore.
+# (docs/SITE_TAKIP_OPERATIONS_RUNBOOK.md). Card keys are kept by the payment service and push/SMS keys by the
+# notification service (28.11.2026); the site_management_data_protection volume still holds this service's key ring.
 services:
   # Account erasure and invitation sign-up ask Site Takip; e-mails and notifications are routed for it.
   identity-service:
@@ -55,15 +54,16 @@ services:
       JWT_PREVIOUS_KEY_IDS: ${JWT_PREVIOUS_KEY_IDS:-}
       INTERNAL_SERVICE_API_KEY: ${INTERNAL_SERVICE_API_KEY:?INTERNAL_SERVICE_API_KEY must be set}
       Services__IdentityService: http://identity-service:8080
+      # Card payments and statement reading (shared payment service, 28.11.2026; docker-compose.payment.production.yml).
+      Services__PaymentService: http://payment-service:8080
       # Set BILLING_ENABLED=true where the billing overlay runs: a site's plan is then read from the billing service.
       Billing__Enabled: ${BILLING_ENABLED:-false}
       Services__BillingService: http://billing-service:8080
       RabbitMQ__Host: rabbitmq
       RabbitMQ__Username: ${RABBITMQ_DEFAULT_USER:?RABBITMQ_DEFAULT_USER must be set}
       RabbitMQ__Password: ${RABBITMQ_DEFAULT_PASS:?RABBITMQ_DEFAULT_PASS must be set}
-      # Links in e-mails and pushes, and the card-payment return and callback addresses.
+      # Links in e-mails and pushes, and the card-payment return page.
       SiteManagement__WebBaseUrl: ${SITE_MANAGEMENT_PUBLIC_URL:-https://onalsitetakip.com}
-      SiteManagement__PublicApiBaseUrl: ${SITE_MANAGEMENT_PUBLIC_URL:-https://onalsitetakip.com}
       SiteManagement__TrialDays: ${SITE_MANAGEMENT_TRIAL_DAYS:-30}
       SiteManagement__TrialUnitLimit: ${SITE_MANAGEMENT_TRIAL_UNIT_LIMIT:-300}
       SiteManagement__Attachments__RootPath: /var/lib/site-management/attachments
@@ -80,6 +80,8 @@ services:
     depends_on:
       site-management-migrations:
         condition: service_completed_successfully
+      payment-service:
+        condition: service_started
       postgres:
         condition: service_healthy
       rabbitmq:

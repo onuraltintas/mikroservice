@@ -109,7 +109,12 @@ test('only an exact match is approved without a person, and a statement line is 
   // Code known, order still waiting, amount equal: each failing check leaves the line for the admin with a reason.
   assert.match(statements, /if \(line\.PaymentCode is null\)[\s\S]*?return;[\s\S]*?if \(order is null\)[\s\S]*?return;[\s\S]*?order\.Status != OrderStatus\.Pending \|\| order\.ExpiresAt <= now[\s\S]*?return;[\s\S]*?order\.Amount != line\.Amount[\s\S]*?return;[\s\S]*?line\.Status = BankTransactionStatus\.Matched;\s*if \(!await IsAutomaticAsync\(order, cancellationToken\)\) return;/);
   assert.match(statements, /modes\.All\(mode => mode == BankTransferApproval\.Automatic\)/, 'A bundle follows its strictest product.');
-  assert.match(statements, /StatementRules\.StatementIban\(rows, mapping\.HeaderRow\) is \{ \} iban && iban != account\.Iban/);
+  assert.match(statements, /statement\.Iban is \{ \} iban && iban != account\.Iban/);
+  // The file itself is read by the shared payment service (28.11.2026), with Billing's EDU- code alphabet.
+  const reader = read('services/billing-service/Billing.Infrastructure/PaymentStatementReader.cs');
+  assert.match(reader, /api\/internal\/payments\/\{path\}/);
+  assert.match(reader, /codeAlphabet = BillingRules\.PaymentCodeAlphabet/);
+  assert.match(read('services/billing-service/Billing.API/Program.cs'), /AddHttpClient<IStatementReader, PaymentStatementReader>/);
   const orders = read('services/billing-service/Billing.Infrastructure/BillingOrders.cs');
   assert.match(orders, /line\.Status == BankTransactionStatus\.Approved \|\| line\.PaymentId is not null[\s\S]*?Billing\.BankTransactionUsed/);
   assert.match(orders, /line\.Amount != order\.Amount[\s\S]*?Billing\.AmountMismatch/);

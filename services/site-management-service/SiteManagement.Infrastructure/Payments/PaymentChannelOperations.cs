@@ -19,6 +19,7 @@ public sealed class PaymentChannelOperations(
     ChargeOperations charges,
     ISiteAttachmentScanner scanner,
     SiteFileStorageOptions storage,
+    IPaymentService payments,
     TimeProvider timeProvider)
 {
     private DateTimeOffset Now => timeProvider.GetUtcNow();
@@ -241,9 +242,10 @@ public sealed class PaymentChannelOperations(
     {
         if (!await db.FinancialAccounts.AnyAsync(a => a.Id == accountId && a.PropertyId == propertyId && a.AccountType == AccountType.Bank, ct))
             throw new FinanceRuleException("Statement.Account", "Ekstre yalnız sitenin banka hesabına yüklenebilir.");
+        // The shared payment service reads the file (Excel, CSV or MT940) and finds the OST- codes; matching stays here.
         IReadOnlyList<StatementFileLine> parsed;
-        try { parsed = StatementFileParser.Parse(fileName, content); }
-        catch (Exception ex) when (ex is InvalidDataException or IOException or FormatException or DocumentFormat.OpenXml.Packaging.OpenXmlPackageException)
+        try { parsed = await payments.ParseStatementAsync(fileName, content, "OST", ct); }
+        catch (FinanceRuleException ex) when (ex.Code is "Statement.Format" or "Statement.File")
         { throw new FinanceRuleException("Statement.Unreadable", "Ekstre dosyası okunamadı. Excel, CSV ya da MT940 yükleyin."); }
         if (parsed.Count == 0) throw new FinanceRuleException("Statement.Empty", "Dosyada işlem satırı bulunamadı.");
 

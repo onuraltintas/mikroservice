@@ -2,7 +2,8 @@
 
 Alan adı: **onalsitetakip.com** (açık sayfalar, giriş, `/panel`). Mobil uygulama paketi `com.onalyazilim.sitetakip`.
 Site Takip yalnız `docker-compose.site-management.production.yml` kullanılan ortamda çalışır; bu dosya olmadan gateway
-`/api/site-management` için 404 döner ve hiçbir Site Takip container'ı başlamaz.
+`/api/site-management` için 404 döner ve hiçbir Site Takip container'ı başlamaz. Kartla ödeme ve ekstre okuma için ortak
+ödeme servisi gerekir (`docker-compose.payment.production.yml`, bu dosyadan önce; kurulumu docs/PAYMENT_SERVICE_RUNBOOK.md).
 
 ## Bileşenler
 
@@ -13,7 +14,7 @@ Site Takip yalnız `docker-compose.site-management.production.yml` kullanılan o
 | `site-management-web` | onalsitetakip.com web uygulaması (nginx, 8080). |
 | `production-edge` (Caddy) | `onalsitetakip.com` bloğu: `/api` ve `/health` gateway'e, geri kalanı web uygulamasına. |
 | Paylaşılan PostgreSQL | Ayrı veritabanı ve en az yetkili rol (aşağıda). Gece yedeği tüm veritabanlarını alır. |
-| Volume `site_management_data_protection` | Data Protection anahtar halkası. Sitelerin iyzico/PayTR anahtarları bununla şifrelenir. |
+| Volume `site_management_data_protection` | Servisin Data Protection anahtar halkası. Sitelerin iyzico/PayTR anahtarları 28.11.2026'dan beri ödeme servisinde (`payment_data_protection`). |
 | Volume `site_management_attachments` | Havale dekontları ve ek dosyalar. |
 
 ## İlk kurulum
@@ -52,7 +53,7 @@ LiteSpeed'de `onalsitetakip.com` ve `www.onalsitetakip.com` için TLS'i sonland�
 ### 4. Dağıtım
 
 ```sh
-files="-f docker-compose.yml -f docker-compose.production.yml -f docker-compose.production.litespeed.yml -f docker-compose.billing.production.yml -f docker-compose.site-management.production.yml"
+files="-f docker-compose.yml -f docker-compose.production.yml -f docker-compose.production.litespeed.yml -f docker-compose.billing.production.yml -f docker-compose.payment.production.yml -f docker-compose.site-management.production.yml"
 infrastructure/scripts/pull-release-images.sh <7 haneli commit>
 RELEASE_TAG=<commit> docker compose --env-file .env -p eduivme-production $files config --quiet
 RELEASE_TAG=<commit> docker compose --env-file .env -p eduivme-production $files run --rm site-management-migrations
@@ -68,8 +69,10 @@ ve `BILLING_ENABLED` vermeyin; o zaman siteler admin planı ya da deneme süresi
 - Test hesabıyla kayıt → profil → site kurulumu (30 gün deneme başlar) → aidat planı → borçlandırma → davet → kiracının
   kabulü → havale bildirimi → onay → makbuz → rapor ve denetim PDF'i.
 - Admin panelinde (admin.eduivme.com) Site Takip sekmesi: site listesi, plan durumu, şirket bilgileri.
-- Kartla ödeme: bir sitenin kendi iyzico/PayTR test anahtarlarıyla ödeme; dönüş adresi
-  `https://onalsitetakip.com/panel/odeme-sonuc`, bildirim (callback) adresi `/api/site-management/v1/webhooks/...` olmalıdır.
+- Kartla ödeme: bir sitenin kendi iyzico/PayTR test anahtarlarıyla ödeme. Anahtarlar ve sağlayıcı dönüşleri ortak ödeme
+  servisindedir (docs/PAYMENT_SERVICE_RUNBOOK.md): PayTR mağaza panelinde Bildirim URL
+  `https://onalsitetakip.com/api/payments/callbacks/paytr`; ödeyen `https://onalsitetakip.com/panel/odeme-sonuc`'a döner.
+  Ödeme servisi olmadan (overlay'i yoksa) kartla ödeme ve ekstre yükleme çalışmaz; havale bildirimi ve elle tahsilat çalışır.
 
 ## SMS (Netgsm)
 
@@ -123,9 +126,10 @@ okunma sayısını Site Takip `POST /api/internal/notifications/inbox/group-read
 ## Yedekleme ve geri yükleme
 
 - Veritabanı gece yedeğindedir (`infrastructure/backup/eduivme-db-backup.sh` tüm veritabanlarını alır).
-- **Anahtar halkası volume'ü (`site_management_data_protection`) ayrıca yedeklenmelidir.** Yalnız veritabanı geri yüklenip
-  anahtar halkası kaybolursa sitelerin kayıtlı ödeme anahtarları çözülemez (push ve SMS anahtarları bildirim servisinin anahtar halkasındadır); her site yöneticisi anahtarlarını
-  yeniden girmek zorunda kalır. Anahtarlar Data Protection sertifikasıyla şifreli durur; sertifika ayrı saklanır.
+- **Anahtar halkası volume'leri ayrıca yedeklenmelidir.** Sitelerin kart anahtarları ödeme servisinin
+  (`payment_data_protection`), push ve SMS anahtarları bildirim servisinin halkasındadır. Yalnız veritabanı geri yüklenip
+  halka kaybolursa kayıtlı anahtarlar çözülemez ve yeniden girilmesi gerekir. Halkalar Data Protection sertifikasıyla şifreli
+  durur; sertifika ayrı saklanır.
 - Ek dosyalar (`site_management_attachments`) veritabanıyla aynı zaman noktasında yedeklenmelidir.
 
 ## Mobil uygulama

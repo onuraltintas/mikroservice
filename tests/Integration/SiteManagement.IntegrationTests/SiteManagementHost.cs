@@ -29,6 +29,8 @@ public sealed class SiteManagementHost : IAsyncLifetime
     public WebApplicationFactory<Program> Factory { get; private set; } = null!;
     /// <summary>Stands in for the notification service's broadcast read counts.</summary>
     public FakeInboxReadCounts InboxReads { get; } = new();
+    /// <summary>Stands in for the shared payment service (card accounts, checkouts, statement reading).</summary>
+    public FakePaymentService Payments { get; } = new();
     public Guid PropertyId { get; private set; }
     public Guid OtherPropertyId { get; private set; }
     public Guid UnitA1 { get; private set; }
@@ -68,6 +70,8 @@ public sealed class SiteManagementHost : IAsyncLifetime
             {
                 services.RemoveAll<IInboxReadCounts>();
                 services.AddSingleton<IInboxReadCounts>(InboxReads);
+                services.RemoveAll<SiteManagement.Infrastructure.Payments.IPaymentService>();
+                services.AddSingleton<SiteManagement.Infrastructure.Payments.IPaymentService>(Payments);
             });
         });
 

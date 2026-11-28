@@ -1,14 +1,5 @@
 namespace SiteManagement.Application;
 
-public sealed record BankFeedLineDto(
-    DateOnly TransactionDate,
-    bool IsIncoming,
-    long AmountMinorUnits,
-    string Description,
-    string? CounterpartyName,
-    string? CounterpartyIban,
-    string ExternalTransactionHash);
-
 public sealed record SiteManagementAdminOverviewDto(
     int PropertyCount,
     int ApartmentCount,

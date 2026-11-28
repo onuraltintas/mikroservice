@@ -1,5 +1,5 @@
 using System.Text.Json;
-using Microsoft.AspNetCore.DataProtection;
+using EduPlatform.Shared.Contracts.Events;
 using Microsoft.EntityFrameworkCore;
 using SiteManagement.Application.Charges;
 using SiteManagement.Domain;
@@ -23,24 +23,25 @@ public sealed record CardPaymentStatusDto(Guid IntentId, PaymentIntentStatus Sta
 
 public sealed record CardBuyer(string Name, string Surname, string Email, string Phone, string Ip);
 
-/// <summary>Plan 2.6a: card payments on the site's own iyzico/PayTR account; the amount is always computed on the server.</summary>
+/// <summary>
+/// Plan 2.6a: card payments on the site's own iyzico/PayTR account, through the shared payment service (28.11.2026).
+/// The provider keys live there; Site Takip keeps the commission rule, the minimum, the settlement account and the debts.
+/// The amount is always computed here; the verified result arrives as <see cref="PaymentCheckoutCompletedV1"/>.
+/// </summary>
 public sealed class CardPaymentOperations(
     SiteManagementDbContext db,
     ChargeOperations charges,
-    IEnumerable<ICardGateway> gateways,
-    IDataProtectionProvider protection,
+    IPaymentService payments,
     TimeProvider timeProvider)
 {
-    private readonly IDataProtector _protector = protection.CreateProtector("SiteManagement.CardSettings.v1");
     private DateTimeOffset Now => timeProvider.GetUtcNow();
 
     public async Task<CardSettingsDto> GetSettingsAsync(Guid propertyId, CancellationToken ct)
     {
         var s = await db.PropertyCardSettings.AsNoTracking().FirstOrDefaultAsync(x => x.PropertyId == propertyId, ct);
-        return s is null
-            ? new CardSettingsDto("iyzico", false, true, null, false, false, 0, false, 100, null, null)
-            : new CardSettingsDto(s.ProviderKey, s.IsEnabled, s.TestMode, s.MerchantIdOrApiKey, s.ProtectedSecret != null, s.ProtectedSalt != null,
-                s.CommissionPercent, s.PassCommissionToResident, s.MinAmountMinorUnits, s.SettlementAccountId, s.UpdatedAtUtc);
+        var account = await payments.GetAccountAsync(propertyId, ct);
+        return new CardSettingsDto(account.Provider, s?.IsEnabled == true && account.Enabled, account.TestMode, account.MerchantIdOrApiKey, account.HasSecret,
+            account.HasSalt, s?.CommissionPercent ?? 0, s?.PassCommissionToResident ?? false, s?.MinAmountMinorUnits ?? 100, s?.SettlementAccountId, s?.UpdatedAtUtc);
     }
 
     public async Task<CardSettingsDto> UpdateSettingsAsync(Guid propertyId, UpdateCardSettingsRequest req, Guid actor, CancellationToken ct)
@@ -51,35 +52,39 @@ public sealed class CardPaymentOperations(
         if (req.MinAmountMinorUnits < 100) throw new FinanceRuleException("Card.Min", "En düşük tutar 1 TL'den az olamaz.");
         if (req.SettlementAccountId is { } accountId && !await db.FinancialAccounts.AnyAsync(a => a.Id == accountId && a.PropertyId == propertyId && a.AccountType == AccountType.Bank, ct))
             throw new FinanceRuleException("Card.Account", "Tahsilatın düşeceği hesap sitenin banka hesabı olmalıdır.");
+        if (req.IsEnabled && req.SettlementAccountId is null)
+            throw new FinanceRuleException("Card.Incomplete", "Kartla ödemeyi açmak için sağlayıcı bilgileri ve tahsilat hesabı eksiksiz olmalıdır.");
+
+        // The keys go to the payment service (encrypted there); it refuses to switch on an incomplete account.
+        try
+        {
+            await payments.SaveAccountAsync(propertyId, new PaymentAccountUpdate(provider, req.IsEnabled, req.TestMode, req.MerchantIdOrApiKey, req.Secret, req.Salt), ct);
+        }
+        catch (FinanceRuleException ex) when (ex.Code == "Payment.Incomplete")
+        {
+            throw new FinanceRuleException("Card.Incomplete", "Kartla ödemeyi açmak için sağlayıcı bilgileri ve tahsilat hesabı eksiksiz olmalıdır.");
+        }
 
         var s = await db.PropertyCardSettings.FirstOrDefaultAsync(x => x.PropertyId == propertyId, ct);
         if (s is null) { s = new PropertyCardSettings { Id = Guid.NewGuid(), PropertyId = propertyId }; db.PropertyCardSettings.Add(s); }
-        if (s.ProviderKey != provider) { s.ProtectedSecret = null; s.ProtectedSalt = null; }
-        s.ProviderKey = provider;
-        s.TestMode = req.TestMode;
-        s.MerchantIdOrApiKey = string.IsNullOrWhiteSpace(req.MerchantIdOrApiKey) ? s.MerchantIdOrApiKey : req.MerchantIdOrApiKey.Trim();
-        if (!string.IsNullOrWhiteSpace(req.Secret)) s.ProtectedSecret = _protector.Protect(req.Secret.Trim());
-        if (!string.IsNullOrWhiteSpace(req.Salt)) s.ProtectedSalt = _protector.Protect(req.Salt.Trim());
         s.CommissionPercent = req.CommissionPercent;
         s.PassCommissionToResident = req.PassCommissionToResident;
         s.MinAmountMinorUnits = req.MinAmountMinorUnits;
         s.SettlementAccountId = req.SettlementAccountId;
         s.IsEnabled = req.IsEnabled;
-        if (s.IsEnabled && (string.IsNullOrWhiteSpace(s.MerchantIdOrApiKey) || s.ProtectedSecret is null || s.SettlementAccountId is null
-                || (provider == "paytr" && s.ProtectedSalt is null)))
-            throw new FinanceRuleException("Card.Incomplete", "Kartla ödemeyi açmak için sağlayıcı bilgileri ve tahsilat hesabı eksiksiz olmalıdır.");
         s.UpdatedByUserId = actor;
         s.UpdatedAtUtc = Now;
         db.AuditLogEntries.Add(new AuditLogEntry
         {
             Id = Guid.NewGuid(), PropertyId = propertyId, ActorUserId = actor, Action = "CardSettingsUpdated", EntityType = nameof(PropertyCardSettings),
             EntityId = s.Id.ToString(), CreatedAtUtc = Now,
-            DetailsJson = JsonSerializer.Serialize(new { provider, s.IsEnabled, s.TestMode, s.CommissionPercent, s.PassCommissionToResident, secretChanged = !string.IsNullOrWhiteSpace(req.Secret) })
+            DetailsJson = JsonSerializer.Serialize(new { provider, s.IsEnabled, req.TestMode, s.CommissionPercent, s.PassCommissionToResident, secretChanged = !string.IsNullOrWhiteSpace(req.Secret) })
         });
         await db.SaveChangesAsync(ct);
         return await GetSettingsAsync(propertyId, ct);
     }
 
+    /// <summary>The local switch only; starting a payment also needs the payment service's account to be on.</summary>
     public async Task<bool> IsEnabledAsync(Guid propertyId, CancellationToken ct) =>
         await db.PropertyCardSettings.AnyAsync(s => s.PropertyId == propertyId && s.IsEnabled, ct);
 
@@ -92,11 +97,10 @@ public sealed class CardPaymentOperations(
         return (total - principal, total);
     }
 
-    public async Task<CardPaymentStartDto> StartAsync(Guid propertyId, Guid userId, StartCardPaymentRequest req, CardBuyer buyer, string callbackBase, string webBase, CancellationToken ct)
+    public async Task<CardPaymentStartDto> StartAsync(Guid propertyId, Guid userId, StartCardPaymentRequest req, CardBuyer buyer, string webBase, CancellationToken ct)
     {
         var s = await db.PropertyCardSettings.AsNoTracking().FirstOrDefaultAsync(x => x.PropertyId == propertyId && x.IsEnabled, ct)
             ?? throw new FinanceRuleException("Card.Disabled", "Bu sitede kartla ödeme açık değil.");
-        var gateway = gateways.LastOrDefault(g => g.Key == s.ProviderKey) ?? throw new FinanceRuleException("Card.Provider", "Sağlayıcı kullanılamıyor.");
 
         var mine = await db.UnitOccupancies.AsNoTracking().Where(o => o.PropertyId == propertyId && o.UnitId == req.UnitId && o.IdentityUserId == userId)
             .Select(o => o.Id).ToListAsync(ct);
@@ -114,7 +118,7 @@ public sealed class CardPaymentOperations(
         var (commission, total) = Price(principal, s.CommissionPercent, s.PassCommissionToResident);
         var intent = new PaymentIntent
         {
-            Id = Guid.NewGuid(), PropertyId = propertyId, UnitId = req.UnitId, ProviderKey = s.ProviderKey, AmountMinorUnits = principal,
+            Id = Guid.NewGuid(), PropertyId = propertyId, UnitId = req.UnitId, ProviderKey = "pending", AmountMinorUnits = principal,
             CommissionMinorUnits = commission, TotalMinorUnits = total, ChargeIdsJson = JsonSerializer.Serialize(payable.Select(c => c.Id)),
             PayerUserId = userId, Currency = "TRY", Status = PaymentIntentStatus.Pending, CreatedAtUtc = Now
         };
@@ -122,52 +126,52 @@ public sealed class CardPaymentOperations(
         await db.SaveChangesAsync(ct);
 
         var property = await db.Properties.AsNoTracking().FirstAsync(p => p.Id == propertyId, ct);
-        var result = await gateway.StartAsync(Credentials(s), new CardCheckoutRequest(intent.Id, total, $"{property.Name} aidat ödemesi", userId,
-            buyer.Name, buyer.Surname, buyer.Email, buyer.Phone, buyer.Ip, property.City ?? "Türkiye", property.Address ?? property.Name,
-            $"{callbackBase.TrimEnd('/')}/api/site-management/v1/webhooks/card/{s.ProviderKey}/{intent.Id}",
-            $"{webBase.TrimEnd('/')}/panel/odeme-sonuc?odeme={intent.Id}", $"{webBase.TrimEnd('/')}/panel/odeme-sonuc?odeme={intent.Id}"), ct);
-        if (!result.Ok)
+        PaymentCheckout checkout;
+        try
+        {
+            checkout = await payments.StartAsync(propertyId, intent.Id, total, $"{property.Name} aidat ödemesi",
+                new PaymentBuyer(buyer.Name, buyer.Surname, buyer.Email, buyer.Phone, buyer.Ip, property.City, property.Address ?? property.Name),
+                $"{webBase.TrimEnd('/')}/panel/odeme-sonuc?odeme={intent.Id}", ct);
+        }
+        catch (FinanceRuleException ex)
         {
             intent.Status = PaymentIntentStatus.Failed;
-            intent.FailureReason = result.Error;
+            intent.FailureReason = ex.Message;
+            intent.CompletedAtUtc = Now;
             await db.SaveChangesAsync(ct);
-            throw new FinanceRuleException("Card.StartFailed", result.Error ?? "Ödeme oturumu açılamadı.");
+            throw new FinanceRuleException(ex.Code == "Payment.Disabled" ? "Card.Disabled" : "Card.StartFailed", ex.Message);
         }
-        intent.ProviderToken = result.Token;
-        intent.ExternalReference = result.Token;
+        intent.ProviderKey = checkout.Provider;
+        intent.ProviderToken = checkout.Id.ToString();
         await db.SaveChangesAsync(ct);
-        return new CardPaymentStartDto(intent.Id, s.ProviderKey, principal, commission, total, result.CheckoutUrl!);
+        return new CardPaymentStartDto(intent.Id, checkout.Provider, principal, commission, total, checkout.CheckoutUrl!);
     }
 
     /// <summary>
-    /// The provider's notification: verified (iyzico by a server-side retrieve, PayTR by its hash), the paid amount must be the
-    /// intent's total, and a notification is processed once even when it arrives twice at the same time.
-    /// Returns null when the notification is not authentic.
+    /// The payment service's verified result. Applied once even when the event comes twice or the result page asks at the
+    /// same time; the paid amount must be the intent's total.
     /// </summary>
-    public async Task<PaymentIntentStatus?> CompleteAsync(string providerKey, Guid intentId, IReadOnlyDictionary<string, string> form, CancellationToken ct)
+    public async Task<PaymentIntentStatus?> ApplyResultAsync(PaymentCheckoutCompletedV1 result, CancellationToken ct)
     {
-        var intent = await db.PaymentIntents.FirstOrDefaultAsync(i => i.Id == intentId && i.ProviderKey == providerKey, ct);
+        if (result.App != PaymentServiceClient.App || !Guid.TryParse(result.Reference, out var intentId) || !Guid.TryParse(result.OwnerId, out var propertyId)) return null;
+        var intent = await db.PaymentIntents.FirstOrDefaultAsync(i => i.Id == intentId && i.PropertyId == propertyId, ct);
         if (intent is null) return null;
-        var s = await db.PropertyCardSettings.AsNoTracking().FirstOrDefaultAsync(x => x.PropertyId == intent.PropertyId, ct);
-        var gateway = gateways.LastOrDefault(g => g.Key == providerKey);
-        if (s is null || gateway is null || s.ProviderKey != providerKey) return null;
-
-        var verification = await gateway.VerifyAsync(Credentials(s), intentId, form, ct);
-        if (!verification.Valid) return null;
         if (intent.Status != PaymentIntentStatus.Pending) return intent.Status;
+        var s = await db.PropertyCardSettings.AsNoTracking().FirstOrDefaultAsync(x => x.PropertyId == intent.PropertyId, ct);
 
         db.PaymentWebhookLogs.Add(new PaymentWebhookLog
         {
-            Id = Guid.NewGuid(), ProviderKey = providerKey, ExternalEventId = intent.Id.ToString("N"), PaymentIntentId = intent.Id,
-            Status = verification.Paid ? "Succeeded" : "Failed", ProcessedAtUtc = Now
+            Id = Guid.NewGuid(), ProviderKey = result.Provider, ExternalEventId = intent.Id.ToString("N"), PaymentIntentId = intent.Id,
+            Status = result.Succeeded ? "Succeeded" : "Failed", ProcessedAtUtc = Now
         });
         try { await db.SaveChangesAsync(ct); }
-        catch (DbUpdateException) { return PaymentIntentStatus.Succeeded; } // processed by a parallel notification
+        catch (DbUpdateException) { return PaymentIntentStatus.Succeeded; } // applied by a parallel delivery
 
-        if (!verification.Paid || verification.PaidMinorUnits != intent.TotalMinorUnits)
+        if (!result.Succeeded || result.PaidMinorUnits != intent.TotalMinorUnits || s?.SettlementAccountId is null)
         {
             intent.Status = PaymentIntentStatus.Failed;
-            intent.FailureReason = verification.Paid ? "Ödenen tutar beklenenle eşleşmiyor." : verification.Error;
+            intent.FailureReason = !result.Succeeded ? result.FailureReason ?? "Ödeme başarısız."
+                : s?.SettlementAccountId is null ? "Tahsilat hesabı tanımlı değil." : "Ödenen tutar beklenenle eşleşmiyor.";
             intent.CompletedAtUtc = Now;
             await db.SaveChangesAsync(ct);
             return intent.Status;
@@ -175,9 +179,9 @@ public sealed class CardPaymentOperations(
 
         var payerOccupancies = await db.UnitOccupancies.AsNoTracking()
             .Where(o => o.UnitId == intent.UnitId && o.IdentityUserId == intent.PayerUserId).Select(o => o.Id).ToListAsync(ct);
-        var payment = await charges.RecordPaymentAsync(intent.PropertyId, new RecordPaymentRequest(intent.UnitId, s.SettlementAccountId!.Value,
+        var payment = await charges.RecordPaymentAsync(intent.PropertyId, new RecordPaymentRequest(intent.UnitId, s.SettlementAccountId.Value,
                 PaymentMethod.OnlineCard, intent.AmountMinorUnits, DateOnly.FromDateTime(Now.UtcDateTime),
-                $"Kartla ödeme ({providerKey}, {verification.ExternalReference})", JsonSerializer.Deserialize<List<Guid>>(intent.ChargeIdsJson)),
+                $"Kartla ödeme ({result.Provider}, {result.ExternalReference})", JsonSerializer.Deserialize<List<Guid>>(intent.ChargeIdsJson)),
             intent.PayerUserId ?? Guid.Empty, ct, payerOccupancies);
 
         if (!s.PassCommissionToResident && intent.CommissionMinorUnits > 0)
@@ -186,13 +190,13 @@ public sealed class CardPaymentOperations(
             {
                 Id = Guid.NewGuid(), PropertyId = intent.PropertyId, FinancialAccountId = s.SettlementAccountId, EntryType = LedgerEntryType.ExpenseDebit,
                 AmountMinorUnits = intent.CommissionMinorUnits, Currency = "TRY", EntryDate = DateOnly.FromDateTime(Now.UtcDateTime),
-                Description = $"Kart komisyonu ({providerKey})", CreatedByUserId = Guid.Empty, CreatedAtUtc = Now
+                Description = $"Kart komisyonu ({result.Provider})", CreatedByUserId = Guid.Empty, CreatedAtUtc = Now
             };
             db.LedgerEntries.Add(entry);
             db.ExpenseRecords.Add(new ExpenseRecord
             {
                 Id = Guid.NewGuid(), PropertyId = intent.PropertyId, FinancialAccountId = s.SettlementAccountId.Value, LedgerEntryId = entry.Id,
-                Category = "Banka ve POS masrafı", Title = $"Kart komisyonu — makbuz {payment.ReceiptNumber}", VendorName = providerKey,
+                Category = "Banka ve POS masrafı", Title = $"Kart komisyonu — makbuz {payment.ReceiptNumber}", VendorName = result.Provider,
                 AmountMinorUnits = intent.CommissionMinorUnits, ExpenseDate = entry.EntryDate, HasDocument = false,
                 NoDocumentReason = "Sağlayıcı komisyonu (otomatik).", CreatedByUserId = Guid.Empty, CreatedAtUtc = Now
             });
@@ -200,21 +204,32 @@ public sealed class CardPaymentOperations(
 
         intent.Status = PaymentIntentStatus.Succeeded;
         intent.PaymentLedgerEntryId = payment.LedgerEntryId;
-        intent.ExternalReference = verification.ExternalReference;
+        intent.ExternalReference = result.ExternalReference;
         intent.CompletedAtUtc = Now;
         await db.SaveChangesAsync(ct);
         return intent.Status;
     }
 
-    public async Task<CardPaymentStatusDto?> GetStatusAsync(Guid propertyId, Guid intentId, Guid userId, bool seesAll, CancellationToken ct) =>
-        await db.PaymentIntents.AsNoTracking().Where(i => i.Id == intentId && i.PropertyId == propertyId && (seesAll || i.PayerUserId == userId))
+    /// <summary>The result page asks; a payment still pending here is looked up at the payment service in case its event is late.</summary>
+    public async Task<CardPaymentStatusDto?> GetStatusAsync(Guid propertyId, Guid intentId, Guid userId, bool seesAll, CancellationToken ct)
+    {
+        var pending = await db.PaymentIntents.AsNoTracking()
+            .Where(i => i.Id == intentId && i.PropertyId == propertyId && (seesAll || i.PayerUserId == userId) && i.Status == PaymentIntentStatus.Pending)
+            .Select(i => i.ProviderToken).FirstOrDefaultAsync(ct);
+        if (Guid.TryParse(pending, out var checkoutId))
+        {
+            try
+            {
+                if (await payments.GetCheckoutAsync(checkoutId, ct) is { Status: 2 or 3 } done)
+                    await ApplyResultAsync(new PaymentCheckoutCompletedV1(done.Id, PaymentServiceClient.App, propertyId.ToString(), done.Reference, done.Status == 2,
+                        done.AmountMinorUnits, done.PaidMinorUnits, done.Provider, done.ExternalReference, done.FailureReason, Now), ct);
+            }
+            catch (FinanceRuleException) { /* the service is unreachable: the stored status is shown */ }
+            db.ChangeTracker.Clear();
+        }
+        return await db.PaymentIntents.AsNoTracking().Where(i => i.Id == intentId && i.PropertyId == propertyId && (seesAll || i.PayerUserId == userId))
             .Select(i => new CardPaymentStatusDto(i.Id, i.Status, i.TotalMinorUnits,
                 db.LedgerEntries.Where(e => e.Id == i.PaymentLedgerEntryId).Select(e => e.ReceiptNumber).FirstOrDefault(), i.FailureReason))
             .FirstOrDefaultAsync(ct);
-
-    public async Task<Guid?> PropertyOfIntentAsync(Guid intentId, CancellationToken ct) =>
-        await db.PaymentIntents.AsNoTracking().Where(i => i.Id == intentId).Select(i => (Guid?)i.PropertyId).FirstOrDefaultAsync(ct);
-
-    private CardCredentials Credentials(PropertyCardSettings s) => new(s.MerchantIdOrApiKey ?? "",
-        s.ProtectedSecret is null ? "" : _protector.Unprotect(s.ProtectedSecret), s.ProtectedSalt is null ? null : _protector.Unprotect(s.ProtectedSalt), s.TestMode);
+    }
 }

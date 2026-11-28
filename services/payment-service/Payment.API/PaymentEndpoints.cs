@@ -9,6 +9,9 @@ public static class PaymentEndpoints
     public sealed record ParseStatementRequest(string? FileName, string? ContentBase64, string? CodePrefix);
     public sealed record ParsedLine(int Index, DateOnly Date, bool IsIncoming, long AmountMinorUnits, string Description, string? Counterparty,
         string? Iban, long? BalanceMinorUnits, string? Reference, string Key, string? PaymentCode);
+    public sealed record PreviewStatementRequest(string? FileName, string? ContentBase64);
+    public sealed record ReadStatementRequest(string? FileName, string? ContentBase64, StatementMapping? Mapping, string? CodePrefix, string? CodeAlphabet);
+    public sealed record ReadLine(DateTime BookedAt, decimal Amount, string Description, string? Sender, string? Reference, string? PaymentCode);
     public const int MaxStatementBytes = 5 * 1024 * 1024;
     public const int MaxStatementLines = 5_000;
 
@@ -54,6 +57,34 @@ public static class PaymentEndpoints
                     l.BalanceMinorUnits, l.Reference, l.Key, request.CodePrefix is { } prefix ? PaymentCodes.Find($"{l.Description} {l.Reference}", prefix) : null))
             });
         });
+        // The table reader (Billing): a preview with guessed columns, then the incoming lines under the confirmed columns.
+        internalApi.MapPost("/statements/preview", (PreviewStatementRequest request) =>
+        {
+            if (Decode(request.ContentBase64) is not { } content) return FileProblem();
+            try
+            {
+                var rows = StatementTable.ReadRows(content);
+                return Results.Ok(new { rows = rows.Take(StatementTable.PreviewRows), totalRows = rows.Count, suggested = StatementTable.SuggestMapping(rows) });
+            }
+            catch (StatementException ex) { return Results.BadRequest(new { code = "Statement.Format", message = ex.Message }); }
+        });
+        internalApi.MapPost("/statements/read", (ReadStatementRequest request) =>
+        {
+            if (Decode(request.ContentBase64) is not { } content) return FileProblem();
+            if (request.CodePrefix is { } prefix && !PaymentCodes.IsValidPrefix(prefix) || request.CodeAlphabet is { } alphabet && !PaymentCodes.IsValidAlphabet(alphabet))
+                return Results.BadRequest(new { code = "Statement.Prefix", message = "Kod öneki ya da alfabesi geçersiz." });
+            IReadOnlyList<IReadOnlyList<string>> rows;
+            try { rows = StatementTable.ReadRows(content); }
+            catch (StatementException ex) { return Results.BadRequest(new { code = "Statement.Format", message = ex.Message }); }
+            var m = request.Mapping;
+            if (m is null || m.HeaderRow < 0 || m.HeaderRow >= rows.Count || new[] { m.DateColumn, m.DescriptionColumn, m.AmountColumn }.Any(column => column is < 0 or > 200)
+                || m.DirectionColumn is not null && string.IsNullOrWhiteSpace(m.IncomingValue))
+                return Results.BadRequest(new { code = "Statement.Mapping", message = "Sütun eşleştirmesi geçersiz; tarih, açıklama ve tutar sütunlarını seçin." });
+            var lines = StatementTable.ReadLines(rows, m).Select(l => new ReadLine(l.BookedAt, l.Amount, l.Description, l.Sender, l.Reference,
+                request.CodePrefix is { } code ? PaymentCodes.Find(l.Description, code, request.CodeAlphabet) : null)).ToList();
+            return Results.Ok(new { iban = StatementTable.StatementIban(rows, m.HeaderRow), lines });
+        });
+
         internalApi.MapGet("/iban/{iban}", (string iban) =>
         {
             var normalized = Iban.Normalize(iban);
@@ -83,4 +114,12 @@ public static class PaymentEndpoints
             return checkout is null ? Results.BadRequest("PAYTR notification failed: bad hash") : Results.Text("OK");
         }).DisableAntiforgery();
     }
+
+    private static byte[]? Decode(string? base64)
+    {
+        try { return Convert.FromBase64String(base64 ?? "") is { Length: > 0 and <= MaxStatementBytes } content ? content : null; }
+        catch (FormatException) { return null; }
+    }
+
+    private static IResult FileProblem() => Results.BadRequest(new { code = "Statement.File", message = "Ekstre dosyasını seçin (CSV ya da .xlsx, en çok 5 MB)." });
 }

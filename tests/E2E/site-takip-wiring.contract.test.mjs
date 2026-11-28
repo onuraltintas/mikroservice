@@ -9,7 +9,7 @@ const root = new URL('../../', import.meta.url);
 const read = file => readFileSync(new URL(file, root), 'utf8').replace(/\r\n/g, '\n');
 const exists = file => existsSync(new URL(file, root));
 
-test('the gateway routes Site Takip only when switched on and opens only CMS, public and payment callbacks', () => {
+test('the gateway routes Site Takip only when switched on and opens only CMS and public pages', () => {
   const routing = read('services/api-gateway/Configuration/OptionalProductRouting.cs');
   assert.match(routing, /new\("SiteManagement:Enabled", "site-management-cluster", "\/api\/site-management"\)/);
   assert.match(routing, /Products = \[[^\]]*SiteManagement[^\]]*\]/);
@@ -19,7 +19,6 @@ test('the gateway routes Site Takip only when switched on and opens only CMS, pu
   assert.deepEqual(anonymous, [
     '/api/site-management/v1/cms/{**catch-all}',
     '/api/site-management/v1/public/{**catch-all}',
-    '/api/site-management/v1/webhooks/{**catch-all}',
   ]);
   assert.ok(routes.some(([, route]) => route.Match.Path === '/api/site-management/{**catch-all}' && !route.AuthorizationPolicy),
     'Everything else needs a signed-in user.');
@@ -134,4 +133,22 @@ test('Inbox: the bell reads the shared notification service with the site-takip 
   assert.doesNotMatch(read('services/site-management-service/SiteManagement.Infrastructure/SiteManagementDbContext.cs'), /UserNotifications/);
   assert.match(read('clients/site-management/src/app/core/api.service.ts'), /const INBOX = '\/api\/notifications\/inbox';[\s\S]*INBOX_APP = 'site-takip'/);
   assert.match(read('clients/site-management-mobile/lib/features/me/me_screens.dart'), /\/api\/notifications\/inbox\?app=site-takip/);
+});
+
+test('Payments: card keys and provider callbacks live in the shared payment service; Site Takip only applies its results', () => {
+  const routing = read('services/api-gateway/Configuration/OptionalProductRouting.cs');
+  assert.match(routing, /new\("Payments:Enabled", "payment-cluster", "\/api\/payments"\)/);
+  const proxy = JSON.parse(read('services/api-gateway/appsettings.json')).ReverseProxy;
+  const routes = Object.values(proxy.Routes).filter(route => route.ClusterId === 'payment-cluster');
+  assert.deepEqual(routes.map(route => [route.Match.Path, route.AuthorizationPolicy]), [['/api/payments/callbacks/{**catch-all}', 'Anonymous']],
+    'only the provider callbacks are public; products use the internal key');
+  const program = read('services/site-management-service/SiteManagement.API/Program.cs');
+  assert.match(program, /AddHttpClient<[^>]*IPaymentService, [^>]*PaymentServiceClient>/);
+  assert.match(program, /AddConsumer<[^>]*PaymentCheckoutCompletedConsumer>/);
+  assert.ok(!exists('services/site-management-service/SiteManagement.Infrastructure/Payments/CardGateways.cs'), 'no provider code in Site Takip');
+  assert.doesNotMatch(read('services/site-management-service/SiteManagement.API/CardPaymentEndpoints.cs'), /webhooks/);
+  const entity = read('services/site-management-service/SiteManagement.Domain/PaymentChannelEntities.cs');
+  assert.doesNotMatch(entity, /ProtectedSecret|ProtectedSalt/, 'Site Takip keeps no provider keys');
+  const overlay = read('docker-compose.site-management.production.yml');
+  assert.match(overlay, /Services__PaymentService: http:\/\/payment-service:8080/);
 });

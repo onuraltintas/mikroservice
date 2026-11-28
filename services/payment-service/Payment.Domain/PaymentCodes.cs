@@ -20,10 +20,14 @@ public static class PaymentCodes
         return $"{prefix}-{RandomNumberGenerator.GetString(Alphabet, Length)}";
     }
 
-    public static string? Find(string? text, string prefix)
+    /// <summary>Billing's codes leave out L as well ("23456789ABCDEFGHJKMNPQRSTUVWXYZ"): it passes its own alphabet.</summary>
+    public static bool IsValidAlphabet(string? alphabet) => alphabet is { Length: >= 10 and <= 36 } && alphabet.All(c => c is >= 'A' and <= 'Z' or >= '0' and <= '9');
+
+    public static string? Find(string? text, string prefix, string? alphabet = null)
     {
-        if (string.IsNullOrWhiteSpace(text) || !IsValidPrefix(prefix)) return null;
-        var match = Regex.Match(text.ToUpperInvariant(), $@"(?<![A-Z0-9]){prefix}[\s\-_.]?([{Alphabet}]{{{Length}}})(?![A-Z0-9])", RegexOptions.None, TimeSpan.FromMilliseconds(100));
+        alphabet ??= Alphabet;
+        if (string.IsNullOrWhiteSpace(text) || !IsValidPrefix(prefix) || !IsValidAlphabet(alphabet)) return null;
+        var match = Regex.Match(text.ToUpperInvariant(), $@"(?<![A-Z0-9]){prefix}[\s\-_.]{{0,3}}([{alphabet}]{{{Length}}})(?![A-Z0-9])", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
         return match.Success ? $"{prefix}-{match.Groups[1].Value}" : null;
     }
 }

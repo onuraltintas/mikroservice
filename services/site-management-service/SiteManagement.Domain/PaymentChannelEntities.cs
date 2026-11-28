@@ -37,15 +37,8 @@ public sealed class PropertyCardSettings
 {
     public Guid Id { get; set; }
     public Guid PropertyId { get; set; }
-    public string ProviderKey { get; set; } = "iyzico";
+    /// <summary>The site's switch. The provider and its keys are kept by the shared payment service (28.11.2026).</summary>
     public bool IsEnabled { get; set; }
-    public bool TestMode { get; set; } = true;
-    /// <summary>iyzico API key / PayTR merchant id.</summary>
-    public string? MerchantIdOrApiKey { get; set; }
-    /// <summary>iyzico secret key / PayTR merchant key (protected).</summary>
-    public string? ProtectedSecret { get; set; }
-    /// <summary>PayTR merchant salt (protected); unused for iyzico.</summary>
-    public string? ProtectedSalt { get; set; }
     public decimal CommissionPercent { get; set; }
     public bool PassCommissionToResident { get; set; }
     public long MinAmountMinorUnits { get; set; } = 100;

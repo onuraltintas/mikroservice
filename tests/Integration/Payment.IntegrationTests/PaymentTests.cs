@@ -198,4 +198,41 @@ public sealed class PaymentTests(PaymentHost host)
         Assert.False((await Json(await host.Internal().GetAsync("/api/internal/payments/iban/TR330006100519786457841327"))).GetProperty("valid").GetBoolean());
         Assert.Matches("^EDU-[A-HJ-NP-Z2-9]{6}$", (await Json(await host.Internal().PostAsync("/api/internal/payments/payment-codes/EDU", null))).GetProperty("code").GetString()!);
     }
+
+    [Fact]
+    public void The_iyzico_authorisation_header_has_the_documented_shape()
+    {
+        var header = IyzicoCardGateway.Authorization("api", "secret", "123", "/payment/bin/check", "{}");
+        Assert.StartsWith("IYZWSv2 ", header);
+        var decoded = Encoding.UTF8.GetString(Convert.FromBase64String(header["IYZWSv2 ".Length..]));
+        Assert.Matches("^apiKey:api&randomKey:123&signature:[0-9a-f]{64}$", decoded);
+    }
+
+    [Fact]
+    public async Task A_table_statement_is_previewed_with_guessed_columns_and_read_with_the_confirmed_ones()
+    {
+        var content = Convert.ToBase64String(HalkbankSample.File(HalkbankSample.Iban,
+            ("08.09.2026", "2026-09-08-10.46.56.075171", "200,00", "A", "HAVALE,EDU-7K4Q2M,TR33"),
+            ("08.09.2026", "2026-09-08-12.18.42.776000", "801,74", "B", "VERGİ TAHSİLATI")));
+        var preview = await Json(await host.Internal().PostAsJsonAsync("/api/internal/payments/statements/preview", new { fileName = "halkbank.csv", contentBase64 = content }));
+        var suggested = preview.GetProperty("suggested");
+        Assert.Equal(6, suggested.GetProperty("headerRow").GetInt32());
+        Assert.Equal("A", suggested.GetProperty("incomingValue").GetString());
+        Assert.True(preview.GetProperty("rows").GetArrayLength() > 6);
+
+        var read = await Json(await host.Internal().PostAsJsonAsync("/api/internal/payments/statements/read", new
+        {
+            fileName = "halkbank.csv", contentBase64 = content, mapping = JsonSerializer.Deserialize<object>(suggested.GetRawText()),
+            codePrefix = "EDU", codeAlphabet = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
+        }));
+        Assert.Equal(HalkbankSample.Iban, read.GetProperty("iban").GetString());
+        var line = Assert.Single(read.GetProperty("lines").EnumerateArray());
+        Assert.Equal(200m, line.GetProperty("amount").GetDecimal());
+        Assert.Equal("EDU-7K4Q2M", line.GetProperty("paymentCode").GetString());
+
+        var bad = await host.Internal().PostAsJsonAsync("/api/internal/payments/statements/read", new { fileName = "x.csv", contentBase64 = content, mapping = new { headerRow = 999, dateColumn = 0, descriptionColumn = 1, amountColumn = 2 } });
+        Assert.Contains("Statement.Mapping", await bad.Content.ReadAsStringAsync());
+        var xls = await host.Internal().PostAsJsonAsync("/api/internal/payments/statements/preview", new { fileName = "x.xls", contentBase64 = Convert.ToBase64String([0xD0, 0xCF, 0x11, 0xE0, 1, 2]) });
+        Assert.Contains(".xls", await xls.Content.ReadAsStringAsync());
+    }
 }

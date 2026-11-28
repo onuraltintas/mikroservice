@@ -8,7 +8,7 @@ using SiteManagement.Infrastructure.Payments;
 
 namespace SiteManagement.API;
 
-/// <summary>Plan 2.6a: card payment settings (manager), starting a payment (resident) and provider notifications.</summary>
+/// <summary>Plan 2.6a: card payment settings (manager) and starting a payment (resident), through the shared payment service.</summary>
 public static class CardPaymentEndpoints
 {
     public static void MapCardPaymentEndpoints(this WebApplication app)
@@ -38,9 +38,8 @@ public static class CardPaymentEndpoints
             var buyer = new CardBuyer(space > 0 ? fullName[..space] : fullName, space > 0 ? fullName[(space + 1)..] : "-",
                 user.FindFirstValue(ClaimTypes.Email) ?? user.FindFirstValue("email") ?? profile?.Email ?? "sakin@onalsitetakip.com",
                 profile?.PhoneNumber ?? "+900000000000", ClientIp(http));
-            var apiBase = configuration["SiteManagement:PublicApiBaseUrl"] ?? $"{http.Request.Scheme}://{http.Request.Host}";
-            var webBase = configuration["SiteManagement:WebBaseUrl"] ?? apiBase;
-            return Results.Ok(await ops.StartAsync(propertyId, access.UserId, request, buyer, apiBase, webBase, ct));
+            var webBase = configuration["SiteManagement:WebBaseUrl"] ?? $"{http.Request.Scheme}://{http.Request.Host}";
+            return Results.Ok(await ops.StartAsync(propertyId, access.UserId, request, buyer, webBase, ct));
         });
         members.MapGet("/payments/card/{intentId:guid}", async (Guid propertyId, Guid intentId, HttpContext http, CardPaymentOperations ops, CancellationToken ct) =>
         {
@@ -48,26 +47,7 @@ public static class CardPaymentEndpoints
             var status = await ops.GetStatusAsync(propertyId, intentId, access.UserId, access.Has(PropertyRole.PropertyManager, PropertyRole.BoardMember, PropertyRole.Auditor), ct);
             return status is null ? Results.NotFound() : Results.Ok(status);
         });
-
-        // ---- Provider notifications (anonymous; authenticity comes from the provider check) ----
-        app.MapPost("/api/site-management/v1/webhooks/card/iyzico/{intentId:guid}", async (Guid intentId, HttpRequest request, IConfiguration configuration,
-            CardPaymentOperations ops, CancellationToken ct) =>
-        {
-            var form = request.HasFormContentType ? (await request.ReadFormAsync(ct)).ToDictionary(k => k.Key, v => v.Value.ToString()) : [];
-            var status = await ops.CompleteAsync("iyzico", intentId, form, ct);
-            var web = configuration["SiteManagement:WebBaseUrl"] ?? "";
-            return status is null ? Results.BadRequest() : Results.Redirect($"{web.TrimEnd('/')}/panel/odeme-sonuc?odeme={intentId}");
-        }).AllowAnonymous().DisableAntiforgery();
-
-        app.MapPost("/api/site-management/v1/webhooks/card/paytr", async (HttpRequest request, CardPaymentOperations ops, CancellationToken ct) =>
-        {
-            if (!request.HasFormContentType) return Results.BadRequest();
-            var form = (await request.ReadFormAsync(ct)).ToDictionary(k => k.Key, v => v.Value.ToString());
-            if (!Guid.TryParseExact(form.GetValueOrDefault("merchant_oid") ?? "", "N", out var intentId)) return Results.BadRequest();
-            var status = await ops.CompleteAsync("paytr", intentId, form, ct);
-            // PayTR expects the plain text "OK" once the notification is accepted.
-            return status is null ? Results.BadRequest("PAYTR notification failed: bad hash") : Results.Text("OK");
-        }).AllowAnonymous().DisableAntiforgery();
+        // Provider callbacks go to the shared payment service (/api/payments/callbacks, 28.11.2026); its result arrives as an event.
     }
 
     private static string ClientIp(HttpContext http)
