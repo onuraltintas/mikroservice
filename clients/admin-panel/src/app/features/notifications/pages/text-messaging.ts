@@ -1,6 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { ToasterService } from '../../../core/services/toaster.service';
 import { NotificationChannelsService, TextMessagingSettings, TextMessagingStats } from '../../../core/services/notification-channels.service';
 
 /** The platform's single Netgsm account (28.11.2026). Each product decides who gets SMS; Site Takip sets a monthly allowance per site. */
@@ -14,7 +15,6 @@ import { NotificationChannelsService, TextMessagingSettings, TextMessagingStats 
         <h1 class="text-2xl font-bold text-(--ui-text)">SMS (Netgsm)</h1>
         <p class="text-sm text-(--ui-text-muted)">Tüm ürünler için tek OnAl Netgsm hesabı. Sitelerin aylık SMS hakkı Site Takip → Siteler &amp; Paketler'den verilir.</p>
       </header>
-      @if (feedback()) { <div class="ui-card p-3.5 text-sm font-semibold" style="border-inline-start: 4px solid var(--ui-success);">{{ feedback() }}</div> }
       @if (error()) { <div class="rounded-lg bg-(--ui-danger-soft) p-3 text-(--ui-danger)" role="alert">{{ error() }}</div> }
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <form class="ui-card p-5 space-y-4" (ngSubmit)="saveSms()">
@@ -87,11 +87,11 @@ import { NotificationChannelsService, TextMessagingSettings, TextMessagingStats 
 })
 export class TextMessagingComponent implements OnInit {
   private readonly service = inject(NotificationChannelsService);
+  private readonly toaster = inject(ToasterService);
   readonly smsSettings = signal<TextMessagingSettings | null>(null);
   readonly smsStats = signal<TextMessagingStats | null>(null);
   readonly smsBusy = signal(false);
   readonly error = signal<string | null>(null);
-  readonly feedback = signal<string | null>(null);
   smsEnabled = false;
   smsUserCode = '';
   smsSender = '';
@@ -113,8 +113,8 @@ export class TextMessagingComponent implements OnInit {
     this.error.set(null);
     this.service.saveTextMessaging({ enabled: this.smsEnabled, userCode: this.smsUserCode.trim(), senderName: this.smsSender.trim(), password: this.smsPassword.trim() || null })
       .subscribe({
-        next: s => { this.smsBusy.set(false); this.smsSettings.set(s); this.smsEnabled = s.enabled; this.smsPassword = ''; this.feedback.set(s.enabled ? 'Netgsm hesabı doğrulandı, SMS açık.' : 'SMS ayarları kaydedildi (kapalı).'); },
-        error: err => { this.smsBusy.set(false); this.error.set(err?.error?.message ?? 'SMS ayarları kaydedilemedi.'); }
+        next: s => { this.smsBusy.set(false); this.smsSettings.set(s); this.smsEnabled = s.enabled; this.smsPassword = ''; this.toaster.success(s.enabled ? 'Netgsm hesabı doğrulandı, SMS açık.' : 'SMS ayarları kaydedildi (kapalı).'); },
+        error: err => { this.smsBusy.set(false); this.toaster.error(err?.error?.message ?? 'SMS ayarları kaydedilemedi.'); }
       });
   }
 
@@ -122,8 +122,8 @@ export class TextMessagingComponent implements OnInit {
     this.smsBusy.set(true);
     this.error.set(null);
     this.service.testText(this.smsTestPhone.trim()).subscribe({
-      next: r => { this.smsBusy.set(false); this.feedback.set(`Deneme SMS'i gönderildi (Netgsm iş no: ${r.providerMessageId ?? '—'}).`); this.loadSms(); },
-      error: err => { this.smsBusy.set(false); this.error.set(err?.error?.message ?? "Deneme SMS'i gönderilemedi."); }
+      next: r => { this.smsBusy.set(false); this.toaster.success(`Deneme SMS'i gönderildi (Netgsm iş no: ${r.providerMessageId ?? '—'}).`); this.loadSms(); },
+      error: err => { this.smsBusy.set(false); this.toaster.error(err?.error?.message ?? "Deneme SMS'i gönderilemedi."); }
     });
   }
 }

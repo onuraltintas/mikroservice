@@ -2,6 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { finalize } from 'rxjs';
+import { ToasterService } from '../../core/services/toaster.service';
 import {
   AdminCmsSection,
   AdminPropertyItem,
@@ -49,12 +50,6 @@ const COMPANY_FIELDS: { key: keyof SiteCompanyProfile; label: string; type?: str
         <button type="button" [class]="tab() === 'cms' ? 'primary' : 'secondary'" (click)="switchTab('cms')">Ana Sayfa (CMS)</button>
         <button type="button" [class]="tab() === 'inquiries' ? 'primary' : 'secondary'" (click)="switchTab('inquiries')">Demo Talepleri</button>
       </nav>
-
-      @if (feedback()) {
-        <div class="ui-card p-3.5 text-sm font-semibold" style="border-inline-start: 4px solid var(--ui-success);">
-          {{ feedback() }}
-        </div>
-      }
 
       @if (error()) {
         <div class="ui-card p-4" role="alert" style="border-inline-start: 4px solid var(--ui-danger);">
@@ -191,7 +186,7 @@ const COMPANY_FIELDS: { key: keyof SiteCompanyProfile; label: string; type?: str
               }
             </div>
             @if (c.logoUrl) { <img [src]="c.logoUrl" alt="Logo önizleme" class="h-12" /> }
-            <div class="ui-actions"><button type="submit" class="primary">Kaydet</button></div>
+            <div class="ui-actions"><button type="submit" class="primary" [disabled]="savingCompany()">{{ savingCompany() ? 'Kaydediliyor…' : 'Kaydet' }}</button></div>
           </form>
         }
       }
@@ -306,11 +301,13 @@ const COMPANY_FIELDS: { key: keyof SiteCompanyProfile; label: string; type?: str
 })
 export class SiteManagementAdminComponent implements OnInit {
   private readonly service = inject(SiteManagementAdminService);
+  // Save results are toasts (28.11.2026): a card at the top of the page was out of sight below a long form.
+  private readonly toaster = inject(ToasterService);
 
   readonly tab = signal<AdminTab>('overview');
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
-  readonly feedback = signal<string | null>(null);
+  readonly savingCompany = signal(false);
 
   readonly overview = signal<SiteManagementAdminOverview | null>(null);
   readonly properties = signal<AdminPropertyItem[]>([]);
@@ -342,7 +339,6 @@ export class SiteManagementAdminComponent implements OnInit {
 
   switchTab(next: AdminTab): void {
     this.tab.set(next);
-    this.feedback.set(null);
     this.error.set(null);
     this.refreshCurrent();
   }
@@ -394,9 +390,11 @@ export class SiteManagementAdminComponent implements OnInit {
   saveCompany(): void {
     const c = this.company();
     if (!c) return;
-    this.service.saveCompany(c).subscribe({
-      next: saved => { this.company.set(saved); this.feedback.set('Şirket bilgileri kaydedildi.'); },
-      error: err => this.error.set(err?.error?.message ?? 'Şirket bilgileri kaydedilemedi.')
+    if (this.savingCompany()) return;
+    this.savingCompany.set(true);
+    this.service.saveCompany(c).pipe(finalize(() => this.savingCompany.set(false))).subscribe({
+      next: saved => { this.company.set(saved); this.toaster.success('Şirket bilgileri kaydedildi.'); },
+      error: err => this.toaster.error(err?.error?.message ?? 'Şirket bilgileri kaydedilemedi.')
     });
   }
 
@@ -414,10 +412,10 @@ export class SiteManagementAdminComponent implements OnInit {
     }).subscribe({
       next: () => {
         this.editingProperty.set(null);
-        this.feedback.set(`${prop.name} plan ve limit ayarları güncellendi.`);
+        this.toaster.success(`${prop.name} plan ve limit ayarları güncellendi.`);
         this.loadProperties();
       },
-      error: () => this.error.set('Plan ayarları güncellenemedi.')
+      error: () => this.toaster.error('Plan ayarları güncellenemedi.')
     });
   }
 
@@ -440,20 +438,20 @@ export class SiteManagementAdminComponent implements OnInit {
       displayOrder: this.cmsOrder
     }).subscribe({
       next: () => {
-        this.feedback.set(`CMS bölümü (${this.cmsKey}) kaydedildi.`);
+        this.toaster.success(`CMS bölümü (${this.cmsKey}) kaydedildi.`);
         this.loadCms();
       },
-      error: () => this.error.set('CMS bölümü kaydedilemedi.')
+      error: () => this.toaster.error('CMS bölümü kaydedilemedi.')
     });
   }
 
   markReviewed(id: string): void {
     this.service.markInquiryReviewed(id).subscribe({
       next: () => {
-        this.feedback.set('Talep incelendi olarak işaretlendi.');
+        this.toaster.success('Talep incelendi olarak işaretlendi.');
         this.loadInquiries();
       },
-      error: () => this.error.set('Talep güncellenemedi.')
+      error: () => this.toaster.error('Talep güncellenemedi.')
     });
   }
 
