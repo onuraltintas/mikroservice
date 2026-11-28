@@ -1,0 +1,13 @@
+# onalsitetakip.com: only the public pages are for search engines; sign-in, invitations and the panel are not.
+User-agent: *
+Allow: /
+Disallow: /panel
+Disallow: /giris
+Disallow: /kayit
+Disallow: /davet/
+Disallow: /sifremi-unuttum
+Disallow: /sifre-yenile
+Disallow: /eposta-dogrula
+Disallow: /api/
+
+Sitemap: https://onalsitetakip.com/sitemap.xml

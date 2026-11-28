@@ -1,7 +1,8 @@
-import { Component, computed, inject, input } from '@angular/core';
-import { Title } from '@angular/platform-browser';
+import { Component, computed, effect, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { CompanyService } from '../../core/company.service';
+import { LEGAL_DESCRIPTIONS } from '../../core/public-seo';
+import { SeoService } from '../../core/seo.service';
 
 interface Doc { title: string; updated: string; sections: { h: string; p: string[] }[] }
 
@@ -60,11 +61,19 @@ const DOCS: Record<string, Doc> = {
 })
 export class LegalPage {
   private readonly company = inject(CompanyService);
-  private readonly titleSvc = inject(Title);
+  private readonly seo = inject(SeoService);
   readonly doc = computed(() => DOCS[this.docId()] ?? null);
   readonly docId = input<string>('', { alias: 'doc' });
 
-  constructor() { this.company.load(); queueMicrotask(() => this.titleSvc.setTitle(`${this.doc()?.title ?? 'Belge'} — OnAl Site Takip`)); }
+  constructor() {
+    this.company.load();
+    // Moving from one legal text to another reuses this page: title, description and canonical follow the document.
+    effect(() => {
+      const id = this.docId();
+      const doc = this.doc();
+      this.seo.set({ title: doc?.title ?? 'Belge bulunamadı', description: doc ? LEGAL_DESCRIPTIONS[id] : null, path: `/yasal/${id}`, index: !!doc });
+    });
+  }
 
   fill(p: string): string {
     const c = this.company.info();

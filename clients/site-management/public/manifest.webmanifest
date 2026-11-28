@@ -1,0 +1,13 @@
+{
+  "name": "OnAl Site Takip",
+  "short_name": "Site Takip",
+  "lang": "tr",
+  "start_url": "/panel",
+  "display": "standalone",
+  "background_color": "#0B1120",
+  "theme_color": "#0F766E",
+  "icons": [
+    { "src": "/brand/onal-site-takip-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

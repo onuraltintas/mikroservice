@@ -1,6 +1,7 @@
 import { Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { LucideDynamicIcon } from '@lucide/angular';
+import { PRICING_FAQ } from '../../core/public-seo';
 
 @Component({
   selector: 'app-pricing',
@@ -41,10 +42,5 @@ export class PricingPage {
   ];
   readonly included = ['Sınırsız yönetici, denetçi ve sakin', 'Otomatik aidat ve hatırlatma', 'Banka ekstresi eşleştirme', 'Kartla ödeme (sitenin kendi POS\'u)',
     'Gecikme tazminatı (KMK m.20)', 'Raporlar, Excel ve PDF', 'Mobil uygulama', 'E-posta ve telefon desteği'];
-  readonly faq = [
-    { q: 'Deneme bitince verilerim ne olur?', a: 'Silinmez. Site salt okunur olur; sakinler ödeme yapmaya devam eder. Planı aldığınızda kaldığınız yerden sürer.' },
-    { q: 'Kartla ödemelerde para nereye gider?', a: 'Doğrudan sitenin kendi iyzico ya da PayTR hesabına. OnAl parayı tutmaz.' },
-    { q: 'Daire sayım artarsa?', a: 'Bir üst plana geçersiniz; fark gün sayısına göre hesaplanır.' },
-    { q: 'Eski kayıtlarımı aktarabilir miyim?', a: 'Daire ve sakin listesini Excel\'den, açılış bakiyelerini hesaplardan girersiniz. Kurulumda yardımcı oluyoruz.' }
-  ];
+  readonly faq = PRICING_FAQ;
 }

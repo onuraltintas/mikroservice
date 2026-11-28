@@ -123,6 +123,20 @@ Web ve mobil `GET /api/notifications/inbox?app=site-takip` ve `POST /api/notific
 okunma sayısını Site Takip `POST /api/internal/notifications/inbox/group-reads` ile (iç servis anahtarı,
 `INTERNAL_SERVICE_API_KEY`) alır; bildirim servisine ulaşılamazsa sayfada "—" görünür.
 
+## SEO (arama motorları)
+
+28.11.2026'dan beri açık sayfalar derlemede hazır HTML olarak üretilir (Angular `outputMode: static`): `/`, `/fiyatlar`,
+`/iletisim`, `/yasal/{kvkk,gizlilik,kullanim,cerez}`. Her birinde kendi başlığı, açıklaması, kanonik adresi, bağlantı önizlemesi
+(og/twitter, `brand/onal-site-takip-og.png`) ve yapılandırılmış veri (ana sayfa: kuruluş + yazılım, fiyatlar: SSS, iletişim)
+var. Giriş, kayıt, davet ve `/panel` uygulama kabuğudur (`index.csr.html`, noindex) ve robots.txt'te kapalıdır.
+
+- Yeni açık sayfa eklenirse: rotaya `data.seo` (açıklama, `index: true`), `app.routes.server.ts`'e Prerender ve `public/sitemap.xml`'e
+  adres eklenir; sözleşme testi üçünün aynı olduğunu denetler.
+- Canlıya çıkınca: Google Search Console'da `onalsitetakip.com` alan adı mülkü (Hostinger DNS'e `google-site-verification`
+  TXT kaydı), site haritası `https://onalsitetakip.com/sitemap.xml` gönderilir; Bing Webmaster Tools'a Search Console'dan aktarılabilir.
+- Denetim: `curl -s https://onalsitetakip.com/fiyatlar | grep -o '<title>[^<]*'` başlığı göstermeli (JavaScript gerekmez);
+  `curl -s https://onalsitetakip.com/panel | grep robots` → `noindex, nofollow`.
+
 ## Yedekleme ve geri yükleme
 
 - Veritabanı gece yedeğindedir (`infrastructure/backup/eduivme-db-backup.sh` tüm veritabanlarını alır).

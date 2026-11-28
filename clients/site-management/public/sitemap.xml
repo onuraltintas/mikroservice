@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The public pages of onalsitetakip.com. Keep in step with the indexed routes (data.seo.index) in app.routes.ts. -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://onalsitetakip.com/</loc><lastmod>2026-11-28</lastmod><changefreq>weekly</changefreq><priority>1.0</priority></url>
+  <url><loc>https://onalsitetakip.com/fiyatlar</loc><lastmod>2026-11-28</lastmod><changefreq>monthly</changefreq><priority>0.9</priority></url>
+  <url><loc>https://onalsitetakip.com/iletisim</loc><lastmod>2026-11-28</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://onalsitetakip.com/yasal/kvkk</loc><lastmod>2026-11-28</lastmod><changefreq>yearly</changefreq><priority>0.3</priority></url>
+  <url><loc>https://onalsitetakip.com/yasal/gizlilik</loc><lastmod>2026-11-28</lastmod><changefreq>yearly</changefreq><priority>0.3</priority></url>
+  <url><loc>https://onalsitetakip.com/yasal/kullanim</loc><lastmod>2026-11-28</lastmod><changefreq>yearly</changefreq><priority>0.3</priority></url>
+  <url><loc>https://onalsitetakip.com/yasal/cerez</loc><lastmod>2026-11-28</lastmod><changefreq>yearly</changefreq><priority>0.3</priority></url>
+</urlset>

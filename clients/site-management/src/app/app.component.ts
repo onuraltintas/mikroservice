@@ -2,6 +2,7 @@ import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterOutlet } from '@angular/router';
 import { LucideDynamicIcon } from '@lucide/angular';
+import { SeoService } from './core/seo.service';
 import { ToastService } from './core/toast.service';
 import { ConfirmService } from './ui/confirm.service';
 import { ModalComponent } from './ui/modal.component';
@@ -45,6 +46,8 @@ export class AppComponent {
   readonly toasts = inject(ToastService);
   readonly confirm = inject(ConfirmService);
   readonly reason = signal('');
+
+  constructor() { inject(SeoService).start(); }
 
   icon(tone: string): string {
     return tone === 'success' ? 'circle-check' : tone === 'error' ? 'circle-x' : tone === 'warning' ? 'triangle-exclamation-point' : 'info';

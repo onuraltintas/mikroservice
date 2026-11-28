@@ -73,7 +73,7 @@ test('the web image allows only its own scripts: the theme line in index.html ma
   assert.ok(headers.includes(`'sha256-${hash}'`), `CSP must allow the theme script by its hash sha256-${hash}`);
   assert.doesNotMatch(headers, /script-src[^;]*'unsafe-inline'/);
   const nginx = read('clients/site-management/deploy/nginx.conf');
-  assert.match(nginx, /try_files \$uri \$uri\/ \/index\.html;/);
+  assert.match(nginx, /try_files \$uri \$uri\/index\.html \/index\.csr\.html;/);
   assert.match(nginx, /location = \/health\/live/);
   assert.match(read('clients/site-management/Dockerfile'), /FROM nginxinc\/nginx-unprivileged/);
 });
@@ -151,4 +151,30 @@ test('Payments: card keys and provider callbacks live in the shared payment serv
   assert.doesNotMatch(entity, /ProtectedSecret|ProtectedSalt/, 'Site Takip keeps no provider keys');
   const overlay = read('docker-compose.site-management.production.yml');
   assert.match(overlay, /Services__PaymentService: http:\/\/payment-service:8080/);
+});
+
+test('SEO: the public pages are prerendered, listed in the site map and indexable; everything else is kept out', () => {
+  const angular = JSON.parse(read('clients/site-management/angular.json')).projects['site-management'].architect.build.options;
+  assert.equal(angular.outputMode, 'static');
+  assert.equal(angular.server, 'src/main.server.ts');
+  const serverRoutes = read('clients/site-management/src/app/app.routes.server.ts');
+  const routes = read('clients/site-management/src/app/app.routes.ts');
+  const sitemap = read('clients/site-management/public/sitemap.xml');
+  const content = read('clients/site-management/src/app/core/public-seo.ts');
+  const legal = JSON.parse(content.match(/LEGAL_DOCUMENTS = (\[[^\]]*\])/)[1].replace(/'/g, '"'));
+  const pages = ['/', '/fiyatlar', '/iletisim', ...legal.map(doc => `/yasal/${doc}`)];
+  assert.deepEqual([...sitemap.matchAll(/<loc>https:\/\/onalsitetakip\.com([^<]*)<\/loc>/g)].map(m => m[1]), pages, 'the site map lists exactly the public pages');
+  for (const path of ['fiyatlar', 'iletisim']) {
+    assert.match(serverRoutes, new RegExp(`path: '${path}', renderMode: RenderMode\\.Prerender`));
+    assert.match(routes, new RegExp(`path: '${path}'[\\s\\S]{0,400}?seo: \\{ index: true`));
+  }
+  assert.match(serverRoutes, /path: '\*\*', renderMode: RenderMode\.Client/);
+  // The app shell (sign-in, panel, unknown addresses) is noindex; nginx serves it for every path that is not a page.
+  assert.match(read('clients/site-management/src/index.html'), /<meta name="robots" content="noindex, nofollow" \/>/);
+  assert.match(read('clients/site-management/deploy/nginx.conf'), /try_files \$uri \$uri\/index\.html \/index\.csr\.html;/);
+  const robots = read('clients/site-management/public/robots.txt');
+  for (const path of ['/panel', '/giris', '/kayit', '/davet/', '/api/']) assert.ok(robots.includes(`Disallow: ${path}`), path);
+  assert.match(robots, /Sitemap: https:\/\/onalsitetakip\.com\/sitemap\.xml/);
+  // Prerendering has no API: requests fail at once instead of hanging the build.
+  assert.match(read('clients/site-management/src/app/app.config.ts'), /withInterceptors\(\[offlineWhenPrerendering, authInterceptor\]\)/);
 });

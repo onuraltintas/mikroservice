@@ -27,10 +27,10 @@ export class SessionService {
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
 
-  readonly token = signal<string | null>(this.read(TOKEN_KEY, sessionStorage));
+  readonly token = signal<string | null>(this.read(TOKEN_KEY, () => sessionStorage));
   readonly profile = signal<UserProfile | null>(null);
   readonly properties = signal<PropertySummary[]>([]);
-  readonly propertyId = signal<string | null>(this.read(PROPERTY_KEY, localStorage));
+  readonly propertyId = signal<string | null>(this.read(PROPERTY_KEY, () => localStorage));
   readonly plan = signal<PlanInfo | null>(null);
   readonly ready = signal(false);
 
@@ -131,7 +131,8 @@ export class SessionService {
     try { token ? sessionStorage.setItem(TOKEN_KEY, token) : sessionStorage.removeItem(TOKEN_KEY); } catch { /* storage off */ }
   }
 
-  private read(key: string, store: Storage): string | null { try { return store.getItem(key); } catch { return null; } }
+  // The store is looked up inside try: prerendering (no browser storage) reads nothing instead of failing.
+  private read(key: string, store: () => Storage): string | null { try { return store().getItem(key); } catch { return null; } }
 }
 
 /** Adds the token; on 401 refreshes once from the cookie and retries, else signs out. */
