@@ -1,20 +1,6 @@
 namespace SiteManagement.Domain;
 
 /// <summary>Plan section 3: the in-app notification box (bell) of a user.</summary>
-public sealed class UserNotification
-{
-    public Guid Id { get; set; }
-    public Guid? PropertyId { get; set; }
-    public Guid UserId { get; set; }
-    public string Category { get; set; } = string.Empty;
-    public string Title { get; set; } = string.Empty;
-    public string Body { get; set; } = string.Empty;
-    public string? Link { get; set; }
-    public Guid? BroadcastId { get; set; }
-    public DateTimeOffset CreatedAtUtc { get; set; }
-    public DateTimeOffset? ReadAtUtc { get; set; }
-}
-
 public sealed class NotificationPreference
 {
     public Guid Id { get; set; }

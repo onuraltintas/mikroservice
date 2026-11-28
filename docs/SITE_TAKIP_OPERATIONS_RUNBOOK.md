@@ -112,6 +112,14 @@ Davranış:
 - Site Takip sessiz saatlerde (22:00–08:00) gelen bildirimlerin push'unu 08:00'e erteler; uygulama içi bildirim hemen düşer.
 - Geçici hatalar (401/429/5xx) beklemeli 6 kez denenir; 12 saatte gidemeyen push gönderilmez.
 
+## Uygulama içi bildirimler (zil)
+
+28.11.2026'dan beri bildirim kutusu ortak bildirim servisindedir. Site Takip her bildirimi
+`InboxNotificationsRequestedV1` (uygulama `site-takip`, kapsam site kimliği, toplu mesajda grup = mesaj kimliği) olarak yayınlar.
+Web ve mobil `GET /api/notifications/inbox?app=site-takip` ve `POST /api/notifications/inbox/read` kullanır. Toplu mesajların
+okunma sayısını Site Takip `POST /api/internal/notifications/inbox/group-reads` ile (iç servis anahtarı,
+`INTERNAL_SERVICE_API_KEY`) alır; bildirim servisine ulaşılamazsa sayfada "—" görünür.
+
 ## Yedekleme ve geri yükleme
 
 - Veritabanı gece yedeğindedir (`infrastructure/backup/eduivme-db-backup.sh` tüm veritabanlarını alır).

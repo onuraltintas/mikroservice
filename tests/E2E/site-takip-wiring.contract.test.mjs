@@ -122,3 +122,16 @@ test('Push: one shared sender in the notification service; Site Takip only publi
   assert.match(mobile, /\/api\/notifications\/push\/devices/);
   assert.match(mobile, /'site-takip'/);
 });
+
+test('Inbox: the bell reads the shared notification service with the site-takip key; Site Takip keeps no inbox table', () => {
+  const endpoints = read('services/notification-service/Notification.API/Messaging/NotificationReceiveEndpoints.cs');
+  assert.match(endpoints, /new\("inbox-notifications-requested", typeof\(InboxNotificationsRequestedConsumer\)\)/);
+  const controller = read('services/notification-service/Notification.API/Controllers/InboxController.cs');
+  assert.match(controller, /\[Route\("api\/notifications\/inbox"\)\]/);
+  assert.match(controller, /\[Route\("api\/internal\/notifications\/inbox"\)\]\s*\[AllowAnonymous\]\s*\[Notification\.API\.InternalServiceKey\]/);
+  const ops = read('services/site-management-service/SiteManagement.Infrastructure/Notifications/NotificationOperations.cs');
+  assert.match(ops, /InboxNotificationsRequestedV1/);
+  assert.doesNotMatch(read('services/site-management-service/SiteManagement.Infrastructure/SiteManagementDbContext.cs'), /UserNotifications/);
+  assert.match(read('clients/site-management/src/app/core/api.service.ts'), /const INBOX = '\/api\/notifications\/inbox';[\s\S]*INBOX_APP = 'site-takip'/);
+  assert.match(read('clients/site-management-mobile/lib/features/me/me_screens.dart'), /\/api\/notifications\/inbox\?app=site-takip/);
+});

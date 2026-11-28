@@ -68,9 +68,22 @@ public sealed class NotificationTests(SiteManagementHost host)
             description, scope = new { unitIds = new[] { site.Units[0] } }, publish = true
         }));
 
-    private static async Task<JsonElement> InboxAsync(HttpClient client) => await Json(await client.GetAsync("/api/site-management/v1/me/notifications"));
+    private sealed record InboxItem(string Title, string Body, string? Scope, Guid? GroupId);
 
-    private static IEnumerable<string> Titles(JsonElement inbox) => inbox.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("title").GetString()!);
+    /// <summary>The in-app notifications sent to one user, newest first, as requested from the notification service (28.11.2026).</summary>
+    private async Task<List<InboxItem>> InboxAsync(Guid user)
+    {
+        await using var db = host.NewDb();
+        var rows = await db.Set<MassTransit.EntityFrameworkCoreIntegration.OutboxMessage>().AsNoTracking()
+            .Where(m => m.MessageType.Contains("InboxNotificationsRequestedV1")).OrderByDescending(m => m.SequenceNumber).Select(m => m.Body).ToListAsync();
+        return rows.Select(b => JsonDocument.Parse(b).RootElement.GetProperty("message"))
+            .Where(m => m.GetProperty("app").GetString() == "site-takip" && m.GetProperty("userIds").EnumerateArray().Any(u => u.GetGuid() == user))
+            .Select(m => new InboxItem(m.GetProperty("title").GetString()!, m.GetProperty("body").GetString()!,
+                m.TryGetProperty("scope", out var scope) && scope.ValueKind == JsonValueKind.String ? scope.GetString() : null,
+                m.TryGetProperty("groupId", out var group) && group.ValueKind == JsonValueKind.String ? group.GetGuid() : null)).ToList();
+    }
+
+    private static IEnumerable<string> Titles(List<InboxItem> inbox) => inbox.Select(i => i.Title);
 
     [Fact]
     public async Task A_published_charge_and_its_payment_reach_the_debtor()
@@ -79,22 +92,20 @@ public sealed class NotificationTests(SiteManagementHost host)
         await ChargeAsync(site, 100_000, Today.AddDays(20), "Aralık aidatı");
         await FlushAsync();
 
-        var inbox = await InboxAsync(site.Tenant);
+        var inbox = await InboxAsync(site.TenantId);
         Assert.Contains("Yeni borç: Aralık aidatı", Titles(inbox));
-        Assert.Contains("1.000,00 TL", inbox.GetProperty("items")[0].GetProperty("body").GetString());
-        Assert.DoesNotContain(Titles(await InboxAsync(site.Owner)), t => t.StartsWith("Yeni borç"));
+        Assert.Contains("1.000,00 TL", inbox[0].Body);
+        Assert.Equal(site.Id.ToString(), inbox[0].Scope);
+        Assert.DoesNotContain(Titles(await InboxAsync(site.OwnerId)), t => t.StartsWith("Yeni borç"));
 
         await Json(await site.Manager.PostAsJsonAsync(site.Url("/payments"), new
         {
             unitId = site.Units[0], financialAccountId = site.Account, paymentMethod = 1, amountMinorUnits = 100_000, paymentDate = $"{Today:yyyy-MM-dd}", description = "Elden"
         }));
         await FlushAsync();
-        inbox = await InboxAsync(site.Tenant);
+        inbox = await InboxAsync(site.TenantId);
         Assert.Contains("Ödemeniz alındı", Titles(inbox));
-        Assert.Equal(2, inbox.GetProperty("unreadCount").GetInt32());
-
-        await Json(await site.Tenant.PostAsJsonAsync("/api/site-management/v1/me/notifications/read", new { id = (Guid?)null }));
-        Assert.Equal(0, (await InboxAsync(site.Tenant)).GetProperty("unreadCount").GetInt32());
+        Assert.Equal(2, inbox.Count);
     }
 
     [Fact]
@@ -107,13 +118,13 @@ public sealed class NotificationTests(SiteManagementHost host)
             transferDate = $"{Today:yyyy-MM-dd}", senderName = "Kiracı", note = (string?)null, chargeIds = (Guid[]?)null
         }));
         await FlushAsync();
-        Assert.Contains("Yeni havale bildirimi", Titles(await InboxAsync(site.Manager)));
+        Assert.Contains("Yeni havale bildirimi", Titles(await InboxAsync(site.ManagerId)));
 
         await Json(await site.Manager.PostAsJsonAsync(site.Url($"/payment-notices/{notice.GetProperty("id").GetGuid()}/reject"), new { reason = "Hesapta görünmüyor" }));
         await FlushAsync();
-        var tenantInbox = await InboxAsync(site.Tenant);
+        var tenantInbox = await InboxAsync(site.TenantId);
         Assert.Contains("Havale bildiriminiz onaylanmadı", Titles(tenantInbox));
-        Assert.Contains("Hesapta görünmüyor", tenantInbox.GetProperty("items")[0].GetProperty("body").GetString());
+        Assert.Contains("Hesapta görünmüyor", tenantInbox[0].Body);
     }
 
     [Fact]
@@ -129,11 +140,11 @@ public sealed class NotificationTests(SiteManagementHost host)
         var again = await Json(await site.Manager.PostAsync(site.Url("/reminders/run-due-check"), null));
         Assert.Equal(0, again.GetProperty("sent").GetInt32());
 
-        var tenant = Titles(await InboxAsync(site.Tenant)).ToList();
+        var tenant = Titles(await InboxAsync(site.TenantId)).ToList();
         Assert.Contains($"Son ödeme {Today.AddDays(3):dd.MM.yyyy}", tenant);
         Assert.Contains("Ödemeniz 1 gün gecikti", tenant);
         // The owner hears about the tenant's overdue debt (site setting, on by default), not the upcoming one.
-        var owner = Titles(await InboxAsync(site.Owner)).ToList();
+        var owner = Titles(await InboxAsync(site.OwnerId)).ToList();
         Assert.Contains("Ödemeniz 1 gün gecikti", owner);
         Assert.DoesNotContain(owner, t => t.StartsWith("Son ödeme"));
 
@@ -171,8 +182,8 @@ public sealed class NotificationTests(SiteManagementHost host)
             target = (int)BroadcastTarget.Tenants, title = "Su kesintisi", body = "Yarın 10:00–14:00 arası su kesilecek.", push = true, email = false, alsoAnnouncement = true
         }));
         Assert.Equal(1, sent.GetProperty("recipientCount").GetInt32());
-        Assert.Contains("Su kesintisi", Titles(await InboxAsync(site.Tenant)));
-        Assert.DoesNotContain("Su kesintisi", Titles(await InboxAsync(site.Owner)));
+        Assert.Contains("Su kesintisi", Titles(await InboxAsync(site.TenantId)));
+        Assert.DoesNotContain("Su kesintisi", Titles(await InboxAsync(site.OwnerId)));
         await using (var db = host.NewDb())
             Assert.True(await db.Announcements.AnyAsync(a => a.PropertyId == site.Id && a.Title == "Su kesintisi"));
 
@@ -182,7 +193,7 @@ public sealed class NotificationTests(SiteManagementHost host)
             alsoAnnouncement = false, scheduledAtUtc = DateTimeOffset.UtcNow.AddHours(2)
         }));
         Assert.Equal(JsonValueKind.Null, later.GetProperty("sentAtUtc").ValueKind);
-        Assert.DoesNotContain("Genel kurul", Titles(await InboxAsync(site.Owner)));
+        Assert.DoesNotContain("Genel kurul", Titles(await InboxAsync(site.OwnerId)));
 
         var wrongUnit = await site.Manager.PostAsJsonAsync(site.Url("/broadcasts"), new
         {
@@ -190,7 +201,10 @@ public sealed class NotificationTests(SiteManagementHost host)
         });
         Assert.Equal(HttpStatusCode.BadRequest, wrongUnit.StatusCode);
 
-        await site.Tenant.PostAsJsonAsync("/api/site-management/v1/me/notifications/read", new { id = (Guid?)null });
+        // The broadcast's copies share its id, and the read count comes back from the notification service.
+        var sentId = sent.GetProperty("id").GetGuid();
+        Assert.Equal(sentId, (await InboxAsync(site.TenantId)).First(i => i.Title == "Su kesintisi").GroupId);
+        host.InboxReads.Reads[sentId] = 1;
         var list = await Json(await site.Manager.GetAsync(site.Url("/broadcasts")));
         Assert.Equal(1, list.EnumerateArray().First(b => b.GetProperty("title").GetString() == "Su kesintisi").GetProperty("readCount").GetInt32());
     }

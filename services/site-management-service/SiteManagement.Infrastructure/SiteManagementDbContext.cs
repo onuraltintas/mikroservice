@@ -44,7 +44,6 @@ public sealed class SiteManagementDbContext(DbContextOptions<SiteManagementDbCon
     public DbSet<PeriodLock> PeriodLocks => Set<PeriodLock>();
     public DbSet<PaymentNotice> PaymentNotices => Set<PaymentNotice>();
     public DbSet<PropertyCardSettings> PropertyCardSettings => Set<PropertyCardSettings>();
-    public DbSet<UserNotification> UserNotifications => Set<UserNotification>();
     public DbSet<NotificationPreference> NotificationPreferences => Set<NotificationPreference>();
     public DbSet<SmsDispatch> SmsDispatches => Set<SmsDispatch>();
     public DbSet<Broadcast> Broadcasts => Set<Broadcast>();
@@ -435,16 +434,6 @@ public sealed class SiteManagementDbContext(DbContextOptions<SiteManagementDbCon
             entity.Property(x => x.ProtectedSalt).HasMaxLength(4000);
             entity.Property(x => x.CommissionPercent).HasPrecision(5, 2);
             entity.HasIndex(x => x.PropertyId).IsUnique();
-        });
-        modelBuilder.Entity<UserNotification>(entity =>
-        {
-            entity.HasKey(x => x.Id);
-            entity.Property(x => x.Category).HasMaxLength(32).IsRequired();
-            entity.Property(x => x.Title).HasMaxLength(160).IsRequired();
-            entity.Property(x => x.Body).HasMaxLength(1000).IsRequired();
-            entity.Property(x => x.Link).HasMaxLength(300);
-            entity.HasIndex(x => new { x.UserId, x.ReadAtUtc, x.CreatedAtUtc });
-            entity.HasIndex(x => x.BroadcastId);
         });
         modelBuilder.Entity<NotificationPreference>(entity =>
         {

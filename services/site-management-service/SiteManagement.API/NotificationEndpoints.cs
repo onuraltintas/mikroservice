@@ -6,22 +6,15 @@ using SiteManagement.Infrastructure.Notifications;
 
 namespace SiteManagement.API;
 
-/// <summary>Plan section 3: the bell (inbox), a user's notification preferences, the site's reminder rules and the manager's messages.</summary>
+/// <summary>Plan section 3: a user's notification preferences, the site's reminder rules and the manager's messages.</summary>
 public static class NotificationEndpoints
 {
-    public sealed record MarkReadRequest(Guid? Id);
     public sealed record RecipientPreviewRequest(BroadcastTarget Target, IReadOnlyList<Guid>? TargetIds);
 
     public static void MapNotificationEndpoints(this WebApplication app)
     {
         var me = app.MapGroup("/api/site-management/v1/me").RequireAuthorization("SiteManagement");
-        me.MapGet("/notifications", async (ClaimsPrincipal user, NotificationOperations ops, CancellationToken ct) =>
-            Results.Ok(await ops.InboxAsync(UserId(user), ct)));
-        me.MapPost("/notifications/read", async (MarkReadRequest request, ClaimsPrincipal user, NotificationOperations ops, CancellationToken ct) =>
-        {
-            await ops.MarkReadAsync(UserId(user), request.Id, ct);
-            return Results.NoContent();
-        });
+        // The bell reads /api/notifications/inbox?app=site-takip (notification service) since 28.11.2026.
         me.MapGet("/notification-preferences", async (ClaimsPrincipal user, NotificationOperations ops, CancellationToken ct) =>
             Results.Ok(await ops.GetPreferencesAsync(UserId(user), ct)));
         me.MapPut("/notification-preferences", async (NotificationPreferencesDto request, ClaimsPrincipal user, NotificationOperations ops, CancellationToken ct) =>

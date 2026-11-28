@@ -51,6 +51,7 @@ builder.Services.AddTransient<SiteManagement.Infrastructure.Payments.ICardGatewa
 builder.Services.AddTransient<SiteManagement.Infrastructure.Payments.ICardGateway>(sp => sp.GetRequiredService<SiteManagement.Infrastructure.Payments.PaytrCardGateway>());
 builder.Services.AddScoped<SiteManagement.Infrastructure.Payments.CardPaymentOperations>();
 builder.Services.AddScoped<SiteManagement.Infrastructure.Notifications.NotificationOperations>();
+builder.Services.AddHttpClient<SiteManagement.Infrastructure.Notifications.IInboxReadCounts, SiteManagement.Infrastructure.Notifications.NotificationInboxReadCounts>(c => c.Timeout = TimeSpan.FromSeconds(5));
 builder.Services.AddScoped<SiteManagement.Infrastructure.Reports.ReportOperations>();
 builder.Services.AddMemoryCache();
 builder.Services.AddHttpClient<SiteManagement.Infrastructure.Billing.SiteBillingPlans>(c => c.Timeout = TimeSpan.FromSeconds(5));
@@ -94,7 +95,9 @@ builder.Services.AddMassTransit(x =>
     x.AddEntityFrameworkOutbox<SiteManagementDbContext>(options =>
     {
         options.UsePostgres();
-        options.UseBusOutbox();
+        // Tests read what would have been sent from the outbox, so they switch delivery off.
+        if (builder.Configuration.GetValue("SiteManagement:OutboxDelivery", true)) options.UseBusOutbox();
+        else options.UseBusOutbox(bus => bus.DisableDeliveryService());
         options.QueryDelay = TimeSpan.FromSeconds(builder.Configuration.GetValue("SiteManagement:OutboxQueryDelaySeconds", 1));
     });
 

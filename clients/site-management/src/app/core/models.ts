@@ -119,7 +119,8 @@ export interface Expense { id: string; financialAccountId: string; category: str
 export interface FinanceSummary { totalCashAndBankMinorUnits: number; totalAssessedMinorUnits: number; totalCollectedMinorUnits: number; totalExpenseMinorUnits: number; totalOverdueMinorUnits: number; documentedExpenseCount: number; undocumentedExpenseCount: number; collectionRatePercent: number; }
 
 // ---- Notifications ----
-export interface InboxItem { id: string; propertyId?: string | null; category: string; title: string; body: string; link?: string | null; createdAtUtc: string; isRead: boolean; }
+/** scope: the site id the message is about (null for platform-wide). */
+export interface InboxItem { id: string; scope?: string | null; category: string; title: string; body: string; link?: string | null; createdAtUtc: string; isRead: boolean; }
 export interface Inbox { unreadCount: number; items: InboxItem[]; }
 export interface NotificationPreferences { pushOff: string[]; emailOff: string[]; quietHours: boolean; categories: string[]; smsOff?: string[]; smsCategories?: string[]; }
 export interface NotificationSettings {
@@ -128,7 +129,7 @@ export interface NotificationSettings {
   smsBeforeDue: boolean; smsOverdue: boolean; smsPaymentReceived: boolean; smsBroadcast: boolean; smsMonthlyLimit: number; smsUsedThisMonth: number;
 }
 export interface RecipientPreview { recipientCount: number; smsAllowed: boolean; smsRecipientCount: number; smsRemaining: number; }
-export interface Broadcast { id: string; target: BroadcastTarget; title: string; push: boolean; email: boolean; sms?: boolean; scheduledAtUtc: string; sentAtUtc?: string | null; recipientCount: number; readCount: number; }
+export interface Broadcast { id: string; target: BroadcastTarget; title: string; push: boolean; email: boolean; sms?: boolean; scheduledAtUtc: string; sentAtUtc?: string | null; recipientCount: number; readCount: number | null; }
 
 // ---- Community ----
 export interface Announcement { id: string; title: string; content: string; isPinned: boolean; createdAtUtc: string; }

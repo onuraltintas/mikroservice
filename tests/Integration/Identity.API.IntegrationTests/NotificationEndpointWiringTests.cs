@@ -125,7 +125,9 @@ public sealed class NotificationEndpointWiringTests
              // OnAl Site Takip: e-mails (27.11.2026) and SMS through the platform Netgsm account (28.11.2026).
              "site-management-email", "site-management-text",
              // Push for every product through notification-service (28.11.2026).
-             "push-notification-requested"],
+             "push-notification-requested",
+             // Every product's in-app inbox (28.11.2026).
+             "inbox-notifications-requested"],
             "five update notifications were registered without a queue; realtime pushes now run after commit; " +
             "the password-setup e-mail no longer rides on user-created");
     }

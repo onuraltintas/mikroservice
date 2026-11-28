@@ -5,6 +5,8 @@ import * as M from './models';
 import { SessionService } from './session.service';
 
 const BASE = '/api/site-management/v1';
+const INBOX = '/api/notifications/inbox';
+const INBOX_APP = 'site-takip';
 
 type Query = Record<string, string | number | boolean | null | undefined>;
 
@@ -41,8 +43,9 @@ export class ApiService {
   }
 
   // ---- Me ----
-  inbox(): Observable<M.Inbox> { return this.http.get<M.Inbox>(`${BASE}/me/notifications`); }
-  markRead(id: string | null) { return this.http.post<void>(`${BASE}/me/notifications/read`, { id }); }
+  // The inbox lives in the shared notification service (28.11.2026); this product's key is "site-takip".
+  inbox(): Observable<M.Inbox> { return this.http.get<M.Inbox>(`${INBOX}`, { params: { app: INBOX_APP } }); }
+  markRead(id: string | null) { return this.http.post<void>(`${INBOX}/read`, { app: INBOX_APP, id }); }
   preferences(): Observable<M.NotificationPreferences> { return this.http.get<M.NotificationPreferences>(`${BASE}/me/notification-preferences`); }
   savePreferences(body: M.NotificationPreferences) { return this.http.put<M.NotificationPreferences>(`${BASE}/me/notification-preferences`, body); }
 

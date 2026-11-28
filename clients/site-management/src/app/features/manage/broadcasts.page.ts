@@ -66,8 +66,8 @@ import { TrDateTimePipe } from '../../ui/pipes';
                 <div class="flex-1 min-w-0"><p class="font-semibold truncate">{{ b.title }}</p>
                   <p class="text-xs muted">{{ label(b.target) }} · {{ (b.sentAtUtc ?? b.scheduledAtUtc) | trDateTime }}@if (b.sms) { · SMS }</p>
                   @if (b.sentAtUtc) {
-                    <div class="mt-1.5 h-1.5 rounded-full overflow-hidden" style="background:var(--c-surface-3)"><div class="h-full rounded-full" style="background:var(--c-m-announce)" [style.width.%]="b.recipientCount ? b.readCount * 100 / b.recipientCount : 0"></div></div>
-                    <p class="text-xs muted mt-1">{{ b.readCount }}/{{ b.recipientCount }} okundu</p>
+                    <div class="mt-1.5 h-1.5 rounded-full overflow-hidden" style="background:var(--c-surface-3)"><div class="h-full rounded-full" style="background:var(--c-m-announce)" [style.width.%]="b.recipientCount ? (b.readCount ?? 0) * 100 / b.recipientCount : 0"></div></div>
+                    <p class="text-xs muted mt-1">{{ b.readCount ?? '—' }}/{{ b.recipientCount }} okundu</p>
                   } @else { <span class="chip chip-info mt-1">Zamanlandı</span> }
                 </div>
               </div>

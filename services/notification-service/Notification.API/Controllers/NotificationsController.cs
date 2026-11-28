@@ -45,7 +45,7 @@ public class NotificationsController : ControllerBase
 
         var query = _dbContext.Notifications
             .AsNoTracking()
-            .Where(n => n.UserId == userId);
+            .Where(n => n.UserId == userId && n.App == null); // product inboxes have their own endpoint (InboxController)
 
         var totalCount = await query.CountAsync(cancellationToken);
         var unreadCount = await query.CountAsync(n => !n.IsRead, cancellationToken);

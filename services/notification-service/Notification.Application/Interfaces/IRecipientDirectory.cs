@@ -64,3 +64,9 @@ public interface INotificationPreferenceService
     Task<IReadOnlyList<NotificationPreferenceView>> GetAsync(Guid userId, CancellationToken ct);
     Task<IReadOnlyList<NotificationPreferenceView>> SaveAsync(Guid userId, IReadOnlyList<NotificationPreferenceUpdate> updates, CancellationToken ct);
 }
+
+public interface IInboxWriter
+{
+    Task<int> AddAsync(Guid batchId, string app, IReadOnlyCollection<Guid> userIds, string category, string title, string body,
+        string? link, string? scope, Guid? groupId, CancellationToken ct);
+}

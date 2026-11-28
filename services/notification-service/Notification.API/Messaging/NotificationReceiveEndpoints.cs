@@ -66,6 +66,7 @@ public static class NotificationReceiveEndpoints
         new("site-management-email", typeof(SiteManagementEmailConsumer), SiteManagement: true),
         new("site-management-text", typeof(SiteManagementTextConsumer), SiteManagement: true),
         new("push-notification-requested", typeof(PushNotificationRequestedConsumer)),
+        new("inbox-notifications-requested", typeof(InboxNotificationsRequestedConsumer)),
         new("notification-privacy-erasure-assessment", typeof(NotificationErasureAssessmentRequestedConsumer)),
         new("notification-privacy-erasure-execution", typeof(NotificationErasureExecutionRequestedConsumer)),
         new("notification-realtime", typeof(NotificationRealtimeConsumer)),

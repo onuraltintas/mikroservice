@@ -69,6 +69,15 @@ public class NotificationDbContext : DbContext, INotificationDbContext
         modelBuilder.Entity<NotificationItem>().Property(x => x.UserId).IsRequired();
         modelBuilder.Entity<NotificationItem>()
             .HasIndex(x => new { x.UserId, x.CreatedAt, x.Id });
+        modelBuilder.Entity<NotificationItem>(entity =>
+        {
+            entity.Property(x => x.App).HasMaxLength(40);
+            entity.Property(x => x.Scope).HasMaxLength(80);
+            entity.Property(x => x.Category).HasMaxLength(40);
+            entity.Property(x => x.Link).HasMaxLength(500);
+            entity.HasIndex(x => new { x.UserId, x.App, x.CreatedAt });
+            entity.HasIndex(x => new { x.App, x.GroupId }).HasFilter("\"GroupId\" IS NOT NULL");
+        });
 
         // Roadmap O8: per-category channel choices; a missing row means the category defaults.
         modelBuilder.Entity<NotificationPreference>(entity =>

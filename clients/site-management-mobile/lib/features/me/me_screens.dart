@@ -36,7 +36,7 @@ final unreadProvider = FutureProvider.autoDispose<int>((ref) async {
   final s = ref.watch(sessionProvider);
   if (!s.signedIn) return 0;
   final api = ref.read(apiProvider);
-  final r = await api.get('/api/site-management/v1/me/notifications') as Json;
+  final r = await api.get('/api/notifications/inbox?app=site-takip') as Json;
   return r['unreadCount'] as int;
 });
 
@@ -48,7 +48,8 @@ class InboxScreen extends ConsumerStatefulWidget {
 
 class _InboxState extends ConsumerState<InboxScreen> {
   int _v = 0;
-  static const _base = '/api/site-management/v1/me/notifications';
+  // The inbox lives in the shared notification service (28.11.2026).
+  static const _base = '/api/notifications/inbox';
 
   @override
   Widget build(BuildContext context) {
@@ -59,7 +60,7 @@ class _InboxState extends ConsumerState<InboxScreen> {
       ]),
       body: Loader<Json>(
         key: ValueKey(_v),
-        load: () async => await api.get(_base) as Json,
+        load: () async => await api.get('$_base?app=site-takip') as Json,
         builder: (context, inbox, _) {
           final items = (inbox['items'] as List).cast<Json>();
           if (items.isEmpty) return ListView(children: [EmptyView(icon: Icons.notifications_none_rounded, title: 'Bildirim yok', text: 'Borç, ödeme ve duyurular burada görünür.')]);
@@ -93,7 +94,7 @@ class _InboxState extends ConsumerState<InboxScreen> {
 
   Future<void> _read(String? id) async {
     try {
-      await ref.read(apiProvider).post('$_base/read', {'id': id});
+      await ref.read(apiProvider).post('$_base/read', {'app': 'site-takip', 'id': id});
       ref.invalidate(unreadProvider);
       if (mounted) setState(() => _v++);
     } on ApiError catch (e) {

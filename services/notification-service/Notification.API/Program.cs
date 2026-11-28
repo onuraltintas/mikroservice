@@ -179,6 +179,8 @@ builder.Services.AddHttpClient<Notification.Infrastructure.Services.IPushProvide
     client.Timeout = TimeSpan.FromSeconds(15));
 builder.Services.AddScoped<Notification.Infrastructure.Services.PushOperations>();
 builder.Services.AddScoped<IPushQueue>(provider => provider.GetRequiredService<Notification.Infrastructure.Services.PushOperations>());
+builder.Services.AddScoped<Notification.Infrastructure.Services.InboxOperations>();
+builder.Services.AddScoped<IInboxWriter>(provider => provider.GetRequiredService<Notification.Infrastructure.Services.InboxOperations>());
 builder.Services.AddHostedService<Notification.Infrastructure.Services.PushDeliveryWorker>();
 builder.Services.AddHostedService<Notification.Infrastructure.Services.TextMessageDeliveryWorker>();
 builder.Services.AddScoped<ICommercialConsentService, Notification.Infrastructure.Services.CommercialConsentService>();

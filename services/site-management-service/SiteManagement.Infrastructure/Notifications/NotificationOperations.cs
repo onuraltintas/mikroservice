@@ -42,10 +42,6 @@ public sealed record NotificationRequest(
     bool Push = true, bool Email = false, bool Mandatory = false, Guid? BroadcastId = null,
     IReadOnlyCollection<string>? ExtraEmails = null, string? ActionText = null, string? SmsKind = null);
 
-public sealed record InboxItemDto(Guid Id, Guid? PropertyId, string Category, string Title, string Body, string? Link, DateTimeOffset CreatedAtUtc, bool IsRead);
-
-public sealed record InboxDto(int UnreadCount, IReadOnlyList<InboxItemDto> Items);
-
 /// <summary><paramref name="SmsOff"/> null on save keeps the stored SMS choices (older clients do not send them).</summary>
 public sealed record NotificationPreferencesDto(IReadOnlyList<string> PushOff, IReadOnlyList<string> EmailOff, bool QuietHours, IReadOnlyList<string> Categories,
     IReadOnlyList<string>? SmsOff = null, IReadOnlyList<string>? SmsCategories = null);
@@ -60,7 +56,7 @@ public sealed record BroadcastRequest(
     bool Sms = false);
 
 public sealed record BroadcastDto(
-    Guid Id, BroadcastTarget Target, string Title, bool Push, bool Email, DateTimeOffset ScheduledAtUtc, DateTimeOffset? SentAtUtc, int RecipientCount, int ReadCount,
+    Guid Id, BroadcastTarget Target, string Title, bool Push, bool Email, DateTimeOffset ScheduledAtUtc, DateTimeOffset? SentAtUtc, int RecipientCount, int? ReadCount,
     bool Sms = false);
 
 /// <summary>Who a message would reach, and how many of them by SMS this month.</summary>
@@ -78,6 +74,7 @@ public sealed class NotificationOperations(
     IPublishEndpoint publish,
     IConfiguration configuration,
     TimeProvider timeProvider,
+    IInboxReadCounts inboxReads,
     ILogger<NotificationOperations> logger)
 {
     private static readonly TimeZoneInfo Istanbul = TimeZoneInfo.FindSystemTimeZoneById("Europe/Istanbul");
@@ -121,11 +118,6 @@ public sealed class NotificationOperations(
             var emailOff = Off(pref?.EmailOffJson);
             var wantsPush = request.Push && (request.Mandatory || !pushOff.Contains(request.Category));
             var deferPush = wantsPush && (pref?.QuietHours ?? true) && IsQuietHour;
-            db.UserNotifications.Add(new UserNotification
-            {
-                Id = Guid.NewGuid(), PropertyId = request.PropertyId, UserId = user, Category = request.Category, Title = Cut(request.Title, 160),
-                Body = Cut(request.Body, 1000), Link = request.Link, BroadcastId = request.BroadcastId, CreatedAtUtc = Now
-            });
             if (wantsPush) (deferPush ? pushMorning : pushNow).Add(user);
             var wantsEmail = request.Email && (request.Mandatory || !emailOff.Contains(request.Category));
             if (wantsEmail && profiles.GetValueOrDefault(user)?.Email is { Length: > 3 } email) emails.Add(email);
@@ -140,6 +132,10 @@ public sealed class NotificationOperations(
                 request.Title, request.Body.Split('\n', StringSplitOptions.RemoveEmptyEntries), request.Link is null ? null : WebBase + request.Link,
                 request.ActionText ?? "Görüntüle", $"{WebBase}/panel/profil/bildirimler"), ct);
         }
+        // The in-app inbox (28.11.2026) and push live in notification-service; in quiet hours push is held back until 08:00.
+        if (users.Count > 0)
+            await publish.Publish(new InboxNotificationsRequestedV1(Guid.NewGuid(), PushApp, users, request.Category, Cut(request.Title, 160), Cut(request.Body, 1000),
+                request.Link, request.PropertyId?.ToString(), request.BroadcastId), ct);
         // Push goes through notification-service (28.11.2026); in quiet hours it is held back until 08:00.
         if (pushNow.Count > 0)
             await publish.Publish(new PushNotificationRequestedV1(Guid.NewGuid(), PushApp, pushNow, Cut(request.Title, 160), Cut(request.Body, 500), request.Link), ct);
@@ -338,23 +334,7 @@ public sealed class NotificationOperations(
         await db.UnitOccupancies.AsNoTracking().Where(o => o.PropertyId == propertyId && o.UnitId == unitId && o.IsActive && o.IdentityUserId != null)
             .Select(o => o.IdentityUserId!.Value).Distinct().ToListAsync(ct);
 
-    // ---------------- Inbox and preferences ----------------
-
-    public async Task<InboxDto> InboxAsync(Guid userId, CancellationToken ct)
-    {
-        var unread = await db.UserNotifications.CountAsync(n => n.UserId == userId && n.ReadAtUtc == null, ct);
-        var items = await db.UserNotifications.AsNoTracking().Where(n => n.UserId == userId).OrderByDescending(n => n.CreatedAtUtc).Take(100)
-            .Select(n => new InboxItemDto(n.Id, n.PropertyId, n.Category, n.Title, n.Body, n.Link, n.CreatedAtUtc, n.ReadAtUtc != null)).ToListAsync(ct);
-        return new InboxDto(unread, items);
-    }
-
-    public async Task MarkReadAsync(Guid userId, Guid? id, CancellationToken ct)
-    {
-        var query = db.UserNotifications.Where(n => n.UserId == userId && n.ReadAtUtc == null);
-        if (id is { } one) query = query.Where(n => n.Id == one);
-        foreach (var item in await query.ToListAsync(ct)) item.ReadAtUtc = Now;
-        await db.SaveChangesAsync(ct);
-    }
+    // ---------------- Preferences (the inbox itself is in notification-service) ----------------
 
     public async Task<NotificationPreferencesDto> GetPreferencesAsync(Guid userId, CancellationToken ct)
     {
@@ -542,10 +522,14 @@ public sealed class NotificationOperations(
             b.Push, b.Email, BroadcastId: b.Id, SmsKind: b.Sms ? SmsKinds.Broadcast : null), ct);
     }
 
-    public async Task<IReadOnlyList<BroadcastDto>> GetBroadcastsAsync(Guid propertyId, CancellationToken ct) =>
-        await db.Broadcasts.AsNoTracking().Where(b => b.PropertyId == propertyId).OrderByDescending(b => b.CreatedAtUtc).Take(100)
-            .Select(b => new BroadcastDto(b.Id, b.Target, b.Title, b.Push, b.Email, b.ScheduledAtUtc, b.SentAtUtc, b.RecipientCount,
-                db.UserNotifications.Count(n => n.BroadcastId == b.Id && n.ReadAtUtc != null), b.Sms)).ToListAsync(ct);
+    public async Task<IReadOnlyList<BroadcastDto>> GetBroadcastsAsync(Guid propertyId, CancellationToken ct)
+    {
+        var list = await db.Broadcasts.AsNoTracking().Where(b => b.PropertyId == propertyId).OrderByDescending(b => b.CreatedAtUtc).Take(100).ToListAsync(ct);
+        var sent = list.Where(b => b.SentAtUtc != null).Select(b => b.Id).ToArray();
+        var reads = sent.Length == 0 ? new Dictionary<Guid, BroadcastReads>() : await inboxReads.GetAsync(sent, ct);
+        return list.Select(b => new BroadcastDto(b.Id, b.Target, b.Title, b.Push, b.Email, b.ScheduledAtUtc, b.SentAtUtc, b.RecipientCount,
+            b.SentAtUtc is null ? 0 : reads is null ? null : reads.GetValueOrDefault(b.Id)?.Read ?? 0, b.Sms)).ToList();
+    }
 
     // ---------------- Helpers ----------------
 

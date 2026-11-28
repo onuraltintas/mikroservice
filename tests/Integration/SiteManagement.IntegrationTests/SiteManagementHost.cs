@@ -5,12 +5,15 @@ using System.Security.Claims;
 using System.Text;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.IdentityModel.Tokens;
 using Shared.IntegrationTests.Fixtures;
 using SiteManagement.Domain;
 using SiteManagement.Infrastructure;
+using SiteManagement.Infrastructure.Notifications;
 
 namespace SiteManagement.IntegrationTests;
 
@@ -24,6 +27,8 @@ public sealed class SiteManagementHost : IAsyncLifetime
     private readonly PostgresFixture _postgres = new();
 
     public WebApplicationFactory<Program> Factory { get; private set; } = null!;
+    /// <summary>Stands in for the notification service's broadcast read counts.</summary>
+    public FakeInboxReadCounts InboxReads { get; } = new();
     public Guid PropertyId { get; private set; }
     public Guid OtherPropertyId { get; private set; }
     public Guid UnitA1 { get; private set; }
@@ -58,6 +63,12 @@ public sealed class SiteManagementHost : IAsyncLifetime
             builder.UseSetting("SiteManagement:Payments:iyzico:WebhookSecret", WebhookSecret);
             // Messages stay in the bus outbox, so tests can read what would have been sent.
             builder.UseSetting("SiteManagement:OutboxQueryDelaySeconds", "3600");
+            builder.UseSetting("SiteManagement:OutboxDelivery", "false");
+            builder.ConfigureTestServices(services =>
+            {
+                services.RemoveAll<IInboxReadCounts>();
+                services.AddSingleton<IInboxReadCounts>(InboxReads);
+            });
         });
 
         PropertyId = await SetupAsync(Manager, "Çınar Park");
@@ -148,4 +159,12 @@ public sealed class SiteManagementHost : IAsyncLifetime
 public sealed class SiteManagementCollection : ICollectionFixture<SiteManagementHost>
 {
     public const string Name = "site-management-host";
+}
+
+public sealed class FakeInboxReadCounts : IInboxReadCounts
+{
+    public System.Collections.Concurrent.ConcurrentDictionary<Guid, int> Reads { get; } = new();
+
+    public Task<IReadOnlyDictionary<Guid, BroadcastReads>?> GetAsync(IReadOnlyCollection<Guid> broadcastIds, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyDictionary<Guid, BroadcastReads>?>(broadcastIds.ToDictionary(id => id, id => new BroadcastReads(id, 0, Reads.GetValueOrDefault(id))));
 }
