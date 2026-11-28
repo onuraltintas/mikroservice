@@ -19,6 +19,11 @@ if grep -q '^COURSE_MANAGEMENT_CONNECTION_STRING=' .env; then
   services="$services course-management-service"
   overlays="$overlays -f docker-compose.course-management.production.yml"
 fi
+# The shared payment service (28.11.2026) runs where its database is configured; Site Takip needs it.
+if grep -q '^PAYMENT_CONNECTION_STRING=' .env; then
+  services="$services payment-service"
+  overlays="$overlays -f docker-compose.payment.production.yml"
+fi
 # OnAl Site Takip (28.11.2026) likewise runs only where its database is configured.
 if grep -q '^SITE_MANAGEMENT_CONNECTION_STRING=' .env; then
   services="$services site-management-service site-management-web"

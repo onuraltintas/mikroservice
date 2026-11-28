@@ -1,0 +1,49 @@
+# Optional development overlay for the shared payment service (28.11.2026). Site Takip's card payments and bank-statement
+# reading go through it, so use it together with docker-compose.site-management.yml.
+services:
+  payment-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: payment
+      POSTGRES_USER: payment
+      POSTGRES_PASSWORD: ${PAYMENT_DB_PASSWORD:-payment_dev}
+    ports:
+      - "127.0.0.1:${PAYMENT_DB_PORT:-5437}:5432"
+    volumes:
+      - payment_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U payment -d payment"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [edu-network]
+
+  payment-service:
+    build:
+      context: .
+      dockerfile: services/payment-service/Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      PAYMENT_CONNECTION_STRING: "Host=payment-db;Database=payment;Username=payment;Password=${PAYMENT_DB_PASSWORD:-payment_dev};GSS Encryption Mode=Disable"
+      INTERNAL_SERVICE_API_KEY: ${INTERNAL_SERVICE_API_KEY:?Set Identity internal service key}
+      RabbitMQ__Host: rabbitmq
+      RabbitMQ__Username: ${RABBITMQ_DEFAULT_USER:?Set RabbitMQ user}
+      RabbitMQ__Password: ${RABBITMQ_DEFAULT_PASS:?Set RabbitMQ password}
+      Payments__PublicBaseUrls__site-takip: ${SITE_MANAGEMENT_PUBLIC_URL:-http://localhost:4204}
+      AllowedHosts: "localhost;127.0.0.1;payment-service"
+    ports:
+      - "127.0.0.1:${PAYMENT_PORT:-5011}:8080"
+    depends_on:
+      payment-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks: [edu-network]
+
+  api-gateway:
+    environment:
+      - Payments__Enabled=true
+      - ReverseProxy__Clusters__payment-cluster__Destinations__destination1__Address=http://payment-service:8080
+
+volumes:
+  payment_data:

@@ -317,6 +317,8 @@ jobs:
             project: services/site-service/Site.API/Site.API.csproj
           - name: site-management
             project: services/site-management-service/SiteManagement.API/SiteManagement.API.csproj
+          - name: payment
+            project: services/payment-service/Payment.API/Payment.API.csproj
           - name: gateway
             project: services/api-gateway/EduPlatform.Gateway.csproj
     steps:
@@ -525,6 +527,36 @@ jobs:
           path: |
             tests/Unit/SiteManagement.Application.UnitTests/TestResults/
             tests/Integration/SiteManagement.IntegrationTests/TestResults/
+          if-no-files-found: warn
+
+  payment-tests:
+    name: Shared payment service PostgreSQL integration tests
+    runs-on: ubuntu-latest
+    needs: [source-safety, dotnet]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Restore payment test project
+        run: dotnet restore tests/Integration/Payment.IntegrationTests/Payment.IntegrationTests.csproj
+
+      # Testcontainers starts PostgreSQL; iyzico and PayTR answer from a fake handler.
+      - name: Run payment integration tests
+        run: >-
+          dotnet test tests/Integration/Payment.IntegrationTests/Payment.IntegrationTests.csproj
+          --configuration Release --no-restore --logger "trx;LogFileName=payment-integration.trx"
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: payment-test-results
+          path: tests/Integration/Payment.IntegrationTests/TestResults/
           if-no-files-found: warn
 
   site-management-web:
@@ -766,6 +798,7 @@ jobs:
       POSTGRES_DB_NOTIFICATION: notification_db
       COURSE_MANAGEMENT_CONNECTION_STRING: Host=127.0.0.1;Database=course_management_ci;Username=course_management;Password=ci-course-management-only
       SITE_MANAGEMENT_CONNECTION_STRING: Host=127.0.0.1;Database=site_management_ci;Username=site_management;Password=ci-site-management-only
+      PAYMENT_CONNECTION_STRING: Host=127.0.0.1;Database=payment_ci;Username=payment;Password=ci-payment-only
       INTERNAL_SERVICE_API_KEY: ci-internal-service-key-012345678901234567890123
       JWT_SECRET: ci-jwt-secret-012345678901234567890123456789
       JWT_ISSUER: eduplatform.identity
@@ -798,6 +831,7 @@ jobs:
           dotnet restore services/billing-service/Billing.API/Billing.API.csproj
           dotnet restore services/site-service/Site.API/Site.API.csproj
           dotnet restore services/site-management-service/SiteManagement.API/SiteManagement.API.csproj
+          dotnet restore services/payment-service/Payment.API/Payment.API.csproj
 
       - name: Fail when EF models have unapplied changes
         shell: bash
@@ -836,6 +870,10 @@ jobs:
           "$ef" migrations has-pending-model-changes \
             --project services/site-management-service/SiteManagement.Infrastructure/SiteManagement.Infrastructure.csproj \
             --startup-project services/site-management-service/SiteManagement.API/SiteManagement.API.csproj \
+            --configuration Release
+          "$ef" migrations has-pending-model-changes \
+            --project services/payment-service/Payment.Infrastructure/Payment.Infrastructure.csproj \
+            --startup-project services/payment-service/Payment.API/Payment.API.csproj \
             --configuration Release
 
   gateway-smoke:
@@ -965,13 +1003,19 @@ jobs:
           SMTP_PASSWORD: ci-only
           SPEED_READING_CONNECTION_STRING: 'Host=ci-speed-reading;Port=5432;Database=speedreading;Username=ci;Password=ci-only'
           SITE_MANAGEMENT_CONNECTION_STRING: 'Host=postgres;Port=5432;Database=site_management_ci;Username=ci;Password=ci-only'
+          PAYMENT_CONNECTION_STRING: 'Host=postgres;Port=5432;Database=payment_ci;Username=ci;Password=ci-only'
         run: |
+          docker compose --env-file .env.example -f docker-compose.yml -f docker-compose.payment.yml config --quiet
+          docker compose --env-file .env.example -f docker-compose.yml -f docker-compose.production.yml \
+            -f docker-compose.payment.production.yml config --format json |
+            node -e 'const config=JSON.parse(require("fs").readFileSync(0,"utf8")); const s=config.services; const env=s["payment-service"]?.environment ?? {}; const gw=s["api-gateway"].environment; if (env.ASPNETCORE_ENVIRONMENT!=="Production" || !env.DataProtection__KeysPath || !env.DataProtection__CertificatePath || !s["payment-service"].depends_on["payment-migrations"] || gw.Payments__Enabled!=="true" || gw["ReverseProxy__Clusters__payment-cluster__Destinations__destination1__Address"]!=="http://payment-service:8080" || s["payment-service"].ports) throw new Error("The payment production overlay is incomplete or exposes the service.");'
           docker compose --env-file .env.example -f docker-compose.yml -f docker-compose.production.yml config --format json |
             node -e 'const config=JSON.parse(require("fs").readFileSync(0,"utf8")); if (config.services["site-management-service"] || config.services["api-gateway"].environment.SiteManagement__Enabled) throw new Error("Production must not run Site Takip without its overlay.");'
           docker compose --env-file .env.example \
             -f docker-compose.yml \
             -f docker-compose.production.yml \
             -f docker-compose.production.litespeed.yml \
+            -f docker-compose.payment.production.yml \
             -f docker-compose.site-management.production.yml config --format json |
             node -e 'const config=JSON.parse(require("fs").readFileSync(0,"utf8")); const s=config.services; const env=s["site-management-service"]?.environment ?? {}; const gw=s["api-gateway"].environment; if (env.ASPNETCORE_ENVIRONMENT!=="Production" || !env.DataProtection__KeysPath || !env.DataProtection__CertificatePath || !s["site-management-service"].depends_on["site-management-migrations"] || !s["site-management-web"] || gw.SiteManagement__Enabled!=="true" || gw["ReverseProxy__Clusters__site-management-cluster__Destinations__destination1__Address"]!=="http://site-management-service:8080" || s["identity-service"].environment.SiteManagement__InternalBaseUrl!=="http://site-management-service:8080") throw new Error("The Site Takip production overlay is incomplete.");'
 
@@ -1147,6 +1191,9 @@ jobs:
           - name: site-management-service
             context: .
             dockerfile: services/site-management-service/Dockerfile
+          - name: payment-service
+            context: .
+            dockerfile: services/payment-service/Dockerfile
           - name: site-management-web
             context: clients
             dockerfile: clients/site-management/Dockerfile

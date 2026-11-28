@@ -1,6 +1,7 @@
 # Production overlay for OnAl Site Takip (onalsitetakip.com).
 # Use with docker-compose.yml, docker-compose.production.yml and docker-compose.production.litespeed.yml; add
-# docker-compose.billing.production.yml first when plans are sold through Billing (BILLING_ENABLED=true).
+# docker-compose.billing.production.yml first when plans are sold through Billing (BILLING_ENABLED=true), and
+# docker-compose.payment.production.yml before this file (card payments and statement reading, 28.11.2026).
 # Provision a dedicated database and least-privilege role on the shared PostgreSQL before the migration job runs
 # (docs/SITE_TAKIP_OPERATIONS_RUNBOOK.md). Card-payment and push secrets are encrypted with the Data Protection key
 # ring kept in the site_management_data_protection volume: back it up with the database, or saved provider keys

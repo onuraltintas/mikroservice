@@ -1,0 +1,77 @@
+# Production overlay for the shared payment service (28.11.2026): card payments on each owner's own iyzico/PayTR account
+# and bank-statement reading for every product. Site Takip needs it: list it before docker-compose.site-management.production.yml.
+# Provision a dedicated database and least-privilege role on the shared PostgreSQL before the migration job runs
+# (docs/PAYMENT_SERVICE_RUNBOOK.md). Merchant keys are encrypted with the key ring in the payment_data_protection volume:
+# back it up with the database, or saved provider keys cannot be read after a restore.
+# Only /api/payments/callbacks/* is public (through the gateway); products call the rest with the internal service key.
+services:
+  payment-migrations:
+    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/payment-service:${RELEASE_TAG:?RELEASE_TAG must be set for production}
+    build:
+      context: .
+      dockerfile: services/payment-service/Dockerfile
+    command: ["--migrate-only"]
+    restart: "no"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      PAYMENT_CONNECTION_STRING: ${PAYMENT_CONNECTION_STRING:?PAYMENT_CONNECTION_STRING must target the dedicated payment database and role}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - edu-network
+
+  payment-service:
+    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/payment-service:${RELEASE_TAG:?RELEASE_TAG must be set for production}
+    build:
+      context: .
+      dockerfile: services/payment-service/Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      PAYMENT_CONNECTION_STRING: ${PAYMENT_CONNECTION_STRING:?PAYMENT_CONNECTION_STRING must target the dedicated payment database and role}
+      INTERNAL_SERVICE_API_KEY: ${INTERNAL_SERVICE_API_KEY:?INTERNAL_SERVICE_API_KEY must be set}
+      RabbitMQ__Host: rabbitmq
+      RabbitMQ__Username: ${RABBITMQ_DEFAULT_USER:?RABBITMQ_DEFAULT_USER must be set}
+      RabbitMQ__Password: ${RABBITMQ_DEFAULT_PASS:?RABBITMQ_DEFAULT_PASS must be set}
+      # The public address each product's provider callbacks go to (the gateway routes /api/payments/callbacks).
+      Payments__PublicBaseUrls__site-takip: ${SITE_MANAGEMENT_PUBLIC_URL:-https://onalsitetakip.com}
+      Payments__PublicBaseUrl: ${PAYMENT_PUBLIC_URL:-https://onalsitetakip.com}
+      DataProtection__KeysPath: /var/lib/eduplatform/data-protection-keys
+      DataProtection__CertificatePath: /run/secrets/eduplatform-dataprotection.pfx
+      DataProtection__CertificatePassword: ${DATAPROTECTION_CERTIFICATE_PASSWORD:?DATAPROTECTION_CERTIFICATE_PASSWORD must be set}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${PAYMENT_OTLP_ENDPOINT:-}
+      OTEL_SERVICE_NAME: EduPlatform.Payment
+      OTEL_TRACES_SAMPLER_ARG: ${OTEL_TRACES_SAMPLER_ARG:-0.1}
+      AllowedHosts: ${PAYMENT_ALLOWED_HOSTS:-payment-service}
+    secrets:
+      - source: dataprotection_certificate
+        target: eduplatform-dataprotection.pfx
+    depends_on:
+      payment-migrations:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /health/ready HTTP/1.0\\r\\nHost: payment-service\\r\\n\\r\\n' >&3 && head -n 1 <&3 | grep -q ' 200 '"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+    volumes:
+      - payment_data_protection:/var/lib/eduplatform/data-protection-keys
+    networks:
+      - edu-network
+
+  api-gateway:
+    environment:
+      Payments__Enabled: "true"
+      ReverseProxy__Clusters__payment-cluster__Destinations__destination1__Address: http://payment-service:8080
+    depends_on:
+      payment-service:
+        condition: service_started
+
+volumes:
+  payment_data_protection:
