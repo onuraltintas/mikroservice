@@ -2,12 +2,13 @@ import { Location } from '@angular/common';
 import { Component, inject, input } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { BrandMarkComponent } from '../site/brand-mark.component';
+import { ThemeMenuComponent } from '../core/theme-menu.component';
 
 /** Sign-in and registration frame: what maxkampüs does on the left (graphite), the form on the right. */
 @Component({
   selector: 'mk-auth-layout',
   standalone: true,
-  imports: [RouterLink, BrandMarkComponent],
+  imports: [RouterLink, BrandMarkComponent, ThemeMenuComponent],
   styles: `.mk-back { border: 0; background: none; padding: 0; cursor: pointer; font: inherit; }`,
   template: `
     <div class="ds-auth mk-auth">
@@ -21,6 +22,7 @@ import { BrandMarkComponent } from '../site/brand-mark.component';
         </ul>
       </aside>
       <main class="ds-auth__main">
+        <div class="ds-auth__theme"><mk-theme-menu /></div>
         <div class="ds-auth__panel mk-auth__panel mk-enter">
           <button type="button" class="ds-link ds-back-link mk-back" (click)="back()">← Geri</button>
           <a routerLink="/" class="ds-auth__brand" aria-label="maxkampüs ana sayfa">

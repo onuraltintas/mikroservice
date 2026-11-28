@@ -195,12 +195,15 @@
 }
 
 .ds-auth__main {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 48px 40px;
   background: var(--ds-surface);
 }
+/* 28.11.2026: the light/dark switch sits in the form column's corner on every sign-in and sign-up page. */
+.ds-auth__theme { position: absolute; top: 16px; right: 16px; z-index: 2; }
 .ds-auth__panel { display: flex; flex-direction: column; gap: 18px; width: 100%; max-width: 400px; }
 .ds-auth__brand { display: flex; align-items: center; gap: 12px; color: var(--ds-text); text-decoration: none; }
 .ds-auth__brand img { flex: none; }
@@ -216,7 +219,8 @@
 @media (max-width: 900px) {
   .ds-auth { grid-template-columns: 1fr; }
   .ds-auth__visual { display: none; }
-  .ds-auth__main { align-items: flex-start; padding: 32px 20px 40px; }
+  .ds-auth__main { align-items: flex-start; padding: 72px 20px 40px; }
+  .ds-auth__theme { top: 12px; right: 12px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

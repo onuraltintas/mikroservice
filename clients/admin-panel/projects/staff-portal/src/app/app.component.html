@@ -164,6 +164,7 @@
     </section>
 
     <main class="ds-auth__main">
+      <div class="ds-auth__theme"><button class="teacher-theme-toggle" type="button" [attr.aria-label]="theme.isDarkMode() ? 'Açık temaya geç' : 'Koyu temaya geç'" [attr.title]="theme.isDarkMode() ? 'Açık temaya geç' : 'Koyu temaya geç'" (click)="theme.toggle()"><app-coaching-icon [name]="theme.isDarkMode() ? 'sun' : 'moon'" /></button></div>
       <div class="ds-auth__panel">
         <a class="ds-auth__brand" href="/staff/" aria-label="eduivme personel paneli ana sayfa">
           <img src="brand/eduivme.svg" alt="" width="44" height="44">

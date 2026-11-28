@@ -289,6 +289,9 @@ body {
   line-height: 1.6;
 }
 
+/* 28.11.2026: native controls (check boxes, scroll bars) follow the dark theme too; a white box stood out on the dark sign-in page. */
+:root[data-sp-theme='dark'] body { color-scheme: dark; }
+
 /* Global Styles and Utilities */
 
 html,
