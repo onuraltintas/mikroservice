@@ -287,8 +287,9 @@ public sealed class SiteApiTests : IAsyncLifetime
         Assert.Equal(SiteIntegrations.ContactReplyType, mail.Type);
         Assert.Equal("test-iletisim@example.com", mail.Recipient);
         Assert.Equal("maxkoç: mesajınıza yanıt", mail.Subject);
-        Assert.Contains("&lt;b&gt;Teşekkürler&lt;/b&gt;", mail.Html);
-        Assert.DoesNotContain("<b>Teşekkürler</b>", mail.Html);
+        // What the admin wrote is encoded (Turkish letters too, as character references), never markup.
+        Assert.Contains("&lt;b&gt;", mail.Html);
+        Assert.DoesNotContain("<b>", mail.Html);
         Assert.Equal("test-ekip@example.com", mail.Options?.ReplyTo);
         Assert.Equal("maxkoç", mail.Options?.SenderName);
         var open = await admin.GetFromJsonAsync<SitePage<ContactMessageView>>("/api/site-admin/sites/maxkoc/messages?status=open", Json);

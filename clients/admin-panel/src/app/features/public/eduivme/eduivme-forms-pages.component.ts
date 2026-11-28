@@ -5,19 +5,6 @@ import { SiteContactFormComponent } from '../../../shared/site-forms/site-contac
 import { SiteNewsletterResultComponent } from '../../../shared/site-forms/site-newsletter-result.component';
 import { EduivmeSiteLayoutComponent } from './eduivme-site-layout.component';
 
-const PAGE_STYLES = `
-  .form-page { padding: 72px 0 24px; }
-  .form-page__inner { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 48px; align-items: start;
-    max-width: 1100px; margin: 0 auto; padding: 0 24px; box-sizing: border-box; }
-  .form-page h1 { margin: 0 0 14px; color: var(--ds-text); font-size: clamp(32px, 4vw, 44px); font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
-  .form-page__lead { margin: 0 0 24px; color: var(--ds-muted); font-size: 18px; line-height: 1.6; }
-  .form-page__steps { display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 0; list-style: none; }
-  .form-page__steps li { display: flex; gap: 12px; align-items: flex-start; color: var(--ds-text); line-height: 1.5; }
-  .form-page__dot { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--ds-soft); color: var(--ds-primary); font-weight: 700; font-size: 14px; }
-  .form-card { padding: 28px; border: 1px solid var(--ds-line); border-radius: 18px; background: var(--ds-surface); box-shadow: var(--ds-shadow-card, none); }
-  .form-page--narrow .form-page__inner { grid-template-columns: minmax(0, 640px); justify-content: center; }
-  @media (max-width: 860px) { .form-page { padding-top: 40px; } .form-page__inner { grid-template-columns: 1fr; gap: 28px; padding: 0 20px; } .form-card { padding: 20px; } }
-`;
 
 /** eduivme.com/iletisim (28.11.2026): the shared contact form; messages reach İletişim ve bülten › eduivme. */
 @Component({
@@ -43,7 +30,7 @@ const PAGE_STYLES = `
       </section>
     </app-eduivme-site-layout>
   `,
-  styles: PAGE_STYLES
+  styleUrl: './eduivme-forms-pages.scss'
 })
 export class EduivmeContactPageComponent implements OnInit {
   private readonly seo = inject(SiteSeoService);
@@ -69,7 +56,7 @@ export class EduivmeContactPageComponent implements OnInit {
       </section>
     </app-eduivme-site-layout>
   `,
-  styles: PAGE_STYLES
+  styleUrl: './eduivme-forms-pages.scss'
 })
 export class EduivmeNewsletterPageComponent implements OnInit {
   private readonly seo = inject(SiteSeoService);
