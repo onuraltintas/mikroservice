@@ -38,6 +38,7 @@ echo "site-forms-import: $([[ $APPLY == true ]] && echo APPLY || echo 'DRY RUN')
   || { echo "STOP: the site database does not have the shared forms tables yet (run site-migrations first)."; exit 1; }
 
 psql_in "$SITE_DB" <<'SQL'
+set client_min_messages to warning;
 drop table if exists site.import_ho_subscribers, site.import_ho_messages, site.import_koc_subscribers, site.import_koc_tokens;
 create table site.import_ho_subscribers (id uuid, email text, status text, privacy_version int, consent_statement text, consented_at timestamptz,
   confirmed_at timestamptz, unsubscribed_at timestamptz, confirmation_hash text, confirmation_expires timestamptz, confirmation_sent timestamptz,
@@ -104,20 +105,22 @@ SQL
 if [[ $APPLY == true ]]; then
   psql_in "$SITE_DB" <<'SQL'
 begin;
+-- The plan is fixed first: once the addresses are in, the view would no longer list them.
+create temporary table plan_rows on commit drop as select * from site.import_plan;
 insert into site.subscribers ("Id", "Site", "Email", "Status", "Source", "CreatedAt", "ConfirmedAt", "UnsubscribedAt", "ConfirmationTokenHash",
   "ConfirmationExpiresAt", "ConfirmationSentAt", "PrivacyVersion", "ConsentVersion", "ConsentedAt")
 select p.id, p.site, p.email, p.status, p.source, p.created_at, p.confirmed_at, p.unsubscribed_at, p.confirmation_hash,
   case when p.confirmation_hash is not null then p.confirmation_expires end, p.confirmation_sent, p.privacy_version, p.consent_version, p.consented_at
-from site.import_plan p
+from plan_rows p
 on conflict do nothing;
 
 -- Every old way out of a moved address keeps working.
 insert into site.subscriber_tokens ("Id", "SubscriberId", "TokenHash", "CreatedAt")
 select gen_random_uuid(), t.subscriber_id, t.token_hash, coalesce(t.created_at, now())
 from (
-  select p.id as subscriber_id, p.unsubscribe_hash as token_hash, p.created_at from site.import_plan p where p.unsubscribe_hash is not null
+  select p.id as subscriber_id, p.unsubscribe_hash as token_hash, p.created_at from plan_rows p where p.unsubscribe_hash is not null
   union
-  select k.subscriber_id, k.token_hash, k.created_at from site.import_koc_tokens k join site.import_plan p on p.site = 'maxkoc' and p.id = k.subscriber_id
+  select k.subscriber_id, k.token_hash, k.created_at from site.import_koc_tokens k join plan_rows p on p.site = 'maxkoc' and p.id = k.subscriber_id
 ) t
 where exists (select 1 from site.subscribers s where s."Id" = t.subscriber_id)
 on conflict do nothing;
@@ -143,7 +146,9 @@ SQL
 fi
 
 psql_in "$SITE_DB" <<'SQL'
+set client_min_messages to warning;
 drop view if exists site.import_plan;
+set client_min_messages to warning;
 drop table if exists site.import_ho_subscribers, site.import_ho_messages, site.import_koc_subscribers, site.import_koc_tokens;
 SQL
 echo "site-forms-import: done"
