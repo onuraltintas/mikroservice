@@ -118,4 +118,36 @@ public sealed class PlanTests(SiteManagementHost host)
         Assert.Equal("1234567890", company.GetProperty("taxNumber").GetString());
         Assert.Equal("https://instagram.com/onalotomasyon", company.GetProperty("instagram").GetString());
     }
+
+    [Fact]
+    public async Task The_admin_forms_reject_invalid_values_with_a_message_instead_of_failing()
+    {
+        var id = await host.SetupAsync(Guid.NewGuid(), $"Val {Guid.NewGuid():N}"[..10]);
+        var admin = host.Client(host.SystemAdmin, systemAdmin: true);
+        var url = $"/api/site-management/v1/admin/properties/{id}/plan";
+
+        async Task<string?> Code(HttpResponseMessage r)
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
+            var body = await Json2(r);
+            Assert.False(string.IsNullOrWhiteSpace(body.GetProperty("message").GetString()));
+            return body.GetProperty("code").GetString();
+        }
+
+        Assert.Equal("Plan.Invalid", await Code(await admin.PutAsJsonAsync(url, new { planName = new string('P', 81), unitCapacityLimit = 10, status = 1, monthlyLateFeePercent = 5m })));
+        Assert.Equal("Plan.Invalid", await Code(await admin.PutAsJsonAsync(url, new { planName = "P", unitCapacityLimit = 10, status = 1, monthlyLateFeePercent = 25m })));
+        Assert.Equal("Plan.Invalid", await Code(await admin.PutAsJsonAsync(url, new { planName = "P", unitCapacityLimit = 0, status = 1, monthlyLateFeePercent = 5m })));
+        Assert.Equal("Plan.Invalid", await Code(await admin.PutAsJsonAsync(url, new { planName = "P", unitCapacityLimit = 10, status = 9, monthlyLateFeePercent = 5m })));
+        var archived = await Json(await admin.PutAsJsonAsync(url, new { planName = "P", unitCapacityLimit = 10, status = 3, monthlyLateFeePercent = 10m }));
+        Assert.Equal(3, archived.GetProperty("status").GetInt32());
+
+        var cms = "/api/site-management/v1/admin/cms/sections";
+        Assert.Equal("Cms.TooLong", await Code(await admin.PutAsJsonAsync(cms, new { sectionKey = "hero", title = new string('T', 201), payloadJson = "{}", isPublished = false, displayOrder = 1 })));
+        Assert.Equal("Cms.InvalidJson", await Code(await admin.PutAsJsonAsync(cms, new { sectionKey = "hero", title = "Başlık", payloadJson = "{ bozuk", isPublished = false, displayOrder = 1 })));
+
+        var company = await Json(await admin.GetAsync("/api/site-management/v1/admin/company"));
+        var body = JsonSerializer.Deserialize<Dictionary<string, object?>>(company.GetRawText())!;
+        body["workingHours"] = new string('S', 161);
+        Assert.Equal("Company.Invalid", await Code(await admin.PutAsJsonAsync("/api/site-management/v1/admin/company", body)));
+    }
 }

@@ -110,7 +110,7 @@ const COMPANY_FIELDS: { key: keyof SiteCompanyProfile; label: string; type?: str
                   <td>{{ item.smsMonthlyLimit ? (item.smsUsedThisMonth ?? 0) + ' / ' + item.smsMonthlyLimit : '—' }}</td>
                   <td>
                     <span class="ui-status" [class]="item.status === 1 ? 'ui-status--success' : 'ui-status--warning'">
-                      {{ item.status === 1 ? 'Aktif' : 'Askıda' }}
+                      {{ statusLabel(item.status) }}
                     </span>
                   </td>
                   <td>
@@ -140,13 +140,14 @@ const COMPANY_FIELDS: { key: keyof SiteCompanyProfile; label: string; type?: str
               </label>
               <label class="block space-y-1">
                 <span class="text-xs font-bold muted">KMK Gecikme Oranı (%)</span>
-                <input name="lateFee" type="number" step="0.5" min="0" [(ngModel)]="editLateFee" class="w-full p-2 rounded-lg border" />
+                <input name="lateFee" type="number" step="0.5" min="0" max="10" [(ngModel)]="editLateFee" class="w-full p-2 rounded-lg border" />
               </label>
               <label class="block space-y-1">
                 <span class="text-xs font-bold muted">Durum</span>
                 <select name="status" [(ngModel)]="editStatus" class="w-full p-2 rounded-lg border">
                   <option [ngValue]="1">Aktif</option>
                   <option [ngValue]="2">Askıya Alınmış</option>
+                  <option [ngValue]="3">Arşivlenmiş</option>
                 </select>
               </label>
               <label class="block space-y-1">
@@ -166,7 +167,7 @@ const COMPANY_FIELDS: { key: keyof SiteCompanyProfile; label: string; type?: str
             <p class="text-xs muted">Sıra: elle verilen plan → deneme → abonelik servisi (billing). Plan da deneme de bitmişse site yönetimi salt okunur olur; sakinler ödemeye devam eder.</p>
             <div class="ui-actions">
               <button type="button" class="secondary" (click)="editingProperty.set(null)">Vazgeç</button>
-              <button type="submit" class="primary">Kaydet</button>
+              <button type="submit" class="primary" [disabled]="savingPlan()">{{ savingPlan() ? 'Kaydediliyor…' : 'Kaydet' }}</button>
             </div>
           </form>
         }
@@ -195,7 +196,7 @@ const COMPANY_FIELDS: { key: keyof SiteCompanyProfile; label: string; type?: str
       @if (tab() === 'cms') {
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <div class="ui-card p-5 space-y-3">
-            <h2 class="ui-card-title">Yayınlanan Ana Sayfa Bölümleri</h2>
+            <h2 class="ui-card-title">Ana Sayfa Bölümleri</h2>
             @for (sec of cmsSections(); track sec.id) {
               <div class="p-3 rounded-xl border flex items-center justify-between gap-3" style="border-color: var(--ui-border);">
                 <div>
@@ -248,7 +249,7 @@ const COMPANY_FIELDS: { key: keyof SiteCompanyProfile; label: string; type?: str
               Ana sayfada yayında olsun
             </label>
             <div class="ui-actions">
-              <button type="submit" class="primary">CMS Bölümünü Kaydet</button>
+              <button type="submit" class="primary" [disabled]="savingCms()">{{ savingCms() ? 'Kaydediliyor…' : 'CMS Bölümünü Kaydet' }}</button>
             </div>
           </form>
         </div>
@@ -295,7 +296,6 @@ const COMPANY_FIELDS: { key: keyof SiteCompanyProfile; label: string; type?: str
         </div>
       }
 
-      <!-- TAB 5: PUSH & FIREBASE (FCM v1) -->
     </section>
   `
 })
@@ -308,6 +308,8 @@ export class SiteManagementAdminComponent implements OnInit {
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
   readonly savingCompany = signal(false);
+  readonly savingPlan = signal(false);
+  readonly savingCms = signal(false);
 
   readonly overview = signal<SiteManagementAdminOverview | null>(null);
   readonly properties = signal<AdminPropertyItem[]>([]);
@@ -353,6 +355,10 @@ export class SiteManagementAdminComponent implements OnInit {
     }
   }
 
+  statusLabel(status: number): string {
+    return status === 1 ? 'Aktif' : status === 3 ? 'Arşivlenmiş' : 'Askıda';
+  }
+
   propertyTypeLabel(type: number): string {
     switch (type) {
       case 1: return 'Apartman';
@@ -384,7 +390,8 @@ export class SiteManagementAdminComponent implements OnInit {
   }
 
   loadCompany(): void {
-    this.service.getCompany().subscribe({ next: c => this.company.set(c), error: () => this.error.set('Şirket bilgileri alınamadı.') });
+    this.loading.set(true);
+    this.service.getCompany().pipe(finalize(() => this.loading.set(false))).subscribe({ next: c => this.company.set(c), error: () => this.error.set('Şirket bilgileri alınamadı.') });
   }
 
   saveCompany(): void {
@@ -394,13 +401,16 @@ export class SiteManagementAdminComponent implements OnInit {
     this.savingCompany.set(true);
     this.service.saveCompany(c).pipe(finalize(() => this.savingCompany.set(false))).subscribe({
       next: saved => { this.company.set(saved); this.toaster.success('Şirket bilgileri kaydedildi.'); },
-      error: err => this.toaster.error(err?.error?.message ?? 'Şirket bilgileri kaydedilemedi.')
+      error: err => this.toaster.error(serverMessage(err, 'Şirket bilgileri kaydedilemedi.'))
     });
   }
 
   savePropertyPlan(): void {
     const prop = this.editingProperty();
-    if (!prop) return;
+    if (!prop || this.savingPlan()) return;
+    const problem = planProblem(this.editUnitLimit, this.editLateFee, this.editSmsLimit);
+    if (problem) { this.toaster.error(problem); return; }
+    this.savingPlan.set(true);
     this.service.updatePropertyPlan(prop.id, {
       planName: this.editPlanName,
       unitCapacityLimit: this.editUnitLimit,
@@ -409,13 +419,13 @@ export class SiteManagementAdminComponent implements OnInit {
       planEndsAtUtc: this.editPlanEnds ? new Date(this.editPlanEnds + 'T23:59:59+03:00').toISOString() : null,
       trialEndsAtUtc: this.editTrialEnds ? new Date(this.editTrialEnds + 'T23:59:59+03:00').toISOString() : null,
       smsMonthlyLimit: Math.max(0, Math.round(this.editSmsLimit || 0))
-    }).subscribe({
+    }).pipe(finalize(() => this.savingPlan.set(false))).subscribe({
       next: () => {
         this.editingProperty.set(null);
         this.toaster.success(`${prop.name} plan ve limit ayarları güncellendi.`);
         this.loadProperties();
       },
-      error: () => this.toaster.error('Plan ayarları güncellenemedi.')
+      error: err => this.toaster.error(serverMessage(err, 'Plan ayarları güncellenemedi.'))
     });
   }
 
@@ -429,19 +439,23 @@ export class SiteManagementAdminComponent implements OnInit {
   }
 
   saveCms(): void {
+    if (this.savingCms()) return;
+    if (!this.cmsTitle.trim()) { this.toaster.error('Başlık zorunludur.'); return; }
+    if (!isJson(this.cmsPayload)) { this.toaster.error('Ek içerik geçerli bir JSON olmalıdır (boş bırakılırsa {}).'); return; }
+    this.savingCms.set(true);
     this.service.upsertCmsSection({
       sectionKey: this.cmsKey,
       title: this.cmsTitle,
       subtitle: this.cmsSubtitle,
       payloadJson: this.cmsPayload,
       isPublished: this.cmsPublished,
-      displayOrder: this.cmsOrder
-    }).subscribe({
+      displayOrder: Number(this.cmsOrder) || 0
+    }).pipe(finalize(() => this.savingCms.set(false))).subscribe({
       next: () => {
         this.toaster.success(`CMS bölümü (${this.cmsKey}) kaydedildi.`);
         this.loadCms();
       },
-      error: () => this.toaster.error('CMS bölümü kaydedilemedi.')
+      error: err => this.toaster.error(serverMessage(err, 'CMS bölümü kaydedilemedi.'))
     });
   }
 
@@ -451,7 +465,7 @@ export class SiteManagementAdminComponent implements OnInit {
         this.toaster.success('Talep incelendi olarak işaretlendi.');
         this.loadInquiries();
       },
-      error: () => this.toaster.error('Talep güncellenemedi.')
+      error: err => this.toaster.error(serverMessage(err, 'Talep güncellenemedi.'))
     });
   }
 
@@ -491,4 +505,27 @@ export class SiteManagementAdminComponent implements OnInit {
     });
   }
 
+}
+
+/** The service's own message (`{ code, message }`) when it sent one; otherwise the fallback. */
+function serverMessage(err: unknown, fallback: string): string {
+  const body = (err as { error?: { message?: unknown; title?: unknown } } | null)?.error;
+  const text = typeof body?.message === 'string' ? body.message : null;
+  return text && text.trim() ? text : fallback;
+}
+
+/** An empty number box binds null; catch it here instead of a bare 400 from the service. */
+function planProblem(unitLimit: unknown, lateFee: unknown, smsLimit: unknown): string | null {
+  const n = (v: unknown) => (v === null || v === undefined || v === '' ? NaN : Number(v));
+  if (!(n(unitLimit) >= 1)) return 'Daire kapasite limiti en az 1 olmalıdır.';
+  const fee = n(lateFee);
+  if (!(fee >= 0 && fee <= 10)) return 'Aylık gecikme oranı %0 ile %10 arasında olmalıdır.';
+  const sms = smsLimit === null || smsLimit === undefined || smsLimit === '' ? 0 : Number(smsLimit);
+  if (!(sms >= 0 && sms <= 100_000)) return 'Aylık SMS hakkı 0 ile 100.000 arasında olmalıdır.';
+  return null;
+}
+
+function isJson(value: string): boolean {
+  if (!value || !value.trim()) return true;
+  try { JSON.parse(value); return true; } catch { return false; }
 }

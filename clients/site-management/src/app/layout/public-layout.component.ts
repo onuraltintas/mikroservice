@@ -67,7 +67,7 @@ import { BrandComponent } from './brand.component';
           @if (company.info(); as c) {
             @if (c.phone) { <a class="row gap-2" [href]="company.tel(c.phone)"><svg lucideIcon="phone" class="size-4"></svg>{{ c.phone }}</a> }
             @if (c.secondaryPhone) { <a class="row gap-2" [href]="company.tel(c.secondaryPhone)"><svg lucideIcon="phone" class="size-4"></svg>{{ c.secondaryPhone }}</a> }
-            @if (c.whatsApp) { <a class="row gap-2" [href]="'https://wa.me/' + c.whatsApp" target="_blank" rel="noopener"><svg lucideIcon="message-circle" class="size-4"></svg>WhatsApp</a> }
+            @if (c.whatsApp) { <a class="row gap-2" [href]="company.whatsApp(c.whatsApp)" target="_blank" rel="noopener"><svg lucideIcon="message-circle" class="size-4"></svg>WhatsApp</a> }
             @if (c.email) { <a class="row gap-2" [href]="'mailto:' + c.email"><svg lucideIcon="mail" class="size-4"></svg>{{ c.email }}</a> }
             @if (c.address) { <span class="row gap-2 muted"><svg lucideIcon="map-pin" class="size-4"></svg>{{ c.address }}{{ c.city ? ', ' + c.city : '' }}</span> }
             @if (c.companyWebsite) { <a class="row gap-2" [href]="c.companyWebsite" target="_blank" rel="noopener"><svg lucideIcon="globe" class="size-4"></svg>{{ c.companyWebsite.replace('https://', '') }}</a> }
