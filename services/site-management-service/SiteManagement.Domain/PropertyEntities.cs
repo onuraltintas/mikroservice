@@ -70,6 +70,13 @@ public sealed class Property
     public string OverdueReminderDays { get; set; } = "1,7,30";
     public bool NotifyOwnerOfTenantDebt { get; set; } = true;
     public bool NotifyNewCharges { get; set; } = true;
+    /// <summary>SMS (28.11.2026): messages a month the system admin allows this site through the OnAl Netgsm account (0 = no SMS).</summary>
+    public int SmsMonthlyLimit { get; set; }
+    /// <summary>The manager's SMS switches, one per message kind; all off until the manager turns them on.</summary>
+    public bool SmsBeforeDue { get; set; }
+    public bool SmsOverdue { get; set; }
+    public bool SmsPaymentReceived { get; set; }
+    public bool SmsBroadcast { get; set; }
     public int UnitCapacityLimit { get; set; } = 25;
     public string? PlanName { get; set; }
     /// <summary>Plan section 8: whose subscription in the billing service pays for this site (the manager who set it up).</summary>

@@ -12,9 +12,15 @@ services:
       SiteManagement__Enabled: "true"
       SiteManagement__InternalBaseUrl: http://site-management-service:8080
 
+  # SMS (28.11.2026): one OnAl Netgsm account, entered in the admin panel (SMS (Netgsm) tab). Nothing is sent until
+  # TEXT_MESSAGING_ENABLED=true, and then only Site Takip texts: other products' SMS choices stay suppressed.
   notification-service:
     environment:
       SiteManagement__Enabled: "true"
+      TextMessaging__Enabled: ${TEXT_MESSAGING_ENABLED:-false}
+      TextMessaging__Provider: Netgsm
+      TextMessaging__Consumers__0: SiteManagementText
+      TextMessaging__MaxAgeHours: ${TEXT_MESSAGING_MAX_AGE_HOURS:-24}
 
   site-management-migrations:
     image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/site-management-service:${RELEASE_TAG:?RELEASE_TAG must be set for production}

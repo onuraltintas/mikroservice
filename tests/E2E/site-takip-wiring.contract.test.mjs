@@ -40,6 +40,10 @@ test('the production overlay runs migrations first, keeps the key ring and never
   assert.match(service, /SiteManagement__WebBaseUrl: \$\{SITE_MANAGEMENT_PUBLIC_URL:-https:\/\/onalsitetakip\.com\}/);
   assert.match(block('identity-service'), /SiteManagement__InternalBaseUrl: http:\/\/site-management-service:8080/);
   assert.match(block('api-gateway'), /SiteManagement__Enabled: "true"/);
+  // SMS goes out only when switched on, and then only Site Takip's texts (other products' opt-ins stay suppressed).
+  const notification = block('notification-service');
+  assert.match(notification, /TextMessaging__Enabled: \$\{TEXT_MESSAGING_ENABLED:-false\}/);
+  assert.match(notification, /TextMessaging__Consumers__0: SiteManagementText/);
   assert.doesNotMatch(overlay, /\n\s+ports:/, 'Only the edge is reachable from outside.');
   assert.doesNotMatch(read('docker-compose.production.yml'), /site-management/, 'Production runs Site Takip only through its overlay.');
 });
@@ -85,4 +89,18 @@ test('CI builds, tests and checks Site Takip', () => {
   assert.match(workflow, /Validate the Site Takip production overlay/);
   assert.match(workflow, /working-directory: clients\/site-management-mobile[\s\S]*?flutter analyze --no-fatal-infos[\s\S]*?flutter test/);
   assert.match(workflow, /node --test tests\/E2E\/site-takip-wiring\.contract\.test\.mjs/);
+});
+
+test('SMS: the Netgsm sender is wired, Site Takip texts have their own queue, and the admin API is for the system admin', () => {
+  const endpoints = read('services/notification-service/Notification.API/Messaging/NotificationReceiveEndpoints.cs');
+  assert.match(endpoints, /new\("site-management-text", typeof\(SiteManagementTextConsumer\), SiteManagement: true\)/);
+  const program = read('services/notification-service/Notification.API/Program.cs');
+  assert.match(program, /AddHttpClient<[^>]*ITextMessageProvider, [^>]*NetgsmTextMessageProvider>/);
+  assert.match(program, /AddHostedService<[^>]*TextMessageDeliveryWorker>/);
+  const controller = read('services/notification-service/Notification.API/Controllers/TextMessagingAdminController.cs');
+  assert.match(controller, /\[Route\("api\/notifications\/text-messaging"\)\]\s*\[Authorize\(Roles = "SystemAdmin"\)\]/);
+  const provider = read('services/notification-service/Notification.Infrastructure/Services/NetgsmTextMessageProvider.cs');
+  assert.match(provider, /"sms\/rest\/v2\/send"/);
+  assert.match(provider, /new SendBody\([^)]*"0"/, 'informational messages only (iysfilter 0)');
+  assert.doesNotMatch(provider, /password=|usercode=/i, 'credentials go in the Authorization header, never the address');
 });

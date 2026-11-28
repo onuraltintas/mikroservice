@@ -44,7 +44,7 @@ public static class NotificationEndpoints
         managers.MapGet("/broadcasts", async (Guid propertyId, NotificationOperations ops, CancellationToken ct) =>
             Results.Ok(await ops.GetBroadcastsAsync(propertyId, ct)));
         managers.MapPost("/broadcasts/preview", async (Guid propertyId, RecipientPreviewRequest request, NotificationOperations ops, CancellationToken ct) =>
-            Results.Ok(new { recipientCount = await ops.PreviewRecipientsAsync(propertyId, request.Target, request.TargetIds, ct) }));
+            Results.Ok(await ops.PreviewRecipientsAsync(propertyId, request.Target, request.TargetIds, ct)));
         managers.MapPost("/broadcasts", async (Guid propertyId, BroadcastRequest request, ClaimsPrincipal user, NotificationOperations ops, CancellationToken ct) =>
             Results.Ok(await ops.CreateBroadcastAsync(propertyId, request, UserId(user), ct)));
 

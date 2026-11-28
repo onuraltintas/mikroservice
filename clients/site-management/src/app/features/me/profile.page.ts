@@ -46,17 +46,21 @@ const MANDATORY = ['borc', 'hatirlatma', 'odeme'];
 
       <div class="card card-pad stack" id="bildirim-tercihleri">
         <h2>Bildirim tercihleri</h2>
-        <p class="muted text-sm">Uygulama içi bildirimler her zaman gelir. Borç, hatırlatma ve ödeme mesajları önemli olduğu için kapatılamaz; yalnız kanalını seçebilirsiniz.</p>
+        <p class="muted text-sm">Uygulama içi bildirimler her zaman gelir. Borç, hatırlatma ve ödeme mesajları önemli olduğu için kapatılamaz; yalnız kanalını seçebilirsiniz.
+          SMS, siteniz açtıysa ve profilinizde cep telefonu varsa gelir; dilediğiniz konuda kapatabilirsiniz.</p>
         @if (prefs(); as p) {
           <div class="table-wrap">
             <table class="table">
-              <thead><tr><th>Konu</th><th class="right">Telefon bildirimi</th><th class="right">E-posta</th></tr></thead>
+              <thead><tr><th>Konu</th><th class="right">Telefon bildirimi</th><th class="right">E-posta</th><th class="right">SMS</th></tr></thead>
               <tbody>
                 @for (c of p.categories; track c) {
                   <tr>
                     <td><span class="row gap-2" [class]="cat(c).module"><svg [lucideIcon]="cat(c).icon" class="size-4" style="color:var(--accent)"></svg>{{ cat(c).label }}</span></td>
                     <td class="right"><label class="switch justify-end"><input type="checkbox" [checked]="!p.pushOff.includes(c)" [disabled]="mandatory(c)" (change)="toggle('pushOff', c)" [attr.aria-label]="cat(c).label + ' telefon bildirimi'" /></label></td>
                     <td class="right"><label class="switch justify-end"><input type="checkbox" [checked]="!p.emailOff.includes(c)" [disabled]="mandatory(c)" (change)="toggle('emailOff', c)" [attr.aria-label]="cat(c).label + ' e-posta'" /></label></td>
+                    <td class="right">@if (p.smsCategories?.includes(c)) {
+                      <label class="switch justify-end"><input type="checkbox" [checked]="!(p.smsOff ?? []).includes(c)" (change)="toggle('smsOff', c)" [attr.aria-label]="cat(c).label + ' SMS'" /></label>
+                    } @else { <span class="muted">—</span> }</td>
                   </tr>
                 }
               </tbody>
@@ -83,9 +87,10 @@ export class ProfilePage implements OnInit {
   mandatory(c: string): boolean { return MANDATORY.includes(c); }
   roles(r: number[]): string { return r.map(x => ROLE_LABEL[x]).join(' · '); }
 
-  toggle(list: 'pushOff' | 'emailOff', c: string): void {
+  toggle(list: 'pushOff' | 'emailOff' | 'smsOff', c: string): void {
     const p = this.prefs()!;
-    p[list] = p[list].includes(c) ? p[list].filter(x => x !== c) : [...p[list], c];
+    const current = p[list] ?? [];
+    p[list] = current.includes(c) ? current.filter(x => x !== c) : [...current, c];
     this.savePrefs();
   }
 

@@ -23,6 +23,8 @@ public sealed class NotificationPreference
     /// <summary>Categories the user turned push off for, e.g. ["duyuru","kargo"]. Mandatory finance messages ignore it.</summary>
     public string PushOffJson { get; set; } = "[]";
     public string EmailOffJson { get; set; } = "[]";
+    /// <summary>Categories the user does not want by SMS. SMS is an extra channel, so even finance messages can be turned off.</summary>
+    public string SmsOffJson { get; set; } = "[]";
     public bool QuietHours { get; set; } = true;
     public DateTimeOffset UpdatedAtUtc { get; set; }
 }
@@ -49,6 +51,7 @@ public sealed class Broadcast
     public string Body { get; set; } = string.Empty;
     public bool Push { get; set; } = true;
     public bool Email { get; set; }
+    public bool Sms { get; set; }
     public bool AlsoAnnouncement { get; set; }
     public DateTimeOffset ScheduledAtUtc { get; set; }
     public DateTimeOffset? SentAtUtc { get; set; }
@@ -97,4 +100,17 @@ public sealed class BudgetLine
     public string Category { get; set; } = string.Empty;
     public long PlannedMinorUnits { get; set; }
     public DateTimeOffset UpdatedAtUtc { get; set; }
+}
+
+/// <summary>One SMS handed to notification-service; counts against the site's monthly allowance (Istanbul calendar month).</summary>
+public sealed class SmsDispatch
+{
+    public Guid Id { get; set; }
+    public Guid PropertyId { get; set; }
+    public Guid UserId { get; set; }
+    /// <summary>before, overdue, payment or broadcast.</summary>
+    public string Kind { get; set; } = string.Empty;
+    /// <summary>yyyyMM in Europe/Istanbul, e.g. 202611.</summary>
+    public int Month { get; set; }
+    public DateTimeOffset CreatedAtUtc { get; set; }
 }

@@ -544,6 +544,9 @@ namespace SiteManagement.Infrastructure.Migrations
                     b.Property<DateTimeOffset?>("SentAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<bool>("Sms")
+                        .HasColumnType("boolean");
+
                     b.Property<int>("Target")
                         .HasColumnType("integer");
 
@@ -1448,6 +1451,13 @@ namespace SiteManagement.Infrastructure.Migrations
                     b.Property<bool>("QuietHours")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("SmsOffJson")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasDefaultValue("[]");
+
                     b.Property<DateTimeOffset>("UpdatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -1843,6 +1853,21 @@ namespace SiteManagement.Infrastructure.Migrations
                         .HasColumnType("integer");
 
                     b.Property<bool>("ReminderOnDueDate")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("SmsBeforeDue")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("SmsBroadcast")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("SmsMonthlyLimit")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("SmsOverdue")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("SmsPaymentReceived")
                         .HasColumnType("boolean");
 
                     b.Property<int>("StatementAutoApplyThreshold")
@@ -2267,6 +2292,36 @@ namespace SiteManagement.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("UserProfiles");
+                });
+
+            modelBuilder.Entity("SiteManagement.Domain.SmsDispatch", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<int>("Month")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("PropertyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PropertyId", "Month");
+
+                    b.ToTable("SmsDispatches");
                 });
 
             modelBuilder.Entity("SiteManagement.Domain.Unit", b =>

@@ -118,8 +118,10 @@ class _ProfileState extends ConsumerState<ProfileScreen> {
     ref.read(apiProvider).get(_prefs).then((p) { if (mounted) setState(() => _p = p as Json); }).catchError((_) {});
   }
 
+  static Widget _small(Widget s) => SizedBox(width: 48, child: FittedBox(fit: BoxFit.scaleDown, child: s));
+
   Future<void> _toggle(String list, String c) async {
-    final l = (_p![list] as List).cast<String>().toList();
+    final l = ((_p![list] as List?) ?? const []).cast<String>().toList();
     l.contains(c) ? l.remove(c) : l.add(c);
     await _save({..._p!, list: l});
   }
@@ -156,14 +158,18 @@ class _ProfileState extends ConsumerState<ProfileScreen> {
           ListTile(leading: const Icon(Icons.add_home_work_rounded), title: const Text('Başka bir siteye katıl'), onTap: () => context.push('/katil')),
         ]))),
         if (_p != null) Section(title: 'Bildirim tercihleri', child: Card(child: Column(children: [
-          const ListTile(dense: true, title: Text('Konu'), trailing: SizedBox(width: 120, child: Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [Text('Telefon'), Text('E-posta')]))),
+          const ListTile(dense: true, title: Text('Konu'), trailing: SizedBox(width: 168, child: Row(mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: [Text('Telefon'), Text('E-posta'), Text('SMS')]))),
           for (final c in (_p!['categories'] as List).cast<String>()) ListTile(
             leading: Icon(Category.of(c).icon, color: Category.of(c).accent(context).fg),
             title: Text(Category.of(c).label),
-            subtitle: Category.mandatory.contains(c) ? const Text('Her zaman açık') : null,
-            trailing: SizedBox(width: 120, child: Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
-              Switch(value: !(_p!['pushOff'] as List).contains(c), onChanged: Category.mandatory.contains(c) ? null : (_) => _toggle('pushOff', c)),
-              Switch(value: !(_p!['emailOff'] as List).contains(c), onChanged: Category.mandatory.contains(c) ? null : (_) => _toggle('emailOff', c)),
+            subtitle: Category.mandatory.contains(c) ? const Text('Telefon ve e-posta her zaman açık') : null,
+            trailing: SizedBox(width: 168, child: Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
+              _small(Switch(value: !(_p!['pushOff'] as List).contains(c), onChanged: Category.mandatory.contains(c) ? null : (_) => _toggle('pushOff', c))),
+              _small(Switch(value: !(_p!['emailOff'] as List).contains(c), onChanged: Category.mandatory.contains(c) ? null : (_) => _toggle('emailOff', c))),
+              ((_p!['smsCategories'] as List?) ?? const []).contains(c)
+                  ? _small(Switch(value: !((_p!['smsOff'] as List?) ?? const []).contains(c), onChanged: (_) => _toggle('smsOff', c)))
+                  : const SizedBox(width: 48, child: Center(child: Text('—'))),
             ]))),
           SwitchListTile(value: _p!['quietHours'] == true, onChanged: (v) => _save({..._p!, 'quietHours': v}),
               title: const Text('Sessiz saatler'), subtitle: const Text('22:00–08:00 arası bildirimler sabah gelir')),

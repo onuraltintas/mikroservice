@@ -48,6 +48,7 @@ public sealed class SiteManagementDbContext(DbContextOptions<SiteManagementDbCon
     public DbSet<PropertyCardSettings> PropertyCardSettings => Set<PropertyCardSettings>();
     public DbSet<UserNotification> UserNotifications => Set<UserNotification>();
     public DbSet<NotificationPreference> NotificationPreferences => Set<NotificationPreference>();
+    public DbSet<SmsDispatch> SmsDispatches => Set<SmsDispatch>();
     public DbSet<Broadcast> Broadcasts => Set<Broadcast>();
     public DbSet<NotificationOutboxItem> NotificationOutbox => Set<NotificationOutboxItem>();
     public DbSet<BudgetLine> BudgetLines => Set<BudgetLine>();
@@ -472,7 +473,14 @@ public sealed class SiteManagementDbContext(DbContextOptions<SiteManagementDbCon
             entity.HasKey(x => x.Id);
             entity.Property(x => x.PushOffJson).HasMaxLength(1000).IsRequired();
             entity.Property(x => x.EmailOffJson).HasMaxLength(1000).IsRequired();
+            entity.Property(x => x.SmsOffJson).HasMaxLength(1000).IsRequired().HasDefaultValue("[]");
             entity.HasIndex(x => x.UserId).IsUnique();
+        });
+        modelBuilder.Entity<SmsDispatch>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Kind).HasMaxLength(20).IsRequired();
+            entity.HasIndex(x => new { x.PropertyId, x.Month });
         });
         modelBuilder.Entity<Broadcast>(entity =>
         {

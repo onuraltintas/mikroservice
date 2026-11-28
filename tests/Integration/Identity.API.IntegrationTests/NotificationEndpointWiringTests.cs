@@ -49,8 +49,8 @@ public sealed class NotificationEndpointWiringTests
     [Fact]
     public void CourseManagementEndpoints_RunOnlyWhenTheFeatureIsOn()
     {
-        var off = NotificationReceiveEndpoints.Active(courseManagementEnabled: false).ToList();
-        var on = NotificationReceiveEndpoints.Active(courseManagementEnabled: true).ToList();
+        var off = NotificationReceiveEndpoints.Active(courseManagementEnabled: false, siteManagementEnabled: true).ToList();
+        var on = NotificationReceiveEndpoints.Active(courseManagementEnabled: true, siteManagementEnabled: true).ToList();
 
         on.Should().BeEquivalentTo(NotificationReceiveEndpoints.All);
         NotificationReceiveEndpoints.All.Where(endpoint => endpoint.CourseManagement).Select(endpoint => endpoint.Queue)
@@ -58,6 +58,18 @@ public sealed class NotificationEndpointWiringTests
         off.Should().NotContain(endpoint => endpoint.Queue.StartsWith("course-management-")
             || endpoint.Consumer.Name.StartsWith("CourseManagement"));
         off.Should().HaveCount(NotificationReceiveEndpoints.All.Count - 10);
+    }
+
+    [Fact]
+    public void SiteManagementEndpoints_RunOnlyWhereItsOverlaySwitchesThemOn()
+    {
+        // OnAl Site Takip (27-28.11.2026): its e-mails and SMS have their own queues, bound only where SiteManagement:Enabled.
+        NotificationReceiveEndpoints.All.Where(endpoint => endpoint.SiteManagement).Select(endpoint => endpoint.Queue)
+            .Should().BeEquivalentTo(["site-management-email", "site-management-text"]);
+        var off = NotificationReceiveEndpoints.Active(courseManagementEnabled: true, siteManagementEnabled: false).ToList();
+        off.Should().NotContain(endpoint => endpoint.SiteManagement);
+        off.Should().HaveCount(NotificationReceiveEndpoints.All.Count - 2);
+        NotificationReceiveEndpoints.Active(courseManagementEnabled: true, siteManagementEnabled: true).Should().BeEquivalentTo(NotificationReceiveEndpoints.All);
     }
 
     [Theory]
@@ -109,7 +121,9 @@ public sealed class NotificationEndpointWiringTests
              // Kurs Yönetimi (19.11.2026): an institution's e-mails to its students and guardians.
              "course-management-institution-email",
              // ... and eduivme's service e-mails to an institution's owner (support access).
-             "course-management-owner-email"],
+             "course-management-owner-email",
+             // OnAl Site Takip: e-mails (27.11.2026) and SMS through the platform Netgsm account (28.11.2026).
+             "site-management-email", "site-management-text"],
             "five update notifications were registered without a queue; realtime pushes now run after commit; " +
             "the password-setup e-mail no longer rides on user-created");
     }
@@ -121,8 +135,8 @@ public sealed class NotificationEndpointWiringTests
         while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "EduPlatform.sln"))) directory = directory.Parent;
         var program = File.ReadAllText(Path.Combine(directory!.FullName, "services", "notification-service", "Notification.API", "Program.cs"));
 
-        program.Should().Contain("x.AddNotificationConsumers(courseManagementEnabled);");
-        program.Should().Contain("cfg.ConfigureNotificationEndpoints(context, courseManagementEnabled);");
+        program.Should().Contain("x.AddNotificationConsumers(courseManagementEnabled, siteManagementEnabled);");
+        program.Should().Contain("cfg.ConfigureNotificationEndpoints(context, courseManagementEnabled, siteManagementEnabled);");
         program.Should().NotContain("AddConsumer<", "consumers are registered only through the endpoint list");
         program.Should().NotContain("ReceiveEndpoint(", "queues are bound only through the endpoint list");
     }

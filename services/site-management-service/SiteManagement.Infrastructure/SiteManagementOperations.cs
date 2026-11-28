@@ -125,8 +125,19 @@ public sealed class SiteManagementOperations(SiteManagementDbContext db, TimePro
         return true;
     }
 
+    /// <summary>yyyyMM of the current Istanbul month, the key SMS use is counted under.</summary>
+    private int SmsMonth
+    {
+        get
+        {
+            var local = TimeZoneInfo.ConvertTime(timeProvider.GetUtcNow(), TimeZoneInfo.FindSystemTimeZoneById("Europe/Istanbul"));
+            return local.Year * 100 + local.Month;
+        }
+    }
+
     public async Task<IReadOnlyList<AdminPropertyListItemDto>> GetAllPropertiesForAdminAsync(CancellationToken ct)
     {
+        var month = SmsMonth;
         return await db.Properties
             .AsNoTracking()
             .OrderByDescending(x => x.CreatedAtUtc)
@@ -145,7 +156,9 @@ public sealed class SiteManagementOperations(SiteManagementDbContext db, TimePro
                 p.CreatedAtUtc,
                 p.TrialEndsAtUtc,
                 p.PlanEndsAtUtc,
-                p.BillingOwnerUserId))
+                p.BillingOwnerUserId,
+                p.SmsMonthlyLimit,
+                db.SmsDispatches.Count(d => d.PropertyId == p.Id && d.Month == month)))
             .ToListAsync(ct);
     }
 
@@ -163,6 +176,7 @@ public sealed class SiteManagementOperations(SiteManagementDbContext db, TimePro
         property.PlanEndsAtUtc = req.PlanEndsAtUtc;
         property.TrialEndsAtUtc = req.TrialEndsAtUtc;
         property.BillingOwnerUserId = req.BillingOwnerUserId ?? property.BillingOwnerUserId;
+        if (req.SmsMonthlyLimit is { } sms) property.SmsMonthlyLimit = Math.Clamp(sms, 0, 100_000);
         property.UpdatedAtUtc = now;
 
         db.AuditLogEntries.Add(new AuditLogEntry
@@ -184,7 +198,8 @@ public sealed class SiteManagementOperations(SiteManagementDbContext db, TimePro
             property.Id, property.Name, property.PropertyType, property.Status,
             property.City, property.District, blockCount, unitCount,
             property.UnitCapacityLimit, property.PlanName, property.MonthlyLateFeePercent, property.CreatedAtUtc,
-            property.TrialEndsAtUtc, property.PlanEndsAtUtc, property.BillingOwnerUserId);
+            property.TrialEndsAtUtc, property.PlanEndsAtUtc, property.BillingOwnerUserId, property.SmsMonthlyLimit,
+            await db.SmsDispatches.CountAsync(d => d.PropertyId == property.Id && d.Month == SmsMonth, ct));
     }
 
     public async Task<PropertyStructureDto> SetupPropertyAsync(PropertySetupRequest req, Guid actorUserId, CancellationToken ct)

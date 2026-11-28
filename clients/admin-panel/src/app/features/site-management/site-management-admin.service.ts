@@ -28,7 +28,18 @@ export interface AdminPropertyItem {
   trialEndsAtUtc?: string | null;
   planEndsAtUtc?: string | null;
   billingOwnerUserId?: string | null;
+  /** SMS a month through the OnAl Netgsm account (0 = no SMS) and this month's use. */
+  smsMonthlyLimit?: number;
+  smsUsedThisMonth?: number;
 }
+
+/** The platform SMS account (notification-service). The password is never returned, only whether it is set. */
+export interface TextMessagingSettings {
+  enabled: boolean; provider: string; userCode: string; senderName: string; passwordSet: boolean; updatedAt?: string | null;
+  /** TextMessaging:Enabled on the server; without it nothing is sent whatever is saved here. */
+  sendingSwitchedOn: boolean; products: string[];
+}
+export interface TextMessagingStats { days: number; sent: number; waiting: number; failed: number; suppressed: number; recentFailures: { createdAt: string; recipient: string; error?: string | null }[]; }
 
 /** OnAl Site Takip company details shown on the site, e-mails and receipts. */
 export interface SiteCompanyProfile {
@@ -95,7 +106,7 @@ export class SiteManagementAdminService {
   updatePropertyPlan(
     propertyId: string,
     payload: { planName?: string | null; unitCapacityLimit: number; status: number; monthlyLateFeePercent: number;
-      planEndsAtUtc: string | null; trialEndsAtUtc: string | null; billingOwnerUserId?: string | null }
+      planEndsAtUtc: string | null; trialEndsAtUtc: string | null; billingOwnerUserId?: string | null; smsMonthlyLimit?: number | null }
   ): Observable<AdminPropertyItem> {
     return this.http.put<AdminPropertyItem>(`${this.base}/properties/${propertyId}/plan`, payload);
   }
@@ -148,4 +159,19 @@ export class SiteManagementAdminService {
   sendTestPush(payload: { targetToken?: string | null; title?: string | null; body?: string | null }): Observable<PushDispatchResult> {
     return this.http.post<PushDispatchResult>(`${this.base}/push-config/test`, payload);
   }
+
+  // ---- SMS (Netgsm), notification-service ----
+  private readonly sms = '/api/notifications/text-messaging';
+
+  getTextMessaging(): Observable<TextMessagingSettings> { return this.http.get<TextMessagingSettings>(this.sms); }
+
+  saveTextMessaging(payload: { enabled: boolean; userCode: string; senderName: string; password?: string | null }): Observable<TextMessagingSettings> {
+    return this.http.put<TextMessagingSettings>(this.sms, payload);
+  }
+
+  sendTestText(phone: string): Observable<{ sent: boolean; providerMessageId?: string }> {
+    return this.http.post<{ sent: boolean; providerMessageId?: string }>(`${this.sms}/test`, { phone });
+  }
+
+  getTextMessagingStats(): Observable<TextMessagingStats> { return this.http.get<TextMessagingStats>(`${this.sms}/stats`); }
 }

@@ -166,6 +166,14 @@ builder.Services.AddScoped<INotificationPreferenceService, Notification.Infrastr
 // Roadmap O9: SMS / WhatsApp outbox (sending is off until a provider is connected) and İYS commercial consent.
 builder.Services.Configure<Notification.Application.Configuration.TextMessagingOptions>(builder.Configuration.GetSection(Notification.Application.Configuration.TextMessagingOptions.SectionName));
 builder.Services.AddScoped<ITextMessageQueue, Notification.Infrastructure.Services.TextMessageQueue>();
+// 28.11.2026: the platform Netgsm account (admin panel) and the sender. Nothing goes out unless TextMessaging:Enabled.
+builder.Services.AddHttpClient<Notification.Infrastructure.Services.ITextMessageProvider, Notification.Infrastructure.Services.NetgsmTextMessageProvider>(client =>
+{
+    client.BaseAddress = new Uri(builder.Configuration["TextMessaging:Netgsm:BaseAddress"] ?? Notification.Infrastructure.Services.NetgsmTextMessageProvider.BaseAddress);
+    client.Timeout = TimeSpan.FromSeconds(15);
+});
+builder.Services.AddScoped<Notification.Infrastructure.Services.TextMessagingSettingsService>();
+builder.Services.AddHostedService<Notification.Infrastructure.Services.TextMessageDeliveryWorker>();
 builder.Services.AddScoped<ICommercialConsentService, Notification.Infrastructure.Services.CommercialConsentService>();
 builder.Services.AddHttpClient<IRecipientDirectory, Notification.Infrastructure.ExternalServices.IdentityRecipientDirectory>()
     .ConfigureHttpClient(client => client.Timeout = TimeSpan.FromSeconds(10))

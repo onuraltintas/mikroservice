@@ -71,6 +71,31 @@ ve `BILLING_ENABLED` vermeyin; o zaman siteler admin planı ya da deneme süresi
 - Kartla ödeme: bir sitenin kendi iyzico/PayTR test anahtarlarıyla ödeme; dönüş adresi
   `https://onalsitetakip.com/panel/odeme-sonuc`, bildirim (callback) adresi `/api/site-management/v1/webhooks/...` olmalıdır.
 
+## SMS (Netgsm)
+
+Tüm siteler için tek OnAl Netgsm hesabı kullanılır (karar 28.11.2026). Gönderimi bildirim servisi yapar.
+
+1. Netgsm'de "API Kullanıcısı" türünde bir alt kullanıcı açın ve bir gönderici adı (başlık, ör. `ONALSITE`) onaylatın.
+   Hesapta IP kısıtı varsa VPS'in çıkış IP'sini ekleyin.
+2. `.env`'e `TEXT_MESSAGING_ENABLED=true` yazıp `notification-service`'i yeniden başlatın. Bu olmadan hiçbir SMS gitmez.
+   Overlay yalnız Site Takip mesajlarına izin verir (`TextMessaging__Consumers__0=SiteManagementText`); koçluk gibi diğer
+   ürünlerdeki eski SMS tercihleri kapalı kalır.
+3. Admin paneli → Site Takip → **SMS (Netgsm)**: abone numarası, API şifresi ve gönderici adı girilip "SMS gönderimini aç"
+   ile kaydedilir. Kaydederken hesap ve başlık Netgsm'den doğrulanır (kredi harcamaz); şifre şifreli saklanır.
+   "Deneme SMS'i" ile bir numaraya gerçek SMS gönderilir.
+4. Her siteye **Siteler & Paketler → Plan/Ayar → Aylık SMS hakkı** verilir (0 = SMS yok). Site yöneticisi Ayarlar →
+   Hatırlatmalar'daki SMS kartından hangi mesajların SMS ile de gideceğini seçer: son ödeme öncesi/son gün hatırlatması,
+   gecikmiş borç, ödeme alındı, toplu mesaj. Kullanıcı profilinden konu bazında SMS'i kapatabilir.
+
+Davranış:
+- SMS yalnız profilinde Türkiye cep numarası (5XXXXXXXXX) olan kişiye ve tek mesaj olarak gider (en çok 155 karakter: site adı,
+  başlık, metin). Bilgilendirme iletisidir (`iysfilter=0`); ticari/kampanya SMS'i için İYS entegrasyonu gerekir ve yoktur.
+- Aylık hak İstanbul takvim ayına göre sayılır. Hak dolunca otomatik mesajların SMS'i o ay atlanır (uygulama ve e-posta devam
+  eder); toplu mesaj hak yetmiyorsa gönderilmez ve yönetici uyarılır.
+- Geçici hatalar (bağlantı, Netgsm 80/85) beklemeli olarak en çok 8 kez denenir; kalıcı hatalar (kimlik 30, başlık 40, metin 20,
+  İYS 50/51, parametre 70) denenmez. 24 saatte gönderilemeyen SMS gönderilmez (`TEXT_MESSAGING_MAX_AGE_HOURS`).
+- Son 30 günün gönderildi/bekliyor/gitmedi sayıları ve son hatalar SMS sekmesinde görünür.
+
 ## Yedekleme ve geri yükleme
 
 - Veritabanı gece yedeğindedir (`infrastructure/backup/eduivme-db-backup.sh` tüm veritabanlarını alır).

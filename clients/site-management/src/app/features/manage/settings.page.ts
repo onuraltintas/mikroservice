@@ -107,6 +107,25 @@ type Tab = 'finans' | 'hesaplar' | 'kart' | 'bildirim' | 'donem' | 'plan';
           <div class="row"><button class="btn btn-primary" (click)="saveNotif()" [disabled]="busy()"><svg lucideIcon="check"></svg>Kaydet</button>
             <button class="btn btn-secondary" (click)="runReminders()"><svg lucideIcon="send"></svg>Bugünün hatırlatmalarını şimdi gönder</button></div>
         </div>
+
+        <div class="card card-pad stack m-notice max-w-2xl mt-4">
+          <div class="row"><span class="icon-tile"><svg lucideIcon="smartphone"></svg></span><h2 class="flex-1">SMS</h2>
+            @if (n.smsMonthlyLimit > 0) { <span class="chip" [class.chip-warning]="n.smsUsedThisMonth >= n.smsMonthlyLimit">Bu ay {{ n.smsUsedThisMonth }} / {{ n.smsMonthlyLimit }}</span> }
+          </div>
+          @if (n.smsMonthlyLimit > 0) {
+            <p class="text-sm muted">SMS'ler OnAl Site Takip hesabından, uygulama ve e-postaya ek olarak gider. Telefon numarası olan ve SMS'i kapatmamış
+              kişilere gönderilir; aylık hak dolunca o ay yalnız uygulama ve e-posta kullanılır.</p>
+            <label class="switch"><input type="checkbox" [(ngModel)]="n.smsBeforeDue" /><span>Son ödeme öncesi ve son gün hatırlatması</span></label>
+            <label class="switch"><input type="checkbox" [(ngModel)]="n.smsOverdue" /><span>Gecikmiş borç hatırlatması</span></label>
+            <label class="switch"><input type="checkbox" [(ngModel)]="n.smsPaymentReceived" /><span>Ödeme alındı (makbuz bilgisi)</span></label>
+            <label class="switch"><input type="checkbox" [(ngModel)]="n.smsBroadcast" /><span>Mesaj gönder ekranında "SMS de gönder" seçeneği</span></label>
+            <div class="row"><button class="btn btn-primary" (click)="saveNotif()" [disabled]="busy()"><svg lucideIcon="check"></svg>Kaydet</button></div>
+          } @else {
+            <p class="text-sm muted">Bu site için SMS hakkı tanımlı değil. Aylık SMS paketi için OnAl ile iletişime geçin; hak tanımlanınca burada hangi
+              mesajların SMS ile de gideceğini seçebilirsiniz.</p>
+            <a class="btn btn-secondary self-start" routerLink="/iletisim"><svg lucideIcon="message-square"></svg>İletişime geç</a>
+          }
+        </div>
       }
 
       @if (tab() === 'donem') {
@@ -233,7 +252,7 @@ export class SettingsPage {
 
   saveNotif(): void {
     this.busy.set(true);
-    this.api.saveNotificationSettings(this.notif()!).subscribe({ next: n => { this.notif.set(n); this.done('Hatırlatma ayarları kaydedildi.'); }, error: e => this.fail(e) });
+    this.api.saveNotificationSettings(this.notif()!).subscribe({ next: n => { this.notif.set(n); this.done('Bildirim ve SMS ayarları kaydedildi.'); }, error: e => this.fail(e) });
   }
 
   runReminders(): void { this.api.runReminders().subscribe({ next: r => this.toast.success(r.sent ? `${r.sent} hatırlatma gönderildi.` : 'Bugün gönderilecek hatırlatma yok.'), error: e => this.toast.error(errorText(e)) }); }

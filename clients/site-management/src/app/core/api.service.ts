@@ -122,8 +122,8 @@ export class ApiService {
   notificationSettings(): Observable<M.NotificationSettings> { return this.http.get<M.NotificationSettings>(this.p('/notification-settings')); }
   saveNotificationSettings(body: M.NotificationSettings) { return this.http.put<M.NotificationSettings>(this.p('/notification-settings'), body); }
   broadcasts(): Observable<M.Broadcast[]> { return this.http.get<M.Broadcast[]>(this.p('/broadcasts')); }
-  previewBroadcast(target: number, targetIds: string[] | null) { return this.http.post<{ recipientCount: number }>(this.p('/broadcasts/preview'), { target, targetIds }); }
-  sendBroadcast(body: { target: number; targetIds: string[] | null; title: string; body: string; push: boolean; email: boolean; alsoAnnouncement: boolean; scheduledAtUtc: string | null }) {
+  previewBroadcast(target: number, targetIds: string[] | null) { return this.http.post<M.RecipientPreview>(this.p('/broadcasts/preview'), { target, targetIds }); }
+  sendBroadcast(body: { target: number; targetIds: string[] | null; title: string; body: string; push: boolean; email: boolean; sms: boolean; alsoAnnouncement: boolean; scheduledAtUtc: string | null }) {
     return this.http.post<M.Broadcast>(this.p('/broadcasts'), body);
   }
   runReminders() { return this.http.post<{ sent: number }>(this.p('/reminders/run-due-check'), {}); }

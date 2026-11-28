@@ -56,7 +56,9 @@ public sealed record AdminPropertyListItemDto(
     DateTimeOffset CreatedAtUtc,
     DateTimeOffset? TrialEndsAtUtc = null,
     DateTimeOffset? PlanEndsAtUtc = null,
-    Guid? BillingOwnerUserId = null);
+    Guid? BillingOwnerUserId = null,
+    int SmsMonthlyLimit = 0,
+    int SmsUsedThisMonth = 0);
 
 public sealed record UpdateAdminPropertyPlanRequest(
     string? PlanName,
@@ -65,7 +67,9 @@ public sealed record UpdateAdminPropertyPlanRequest(
     decimal MonthlyLateFeePercent,
     DateTimeOffset? PlanEndsAtUtc = null,
     DateTimeOffset? TrialEndsAtUtc = null,
-    Guid? BillingOwnerUserId = null);
+    Guid? BillingOwnerUserId = null,
+    /// <summary>SMS a month through the OnAl Netgsm account; null keeps the current value.</summary>
+    int? SmsMonthlyLimit = null);
 
 // ---- Setup Wizard & Core Property Hierarchy ----
 public sealed record SetupBlockInput(

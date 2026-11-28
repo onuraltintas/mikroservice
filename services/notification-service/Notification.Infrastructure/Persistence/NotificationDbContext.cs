@@ -24,6 +24,7 @@ public class NotificationDbContext : DbContext, INotificationDbContext
     public DbSet<NotificationPreference> NotificationPreferences => Set<NotificationPreference>();
     public DbSet<TextMessageDelivery> TextMessageDeliveries => Set<TextMessageDelivery>();
     public DbSet<CommercialMessageConsent> CommercialMessageConsents => Set<CommercialMessageConsent>();
+    public DbSet<TextMessagingSettings> TextMessagingSettings => Set<TextMessagingSettings>();
     public DbSet<PendingContactDelivery> PendingContactDeliveries => Set<PendingContactDelivery>();
 
     public Task<Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction> BeginTransactionAsync(
@@ -87,6 +88,18 @@ public class NotificationDbContext : DbContext, INotificationDbContext
             entity.Property(x => x.Body).HasMaxLength(320);
             entity.Property(x => x.Provider).HasMaxLength(40);
             entity.Property(x => x.LastError).HasMaxLength(500);
+            entity.Property(x => x.ProviderMessageId).HasMaxLength(64);
+            entity.HasIndex(x => new { x.Status, x.NextAttemptAt });
+        });
+        modelBuilder.Entity<TextMessagingSettings>(entity =>
+        {
+            entity.ToTable("TextMessagingSettings");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedNever();
+            entity.Property(x => x.Provider).HasMaxLength(40);
+            entity.Property(x => x.UserCode).HasMaxLength(40);
+            entity.Property(x => x.ProtectedPassword).HasMaxLength(2000);
+            entity.Property(x => x.SenderName).HasMaxLength(20);
         });
         modelBuilder.Entity<PendingContactDelivery>(entity =>
         {

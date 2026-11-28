@@ -24,24 +24,47 @@ public static class NotificationCategories
     public static readonly string[] All = [Charge, Reminder, Payment, Notice, Announcement, Ticket, Parcel, Visitor, Membership];
 }
 
+/// <summary>SMS message kinds; each has its own switch in the site's settings (28.11.2026).</summary>
+public static class SmsKinds
+{
+    public const string BeforeDue = "before";
+    public const string Overdue = "overdue";
+    public const string Payment = "payment";
+    public const string Broadcast = "broadcast";
+    /// <summary>Categories a user can turn SMS off for (the ones SMS is sent in).</summary>
+    public static readonly string[] Categories = [NotificationCategories.Reminder, NotificationCategories.Payment, NotificationCategories.Announcement];
+    /// <summary>One SMS with Turkish characters (Netgsm TR encoding) carries 155 characters.</summary>
+    public const int MaxLength = 155;
+}
+
 public sealed record NotificationRequest(
     Guid? PropertyId, IReadOnlyCollection<Guid> UserIds, string Category, string Title, string Body, string? Link,
     bool Push = true, bool Email = false, bool Mandatory = false, Guid? BroadcastId = null,
-    IReadOnlyCollection<string>? ExtraEmails = null, string? ActionText = null);
+    IReadOnlyCollection<string>? ExtraEmails = null, string? ActionText = null, string? SmsKind = null);
 
 public sealed record InboxItemDto(Guid Id, Guid? PropertyId, string Category, string Title, string Body, string? Link, DateTimeOffset CreatedAtUtc, bool IsRead);
 
 public sealed record InboxDto(int UnreadCount, IReadOnlyList<InboxItemDto> Items);
 
-public sealed record NotificationPreferencesDto(IReadOnlyList<string> PushOff, IReadOnlyList<string> EmailOff, bool QuietHours, IReadOnlyList<string> Categories);
+/// <summary><paramref name="SmsOff"/> null on save keeps the stored SMS choices (older clients do not send them).</summary>
+public sealed record NotificationPreferencesDto(IReadOnlyList<string> PushOff, IReadOnlyList<string> EmailOff, bool QuietHours, IReadOnlyList<string> Categories,
+    IReadOnlyList<string>? SmsOff = null, IReadOnlyList<string>? SmsCategories = null);
 
-public sealed record NotificationSettingsDto(int ReminderDaysBefore, bool ReminderOnDueDate, string OverdueReminderDays, bool NotifyOwnerOfTenantDebt, bool NotifyNewCharges);
+/// <summary>The SMS switches are the manager's; <paramref name="SmsMonthlyLimit"/> and <paramref name="SmsUsedThisMonth"/> are read-only here.</summary>
+public sealed record NotificationSettingsDto(int ReminderDaysBefore, bool ReminderOnDueDate, string OverdueReminderDays, bool NotifyOwnerOfTenantDebt, bool NotifyNewCharges,
+    bool SmsBeforeDue = false, bool SmsOverdue = false, bool SmsPaymentReceived = false, bool SmsBroadcast = false,
+    int SmsMonthlyLimit = 0, int SmsUsedThisMonth = 0);
 
 public sealed record BroadcastRequest(
-    BroadcastTarget Target, IReadOnlyList<Guid>? TargetIds, string Title, string Body, bool Push, bool Email, bool AlsoAnnouncement, DateTimeOffset? ScheduledAtUtc);
+    BroadcastTarget Target, IReadOnlyList<Guid>? TargetIds, string Title, string Body, bool Push, bool Email, bool AlsoAnnouncement, DateTimeOffset? ScheduledAtUtc,
+    bool Sms = false);
 
 public sealed record BroadcastDto(
-    Guid Id, BroadcastTarget Target, string Title, bool Push, bool Email, DateTimeOffset ScheduledAtUtc, DateTimeOffset? SentAtUtc, int RecipientCount, int ReadCount);
+    Guid Id, BroadcastTarget Target, string Title, bool Push, bool Email, DateTimeOffset ScheduledAtUtc, DateTimeOffset? SentAtUtc, int RecipientCount, int ReadCount,
+    bool Sms = false);
+
+/// <summary>Who a message would reach, and how many of them by SMS this month.</summary>
+public sealed record RecipientPreviewDto(int RecipientCount, bool SmsAllowed, int SmsRecipientCount, int SmsRemaining);
 
 public sealed record ReminderRunResult(int Sent);
 
@@ -93,6 +116,8 @@ public sealed class NotificationOperations(
             if (wantsEmail && profiles.GetValueOrDefault(user)?.Email is { Length: > 3 } email) emails.Add(email);
         }
         if (request.ExtraEmails is not null) emails.AddRange(request.ExtraEmails);
+        if (request is { SmsKind: { } smsKind, PropertyId: { } smsProperty })
+            await QueueSmsAsync(smsProperty, siteName, smsKind, users, prefs, profiles, request, ct);
 
         foreach (var email in emails.Distinct(StringComparer.OrdinalIgnoreCase))
         {
@@ -111,6 +136,77 @@ public sealed class NotificationOperations(
             }
             catch (Exception ex) { logger.LogWarning(ex, "Site Takip push failed for one user."); }
         }
+    }
+
+    // ---------------- SMS (28.11.2026) ----------------
+
+    private int MonthKey => LocalNow.Year * 100 + LocalNow.Month;
+
+    public static bool SmsAllowed(Property p, string kind) => p.SmsMonthlyLimit > 0 && kind switch
+    {
+        SmsKinds.BeforeDue => p.SmsBeforeDue,
+        SmsKinds.Overdue => p.SmsOverdue,
+        SmsKinds.Payment => p.SmsPaymentReceived,
+        SmsKinds.Broadcast => p.SmsBroadcast,
+        _ => false
+    };
+
+    public async Task<int> SmsUsedThisMonthAsync(Guid propertyId, CancellationToken ct)
+    {
+        var month = MonthKey;
+        return await db.SmsDispatches.CountAsync(d => d.PropertyId == propertyId && d.Month == month, ct);
+    }
+
+    /// <summary>A phone number we can text: a Turkish mobile number (5XXXXXXXXX after removing 0, 90 or +90).</summary>
+    public static string? SmsPhone(string? phone)
+    {
+        if (string.IsNullOrWhiteSpace(phone)) return null;
+        var digits = new string(phone.Where(char.IsDigit).ToArray());
+        if (digits.StartsWith("0090")) digits = digits[4..];
+        else if (digits.StartsWith("90") && digits.Length == 12) digits = digits[2..];
+        else if (digits.StartsWith('0') && digits.Length == 11) digits = digits[1..];
+        return digits.Length == 10 && digits[0] == '5' ? digits : null;
+    }
+
+    /// <summary>"Site: Title. Body" on one line, cut to one SMS.</summary>
+    public static string SmsText(string siteName, string title, string body)
+    {
+        var text = string.Join(' ', $"{siteName}: {title.TrimEnd('.')}. {body}".Split((char[])[' ', '\n', '\r', '\t'], StringSplitOptions.RemoveEmptyEntries));
+        return text.Length <= SmsKinds.MaxLength ? text : text[..(SmsKinds.MaxLength - 1)].TrimEnd() + "…";
+    }
+
+    private async Task<int> QueueSmsAsync(Guid propertyId, string siteName, string kind, List<Guid> users,
+        Dictionary<Guid, NotificationPreference> prefs, Dictionary<Guid, SiteUserProfile> profiles, NotificationRequest request, CancellationToken ct)
+    {
+        var property = await db.Properties.AsNoTracking().FirstOrDefaultAsync(p => p.Id == propertyId, ct);
+        if (property is null || !SmsAllowed(property, kind)) return 0;
+        var remaining = property.SmsMonthlyLimit - await SmsUsedThisMonthAsync(propertyId, ct)
+            - db.SmsDispatches.Local.Count(d => d.PropertyId == propertyId && d.Month == MonthKey);
+        var text = SmsText(siteName, request.Title, request.Body);
+        var queued = 0;
+        foreach (var user in users)
+        {
+            if (Off(prefs.GetValueOrDefault(user)?.SmsOffJson).Contains(request.Category)) continue;
+            if (SmsPhone(profiles.GetValueOrDefault(user)?.PhoneNumber) is not { } phone) continue;
+            if (remaining <= 0)
+            {
+                logger.LogInformation("Site {Property} reached its monthly SMS allowance; the rest get push and e-mail only.", propertyId);
+                break;
+            }
+            await publish.Publish(new SiteManagementTextRequestedV1(Guid.NewGuid(), propertyId, user, phone, text), ct);
+            db.SmsDispatches.Add(new SmsDispatch { Id = Guid.NewGuid(), PropertyId = propertyId, UserId = user, Kind = kind, Month = MonthKey, CreatedAtUtc = Now });
+            remaining--; queued++;
+        }
+        return queued;
+    }
+
+    /// <summary>The users among <paramref name="users"/> an SMS in <paramref name="category"/> would reach.</summary>
+    private async Task<int> SmsReachAsync(List<Guid> users, string category, CancellationToken ct)
+    {
+        var profiles = await db.UserProfiles.AsNoTracking().Where(p => users.Contains(p.IdentityUserId)).Select(p => new { p.IdentityUserId, p.PhoneNumber }).ToListAsync(ct);
+        var off = (await db.NotificationPreferences.AsNoTracking().Where(p => users.Contains(p.UserId)).Select(p => new { p.UserId, p.SmsOffJson }).ToListAsync(ct))
+            .Where(p => Off(p.SmsOffJson).Contains(category)).Select(p => p.UserId).ToHashSet();
+        return profiles.Count(p => SmsPhone(p.PhoneNumber) is not null && !off.Contains(p.IdentityUserId));
     }
 
     /// <summary>Push messages held back during quiet hours go out once it is morning.</summary>
@@ -188,7 +284,7 @@ public sealed class NotificationOperations(
                 var users = await DebtorUsersAsync(occupancies, ct);
                 await NotifyAsync(new NotificationRequest(item.PropertyId, users, NotificationCategories.Payment, "Ödemeniz alındı",
                     $"{Money(entry.AmountMinorUnits)} tahsil edildi. Makbuz no: {entry.ReceiptNumber}.", "/panel/odemeler",
-                    Push: true, Email: true, Mandatory: true, ActionText: "Makbuzu gör"), ct);
+                    Push: true, Email: true, Mandatory: true, ActionText: "Makbuzu gör", SmsKind: SmsKinds.Payment), ct);
                 return;
             }
             case NotificationEventKind.NoticeCreated:
@@ -267,7 +363,8 @@ public sealed class NotificationOperations(
     public async Task<NotificationPreferencesDto> GetPreferencesAsync(Guid userId, CancellationToken ct)
     {
         var p = await db.NotificationPreferences.AsNoTracking().FirstOrDefaultAsync(x => x.UserId == userId, ct);
-        return new NotificationPreferencesDto(Off(p?.PushOffJson).ToList(), Off(p?.EmailOffJson).ToList(), p?.QuietHours ?? true, NotificationCategories.All);
+        return new NotificationPreferencesDto(Off(p?.PushOffJson).ToList(), Off(p?.EmailOffJson).ToList(), p?.QuietHours ?? true, NotificationCategories.All,
+            Off(p?.SmsOffJson).ToList(), SmsKinds.Categories);
     }
 
     public async Task<NotificationPreferencesDto> SetPreferencesAsync(Guid userId, NotificationPreferencesDto req, CancellationToken ct)
@@ -276,6 +373,7 @@ public sealed class NotificationOperations(
         if (p is null) { p = new NotificationPreference { Id = Guid.NewGuid(), UserId = userId }; db.NotificationPreferences.Add(p); }
         p.PushOffJson = JsonSerializer.Serialize(req.PushOff.Intersect(NotificationCategories.All));
         p.EmailOffJson = JsonSerializer.Serialize(req.EmailOff.Intersect(NotificationCategories.All));
+        if (req.SmsOff is not null) p.SmsOffJson = JsonSerializer.Serialize(req.SmsOff.Intersect(SmsKinds.Categories));
         p.QuietHours = req.QuietHours;
         p.UpdatedAtUtc = Now;
         await db.SaveChangesAsync(ct);
@@ -287,7 +385,8 @@ public sealed class NotificationOperations(
     public async Task<NotificationSettingsDto> GetSettingsAsync(Guid propertyId, CancellationToken ct)
     {
         var p = await db.Properties.AsNoTracking().FirstAsync(x => x.Id == propertyId, ct);
-        return new NotificationSettingsDto(p.ReminderDaysBefore, p.ReminderOnDueDate, p.OverdueReminderDays, p.NotifyOwnerOfTenantDebt, p.NotifyNewCharges);
+        return new NotificationSettingsDto(p.ReminderDaysBefore, p.ReminderOnDueDate, p.OverdueReminderDays, p.NotifyOwnerOfTenantDebt, p.NotifyNewCharges,
+            p.SmsBeforeDue, p.SmsOverdue, p.SmsPaymentReceived, p.SmsBroadcast, p.SmsMonthlyLimit, await SmsUsedThisMonthAsync(propertyId, ct));
     }
 
     public async Task<NotificationSettingsDto> SetSettingsAsync(Guid propertyId, NotificationSettingsDto req, CancellationToken ct)
@@ -300,6 +399,10 @@ public sealed class NotificationOperations(
         p.OverdueReminderDays = string.Join(",", days);
         p.NotifyOwnerOfTenantDebt = req.NotifyOwnerOfTenantDebt;
         p.NotifyNewCharges = req.NotifyNewCharges;
+        p.SmsBeforeDue = req.SmsBeforeDue;
+        p.SmsOverdue = req.SmsOverdue;
+        p.SmsPaymentReceived = req.SmsPaymentReceived;
+        p.SmsBroadcast = req.SmsBroadcast;
         await db.SaveChangesAsync(ct);
         return await GetSettingsAsync(propertyId, ct);
     }
@@ -349,7 +452,8 @@ public sealed class NotificationOperations(
                 users.AddRange(await db.UnitOccupancies.AsNoTracking().Where(o => o.UnitId == charge.UnitId && o.IsActive && o.Role == OccupancyRole.Owner && o.IdentityUserId != null)
                     .Select(o => o.IdentityUserId!.Value).ToListAsync(ct));
             await NotifyAsync(new NotificationRequest(propertyId, users, NotificationCategories.Reminder, title!,
-                $"{charge.Description}: kalan {remaining}.", "/panel/odemeler", Push: true, Email: !kind.StartsWith("Before"), Mandatory: true, ActionText: "Öde"), ct);
+                $"{charge.Description}: kalan {remaining}.", "/panel/odemeler", Push: true, Email: !kind.StartsWith("Before"), Mandatory: true, ActionText: "Öde",
+                SmsKind: kind.StartsWith("Overdue") ? SmsKinds.Overdue : SmsKinds.BeforeDue), ct);
             count++;
         }
         await db.SaveChangesAsync(ct);
@@ -361,7 +465,7 @@ public sealed class NotificationOperations(
     public async Task<BroadcastDto> CreateBroadcastAsync(Guid propertyId, BroadcastRequest req, Guid actor, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(req.Title) || string.IsNullOrWhiteSpace(req.Body)) throw new FinanceRuleException("Broadcast.Text", "Başlık ve metin zorunludur.");
-        if (!req.Push && !req.Email) throw new FinanceRuleException("Broadcast.Channel", "En az bir kanal seçin.");
+        if (!req.Push && !req.Email && !req.Sms) throw new FinanceRuleException("Broadcast.Channel", "En az bir kanal seçin.");
         if (req.Target is BroadcastTarget.Blocks or BroadcastTarget.Units && (req.TargetIds is null || req.TargetIds.Count == 0))
             throw new FinanceRuleException("Broadcast.Target", "Blok veya daire seçin.");
         if (req.Target is BroadcastTarget.Blocks or BroadcastTarget.Units && req.TargetIds is { Count: > 0 } targetList)
@@ -374,10 +478,18 @@ public sealed class NotificationOperations(
         }
         if (req.Title.Length > 160 || req.Body.Length > 2000) throw new FinanceRuleException("Broadcast.Length", "Başlık en çok 160, metin en çok 2000 karakter olabilir.");
         if (req.ScheduledAtUtc is { } at && at < Now.AddMinutes(-1)) throw new FinanceRuleException("Broadcast.Past", "Gönderim zamanı geçmişte olamaz.");
+        if (req.Sms)
+        {
+            var preview = await PreviewRecipientsAsync(propertyId, req.Target, req.TargetIds, ct);
+            if (!preview.SmsAllowed) throw new FinanceRuleException("Broadcast.SmsOff", "Bu sitede toplu SMS kapalı ya da aylık SMS hakkı tanımlı değil.");
+            if (preview.SmsRecipientCount > preview.SmsRemaining)
+                throw new FinanceRuleException("Broadcast.SmsLimit",
+                    $"Bu ay {preview.SmsRemaining} SMS hakkınız kaldı; seçilen kişilerden {preview.SmsRecipientCount} tanesine SMS gider. Hedefi daraltın ya da SMS'siz gönderin.");
+        }
         var broadcast = new Broadcast
         {
             Id = Guid.NewGuid(), PropertyId = propertyId, Target = req.Target, TargetIdsJson = JsonSerializer.Serialize(req.TargetIds ?? []),
-            Title = req.Title.Trim(), Body = req.Body.Trim(), Push = req.Push, Email = req.Email, AlsoAnnouncement = req.AlsoAnnouncement,
+            Title = req.Title.Trim(), Body = req.Body.Trim(), Push = req.Push, Email = req.Email, Sms = req.Sms, AlsoAnnouncement = req.AlsoAnnouncement,
             ScheduledAtUtc = req.ScheduledAtUtc ?? Now, CreatedByUserId = actor, CreatedAtUtc = Now
         };
         db.Broadcasts.Add(broadcast);
@@ -393,8 +505,14 @@ public sealed class NotificationOperations(
         return due.Count;
     }
 
-    public async Task<int> PreviewRecipientsAsync(Guid propertyId, BroadcastTarget target, IReadOnlyList<Guid>? ids, CancellationToken ct) =>
-        (await ResolveTargetAsync(propertyId, target, ids ?? [], ct)).Count;
+    public async Task<RecipientPreviewDto> PreviewRecipientsAsync(Guid propertyId, BroadcastTarget target, IReadOnlyList<Guid>? ids, CancellationToken ct)
+    {
+        var users = await ResolveTargetAsync(propertyId, target, ids ?? [], ct);
+        var property = await db.Properties.AsNoTracking().FirstAsync(p => p.Id == propertyId, ct);
+        var allowed = SmsAllowed(property, SmsKinds.Broadcast);
+        return new RecipientPreviewDto(users.Count, allowed, allowed ? await SmsReachAsync(users, NotificationCategories.Announcement, ct) : 0,
+            Math.Max(0, property.SmsMonthlyLimit - await SmsUsedThisMonthAsync(propertyId, ct)));
+    }
 
     private async Task<List<Guid>> ResolveTargetAsync(Guid propertyId, BroadcastTarget target, IReadOnlyList<Guid> ids, CancellationToken ct)
     {
@@ -425,13 +543,13 @@ public sealed class NotificationOperations(
             db.Announcements.Add(new Announcement { Id = Guid.NewGuid(), PropertyId = b.PropertyId, Title = b.Title, Content = b.Body, CreatedByUserId = b.CreatedByUserId, CreatedAtUtc = Now });
         await db.SaveChangesAsync(ct);
         await NotifyAsync(new NotificationRequest(b.PropertyId, users, NotificationCategories.Announcement, b.Title, b.Body, "/panel/duyurular",
-            b.Push, b.Email, BroadcastId: b.Id), ct);
+            b.Push, b.Email, BroadcastId: b.Id, SmsKind: b.Sms ? SmsKinds.Broadcast : null), ct);
     }
 
     public async Task<IReadOnlyList<BroadcastDto>> GetBroadcastsAsync(Guid propertyId, CancellationToken ct) =>
         await db.Broadcasts.AsNoTracking().Where(b => b.PropertyId == propertyId).OrderByDescending(b => b.CreatedAtUtc).Take(100)
             .Select(b => new BroadcastDto(b.Id, b.Target, b.Title, b.Push, b.Email, b.ScheduledAtUtc, b.SentAtUtc, b.RecipientCount,
-                db.UserNotifications.Count(n => n.BroadcastId == b.Id && n.ReadAtUtc != null))).ToListAsync(ct);
+                db.UserNotifications.Count(n => n.BroadcastId == b.Id && n.ReadAtUtc != null), b.Sms)).ToListAsync(ct);
 
     // ---------------- Helpers ----------------
 

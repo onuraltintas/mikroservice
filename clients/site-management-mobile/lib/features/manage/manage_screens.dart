@@ -249,7 +249,21 @@ class BroadcastScreen extends ConsumerStatefulWidget {
 class _BroadcastState extends ConsumerState<BroadcastScreen> {
   final _title = TextEditingController(), _body = TextEditingController();
   int _target = 1;
-  bool _email = false, _announce = true, _busy = false;
+  bool _email = false, _announce = true, _busy = false, _sms = false;
+  Json? _preview;
+
+  @override
+  void initState() { super.initState(); _loadPreview(); }
+
+  Future<void> _loadPreview() async {
+    final api = ref.read(apiProvider);
+    try {
+      final p = await api.post(api.p('/broadcasts/preview'), {'target': _target, 'targetIds': null}) as Json;
+      if (mounted) setState(() { _preview = p; if (p['smsAllowed'] != true) _sms = false; });
+    } catch (_) {}
+  }
+
+  bool get _smsShort => _sms && _preview != null && (_preview!['smsRecipientCount'] as int) > (_preview!['smsRemaining'] as int);
   static const _targets = {1: 'Herkes', 6: 'Kiracılar', 5: 'Kat malikleri', 4: 'Borcu gecikenler', 7: 'Personel'};
 
   @override
@@ -257,14 +271,22 @@ class _BroadcastState extends ConsumerState<BroadcastScreen> {
         appBar: AppBar(title: const Text('Mesaj gönder')),
         body: ListView(padding: const EdgeInsets.all(16), children: [
           Wrap(spacing: 8, runSpacing: 8, children: [for (final e in _targets.entries)
-            ChoiceChip(label: Text(e.value), selected: _target == e.key, onSelected: (_) => setState(() => _target = e.key))]),
+            ChoiceChip(label: Text(e.value), selected: _target == e.key, onSelected: (_) { setState(() => _target = e.key); _loadPreview(); })]),
+          if (_preview != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text('${_preview!['recipientCount']} kişiye gidecek',
+              style: TextStyle(color: context.c.text3, fontWeight: FontWeight.w600))),
           const SizedBox(height: 14),
           TextField(controller: _title, maxLength: 160, decoration: const InputDecoration(labelText: 'Başlık')),
           TextField(controller: _body, maxLines: 5, maxLength: 2000, decoration: const InputDecoration(labelText: 'Mesaj')),
           SwitchListTile(value: _email, onChanged: (v) => setState(() => _email = v), title: const Text('E-posta da gönder'), contentPadding: EdgeInsets.zero),
+          if (_preview?['smsAllowed'] == true) ...[
+            SwitchListTile(value: _sms, onChanged: (v) => setState(() => _sms = v), title: const Text('SMS de gönder'), contentPadding: EdgeInsets.zero,
+                subtitle: Text('${_preview!['smsRecipientCount']} kişiye SMS · bu ay ${_preview!['smsRemaining']} hakkınız var')),
+            if (_smsShort) Card(color: context.c.dangerSoft, child: const Padding(padding: EdgeInsets.all(12),
+                child: Text('SMS hakkı yetmiyor: hedefi daraltın ya da SMS\'siz gönderin.'))),
+          ],
           SwitchListTile(value: _announce, onChanged: (v) => setState(() => _announce = v), title: const Text('Duyurulara ekle'), contentPadding: EdgeInsets.zero),
           const SizedBox(height: 8),
-          FilledButton.icon(onPressed: _busy ? null : _send, icon: const Icon(Icons.send_rounded), label: const Text('Gönder')),
+          FilledButton.icon(onPressed: _busy || _smsShort ? null : _send, icon: const Icon(Icons.send_rounded), label: const Text('Gönder')),
         ]),
       );
 
@@ -274,7 +296,7 @@ class _BroadcastState extends ConsumerState<BroadcastScreen> {
     final api = ref.read(apiProvider);
     try {
       final r = await api.post(api.p('/broadcasts'), {'target': _target, 'targetIds': null, 'title': _title.text.trim(), 'body': _body.text.trim(), 'push': true,
-        'email': _email, 'alsoAnnouncement': _announce, 'scheduledAtUtc': null}) as Json;
+        'email': _email, 'sms': _sms, 'alsoAnnouncement': _announce, 'scheduledAtUtc': null}) as Json;
       if (mounted) { toast(context, '${r['recipientCount']} kişiye gönderildi.'); context.pop(); }
     } on ApiError catch (e) {
       if (mounted) { setState(() => _busy = false); toast(context, e.message, error: true); }
