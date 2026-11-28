@@ -1,0 +1,160 @@
+import { HttpClient, HttpParams } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
+import { Observable } from 'rxjs';
+import * as M from './models';
+import { SessionService } from './session.service';
+
+const BASE = '/api/site-management/v1';
+const INBOX = '/api/notifications/inbox';
+const INBOX_APP = 'site-takip';
+
+type Query = Record<string, string | number | boolean | null | undefined>;
+
+function params(q?: Query): HttpParams {
+  let p = new HttpParams();
+  for (const [k, v] of Object.entries(q ?? {})) if (v !== null && v !== undefined && v !== '') p = p.set(k, String(v));
+  return p;
+}
+
+/** Every call of the site-management API used by the web app. Property calls use the active site. */
+@Injectable({ providedIn: 'root' })
+export class ApiService {
+  private readonly http = inject(HttpClient);
+  private readonly session = inject(SessionService);
+
+  private p(path: string, propertyId?: string): string {
+    const id = propertyId ?? this.session.propertyId();
+    if (!id) throw new Error('No active site');
+    return `${BASE}/properties/${id}${path}`;
+  }
+
+  /** A URL for a file download through the authenticated client (used with download()). */
+  fileUrl(path: string, q?: Query): string {
+    const qs = params(q).toString();
+    return this.p(path) + (qs ? `?${qs}` : '');
+  }
+
+  download(url: string): Observable<Blob> { return this.http.get(url, { responseType: 'blob' }); }
+
+  // ---- Public ----
+  company(): Observable<M.CompanyProfile> { return this.http.get<M.CompanyProfile>(`${BASE}/public/company`); }
+  sendInquiry(body: { fullName: string; email: string; phoneNumber?: string | null; propertyName?: string | null; estimatedUnitCount?: number | null; message: string }) {
+    return this.http.post(`${BASE}/cms/inquiries`, body);
+  }
+
+  // ---- Me ----
+  // The inbox lives in the shared notification service (28.11.2026); this product's key is "site-takip".
+  inbox(): Observable<M.Inbox> { return this.http.get<M.Inbox>(`${INBOX}`, { params: { app: INBOX_APP } }); }
+  markRead(id: string | null) { return this.http.post<void>(`${INBOX}/read`, { app: INBOX_APP, id }); }
+  preferences(): Observable<M.NotificationPreferences> { return this.http.get<M.NotificationPreferences>(`${BASE}/me/notification-preferences`); }
+  savePreferences(body: M.NotificationPreferences) { return this.http.put<M.NotificationPreferences>(`${BASE}/me/notification-preferences`, body); }
+
+  onboardingState(): Observable<{ activeMemberships: { propertyId: string; propertyName: string; joinCode: string; role: number }[]; pendingJoinRequests: M.JoinRequest[] }> {
+    return this.http.get<{ activeMemberships: { propertyId: string; propertyName: string; joinCode: string; role: number }[]; pendingJoinRequests: M.JoinRequest[] }>(`${BASE}/me/onboarding-state`);
+  }
+
+  // ---- Site ----
+  setup(body: unknown): Observable<M.Structure> { return this.http.post<M.Structure>(`${BASE}/properties/setup`, body); }
+  structure(): Observable<M.Structure> { return this.http.get<M.Structure>(`${BASE}/properties/${this.session.propertyId()}/structure`); }
+  addBlock(body: { name: string; floorCount: number }) { return this.http.post(`${BASE}/properties/${this.session.propertyId()}/blocks`, body); }
+  addUnit(body: unknown) { return this.http.post<M.Unit>(`${BASE}/properties/${this.session.propertyId()}/units`, body); }
+  transferOccupancy(unitId: string, body: unknown) { return this.http.post(`${BASE}/properties/${this.session.propertyId()}/units/${unitId}/transfer`, body); }
+  importUnitsCsv(csvContent: string) { return this.http.post<{ createdBlocks: number; createdUnits: number; createdOccupancies: number; skippedDuplicates: number; warnings: string[] }>(`${BASE}/properties/${this.session.propertyId()}/units/bulk-import-csv`, { csvContent }); }
+  plan(): Observable<M.PlanInfo> { return this.http.get<M.PlanInfo>(this.p('/plan')); }
+  financeSummary(): Observable<M.FinanceSummary> { return this.http.get<M.FinanceSummary>(this.p('/finance/summary')); }
+
+  // ---- Charges ----
+  financeSettings(): Observable<M.FinanceSettings> { return this.http.get<M.FinanceSettings>(this.p('/finance/settings')); }
+  saveFinanceSettings(body: M.FinanceSettings) { return this.http.put<M.FinanceSettings>(this.p('/finance/settings'), body); }
+  chargeTypes(): Observable<M.ChargeType[]> { return this.http.get<M.ChargeType[]>(this.p('/charge-types')); }
+  saveChargeType(id: string | null, body: unknown) { return id ? this.http.put<M.ChargeType>(this.p(`/charge-types/${id}`), body) : this.http.post<M.ChargeType>(this.p('/charge-types'), body); }
+  coefficients(): Observable<{ unitId: string; chargeTypeId?: string | null; coefficient: number }[]> { return this.http.get<{ unitId: string; chargeTypeId?: string | null; coefficient: number }[]>(this.p('/coefficients')); }
+  saveCoefficients(body: { chargeTypeId?: string | null; units: { unitId: string; coefficient: number }[] }) { return this.http.put(this.p('/coefficients'), body); }
+  previewCharges(body: M.ChargeRequest): Observable<M.ChargePreview> { return this.http.post<M.ChargePreview>(this.p('/charges/preview'), body); }
+  createCharges(body: M.ChargeRequest): Observable<M.ChargeBatch> { return this.http.post<M.ChargeBatch>(this.p('/charges'), body); }
+  charges(q?: { unitId?: string; status?: number; period?: string }): Observable<M.Charge[]> { return this.http.get<M.Charge[]>(this.p('/charges'), { params: params(q) }); }
+  cancelCharge(id: string, reason: string) { return this.http.post<void>(this.p(`/charges/${id}/cancel`), { reason }); }
+  batches(): Observable<M.ChargeBatch[]> { return this.http.get<M.ChargeBatch[]>(this.p('/charge-batches')); }
+  batchCharges(id: string): Observable<M.Charge[]> { return this.http.get<M.Charge[]>(this.p(`/charge-batches/${id}/charges`)); }
+  publishBatch(id: string) { return this.http.post<M.ChargeBatch>(this.p(`/charge-batches/${id}/publish`), {}); }
+  cancelBatch(id: string, reason: string) { return this.http.post<M.ChargeBatch>(this.p(`/charge-batches/${id}/cancel`), { reason }); }
+  plans(): Observable<M.RecurringPlan[]> { return this.http.get<M.RecurringPlan[]>(this.p('/recurring-plans')); }
+  savePlan(id: string | null, body: unknown) { return id ? this.http.put<M.RecurringPlan>(this.p(`/recurring-plans/${id}`), body) : this.http.post<M.RecurringPlan>(this.p('/recurring-plans'), body); }
+  runPlans() { return this.http.post<{ plansChecked: number; batchesCreated: number; chargesCreated: number }>(this.p('/recurring-plans/run'), {}); }
+  recordPayment(body: { unitId: string; financialAccountId: string; paymentMethod: number; amountMinorUnits: number; paymentDate: string; description?: string | null; chargeIds?: string[] | null }) {
+    return this.http.post<M.PaymentResult>(this.p('/payments'), body);
+  }
+  reversePayment(entryId: string, reason: string) { return this.http.post<void>(this.p(`/payments/${entryId}/reverse`), { reason }); }
+  runLateFees() { return this.http.post<{ chargesCreated: number; totalMinorUnits: number }>(this.p('/late-fees/run'), {}); }
+  unitAccount(unitId: string): Observable<M.UnitAccount> { return this.http.get<M.UnitAccount>(this.p(`/units/${unitId}/account`)); }
+  myCharges(): Observable<M.UnitAccount[]> { return this.http.get<M.UnitAccount[]>(this.p('/me/charges')); }
+  periodLocks(): Observable<M.PeriodLock[]> { return this.http.get<M.PeriodLock[]>(this.p('/period-locks')); }
+  lockPeriod(period: string) { return this.http.post<void>(this.p('/period-locks'), { period }); }
+  receiptPdfUrl(entryId: string) { return this.p(`/ledger/${entryId}/receipt/pdf`); }
+
+  // ---- Payment channels ----
+  accounts(): Observable<M.Account[]> { return this.http.get<M.Account[]>(this.p('/accounts')); }
+  saveAccount(id: string | null, body: unknown) { return id ? this.http.put<M.Account>(this.p(`/accounts/${id}`), body) : this.http.post<M.Account>(this.p('/accounts'), body); }
+  paymentInfo(): Observable<M.PaymentInfo> { return this.http.get<M.PaymentInfo>(this.p('/payment-info')); }
+  notices(status?: number): Observable<M.PaymentNotice[]> { return this.http.get<M.PaymentNotice[]>(this.p('/payment-notices'), { params: params({ status }) }); }
+  createNotice(body: { unitId: string; financialAccountId: string; amountMinorUnits: number; transferDate: string; senderName: string; note?: string | null; chargeIds?: string[] | null }) {
+    return this.http.post<M.PaymentNotice>(this.p('/payment-notices'), body);
+  }
+  uploadNoticeReceipt(id: string, file: File) { const f = new FormData(); f.append('file', file); return this.http.post<void>(this.p(`/payment-notices/${id}/receipt`), f); }
+  noticeReceiptUrl(id: string) { return this.p(`/payment-notices/${id}/receipt`); }
+  approveNotice(id: string) { return this.http.post<M.PaymentNotice>(this.p(`/payment-notices/${id}/approve`), {}); }
+  rejectNotice(id: string, reason: string) { return this.http.post<M.PaymentNotice>(this.p(`/payment-notices/${id}/reject`), { reason }); }
+  uploadStatement(accountId: string, file: File) {
+    const f = new FormData(); f.append('file', file); f.append('financialAccountId', accountId);
+    return this.http.post<M.StatementImport>(this.p('/bank-statements/upload'), f);
+  }
+  statementLines(importId: string): Observable<M.StatementLine[]> { return this.http.get<M.StatementLine[]>(this.p(`/bank-statements/${importId}/lines`)); }
+  applyStatement(importId: string, decisions: M.StatementDecision[]) { return this.http.post<{ payments: number; expenses: number; linkedToNotices: number; ignored: number; rulesSaved: number }>(this.p(`/bank-statements/${importId}/apply`), { decisions }); }
+  cardSettings(): Observable<M.CardSettings> { return this.http.get<M.CardSettings>(this.p('/card-settings')); }
+  saveCardSettings(body: unknown) { return this.http.put<M.CardSettings>(this.p('/card-settings'), body); }
+  startCard(unitId: string, chargeIds: string[] | null) { return this.http.post<M.CardStart>(this.p('/payments/card/start'), { unitId, chargeIds }); }
+  cardStatus(intentId: string, propertyId?: string) { return this.http.get<M.CardStatus>(this.p(`/payments/card/${intentId}`, propertyId)); }
+
+  // ---- Expenses ----
+  expenses(q?: { hasDocument?: boolean; category?: string; from?: string; to?: string }): Observable<M.Expense[]> { return this.http.get<M.Expense[]>(this.p('/expenses'), { params: params(q) }); }
+  recordExpense(body: unknown) { return this.http.post<M.Expense>(this.p('/expenses'), body); }
+  markExpenseDocument(id: string) { return this.http.post<void>(this.p(`/expenses/${id}/attach-document`), {}); }
+  reverseEntry(entryId: string, reason: string) { return this.http.post<void>(this.p(`/ledger/${entryId}/reverse`), { reason }); }
+
+  // ---- Notifications (site) ----
+  notificationSettings(): Observable<M.NotificationSettings> { return this.http.get<M.NotificationSettings>(this.p('/notification-settings')); }
+  saveNotificationSettings(body: M.NotificationSettings) { return this.http.put<M.NotificationSettings>(this.p('/notification-settings'), body); }
+  broadcasts(): Observable<M.Broadcast[]> { return this.http.get<M.Broadcast[]>(this.p('/broadcasts')); }
+  previewBroadcast(target: number, targetIds: string[] | null) { return this.http.post<M.RecipientPreview>(this.p('/broadcasts/preview'), { target, targetIds }); }
+  sendBroadcast(body: { target: number; targetIds: string[] | null; title: string; body: string; push: boolean; email: boolean; sms: boolean; alsoAnnouncement: boolean; scheduledAtUtc: string | null }) {
+    return this.http.post<M.Broadcast>(this.p('/broadcasts'), body);
+  }
+  runReminders() { return this.http.post<{ sent: number }>(this.p('/reminders/run-due-check'), {}); }
+
+  // ---- Community ----
+  announcements(): Observable<M.Announcement[]> { return this.http.get<M.Announcement[]>(this.p('/announcements')); }
+  createAnnouncement(body: { title: string; content: string; isPinned: boolean }) { return this.http.post<M.Announcement>(this.p('/announcements'), body); }
+  tickets(): Observable<M.Ticket[]> { return this.http.get<M.Ticket[]>(this.p('/tickets')); }
+  createTicket(body: { unitId: string | null; category: string; title: string; description: string; hasPhotoAttachment: boolean }) { return this.http.post<M.Ticket>(this.p('/tickets'), body); }
+  updateTicket(id: string, status: number, managerNote: string | null) { return this.http.patch<M.Ticket>(this.p(`/tickets/${id}/status`), { status, managerNote }); }
+
+  // ---- Members ----
+  members(): Observable<{ members: M.Member[]; pendingInvitations: M.Invitation[] }> { return this.http.get<{ members: M.Member[]; pendingInvitations: M.Invitation[] }>(this.p('/members')); }
+  invite(body: { email: string; role: number; unitId: string | null; validDays: number }) { return this.http.post<M.Invitation>(this.p('/invitations'), body); }
+  removeMember(membershipId: string) { return this.http.delete<void>(this.p(`/members/${membershipId}`)); }
+  joinRequests(): Observable<M.JoinRequest[]> { return this.http.get<M.JoinRequest[]>(this.p('/join-requests')); }
+  reviewJoinRequest(id: string, approve: boolean, assignedUnitId: string | null, rejectionReason: string | null) {
+    return this.http.post<M.JoinRequest>(this.p(`/join-requests/${id}/review`), { approve, assignedUnitId, rejectionReason });
+  }
+
+  // ---- Reports ----
+  incomeExpense(from?: string, to?: string): Observable<M.IncomeExpense> { return this.http.get<M.IncomeExpense>(this.p('/reports/income-expense'), { params: params({ from, to }) }); }
+  trialBalance(from?: string, to?: string): Observable<M.TrialBalance> { return this.http.get<M.TrialBalance>(this.p('/reports/trial-balance'), { params: params({ from, to }) }); }
+  budgetActual(year: number): Observable<M.BudgetActual> { return this.http.get<M.BudgetActual>(this.p('/reports/budget-actual'), { params: params({ year }) }); }
+  ledger(q: { from?: string; to?: string; entryType?: number; unitId?: string; q?: string }): Observable<M.LedgerRow[]> {
+    return this.http.get<M.LedgerRow[]>(this.p('/reports/ledger'), { params: params(q) });
+  }
+  aging(): Observable<M.AgingRow[]> { return this.http.get<M.AgingRow[]>(this.p('/reports/unit-balances')); }
+  budget(year: number): Observable<{ year: number; lines: M.BudgetLine[] }> { return this.http.get<{ year: number; lines: M.BudgetLine[] }>(this.p(`/budgets/${year}`)); }
+  saveBudget(year: number, lines: M.BudgetLine[]) { return this.http.put<{ year: number; lines: M.BudgetLine[] }>(this.p(`/budgets/${year}`), { lines }); }
+}

@@ -87,3 +87,4 @@ __pycache__/
 
 # Local runs of tools/run-e2e-stack.ps1 (test-results/ is ignored above)
 e2e-results/
+.uitest/

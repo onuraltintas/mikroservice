@@ -5,6 +5,8 @@ using Billing.Infrastructure;
 using EduPlatform.Shared.Kernel.Exceptions;
 using Microsoft.EntityFrameworkCore;
 using Shared.IntegrationTests.Fixtures;
+using PaymentTable = Payment.Domain.StatementTable;
+using PaymentMapping = Payment.Domain.StatementMapping;
 
 namespace Billing.IntegrationTests;
 
@@ -34,85 +36,9 @@ internal static class HalkbankSample
     }
 }
 
+/// <summary>Reading the file moved to the payment service (its StatementTableTests); Billing keeps the line identity.</summary>
 public sealed class StatementRulesTests
 {
-    [Theory]
-    [InlineData("HAVALE - TEST KİŞİ TARAFINDAN GÖNDERİLEN,EDU-7K4Q2M,TR33", "EDU-7K4Q2M")]
-    [InlineData("edu 7k4q2m koçluk ödemesi", "EDU-7K4Q2M")]
-    [InlineData("EDU7K4Q2M", "EDU-7K4Q2M")]
-    [InlineData("ödeme EDU_7K4Q2M.", "EDU-7K4Q2M")]
-    // Not a code: a letter outside the alphabet (O, I, L, 0, 1), too short, or glued to other letters.
-    [InlineData("EDU-7K4Q2O", null)]
-    [InlineData("EDU-7K4Q2", null)]
-    [InlineData("XEDU-7K4Q2M", null)]
-    [InlineData("EDU-7K4Q2M9", null)]
-    [InlineData("EDUCATION FEE", null)]
-    [InlineData("", null)]
-    public void Payment_code_is_read_from_a_description_however_it_was_typed(string description, string? expected) =>
-        Assert.Equal(expected, StatementRules.FindPaymentCode(description));
-
-    [Theory]
-    [InlineData("66.000,00", 66000.00)]
-    [InlineData("                   801,74    ", 801.74)]
-    [InlineData("342.393,55", 342393.55)]
-    [InlineData("1.234", 1234)]
-    [InlineData("1234.56", 1234.56)]
-    [InlineData("1,234.56", 1234.56)]
-    [InlineData("200", 200)]
-    [InlineData("+200,5 TL", 200.5)]
-    [InlineData("-16,76", -16.76)]
-    public void Amounts_are_read_in_turkish_and_plain_forms(string text, double expected) =>
-        Assert.Equal((decimal)expected, StatementRules.ParseAmount(text));
-
-    [Fact]
-    public void What_is_not_an_amount_or_a_date_is_null()
-    {
-        Assert.Null(StatementRules.ParseAmount("A"));
-        Assert.Null(StatementRules.ParseAmount(""));
-        Assert.Null(StatementRules.ParseDate("Sorgu"));
-        Assert.Null(StatementRules.ParseDate("32.13.2026"));
-    }
-
-    [Theory]
-    [InlineData("08.09.2026  ", "2026-09-07T21:00:00Z")]
-    [InlineData("08/09/2026 10:46", "2026-09-08T07:46:00Z")]
-    [InlineData("2026-09-08", "2026-09-07T21:00:00Z")]
-    [InlineData("46273", "2026-09-07T21:00:00Z")]
-    public void Dates_are_turkey_time(string text, string expectedUtc) =>
-        Assert.Equal(DateTime.Parse(expectedUtc).ToUniversalTime(), StatementRules.ParseDate(text));
-
-    [Fact]
-    public void The_halkbank_layout_is_recognised_and_only_money_coming_in_is_read()
-    {
-        var content = HalkbankSample.File(HalkbankSample.Iban,
-            ("08.09.2026", "2026-09-08-10.46.56.075171", "200,00", "A", "HAVALE - TEST KİŞİ TARAFINDAN GÖNDERİLEN,EDU-7K4Q2M,TR33******"),
-            ("08.09.2026", "2026-09-08-12.18.42.776000", "801,74", "B", "VERGİ TAHSİLATI"),
-            ("09.09.2026", "2026-09-09-09.00.00.000001", "1.250,50", "A", "GELEN FAST - ÖRNEK ŞİRKET"));
-        var rows = StatementRules.ReadCsv(StatementRules.DecodeText(content));
-
-        var mapping = StatementRules.SuggestMapping(rows);
-        // Empty rows are dropped when the file is read, so the header is the seventh row that has something in it.
-        Assert.Equal(new StatementMapping(6, 0, 5, 2, null, 1, 3, "A"), mapping);
-        Assert.Equal(HalkbankSample.Iban, StatementRules.StatementIban(rows, mapping!.HeaderRow));
-
-        var lines = StatementRules.ReadLines(rows, mapping);
-        Assert.Equal([200.00m, 1250.50m], lines.Select(line => line.Amount));
-        Assert.Equal("2026-09-08-10.46.56.075171", lines[0].Reference);
-        Assert.Contains("GÖNDERİLEN", lines[0].Description);
-        Assert.Contains("ÖRNEK ŞİRKET", lines[1].Description);
-    }
-
-    [Fact]
-    public void A_plain_csv_with_signed_amounts_and_commas_is_read_too()
-    {
-        var rows = StatementRules.ReadCsv("Tarih,Açıklama,Tutar\n15.11.2026,\"Ödeme, EDU-7K4Q2M\",\"200,00\"\n15.11.2026,Masraf,\"-5,00\"\n");
-        var mapping = StatementRules.SuggestMapping(rows);
-        Assert.Equal(new StatementMapping(0, 0, 1, 2, null, null), mapping);
-        var line = Assert.Single(StatementRules.ReadLines(rows, mapping!));
-        Assert.Equal(("Ödeme, EDU-7K4Q2M", 200m), (line.Description, line.Amount));
-        Assert.Null(StatementRules.StatementIban(rows, 0));
-    }
-
     [Fact]
     public void Twin_lines_get_different_fingerprints_and_the_same_line_the_same_one()
     {
@@ -160,7 +86,7 @@ public sealed class BankStatementsPostgresTests : IAsyncLifetime
 
     private BillingDbContext Db() => new(_options);
     private static BillingOrders Orders(BillingDbContext db) => new(db, new NoEvents(), TimeProvider.System);
-    private static BillingBankStatements Statements(BillingDbContext db) => new(db, Orders(db), TimeProvider.System);
+    private static BillingBankStatements Statements(BillingDbContext db) => new(db, Orders(db), new SharedStatementReader(), TimeProvider.System);
 
     private async Task SetApprovalAsync(Guid product, BankTransferApproval approval)
     {
@@ -179,7 +105,7 @@ public sealed class BankStatementsPostgresTests : IAsyncLifetime
     {
         await using var db = Db();
         var statements = Statements(db);
-        var preview = statements.Preview("HESAPEKSTRE.CSV", content);
+        var preview = await statements.PreviewAsync("HESAPEKSTRE.CSV", content);
         return await statements.ImportAsync(_bankAccount, "HESAPEKSTRE.CSV", content, preview.Suggested!, Admin);
     }
 
@@ -315,17 +241,45 @@ public sealed class BankStatementsPostgresTests : IAsyncLifetime
         await using var db = Db();
         var statements = Statements(db);
         var foreign = HalkbankSample.File("TR320010009999901234567890", Incoming("EDU-7K4Q2M", "200,00"));
-        var mapping = statements.Preview("x.csv", foreign).Suggested!;
+        var mapping = (await statements.PreviewAsync("x.csv", foreign)).Suggested!;
         Assert.Equal("Billing.StatementWrongAccount", (await Assert.ThrowsAsync<BusinessRuleException>(() => statements.ImportAsync(_bankAccount, "x.csv", foreign, mapping, Admin))).Code);
         var outgoingOnly = HalkbankSample.File(HalkbankSample.Iban, ("15.11.2026", "2026-11-15-11.00.00.000002", "16,76", "B", "MASRAF"));
         Assert.Equal("Billing.StatementEmpty", (await Assert.ThrowsAsync<BusinessRuleException>(() => statements.ImportAsync(_bankAccount, "x.csv", outgoingOnly, mapping, Admin))).Code);
-        Assert.Equal("Billing.StatementInvalid", Assert.Throws<BusinessRuleException>(() => statements.Preview("x.xls", [0xD0, 0xCF, 0x11, 0xE0, 0, 0])).Code);
-        Assert.Equal("Billing.StatementInvalid", Assert.Throws<BusinessRuleException>(() => statements.Preview("x.xlsx", "PK not a real workbook"u8.ToArray())).Code);
+        Assert.Equal("Billing.StatementInvalid", (await Assert.ThrowsAsync<BusinessRuleException>(() => statements.PreviewAsync("x.xls", [0xD0, 0xCF, 0x11, 0xE0, 0, 0]))).Code);
+        Assert.Equal("Billing.StatementInvalid", (await Assert.ThrowsAsync<BusinessRuleException>(() => statements.PreviewAsync("x.xlsx", "PK not a real workbook"u8.ToArray()))).Code);
         Assert.Equal("Billing.BankAccountNotFound", (await Assert.ThrowsAsync<BusinessRuleException>(() => statements.ImportAsync(Guid.NewGuid(), "x.csv", foreign, mapping, Admin))).Code);
 
         await UploadAsync(HalkbankSample.File(HalkbankSample.Iban, Incoming("kod yok", "10,00")));
         await using var after = Db();
         Assert.Equal("Billing.BankAccountInUse",
             (await Assert.ThrowsAsync<BusinessRuleException>(() => new BillingCatalog(after, TimeProvider.System).RemoveBankAccountAsync(_bankAccount))).Code);
+    }
+}
+
+/// <summary>The payment service's reader without HTTP: the same table rules and Billing's code alphabet.</summary>
+internal sealed class SharedStatementReader : IStatementReader
+{
+    public Task<StatementPreview> PreviewAsync(string fileName, byte[] content, CancellationToken cancellationToken = default)
+    {
+        var rows = Rows(content);
+        var s = PaymentTable.SuggestMapping(rows);
+        return Task.FromResult(new StatementPreview(rows.Take(PaymentTable.PreviewRows).ToArray(), rows.Count, s is null ? null
+            : new StatementMapping(s.HeaderRow, s.DateColumn, s.DescriptionColumn, s.AmountColumn, s.SenderColumn, s.ReferenceColumn, s.DirectionColumn, s.IncomingValue)));
+    }
+
+    public Task<ReadStatement> ReadAsync(string fileName, byte[] content, StatementMapping m, CancellationToken cancellationToken = default)
+    {
+        var rows = Rows(content);
+        if (m.HeaderRow < 0 || m.HeaderRow >= rows.Count) throw new BusinessRuleException("Billing.StatementInvalid", "Sütun eşleştirmesi geçersiz.");
+        var mapping = new PaymentMapping(m.HeaderRow, m.DateColumn, m.DescriptionColumn, m.AmountColumn, m.SenderColumn, m.ReferenceColumn, m.DirectionColumn, m.IncomingValue);
+        var lines = PaymentTable.ReadLines(rows, mapping).Select(l => new ReadStatementLine(new StatementLine(l.BookedAt, l.Amount, l.Description, l.Sender, l.Reference),
+            Payment.Domain.PaymentCodes.Find(l.Description, "EDU", BillingRules.PaymentCodeAlphabet))).ToList();
+        return Task.FromResult(new ReadStatement(PaymentTable.StatementIban(rows, m.HeaderRow), lines));
+    }
+
+    private static IReadOnlyList<IReadOnlyList<string>> Rows(byte[] content)
+    {
+        try { return PaymentTable.ReadRows(content); }
+        catch (Payment.Domain.StatementException exception) { throw new BusinessRuleException("Billing.StatementInvalid", exception.Message); }
     }
 }

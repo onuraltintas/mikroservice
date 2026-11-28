@@ -224,11 +224,27 @@ public sealed record StatementImportResult(StatementImportView Import, IReadOnly
 
 public sealed record TieTransactionRequest(Guid OrderId);
 
+/// <summary>An incoming line read from a statement and the EDU- code found in it.</summary>
+public sealed record ReadStatementLine(StatementLine Line, string? PaymentCode);
+
+/// <summary>The statement's own IBAN (lines above the header), when it names one.</summary>
+public sealed record ReadStatement(string? Iban, IReadOnlyList<ReadStatementLine> Lines);
+
+/// <summary>
+/// 28.11.2026: statements are read by the shared payment service (the same reader for every product). Errors come back as
+/// BusinessRuleException "Billing.StatementInvalid" with a message for the admin.
+/// </summary>
+public interface IStatementReader
+{
+    Task<StatementPreview> PreviewAsync(string fileName, byte[] content, CancellationToken cancellationToken = default);
+    Task<ReadStatement> ReadAsync(string fileName, byte[] content, StatementMapping mapping, CancellationToken cancellationToken = default);
+}
+
 /// <summary>Bank statements: upload, matching by payment code and amount, automatic approval per product (stage 3).</summary>
 public interface IBillingBankStatements
 {
     /// <summary>The first rows of an uploaded file and the columns guessed from its header, before anything is stored.</summary>
-    StatementPreview Preview(string fileName, byte[] content);
+    Task<StatementPreview> PreviewAsync(string fileName, byte[] content, CancellationToken cancellationToken = default);
     Task<StatementImportResult> ImportAsync(Guid bankAccountId, string fileName, byte[] content, StatementMapping mapping, Guid actorId,
         CancellationToken cancellationToken = default);
     Task<IReadOnlyList<StatementImportView>> GetImportsAsync(CancellationToken cancellationToken = default);

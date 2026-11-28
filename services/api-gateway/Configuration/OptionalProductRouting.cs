@@ -18,7 +18,13 @@ public static class OptionalProductRouting
     public static readonly Product CourseManagement =
         new(CourseManagementRouting.EnabledKey, CourseManagementRouting.ClusterId, CourseManagementRouting.PathPrefix);
 
-    public static readonly IReadOnlyList<Product> Products = [CourseManagement, Billing];
+    /// <summary>OnAl Site Takip (27.11.2026): routed only where its overlay sets SiteManagement:Enabled.</summary>
+    public static readonly Product SiteManagement = new("SiteManagement:Enabled", "site-management-cluster", "/api/site-management");
+
+    /// <summary>The shared payment service (28.11.2026): only its provider callbacks are public, where its overlay sets Payments:Enabled.</summary>
+    public static readonly Product Payments = new("Payments:Enabled", "payment-cluster", "/api/payments");
+
+    public static readonly IReadOnlyList<Product> Products = [CourseManagement, Billing, SiteManagement, Payments];
 
     public static bool IsEnabled(IConfiguration configuration, Product product) =>
         configuration.GetValue(product.EnabledKey, false);

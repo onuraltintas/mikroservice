@@ -1,0 +1,396 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_animate/flutter_animate.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../app/theme.dart';
+import '../../core/api.dart';
+import '../../core/format.dart';
+import '../../core/session.dart';
+import '../../ui/widgets.dart';
+
+bool _open(Json c) => c['status'] == 1 || c['status'] == 2;
+
+/// Resident home: what is due, pay buttons, latest announcements.
+class ResidentHome extends ConsumerWidget {
+  const ResidentHome({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final api = ref.read(apiProvider);
+    return Loader<List<dynamic>>(
+      load: () => Future.wait([api.get(api.p('/me/charges')), api.get(api.p('/announcements'))]),
+      builder: (context, data, reload) {
+        final accounts = (data[0] as List).cast<Json>();
+        final open = accounts.fold<int>(0, (s, a) => s + (a['openMinorUnits'] as int));
+        final overdue = accounts.fold<int>(0, (s, a) => s + (a['overdueMinorUnits'] as int));
+        final charges = accounts.expand((a) => (a['charges'] as List).cast<Json>()).where(_open).toList()
+          ..sort((a, b) => (a['dueDate'] as String).compareTo(b['dueDate'] as String));
+        final ann = (data[1] as List).cast<Json>();
+        return ListView(padding: const EdgeInsets.all(16), children: [
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(borderRadius: BorderRadius.circular(22),
+                gradient: LinearGradient(colors: [context.c.brand, context.c.brandStrong], begin: Alignment.topLeft, end: Alignment.bottomRight)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Ödenecek toplam', style: TextStyle(color: context.c.onBrand.withValues(alpha: .85), fontWeight: FontWeight.w600)),
+              Text(money(open), style: Theme.of(context).textTheme.headlineMedium?.copyWith(color: context.c.onBrand)),
+              const SizedBox(height: 4),
+              Text(overdue > 0 ? '${money(overdue)} gecikmiş' : charges.isEmpty ? 'Açık borcunuz yok. Teşekkürler!' : 'Son ödeme: ${date(charges.first['dueDate'] as String)}',
+                  style: TextStyle(color: context.c.onBrand, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 14),
+              FilledButton.icon(
+                style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: const Color(0xFF115E59)),
+                onPressed: () => context.go('/odemeler'), icon: const Icon(Icons.payments_rounded), label: const Text('Öde')),
+            ]),
+          ).animate().fadeIn().slideY(begin: .08),
+          if (charges.isNotEmpty) Section(title: 'Açık borçlar', child: Card(child: Column(children: [for (final c in charges.take(4)) _ChargeTile(c)]))),
+          Section(
+            title: 'Duyurular',
+            action: TextButton(onPressed: () => context.push('/duyurular'), child: const Text('Tümü')),
+            child: ann.isEmpty ? Card(child: EmptyView(icon: Icons.campaign_rounded, title: 'Henüz duyuru yok', accent: Accent.announce(context)))
+                : Card(child: Column(children: [for (final a in ann.take(3)) ListTile(
+                    leading: IconTile(Icons.campaign_rounded, Accent.announce(context), size: 38),
+                    title: Text(a['title'] as String, style: const TextStyle(fontWeight: FontWeight.w700)),
+                    subtitle: Text(a['content'] as String, maxLines: 2, overflow: TextOverflow.ellipsis))])),
+          ),
+        ]);
+      },
+    );
+  }
+}
+
+class _ChargeTile extends StatelessWidget {
+  const _ChargeTile(this.c, {this.selected, this.onChanged});
+  final Json c;
+  final bool? selected;
+  final ValueChanged<bool?>? onChanged;
+  @override
+  Widget build(BuildContext context) {
+    final late = -daysUntil(c['dueDate'] as String);
+    return ListTile(
+      leading: selected == null ? Container(width: 10, height: 10, decoration: BoxDecoration(shape: BoxShape.circle, color: Color(int.parse('FF${(c['chargeTypeColor'] as String).substring(1)}', radix: 16))))
+          : Checkbox(value: selected, onChanged: onChanged),
+      title: Text(c['description'] as String, style: const TextStyle(fontWeight: FontWeight.w600)),
+      subtitle: Text('${c['blockName']} / ${c['unitNumber']} · son ödeme ${date(c['dueDate'] as String)}${late > 0 ? ' · $late gün gecikti' : ''}',
+          style: TextStyle(color: late > 0 ? context.c.danger : context.c.text3)),
+      trailing: Text(money(c['remainingMinorUnits'] as int), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: late > 0 ? context.c.danger : null)),
+      onTap: onChanged == null ? null : () => onChanged!(!(selected ?? false)),
+    );
+  }
+}
+
+/// Pay by card (the site's own iyzico/PayTR page in the browser) or send a bank-transfer notice.
+class PaymentsScreen extends ConsumerStatefulWidget {
+  const PaymentsScreen({super.key});
+  @override
+  ConsumerState<PaymentsScreen> createState() => _PaymentsState();
+}
+
+class _PaymentsState extends ConsumerState<PaymentsScreen> {
+  final _selected = <String>{};
+  bool _init = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final api = ref.read(apiProvider);
+    return DefaultTabController(
+      length: 2,
+      child: Scaffold(
+        appBar: AppBar(title: const Text('Ödemelerim'), bottom: const TabBar(tabs: [Tab(text: 'Borçlarım'), Tab(text: 'Havale ile öde')])),
+        body: Loader<List<dynamic>>(
+          load: () => Future.wait([api.get(api.p('/me/charges')), api.get(api.p('/payment-info')), api.get(api.p('/payment-notices'))]),
+          builder: (context, data, reload) {
+            final accounts = (data[0] as List).cast<Json>();
+            final info = data[1] as Json;
+            final notices = (data[2] as List).cast<Json>();
+            final open = accounts.expand((a) => (a['charges'] as List).cast<Json>()).where(_open).toList()
+              ..sort((a, b) => (a['dueDate'] as String).compareTo(b['dueDate'] as String));
+            if (!_init) { _init = true; _selected.addAll(open.where((c) => daysUntil(c['dueDate'] as String) <= 10).map((c) => c['id'] as String)); }
+            final chosen = open.where((c) => _selected.contains(c['id'])).toList();
+            final total = chosen.fold<int>(0, (s, c) => s + (c['remainingMinorUnits'] as int));
+            final units = chosen.map((c) => c['unitId']).toSet();
+            return TabBarView(children: [
+              ListView(padding: const EdgeInsets.all(16), children: [
+                if (open.isEmpty) Card(child: EmptyView(icon: Icons.check_circle_rounded, title: 'Açık borcunuz yok', text: 'Yeni borç eklendiğinde bildirim gelir.'))
+                else ...[
+                  Card(child: Column(children: [for (final c in open) _ChargeTile(c, selected: _selected.contains(c['id']),
+                      onChanged: (v) => setState(() => v == true ? _selected.add(c['id'] as String) : _selected.remove(c['id'])))])),
+                  const SizedBox(height: 16),
+                  Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    Text('Seçilen ${chosen.length} borç', style: TextStyle(color: context.c.text3)),
+                    Text(money(total), style: Theme.of(context).textTheme.headlineSmall),
+                    const SizedBox(height: 12),
+                    if (info['cardPaymentEnabled'] == true)
+                      FilledButton.icon(
+                        onPressed: chosen.isEmpty || units.length > 1 ? null : () => _payCard(chosen),
+                        icon: const Icon(Icons.credit_card_rounded), label: Text(units.length > 1 ? 'Tek dairenin borçlarını seçin' : 'Kartla öde')),
+                    const SizedBox(height: 8),
+                    OutlinedButton.icon(onPressed: () => DefaultTabController.of(context).animateTo(1), icon: const Icon(Icons.account_balance_rounded), label: const Text('Havale ile öde')),
+                  ]))),
+                ],
+              ]),
+              _TransferTab(info: info, notices: notices, suggested: total, chargeIds: chosen.map((c) => c['id'] as String).toList(), onSent: reload),
+            ]);
+          },
+        ),
+      ),
+    );
+  }
+
+  Future<void> _payCard(List<Json> chosen) async {
+    final api = ref.read(apiProvider);
+    try {
+      final r = await api.post(api.p('/payments/card/start'), {'unitId': chosen.first['unitId'], 'chargeIds': chosen.map((c) => c['id']).toList()}) as Json;
+      if ((r['commissionMinorUnits'] as int) > 0 && mounted) toast(context, 'Kart komisyonu ${money(r['commissionMinorUnits'] as int)} eklendi.');
+      await launchUrl(Uri.parse(r['checkoutUrl'] as String), mode: LaunchMode.inAppBrowserView);
+      if (mounted) context.push('/odeme-sonuc?odeme=${r['intentId']}');
+    } on ApiError catch (e) {
+      if (mounted) toast(context, e.message, error: true);
+    }
+  }
+}
+
+class _TransferTab extends ConsumerStatefulWidget {
+  const _TransferTab({required this.info, required this.notices, required this.suggested, required this.chargeIds, required this.onSent});
+  final Json info;
+  final List<Json> notices;
+  final int suggested;
+  final List<String> chargeIds;
+  final Future<void> Function() onSent;
+  @override
+  ConsumerState<_TransferTab> createState() => _TransferTabState();
+}
+
+class _TransferTabState extends ConsumerState<_TransferTab> {
+  late final _amount = TextEditingController(text: widget.suggested > 0 ? (widget.suggested / 100).toStringAsFixed(2).replaceAll('.', ',') : '');
+  late final _sender = TextEditingController(text: ref.read(sessionProvider).profile?['fullName'] as String? ?? '');
+  String? _unit, _account;
+  XFile? _receipt;
+  bool _busy = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final accounts = (widget.info['accounts'] as List).cast<Json>();
+    final units = (widget.info['units'] as List).cast<Json>();
+    _unit ??= units.firstOrNull?['unitId'] as String?;
+    _account ??= accounts.firstOrNull?['id'] as String?;
+    return ListView(padding: const EdgeInsets.all(16), children: [
+      for (final a in accounts) Card(child: ListTile(
+        leading: IconTile(Icons.account_balance_rounded, Accent.payment(context)),
+        title: Text((a['bankName'] ?? a['name']) as String, style: const TextStyle(fontWeight: FontWeight.w700)),
+        subtitle: SelectableText('${a['iban']}\n${a['accountHolderName'] ?? ''}'),
+        isThreeLine: true)),
+      if (accounts.isEmpty) Card(child: EmptyView(icon: Icons.account_balance_rounded, title: 'Hesap eklenmemiş', text: 'Site yönetimi henüz sakinlere açık bir hesap eklemedi.')),
+      for (final u in units) Padding(padding: const EdgeInsets.only(top: 8), child: Card(color: context.c.brandTint, child: ListTile(
+        title: Text('${u['blockName']} / ${u['unitNumber']} için açıklamaya yazın'),
+        subtitle: SelectableText(u['paymentReference'] as String, style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: context.c.brandStrong, letterSpacing: 1.5))))),
+      if (accounts.isNotEmpty) ...[
+      Padding(padding: const EdgeInsets.symmetric(vertical: 10), child: Text('Kodu yazarsanız ödemeniz banka ekstresinden kendiliğinden eşleşir. Yazmadıysanız bildirim gönderin:',
+          style: TextStyle(color: context.c.text3))),
+      if (units.length > 1) DropdownButtonFormField<String>(initialValue: _unit, decoration: const InputDecoration(labelText: 'Daire'),
+          items: [for (final u in units) DropdownMenuItem(value: u['unitId'] as String, child: Text('${u['blockName']} / ${u['unitNumber']}'))], onChanged: (v) => _unit = v),
+      const SizedBox(height: 10),
+      TextField(controller: _amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Tutar (₺)')),
+      const SizedBox(height: 10),
+      TextField(controller: _sender, decoration: const InputDecoration(labelText: 'Gönderen adı')),
+      const SizedBox(height: 10),
+      OutlinedButton.icon(onPressed: () async { final f = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 80); setState(() => _receipt = f); },
+          icon: const Icon(Icons.attach_file_rounded), label: Text(_receipt == null ? 'Dekont ekle (isteğe bağlı)' : 'Dekont: ${_receipt!.name}')),
+      const SizedBox(height: 10),
+      FilledButton.icon(onPressed: _busy || _unit == null || _account == null ? null : _send, icon: const Icon(Icons.send_rounded), label: const Text('Bildirimi gönder')),
+      ],
+      if (widget.notices.isNotEmpty) Section(title: 'Gönderdiğim bildirimler', child: Card(child: Column(children: [
+        for (final n in widget.notices) ListTile(
+          title: Text('${money(n['amountMinorUnits'] as int)} · ${date(n['transferDate'] as String)}'),
+          subtitle: Text(n['status'] == 3 ? 'Onaylanmadı: ${n['rejectionReason'] ?? ''}' : n['status'] == 2 ? 'Onaylandı · ${n['receiptNumber'] ?? ''}' : 'Onay bekliyor'),
+          trailing: Icon(n['status'] == 2 ? Icons.check_circle : n['status'] == 3 ? Icons.cancel : Icons.hourglass_top,
+              color: n['status'] == 2 ? context.c.success : n['status'] == 3 ? context.c.danger : context.c.warning))]))),
+    ]);
+  }
+
+  Future<void> _send() async {
+    final amount = parseMoney(_amount.text);
+    if (amount == null || amount == 0) { toast(context, 'Tutarı yazın.', error: true); return; }
+    setState(() => _busy = true);
+    final api = ref.read(apiProvider);
+    try {
+      final n = await api.post(api.p('/payment-notices'), {'unitId': _unit, 'financialAccountId': _account, 'amountMinorUnits': amount, 'transferDate': todayIso(),
+        'senderName': _sender.text.trim(), 'chargeIds': widget.chargeIds.isEmpty ? null : widget.chargeIds}) as Json;
+      if (_receipt != null) await api.upload(api.p('/payment-notices/${n['id']}/receipt'), 'file', await _receipt!.readAsBytes(), _receipt!.name);
+      if (mounted) toast(context, 'Bildiriminiz yönetime iletildi.');
+      await widget.onSent();
+    } on ApiError catch (e) {
+      if (mounted) toast(context, e.message, error: true);
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+}
+
+class PaymentResultScreen extends ConsumerStatefulWidget {
+  const PaymentResultScreen({super.key, required this.intentId});
+  final String intentId;
+  @override
+  ConsumerState<PaymentResultScreen> createState() => _PaymentResultState();
+}
+
+class _PaymentResultState extends ConsumerState<PaymentResultScreen> {
+  Json? _status;
+  int _tries = 0;
+
+  @override
+  void initState() { super.initState(); _poll(); }
+
+  Future<void> _poll() async {
+    final api = ref.read(apiProvider);
+    try { final s = await api.get(api.p('/payments/card/${widget.intentId}')) as Json; if (mounted) setState(() => _status = s); } catch (_) {}
+    if (mounted && (_status == null || _status!['status'] == 1) && ++_tries < 20) { await Future.delayed(const Duration(seconds: 2)); _poll(); }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = _status?['status'];
+    return Scaffold(
+      appBar: AppBar(title: const Text('Ödeme sonucu')),
+      body: Center(child: Padding(padding: const EdgeInsets.all(24), child: Column(mainAxisSize: MainAxisSize.min, children: [
+        if (s == null || s == 1) ...[const CircularProgressIndicator(), const SizedBox(height: 16), const Text('Bankanın onayı bekleniyor…')]
+        else if (s == 2) ...[
+          IconTile(Icons.check_rounded, Accent.finance(context), size: 76).animate().scale(curve: Curves.easeOutBack),
+          const SizedBox(height: 16), Text('Ödemeniz alındı', style: Theme.of(context).textTheme.headlineSmall),
+          Text('${money(_status!['totalMinorUnits'] as int)} · Makbuz ${_status!['receiptNumber'] ?? ''}'),
+        ] else ...[
+          IconTile(Icons.close_rounded, Accent.ticket(context), size: 76), const SizedBox(height: 16),
+          Text('Ödeme tamamlanamadı', style: Theme.of(context).textTheme.headlineSmall),
+          Text((_status!['failureReason'] as String?) ?? 'Kartınızdan para çekilmedi.', textAlign: TextAlign.center),
+        ],
+        const SizedBox(height: 24),
+        FilledButton(onPressed: () => context.go('/odemeler'), child: const Text('Ödemelerime dön')),
+      ]))),
+    );
+  }
+}
+
+class AnnouncementsScreen extends ConsumerWidget {
+  const AnnouncementsScreen({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final api = ref.read(apiProvider);
+    return Scaffold(
+      appBar: AppBar(title: const Text('Duyurular')),
+      body: Loader<List<dynamic>>(
+        load: () async => await api.get(api.p('/announcements')) as List,
+        builder: (context, list, _) => list.isEmpty
+            ? ListView(children: [EmptyView(icon: Icons.campaign_rounded, title: 'Henüz duyuru yok', accent: Accent.announce(context))])
+            : ListView.separated(
+                padding: const EdgeInsets.all(16), itemCount: list.length, separatorBuilder: (_, __) => const SizedBox(height: 10),
+                itemBuilder: (_, i) {
+                  final a = list[i] as Json;
+                  return Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Row(children: [Expanded(child: Text(a['title'] as String, style: Theme.of(context).textTheme.titleMedium)), if (a['isPinned'] == true) const Pill('Sabit')]),
+                    Text(ago(a['createdAtUtc'] as String), style: TextStyle(color: context.c.text3, fontSize: 12)),
+                    const SizedBox(height: 8), Text(a['content'] as String),
+                  ]))).animate().fadeIn(delay: (i * 40).ms);
+                }),
+      ),
+    );
+  }
+}
+
+class TicketsScreen extends ConsumerStatefulWidget {
+  const TicketsScreen({super.key});
+  @override
+  ConsumerState<TicketsScreen> createState() => _TicketsState();
+}
+
+class _TicketsState extends ConsumerState<TicketsScreen> {
+  int _v = 0;
+  static const _status = {1: 'Açık', 2: 'İşlemde', 3: 'Çözüldü', 4: 'Kapandı'};
+
+  @override
+  Widget build(BuildContext context) {
+    final api = ref.read(apiProvider);
+    final resident = ref.watch(sessionProvider).isResident;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Talepler')),
+      floatingActionButton: resident ? FloatingActionButton.extended(onPressed: _new, icon: const Icon(Icons.add), label: const Text('Yeni talep')) : null,
+      body: Loader<List<dynamic>>(
+        key: ValueKey(_v),
+        load: () async => await api.get(api.p('/tickets')) as List,
+        builder: (context, list, _) => list.isEmpty
+            ? ListView(children: [EmptyView(icon: Icons.build_rounded, title: 'Talep yok', accent: Accent.ticket(context))])
+            : ListView(padding: const EdgeInsets.all(16), children: [
+                for (final t in list.cast<Json>()) Card(child: ListTile(
+                  leading: IconTile(Icons.build_rounded, Accent.ticket(context), size: 40),
+                  title: Text(t['title'] as String, style: const TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: Text('${t['category']} · ${ago(t['createdAtUtc'] as String)}${t['managerNote'] != null ? '\nYönetim: ${t['managerNote']}' : ''}'),
+                  trailing: Pill(_status[t['status']] ?? ''),
+                  onTap: ref.read(sessionProvider).isManager ? () => _update(t) : null)),
+              ]),
+      ),
+    );
+  }
+
+  Future<void> _update(Json t) async {
+    var status = (t['status'] as int) < 2 ? 2 : t['status'] as int;
+    final note = TextEditingController(text: t['managerNote'] as String? ?? '');
+    final ok = await showModalBottomSheet<bool>(context: context, isScrollControlled: true, builder: (c) => StatefulBuilder(builder: (c, set) => Padding(
+      padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(c).viewInsets.bottom + 20),
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(t['title'] as String, style: Theme.of(c).textTheme.titleLarge),
+        Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text(t['description'] as String)),
+        SegmentedButton<int>(segments: [for (final k in const [2, 3, 4]) ButtonSegment(value: k, label: Text(_status[k]!))],
+            selected: {status}, onSelectionChanged: (v) => set(() => status = v.first)),
+        const SizedBox(height: 10),
+        TextField(controller: note, maxLines: 3, maxLength: 500, decoration: const InputDecoration(labelText: 'Sakine not')),
+        FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Kaydet')),
+      ]))));
+    if (ok != true) return;
+    final api = ref.read(apiProvider);
+    try {
+      await api.patch(api.p('/tickets/${t['id']}/status'), {'status': status, 'managerNote': note.text.trim().isEmpty ? null : note.text.trim()});
+      if (mounted) { toast(context, 'Talep güncellendi.'); setState(() => _v++); }
+    } on ApiError catch (e) {
+      if (mounted) toast(context, e.message, error: true);
+    }
+  }
+
+  static const _categories = ['Arıza', 'Temizlik', 'Güvenlik', 'Asansör', 'Bahçe', 'Otopark', 'Gürültü', 'Öneri', 'Diğer'];
+
+  Future<void> _new() async {
+    final api = ref.read(apiProvider);
+    // Residents open requests for their own flat (or the common area); the API checks the flat is theirs.
+    List<Json> units = const [];
+    try { units = (((await api.get(api.p('/payment-info'))) as Json)['units'] as List).cast<Json>(); } catch (_) {}
+    if (!mounted) return;
+    final title = TextEditingController(), body = TextEditingController();
+    var category = _categories.first;
+    String? unit = units.firstOrNull?['unitId'] as String?;
+    final ok = await showModalBottomSheet<bool>(context: context, isScrollControlled: true, builder: (c) => StatefulBuilder(builder: (c, set) => Padding(
+      padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(c).viewInsets.bottom + 20),
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text('Yeni talep', style: Theme.of(c).textTheme.titleLarge), const SizedBox(height: 12),
+        Wrap(spacing: 6, runSpacing: 6, children: [for (final k in _categories)
+          ChoiceChip(label: Text(k), selected: category == k, onSelected: (_) => set(() => category = k))]),
+        const SizedBox(height: 12),
+        if (units.isNotEmpty) ...[
+          DropdownButtonFormField<String?>(initialValue: unit, decoration: const InputDecoration(labelText: 'Yer'),
+              items: [
+                for (final u in units) DropdownMenuItem(value: u['unitId'] as String, child: Text('${u['blockName']} / ${u['unitNumber']}')),
+              ],
+              onChanged: (v) => unit = v),
+          const SizedBox(height: 10),
+        ],
+        TextField(controller: title, decoration: const InputDecoration(labelText: 'Başlık')), const SizedBox(height: 10),
+        TextField(controller: body, maxLines: 4, decoration: const InputDecoration(labelText: 'Açıklama')), const SizedBox(height: 14),
+        FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Gönder')),
+      ]))));
+    if (ok != true || title.text.trim().isEmpty || body.text.trim().isEmpty) return;
+    try {
+      await api.post(api.p('/tickets'), {'unitId': unit, 'category': category, 'title': title.text.trim(), 'description': body.text.trim(), 'hasPhotoAttachment': false});
+      if (mounted) { toast(context, 'Talebiniz yönetime iletildi.'); setState(() => _v++); }
+    } on ApiError catch (e) {
+      if (mounted) toast(context, e.message, error: true);
+    }
+  }
+}

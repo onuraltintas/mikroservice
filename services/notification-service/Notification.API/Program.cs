@@ -95,6 +95,7 @@ builder.Services.AddOptions<PublicAppUrlOptions>()
 
 // Add services
 var courseManagementEnabled = CourseManagementFeature.IsEnabled(builder.Configuration);
+var siteManagementEnabled = builder.Configuration.GetValue<bool>("SiteManagement:Enabled");
 builder.Services.AddControllers(options => options.Conventions.Add(new CourseManagementFeature.ControllerConvention(courseManagementEnabled)))
     .AddEduPlatformApiConventions();
 builder.Services.AddEduPlatformApiVersioning();
@@ -165,6 +166,23 @@ builder.Services.AddScoped<INotificationPreferenceService, Notification.Infrastr
 // Roadmap O9: SMS / WhatsApp outbox (sending is off until a provider is connected) and İYS commercial consent.
 builder.Services.Configure<Notification.Application.Configuration.TextMessagingOptions>(builder.Configuration.GetSection(Notification.Application.Configuration.TextMessagingOptions.SectionName));
 builder.Services.AddScoped<ITextMessageQueue, Notification.Infrastructure.Services.TextMessageQueue>();
+// 28.11.2026: the platform Netgsm account (admin panel) and the sender. Nothing goes out unless TextMessaging:Enabled.
+builder.Services.AddHttpClient<Notification.Infrastructure.Services.ITextMessageProvider, Notification.Infrastructure.Services.NetgsmTextMessageProvider>(client =>
+{
+    client.BaseAddress = new Uri(builder.Configuration["TextMessaging:Netgsm:BaseAddress"] ?? Notification.Infrastructure.Services.NetgsmTextMessageProvider.BaseAddress);
+    client.Timeout = TimeSpan.FromSeconds(15);
+});
+builder.Services.AddScoped<Notification.Infrastructure.Services.TextMessagingSettingsService>();
+// 28.11.2026: push for every product (one Firebase project per app, set in the admin panel).
+builder.Services.AddMemoryCache();
+builder.Services.AddHttpClient<Notification.Infrastructure.Services.IPushProvider, Notification.Infrastructure.Services.FcmPushProvider>(client =>
+    client.Timeout = TimeSpan.FromSeconds(15));
+builder.Services.AddScoped<Notification.Infrastructure.Services.PushOperations>();
+builder.Services.AddScoped<IPushQueue>(provider => provider.GetRequiredService<Notification.Infrastructure.Services.PushOperations>());
+builder.Services.AddScoped<Notification.Infrastructure.Services.InboxOperations>();
+builder.Services.AddScoped<IInboxWriter>(provider => provider.GetRequiredService<Notification.Infrastructure.Services.InboxOperations>());
+builder.Services.AddHostedService<Notification.Infrastructure.Services.PushDeliveryWorker>();
+builder.Services.AddHostedService<Notification.Infrastructure.Services.TextMessageDeliveryWorker>();
 builder.Services.AddScoped<ICommercialConsentService, Notification.Infrastructure.Services.CommercialConsentService>();
 builder.Services.AddHttpClient<IRecipientDirectory, Notification.Infrastructure.ExternalServices.IdentityRecipientDirectory>()
     .ConfigureHttpClient(client => client.Timeout = TimeSpan.FromSeconds(10))
@@ -221,7 +239,7 @@ builder.Services.AddAuthorization(options => options.AddPolicy("CourseManagement
 builder.Services.AddMassTransit(x =>
 {
     // Consumers and their queues are listed once, in NotificationReceiveEndpoints.
-    x.AddNotificationConsumers(courseManagementEnabled);
+    x.AddNotificationConsumers(courseManagementEnabled, siteManagementEnabled);
     
     // Outbox Pattern Configuration
     x.AddEntityFrameworkOutbox<NotificationDbContext>(o =>
@@ -250,7 +268,7 @@ builder.Services.AddMassTransit(x =>
             h.Password(rabbitPass);
         });
 
-        cfg.ConfigureNotificationEndpoints(context, courseManagementEnabled);
+        cfg.ConfigureNotificationEndpoints(context, courseManagementEnabled, siteManagementEnabled);
     });
 });
 

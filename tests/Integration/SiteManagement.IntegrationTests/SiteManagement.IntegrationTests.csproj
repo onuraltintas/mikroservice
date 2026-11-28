@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="Testcontainers.PostgreSql" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../services/site-management-service/SiteManagement.API/SiteManagement.API.csproj" />
+    <ProjectReference Include="../../../services/site-management-service/SiteManagement.Infrastructure/SiteManagement.Infrastructure.csproj" />
+    <ProjectReference Include="../../Shared.IntegrationTests/Shared.IntegrationTests.csproj" />
+    <!-- The fake payment service reads statements with the real shared parser. -->
+    <ProjectReference Include="../../../services/payment-service/Payment.Domain/Payment.Domain.csproj" />
+  </ItemGroup>
+</Project>

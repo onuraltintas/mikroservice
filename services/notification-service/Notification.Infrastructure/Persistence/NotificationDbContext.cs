@@ -24,6 +24,10 @@ public class NotificationDbContext : DbContext, INotificationDbContext
     public DbSet<NotificationPreference> NotificationPreferences => Set<NotificationPreference>();
     public DbSet<TextMessageDelivery> TextMessageDeliveries => Set<TextMessageDelivery>();
     public DbSet<CommercialMessageConsent> CommercialMessageConsents => Set<CommercialMessageConsent>();
+    public DbSet<TextMessagingSettings> TextMessagingSettings => Set<TextMessagingSettings>();
+    public DbSet<PushApp> PushApps => Set<PushApp>();
+    public DbSet<PushDevice> PushDevices => Set<PushDevice>();
+    public DbSet<PushDelivery> PushDeliveries => Set<PushDelivery>();
     public DbSet<PendingContactDelivery> PendingContactDeliveries => Set<PendingContactDelivery>();
 
     public Task<Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction> BeginTransactionAsync(
@@ -65,6 +69,15 @@ public class NotificationDbContext : DbContext, INotificationDbContext
         modelBuilder.Entity<NotificationItem>().Property(x => x.UserId).IsRequired();
         modelBuilder.Entity<NotificationItem>()
             .HasIndex(x => new { x.UserId, x.CreatedAt, x.Id });
+        modelBuilder.Entity<NotificationItem>(entity =>
+        {
+            entity.Property(x => x.App).HasMaxLength(40);
+            entity.Property(x => x.Scope).HasMaxLength(80);
+            entity.Property(x => x.Category).HasMaxLength(40);
+            entity.Property(x => x.Link).HasMaxLength(500);
+            entity.HasIndex(x => new { x.UserId, x.App, x.CreatedAt });
+            entity.HasIndex(x => new { x.App, x.GroupId }).HasFilter("\"GroupId\" IS NOT NULL");
+        });
 
         // Roadmap O8: per-category channel choices; a missing row means the category defaults.
         modelBuilder.Entity<NotificationPreference>(entity =>
@@ -87,6 +100,51 @@ public class NotificationDbContext : DbContext, INotificationDbContext
             entity.Property(x => x.Body).HasMaxLength(320);
             entity.Property(x => x.Provider).HasMaxLength(40);
             entity.Property(x => x.LastError).HasMaxLength(500);
+            entity.Property(x => x.ProviderMessageId).HasMaxLength(64);
+            entity.HasIndex(x => new { x.Status, x.NextAttemptAt });
+        });
+        modelBuilder.Entity<PushApp>(entity =>
+        {
+            entity.ToTable("PushApps");
+            entity.HasKey(x => x.Key);
+            entity.Property(x => x.Key).HasMaxLength(40);
+            entity.Property(x => x.Name).HasMaxLength(100);
+            entity.Property(x => x.ProjectId).HasMaxLength(100);
+            entity.Property(x => x.ClientEmail).HasMaxLength(200);
+            entity.Property(x => x.ProtectedPrivateKey).HasMaxLength(8000);
+        });
+        modelBuilder.Entity<PushDevice>(entity =>
+        {
+            entity.ToTable("PushDevices");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.App).HasMaxLength(40);
+            entity.Property(x => x.Token).HasMaxLength(512);
+            entity.Property(x => x.DeviceName).HasMaxLength(100);
+            entity.HasIndex(x => new { x.App, x.Token }).IsUnique();
+            entity.HasIndex(x => new { x.UserId, x.App, x.IsActive });
+        });
+        modelBuilder.Entity<PushDelivery>(entity =>
+        {
+            entity.ToTable("PushDeliveries");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.App).HasMaxLength(40);
+            entity.Property(x => x.Title).HasMaxLength(200);
+            entity.Property(x => x.Body).HasMaxLength(1000);
+            entity.Property(x => x.DataJson).HasMaxLength(2000);
+            entity.Property(x => x.LastError).HasMaxLength(500);
+            entity.HasIndex(x => new { x.PushId, x.UserId }).IsUnique();
+            entity.HasIndex(x => new { x.Status, x.NextAttemptAt });
+            entity.HasIndex(x => x.UserId);
+        });
+        modelBuilder.Entity<TextMessagingSettings>(entity =>
+        {
+            entity.ToTable("TextMessagingSettings");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedNever();
+            entity.Property(x => x.Provider).HasMaxLength(40);
+            entity.Property(x => x.UserCode).HasMaxLength(40);
+            entity.Property(x => x.ProtectedPassword).HasMaxLength(2000);
+            entity.Property(x => x.SenderName).HasMaxLength(20);
         });
         modelBuilder.Entity<PendingContactDelivery>(entity =>
         {

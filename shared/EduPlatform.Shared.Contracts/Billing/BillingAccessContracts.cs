@@ -17,6 +17,7 @@ public static class BillingProductCodes
     public const string Coaching = "coaching";
     public const string SpeedReading = "speed-reading";
     public const string CourseManagement = "course-management";
+    public const string SiteManagement = "site-management";
 }
 
 /// <summary>A seat pool as the billing service tells a product service (/internal/billing/v1/seats).</summary>

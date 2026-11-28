@@ -19,5 +19,18 @@ export const NOTIFICATION_ROUTES: Routes = [
         data: { permission: ADMIN_PERMISSIONS.notificationTemplates },
         canActivate: [permissionGuard],
         loadComponent: () => import('./pages/email-templates').then(m => m.EmailTemplatesComponent)
+    },
+    {
+        // 28.11.2026: push (one Firebase project per mobile app) and SMS (one Netgsm account) for every product.
+        path: 'push',
+        data: { permission: ADMIN_PERMISSIONS.notificationTemplates },
+        canActivate: [permissionGuard],
+        loadComponent: () => import('./pages/push-apps').then(m => m.PushAppsComponent)
+    },
+    {
+        path: 'sms',
+        data: { permission: ADMIN_PERMISSIONS.notificationTemplates },
+        canActivate: [permissionGuard],
+        loadComponent: () => import('./pages/text-messaging').then(m => m.TextMessagingComponent)
     }
 ];

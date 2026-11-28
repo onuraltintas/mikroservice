@@ -92,6 +92,7 @@ jobs:
           node --test tests/E2E/support/ci-failure-report.contract.test.mjs
           node --test tests/E2E/course-management-foundation.contract.test.mjs
           node --test tests/E2E/billing-service-wiring.contract.test.mjs
+          node --test tests/E2E/site-takip-wiring.contract.test.mjs
           node --test tests/E2E/billing-legal-20261115.contract.test.mjs
           node --test tests/E2E/student-planning-permission.contract.test.mjs
           node --test tests/E2E/plan-span.contract.test.mjs
@@ -314,6 +315,10 @@ jobs:
             project: services/billing-service/Billing.API/Billing.API.csproj
           - name: site
             project: services/site-service/Site.API/Site.API.csproj
+          - name: site-management
+            project: services/site-management-service/SiteManagement.API/SiteManagement.API.csproj
+          - name: payment
+            project: services/payment-service/Payment.API/Payment.API.csproj
           - name: gateway
             project: services/api-gateway/EduPlatform.Gateway.csproj
     steps:
@@ -484,6 +489,130 @@ jobs:
           name: site-test-results
           path: tests/Integration/Site.IntegrationTests/TestResults/
           if-no-files-found: warn
+
+  site-management-tests:
+    name: OnAl Site Takip unit and PostgreSQL integration tests
+    runs-on: ubuntu-latest
+    needs: [source-safety, dotnet]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Restore Site Takip test projects
+        run: |
+          dotnet restore tests/Unit/SiteManagement.Application.UnitTests/SiteManagement.Application.UnitTests.csproj
+          dotnet restore tests/Integration/SiteManagement.IntegrationTests/SiteManagement.IntegrationTests.csproj
+
+      - name: Run Site Takip unit tests
+        run: >-
+          dotnet test tests/Unit/SiteManagement.Application.UnitTests/SiteManagement.Application.UnitTests.csproj
+          --configuration Release --no-restore --logger "trx;LogFileName=site-management-unit.trx"
+
+      # Testcontainers starts PostgreSQL; the tests cover finance, payments, notifications, reports and plans.
+      - name: Run Site Takip integration tests
+        run: >-
+          dotnet test tests/Integration/SiteManagement.IntegrationTests/SiteManagement.IntegrationTests.csproj
+          --configuration Release --no-restore --logger "trx;LogFileName=site-management-integration.trx"
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: site-management-test-results
+          path: |
+            tests/Unit/SiteManagement.Application.UnitTests/TestResults/
+            tests/Integration/SiteManagement.IntegrationTests/TestResults/
+          if-no-files-found: warn
+
+  payment-tests:
+    name: Shared payment service PostgreSQL integration tests
+    runs-on: ubuntu-latest
+    needs: [source-safety, dotnet]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Restore payment test project
+        run: dotnet restore tests/Integration/Payment.IntegrationTests/Payment.IntegrationTests.csproj
+
+      # Testcontainers starts PostgreSQL; iyzico and PayTR answer from a fake handler.
+      - name: Run payment integration tests
+        run: >-
+          dotnet test tests/Integration/Payment.IntegrationTests/Payment.IntegrationTests.csproj
+          --configuration Release --no-restore --logger "trx;LogFileName=payment-integration.trx"
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: payment-test-results
+          path: tests/Integration/Payment.IntegrationTests/TestResults/
+          if-no-files-found: warn
+
+  site-management-web:
+    name: OnAl Site Takip web app
+    runs-on: ubuntu-latest
+    needs: [source-safety]
+    defaults:
+      run:
+        working-directory: clients/site-management
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.x
+          cache: npm
+          cache-dependency-path: clients/site-management/package-lock.json
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Fail on vulnerable npm packages
+        run: node ../../tools/ci/npm-audit.mjs
+
+      - name: Build the onalsitetakip.com bundle
+        run: npm run build -- --configuration production
+
+  site-management-mobile:
+    name: OnAl Site Takip mobile app
+    runs-on: ubuntu-latest
+    needs: [source-safety]
+    defaults:
+      run:
+        working-directory: clients/site-management-mobile
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.1
+          cache: true
+
+      - name: Get packages
+        run: flutter pub get
+
+      # Infos (Flutter's own deprecation notices) are allowed; warnings and errors fail the job.
+      - name: Analyze
+        run: flutter analyze --no-fatal-infos
+
+      - name: Routing and link tests
+        run: flutter test
 
   course-management-messaging-integration:
     name: Course Management RabbitMQ and PostgreSQL integration
@@ -668,6 +797,8 @@ jobs:
       POSTGRES_DB_COACHING: coaching_db
       POSTGRES_DB_NOTIFICATION: notification_db
       COURSE_MANAGEMENT_CONNECTION_STRING: Host=127.0.0.1;Database=course_management_ci;Username=course_management;Password=ci-course-management-only
+      SITE_MANAGEMENT_CONNECTION_STRING: Host=127.0.0.1;Database=site_management_ci;Username=site_management;Password=ci-site-management-only
+      PAYMENT_CONNECTION_STRING: Host=127.0.0.1;Database=payment_ci;Username=payment;Password=ci-payment-only
       INTERNAL_SERVICE_API_KEY: ci-internal-service-key-012345678901234567890123
       JWT_SECRET: ci-jwt-secret-012345678901234567890123456789
       JWT_ISSUER: eduplatform.identity
@@ -699,6 +830,8 @@ jobs:
           dotnet restore services/course-management-service/CourseManagement.API/CourseManagement.API.csproj
           dotnet restore services/billing-service/Billing.API/Billing.API.csproj
           dotnet restore services/site-service/Site.API/Site.API.csproj
+          dotnet restore services/site-management-service/SiteManagement.API/SiteManagement.API.csproj
+          dotnet restore services/payment-service/Payment.API/Payment.API.csproj
 
       - name: Fail when EF models have unapplied changes
         shell: bash
@@ -733,6 +866,14 @@ jobs:
           "$ef" migrations has-pending-model-changes \
             --project services/site-service/Site.Infrastructure/Site.Infrastructure.csproj \
             --startup-project services/site-service/Site.Infrastructure/Site.Infrastructure.csproj \
+            --configuration Release
+          "$ef" migrations has-pending-model-changes \
+            --project services/site-management-service/SiteManagement.Infrastructure/SiteManagement.Infrastructure.csproj \
+            --startup-project services/site-management-service/SiteManagement.API/SiteManagement.API.csproj \
+            --configuration Release
+          "$ef" migrations has-pending-model-changes \
+            --project services/payment-service/Payment.Infrastructure/Payment.Infrastructure.csproj \
+            --startup-project services/payment-service/Payment.API/Payment.API.csproj \
             --configuration Release
 
   gateway-smoke:
@@ -849,6 +990,34 @@ jobs:
             node -e 'const config=JSON.parse(require("fs").readFileSync(0,"utf8")); const service=config.services["billing-service"]; if (!service || service.environment.ASPNETCORE_ENVIRONMENT!=="Production" || !service.depends_on["billing-migrations"] || config.services["api-gateway"].environment.Billing__Enabled!=="true") throw new Error("The Billing production overlay is incomplete.");'
           docker compose --env-file .env.example -f docker-compose.yml -f docker-compose.production.yml config --format json |
             node -e 'const config=JSON.parse(require("fs").readFileSync(0,"utf8")); const service=config.services["site-service"]; if (!service || service.environment.ASPNETCORE_ENVIRONMENT!=="Production" || !service.depends_on["site-migrations"] || config.services["api-gateway"].environment["ReverseProxy__Clusters__site-cluster__Destinations__destination1__Address"]!=="http://site-service:8080") throw new Error("The eduivme site service is not wired for production.");'
+
+      - name: Validate the Site Takip production overlay
+        env:
+          DATAPROTECTION_CERTIFICATE_HOST_PATH: ${{ runner.temp }}/dataprotection-ci.pfx
+          DATAPROTECTION_CERTIFICATE_PASSWORD: ci-config-only
+          RELEASE_TAG: ci
+          SMTP_HOST: smtp-ci.invalid
+          SMTP_PORT: 25
+          SMTP_FROM_EMAIL: ci@example.invalid
+          SMTP_USERNAME: ci-only
+          SMTP_PASSWORD: ci-only
+          SPEED_READING_CONNECTION_STRING: 'Host=ci-speed-reading;Port=5432;Database=speedreading;Username=ci;Password=ci-only'
+          SITE_MANAGEMENT_CONNECTION_STRING: 'Host=postgres;Port=5432;Database=site_management_ci;Username=ci;Password=ci-only'
+          PAYMENT_CONNECTION_STRING: 'Host=postgres;Port=5432;Database=payment_ci;Username=ci;Password=ci-only'
+        run: |
+          docker compose --env-file .env.example -f docker-compose.yml -f docker-compose.payment.yml config --quiet
+          docker compose --env-file .env.example -f docker-compose.yml -f docker-compose.production.yml \
+            -f docker-compose.payment.production.yml config --format json |
+            node -e 'const config=JSON.parse(require("fs").readFileSync(0,"utf8")); const s=config.services; const env=s["payment-service"]?.environment ?? {}; const gw=s["api-gateway"].environment; if (env.ASPNETCORE_ENVIRONMENT!=="Production" || !env.DataProtection__KeysPath || !env.DataProtection__CertificatePath || !s["payment-service"].depends_on["payment-migrations"] || gw.Payments__Enabled!=="true" || gw["ReverseProxy__Clusters__payment-cluster__Destinations__destination1__Address"]!=="http://payment-service:8080" || s["payment-service"].ports) throw new Error("The payment production overlay is incomplete or exposes the service.");'
+          docker compose --env-file .env.example -f docker-compose.yml -f docker-compose.production.yml config --format json |
+            node -e 'const config=JSON.parse(require("fs").readFileSync(0,"utf8")); if (config.services["site-management-service"] || config.services["api-gateway"].environment.SiteManagement__Enabled) throw new Error("Production must not run Site Takip without its overlay.");'
+          docker compose --env-file .env.example \
+            -f docker-compose.yml \
+            -f docker-compose.production.yml \
+            -f docker-compose.production.litespeed.yml \
+            -f docker-compose.payment.production.yml \
+            -f docker-compose.site-management.production.yml config --format json |
+            node -e 'const config=JSON.parse(require("fs").readFileSync(0,"utf8")); const s=config.services; const env=s["site-management-service"]?.environment ?? {}; const gw=s["api-gateway"].environment; if (env.ASPNETCORE_ENVIRONMENT!=="Production" || !env.DataProtection__KeysPath || !env.DataProtection__CertificatePath || !s["site-management-service"].depends_on["site-management-migrations"] || !s["site-management-web"] || gw.SiteManagement__Enabled!=="true" || gw["ReverseProxy__Clusters__site-management-cluster__Destinations__destination1__Address"]!=="http://site-management-service:8080" || s["identity-service"].environment.SiteManagement__InternalBaseUrl!=="http://site-management-service:8080") throw new Error("The Site Takip production overlay is incomplete.");'
 
       - name: Validate staging VPS configuration
         env:
@@ -1019,6 +1188,15 @@ jobs:
           - name: maxkampus
             context: clients
             dockerfile: clients/admin-panel/Dockerfile.maxkampus
+          - name: site-management-service
+            context: .
+            dockerfile: services/site-management-service/Dockerfile
+          - name: payment-service
+            context: .
+            dockerfile: services/payment-service/Dockerfile
+          - name: site-management-web
+            context: clients
+            dockerfile: clients/site-management/Dockerfile
     steps:
       - name: Checkout
         uses: actions/checkout@v4

@@ -1,8 +1,6 @@
 using System.Text.Json;
 using Billing.Application;
 using Billing.Domain;
-using DocumentFormat.OpenXml.Packaging;
-using DocumentFormat.OpenXml.Spreadsheet;
 using EduPlatform.Shared.Kernel.Exceptions;
 using Microsoft.EntityFrameworkCore;
 
@@ -13,32 +11,27 @@ namespace Billing.Infrastructure;
 /// waiting order whose payment code and amount they carry, and approved by themselves where every product of the order
 /// is set to automatic approval. Only an exact match is ever approved without a person.
 /// </summary>
-public sealed class BillingBankStatements(BillingDbContext db, BillingOrders orders, TimeProvider clock) : IBillingBankStatements
+public sealed class BillingBankStatements(BillingDbContext db, BillingOrders orders, IStatementReader reader, TimeProvider clock) : IBillingBankStatements
 {
     public const int MaxListed = 500;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private static readonly System.Globalization.CultureInfo Turkish = new("tr-TR");
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
 
-    public StatementPreview Preview(string fileName, byte[] content)
-    {
-        var rows = ReadRows(fileName, content);
-        return new StatementPreview(rows.Take(StatementRules.PreviewRows).ToArray(), rows.Count, StatementRules.SuggestMapping(rows));
-    }
+    public Task<StatementPreview> PreviewAsync(string fileName, byte[] content, CancellationToken cancellationToken = default) =>
+        reader.PreviewAsync(fileName, content, cancellationToken);
 
     public async Task<StatementImportResult> ImportAsync(Guid bankAccountId, string fileName, byte[] content, StatementMapping mapping, Guid actorId,
         CancellationToken cancellationToken = default)
     {
         var account = await db.BankAccounts.AsNoTracking().SingleOrDefaultAsync(item => item.Id == bankAccountId, cancellationToken)
             ?? throw new BusinessRuleException("Billing.BankAccountNotFound", "Banka hesabı bulunamadı.");
-        var rows = ReadRows(fileName, content);
-        if (mapping.HeaderRow < 0 || mapping.HeaderRow >= rows.Count || new[] { mapping.DateColumn, mapping.DescriptionColumn, mapping.AmountColumn }.Any(column => column is < 0 or > 200)
-            || mapping.DirectionColumn is not null && string.IsNullOrWhiteSpace(mapping.IncomingValue))
-            throw new BusinessRuleException("Billing.StatementInvalid", "Sütun eşleştirmesi geçersiz; tarih, açıklama ve tutar sütunlarını seçin.");
+        // The shared payment service reads the file under the admin's columns and finds the EDU- codes.
+        var statement = await reader.ReadAsync(fileName, content, mapping, cancellationToken);
         // A statement that names its account must be the chosen account's: a wrong pick would tie payments to the wrong bank.
-        if (StatementRules.StatementIban(rows, mapping.HeaderRow) is { } iban && iban != account.Iban)
+        if (statement.Iban is { } iban && iban != account.Iban)
             throw new BusinessRuleException("Billing.StatementWrongAccount", "Bu ekstre seçtiğiniz banka hesabına ait değil.");
-        var lines = StatementRules.ReadLines(rows, mapping);
+        var lines = statement.Lines;
         if (lines.Count == 0)
             throw new BusinessRuleException("Billing.StatementEmpty", "Dosyada gelen ödeme satırı bulunamadı; sütun eşleştirmesini denetleyin.");
 
@@ -48,11 +41,11 @@ public sealed class BillingBankStatements(BillingDbContext db, BillingOrders ord
         db.BankStatementImports.Add(import);
 
         var occurrences = new Dictionary<string, int>();
-        var candidates = lines.Select(line =>
+        var candidates = lines.Select(read =>
         {
-            var twin = StatementRules.Fingerprint(account.Id, line, 0);
+            var twin = StatementRules.Fingerprint(account.Id, read.Line, 0);
             var occurrence = occurrences[twin] = occurrences.GetValueOrDefault(twin) + 1;
-            return (line, fingerprint: StatementRules.Fingerprint(account.Id, line, occurrence));
+            return (line: read.Line, code: read.PaymentCode, fingerprint: StatementRules.Fingerprint(account.Id, read.Line, occurrence));
         }).ToArray();
         var fingerprints = candidates.Select(item => item.fingerprint).ToArray();
         var known = (await db.BankTransactions.AsNoTracking().Where(item => fingerprints.Contains(item.Fingerprint)).Select(item => item.Fingerprint)
@@ -61,7 +54,7 @@ public sealed class BillingBankStatements(BillingDbContext db, BillingOrders ord
         {
             Id = Guid.NewGuid(), BankAccountId = account.Id, ImportId = import.Id, BookedAt = item.line.BookedAt, Amount = item.line.Amount,
             Description = item.line.Description, Sender = item.line.Sender, Reference = item.line.Reference,
-            PaymentCode = StatementRules.FindPaymentCode(item.line.Description), Fingerprint = item.fingerprint,
+            PaymentCode = item.code, Fingerprint = item.fingerprint,
             Status = BankTransactionStatus.Unmatched, CreatedAt = now
         }).ToList();
         import.AddedCount = added.Count;
@@ -173,64 +166,6 @@ public sealed class BillingBankStatements(BillingDbContext db, BillingOrders ord
     }
 
     // ---- Reading ------------------------------------------------------------------------------------------------------
-
-    private static IReadOnlyList<IReadOnlyList<string>> ReadRows(string fileName, byte[] content)
-    {
-        if (content.Length is 0 or > StatementRules.MaxFileBytes)
-            throw new BusinessRuleException("Billing.StatementInvalid", "Ekstre dosyası en fazla 5 MB olabilir.");
-        IReadOnlyList<IReadOnlyList<string>> rows;
-        // An .xlsx is a zip ("PK"); the old binary .xls starts with D0 CF and cannot be read.
-        if (content.AsSpan().StartsWith("PK"u8)) rows = ReadXlsx(content);
-        else if (content.AsSpan().StartsWith(new byte[] { 0xD0, 0xCF, 0x11, 0xE0 }))
-            throw new BusinessRuleException("Billing.StatementInvalid", "Eski Excel (.xls) dosyası okunamıyor; ekstreyi CSV ya da .xlsx olarak indirin.");
-        else rows = StatementRules.ReadCsv(StatementRules.DecodeText(content));
-        if (rows.Count == 0) throw new BusinessRuleException("Billing.StatementInvalid", "Dosya boş ya da okunamadı; CSV ya da .xlsx yükleyin.");
-        if (rows.Count > StatementRules.MaxRows)
-            throw new BusinessRuleException("Billing.StatementInvalid", "Dosyada 5000'den çok satır var; daha kısa bir tarih aralığı indirin.");
-        return rows;
-    }
-
-    private static IReadOnlyList<IReadOnlyList<string>> ReadXlsx(byte[] content)
-    {
-        try
-        {
-            using var stream = new MemoryStream(content, writable: false);
-            using var document = SpreadsheetDocument.Open(stream, false);
-            var workbook = document.WorkbookPart ?? throw new InvalidDataException();
-            var shared = workbook.SharedStringTablePart?.SharedStringTable.Elements<SharedStringItem>().Select(item => item.InnerText).ToArray() ?? [];
-            var sheet = workbook.Workbook.Descendants<Sheet>().FirstOrDefault() ?? throw new InvalidDataException();
-            var part = (WorksheetPart)workbook.GetPartById(sheet.Id!.Value!);
-            var rows = new List<IReadOnlyList<string>>();
-            foreach (var row in part.Worksheet.Descendants<Row>())
-            {
-                var cells = new List<string>();
-                foreach (var cell in row.Elements<Cell>())
-                {
-                    var column = ColumnIndex(cell.CellReference?.Value);
-                    while (cells.Count < column) cells.Add(string.Empty);
-                    var raw = cell.CellValue?.InnerText ?? cell.InnerText;
-                    cells.Add(cell.DataType?.Value == CellValues.SharedString && int.TryParse(raw, out var index) && index >= 0 && index < shared.Length
-                        ? shared[index] : raw);
-                }
-                if (cells.Any(item => item.Length > 0)) rows.Add(cells);
-                if (rows.Count > StatementRules.MaxRows) break;
-            }
-            return rows;
-        }
-        catch (Exception exception) when (exception is not BusinessRuleException)
-        {
-            throw new BusinessRuleException("Billing.StatementInvalid", "Excel dosyası okunamadı; ekstreyi CSV olarak indirip yeniden deneyin.");
-        }
-    }
-
-    /// <summary>"C7" → 2. Cells without a reference follow each other.</summary>
-    private static int ColumnIndex(string? reference)
-    {
-        if (string.IsNullOrEmpty(reference)) return 0;
-        var index = 0;
-        foreach (var character in reference.TakeWhile(char.IsLetter)) index = index * 26 + (char.ToUpperInvariant(character) - 'A' + 1);
-        return Math.Clamp(index - 1, 0, 200);
-    }
 
     private static string SafeName(string? name)
     {

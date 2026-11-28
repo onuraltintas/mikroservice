@@ -27,7 +27,7 @@ public sealed class TextMessageQueue(NotificationDbContext db, IOptions<TextMess
         if (await db.TextMessageDeliveries.AnyAsync(x => x.MessageId == messageId && x.Channel == channel, ct)) return;
         if (db.TextMessageDeliveries.Local.Any(x => x.MessageId == messageId && x.Channel == channel)) return;
         if (subjectUserId is { } user && await db.ErasedRecipients.AnyAsync(x => x.UserId == user, ct)) return;
-        var settings = options.Value; var suppressed = !settings.Enabled;
+        var settings = options.Value; var suppressed = !settings.Sends(consumerType);
         var text = body.Trim(); if (text.Length > MaxBodyLength) text = text[..(MaxBodyLength - 1)] + "…";
         db.TextMessageDeliveries.Add(TextMessageDelivery.Create(messageId, channel, consumerType, suppressed ? Mask(recipient) : recipient.Trim(), text,
             subjectUserId, suppressed, (clock ?? TimeProvider.System).GetUtcNow().UtcDateTime, settings.Provider));
@@ -35,12 +35,6 @@ public sealed class TextMessageQueue(NotificationDbContext db, IOptions<TextMess
     }
 }
 
-/// <summary>Roadmap O9: a text-message provider adapter. None is connected yet; see <see cref="TextMessagingOptions"/>.</summary>
-public interface ITextMessageProvider
-{
-    string Name { get; }
-    Task SendAsync(string channel, string recipient, string body, CancellationToken ct);
-}
 
 /// <summary>Roadmap O9: commercial electronic message consent per channel, waiting for the İYS integration.</summary>
 public sealed class CommercialConsentService(NotificationDbContext db, TimeProvider? clock = null) : ICommercialConsentService

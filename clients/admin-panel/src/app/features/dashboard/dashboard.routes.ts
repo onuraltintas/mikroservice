@@ -96,6 +96,12 @@ export const DASHBOARD_ROUTES: Routes = [
         loadComponent: () => import('../maxkampus/maxkampus-inbox.component').then(m => m.MaxkampusInboxComponent)
     },
     {
+        path: 'site-management',
+        canActivate: [permissionGuard],
+        data: { role: 'SystemAdmin' },
+        loadComponent: () => import('../site-management/site-management-admin.component').then(m => m.SiteManagementAdminComponent)
+    },
+    {
         path: 'coaching/curriculum',
         canActivate: [permissionGuard],
         data: { permission: ADMIN_PERMISSIONS.coachingContentManage, role: 'SystemAdmin' },

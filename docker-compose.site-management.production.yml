@@ -1,0 +1,135 @@
+# Production overlay for OnAl Site Takip (onalsitetakip.com).
+# Use with docker-compose.yml, docker-compose.production.yml and docker-compose.production.litespeed.yml; add
+# docker-compose.billing.production.yml first when plans are sold through Billing (BILLING_ENABLED=true), and
+# docker-compose.payment.production.yml before this file (card payments and statement reading, 28.11.2026).
+# Provision a dedicated database and least-privilege role on the shared PostgreSQL before the migration job runs
+# (docs/SITE_TAKIP_OPERATIONS_RUNBOOK.md). Card keys are kept by the payment service and push/SMS keys by the
+# notification service (28.11.2026); the site_management_data_protection volume still holds this service's key ring.
+services:
+  # Account erasure and invitation sign-up ask Site Takip; e-mails and notifications are routed for it.
+  identity-service:
+    environment:
+      SiteManagement__Enabled: "true"
+      SiteManagement__InternalBaseUrl: http://site-management-service:8080
+
+  # SMS (28.11.2026): one OnAl Netgsm account, entered in the admin panel (SMS (Netgsm) tab). Nothing is sent until
+  # TEXT_MESSAGING_ENABLED=true, and then only Site Takip texts: other products' SMS choices stay suppressed.
+  notification-service:
+    environment:
+      SiteManagement__Enabled: "true"
+      TextMessaging__Enabled: ${TEXT_MESSAGING_ENABLED:-false}
+      TextMessaging__Provider: Netgsm
+      TextMessaging__Consumers__0: SiteManagementText
+      TextMessaging__MaxAgeHours: ${TEXT_MESSAGING_MAX_AGE_HOURS:-24}
+
+  site-management-migrations:
+    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/site-management-service:${RELEASE_TAG:?RELEASE_TAG must be set for production}
+    build:
+      context: .
+      dockerfile: services/site-management-service/Dockerfile
+    command: ["--migrate-only"]
+    restart: "no"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      SITE_MANAGEMENT_CONNECTION_STRING: ${SITE_MANAGEMENT_CONNECTION_STRING:?SITE_MANAGEMENT_CONNECTION_STRING must target the dedicated Site Takip database and role}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - edu-network
+
+  site-management-service:
+    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/site-management-service:${RELEASE_TAG:?RELEASE_TAG must be set for production}
+    build:
+      context: .
+      dockerfile: services/site-management-service/Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      SITE_MANAGEMENT_CONNECTION_STRING: ${SITE_MANAGEMENT_CONNECTION_STRING:?SITE_MANAGEMENT_CONNECTION_STRING must target the dedicated Site Takip database and role}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set}
+      JWT_ISSUER: ${JWT_ISSUER:?JWT_ISSUER must be set}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:?JWT_AUDIENCE must be set}
+      JWT_KEY_ID: ${JWT_KEY_ID:-}
+      JWT_PREVIOUS_SECRETS: ${JWT_PREVIOUS_SECRETS:-}
+      JWT_PREVIOUS_KEY_IDS: ${JWT_PREVIOUS_KEY_IDS:-}
+      INTERNAL_SERVICE_API_KEY: ${INTERNAL_SERVICE_API_KEY:?INTERNAL_SERVICE_API_KEY must be set}
+      Services__IdentityService: http://identity-service:8080
+      # Card payments and statement reading (shared payment service, 28.11.2026; docker-compose.payment.production.yml).
+      Services__PaymentService: http://payment-service:8080
+      # Set BILLING_ENABLED=true where the billing overlay runs: a site's plan is then read from the billing service.
+      Billing__Enabled: ${BILLING_ENABLED:-false}
+      Services__BillingService: http://billing-service:8080
+      RabbitMQ__Host: rabbitmq
+      RabbitMQ__Username: ${RABBITMQ_DEFAULT_USER:?RABBITMQ_DEFAULT_USER must be set}
+      RabbitMQ__Password: ${RABBITMQ_DEFAULT_PASS:?RABBITMQ_DEFAULT_PASS must be set}
+      # Links in e-mails and pushes, and the card-payment return page.
+      SiteManagement__WebBaseUrl: ${SITE_MANAGEMENT_PUBLIC_URL:-https://onalsitetakip.com}
+      SiteManagement__TrialDays: ${SITE_MANAGEMENT_TRIAL_DAYS:-30}
+      SiteManagement__TrialUnitLimit: ${SITE_MANAGEMENT_TRIAL_UNIT_LIMIT:-300}
+      SiteManagement__Attachments__RootPath: /var/lib/site-management/attachments
+      DataProtection__KeysPath: /var/lib/eduplatform/data-protection-keys
+      DataProtection__CertificatePath: /run/secrets/eduplatform-dataprotection.pfx
+      DataProtection__CertificatePassword: ${DATAPROTECTION_CERTIFICATE_PASSWORD:?DATAPROTECTION_CERTIFICATE_PASSWORD must be set}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${SITE_MANAGEMENT_OTLP_ENDPOINT:-}
+      OTEL_SERVICE_NAME: EduPlatform.SiteManagement
+      OTEL_TRACES_SAMPLER_ARG: ${OTEL_TRACES_SAMPLER_ARG:-0.1}
+      AllowedHosts: ${SITE_MANAGEMENT_ALLOWED_HOSTS:-site-management-service}
+    secrets:
+      - source: dataprotection_certificate
+        target: eduplatform-dataprotection.pfx
+    depends_on:
+      site-management-migrations:
+        condition: service_completed_successfully
+      payment-service:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      identity-service:
+        condition: service_started
+    restart: unless-stopped
+    healthcheck:
+      # The runtime image has no curl/wget; bash's /dev/tcp is enough. The Host header must be an allowed host.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /health/ready HTTP/1.0\\r\\nHost: site-management-service\\r\\n\\r\\n' >&3 && head -n 1 <&3 | grep -q ' 200 '"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+    volumes:
+      - site_management_attachments:/var/lib/site-management/attachments
+      - site_management_data_protection:/var/lib/eduplatform/data-protection-keys
+    networks:
+      - edu-network
+
+  # The onalsitetakip.com web app (public pages, sign-in and /panel). Caddy sends /api to the gateway.
+  site-management-web:
+    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/site-management-web:${RELEASE_TAG:?RELEASE_TAG must be set for production}
+    build:
+      context: ./clients
+      dockerfile: site-management/Dockerfile
+    expose:
+      - "8080"
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "--no-verbose", "http://127.0.0.1:8080/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    restart: unless-stopped
+    depends_on:
+      api-gateway:
+        condition: service_started
+    networks:
+      - edu-network
+
+  api-gateway:
+    environment:
+      SiteManagement__Enabled: "true"
+      ReverseProxy__Clusters__site-management-cluster__Destinations__destination1__Address: http://site-management-service:8080
+    depends_on:
+      site-management-service:
+        condition: service_started
+
+volumes:
+  site_management_attachments:
+  site_management_data_protection:

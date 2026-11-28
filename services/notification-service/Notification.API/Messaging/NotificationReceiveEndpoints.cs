@@ -14,7 +14,7 @@ namespace Notification.API.Messaging;
 /// </summary>
 public static class NotificationReceiveEndpoints
 {
-    public sealed record Endpoint(string Queue, Type Consumer, bool CourseManagement = false);
+    public sealed record Endpoint(string Queue, Type Consumer, bool CourseManagement = false, bool SiteManagement = false);
 
     public static IReadOnlyList<Endpoint> All { get; } =
     [
@@ -63,18 +63,24 @@ public static class NotificationReceiveEndpoints
         new("course-management-reminder-due", typeof(CourseManagementReminderDueConsumer), CourseManagement: true),
         new("course-management-institution-email", typeof(CourseManagementEmailConsumer), CourseManagement: true),
         new("course-management-owner-email", typeof(CourseManagementOwnerEmailConsumer), CourseManagement: true),
+        new("site-management-email", typeof(SiteManagementEmailConsumer), SiteManagement: true),
+        new("site-management-text", typeof(SiteManagementTextConsumer), SiteManagement: true),
+        new("push-notification-requested", typeof(PushNotificationRequestedConsumer)),
+        new("inbox-notifications-requested", typeof(InboxNotificationsRequestedConsumer)),
         new("notification-privacy-erasure-assessment", typeof(NotificationErasureAssessmentRequestedConsumer)),
         new("notification-privacy-erasure-execution", typeof(NotificationErasureExecutionRequestedConsumer)),
         new("notification-realtime", typeof(NotificationRealtimeConsumer)),
     ];
 
-    /// <summary>The endpoints this instance runs; Course Management ones only when enabled.</summary>
-    public static IEnumerable<Endpoint> Active(bool courseManagementEnabled) =>
-        All.Where(endpoint => courseManagementEnabled || !endpoint.CourseManagement);
+    /// <summary>The endpoints this instance runs; product-specific ones only when enabled.</summary>
+    public static IEnumerable<Endpoint> Active(bool courseManagementEnabled, bool siteManagementEnabled = false) =>
+        All.Where(endpoint =>
+            (courseManagementEnabled || !endpoint.CourseManagement)
+            && (siteManagementEnabled || !endpoint.SiteManagement));
 
-    public static void AddNotificationConsumers(this IBusRegistrationConfigurator configurator, bool courseManagementEnabled)
+    public static void AddNotificationConsumers(this IBusRegistrationConfigurator configurator, bool courseManagementEnabled, bool siteManagementEnabled = false)
     {
-        foreach (var endpoint in Active(courseManagementEnabled))
+        foreach (var endpoint in Active(courseManagementEnabled, siteManagementEnabled))
         {
             configurator.AddConsumer(endpoint.Consumer);
         }
@@ -84,9 +90,10 @@ public static class NotificationReceiveEndpoints
     public static void ConfigureNotificationEndpoints(
         this IBusFactoryConfigurator bus,
         IBusRegistrationContext context,
-        bool courseManagementEnabled)
+        bool courseManagementEnabled,
+        bool siteManagementEnabled = false)
     {
-        foreach (var endpoint in Active(courseManagementEnabled))
+        foreach (var endpoint in Active(courseManagementEnabled, siteManagementEnabled))
         {
             bus.ReceiveEndpoint(endpoint.Queue, e => ConfigureEndpoint(e, context, endpoint.Consumer));
         }

@@ -1,0 +1,166 @@
+// OnAl Site Takip — API shapes (site-management-service). Money is always kuruş (minor units); enums are numbers.
+
+export enum PropertyRole { Manager = 1, Board = 2, Auditor = 3, Owner = 4, Tenant = 5, Staff = 6 }
+export enum OccupancyRole { Owner = 1, Tenant = 2 }
+export enum ChargeStatus { Open = 1, PartiallyPaid = 2, Paid = 3, Cancelled = 4 }
+export enum ChargeBatchStatus { Draft = 1, Published = 2, Cancelled = 3 }
+export enum ChargeBatchKind { Single = 1, Bulk = 2, Recurring = 3, LateFee = 4 }
+export enum ChargeAssignment { TenantFirst = 1, OwnerAlways = 2, Split = 3 }
+export enum DistributionMethod { FixedPerUnit = 1, Equal = 2, LandShare = 3, SquareMeters = 4, Coefficient = 5 }
+export enum PaymentMethod { Cash = 1, BankTransfer = 2, BankStatement = 3, Card = 4 }
+export enum PaymentNoticeStatus { Pending = 1, Approved = 2, Rejected = 3 }
+export enum AccountType { Cash = 1, Bank = 2 }
+export enum AllocationOrder { LateFeeFirst = 1, PrincipalFirst = 2 }
+export enum MidMonthMoveRule { PeriodStart = 1, ProratedByDays = 2 }
+export enum BankLineDirection { In = 1, Out = 2 }
+export enum BankLineMatchStatus { Unmatched = 1, Suggested = 2, Applied = 3, Ignored = 4 }
+export enum BroadcastTarget { Everyone = 1, Blocks = 2, Units = 3, Debtors = 4, Owners = 5, Tenants = 6, Staff = 7 }
+export enum BudgetLineKind { Income = 1, Expense = 2 }
+export enum PaymentIntentStatus { Pending = 1, Succeeded = 2, Failed = 3, Cancelled = 4, Refunded = 5 }
+export enum TicketStatus { Open = 1, InProgress = 2, Resolved = 3, Closed = 4 }
+export enum UnitType { Residential = 1, Commercial = 2, Office = 3, CommonArea = 4 }
+export enum PropertyType { Apartment = 1, Complex = 2, Residence = 3, BusinessCenter = 4 }
+export enum PlanStatus { Open = 0, Trial = 1, Active = 2, Expired = 3 }
+export enum JoinRequestStatus { Pending = 1, Approved = 2, Rejected = 3, Cancelled = 4 }
+
+export const ROLE_LABEL: Record<number, string> = {
+  1: 'Site yöneticisi', 2: 'Yönetim kurulu', 3: 'Denetçi', 4: 'Kat maliki', 5: 'Kiracı', 6: 'Personel'
+};
+export const CHARGE_STATUS_LABEL: Record<number, string> = { 1: 'Ödenmedi', 2: 'Kısmen ödendi', 3: 'Ödendi', 4: 'İptal' };
+export const METHOD_LABEL: Record<number, string> = { 1: 'Nakit', 2: 'Havale/EFT', 3: 'Banka ekstresi', 4: 'Kredi kartı' };
+export const DISTRIBUTION_LABEL: Record<number, string> = {
+  1: 'Her daireye aynı tutar', 2: 'Toplamı eşit böl', 3: 'Arsa payına göre', 4: 'Metrekareye göre', 5: 'Daire katsayısına göre'
+};
+export const ASSIGNMENT_LABEL: Record<number, string> = { 1: 'Kiracı varsa kiracı', 2: 'Her zaman malik', 3: 'Yüzdeyle böl' };
+export const TICKET_STATUS_LABEL: Record<number, string> = { 1: 'Açık', 2: 'İşlemde', 3: 'Çözüldü', 4: 'Kapandı' };
+export const TARGET_LABEL: Record<number, string> = {
+  1: 'Herkes', 2: 'Seçili bloklar', 3: 'Seçili daireler', 4: 'Borcu gecikenler', 5: 'Kat malikleri', 6: 'Kiracılar', 7: 'Personel'
+};
+
+export interface UserProfile {
+  identityUserId: string; fullName: string; email?: string | null; phoneNumber?: string | null; preferredTheme: string;
+  isProfileCompleted: boolean; kvkkAcceptedAtUtc?: string | null; pendingInvitationCount: number;
+}
+export interface PropertySummary {
+  id: string; name: string; propertyType: PropertyType; status: number; city?: string | null; district?: string | null;
+  blockCount: number; unitCount: number; monthlyLateFeePercent: number; userRoles: PropertyRole[];
+}
+export interface PlanInfo {
+  status: PlanStatus; source: string; planName?: string | null; endsAtUtc?: string | null; unitLimit?: number | null; unitCount: number;
+  canWrite: boolean; unitsLeft?: number | null;
+}
+export interface CompanyProfile {
+  brandName: string; legalName: string; domain: string; companyWebsite?: string | null; phone?: string | null; secondaryPhone?: string | null;
+  whatsApp?: string | null; email?: string | null; supportEmail?: string | null; address?: string | null; city?: string | null;
+  taxOffice?: string | null; taxNumber?: string | null; mersisNumber?: string | null; kepAddress?: string | null; logoUrl?: string | null;
+  logoDarkUrl?: string | null; faviconUrl?: string | null; instagram?: string | null; linkedIn?: string | null; x?: string | null;
+  youTube?: string | null; facebook?: string | null; workingHours?: string | null; updatedAtUtc: string;
+}
+
+// ---- Structure ----
+export interface Occupancy { id: string; role: OccupancyRole; fullName: string; phoneNumber?: string | null; email?: string | null; startDate: string; endDate?: string | null; isActive: boolean; }
+export interface Unit { id: string; blockId: string; blockName: string; unitNumber: string; floorNumber: number; unitType: UnitType; areaSquareMeters: number; landShareRatio: number; isActive: boolean; activeOccupancies: Occupancy[]; }
+export interface Block { id: string; name: string; floorCount: number; isDefault: boolean; units: Unit[]; }
+export interface Structure { propertyId: string; propertyName: string; propertyType: PropertyType; monthlyLateFeePercent: number; unitCapacityLimit: number; blocks: Block[]; }
+
+// ---- Charges ----
+export interface ChargeType { id: string; code: string; name: string; color: string; assignment: ChargeAssignment; tenantSharePercent: number; lateFeeApplies: boolean; cardPayable: boolean; isSystem: boolean; isActive: boolean; sortOrder: number; }
+export interface Charge {
+  id: string; batchId: string; unitId: string; blockName: string; unitNumber: string; occupancyId?: string | null; debtorRole?: OccupancyRole | null;
+  debtorName: string; chargeTypeId: string; chargeTypeName: string; chargeTypeColor: string; period: string; description: string;
+  amountMinorUnits: number; paidMinorUnits: number; remainingMinorUnits: number; dueDate: string; status: ChargeStatus; isLateFee: boolean;
+}
+export interface ChargeBatch { id: string; kind: ChargeBatchKind; status: ChargeBatchStatus; chargeTypeId: string; period: string; description: string; totalMinorUnits: number; lineCount: number; dueDate: string; createdAtUtc: string; publishedAtUtc?: string | null; }
+export interface ChargeScopeInput { blockIds?: string[] | null; unitIds?: string[] | null; unitTypes?: UnitType[] | null; includeVacant: boolean; excludedUnitIds?: string[] | null; }
+export interface ChargeRequest { chargeTypeId: string; method: DistributionMethod; amountMinorUnits: number; period: string; dueDate: string; description: string; scope?: ChargeScopeInput | null; customAmounts?: { unitId: string; amountMinorUnits: number }[] | null; publish: boolean; }
+export interface ChargePreviewLine { unitId: string; blockName: string; unitNumber: string; occupancyId?: string | null; debtorRole?: OccupancyRole | null; debtorName: string; amountMinorUnits: number; }
+export interface ChargePreview { totalMinorUnits: number; lines: ChargePreviewLine[]; warnings: string[]; }
+export interface RecurringPlan {
+  id: string; chargeTypeId: string; name: string; method: DistributionMethod; amountMinorUnits: number; frequencyMonths: number; createDayOfMonth: number;
+  dueDayOfMonth: number; startPeriod: string; endPeriod?: string | null; includeVacantUnits: boolean; excludedUnitIds: string[]; autoPublish: boolean;
+  isActive: boolean; lastGeneratedPeriod?: string | null; nextPeriods: string[];
+}
+export interface UnitAccount { unitId: string; charges: Charge[]; openMinorUnits: number; overdueMinorUnits: number; creditMinorUnits: number; }
+export interface PaymentResult { ledgerEntryId: string; receiptNumber: string; allocations: { chargeId: string; amountMinorUnits: number }[]; creditMinorUnits: number; }
+export interface FinanceSettings {
+  lateFeeEnabled: boolean; monthlyLateFeePercent: number; lateFeeGraceDays: number; lateFeeFromDueDate: boolean; lateFeeMinimumMinorUnits: number;
+  allocationOrder: AllocationOrder; midMonthMoveRule: MidMonthMoveRule; ownerSeesTenantBalance: boolean; statementAutoApplyThreshold: number;
+}
+export interface PeriodLock { period: string; lockedAtUtc: string; }
+
+// ---- Payment channels ----
+export interface Account { id: string; name: string; accountType: AccountType; bankName?: string | null; iban?: string | null; accountHolderName?: string | null; openingBalanceMinorUnits: number; showToResidents: boolean; isActive: boolean; }
+export interface PaymentInfo {
+  accounts: { id: string; name: string; bankName?: string | null; iban: string; accountHolderName?: string | null }[];
+  units: { unitId: string; blockName: string; unitNumber: string; paymentReference: string }[];
+  cardPaymentEnabled: boolean;
+}
+export interface PaymentNotice {
+  id: string; unitId: string; blockName: string; unitNumber: string; financialAccountId: string; amountMinorUnits: number; transferDate: string;
+  senderName: string; note?: string | null; hasReceipt: boolean; status: PaymentNoticeStatus; rejectionReason?: string | null;
+  paymentLedgerEntryId?: string | null; receiptNumber?: string | null; createdAtUtc: string; reviewedAtUtc?: string | null;
+}
+export interface StatementLine {
+  lineId: string; lineIndex: number; transactionDate: string; direction: BankLineDirection; amountMinorUnits: number; description: string;
+  counterpartyName?: string | null; counterpartyIban?: string | null; matchStatus: BankLineMatchStatus; matchScore: number; suggestedUnitId?: string | null;
+  suggestedUnitLabel?: string | null; matchedNoticeId?: string | null; suggestedExpenseCategory?: string | null; appliedLedgerEntryId?: string | null;
+}
+export interface StatementImport { importId: string; newLines: number; skippedDuplicates: number; autoApplied: number; lines: StatementLine[]; }
+export interface StatementDecision { lineId: string; targetUnitId?: string | null; expenseCategory?: string | null; ignore: boolean; saveAsRule: boolean; }
+export interface CardSettings {
+  providerKey: string; isEnabled: boolean; testMode: boolean; merchantIdOrApiKey?: string | null; hasSecret: boolean; hasSalt: boolean;
+  commissionPercent: number; passCommissionToResident: boolean; minAmountMinorUnits: number; settlementAccountId?: string | null; updatedAtUtc?: string | null;
+}
+export interface CardStart { intentId: string; providerKey: string; principalMinorUnits: number; commissionMinorUnits: number; totalMinorUnits: number; checkoutUrl: string; }
+export interface CardStatus { intentId: string; status: PaymentIntentStatus; totalMinorUnits: number; receiptNumber?: string | null; failureReason?: string | null; }
+
+// ---- Expenses ----
+export interface Expense { id: string; financialAccountId: string; category: string; title: string; vendorName?: string | null; amountMinorUnits: number; expenseDate: string; hasDocument: boolean; noDocumentReason?: string | null; createdAtUtc: string; ledgerEntryId?: string | null; isReversed: boolean; }
+export interface FinanceSummary { totalCashAndBankMinorUnits: number; totalAssessedMinorUnits: number; totalCollectedMinorUnits: number; totalExpenseMinorUnits: number; totalOverdueMinorUnits: number; documentedExpenseCount: number; undocumentedExpenseCount: number; collectionRatePercent: number; }
+
+// ---- Notifications ----
+/** scope: the site id the message is about (null for platform-wide). */
+export interface InboxItem { id: string; scope?: string | null; category: string; title: string; body: string; link?: string | null; createdAtUtc: string; isRead: boolean; }
+export interface Inbox { unreadCount: number; items: InboxItem[]; }
+export interface NotificationPreferences { pushOff: string[]; emailOff: string[]; quietHours: boolean; categories: string[]; smsOff?: string[]; smsCategories?: string[]; }
+export interface NotificationSettings {
+  reminderDaysBefore: number; reminderOnDueDate: boolean; overdueReminderDays: string; notifyOwnerOfTenantDebt: boolean; notifyNewCharges: boolean;
+  /** SMS (28.11.2026): the manager's switches; the monthly allowance is given by OnAl and read-only here. */
+  smsBeforeDue: boolean; smsOverdue: boolean; smsPaymentReceived: boolean; smsBroadcast: boolean; smsMonthlyLimit: number; smsUsedThisMonth: number;
+}
+export interface RecipientPreview { recipientCount: number; smsAllowed: boolean; smsRecipientCount: number; smsRemaining: number; }
+export interface Broadcast { id: string; target: BroadcastTarget; title: string; push: boolean; email: boolean; sms?: boolean; scheduledAtUtc: string; sentAtUtc?: string | null; recipientCount: number; readCount: number | null; }
+
+// ---- Community ----
+export interface Announcement { id: string; title: string; content: string; isPinned: boolean; createdAtUtc: string; }
+export interface Ticket { id: string; unitId?: string | null; category: string; title: string; description: string; hasPhotoAttachment: boolean; status: TicketStatus; managerNote?: string | null; createdAtUtc: string; updatedAtUtc: string; }
+
+// ---- Members ----
+export interface Member { membershipId: string; identityUserId: string; fullName: string; email?: string | null; phoneNumber?: string | null; role: PropertyRole; createdAtUtc: string; }
+export interface Invitation { id: string; propertyId: string; email: string; role: PropertyRole; unitId?: string | null; inviteToken: string; expiresAtUtc: string; isAccepted: boolean; isRevoked: boolean; }
+export interface JoinRequest {
+  id: string; propertyId: string; propertyName: string; requesterIdentityUserId: string; fullName: string; email?: string | null; phoneNumber?: string | null;
+  requestedRole: PropertyRole; blockName?: string | null; unitNumber: string; unitId?: string | null; note?: string | null; status: JoinRequestStatus;
+  rejectionReason?: string | null; createdAtUtc: string; reviewedAtUtc?: string | null;
+}
+
+// ---- Reports ----
+export interface AmountLine { key: string; label: string; amountMinorUnits: number; count: number; }
+export interface AccountMovement { accountId?: string | null; name: string; iban?: string | null; openingMinorUnits: number; inMinorUnits: number; outMinorUnits: number; closingMinorUnits: number; }
+export interface IncomeExpense {
+  from: string; to: string; accrued: AmountLine[]; totalAccruedMinorUnits: number; collected: AmountLine[]; totalCollectedMinorUnits: number;
+  expenses: AmountLine[]; totalExpenseMinorUnits: number; netCashMinorUnits: number; accounts: AccountMovement[];
+}
+export interface TrialBalanceRow { unitId: string; blockName: string; unitNumber: string; residents?: string | null; openingMinorUnits: number; debitMinorUnits: number; creditMinorUnits: number; closingMinorUnits: number; }
+export interface TrialBalance { from: string; to: string; rows: TrialBalanceRow[]; openingMinorUnits: number; debitMinorUnits: number; creditMinorUnits: number; closingMinorUnits: number; }
+export interface BudgetLine { kind: BudgetLineKind; category: string; plannedMinorUnits: number; }
+export interface BudgetActualLine { kind: BudgetLineKind; category: string; label: string; plannedMinorUnits: number; actualMinorUnits: number; varianceMinorUnits: number; realizedPercent?: number | null; }
+export interface BudgetActual { year: number; asOf: string; lines: BudgetActualLine[]; plannedIncomeMinorUnits: number; actualIncomeMinorUnits: number; plannedExpenseMinorUnits: number; actualExpenseMinorUnits: number; }
+export interface AgingRow { unitId: string; blockName: string; unitNumber: string; primaryResidentName?: string | null; totalAssessedMinorUnits: number; totalPaidMinorUnits: number; balanceMinorUnits: number; maxOverdueDays: number; agingBucket: string; }
+
+export interface LedgerRow {
+  id: string; entryDate: string; dueDate?: string | null; entryType: number; chargeScope?: number | null; paymentMethod?: number | null; blockName?: string | null;
+  unitNumber?: string | null; amountMinorUnits: number; description: string; reversalOfEntryId?: string | null; createdAtUtc: string; receiptNumber?: string | null; isReversed: boolean;
+}
+
+export interface ApiError { code?: string; message?: string; }

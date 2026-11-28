@@ -30,6 +30,13 @@ public interface INotificationChannelPolicy
     Task TextAsync(Guid eventMessageId, IReadOnlyDictionary<Guid, NotificationChannels> plan, string title, string message, string type, CancellationToken ct) => Task.CompletedTask;
 }
 
+/// <summary>28.11.2026: the push outbox shared by every product (one row per user; sent by PushDeliveryWorker).</summary>
+public interface IPushQueue
+{
+    Task<int> QueueAsync(Guid pushId, string app, IReadOnlyCollection<Guid> userIds, string title, string body,
+        IReadOnlyDictionary<string, string> data, DateTimeOffset? notBeforeUtc, CancellationToken ct);
+}
+
 /// <summary>Roadmap O9: the SMS / WhatsApp outbox.</summary>
 public interface ITextMessageQueue
 {
@@ -56,4 +63,10 @@ public interface INotificationPreferenceService
 {
     Task<IReadOnlyList<NotificationPreferenceView>> GetAsync(Guid userId, CancellationToken ct);
     Task<IReadOnlyList<NotificationPreferenceView>> SaveAsync(Guid userId, IReadOnlyList<NotificationPreferenceUpdate> updates, CancellationToken ct);
+}
+
+public interface IInboxWriter
+{
+    Task<int> AddAsync(Guid batchId, string app, IReadOnlyCollection<Guid> userIds, string category, string title, string body,
+        string? link, string? scope, Guid? groupId, CancellationToken ct);
 }

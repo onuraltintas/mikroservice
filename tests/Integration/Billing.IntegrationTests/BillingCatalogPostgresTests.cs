@@ -48,12 +48,12 @@ public sealed class BillingCatalogPostgresTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Migrations_create_the_three_products_with_subscription_not_required_and_manual_approval()
+    public async Task Migrations_create_the_four_products_with_subscription_not_required_and_manual_approval()
     {
         await using var db = new BillingDbContext(_options);
         var products = await Catalog(db).GetProductsAsync();
 
-        Assert.Equal(["coaching", "speed-reading", "course-management"], products.Select(item => item.Code));
+        Assert.Equal(["coaching", "speed-reading", "course-management", "site-management"], products.Select(item => item.Code));
         Assert.All(products, item =>
         {
             Assert.False(item.RequireSubscription);

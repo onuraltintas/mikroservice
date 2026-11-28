@@ -333,12 +333,15 @@ public static class BillingSeed
     public static readonly Guid Coaching = Guid.Parse("b1110000-0000-4000-8000-000000000001");
     public static readonly Guid SpeedReading = Guid.Parse("b1110000-0000-4000-8000-000000000002");
     public static readonly Guid CourseManagement = Guid.Parse("b1110000-0000-4000-8000-000000000003");
+    public static readonly Guid SiteManagement = Guid.Parse("b1110000-0000-4000-8000-000000000004");
 
     public static Product[] Products =>
     [
         new() { Id = Coaching, Code = "coaching", Name = "Eduİvme Koçluk", SortOrder = 1, CreatedAt = SeededAt },
         new() { Id = SpeedReading, Code = "speed-reading", Name = "Master Hızlı Okuma", SortOrder = 2, CreatedAt = SeededAt },
-        new() { Id = CourseManagement, Code = "course-management", Name = "Kurs Yönetimi", SortOrder = 3, BusinessSales = true, CreatedAt = SeededAt }
+        new() { Id = CourseManagement, Code = "course-management", Name = "Kurs Yönetimi", SortOrder = 3, BusinessSales = true, CreatedAt = SeededAt },
+        // OnAl Site Takip (28.11.2026): a site's manager buys a plan whose limit is the number of units.
+        new() { Id = SiteManagement, Code = "site-management", Name = "OnAl Site Takip", SortOrder = 4, BusinessSales = true, CreatedAt = SeededAt }
     ];
 
     public static Entitlement[] Entitlements =>
@@ -348,7 +351,8 @@ public static class BillingSeed
         Entitlement("b1120000-0000-4000-8000-000000000003", Coaching, "coaching.institution", "Koçluk kurum erişimi", false),
         Entitlement("b1120000-0000-4000-8000-000000000004", SpeedReading, "speed-reading.student", "Hızlı Okuma öğrenci erişimi", false),
         Entitlement("b1120000-0000-4000-8000-000000000005", SpeedReading, "speed-reading.institution", "Hızlı Okuma kurum erişimi", false),
-        Entitlement("b1120000-0000-4000-8000-000000000006", CourseManagement, "course-management.workspace", "Kurs Yönetimi çalışma alanı (etkin öğrenci sınırı)", true)
+        Entitlement("b1120000-0000-4000-8000-000000000006", CourseManagement, "course-management.workspace", "Kurs Yönetimi çalışma alanı (etkin öğrenci sınırı)", true),
+        Entitlement("b1120000-0000-4000-8000-000000000007", SiteManagement, "site-management.property", "Site Takip sitesi (daire sınırı)", true)
     ];
 
     private static Entitlement Entitlement(string id, Guid productId, string key, string name, bool hasLimit) =>
