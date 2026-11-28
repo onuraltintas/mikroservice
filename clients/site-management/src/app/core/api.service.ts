@@ -38,7 +38,7 @@ export class ApiService {
 
   // ---- Public ----
   company(): Observable<M.CompanyProfile> { return this.http.get<M.CompanyProfile>(`${BASE}/public/company`); }
-  sendInquiry(body: { fullName: string; email: string; phoneNumber?: string | null; propertyName?: string | null; estimatedUnitCount?: number | null; message: string }) {
+  sendInquiry(body: { fullName: string; email: string; phoneNumber?: string | null; propertyName?: string | null; estimatedUnitCount?: number | null; message: string; captchaToken?: string | null; website?: string | null }) {
     return this.http.post(`${BASE}/cms/inquiries`, body);
   }
 

@@ -62,10 +62,7 @@ public static class PlanAndCompanyEndpoints
         });
 
         app.MapGet("/api/site-management/v1/public/company", async (SiteManagementDbContext db, HttpContext http, CancellationToken ct) =>
-        {
-            http.Response.Headers.CacheControl = "public, max-age=300";
-            return Results.Ok(ToDto(await LoadAsync(db, ct)));
-        }).AllowAnonymous();
+            PublicCache.Json(http, ToDto(await LoadAsync(db, ct)))).AllowAnonymous();
     }
 
     private static async Task<CompanyProfile> LoadAsync(SiteManagementDbContext db, CancellationToken ct) =>
@@ -93,6 +90,9 @@ public static class PlanAndCompanyEndpoints
         if (!string.IsNullOrWhiteSpace(r.MersisNumber) && (r.MersisNumber.Trim().Length != 16 || !r.MersisNumber.Trim().All(char.IsDigit)))
             errors.Add("MERSİS numarası 16 haneli olmalıdır.");
         if ((r.Address?.Length ?? 0) > 400) errors.Add("Adres en çok 400 karakter olabilir.");
+        foreach (var (label, value) in new[] { ("İl", r.City), ("Vergi dairesi", r.TaxOffice), ("Çalışma saatleri", r.WorkingHours) })
+            if ((value?.Trim().Length ?? 0) > 160) errors.Add($"{label} en çok 160 karakter olabilir.");
+        if ((r.Domain?.Trim().Length ?? 0) > 120) errors.Add("Alan adı en çok 120 karakter olabilir.");
         return errors;
     }
 

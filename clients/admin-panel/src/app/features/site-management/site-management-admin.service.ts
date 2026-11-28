@@ -54,6 +54,19 @@ export interface AdminCmsSection {
   updatedAtUtc: string;
 }
 
+/** 28.11.2026: one editable text block of onalsitetakip.com (the service holds the built-in text). */
+export interface SiteContentSection {
+  key: string;
+  group: string;
+  label: string;
+  isCustomized: boolean;
+  updatedAtUtc?: string | null;
+  content: Record<string, unknown>;
+  defaultContent: Record<string, unknown>;
+}
+
+export interface ContactInquiryReply { id: string; subject: string; body: string; sentAtUtc: string; }
+
 export interface ContactInquiryItem {
   id: string;
   fullName: string;
@@ -64,6 +77,7 @@ export interface ContactInquiryItem {
   message: string;
   isReviewed: boolean;
   createdAtUtc: string;
+  replies?: ContactInquiryReply[] | null;
 }
 
 
@@ -114,6 +128,22 @@ export class SiteManagementAdminService {
 
   getInquiries(): Observable<ContactInquiryItem[]> {
     return this.http.get<ContactInquiryItem[]>(`${this.base}/cms/inquiries`);
+  }
+
+  replyToInquiry(inquiryId: string, payload: { subject?: string | null; body: string }): Observable<ContactInquiryReply> {
+    return this.http.post<ContactInquiryReply>(`${this.base}/cms/inquiries/${inquiryId}/reply`, payload);
+  }
+
+  getContent(): Observable<SiteContentSection[]> {
+    return this.http.get<SiteContentSection[]>(`${this.base}/content`);
+  }
+
+  saveContent(key: string, content: Record<string, unknown>): Observable<SiteContentSection> {
+    return this.http.put<SiteContentSection>(`${this.base}/content/${encodeURIComponent(key)}`, { content });
+  }
+
+  resetContent(key: string): Observable<SiteContentSection> {
+    return this.http.post<SiteContentSection>(`${this.base}/content/${encodeURIComponent(key)}/reset`, {});
   }
 
   markInquiryReviewed(inquiryId: string): Observable<void> {

@@ -93,6 +93,8 @@ jobs:
           node --test tests/E2E/course-management-foundation.contract.test.mjs
           node --test tests/E2E/billing-service-wiring.contract.test.mjs
           node --test tests/E2E/site-takip-wiring.contract.test.mjs
+          node --test tests/E2E/site-takip-phone-links.contract.test.mjs
+          node --test tests/E2E/site-takip-content.contract.test.mjs
           node --test tests/E2E/billing-legal-20261115.contract.test.mjs
           node --test tests/E2E/student-planning-permission.contract.test.mjs
           node --test tests/E2E/plan-span.contract.test.mjs

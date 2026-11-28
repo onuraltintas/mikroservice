@@ -282,7 +282,7 @@
     "clients/speed-reading/src/app/core/services/personal-data.service.ts": "da8ed56f21d07c307f48a4947b0ebd6ce45d7c7fa3e62f273ee3c6753cf62bee",
     "clients/speed-reading/src/app/core/services/platform-legal-pages.service.spec.ts": "dc7d00283cd30831613b58de90f2877cf1516689b4aae3a3bb8b233a5442e853",
     "clients/speed-reading/src/app/core/services/platform-legal-pages.service.ts": "8678e18caf4c9b9d93cc69f7b3b6b89a464fca1ca0d2aa4d10459051bd7cfd7d",
-    "clients/speed-reading/src/app/core/services/public-cms.service.spec.ts": "ba2777a4ea256950ca06680d3757d7b0cec70e47db7f89ab4e0f8b8a46cc99e1",
+    "clients/speed-reading/src/app/core/services/public-cms.service.spec.ts": "b5c2ed12a1c4d09e58073086df376a33be926f023f2ae13ab5b11f98920f16b2",
     "clients/speed-reading/src/app/core/services/public-cms.service.ts": "6f6423f56a1b2c231babb8204aa057426c4f8efcd098878058a3aa0c52d71a7c",
     "clients/speed-reading/src/app/core/services/reading-texts.service.spec.ts": "7f8b368fb4a728c0f0a4bc4b3f5ea9064fa60bd46cd353f532d4b6e67ac92165",
     "clients/speed-reading/src/app/core/services/reading-texts.service.ts": "ef7cee5f25cb9554a010becdf953f4924ff5df7c631314f71f440170eaca88d0",

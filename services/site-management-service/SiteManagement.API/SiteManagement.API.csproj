@@ -16,4 +16,8 @@
     <ProjectReference Include="../../../shared/EduPlatform.Shared.Infrastructure/EduPlatform.Shared.Infrastructure.csproj" />
     <ProjectReference Include="../../../shared/EduPlatform.Shared.Security/EduPlatform.Shared.Security.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The public site's built-in texts; the same file is in clients/site-management (a contract test keeps them equal). -->
+    <EmbeddedResource Include="Content/public-content.defaults.json" LogicalName="public-content.defaults.json" />
+  </ItemGroup>
 </Project>

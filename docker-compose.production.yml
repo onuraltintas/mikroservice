@@ -78,8 +78,9 @@ services:
       AuthRecaptcha__AllowedHostnames__4: ${AUTH_RECAPTCHA_ALLOWED_HOSTNAME_4:-ogretmen.eduivme.com}
       AuthRecaptcha__AllowedHostnames__5: ${AUTH_RECAPTCHA_ALLOWED_HOSTNAME_5:-kurum.eduivme.com}
       AuthRecaptcha__AllowedHostnames__6: ${AUTH_RECAPTCHA_ALLOWED_HOSTNAME_6:-maxkampus.com}
+      AuthRecaptcha__AllowedHostnames__7: ${AUTH_RECAPTCHA_ALLOWED_HOSTNAME_7:-onalsitetakip.com}
       # 28.11.2026: eduivme.com's own contact form and newsletter (site-service asks Identity to check the robot test).
-      AuthRecaptcha__AllowedHostnames__7: ${AUTH_RECAPTCHA_ALLOWED_HOSTNAME_7:-eduivme.com}
+      AuthRecaptcha__AllowedHostnames__8: ${AUTH_RECAPTCHA_ALLOWED_HOSTNAME_8:-eduivme.com}
       DataProtection__CertificatePath: /run/secrets/eduplatform-dataprotection.pfx
       DataProtection__CertificatePassword: ${DATAPROTECTION_CERTIFICATE_PASSWORD:?DATAPROTECTION_CERTIFICATE_PASSWORD must be set}
     depends_on:

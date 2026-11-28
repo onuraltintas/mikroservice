@@ -53,6 +53,7 @@ builder.Services.AddHttpClient<SiteManagement.Infrastructure.Notifications.IInbo
 builder.Services.AddScoped<SiteManagement.Infrastructure.Reports.ReportOperations>();
 builder.Services.AddMemoryCache();
 builder.Services.AddHttpClient<SiteManagement.Infrastructure.Billing.SiteBillingPlans>(c => c.Timeout = TimeSpan.FromSeconds(5));
+builder.Services.AddHttpClient<SiteManagement.API.ContactCaptcha>(c => c.Timeout = TimeSpan.FromSeconds(10));
 builder.Services.AddScoped<SiteManagement.Infrastructure.Billing.PropertyPlans>();
 if (builder.Configuration.GetValue("SiteManagement:RunJobs", !builder.Environment.IsEnvironment("Testing")))
 {
@@ -199,6 +200,8 @@ app.MapCardPaymentEndpoints();
 app.MapNotificationEndpoints();
 app.MapReportEndpoints();
 app.MapPlanAndCompanyEndpoints();
+app.MapPublicContentEndpoints();
+app.MapContactInquiryEndpoints();
 app.MapPhase3Endpoints();
 app.MapPhase5Endpoints();
 app.MapProfileAndRoleEndpoints();
