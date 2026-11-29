@@ -50,9 +50,9 @@ create table site.import_koc_subscribers (id uuid, email text, status text, cons
 create table site.import_koc_tokens (subscriber_id uuid, token_hash text, created_at timestamptz);
 SQL
 
-copy_out "$HO_DB" 'select "Id", lower("Email"), "Status", "PrivacyPolicyVersion", "ConsentStatementVersion", "ConsentedAt", "ConfirmedAt", "UnsubscribedAt", "ConfirmationTokenHash", "ConfirmationTokenExpiresAt", "ConfirmationSentAt", "UnsubscribeTokenHash", "Source", "CreatedAt" from speed_reading.cms_newsletter_subscribers where not "IsDeleted"' \
+copy_out "$HO_DB" 'select id, lower("Email"), "Status", "PrivacyPolicyVersion", "ConsentStatementVersion", "ConsentedAt", "ConfirmedAt", "UnsubscribedAt", "ConfirmationTokenHash", "ConfirmationTokenExpiresAt", "ConfirmationSentAt", "UnsubscribeTokenHash", "Source", "CreatedAt" from speed_reading.cms_newsletter_subscribers where not "IsDeleted"' \
   | copy_in site.import_ho_subscribers
-copy_out "$HO_DB" 'select "Id", "Name", lower("Email"), "Subject", "Message", "IsReplied", "RepliedAt", "RepliedBy", "ReplyContent", "CreatedAt", "UpdatedAt" from speed_reading.cms_contact_messages where not "IsDeleted"' \
+copy_out "$HO_DB" 'select id, "Name", lower("Email"), "Subject", "Message", "IsReplied", "RepliedAt", "RepliedBy", "ReplyContent", "CreatedAt", "UpdatedAt" from speed_reading.cms_contact_messages where not "IsDeleted"' \
   | copy_in site.import_ho_messages
 copy_out "$COACHING_DB" 'select "Id", lower("Email"), "Status", "ConsentTextVersion", "ConsentedAt", "ConfirmedAt", "UnsubscribedAt", "ConfirmationTokenHash", "ConfirmationTokenExpiresAt", "UnsubscribeTokenHash", "Source", "CreatedAt" from coaching.cms_newsletter_subscribers' \
   | copy_in site.import_koc_subscribers
