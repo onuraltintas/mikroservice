@@ -170,6 +170,27 @@ public sealed class SiteCampaignRecipient
 }
 
 /// <summary>
+/// The contact details a site's contact page shows (29.11.2026). Key "shared" holds the details all four sites use; a site's
+/// own row overrides a field when it is filled, and its Hide flags keep a field off that site altogether.
+/// </summary>
+public sealed class SiteContactDetails
+{
+    public string Key { get; set; } = string.Empty;
+    public string? Email { get; set; }
+    public string? Phone { get; set; }
+    public string? Address { get; set; }
+    public string? WorkingHours { get; set; }
+    public string? MapUrl { get; set; }
+    public bool HideEmail { get; set; }
+    public bool HidePhone { get; set; }
+    public bool HideAddress { get; set; }
+    public bool HideWorkingHours { get; set; }
+    public bool HideMapUrl { get; set; }
+    public DateTime UpdatedAt { get; set; }
+    public Guid UpdatedByUserId { get; set; }
+}
+
+/// <summary>
 /// The sites' own database (schema "site"). Content holds no personal data; contact messages and newsletter addresses do,
 /// and they are deleted on a schedule (SiteRetention) or by the admin.
 /// </summary>
@@ -183,6 +204,7 @@ public sealed class SiteDbContext(DbContextOptions<SiteDbContext> options) : DbC
     public DbSet<SiteSubscriberToken> SubscriberTokens => Set<SiteSubscriberToken>();
     public DbSet<SiteCampaign> Campaigns => Set<SiteCampaign>();
     public DbSet<SiteCampaignRecipient> CampaignRecipients => Set<SiteCampaignRecipient>();
+    public DbSet<SiteContactDetails> ContactDetails => Set<SiteContactDetails>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -289,6 +311,18 @@ public sealed class SiteDbContext(DbContextOptions<SiteDbContext> options) : DbC
             entity.HasIndex(item => item.MessageId).IsUnique();
             entity.HasIndex(item => new { item.CampaignId, item.SubscriberId }).IsUnique();
             entity.HasIndex(item => new { item.CampaignId, item.QueuedAt });
+        });
+
+        modelBuilder.Entity<SiteContactDetails>(entity =>
+        {
+            entity.ToTable("contact_details");
+            entity.HasKey(item => item.Key);
+            entity.Property(item => item.Key).HasMaxLength(20);
+            entity.Property(item => item.Email).HasMaxLength(SiteRules.ContactEmailLength);
+            entity.Property(item => item.Phone).HasMaxLength(SiteRules.ContactPhoneLength);
+            entity.Property(item => item.Address).HasMaxLength(SiteRules.ContactAddressLength);
+            entity.Property(item => item.WorkingHours).HasMaxLength(SiteRules.ContactHoursLength);
+            entity.Property(item => item.MapUrl).HasMaxLength(SiteRules.UrlLength);
         });
     }
 }

@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, ElementRef, HostListener, Input, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { RouterLink, RouterLinkActive } from '@angular/router';
 import { SitePublicEntry } from '../../../core/services/eduivme-site.service';
 import { EDUIVME_SITE_URLS } from '../../../../../shared/eduivme-sites';
 import { EduivmeHrefDirective } from './eduivme-link.directive';
@@ -10,7 +10,7 @@ import { SiteNewsletterFormComponent } from '../../../shared/site-forms/site-new
 @Component({
   selector: 'app-eduivme-site-layout',
   standalone: true,
-  imports: [RouterLink, EduivmeHrefDirective, ThemeToggleComponent, SiteNewsletterFormComponent],
+  imports: [RouterLink, RouterLinkActive, EduivmeHrefDirective, ThemeToggleComponent, SiteNewsletterFormComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="site" data-brand="eduivme">
@@ -24,6 +24,7 @@ import { SiteNewsletterFormComponent } from '../../../shared/site-forms/site-new
             <a [eduivmeHref]="home ? '#urunler' : '/#urunler'">Ürünler</a>
             <a [eduivmeHref]="home ? '#kimler' : '/#kimler'">Kimler için</a>
             <a [eduivmeHref]="home ? '#sss' : '/#sss'">Sık sorulanlar</a>
+            <a routerLink="/iletisim" routerLinkActive="nav__on" ariaCurrentWhenActive="page">İletişim</a>
           </nav>
           <app-theme-toggle class="theme" />
           <div class="signin">
@@ -101,6 +102,7 @@ import { SiteNewsletterFormComponent } from '../../../shared/site-forms/site-new
     .nav a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; border-radius: var(--ds-radius-control); color: var(--ds-muted); font-weight: 500; text-decoration: none; }
     .nav a { transition: background-color 200ms ease, color 200ms ease; }
     .nav a:hover { background: var(--ds-soft); color: var(--ds-text); }
+    .nav a.nav__on { background: var(--ds-soft); color: var(--ds-text); }
     .signin { position: relative; }
     .signin__button { gap: 6px; }
     .signin__menu { position: absolute; right: 0; top: calc(100% + 8px); z-index: 50; width: min(340px, calc(100vw - 32px)); padding: 8px; border: 1px solid var(--ds-line); border-radius: var(--ds-radius); background: var(--ds-surface); box-shadow: 0 18px 40px -18px rgb(0 0 0 / 0.35); }

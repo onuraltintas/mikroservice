@@ -1,6 +1,6 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject, signal } from '@angular/core';
-import { RouterLink, RouterOutlet } from '@angular/router';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { CoachingCmsEntry, CoachingCmsNavigationItem, CoachingManagementService } from '../../../core/services/coaching-management.service';
 import { SiteAnalyticsService } from '../../../core/services/site-analytics.service';
 import { ThemeToggleComponent } from '../../../shared/public-site/theme-toggle.component';
@@ -8,7 +8,7 @@ import { ThemeToggleComponent } from '../../../shared/public-site/theme-toggle.c
 @Component({
   selector: 'app-coaching-public-cms-layout',
   standalone: true,
-  imports: [CommonModule, RouterLink, RouterOutlet, ThemeToggleComponent],
+  imports: [CommonModule, RouterLink, RouterLinkActive, RouterOutlet, ThemeToggleComponent],
   template: `
     <div class="site" data-brand="maxkoc">
       <a class="skip ds-btn ds-btn--primary" href="#main-content">İçeriğe geç</a>
@@ -22,6 +22,8 @@ import { ThemeToggleComponent } from '../../../shared/public-site/theme-toggle.c
             @for (item of navigation(); track item.id) {
               <a [href]="item.url" [target]="item.openInNewTab ? '_blank' : null" [rel]="item.openInNewTab ? 'noopener noreferrer' : null">{{ item.label }}</a>
             }
+            <!-- 29.11.2026: the contact page is always in the menu unless the editors already put it there. -->
+            @if (!menuHasContact()) { <a routerLink="/coaching/iletisim" ariaCurrentWhenActive="page" routerLinkActive="site__nav-on">İletişim</a> }
           </nav>
           <div class="site__actions">
             <app-theme-toggle />
@@ -58,13 +60,14 @@ import { ThemeToggleComponent } from '../../../shared/public-site/theme-toggle.c
     .skip { position: absolute; left: 12px; top: -80px; z-index: 50; }
     .skip:focus { top: 12px; }
     .site__header { position: sticky; top: 0; z-index: 30; border-bottom: 1px solid var(--ds-line); background: color-mix(in srgb, var(--ds-surface) 94%, transparent); backdrop-filter: blur(8px); }
-    .site__bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; max-width: 1280px; margin: 0 auto; padding: 12px 24px; }
+    .site__bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; max-width: 1360px; margin: 0 auto; padding: 12px 24px; }
     .site__brand { display: flex; align-items: center; gap: 10px; color: var(--ds-text); text-decoration: none; }
     .site__name { display: block; font-size: 18px; font-weight: 700; line-height: 1.1; }
     .site__note { display: block; color: var(--ds-muted); font-size: 12px; }
     .site__nav { display: flex; flex-wrap: nowrap; gap: 2px; margin-right: auto; }
     .site__nav a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 10px; border-radius: 10px; color: var(--ds-text); font-size: 15px; font-weight: 500; text-decoration: none; white-space: nowrap; transition: background-color 200ms ease, color 200ms ease; }
     .site__nav a:hover { background: var(--ds-soft); color: var(--ds-primary); }
+    .site__nav a.site__nav-on { background: var(--ds-soft); color: var(--ds-primary); }
     .site__actions { display: flex; flex: none; align-items: center; gap: 8px; }
     .site__actions .ds-btn { min-height: 44px; }
     .site__main { flex: 1; width: 100%; max-width: 1200px; box-sizing: border-box; margin: 0 auto; padding: 32px 24px 72px; outline: none; }
@@ -77,7 +80,7 @@ import { ThemeToggleComponent } from '../../../shared/public-site/theme-toggle.c
     .site__links a, .site__links button { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; color: var(--ds-text); font: inherit; font-size: 14px; text-decoration: none; cursor: pointer; }
     .site__links a:hover, .site__links button:hover { color: var(--ds-link); text-decoration: underline; text-underline-offset: 3px; }
     .site__copyright { grid-column: 1 / -1; margin: 0; padding-top: 16px; border-top: 1px solid var(--ds-line); color: var(--ds-muted); font-size: 13px; }
-    @media (max-width: 1240px) {
+    @media (max-width: 1380px) {
       .site__nav { order: 3; width: 100%; overflow-x: auto; }
       .site__actions { margin-left: auto; }
     }
@@ -95,6 +98,7 @@ export class CoachingPublicCmsLayoutComponent implements OnInit {
   readonly analytics = inject(SiteAnalyticsService);
   readonly navigation = signal<CoachingCmsNavigationItem[]>([]);
   readonly footerNavigation = signal<CoachingCmsNavigationItem[]>([]);
+  readonly menuHasContact = computed(() => this.navigation().some(item => /\/iletisim(?:[/?#]|$)/.test(item.url ?? '')));
   readonly branding = signal<CoachingCmsEntry | null>(null);
   readonly currentYear = new Date().getFullYear();
 

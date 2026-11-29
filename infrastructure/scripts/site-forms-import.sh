@@ -15,6 +15,9 @@
 #     (coaching.cms_newsletter_unsubscribe_tokens).
 #   - Master Hızlı Okuma contact messages (speed_reading.cms_contact_messages, not deleted): the subject goes in front
 #     of the message; an answer sent from the old screen comes along as the answer.
+#   - Master Hızlı Okuma's contact details (e-mail, phone, address, working hours from the old "ContactPage" content
+#     blocks) become that site's own contact details (site.contact_details, 29.11.2026) unless the site already has them.
+#     The old map was an embedded map address; it is not moved (the panel takes a map link instead).
 # An address already on the shared list of the same site is left as it is. Nothing in the old databases changes.
 # Only counts are printed: no address, name or message.
 set -euo pipefail
@@ -33,13 +36,14 @@ copy_in() { docker exec -i "$CONTAINER" sh -c "psql -X -q -v ON_ERROR_STOP=1 -U 
 
 echo "site-forms-import: $([[ $APPLY == true ]] && echo APPLY || echo 'DRY RUN')"
 
-# The shared tables must exist (site-service migration 20261128170000_SharedSiteForms).
-[[ "$(echo "select count(*) from information_schema.tables where table_schema='site' and table_name in ('subscriber_tokens','campaigns');" | psql_in "$SITE_DB")" == "2" ]] \
+# The shared tables must exist (site-service migrations 20261128170000_SharedSiteForms and 20261129080000_AddSiteContactDetails).
+[[ "$(echo "select count(*) from information_schema.tables where table_schema='site' and table_name in ('subscriber_tokens','campaigns','contact_details');" | psql_in "$SITE_DB")" == "3" ]] \
   || { echo "STOP: the site database does not have the shared forms tables yet (run site-migrations first)."; exit 1; }
 
 psql_in "$SITE_DB" <<'SQL'
 set client_min_messages to warning;
-drop table if exists site.import_ho_subscribers, site.import_ho_messages, site.import_koc_subscribers, site.import_koc_tokens;
+drop table if exists site.import_ho_subscribers, site.import_ho_messages, site.import_koc_subscribers, site.import_koc_tokens, site.import_ho_contact;
+create table site.import_ho_contact (key text, value text);
 create table site.import_ho_subscribers (id uuid, email text, status text, privacy_version int, consent_statement text, consented_at timestamptz,
   confirmed_at timestamptz, unsubscribed_at timestamptz, confirmation_hash text, confirmation_expires timestamptz, confirmation_sent timestamptz,
   unsubscribe_hash text, source text, created_at timestamptz);
@@ -50,10 +54,13 @@ create table site.import_koc_subscribers (id uuid, email text, status text, cons
 create table site.import_koc_tokens (subscriber_id uuid, token_hash text, created_at timestamptz);
 SQL
 
-copy_out "$HO_DB" 'select "Id", lower("Email"), "Status", "PrivacyPolicyVersion", "ConsentStatementVersion", "ConsentedAt", "ConfirmedAt", "UnsubscribedAt", "ConfirmationTokenHash", "ConfirmationTokenExpiresAt", "ConfirmationSentAt", "UnsubscribeTokenHash", "Source", "CreatedAt" from speed_reading.cms_newsletter_subscribers where not "IsDeleted"' \
+copy_out "$HO_DB" 'select id, lower("Email"), "Status", "PrivacyPolicyVersion", "ConsentStatementVersion", "ConsentedAt", "ConfirmedAt", "UnsubscribedAt", "ConfirmationTokenHash", "ConfirmationTokenExpiresAt", "ConfirmationSentAt", "UnsubscribeTokenHash", "Source", "CreatedAt" from speed_reading.cms_newsletter_subscribers where not "IsDeleted"' \
   | copy_in site.import_ho_subscribers
-copy_out "$HO_DB" 'select "Id", "Name", lower("Email"), "Subject", "Message", "IsReplied", "RepliedAt", "RepliedBy", "ReplyContent", "CreatedAt", "UpdatedAt" from speed_reading.cms_contact_messages where not "IsDeleted"' \
+copy_out "$HO_DB" 'select id, "Name", lower("Email"), "Subject", "Message", "IsReplied", "RepliedAt", "RepliedBy", "ReplyContent", "CreatedAt", "UpdatedAt" from speed_reading.cms_contact_messages where not "IsDeleted"' \
   | copy_in site.import_ho_messages
+HO_CONTACT_QUERY="select \"Key\", \"Value\" from speed_reading.cms_content_blocks where \"Group\" = 'ContactPage' and not \"IsDeleted\" and \"Key\" in ('contact_email', 'contact_phone', 'contact_address', 'contact_working_hours') and coalesce(trim(\"Value\"), '') <> ''"
+copy_out "$HO_DB" "$HO_CONTACT_QUERY" \
+  | copy_in site.import_ho_contact
 copy_out "$COACHING_DB" 'select "Id", lower("Email"), "Status", "ConsentTextVersion", "ConsentedAt", "ConfirmedAt", "UnsubscribedAt", "ConfirmationTokenHash", "ConfirmationTokenExpiresAt", "UnsubscribeTokenHash", "Source", "CreatedAt" from coaching.cms_newsletter_subscribers' \
   | copy_in site.import_koc_subscribers
 copy_out "$COACHING_DB" 'select "SubscriberId", "TokenHash", "CreatedAt" from coaching.cms_newsletter_unsubscribe_tokens' \
@@ -65,6 +72,7 @@ select 'hizli-okuma abone ' || coalesce(status, '-') || ': ' || count(*) from si
 select 'maxkoc abone ' || coalesce(status, '-') || ': ' || count(*) from site.import_koc_subscribers group by status order by status;
 select 'hizli-okuma mesaj: ' || count(*) || ' (yanitlanmis ' || count(*) filter (where is_replied) || ')' from site.import_ho_messages;
 select 'maxkoc eski cikis baglantisi: ' || count(*) from site.import_koc_tokens;
+select 'hizli-okuma iletisim bilgisi (dolu alan): ' || count(distinct key) from site.import_ho_contact;
 SQL
 
 # The rows that would move: status mapped, a pending link only while it is still valid, nothing already on the list.
@@ -100,6 +108,10 @@ select 'suresi dolmus onay bekleyen (tasinmaz): ' || (select count(*) from site.
 select 'zaten listede olan adres (dokunulmaz): ' || ((select count(*) from site.import_ho_subscribers s join site.subscribers x on x."Site" = 'masterhizliokuma' and x."Email" = s.email)
   + (select count(*) from site.import_koc_subscribers s join site.subscribers x on x."Site" = 'maxkoc' and x."Email" = s.email));
 select 'hizli-okuma mesaj (yeni): ' || count(*) from site.import_ho_messages m where not exists (select 1 from site.contact_messages x where x."Id" = m.id);
+select 'hizli-okuma iletisim bilgisi: ' || case
+  when exists (select 1 from site.contact_details where "Key" = 'masterhizliokuma') then 'sitede zaten var (dokunulmaz)'
+  when exists (select 1 from site.import_ho_contact) then 'tasinacak'
+  else 'tasinacak bilgi yok' end;
 SQL
 
 if [[ $APPLY == true ]]; then
@@ -134,6 +146,19 @@ select m.id, 'masterhizliokuma', left(coalesce(nullif(m.name, ''), '-'), 120), n
   left(m.reply, 4000), m.replied_at, m.replied_by
 from site.import_ho_messages m
 on conflict do nothing;
+
+-- Master Hızlı Okuma's own contact details, only when there is something to move and the site has none yet.
+insert into site.contact_details ("Key", "Email", "Phone", "Address", "WorkingHours", "MapUrl", "HideEmail", "HidePhone", "HideAddress",
+  "HideWorkingHours", "HideMapUrl", "UpdatedAt", "UpdatedByUserId")
+select 'masterhizliokuma',
+  left(lower(trim(max(value) filter (where key = 'contact_email'))), 254),
+  left(trim(max(value) filter (where key = 'contact_phone')), 40),
+  left(trim(max(value) filter (where key = 'contact_address')), 300),
+  left(trim(max(value) filter (where key = 'contact_working_hours')), 200),
+  null, false, false, false, false, false, now(), '00000000-0000-0000-0000-000000000000'
+from site.import_ho_contact
+having count(*) > 0
+on conflict do nothing;
 commit;
 SQL
   echo "-- applied; now on the shared list"
@@ -142,6 +167,7 @@ select "Site" || ' abone ' || case "Status" when 1 then 'Pending' when 2 then 'C
   where "Site" in ('masterhizliokuma', 'maxkoc') group by "Site", "Status" order by "Site", "Status";
 select 'cikis baglantisi (masterhizliokuma + maxkoc): ' || count(*) from site.subscriber_tokens t join site.subscribers s on s."Id" = t."SubscriberId" where s."Site" in ('masterhizliokuma', 'maxkoc');
 select 'masterhizliokuma mesaj: ' || count(*) from site.contact_messages where "Site" = 'masterhizliokuma';
+select 'masterhizliokuma iletisim bilgisi: ' || count(*) from site.contact_details where "Key" = 'masterhizliokuma';
 SQL
 fi
 
@@ -149,6 +175,6 @@ psql_in "$SITE_DB" <<'SQL'
 set client_min_messages to warning;
 drop view if exists site.import_plan;
 set client_min_messages to warning;
-drop table if exists site.import_ho_subscribers, site.import_ho_messages, site.import_koc_subscribers, site.import_koc_tokens;
+drop table if exists site.import_ho_subscribers, site.import_ho_messages, site.import_koc_subscribers, site.import_koc_tokens, site.import_ho_contact;
 SQL
 echo "site-forms-import: done"

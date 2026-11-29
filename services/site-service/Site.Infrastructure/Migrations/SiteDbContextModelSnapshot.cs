@@ -115,6 +115,58 @@ namespace Site.Infrastructure.Migrations
                     b.ToTable("campaign_recipients", "site");
                 });
 
+            modelBuilder.Entity("Site.Infrastructure.SiteContactDetails", b =>
+                {
+                    b.Property<string>("Key")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Address")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)");
+
+                    b.Property<bool>("HideAddress")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("HideEmail")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("HideMapUrl")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("HidePhone")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("HideWorkingHours")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("MapUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("Phone")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UpdatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("WorkingHours")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.HasKey("Key");
+
+                    b.ToTable("contact_details", "site");
+                });
+
             modelBuilder.Entity("Site.Infrastructure.SiteContactMessage", b =>
                 {
                     b.Property<Guid>("Id")

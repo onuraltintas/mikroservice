@@ -1,5 +1,5 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
-import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
 import { MaxkampusSession } from '../core/session.service';
 import { SiteStore } from '../core/site-store';
@@ -12,7 +12,7 @@ import { ThemeMenuComponent } from '../core/theme-menu.component';
 @Component({
   selector: 'mk-site-shell',
   standalone: true,
-  imports: [RouterOutlet, RouterLink, BrandMarkComponent, SiteLinkComponent, NewsletterFormComponent, ThemeMenuComponent],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, BrandMarkComponent, SiteLinkComponent, NewsletterFormComponent, ThemeMenuComponent],
   template: `
     <a class="skip" href="#icerik">İçeriğe geç</a>
     <header class="top">
@@ -32,6 +32,8 @@ import { ThemeMenuComponent } from '../core/theme-menu.component';
             @for (item of store.headerMenu(); track item.id) {
               <li><mk-site-link [href]="item.linkUrl!" cls="nav__link">{{ item.title }}</mk-site-link></li>
             }
+            <!-- 29.11.2026: the contact page is always in the menu unless the editors already put it there. -->
+            @if (!menuHasContact()) { <li><a routerLink="/iletisim" class="nav__link" routerLinkActive="nav__link--on" ariaCurrentWhenActive="page">İletişim</a></li> }
           </ul>
           <div class="nav__actions">
             @if (session.signedIn()) {
@@ -95,6 +97,7 @@ import { ThemeMenuComponent } from '../core/theme-menu.component';
     .nav ul { display: flex; gap: 4px; margin: 0; padding: 0; list-style: none; }
     :host ::ng-deep .nav__link { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; border-radius: 8px; color: var(--ds-text); text-decoration: none; font-weight: 500; }
     :host ::ng-deep .nav__link:hover { background: var(--ds-soft); }
+    :host ::ng-deep .nav__link--on { background: var(--ds-soft); }
     .nav__actions { display: flex; gap: 8px; }
     .theme-slot { order: 3; } .menu-toggle { display: none; margin-left: auto; width: 44px; height: 44px; place-items: center; border: 1px solid var(--ds-line); border-radius: 10px; background: var(--ds-surface); color: var(--ds-text); cursor: pointer; }
     @media (max-width: 900px) {
@@ -125,6 +128,7 @@ export class SiteShellComponent implements OnInit {
   readonly session = inject(MaxkampusSession);
   private readonly router = inject(Router);
   readonly open = signal(false);
+  readonly menuHasContact = computed(() => this.store.headerMenu().some(item => /\/iletisim(?:[/?#]|$)/.test(item.linkUrl ?? '')));
   readonly year = new Date().getFullYear();
 
   ngOnInit(): void {

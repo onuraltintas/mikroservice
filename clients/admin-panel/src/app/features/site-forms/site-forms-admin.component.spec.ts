@@ -2,7 +2,9 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { BehaviorSubject, of } from 'rxjs';
 import { vi } from 'vitest';
-import { FormMessage, SiteFormsAdminService } from '../../core/services/site-forms-admin.service';
+import {
+  ContactDetailsAdmin, ContactDetailsRow, ContactDetailsShown, FormMessage, SiteFormsAdminService
+} from '../../core/services/site-forms-admin.service';
 import { ToasterService } from '../../core/services/toaster.service';
 import { SiteFormsAdminComponent } from './site-forms-admin.component';
 
@@ -69,5 +71,44 @@ describe('SiteFormsAdminComponent', () => {
     expect(fixture.componentInstance.sendCheck()).toEqual({ id: 'c1', count: 7 });
     await fixture.componentInstance.send(campaign);
     expect(api.sendCampaign).toHaveBeenCalledWith('maxkoc', 'c1');
+  });
+
+  it('edits the shared contact details and shows where each site\'s value comes from', async () => {
+    const row = (key: string, values: Partial<ContactDetailsRow> = {}): ContactDetailsRow => ({
+      key: key as ContactDetailsRow['key'], email: null, phone: null, address: null, workingHours: null, mapUrl: null,
+      hideEmail: false, hidePhone: false, hideAddress: false, hideWorkingHours: false, hideMapUrl: false, updatedAt: null, ...values
+    });
+    const shown = (values: Partial<ContactDetailsShown>): ContactDetailsShown => ({ email: null, phone: null, address: null, workingHours: null, mapUrl: null, ...values });
+    const admin: ContactDetailsAdmin = {
+      shared: row('shared', { email: 'bilgi@example.com', phone: '+90 212 000 00 00' }),
+      sites: [
+        { site: 'eduivme', own: row('eduivme'), shown: shown({ email: 'bilgi@example.com', phone: '+90 212 000 00 00' }) },
+        { site: 'maxkampus', own: row('maxkampus'), shown: shown({ email: 'bilgi@example.com', phone: '+90 212 000 00 00' }) },
+        { site: 'maxkoc', own: row('maxkoc', { phone: '0850 000 00 00', hideEmail: true }), shown: shown({ phone: '0850 000 00 00' }) },
+        { site: 'masterhizliokuma', own: row('masterhizliokuma'), shown: shown({ email: 'bilgi@example.com', phone: '+90 212 000 00 00' }) }
+      ]
+    };
+    const { fixture, api, toaster } = setup({ tab: 'details' });
+    Object.assign(api, { contactDetails: vi.fn(() => of(admin)), saveContactDetails: vi.fn(() => of(admin)) });
+    const component = fixture.componentInstance;
+    await component.load();
+    fixture.detectChanges();
+
+    expect(component.title()).toBe('İletişim bilgileri');
+    expect(component.draft.email).toBe('bilgi@example.com');
+    expect(component.source('maxkoc', 'phone')).toBe('own');
+    expect(component.source('maxkoc', 'email')).toBe('hidden');
+    expect(component.source('eduivme', 'phone')).toBe('shared');
+    expect(component.source('eduivme', 'address')).toBe('empty');
+    expect(fixture.nativeElement.textContent).toContain('Sitelerde görünen');
+
+    component.chooseDetails('maxkoc');
+    expect(component.draft.phone).toBe('0850 000 00 00');
+    expect(component.draft.hideEmail).toBe(true);
+    component.draft.address = '  ';
+    await component.saveDetails();
+    expect((api as unknown as { saveContactDetails: ReturnType<typeof vi.fn> }).saveContactDetails)
+      .toHaveBeenCalledWith('maxkoc', expect.objectContaining({ phone: '0850 000 00 00', address: null, hideEmail: true }));
+    expect(toaster.success).toHaveBeenCalled();
   });
 });

@@ -1,4 +1,5 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
+import { SiteContactDetailsComponent } from '../../../../../src/app/shared/site-forms/site-contact-details.component';
 import { SiteContactFormComponent } from '../../../../../src/app/shared/site-forms/site-contact-form.component';
 import { MaxkampusApi, SiteEntry } from '../core/api';
 import { Seo } from '../core/seo';
@@ -7,13 +8,14 @@ import { Seo } from '../core/seo';
 @Component({
   selector: 'mk-contact',
   standalone: true,
-  imports: [SiteContactFormComponent],
+  imports: [SiteContactFormComponent, SiteContactDetailsComponent],
   template: `
     <section class="mk-section"><div class="mk-wrap grid">
       <div>
         <h1>{{ page()?.title || 'İletişim' }}</h1>
         <p class="mk-lead">{{ page()?.subtitle || 'Kurumunuza uygun planı birlikte bulalım ya da sorunuzu yanıtlayalım.' }}</p>
         <p>{{ page()?.body || 'Mesajınıza bir iş günü içinde dönüyoruz. Hesabınız varsa sorunuzu panelden de gönderebilirsiniz.' }}</p>
+        <app-site-contact-details site="maxkampus" />
       </div>
       <div class="mk-card">
         <app-site-contact-form site="maxkampus" kvkkLink="/yasal/kvkk" />

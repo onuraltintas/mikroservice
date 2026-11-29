@@ -28,6 +28,7 @@ if (migrationOnly)
 
 builder.Services.AddScoped<SiteContent>();
 builder.Services.AddScoped<SiteForms>();
+builder.Services.AddScoped<SiteContactDetailsService>();
 builder.Services.AddHttpClient<SiteIntegrations>(client => client.Timeout = TimeSpan.FromSeconds(10));
 if (!builder.Environment.IsEnvironment("Testing"))
 {

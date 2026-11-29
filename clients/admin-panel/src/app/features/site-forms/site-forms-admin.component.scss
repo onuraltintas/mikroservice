@@ -28,3 +28,22 @@
 .reply p { margin: 0; }
 .form-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .card > ul:first-child > .row:first-child { border-top: 0; padding-top: 0; }
+/* İletişim bilgileri (29.11.2026) */
+.details { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 1100px) { .details { grid-template-columns: minmax(0, 1fr); } }
+.detail-field { display: flex; flex-direction: column; gap: 6px; }
+.detail-field input:not([type='checkbox']), .detail-field textarea { width: 100%; }
+.detail-field input:disabled, .detail-field textarea:disabled { opacity: .6; }
+.detail-field__hint { margin: 0; font-size: 13px; }
+.detail-field__hide { display: inline-flex; flex-direction: row; align-items: center; gap: 10px; align-self: flex-start; min-height: 44px; font-weight: 400; cursor: pointer; }
+.detail-field__hide input { width: 18px; height: 18px; margin: 0; }
+.preview { display: grid; gap: 12px; }
+.preview__site { padding: 12px 14px; border: 1px solid var(--ds-line); border-radius: 12px; }
+.preview__site--on { border-color: var(--ds-primary); box-shadow: inset 3px 0 0 var(--ds-accent); }
+.preview__site h3 { margin: 0 0 6px; font-size: 15px; }
+.preview dl { margin: 0; display: grid; gap: 6px; }
+.preview__row { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 8px; align-items: start; }
+.preview dt { color: var(--ds-muted); font-size: 13px; padding-top: 2px; }
+.preview dd { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.preview__value { white-space: pre-line; overflow-wrap: anywhere; }
+@media (max-width: 520px) { .preview__row { grid-template-columns: minmax(0, 1fr); } }

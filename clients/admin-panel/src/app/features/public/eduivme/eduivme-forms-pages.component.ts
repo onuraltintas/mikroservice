@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { SiteSeoService } from '../../../core/services/site-seo.service';
+import { SiteContactDetailsComponent } from '../../../shared/site-forms/site-contact-details.component';
 import { SiteContactFormComponent } from '../../../shared/site-forms/site-contact-form.component';
 import { SiteNewsletterResultComponent } from '../../../shared/site-forms/site-newsletter-result.component';
 import { EduivmeSiteLayoutComponent } from './eduivme-site-layout.component';
@@ -11,7 +12,7 @@ import { EduivmeSiteLayoutComponent } from './eduivme-site-layout.component';
   selector: 'app-eduivme-contact-page',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [EduivmeSiteLayoutComponent, SiteContactFormComponent],
+  imports: [EduivmeSiteLayoutComponent, SiteContactFormComponent, SiteContactDetailsComponent],
   template: `
     <app-eduivme-site-layout>
       <section class="form-page" aria-labelledby="contact-title">
@@ -24,6 +25,7 @@ import { EduivmeSiteLayoutComponent } from './eduivme-site-layout.component';
               <li><span class="form-page__dot" aria-hidden="true">2</span><span>Bir iş günü içinde yazdığınız e-posta adresine yanıt veririz.</span></li>
               <li><span class="form-page__dot" aria-hidden="true">3</span><span>Bir ürünle ilgili hesabınız varsa sorunuzu o ürünün destek sayfasından da gönderebilirsiniz.</span></li>
             </ol>
+            <app-site-contact-details site="eduivme" />
           </div>
           <div class="form-card"><app-site-contact-form site="eduivme" /></div>
         </div>

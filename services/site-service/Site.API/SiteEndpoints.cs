@@ -99,6 +99,12 @@ public static class SiteEndpoints
             await service.SendContactAsync(siteKey, request, cancellationToken);
             return Results.Accepted();
         });
+        // 29.11.2026: the e-mail, phone, address, working hours and map link the contact page shows (shared row + the site's own).
+        forms.MapGet("/contact-details", async (string siteKey, HttpContext http, SiteContactDetailsService service, CancellationToken cancellationToken) =>
+        {
+            Cache(http, 60);
+            return Results.Ok(await service.GetShownAsync(siteKey, cancellationToken));
+        });
         // Which privacy policy and consent text the form shows (their versions are sent back with the subscription).
         forms.MapGet("/newsletter/terms", async (string siteKey, HttpContext http, SiteForms service, CancellationToken cancellationToken) =>
         {
@@ -150,6 +156,12 @@ public static class SiteEndpoints
         }).DisableAntiforgery();
         admin.MapDelete("/media/{id:guid}", async (Guid id, SiteContent content, CancellationToken cancellationToken) =>
             await content.DeleteMediaAsync(id, cancellationToken) ? Results.NoContent() : Results.NotFound());
+
+        // The contact details: "shared" for all four sites, or one site's own fields (29.11.2026).
+        admin.MapGet("/contact-details", (SiteContactDetailsService service, CancellationToken cancellationToken) =>
+            service.GetAdminAsync(cancellationToken));
+        admin.MapPut("/contact-details/{key}", async (string key, ContactDetailsRequest request, HttpContext http, SiteContactDetailsService service,
+            CancellationToken cancellationToken) => Results.Ok(await service.SaveAsync(key, AdminId(http), request, cancellationToken)));
 
         var inbox = admin.MapGroup("/sites/{siteKey}").AddEndpointFilter(FormSite);
         inbox.MapGet("/messages", (string siteKey, string? status, string? q, int? skip, int? take, SiteForms service, CancellationToken cancellationToken) =>
