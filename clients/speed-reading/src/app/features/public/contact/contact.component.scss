@@ -25,5 +25,5 @@
 .trap { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
 .consent { display: flex; align-items: flex-start; gap: 10px; margin: 4px 0 12px; font-size: 14px; line-height: 1.5; color: var(--ds-text); }
 .consent input { flex: none; width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--ds-primary); }
-.consent a { color: var(--ds-link, var(--ds-primary)); }
+.consent a { color: var(--ds-link, var(--ds-primary)); text-decoration: underline; text-underline-offset: 2px; font-weight: 600; }
 .consent-error { margin: -6px 0 12px; color: var(--ds-danger); font-size: 14px; }

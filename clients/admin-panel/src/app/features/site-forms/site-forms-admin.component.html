@@ -85,13 +85,13 @@
                     <label class="field"><span>{{ item.email }} adresine yanıt</span>
                       <textarea name="reply" rows="6" maxlength="4000" [(ngModel)]="replyText" required></textarea></label>
                     <p class="site-admin__muted">Yanıt {{ names[site()] }} adıyla gider; okur yanıtlarsa ekip adresinize ulaşır. Mesajın kısa bir alıntısı e-postanın altına eklenir.</p>
-                    <div class="actions">
+                    <div class="form-actions">
                       <button type="submit" class="ds-btn ds-btn--primary" [disabled]="busy()">{{ busy() ? 'Gönderiliyor' : 'Yanıtı gönder' }}</button>
                       <button type="button" class="ds-btn ds-btn--quiet" (click)="replying.set(null)">Vazgeç</button>
                     </div>
                   </form>
                 } @else {
-                  <div class="actions">
+                  <div class="form-actions">
                     <button type="button" class="ds-btn ds-btn--secondary" (click)="openReply(item)">{{ item.reply ? 'Yeniden yanıtla' : 'Yanıtla' }}<span class="ds-visually-hidden"> ({{ item.name }})</span></button>
                     <button type="button" class="ds-btn ds-btn--quiet" (click)="answered(item, !item.answeredAt)">{{ item.answeredAt ? 'Yanıtlanmadı yap' : 'Başka yoldan yanıtladım' }}<span class="ds-visually-hidden"> ({{ item.name }})</span></button>
                     <button type="button" class="ds-btn ds-btn--quiet editor__delete" (click)="removeMessage(item)">{{ confirming() === item.id ? 'Silmeyi onayla' : 'Sil' }}<span class="ds-visually-hidden"> ({{ item.name }})</span></button>
@@ -132,7 +132,7 @@
               <textarea name="body" rows="14" maxlength="20000" [(ngModel)]="body" required [attr.aria-invalid]="!!editorErrors()['body']"></textarea></label>
             @if (editorErrors()['body']) { <p class="ds-field__error">{{ editorErrors()['body'] }}</p> }
             <p class="site-admin__muted">Paragrafları boş satırla ayırın. "## " ile başlayan satır başlık, "- " ile başlayan satırlar liste olur. Bağlantı: [metin](https://adres). Ayrılma bağlantısı her e-postanın altına kendiliğinden eklenir.</p>
-            <div class="actions">
+            <div class="form-actions">
               <button type="submit" class="ds-btn ds-btn--primary" [disabled]="busy()">Taslağı kaydet</button>
               <button type="button" class="ds-btn ds-btn--quiet" (click)="editing.set(null)">Vazgeç</button>
             </div>
@@ -156,7 +156,7 @@
                   </span>
                   <span class="pill pill--{{ item.status === 'Sent' ? 'success' : item.status === 'Sending' ? 'warning' : 'muted' }}">{{ campaignLabel(item.status) }}</span>
                 </div>
-                <div class="actions">
+                <div class="form-actions">
                   @if (item.status === 'Draft') {
                     <button type="button" class="ds-btn ds-btn--secondary" (click)="edit(item)">Düzenle<span class="ds-visually-hidden"> ({{ item.subject }})</span></button>
                     <button type="button" class="ds-btn ds-btn--secondary" (click)="test(item)" [disabled]="busy()">Kendime deneme gönder</button>

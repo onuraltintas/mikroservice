@@ -59,9 +59,11 @@ let formCount = 0;
   styles: `
     :host { display: block; }
     .sf-form { display: flex; flex-direction: column; gap: 14px; }
+    .sf-form .ds-form-row { row-gap: 14px; }
     .sf-text { min-height: 150px; padding-top: 12px; resize: vertical; font: inherit; }
     .sf-consent { align-items: flex-start; font-size: 14px; line-height: 1.5; }
     .sf-consent input { flex: none; margin-top: 2px; }
+    .sf-consent a { color: var(--ds-link, var(--ds-primary)); text-decoration: underline; text-underline-offset: 2px; font-weight: 600; }
     .sf-note { margin: 0; color: var(--ds-muted); font-size: 13px; }
     .sf-trap { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
     .sf-done { display: flex; gap: 14px; align-items: flex-start; padding: 18px; border-radius: 14px; background: var(--ds-soft); color: var(--ds-text); }

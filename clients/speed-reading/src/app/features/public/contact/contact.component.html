@@ -58,7 +58,7 @@
                         <span><a routerLink="/legal/kvkk" target="_blank" rel="noopener">KVKK aydınlatma metnini</a> okudum; mesajıma yanıt verilmesi için bilgilerimin kullanılmasını kabul ediyorum.</span></label>
                     <p *ngIf="consentMissing" class="consent-error" role="alert">Aydınlatma metnini okuduğunuzu onaylayın.</p>
 
-                    <button mat-raised-button color="primary" type="submit" [disabled]="loading()" class="submit-button">
+                    <button type="submit" [disabled]="loading()" class="ds-btn ds-btn--primary ds-btn--large submit-button">
                         <mat-spinner *ngIf="loading()" diameter="20" class="button-spinner"></mat-spinner>
                         <mat-icon *ngIf="!loading()">send</mat-icon>
                         {{ loading() ? 'Gönderiliyor' : 'Mesajı gönder' }}

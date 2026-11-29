@@ -46,6 +46,7 @@ import { FORM_SITE_NAMES, FormSite, NewsletterTerms, SiteFormsApi, siteProblemTe
     .nl__row .ds-input { flex: 1 1 220px; }
     .nl__consent { align-items: flex-start; font-size: 14px; line-height: 1.5; }
     .nl__consent input { flex: none; margin-top: 2px; }
+    .nl__consent a { color: var(--ds-link, var(--ds-primary)); text-decoration: underline; text-underline-offset: 2px; font-weight: 600; }
     .nl__trap { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
     .nl-note, .nl-done { margin: 0; font-size: 14px; line-height: 1.5; color: var(--ds-muted); }
     .nl-done { color: var(--ds-text); }

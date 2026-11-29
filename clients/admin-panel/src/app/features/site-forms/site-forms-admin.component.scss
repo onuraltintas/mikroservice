@@ -26,4 +26,5 @@
 .row__main a { color: var(--ds-primary); }
 .reply { display: flex; flex-direction: column; gap: 10px; }
 .reply p { margin: 0; }
-.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.form-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.card > ul:first-child > .row:first-child { border-top: 0; padding-top: 0; }
