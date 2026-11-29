@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { SiteSeoService } from '../../../core/services/site-seo.service';
+import { SiteContactDetailsComponent } from '../../../shared/site-forms/site-contact-details.component';
 import { SiteContactFormComponent } from '../../../shared/site-forms/site-contact-form.component';
 import { SiteNewsletterFormComponent } from '../../../shared/site-forms/site-newsletter-form.component';
 import { SiteNewsletterResultComponent } from '../../../shared/site-forms/site-newsletter-result.component';
@@ -12,7 +13,7 @@ import { RevealDirective } from '../../../shared/public-site/reveal.directive';
   selector: 'app-coaching-public-contact',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [SiteContactFormComponent, RevealDirective],
+  imports: [SiteContactFormComponent, SiteContactDetailsComponent, RevealDirective],
   template: `
     <div class="sub">
       <header class="band-hero" aria-labelledby="coaching-contact-title">
@@ -22,11 +23,14 @@ import { RevealDirective } from '../../../shared/public-site/reveal.directive';
         <p class="band-hero__lead">maxkoç, planlar ya da kurum kullanımı hakkındaki sorularınızı yanıtlayalım.</p>
       </header>
       <div class="form-grid" publicReveal>
-        <ol class="steps">
-          <li><span class="steps__dot" aria-hidden="true">1</span><span>Mesajınız ekibimize ulaşır; gönderdiğinizi gösteren bir e-posta alırsınız.</span></li>
-          <li><span class="steps__dot" aria-hidden="true">2</span><span>Bir iş günü içinde yazdığınız e-posta adresine yanıt veririz.</span></li>
-          <li><span class="steps__dot" aria-hidden="true">3</span><span>Hesabınız varsa sorunuzu panelinizdeki Yardım bölümünden de gönderebilirsiniz.</span></li>
-        </ol>
+        <div>
+          <ol class="steps">
+            <li><span class="steps__dot" aria-hidden="true">1</span><span>Mesajınız ekibimize ulaşır; gönderdiğinizi gösteren bir e-posta alırsınız.</span></li>
+            <li><span class="steps__dot" aria-hidden="true">2</span><span>Bir iş günü içinde yazdığınız e-posta adresine yanıt veririz.</span></li>
+            <li><span class="steps__dot" aria-hidden="true">3</span><span>Hesabınız varsa sorunuzu panelinizdeki Yardım bölümünden de gönderebilirsiniz.</span></li>
+          </ol>
+          <app-site-contact-details site="maxkoc" />
+        </div>
         <div class="form-card"><app-site-contact-form site="maxkoc" organizationLabel="Okulunuz ya da kurumunuz" /></div>
       </div>
     </div>

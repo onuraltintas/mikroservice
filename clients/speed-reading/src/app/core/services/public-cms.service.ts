@@ -94,6 +94,15 @@ export interface NewsletterSubscribeRequest {
     recaptchaToken?: string;
 }
 
+/** What the contact page shows (site-service, 29.11.2026); an empty field stays off the page. */
+export interface SiteContactDetails {
+    email: string | null;
+    phone: string | null;
+    address: string | null;
+    workingHours: string | null;
+    mapUrl: string | null;
+}
+
 @Injectable({
     providedIn: 'root'
 })
@@ -169,6 +178,11 @@ export class PublicCmsService {
      * keeps its addresses: confirmation and leaving links already sent keep working.
      */
     private readonly siteForms = `${environment.apiUrl}/site/sites/masterhizliokuma`;
+
+    /** 29.11.2026: the e-mail, phone, address, working hours and map link edited in the admin panel (İletişim ve bülten). */
+    getContactDetails(): Observable<SiteContactDetails> {
+        return this.http.get<SiteContactDetails>(`${this.siteForms}/contact-details`);
+    }
 
     submitContact(data: ContactMessageRequest): Observable<string> {
         return this.http.post<void>(`${this.siteForms}/contact`, { ...data, organization: null }).pipe(map(() => ''));

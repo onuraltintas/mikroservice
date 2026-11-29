@@ -6,7 +6,8 @@ import { BehaviorSubject } from 'rxjs';
 import { vi } from 'vitest';
 import { AuthRecaptchaService } from '../../core/auth/auth-recaptcha.service';
 import { SiteContactFormComponent } from './site-contact-form.component';
-import { linkToken, siteFieldErrors, siteProblemText } from './site-forms';
+import { linkToken, safeMapUrl, siteFieldErrors, siteProblemText, telHref } from './site-forms';
+import { SiteContactDetailsComponent } from './site-contact-details.component';
 import { SiteNewsletterFormComponent } from './site-newsletter-form.component';
 import { SiteNewsletterResultComponent } from './site-newsletter-result.component';
 
@@ -113,5 +114,34 @@ describe('site forms', () => {
     await leaving;
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Bültenden ayrıldınız');
+  });
+
+  it('shows the contact details as links and nothing when there are none', async () => {
+    const controller = setup();
+    const fixture = TestBed.createComponent(SiteContactDetailsComponent);
+    fixture.componentRef.setInput('site', 'maxkoc');
+    fixture.detectChanges();
+    controller.expectOne('/api/site/sites/maxkoc/contact-details').flush({
+      email: 'bilgi@example.com', phone: '+90 (212) 000 00 00', address: 'Örnek Mah.\nİstanbul', workingHours: null, mapUrl: 'https://maps.app.goo.gl/ornek'
+    });
+    await new Promise(resolve => setTimeout(resolve));
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('a[href="mailto:bilgi@example.com"]')).not.toBeNull();
+    expect(root.querySelector('a[href="tel:+902120000000"]')).not.toBeNull();
+    const map = root.querySelector('a[target="_blank"]') as HTMLAnchorElement;
+    expect(map.getAttribute('href')).toBe('https://maps.app.goo.gl/ornek');
+    expect(map.rel).toContain('noopener');
+    expect(root.textContent).not.toContain('Çalışma saatleri');
+
+    const empty = TestBed.createComponent(SiteContactDetailsComponent);
+    empty.componentRef.setInput('site', 'eduivme');
+    empty.detectChanges();
+    controller.expectOne('/api/site/sites/eduivme/contact-details').flush({ email: null, phone: null, address: null, workingHours: null, mapUrl: 'javascript:alert(1)' });
+    await new Promise(resolve => setTimeout(resolve));
+    empty.detectChanges();
+    expect((empty.nativeElement as HTMLElement).querySelector('[data-testid="site-contact-details"]')).toBeNull();
+    expect(safeMapUrl('http://maps.google.com')).toBeNull();
+    expect(telHref('0 850 000 00 00')).toBe('tel:08500000000');
   });
 });

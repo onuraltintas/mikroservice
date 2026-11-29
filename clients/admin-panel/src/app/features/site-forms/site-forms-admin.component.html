@@ -6,6 +6,7 @@
       <p class="site-admin__lead">
         @switch (tab()) {
           @case ('messages') { {{ addresses[site()] }} iletişim formundan gelen mesajlar. Yanıtınızı buradan yazın; e-postayla gider ve mesaj yanıtlandı olur. Yanıtlanan mesajlar 180 gün, diğerleri bir yıl sonra kendiliğinden silinir. }
+          @case ('details') { İletişim sayfalarında görünen e-posta, telefon, adres, çalışma saatleri ve harita bağlantısı. "Tüm siteler"e bir kez yazın; bir sitede farklı olacaksa o sitenin sekmesinde yalnız o alanı doldurun ya da gizleyin. }
           @case ('subscribers') { Onay e-postasındaki bağlantıya tıklayan adresler bültene kayıtlıdır. Ayrılan bir adrese bir daha bülten gitmez. }
           @default { Bülteni yazın, kendinize deneme gönderin, sonra {{ names[site()] }} sitesinin onaylı abonelerine gönderin. Her e-postada okurun kendi ayrılma bağlantısı olur. }
         }
@@ -19,21 +20,35 @@
   </header>
 
   <div class="forms-bar">
-    <div class="site-picker" role="group" aria-label="Site">
-      @for (item of sites; track item) {
-        <button type="button" class="site-picker__item" [class.site-picker__item--on]="site() === item" [attr.aria-pressed]="site() === item" (click)="chooseSite(item)">
-          <strong>{{ names[item] }}</strong><span>{{ addresses[item] }}</span>
+    @if (tab() === 'details') {
+      <div class="site-picker" role="group" aria-label="Hangi bilgiler">
+        <button type="button" class="site-picker__item" [class.site-picker__item--on]="detailsKey() === 'shared'" [attr.aria-pressed]="detailsKey() === 'shared'" (click)="chooseDetails('shared')">
+          <strong>Tüm siteler</strong><span>Ortak bilgiler</span>
         </button>
-      }
-    </div>
+        @for (item of sites; track item) {
+          <button type="button" class="site-picker__item" [class.site-picker__item--on]="detailsKey() === item" [attr.aria-pressed]="detailsKey() === item" (click)="chooseDetails(item)">
+            <strong>{{ names[item] }}</strong><span>{{ addresses[item] }}</span>
+          </button>
+        }
+      </div>
+    } @else {
+      <div class="site-picker" role="group" aria-label="Site">
+        @for (item of sites; track item) {
+          <button type="button" class="site-picker__item" [class.site-picker__item--on]="site() === item" [attr.aria-pressed]="site() === item" (click)="chooseSite(item)">
+            <strong>{{ names[item] }}</strong><span>{{ addresses[item] }}</span>
+          </button>
+        }
+      </div>
+    }
     <nav class="forms-tabs" aria-label="Bölüm">
       <a routerLink="/dashboard/forms/messages" [class.forms-tabs__on]="tab() === 'messages'" [attr.aria-current]="tab() === 'messages' ? 'page' : null">Mesajlar</a>
       <a routerLink="/dashboard/forms/subscribers" [class.forms-tabs__on]="tab() === 'subscribers'" [attr.aria-current]="tab() === 'subscribers' ? 'page' : null">Aboneler</a>
       <a routerLink="/dashboard/forms/campaigns" [class.forms-tabs__on]="tab() === 'campaigns'" [attr.aria-current]="tab() === 'campaigns' ? 'page' : null">Bültenler</a>
+      <a routerLink="/dashboard/forms/details" [class.forms-tabs__on]="tab() === 'details'" [attr.aria-current]="tab() === 'details' ? 'page' : null">İletişim bilgileri</a>
     </nav>
   </div>
 
-  @if (tab() !== 'campaigns') {
+  @if (tab() === 'messages' || tab() === 'subscribers') {
     <div class="filters">
       <div class="choices" role="group" [attr.aria-label]="tab() === 'messages' ? 'Mesajları süz' : 'Aboneleri süz'">
         @if (tab() === 'messages') {
@@ -120,6 +135,69 @@
           </ul>
           @if (total() > subscribers().length) { <button type="button" class="ds-btn ds-btn--secondary" (click)="more()">Daha fazla göster</button> }
         </section>
+      }
+      @case ('details') {
+        <div class="details">
+          <form class="card" (ngSubmit)="saveDetails()" aria-labelledby="details-title" data-testid="contact-details-form">
+            <h2 id="details-title">{{ detailsKey() === 'shared' ? 'Tüm sitelerin ortak bilgileri' : detailsName(detailsKey()) + ' bilgileri' }}</h2>
+            @if (detailsKey() !== 'shared') {
+              <p class="site-admin__muted">Boş bıraktığınız alanda ortak bilgi görünür. Bir bilginin bu sitede hiç görünmemesi için "Bu sitede gösterme"yi seçin.</p>
+            }
+            @for (field of fields; track field.key) {
+              <div class="field detail-field">
+                <label [for]="'detail-' + field.key">{{ field.label }}</label>
+                @if (field.multiline) {
+                  <textarea [id]="'detail-' + field.key" [name]="field.key" rows="3" [attr.maxlength]="field.max" [(ngModel)]="draft[field.key]"
+                    [disabled]="detailsKey() !== 'shared' && draft[field.hide]" [attr.aria-describedby]="'detail-' + field.key + '-hint'"
+                    [attr.aria-invalid]="!!detailErrors()[field.key]" [placeholder]="detailsKey() !== 'shared' && sharedValue(field.key) ? sharedValue(field.key) : ''"></textarea>
+                } @else {
+                  <input [id]="'detail-' + field.key" [name]="field.key" [type]="field.type" [attr.maxlength]="field.max" [(ngModel)]="draft[field.key]"
+                    [disabled]="detailsKey() !== 'shared' && draft[field.hide]" [attr.aria-describedby]="'detail-' + field.key + '-hint'"
+                    [attr.aria-invalid]="!!detailErrors()[field.key]" [placeholder]="detailsKey() !== 'shared' && sharedValue(field.key) ? sharedValue(field.key) : ''">
+                }
+                <p class="site-admin__muted detail-field__hint" [id]="'detail-' + field.key + '-hint'">
+                  @if (detailsKey() !== 'shared') {
+                    {{ sharedValue(field.key) ? 'Boş kalırsa ortak bilgi görünür.' : 'Ortak bilgide bu alan boş.' }}
+                  }
+                  {{ field.hint }}
+                </p>
+                @if (detailErrors()[field.key]) { <p class="ds-field__error">{{ detailErrors()[field.key] }}</p> }
+                @if (detailsKey() !== 'shared') {
+                  <label class="ds-check detail-field__hide">
+                    <input type="checkbox" [name]="field.hide" [(ngModel)]="draft[field.hide]">
+                    <span>Bu sitede gösterme</span>
+                  </label>
+                }
+              </div>
+            }
+            <div class="form-actions">
+              <button type="submit" class="ds-btn ds-btn--primary" [disabled]="busy()">{{ busy() ? 'Kaydediliyor' : 'Kaydet' }}</button>
+            </div>
+          </form>
+
+          <section class="card" aria-labelledby="preview-title">
+            <h2 id="preview-title">Sitelerde görünen</h2>
+            <p class="site-admin__muted">Kaydettikten sonraki hâl. Boş alanlar sayfada hiç görünmez.</p>
+            <div class="preview">
+              @for (item of sites; track item) {
+                <div class="preview__site" [class.preview__site--on]="detailsKey() === item">
+                  <h3>{{ names[item] }}</h3>
+                  <dl>
+                    @for (field of fields; track field.key) {
+                      <div class="preview__row">
+                        <dt>{{ field.label }}</dt>
+                        <dd>
+                          @if (shownValue(item, field.key); as value) { <span class="preview__value">{{ value }}</span> }
+                          <span class="pill pill--{{ source(item, field.key) === 'own' ? 'success' : source(item, field.key) === 'shared' ? 'muted' : 'warning' }}">{{ sourceLabel(source(item, field.key)) }}</span>
+                        </dd>
+                      </div>
+                    }
+                  </dl>
+                </div>
+              }
+            </div>
+          </section>
+        </div>
       }
       @default {
         @if (editing(); as current) {

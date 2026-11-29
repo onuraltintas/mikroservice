@@ -68,6 +68,18 @@ public static partial class SiteRules
     public static readonly IReadOnlySet<string> FormSites = new HashSet<string> { Eduivme, Maxkampus, Maxkoc, MasterHizliOkuma };
     public const int CampaignSubjectLength = 200;
     public const int CampaignBodyLength = 20000;
+    /// <summary>The contact details' row used by every site unless the site fills a field of its own (29.11.2026).</summary>
+    public const string SharedContactKey = "shared";
+    public const int ContactEmailLength = 254;
+    public const int ContactPhoneLength = 40;
+    public const int ContactAddressLength = 300;
+    public const int ContactHoursLength = 200;
+    /// <summary>Map links open in a new tab; only these map services are accepted, so a link never leads somewhere unexpected.</summary>
+    public static readonly IReadOnlySet<string> MapHosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        "www.google.com", "google.com", "maps.google.com", "goo.gl", "maps.app.goo.gl", "www.google.com.tr", "google.com.tr",
+        "yandex.com.tr", "yandex.com", "www.openstreetmap.org", "openstreetmap.org", "maps.apple.com"
+    };
     public const int LabelLength = 80;
     public const int UrlLength = 500;
     public const int SeoTitleLength = 120;

@@ -31,6 +31,15 @@ export interface NewsletterTerms {
   consentSlug: string;
 }
 
+/** What a site's contact page shows (29.11.2026); an empty field stays off the page. */
+export interface SiteContactDetails {
+  email: string | null;
+  phone: string | null;
+  address: string | null;
+  workingHours: string | null;
+  mapUrl: string | null;
+}
+
 export interface SubscribeBody {
   email: string;
   consent: boolean;
@@ -49,6 +58,10 @@ export class SiteFormsApi {
 
   contact(site: FormSite, body: ContactBody): Promise<void> {
     return firstValueFrom(this.http.post<void>(`${this.base(site)}/contact`, body));
+  }
+
+  contactDetails(site: FormSite): Promise<SiteContactDetails> {
+    return firstValueFrom(this.http.get<SiteContactDetails>(`${this.base(site)}/contact-details`));
   }
 
   terms(site: FormSite): Promise<NewsletterTerms> {
@@ -98,4 +111,16 @@ export function siteFieldErrors(error: unknown): Record<string, string> {
 export function linkToken(query: { get(name: string): string | null }): string | null {
   const value = (query.get('token') ?? query.get('t') ?? '').trim();
   return /^[A-Za-z0-9_-]{20,128}$/.test(value) ? value : null;
+}
+
+/** A tel: address from a written number: digits only, with a leading + kept. */
+export function telHref(phone: string): string {
+  const trimmed = phone.trim();
+  return 'tel:' + (trimmed.startsWith('+') ? '+' : '') + trimmed.replace(/\D/g, '');
+}
+
+/** Only https map links are opened; anything else is not shown as a link. */
+export function safeMapUrl(url: string | null): string | null {
+  if (!url) return null;
+  try { return new URL(url).protocol === 'https:' ? url : null; } catch { return null; }
 }

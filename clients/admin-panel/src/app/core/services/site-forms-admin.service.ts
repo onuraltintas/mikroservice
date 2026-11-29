@@ -20,6 +20,17 @@ export interface FormCampaign {
 }
 export interface FormPage<T> { total: number; items: T[] }
 
+/** 29.11.2026: what a contact page shows; "shared" is used by every site unless the site fills or hides a field. */
+export type ContactDetailsKey = 'shared' | FormSite;
+export type ContactField = 'email' | 'phone' | 'address' | 'workingHours' | 'mapUrl';
+export type ContactDetailsShown = Record<ContactField, string | null>;
+export interface ContactDetailsRow extends ContactDetailsShown {
+  key: ContactDetailsKey; hideEmail: boolean; hidePhone: boolean; hideAddress: boolean; hideWorkingHours: boolean; hideMapUrl: boolean;
+  updatedAt: string | null;
+}
+export type ContactDetailsRequest = Omit<ContactDetailsRow, 'key' | 'updatedAt'>;
+export interface ContactDetailsAdmin { shared: ContactDetailsRow; sites: { site: FormSite; own: ContactDetailsRow; shown: ContactDetailsShown }[] }
+
 @Injectable({ providedIn: 'root' })
 export class SiteFormsAdminService {
   private readonly http = inject(HttpClient);
@@ -51,4 +62,9 @@ export class SiteFormsAdminService {
   deleteCampaign(site: FormSite, id: string) { return this.http.delete<void>(`${this.url}/${site}/campaigns/${id}`); }
   testCampaign(site: FormSite, id: string) { return this.http.post<void>(`${this.url}/${site}/campaigns/${id}/test`, null); }
   sendCampaign(site: FormSite, id: string) { return this.http.post<FormCampaign>(`${this.url}/${site}/campaigns/${id}/send`, null); }
+
+  contactDetails() { return this.http.get<ContactDetailsAdmin>(`${environment.apiUrl}/site-admin/contact-details`); }
+  saveContactDetails(key: ContactDetailsKey, request: ContactDetailsRequest) {
+    return this.http.put<ContactDetailsAdmin>(`${environment.apiUrl}/site-admin/contact-details/${key}`, request);
+  }
 }

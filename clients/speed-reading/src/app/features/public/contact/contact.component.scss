@@ -14,6 +14,9 @@
 .info-card mat-icon { color: var(--ds-primary); }
 .info-card h3 { margin: 0; font-size: 17px; font-weight: 600; }
 .info-card p, .info-card a { margin: 0; color: var(--ds-muted); }
+.info-card a { display: inline-flex; align-items: center; min-height: 32px; color: var(--ds-primary); font-weight: 500; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
+.info-card a:focus-visible { outline: 3px solid var(--ds-focus, var(--ds-primary)); outline-offset: 2px; border-radius: 4px; }
+.ui-pre-line { white-space: pre-line; overflow-wrap: anywhere; }
 @media (max-width: 860px) { .content-grid { grid-template-columns: 1fr; } }
 .form-card, .info-card { box-shadow: none !important; }
 

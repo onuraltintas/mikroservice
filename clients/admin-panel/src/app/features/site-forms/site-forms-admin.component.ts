@@ -4,12 +4,29 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import {
-  CampaignStatus, FormCampaign, FormMessage, FormSubscriber, FormSubscriberStatus, SiteFormsAdminService
+  CampaignStatus, ContactDetailsAdmin, ContactDetailsKey, ContactDetailsRequest, ContactDetailsRow, ContactField, FormCampaign, FormMessage,
+  FormSubscriber, FormSubscriberStatus, SiteFormsAdminService
 } from '../../core/services/site-forms-admin.service';
 import { ToasterService } from '../../core/services/toaster.service';
 import { FORM_SITE_NAMES, FormSite } from '../../shared/site-forms/site-forms';
 
-type Tab = 'messages' | 'subscribers' | 'campaigns';
+type Tab = 'messages' | 'subscribers' | 'campaigns' | 'details';
+type HideFlag = 'hideEmail' | 'hidePhone' | 'hideAddress' | 'hideWorkingHours' | 'hideMapUrl';
+export type DetailSource = 'own' | 'shared' | 'hidden' | 'empty';
+
+/** The contact details' fields, in the order the pages show them. */
+const CONTACT_FIELDS: readonly { key: ContactField; hide: HideFlag; label: string; hint: string; multiline: boolean; type: string; max: number }[] = [
+  { key: 'email', hide: 'hideEmail', label: 'E-posta', hint: 'Ziyaretçinin yazabileceği adres, örneğin bilgi@eduivme.com.', multiline: false, type: 'email', max: 254 },
+  { key: 'phone', hide: 'hidePhone', label: 'Telefon', hint: 'Örnek: +90 212 000 00 00. Telefonda numaraya dokunulunca arama başlar.', multiline: false, type: 'tel', max: 40 },
+  { key: 'address', hide: 'hideAddress', label: 'Adres', hint: 'Her satır sayfada ayrı satırda görünür.', multiline: true, type: 'text', max: 300 },
+  { key: 'workingHours', hide: 'hideWorkingHours', label: 'Çalışma saatleri', hint: 'Örnek: Hafta içi 09.00–18.00', multiline: true, type: 'text', max: 200 },
+  { key: 'mapUrl', hide: 'hideMapUrl', label: 'Harita bağlantısı', hint: 'Google Haritalar\'da yerinizi açın, Paylaş › Bağlantıyı kopyala deyip buraya yapıştırın. Sayfada "Haritada aç" bağlantısı olur.', multiline: false, type: 'url', max: 500 }
+];
+
+function emptyDetails(): ContactDetailsRequest {
+  return { email: null, phone: null, address: null, workingHours: null, mapUrl: null,
+    hideEmail: false, hidePhone: false, hideAddress: false, hideWorkingHours: false, hideMapUrl: false };
+}
 const SITES: FormSite[] = ['eduivme', 'maxkoc', 'maxkampus', 'masterhizliokuma'];
 const SITE_KEY = 'site-forms-admin-site';
 const SITE_ADDRESSES: Readonly<Record<FormSite, string>> = {
@@ -59,12 +76,19 @@ export class SiteFormsAdminComponent implements OnInit {
   readonly editorErrors = signal<Record<string, string>>({});
   readonly sendCheck = signal<{ id: string; count: number } | null>(null);
 
+  readonly fields = CONTACT_FIELDS;
+  readonly details = signal<ContactDetailsAdmin | null>(null);
+  readonly detailsKey = signal<ContactDetailsKey>('shared');
+  draft: ContactDetailsRequest = emptyDetails();
+  readonly detailErrors = signal<Record<string, string>>({});
+
   ngOnInit(): void {
     this.route.paramMap.subscribe(params => {
       const tab = params.get('tab');
-      this.tab.set(tab === 'subscribers' || tab === 'campaigns' ? tab : 'messages');
+      this.tab.set(tab === 'subscribers' || tab === 'campaigns' || tab === 'details' ? tab : 'messages');
       const site = params.get('site') ?? this.route.snapshot.queryParamMap.get('site') ?? this.storedSite();
       this.site.set(SITES.includes(site as FormSite) ? site as FormSite : 'eduivme');
+      if (this.tab() === 'details') this.detailsKey.set(SITES.includes(params.get('site') as FormSite) ? params.get('site') as FormSite : 'shared');
       this.reset();
       void this.load();
     });
@@ -78,7 +102,10 @@ export class SiteFormsAdminComponent implements OnInit {
     void this.load();
   }
 
-  title(): string { return this.tab() === 'messages' ? 'Mesajlar' : this.tab() === 'subscribers' ? 'Aboneler' : 'Bültenler'; }
+  title(): string {
+    const tab = this.tab();
+    return tab === 'messages' ? 'Mesajlar' : tab === 'subscribers' ? 'Aboneler' : tab === 'campaigns' ? 'Bültenler' : 'İletişim bilgileri';
+  }
 
   async load(append = false): Promise<void> {
     if (!append) this.loading.set(true);
@@ -96,8 +123,11 @@ export class SiteFormsAdminComponent implements OnInit {
         const page = await firstValueFrom(this.api.subscribers(site, this.subscriberFilter(), this.search, skip, 100));
         this.subscribers.set(append ? [...this.subscribers(), ...page.items] : page.items);
         this.total.set(page.total);
-      } else {
+      } else if (this.tab() === 'campaigns') {
         this.campaigns.set(await firstValueFrom(this.api.campaigns(site)));
+      } else {
+        this.details.set(await firstValueFrom(this.api.contactDetails()));
+        this.fillDraft();
       }
     } catch {
       this.loadError.set('Liste yüklenemedi. Bağlantınızı kontrol edip yeniden deneyin.');
@@ -279,6 +309,65 @@ export class SiteFormsAdminComponent implements OnInit {
     } catch (error) {
       this.toaster.error(problem(error, 'Teslim durumu okunamadı.'));
     }
+  }
+
+  // ---- Contact details ----
+
+  chooseDetails(key: ContactDetailsKey): void {
+    if (key === this.detailsKey()) return;
+    this.detailsKey.set(key);
+    this.fillDraft();
+  }
+
+  detailsName(key: ContactDetailsKey): string { return key === 'shared' ? 'Tüm siteler' : this.names[key]; }
+
+  /** The shared value a site's empty field falls back to. */
+  sharedValue(field: ContactField): string | null { return this.details()?.shared[field] ?? null; }
+
+  /** Where the value a site shows comes from: its own field, the shared one, hidden, or nothing at all. */
+  source(site: FormSite, field: ContactField): DetailSource {
+    const entry = this.details()?.sites.find(item => item.site === site);
+    const flag = CONTACT_FIELDS.find(item => item.key === field)!.hide;
+    if (entry?.own[flag]) return 'hidden';
+    if (entry?.own[field]) return 'own';
+    return this.sharedValue(field) ? 'shared' : 'empty';
+  }
+
+  shownValue(site: FormSite, field: ContactField): string | null {
+    return this.details()?.sites.find(item => item.site === site)?.shown[field] ?? null;
+  }
+
+  sourceLabel(source: DetailSource): string {
+    return source === 'own' ? 'Bu siteye özel' : source === 'shared' ? 'Ortak bilgi' : source === 'hidden' ? 'Bu sitede gösterilmiyor' : 'Boş, sayfada yok';
+  }
+
+  async saveDetails(): Promise<void> {
+    const key = this.detailsKey();
+    this.busy.set(true);
+    this.detailErrors.set({});
+    try {
+      const request: ContactDetailsRequest = { ...this.draft };
+      for (const field of CONTACT_FIELDS) request[field.key] = request[field.key]?.trim() || null;
+      this.details.set(await firstValueFrom(this.api.saveContactDetails(key, request)));
+      this.fillDraft();
+      this.toaster.success(`${this.detailsName(key)} için iletişim bilgileri kaydedildi. Sitelerde bir dakika içinde görünür.`);
+    } catch (error) {
+      this.detailErrors.set(fieldErrors(error));
+      this.toaster.error(problem(error, 'İletişim bilgileri kaydedilemedi.'));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  private fillDraft(): void {
+    const all = this.details();
+    const key = this.detailsKey();
+    const row: ContactDetailsRow | undefined = key === 'shared' ? all?.shared : all?.sites.find(item => item.site === key)?.own;
+    this.draft = row ? {
+      email: row.email, phone: row.phone, address: row.address, workingHours: row.workingHours, mapUrl: row.mapUrl,
+      hideEmail: row.hideEmail, hidePhone: row.hidePhone, hideAddress: row.hideAddress, hideWorkingHours: row.hideWorkingHours, hideMapUrl: row.hideMapUrl
+    } : emptyDetails();
+    this.detailErrors.set({});
   }
 
   campaignLabel(status: CampaignStatus): string {

@@ -14,8 +14,6 @@ import { RouterLink } from '@angular/router';
 import { SeoService } from '../../../core/services/seo.service';
 import { from } from 'rxjs';
 import { finalize, switchMap } from 'rxjs/operators';
-import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
-import { isTrustedMapEmbedUrl } from '../../../core/security/trusted-resource-url';
 
 import { NavbarComponent } from '../../../shared/components/navbar/navbar';
 import { FooterComponent } from '../../../shared/components/footer/footer';
@@ -43,7 +41,6 @@ import { FooterComponent } from '../../../shared/components/footer/footer';
 export class ContactComponent extends BaseComponent {
     private cmsService = inject(PublicCmsService);
     private fb = inject(FormBuilder);
-    private sanitizer = inject(DomSanitizer);
     private seoService = inject(SeoService);
     private document = inject(DOCUMENT);
 
@@ -56,7 +53,8 @@ export class ContactComponent extends BaseComponent {
     /** 28.11.2026: only what the CMS gives is shown (the made-up placeholder address and phone are gone). */
     contactInfo = { email: '', phone: '', address: '', workingHours: '' };
 
-    mapUrl: SafeResourceUrl | null = null;
+    /** A map link (opens in a new tab); an embedded map would load Google before the visitor's cookie choice. */
+    mapUrl: string | null = null;
     sent = false;
     consentMissing = false;
     private recaptcha = inject(AuthRecaptchaService);
@@ -92,21 +90,24 @@ export class ContactComponent extends BaseComponent {
                     type: 'website'
                 });
 
-                if (content.blocks['contact_email']) this.contactInfo.email = content.blocks['contact_email'];
-                if (content.blocks['contact_phone']) this.contactInfo.phone = content.blocks['contact_phone'];
-                if (content.blocks['contact_address']) this.contactInfo.address = content.blocks['contact_address'];
-                if (content.blocks['contact_working_hours']) this.contactInfo.workingHours = content.blocks['contact_working_hours'];
-
-                const mapUrl = content.blocks['contact_map_url'];
-                if (isTrustedMapEmbedUrl(mapUrl)) {
-                    this.mapUrl = this.sanitizer.bypassSecurityTrustResourceUrl(mapUrl);
-                }
             },
             error: (err) => console.warn('Failed to load contact content', err)
+        });
+        // 29.11.2026: the contact details are the four sites' shared ones (admin panel › İletişim ve bülten › İletişim bilgileri).
+        this.cmsService.getContactDetails().subscribe({
+            next: details => {
+                this.contactInfo = {
+                    email: details.email ?? '', phone: details.phone ?? '', address: details.address ?? '', workingHours: details.workingHours ?? ''
+                };
+                this.mapUrl = isHttps(details.mapUrl) ? details.mapUrl : null;
+            },
+            error: () => { /* no details: the form still works */ }
         });
     }
 
     /** 28.11.2026: the shared contact form of the four sites (site-service); the robot test is Identity's. */
+    tel(phone: string): string { return telHref(phone); }
+
     onSubmit() {
         const value = this.contactForm.getRawValue() as { name: string; email: string; phone: string; message: string; consent: boolean; website: string };
         this.consentMissing = !value.consent;
@@ -135,4 +136,15 @@ export class ContactComponent extends BaseComponent {
                 error: (err) => this.handleError(err, 'Mesaj gönderilemedi. Biraz sonra yeniden deneyin.')
             });
     }
+}
+
+function isHttps(url: string | null): url is string {
+    if (!url) return false;
+    try { return new URL(url).protocol === 'https:'; } catch { return false; }
+}
+
+/** A tel: address from a written number: digits only, with a leading + kept. */
+export function telHref(phone: string): string {
+    const trimmed = phone.trim();
+    return 'tel:' + (trimmed.startsWith('+') ? '+' : '') + trimmed.replace(/\D/g, '');
 }

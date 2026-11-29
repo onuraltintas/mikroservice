@@ -505,6 +505,62 @@ public sealed class SiteApiTests : IAsyncLifetime
         return match.Groups[1].Value;
     }
 
+    [Fact]
+    public async Task Contact_details_are_shared_and_a_site_fills_or_hides_its_own_fields()
+    {
+        var visitor = Client(null);
+        var empty = await visitor.GetFromJsonAsync<ContactDetailsView>("/api/site/sites/maxkoc/contact-details", Json);
+        Assert.Equal(new ContactDetailsView(null, null, null, null, null), empty);
+
+        var admin = Client("SystemAdmin");
+        var saved = await admin.PutAsJsonAsync("/api/site-admin/contact-details/shared", new ContactDetailsRequest(
+            " Iletisim@Eduivme.com ", "+90 212 000 00 00", "  Örnek Mah. 1\r\n\r\n  İstanbul ", "Hafta içi 09.00–18.00",
+            "https://maps.app.goo.gl/ornek", HidePhone: true));
+        saved.EnsureSuccessStatusCode();
+        var view = (await saved.Content.ReadFromJsonAsync<ContactDetailsAdminView>(Json))!;
+        Assert.Equal("iletisim@eduivme.com", view.Shared.Email);
+        Assert.Equal("Örnek Mah. 1\nİstanbul", view.Shared.Address);
+        Assert.False(view.Shared.HidePhone); // the shared row has no hide flags
+        Assert.Equal(4, view.Sites.Count);
+        Assert.All(view.Sites, site => Assert.Equal("+90 212 000 00 00", site.Shown.Phone));
+
+        (await admin.PutAsJsonAsync("/api/site-admin/contact-details/maxkoc", new ContactDetailsRequest(
+            null, "0 (850) 000 00 00", null, null, null, HideAddress: true))).EnsureSuccessStatusCode();
+
+        var maxkoc = await visitor.GetFromJsonAsync<ContactDetailsView>("/api/site/sites/maxkoc/contact-details", Json);
+        Assert.Equal(new ContactDetailsView("iletisim@eduivme.com", "0 (850) 000 00 00", null, "Hafta içi 09.00–18.00", "https://maps.app.goo.gl/ornek"), maxkoc);
+        var eduivme = await visitor.GetFromJsonAsync<ContactDetailsView>("/api/site/sites/eduivme/contact-details", Json);
+        Assert.Equal("+90 212 000 00 00", eduivme!.Phone);
+        Assert.Equal("Örnek Mah. 1\nİstanbul", eduivme.Address);
+
+        Assert.Equal(HttpStatusCode.NotFound, (await visitor.GetAsync("/api/site/sites/baska/contact-details")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.PutAsJsonAsync("/api/site-admin/contact-details/baska",
+            new ContactDetailsRequest(null, null, null, null, null))).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await visitor.PutAsJsonAsync("/api/site-admin/contact-details/shared",
+            new ContactDetailsRequest(null, null, null, null, null))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Client("Teacher").GetAsync("/api/site-admin/contact-details")).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("email", "adres-degil")]
+    [InlineData("phone", "ara beni")]
+    [InlineData("phone", "12+34567890")]
+    [InlineData("mapUrl", "http://maps.google.com/x")]
+    [InlineData("mapUrl", "https://kotu.example.invalid/harita")]
+    [InlineData("mapUrl", "javascript:alert(1)")]
+    public async Task Wrong_contact_details_are_refused(string field, string value)
+    {
+        var request = field switch
+        {
+            "email" => new ContactDetailsRequest(value, null, null, null, null),
+            "phone" => new ContactDetailsRequest(null, value, null, null, null),
+            _ => new ContactDetailsRequest(null, null, null, null, value)
+        };
+        var response = await Client("SystemAdmin").PutAsJsonAsync("/api/site-admin/contact-details/shared", request);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains($"\"{field}\"", await response.Content.ReadAsStringAsync());
+    }
+
     [Theory]
     [InlineData(null, HttpStatusCode.Unauthorized)]
     [InlineData("Teacher", HttpStatusCode.Forbidden)]

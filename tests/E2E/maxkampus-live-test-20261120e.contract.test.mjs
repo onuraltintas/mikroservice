@@ -71,7 +71,9 @@ test('public site: TL everywhere, a space before "+ KDV", a visible footer butto
   assert.doesNotMatch(text, /style: 'currency'/);
   assert.match(read(`${site}/site/plan-cards.component.ts`), /\{\{ ' ' \+ \(card\.plan\.vatRate != null \? '\+ KDV ' : ''\)/);
   assert.match(read(`${site}/site/site-shell.component.ts`), /\.foot ::ng-deep \.ds-btn--primary \{ background: var\(--ds-accent\)/);
-  assert.match(read(`${site}/site/contact.component.ts`), /getElementById\('contact-sent'\)/);
+  // 28.11.2026: the form is the four sites' shared one; its answer is still brought into view.
+  assert.match(read(`${site}/site/contact.component.ts`), /<app-site-contact-form site="maxkampus"/);
+  assert.match(read('clients/admin-panel/src/app/shared/site-forms/site-contact-form.component.ts'), /getElementById\(this\.doneId\)[\s\S]*scrollIntoView/);
 });
 
 test('admin panel: readable danger buttons, notice and coupon wording', () => {
