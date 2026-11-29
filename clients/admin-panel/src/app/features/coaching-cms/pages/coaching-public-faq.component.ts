@@ -74,7 +74,7 @@ export class CoachingPublicFaqComponent implements OnInit {
     this.seo.apply({
       title: heading?.seoTitle || `${heading?.title || 'Sıkça sorulan sorular'} | maxkoç`,
       description: heading?.seoDescription || heading?.summary || 'maxkoç hakkında sıkça sorulan sorular.',
-      path: '/coaching/faq',
+      path: '/sss',
       jsonLd: questions.length ? { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: questions } : null
     });
   }

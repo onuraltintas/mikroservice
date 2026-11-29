@@ -15,7 +15,7 @@ import { SiteSeoService } from '../../core/services/site-seo.service';
   template: `
     <main class="mx-auto min-h-screen max-w-4xl px-4 py-10 sm:px-6" aria-labelledby="legal-page-title">
       <header class="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-(--ui-border) pb-5">
-        <a routerLink="/coaching" class="text-lg font-bold text-(--ui-brand-text)">{{ brand.name }}</a>
+        <a routerLink="/" class="text-lg font-bold text-(--ui-brand-text)">{{ brand.name }}</a>
         <nav class="flex gap-4 text-sm" aria-label="Yasal sayfalar"><a routerLink="/legal/privacy" class="text-(--ui-brand-text) underline-offset-4 hover:underline">Gizlilik</a><a routerLink="/legal/kvkk" class="text-(--ui-brand-text) underline-offset-4 hover:underline">KVKK</a></nav>
       </header>
 

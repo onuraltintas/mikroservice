@@ -7,7 +7,7 @@ import {
 import express from 'express';
 import { join } from 'node:path';
 import { googleAuthOpenerPolicy, resolveServerAllowedHosts, serverTrustProxyHeaders } from './server-config';
-import { CachedFetcher, SITE_BRAND_NAME, SitemapEntry, SocialPreview, brandForHost, buildRobots, buildEduivmeSitemap, buildSitemap, cmsPreviewTarget, enrichHead, isEduivmeSiteHost, permanentRedirect, productPagePreviewTarget, publicOrigin } from './server-site';
+import { CachedFetcher, SITE_BRAND_NAME, SitemapEntry, SocialPreview, brandForHost, buildRobots, buildEduivmeSitemap, buildSitemap, cmsPreviewTarget, enrichHead, isEduivmeSiteHost, isMaxkocSiteHost, permanentRedirect, productPagePreviewTarget, publicOrigin } from './server-site';
 
 const browserDistFolder = join(import.meta.dirname, '../browser');
 
@@ -39,11 +39,14 @@ app.get('/favicon.ico', (req, res) => {
   res.sendFile(join(browserDistFolder, 'brand', `${requestBrand(req)}.ico`));
 });
 
-// A CMS page shown at another address answers with a permanent redirect, not a copy of that page.
-app.get('/coaching/pages/:slug', (req, res, next) => {
+// 29.11.2026: maxkoç's pages moved from maxkoc.com/coaching/... to the root. Old addresses (search results, shared links,
+// newsletter e-mails already sent) answer with a permanent redirect to the new one; the query string stays.
+app.use((req, res, next) => {
+  if ((req.method !== 'GET' && req.method !== 'HEAD') || !isMaxkocSiteHost(new URL(requestOrigin(req)).hostname)) return next();
   const target = permanentRedirect(req.path);
-  if (target) res.redirect(301, target);
-  else next();
+  if (!target || target === req.path) return next();
+  const query = req.originalUrl.indexOf('?');
+  res.redirect(301, query >= 0 ? target + req.originalUrl.slice(query) : target);
 });
 
 app.get('/robots.txt', (req, res) => {
@@ -73,7 +76,7 @@ async function socialPreview(req: express.Request): Promise<SocialPreview | null
     return { title: view.page.seoTitle || `${view.page.title} | eduivme`, description: view.page.seoDescription || view.page.body || null,
       url: `${origin}/urunler/${productPage}`, image: `${origin}/brand/og-eduivme.png`, type: 'website' };
   }
-  const target = cmsPreviewTarget(req.path);
+  const target = isMaxkocSiteHost(new URL(requestOrigin(req)).hostname) ? cmsPreviewTarget(req.path) : null;
   if (!target || !siteApiOrigin) return null;
   const entry = await previewFetcher.json<{ title: string; slug: string; summary?: string | null; seoTitle?: string | null;
     seoDescription?: string | null; coverImageUrl?: string | null }>(`${siteApiOrigin}/api/coaching/cms/${target.kind}/${target.slug}`);
@@ -82,7 +85,7 @@ async function socialPreview(req: express.Request): Promise<SocialPreview | null
   const brand = requestBrand(req);
   const image = entry.coverImageUrl && /^\/api\/coaching\/cms\/media\/[0-9a-f-]{36}$/i.test(entry.coverImageUrl) ? `${origin}${entry.coverImageUrl}` : `${origin}/brand/og-${brand}.png`;
   return { title: entry.seoTitle || `${entry.title} | ${SITE_BRAND_NAME[brand]}`, description: entry.seoDescription || entry.summary || null,
-    url: `${origin}/coaching/${target.kind}/${target.slug}`, image, type: target.kind === 'blog' ? 'article' : 'website' };
+    url: `${origin}${target.path}`, image, type: target.kind === 'blog' ? 'article' : 'website' };
 }
 
 /**

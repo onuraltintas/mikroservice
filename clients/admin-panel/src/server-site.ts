@@ -4,6 +4,7 @@
  */
 
 import { siteForHost } from '../shared/eduivme-sites';
+import { MAXKOC_PATHS, maxkocBlogPost, maxkocPage, modernCoachingPath } from './app/features/coaching-cms/coaching-public-paths';
 
 export interface SitemapEntry { kind: 'Page' | 'Blog' | string; slug: string; lastModified: string }
 export interface SocialPreview { title: string; description: string | null; url: string; image: string | null; type: 'website' | 'article' }
@@ -17,15 +18,23 @@ const LEGAL_PATHS = ['/legal/privacy', '/legal/kvkk'];
  * the dedicated FAQ page. The server answers these with a permanent redirect and the sitemap leaves them out, so search
  * engines see one address per page. Keep in step with the redirectTo routes in app.routes.ts.
  */
-export const CMS_PAGE_REDIRECTS: Readonly<Record<string, string>> = { 'sikca-sorulan-sorular': '/coaching/faq' };
+export const CMS_PAGE_REDIRECTS: Readonly<Record<string, string>> = { 'sikca-sorulan-sorular': MAXKOC_PATHS.faq };
 
-/** Where a public path permanently moves to, or null. */
+/**
+ * Where a public path permanently moves to, or null (29.11.2026: maxkoç's pages moved from /coaching to the root of
+ * maxkoc.com). The query string stays with the caller; this only answers for the path.
+ */
 export function permanentRedirect(path: string): string | null {
-  const match = /^\/coaching\/pages\/([a-z0-9]+(?:-[a-z0-9]+)*)\/?$/.exec(path);
-  return match ? CMS_PAGE_REDIRECTS[match[1]] ?? null : null;
+  const page = /^\/([a-z0-9]+(?:-[a-z0-9]+)*)\/?$/.exec(path);
+  if (page && CMS_PAGE_REDIRECTS[page[1]]) return CMS_PAGE_REDIRECTS[page[1]];
+  return modernCoachingPath(path);
 }
 
-const STATIC_PATHS = ['/coaching', '/coaching/faq', '/coaching/blog', '/coaching/iletisim', '/coaching/newsletter', ...LEGAL_PATHS];
+/** Addresses of maxkoc.com that are not CMS pages, so a CMS page with one of these slugs is never linked. */
+export const MAXKOC_RESERVED = new Set(['sss', 'blog', 'iletisim', 'bulten', 'legal', 'auth', 'dashboard', 'coaching', 'coaching-portal',
+  'other-site', 'staff', 'api', 'hubs', 'health', 'brand', 'urunler']);
+
+const STATIC_PATHS = [MAXKOC_PATHS.home, MAXKOC_PATHS.faq, MAXKOC_PATHS.blog, MAXKOC_PATHS.contact, MAXKOC_PATHS.newsletter, ...LEGAL_PATHS];
 // Alan adı planı (18.11.2026): the public Coaching pages live on maxkoc.com.
 /** Brand decision 18.11.2026: maxkoç is the Koçluk product (students and parents); every other address is eduivme. */
 export type SiteBrand = 'maxkoc' | 'eduivme';
@@ -77,6 +86,11 @@ export const COACHING_CONTENT_APIS: readonly string[] = [
   '/api/platform/legal-pages/privacy$', '/api/platform/legal-pages/kvkk$'
 ];
 
+/** maxkoc.com and www.maxkoc.com: the public Koçluk site at the root of the address (29.11.2026). */
+export function isMaxkocSiteHost(hostname: string | null | undefined): boolean {
+  return /^(www\.)?maxkoc\.com$/i.test((hostname ?? '').trim().replace(/\.$/, ''));
+}
+
 export function buildRobots(origin: string): string {
   // eduivme.com: its home page and product pages are public; the addresses it forwards are not.
   if (isEduivmeSiteHost(new URL(origin).hostname)) {
@@ -89,11 +103,11 @@ export function buildRobots(origin: string): string {
   if (site !== null && site !== 'student') return ['User-agent: *', 'Disallow: /', ''].join('\n');
   return [
     'User-agent: *',
-    'Allow: /coaching',
+    'Allow: /',
     'Disallow: /dashboard',
     'Disallow: /coaching-portal',
-    'Disallow: /coaching/newsletter/confirm',
-    'Disallow: /coaching/newsletter/unsubscribe',
+    'Disallow: /bulten/onay',
+    'Disallow: /bulten/ayril',
     'Disallow: /auth',
     'Disallow: /staff',
     'Disallow: /api',
@@ -107,8 +121,8 @@ export function buildSitemap(origin: string, entries: readonly SitemapEntry[]): 
   const urls: { loc: string; lastmod?: string }[] = STATIC_PATHS.map(path => ({ loc: `${origin}${path}` }));
   for (const entry of entries) {
     if (!SLUG_PATTERN.test(entry.slug)) continue;
-    if (entry.kind === 'Page' && CMS_PAGE_REDIRECTS[entry.slug]) continue;
-    const path = entry.kind === 'Blog' ? `/coaching/blog/${entry.slug}` : entry.kind === 'Page' ? `/coaching/pages/${entry.slug}` : null;
+    if (entry.kind === 'Page' && (CMS_PAGE_REDIRECTS[entry.slug] || MAXKOC_RESERVED.has(entry.slug))) continue;
+    const path = entry.kind === 'Blog' ? maxkocBlogPost(entry.slug) : entry.kind === 'Page' ? maxkocPage(entry.slug) : null;
     if (!path) continue;
     const date = new Date(entry.lastModified);
     urls.push({ loc: `${origin}${path}`, lastmod: Number.isNaN(date.getTime()) ? undefined : date.toISOString().slice(0, 10) });
@@ -135,10 +149,13 @@ export function productPagePreviewTarget(path: string): string | null {
   return match ? match[1] : null;
 }
 
-/** The CMS item a public URL shows, for link previews: `/coaching/blog/{slug}` or `/coaching/pages/{slug}`. */
-export function cmsPreviewTarget(path: string): { kind: 'blog' | 'pages'; slug: string } | null {
-  const match = /^\/coaching\/(blog|pages)\/([a-z0-9]+(?:-[a-z0-9]+)*)\/?$/.exec(path);
-  return match ? { kind: match[1] as 'blog' | 'pages', slug: match[2] } : null;
+/** The CMS item a maxkoc.com URL shows, for link previews: `/blog/{slug}` or `/{slug}` (29.11.2026). */
+export function cmsPreviewTarget(path: string): { kind: 'blog' | 'pages'; slug: string; path: string } | null {
+  const post = /^\/blog\/([a-z0-9]+(?:-[a-z0-9]+)*)\/?$/.exec(path);
+  if (post) return { kind: 'blog', slug: post[1], path: maxkocBlogPost(post[1]) };
+  const page = /^\/([a-z0-9]+(?:-[a-z0-9]+)*)\/?$/.exec(path);
+  if (page && !MAXKOC_RESERVED.has(page[1]) && !CMS_PAGE_REDIRECTS[page[1]]) return { kind: 'pages', slug: page[1], path: maxkocPage(page[1]) };
+  return null;
 }
 
 /**

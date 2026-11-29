@@ -122,7 +122,7 @@ describe('CoachingPublicHomeComponent', () => {
     const fixture = setup();
     fixture.detectChanges();
     expect(document.querySelector('meta[property="og:title"]')?.getAttribute('content')).toContain('Hedefinden başla');
-    expect(document.querySelector('link[rel="canonical"]')?.getAttribute('href')).toMatch(/\/coaching$/);
+    expect(document.querySelector('link[rel="canonical"]')?.getAttribute('href')).toMatch(/:\/\/[^/]+\/$/);
     expect(JSON.parse(document.getElementById('site-jsonld')!.textContent!)[0]['@type']).toBe('Organization');
   });
 

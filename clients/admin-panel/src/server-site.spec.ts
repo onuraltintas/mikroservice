@@ -14,10 +14,11 @@ describe('server site helpers (O11)', () => {
 
   it('lets crawlers into the public site only and points them to the sitemap', () => {
     const robots = buildRobots('https://maxkoc.com');
-    expect(robots).toContain('Allow: /coaching');
+    // 29.11.2026: the public pages are at the root of maxkoc.com.
+    expect(robots).toContain('Allow: /\n');
     expect(robots).toContain('Disallow: /coaching-portal');
-    expect(robots).toContain('Disallow: /coaching/newsletter/confirm');
-    expect(robots).toContain('Disallow: /coaching/newsletter/unsubscribe');
+    expect(robots).toContain('Disallow: /bulten/onay');
+    expect(robots).toContain('Disallow: /bulten/ayril');
     expect(robots).toContain('Disallow: /dashboard');
     expect(robots).toContain('Sitemap: https://maxkoc.com/sitemap.xml');
     // 29.11.2026: the pages' read-only content stays readable for crawlers; the rest of /api does not.
@@ -30,22 +31,24 @@ describe('server site helpers (O11)', () => {
   it('closes the parent, teacher, institution and management addresses to search engines (B5)', () => {
     for (const origin of ['https://veli.maxkoc.com', 'https://ogretmen.eduivme.com', 'https://kurum.eduivme.com', 'https://admin.eduivme.com'])
       expect(buildRobots(origin)).toBe('User-agent: *\nDisallow: /\n');
-    expect(buildRobots('http://localhost:4000')).toContain('Allow: /coaching');
+    expect(buildRobots('http://localhost:4000')).toContain('Disallow: /coaching-portal');
   });
 
   it('lists the fixed pages and the published CMS pages and posts', () => {
-    const xml = buildSitemap('https://eduivme.com', [
+    const xml = buildSitemap('https://maxkoc.com', [
       { kind: 'Page', slug: 'kurumlar', lastModified: '2026-10-20T08:00:00Z' },
       { kind: 'Page', slug: 'sikca-sorulan-sorular', lastModified: '2026-10-20T08:00:00Z' },
       { kind: 'Blog', slug: 'lgs-hazirlik', lastModified: '2026-10-17T08:00:00Z' },
       { kind: 'Blog', slug: '../bad<slug>', lastModified: '2026-10-17T08:00:00Z' },
-      { kind: 'Block', slug: 'hero', lastModified: '2026-10-17T08:00:00Z' }
+      { kind: 'Block', slug: 'hero', lastModified: '2026-10-17T08:00:00Z' },
+      { kind: 'Page', slug: 'blog', lastModified: '2026-10-17T08:00:00Z' }
     ]);
-    expect(xml).toContain('<loc>https://eduivme.com/coaching</loc>');
-    expect(xml).toContain('<loc>https://eduivme.com/legal/privacy</loc>');
-    expect(xml).toContain('<loc>https://eduivme.com/legal/kvkk</loc>');
-    expect(xml).toContain('<loc>https://eduivme.com/coaching/pages/kurumlar</loc><lastmod>2026-10-20</lastmod>');
-    expect(xml).toContain('<loc>https://eduivme.com/coaching/blog/lgs-hazirlik</loc><lastmod>2026-10-17</lastmod>');
+    for (const path of ['/', '/sss', '/blog', '/iletisim', '/bulten', '/legal/privacy', '/legal/kvkk'])
+      expect(xml).toContain(`<loc>https://maxkoc.com${path}</loc>`);
+    expect(xml).toContain('<loc>https://maxkoc.com/kurumlar</loc><lastmod>2026-10-20</lastmod>');
+    expect(xml).toContain('<loc>https://maxkoc.com/blog/lgs-hazirlik</loc><lastmod>2026-10-17</lastmod>');
+    expect(xml).not.toContain('/coaching');
+    expect(xml.match(/<loc>https:\/\/maxkoc\.com\/blog<\/loc>/g)?.length).toBe(1);
     expect(xml).not.toContain('bad');
     expect(xml).not.toContain('hero');
     expect(xml).not.toContain('sikca-sorulan-sorular');
@@ -53,10 +56,10 @@ describe('server site helpers (O11)', () => {
   });
 
   it('recognises the CMS pages that get their own link preview', () => {
-    expect(cmsPreviewTarget('/coaching/blog/lgs-hazirlik')).toEqual({ kind: 'blog', slug: 'lgs-hazirlik' });
-    expect(cmsPreviewTarget('/coaching/pages/kurumlar/')).toEqual({ kind: 'pages', slug: 'kurumlar' });
-    expect(cmsPreviewTarget('/coaching/blog')).toBeNull();
-    expect(cmsPreviewTarget('/coaching/blog/<x>')).toBeNull();
+    expect(cmsPreviewTarget('/blog/lgs-hazirlik')).toEqual({ kind: 'blog', slug: 'lgs-hazirlik', path: '/blog/lgs-hazirlik' });
+    expect(cmsPreviewTarget('/kurumlar/')).toEqual({ kind: 'pages', slug: 'kurumlar', path: '/kurumlar' });
+    for (const path of ['/blog', '/blog/<x>', '/sss', '/iletisim', '/bulten', '/coaching', '/sikca-sorulan-sorular', '/legal/privacy'])
+      expect(cmsPreviewTarget(path)).toBeNull();
   });
 
   it('publishes only a valid GA4 id and replaces the default preview with the escaped page preview', () => {
@@ -146,12 +149,15 @@ describe('CachedFetcher answer shapes (live check 19.11.2026)', () => {
 });
 
 describe('permanentRedirect (27.11.2026)', () => {
-  it('sends the starter FAQ content page to the FAQ page and leaves other paths alone', async () => {
+  it('sends the old /coaching addresses and the starter FAQ page to their new addresses (29.11.2026)', async () => {
     const { permanentRedirect } = await import('./server-site');
-    expect(permanentRedirect('/coaching/pages/sikca-sorulan-sorular')).toBe('/coaching/faq');
-    expect(permanentRedirect('/coaching/pages/sikca-sorulan-sorular/')).toBe('/coaching/faq');
-    expect(permanentRedirect('/coaching/pages/kurumlar')).toBeNull();
-    expect(permanentRedirect('/coaching/faq')).toBeNull();
-    expect(permanentRedirect('/coaching/pages/../x')).toBeNull();
+    expect(permanentRedirect('/coaching/pages/sikca-sorulan-sorular')).toBe('/sss');
+    expect(permanentRedirect('/sikca-sorulan-sorular')).toBe('/sss');
+    expect(permanentRedirect('/coaching/pages/kurumlar')).toBe('/kurumlar');
+    expect(permanentRedirect('/coaching/faq')).toBe('/sss');
+    expect(permanentRedirect('/coaching')).toBe('/');
+    expect(permanentRedirect('/coaching/newsletter/confirm')).toBe('/bulten/onay');
+    expect(permanentRedirect('/coaching/pages/../x')).toBe('/');
+    for (const path of ['/', '/sss', '/kurumlar', '/coaching-portal', '/legal/privacy', '/auth/login']) expect(permanentRedirect(path)).toBeNull();
   });
 });

@@ -1,6 +1,7 @@
 import { Routes } from '@angular/router';
 import { authGuard, coachingPortalGuard, coachingRoleGuard, managementShellGuard } from './core/auth/auth.guard';
 import { eduivmeHomeHost } from './features/public/eduivme-home.guard';
+import { maxkocSiteHost } from './features/coaching-cms/maxkoc-site.guard';
 import { studentOnboardingGuard } from './features/coaching-portal/onboarding/onboarding.guard';
 
 export const routes: Routes = [
@@ -24,27 +25,21 @@ export const routes: Routes = [
         ]
     },
 
-    // Public Koçluk CMS and plan catalog. Coaching administration remains in the dashboard.
+    // 29.11.2026: maxkoç's public pages moved to the root of maxkoc.com (below). An old /coaching address opened inside
+    // the app goes to its new one; the server answers the same addresses with a permanent redirect (server.ts).
     {
         path: 'coaching',
-        loadComponent: () => import('./features/coaching-cms/layout/coaching-public-cms-layout.component').then(m => m.CoachingPublicCmsLayoutComponent),
         children: [
-            { path: '', loadComponent: () => import('./features/coaching-cms/pages/coaching-public-home.component').then(m => m.CoachingPublicHomeComponent) },
-            { path: 'faq', loadComponent: () => import('./features/coaching-cms/pages/coaching-public-faq.component').then(m => m.CoachingPublicFaqComponent) },
-            { path: 'pages/sikca-sorulan-sorular', redirectTo: '/coaching/faq', pathMatch: 'full' },
-            { path: 'pages/:slug', loadComponent: () => import('./features/coaching-cms/pages/coaching-public-page.component').then(m => m.CoachingPublicPageComponent) },
-            // 28.11.2026: the shared contact form of the four sites.
-            { path: 'iletisim', loadComponent: () => import('./features/coaching-cms/pages/coaching-public-forms.component').then(m => m.CoachingPublicContactComponent) },
-            { path: 'blog', loadComponent: () => import('./features/coaching-cms/pages/coaching-public-blog.component').then(m => m.CoachingPublicBlogComponent) },
-            { path: 'blog/:slug', loadComponent: () => import('./features/coaching-cms/pages/coaching-public-blog-post.component').then(m => m.CoachingPublicBlogPostComponent) },
-            {
-                path: 'newsletter',
-                children: [
-                    { path: '', pathMatch: 'full', loadComponent: () => import('./features/coaching-cms/pages/coaching-public-forms.component').then(m => m.CoachingNewsletterSignupComponent) },
-                    { path: 'confirm', data: { action: 'confirm' }, loadComponent: () => import('./features/coaching-cms/pages/coaching-public-forms.component').then(m => m.CoachingNewsletterResultComponent) },
-                    { path: 'unsubscribe', data: { action: 'unsubscribe' }, loadComponent: () => import('./features/coaching-cms/pages/coaching-public-forms.component').then(m => m.CoachingNewsletterResultComponent) },
-                ]
-            }
+            { path: '', pathMatch: 'full', redirectTo: '/' },
+            { path: 'faq', redirectTo: '/sss' },
+            { path: 'pages/sikca-sorulan-sorular', redirectTo: '/sss' },
+            { path: 'pages/:slug', redirectTo: '/:slug' },
+            { path: 'iletisim', redirectTo: '/iletisim' },
+            { path: 'blog', pathMatch: 'full', redirectTo: '/blog' },
+            { path: 'blog/:slug', redirectTo: '/blog/:slug' },
+            { path: 'newsletter', pathMatch: 'full', redirectTo: '/bulten' },
+            { path: 'newsletter/confirm', redirectTo: '/bulten/onay' },
+            { path: 'newsletter/unsubscribe', redirectTo: '/bulten/ayril' }
         ]
     },
 
@@ -80,6 +75,25 @@ export const routes: Routes = [
         path: 'other-site',
         canActivate: [authGuard],
         loadComponent: () => import('./features/auth/other-site.component').then(m => m.OtherSiteComponent)
+    },
+
+    // 29.11.2026: maxkoc.com's public Koçluk site at the root of the address. Only on maxkoc.com (and www.); the last
+    // child (a CMS page by its slug) comes after every fixed address above, so it never hides one of them.
+    {
+        path: '',
+        canMatch: [maxkocSiteHost],
+        loadComponent: () => import('./features/coaching-cms/layout/coaching-public-cms-layout.component').then(m => m.CoachingPublicCmsLayoutComponent),
+        children: [
+            { path: '', pathMatch: 'full', loadComponent: () => import('./features/coaching-cms/pages/coaching-public-home.component').then(m => m.CoachingPublicHomeComponent) },
+            { path: 'sss', loadComponent: () => import('./features/coaching-cms/pages/coaching-public-faq.component').then(m => m.CoachingPublicFaqComponent) },
+            { path: 'iletisim', loadComponent: () => import('./features/coaching-cms/pages/coaching-public-forms.component').then(m => m.CoachingPublicContactComponent) },
+            { path: 'blog', pathMatch: 'full', loadComponent: () => import('./features/coaching-cms/pages/coaching-public-blog.component').then(m => m.CoachingPublicBlogComponent) },
+            { path: 'blog/:slug', loadComponent: () => import('./features/coaching-cms/pages/coaching-public-blog-post.component').then(m => m.CoachingPublicBlogPostComponent) },
+            { path: 'bulten', pathMatch: 'full', loadComponent: () => import('./features/coaching-cms/pages/coaching-public-forms.component').then(m => m.CoachingNewsletterSignupComponent) },
+            { path: 'bulten/onay', data: { action: 'confirm' }, loadComponent: () => import('./features/coaching-cms/pages/coaching-public-forms.component').then(m => m.CoachingNewsletterResultComponent) },
+            { path: 'bulten/ayril', data: { action: 'unsubscribe' }, loadComponent: () => import('./features/coaching-cms/pages/coaching-public-forms.component').then(m => m.CoachingNewsletterResultComponent) },
+            { path: ':slug', loadComponent: () => import('./features/coaching-cms/pages/coaching-public-page.component').then(m => m.CoachingPublicPageComponent) }
+        ]
     },
 
     // Redesign 18.11.2026: eduivme.com (and www.) shows the parent brand's own page; other hosts keep the redirect.
