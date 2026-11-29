@@ -20,6 +20,10 @@ describe('server site helpers (O11)', () => {
     expect(robots).toContain('Disallow: /coaching/newsletter/unsubscribe');
     expect(robots).toContain('Disallow: /dashboard');
     expect(robots).toContain('Sitemap: https://maxkoc.com/sitemap.xml');
+    // 29.11.2026: the pages' read-only content stays readable for crawlers; the rest of /api does not.
+    expect(robots).toContain('Disallow: /api');
+    expect(robots).toContain('Allow: /api/coaching/cms/pages/');
+    expect(robots).toContain('Allow: /api/site/sites/maxkoc/contact-details$');
   });
 
   // eduivme.com is the parent brand's own site since 19.11.2026; its robots.txt is tested below.
@@ -110,6 +114,8 @@ describe('eduivme.com (19.11.2026)', () => {
     expect(robots).toContain('Allow: /');
     expect(robots).toContain('Disallow: /dashboard');
     expect(robots).toContain('Sitemap: https://eduivme.com/sitemap.xml');
+    expect(robots).toContain('Allow: /api/site/home$');
+    expect(robots).toContain('Allow: /api/platform/legal-pages/privacy$');
     const xml = buildEduivmeSitemap('https://eduivme.com', [
       { slug: 'kurs-yonetimi', lastModified: '2026-11-19T06:00:00Z' },
       { slug: '../kotu', lastModified: '2026-11-19T06:00:00Z' }

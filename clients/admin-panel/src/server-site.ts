@@ -62,10 +62,26 @@ export function isEduivmeSiteHost(hostname: string | null | undefined): boolean 
   return /^(www\.)?eduivme\.com$/i.test((hostname ?? '').trim().replace(/\.$/, ''));
 }
 
+/**
+ * 29.11.2026: the public pages are drawn in the browser from these read-only addresses. With all of /api closed, Googlebot
+ * saw them empty ("not published", noindex) and Search Console refused to index them. Only these stay open (longest
+ * match wins; "$" means the exact address); the rest of /api stays closed.
+ */
+export const EDUIVME_CONTENT_APIS: readonly string[] = [
+  '/api/site/home$', '/api/site/pages/', '/api/site/sites/eduivme/contact-details$',
+  '/api/platform/legal-pages/privacy$', '/api/platform/legal-pages/kvkk$'
+];
+export const COACHING_CONTENT_APIS: readonly string[] = [
+  '/api/coaching/cms/blocks', '/api/coaching/cms/navigation', '/api/coaching/cms/pages/', '/api/coaching/cms/blog',
+  '/api/billing/v1/catalog/coaching$', '/api/site/sites/maxkoc/contact-details$',
+  '/api/platform/legal-pages/privacy$', '/api/platform/legal-pages/kvkk$'
+];
+
 export function buildRobots(origin: string): string {
   // eduivme.com: its home page and product pages are public; the addresses it forwards are not.
   if (isEduivmeSiteHost(new URL(origin).hostname)) {
-    return ['User-agent: *', 'Allow: /', 'Disallow: /api', 'Disallow: /auth', 'Disallow: /dashboard', 'Disallow: /bulten', `Sitemap: ${origin}/sitemap.xml`, ''].join('\n');
+    return ['User-agent: *', 'Allow: /', 'Disallow: /api', ...EDUIVME_CONTENT_APIS.map(path => `Allow: ${path}`),
+      'Disallow: /auth', 'Disallow: /dashboard', 'Disallow: /bulten', `Sitemap: ${origin}/sitemap.xml`, ''].join('\n');
   }
   // Canlı test B5 (18.11.2026): the public Coaching pages live on maxkoc.com only; the parent, teacher, institution
   // and management addresses have nothing for search engines.
@@ -81,6 +97,7 @@ export function buildRobots(origin: string): string {
     'Disallow: /auth',
     'Disallow: /staff',
     'Disallow: /api',
+    ...COACHING_CONTENT_APIS.map(path => `Allow: ${path}`),
     `Sitemap: ${origin}/sitemap.xml`,
     ''
   ].join('\n');

@@ -29,6 +29,8 @@ Allow: /api/speed-reading/cms/pages/
 Allow: /api/speed-reading/cms/blog
 # Pricing on the home page and /fiyatlandirma:
 Allow: /api/speed-reading/subscription-plans
+# Contact details on /iletisim (the four sites' shared contact details, 29.11.2026):
+Allow: /api/site/sites/masterhizliokuma/contact-details$
 
 # Static files
 Disallow: /*.json$

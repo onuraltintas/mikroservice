@@ -9,4 +9,15 @@ Disallow: /sifre-yenile
 Disallow: /eposta-dogrula
 Disallow: /bulten/
 Disallow: /api/
+# 29.11.2026: the public pages are drawn in the browser from these read-only addresses; Googlebot must be able to read
+# them to see the page ("$" = exact address, longest match wins). The rest of /api stays closed.
+Allow: /api/site/sites/maxkampus/home$
+Allow: /api/site/sites/maxkampus/pages/
+Allow: /api/site/sites/maxkampus/posts
+Allow: /api/site/sites/maxkampus/contact-details$
+Allow: /api/billing/v1/catalog/course-management$
+Allow: /api/platform/legal-pages/privacy$
+Allow: /api/platform/legal-pages/kvkk$
+Allow: /api/platform/legal-pages/cookies$
+Allow: /api/platform/legal-pages/course-management-terms$
 Sitemap: https://maxkampus.com/sitemap.xml
