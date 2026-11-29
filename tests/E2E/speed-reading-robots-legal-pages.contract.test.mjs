@@ -22,8 +22,10 @@ const CONTENT_ALLOW_PREFIXES = [
   '/api/speed-reading/cms/pages/',
   '/api/speed-reading/cms/blog',
   '/api/speed-reading/subscription-plans',
+  '/api/site/sites/masterhizliokuma/contact-details$',
 ];
 const CONTENT_URLS = [
+  '/api/site/sites/masterhizliokuma/contact-details',
   '/api/speed-reading/cms/landing?group=home&language=tr',
   '/api/speed-reading/cms/navigation?menu=header',
   '/api/speed-reading/cms/pages/help',
@@ -104,6 +106,9 @@ const STILL_BLOCKED = [
   '/api/speed-reading/admin/cms/pages/help',
   '/api/speed-reading/sessions',
   '/api/billing/v1/subscriptions',
+  '/api/site/sites/masterhizliokuma/contact',
+  '/api/site/sites/masterhizliokuma/newsletter',
+  '/api/site/sites/masterhizliokuma/contact-details/extra',
   ...ALLOWED_API_PATHS.flatMap((path) => [`${path}-extra`, `${path}/extra`, `${path}?v=1`, `${path}.json`]),
 ];
 
