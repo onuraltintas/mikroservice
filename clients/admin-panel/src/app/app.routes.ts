@@ -33,14 +33,16 @@ export const routes: Routes = [
             { path: 'faq', loadComponent: () => import('./features/coaching-cms/pages/coaching-public-faq.component').then(m => m.CoachingPublicFaqComponent) },
             { path: 'pages/sikca-sorulan-sorular', redirectTo: '/coaching/faq', pathMatch: 'full' },
             { path: 'pages/:slug', loadComponent: () => import('./features/coaching-cms/pages/coaching-public-page.component').then(m => m.CoachingPublicPageComponent) },
+            // 28.11.2026: the shared contact form of the four sites.
+            { path: 'iletisim', loadComponent: () => import('./features/coaching-cms/pages/coaching-public-forms.component').then(m => m.CoachingPublicContactComponent) },
             { path: 'blog', loadComponent: () => import('./features/coaching-cms/pages/coaching-public-blog.component').then(m => m.CoachingPublicBlogComponent) },
             { path: 'blog/:slug', loadComponent: () => import('./features/coaching-cms/pages/coaching-public-blog-post.component').then(m => m.CoachingPublicBlogPostComponent) },
             {
                 path: 'newsletter',
                 children: [
-                    { path: '', pathMatch: 'full', loadComponent: () => import('./features/coaching-cms/components/coaching-newsletter-signup.component').then(m => m.CoachingNewsletterSignupComponent) },
-                    { path: 'confirm', data: { action: 'confirm' }, loadComponent: () => import('./features/coaching-cms/components/coaching-newsletter-result.component').then(m => m.CoachingNewsletterResultComponent) },
-                    { path: 'unsubscribe', data: { action: 'unsubscribe' }, loadComponent: () => import('./features/coaching-cms/components/coaching-newsletter-result.component').then(m => m.CoachingNewsletterResultComponent) }
+                    { path: '', pathMatch: 'full', loadComponent: () => import('./features/coaching-cms/pages/coaching-public-forms.component').then(m => m.CoachingNewsletterSignupComponent) },
+                    { path: 'confirm', data: { action: 'confirm' }, loadComponent: () => import('./features/coaching-cms/pages/coaching-public-forms.component').then(m => m.CoachingNewsletterResultComponent) },
+                    { path: 'unsubscribe', data: { action: 'unsubscribe' }, loadComponent: () => import('./features/coaching-cms/pages/coaching-public-forms.component').then(m => m.CoachingNewsletterResultComponent) },
                 ]
             }
         ]
@@ -92,6 +94,25 @@ export const routes: Routes = [
         path: 'urunler/:slug',
         canMatch: [eduivmeHomeHost],
         loadComponent: () => import('./features/public/eduivme/eduivme-product-page.component').then(m => m.EduivmeProductPageComponent)
+    },
+
+    // 28.11.2026: eduivme.com's contact page and the newsletter's confirmation pages (the shared forms of the four sites).
+    {
+        path: 'iletisim',
+        canMatch: [eduivmeHomeHost],
+        loadComponent: () => import('./features/public/eduivme/eduivme-forms-pages.component').then(m => m.EduivmeContactPageComponent)
+    },
+    {
+        path: 'bulten/onay',
+        canMatch: [eduivmeHomeHost],
+        data: { mode: 'confirm' },
+        loadComponent: () => import('./features/public/eduivme/eduivme-forms-pages.component').then(m => m.EduivmeNewsletterPageComponent)
+    },
+    {
+        path: 'bulten/ayril',
+        canMatch: [eduivmeHomeHost],
+        data: { mode: 'leave' },
+        loadComponent: () => import('./features/public/eduivme/eduivme-forms-pages.component').then(m => m.EduivmeNewsletterPageComponent)
     },
 
     // Default Redirect

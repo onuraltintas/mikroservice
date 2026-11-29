@@ -69,12 +69,15 @@ export interface NavigationItemDto {
     updatedAt?: string | null;
 }
 
+/** The shared contact form of the four sites (site-service, 28.11.2026). */
 export interface ContactMessageRequest {
     name: string;
     email: string;
-    subject: string;
+    phone: string | null;
     message: string;
-    recaptchaToken?: string;
+    consent: boolean;
+    captchaToken: string | null;
+    website: string;
 }
 
 export interface GoogleRecaptchaConfiguration {
@@ -161,28 +164,29 @@ export class PublicCmsService {
         );
     }
 
+    /**
+     * 28.11.2026: the contact form and the newsletter are the shared ones of the four sites (site-service). The newsletter
+     * keeps its addresses: confirmation and leaving links already sent keep working.
+     */
+    private readonly siteForms = `${environment.apiUrl}/site/sites/masterhizliokuma`;
+
     submitContact(data: ContactMessageRequest): Observable<string> {
-        return this.http.post<any>(`${this.apiUrl}/contact`, data).pipe(
-            map(response => response?.message ?? response?.data?.id ?? '')
-        );
+        return this.http.post<void>(`${this.siteForms}/contact`, { ...data, organization: null }).pipe(map(() => ''));
     }
 
     // Newsletter
     subscribeNewsletter(data: NewsletterSubscribeRequest): Observable<string> {
-        return this.http.post<any>(`${this.apiUrl}/newsletter/subscribe`, data).pipe(
-            map(response => response?.message ?? '')
-        );
+        return this.http.post<void>(`${this.siteForms}/newsletter`, {
+            email: data.email, consent: data.consentGiven, captchaToken: data.recaptchaToken ?? null, source: 'site',
+            privacyVersion: data.privacyPolicyVersion, consentVersion: data.newsletterConsentVersion, website: data.honeypot ?? ''
+        }).pipe(map(() => ''));
     }
 
     confirmNewsletterSubscription(token: string): Observable<string> {
-        return this.http.post<any>(`${this.apiUrl}/newsletter/confirm`, { token }).pipe(
-            map(response => response?.message ?? '')
-        );
+        return this.http.post<void>(`${this.siteForms}/newsletter/confirm`, { token }).pipe(map(() => ''));
     }
 
     unsubscribeNewsletter(token: string): Observable<string> {
-        return this.http.post<any>(`${this.apiUrl}/newsletter/unsubscribe`, { token }).pipe(
-            map(response => response?.message ?? '')
-        );
+        return this.http.post<void>(`${this.siteForms}/newsletter/unsubscribe`, { token }).pipe(map(() => ''));
     }
 }

@@ -39,6 +39,15 @@ export const serverRoutes: ServerRoute[] = [
     renderMode: RenderMode.Client
   },
   {
+    // 28.11.2026: eduivme.com's contact page and newsletter links; only on that address, so decided in the browser.
+    path: 'iletisim',
+    renderMode: RenderMode.Client
+  },
+  {
+    path: 'bulten/**',
+    renderMode: RenderMode.Client
+  },
+  {
     path: '**',
     renderMode: RenderMode.Prerender
   }

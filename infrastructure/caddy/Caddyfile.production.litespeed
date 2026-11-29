@@ -344,6 +344,17 @@ admin.eduivme.com:80 {
 		}
 	}
 
+	# 28.11.2026: eduivme.com's contact form and newsletter load the public robot-test key here (no sign-in, read only).
+	@captchaConfig {
+		method GET
+		path /api/auth/captcha-config
+	}
+	handle @captchaConfig {
+		reverse_proxy api-gateway:8080 {
+			header_up X-Forwarded-Proto https
+		}
+	}
+
 	@management path /auth /auth/* /dashboard /dashboard/* /other-site /api /api/* /hubs /hubs/*
 	handle @management {
 		redir https://admin.eduivme.com{uri} 302

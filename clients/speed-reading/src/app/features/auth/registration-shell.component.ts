@@ -1,6 +1,7 @@
-import { Component, Input } from '@angular/core';
+import { Component, Input, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
+import { ThemeService } from '../../core/services/theme.service';
 
 type RegistrationAccount = 'student' | 'teacher' | 'institution';
 
@@ -12,6 +13,8 @@ type RegistrationAccount = 'student' | 'teacher' | 'institution';
   styleUrl: './registration-shell.component.scss'
 })
 export class RegistrationShellComponent {
+  /** 28.11.2026: light/dark switch in the form column's corner (the same `sp-theme` choice as the site and the panel). */
+  readonly theme = inject(ThemeService);
   @Input() account: RegistrationAccount = 'student';
   /** 'page': şifre, doğrulama ve davet sayfaları; başlığı sayfanın kendisi yazar. */
   @Input() mode: 'register' | 'login' | 'page' = 'register';

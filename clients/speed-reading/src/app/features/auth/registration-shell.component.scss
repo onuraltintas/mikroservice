@@ -28,3 +28,9 @@
 @media (prefers-reduced-motion: reduce) {
   .reading-lines__read, .reading-lines__focus { animation: none; }
 }
+.theme-btn { display: inline-grid; width: 44px; height: 44px; place-items: center; padding: 0; border: 1px solid var(--ds-line);
+  border-radius: 12px; background: var(--ds-surface); color: var(--ds-text); cursor: pointer; transition: background-color 200ms ease, border-color 200ms ease; }
+.theme-btn:hover { border-color: var(--ds-primary); background: var(--ds-soft); }
+.theme-btn:focus-visible { outline: 3px solid var(--ds-focus); outline-offset: 2px; }
+.theme-btn mat-icon { width: 22px; height: 22px; font-size: 22px; }
+@media (prefers-reduced-motion: reduce) { .theme-btn { transition: none; } }

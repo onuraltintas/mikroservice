@@ -4,12 +4,13 @@ import { SitePublicEntry } from '../../../core/services/eduivme-site.service';
 import { EDUIVME_SITE_URLS } from '../../../../../shared/eduivme-sites';
 import { EduivmeHrefDirective } from './eduivme-link.directive';
 import { ThemeToggleComponent } from '../../../shared/public-site/theme-toggle.component';
+import { SiteNewsletterFormComponent } from '../../../shared/site-forms/site-newsletter-form.component';
 
 /** The frame of eduivme.com: header with the sign-in menu, the page, and the footer. */
 @Component({
   selector: 'app-eduivme-site-layout',
   standalone: true,
-  imports: [RouterLink, EduivmeHrefDirective, ThemeToggleComponent],
+  imports: [RouterLink, EduivmeHrefDirective, ThemeToggleComponent, SiteNewsletterFormComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="site" data-brand="eduivme">
@@ -43,6 +44,19 @@ import { ThemeToggleComponent } from '../../../shared/public-site/theme-toggle.c
 
       <main id="main-content" tabindex="-1"><ng-content /></main>
 
+      @if (newsletter) {
+        <!-- 28.11.2026: the shared newsletter of the four sites; the address counts after the confirmation e-mail. -->
+        <section class="news" aria-labelledby="news-title">
+          <div class="news__inner">
+            <div>
+              <h2 id="news-title">eduivme bülteni</h2>
+              <p>Yeni ürünler, eğitim yazıları ve duyurular ayda birkaç kez e-postanızda.</p>
+            </div>
+            <app-site-newsletter-form site="eduivme" source="footer" headingId="news-title" inputId="news-email" />
+          </div>
+        </section>
+      }
+
       <footer class="foot">
         <div class="foot__inner">
           <div class="foot__brand">
@@ -59,6 +73,7 @@ import { ThemeToggleComponent } from '../../../shared/public-site/theme-toggle.c
           </nav>
           <nav aria-labelledby="foot-company"><h2 id="foot-company">Kurumsal</h2>
             <ul>
+              <li><a routerLink="/iletisim">İletişim</a></li>
               <li><a routerLink="/legal/privacy">Gizlilik politikası</a></li>
               <li><a routerLink="/legal/kvkk">KVKK aydınlatma metni</a></li>
               <li><a [href]="urls.admin + '/auth/support'">Yardım ve destek</a></li>
@@ -95,6 +110,12 @@ import { ThemeToggleComponent } from '../../../shared/public-site/theme-toggle.c
     .signin__menu strong { font-size: 15px; font-weight: 600; }
     .signin__menu small { color: var(--ds-muted); font-size: 13px; }
 
+    .news { margin-top: 96px; padding: 0 24px; }
+    .news__inner { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 28px; align-items: center; max-width: 1200px;
+      margin: 0 auto; padding: 32px; border: 1px solid var(--ds-line); border-radius: 20px; background: var(--ds-soft); box-sizing: border-box; }
+    .news h2 { margin: 0 0 6px; font-size: 22px; font-weight: 700; }
+    .news p { margin: 0; color: var(--ds-muted); line-height: 1.6; }
+    .news + .foot { margin-top: 56px; }
     .foot { margin-top: 96px; background: var(--ds-visual-bg); color: var(--ds-visual-text); }
     .foot__inner { display: grid; grid-template-columns: minmax(0, 1.5fr) repeat(3, minmax(0, 1fr)); gap: 32px; max-width: 1200px; margin: 0 auto; padding: 56px 24px 40px; }
     .foot__brand p { margin-top: 14px; max-width: 26em; color: var(--ds-visual-muted); line-height: 1.6; }
@@ -106,6 +127,8 @@ import { ThemeToggleComponent } from '../../../shared/public-site/theme-toggle.c
     .foot a:focus-visible { outline: 2px solid var(--ds-accent); outline-offset: 2px; }
 
     @media (max-width: 860px) {
+      .news { padding: 0 20px; }
+      .news__inner { grid-template-columns: 1fr; padding: 22px; }
       .nav { display: none; }
       .theme { margin-left: auto; }
       .signin { margin-left: auto; }
@@ -120,6 +143,8 @@ export class EduivmeSiteLayoutComponent {
   @Input() products: SitePublicEntry[] = [];
   /** On the home page the menu scrolls; elsewhere it goes back to the home page's sections. */
   @Input() home = false;
+  /** The newsletter band above the footer; the newsletter's own confirmation pages leave it out. */
+  @Input() newsletter = true;
 
   readonly urls = EDUIVME_SITE_URLS;
   readonly year = new Date().getFullYear();

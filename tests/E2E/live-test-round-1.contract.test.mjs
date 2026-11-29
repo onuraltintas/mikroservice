@@ -81,7 +81,7 @@ test('#1: sign-up and the legal page do not show the text version or date', () =
   }
   for (const path of ['clients/admin-panel/src/app/features/public/legal-page.component.ts', 'clients/speed-reading/src/app/features/legal/platform-legal-page.component.ts'])
     assert.doesNotMatch(read(path), /Son güncelleme|Sürüm \{\{/);
-  for (const path of ['clients/admin-panel/src/app/features/coaching-cms/components/coaching-newsletter-signup.component.ts',
+  for (const path of ['clients/admin-panel/src/app/shared/site-forms/site-newsletter-form.component.ts',
     'clients/speed-reading/src/app/shared/components/newsletter-widget/newsletter-widget.component.html',
     'clients/speed-reading/src/app/features/public/home/sections/newsletter-section/newsletter-section.html'])
     assert.doesNotMatch(read(path), /onay metni sürüm/);

@@ -25,7 +25,7 @@ export function permanentRedirect(path: string): string | null {
   return match ? CMS_PAGE_REDIRECTS[match[1]] ?? null : null;
 }
 
-const STATIC_PATHS = ['/coaching', '/coaching/faq', '/coaching/blog', '/coaching/newsletter', ...LEGAL_PATHS];
+const STATIC_PATHS = ['/coaching', '/coaching/faq', '/coaching/blog', '/coaching/iletisim', '/coaching/newsletter', ...LEGAL_PATHS];
 // Alan adı planı (18.11.2026): the public Coaching pages live on maxkoc.com.
 /** Brand decision 18.11.2026: maxkoç is the Koçluk product (students and parents); every other address is eduivme. */
 export type SiteBrand = 'maxkoc' | 'eduivme';
@@ -65,7 +65,7 @@ export function isEduivmeSiteHost(hostname: string | null | undefined): boolean 
 export function buildRobots(origin: string): string {
   // eduivme.com: its home page and product pages are public; the addresses it forwards are not.
   if (isEduivmeSiteHost(new URL(origin).hostname)) {
-    return ['User-agent: *', 'Allow: /', 'Disallow: /api', 'Disallow: /auth', 'Disallow: /dashboard', `Sitemap: ${origin}/sitemap.xml`, ''].join('\n');
+    return ['User-agent: *', 'Allow: /', 'Disallow: /api', 'Disallow: /auth', 'Disallow: /dashboard', 'Disallow: /bulten', `Sitemap: ${origin}/sitemap.xml`, ''].join('\n');
   }
   // Canlı test B5 (18.11.2026): the public Coaching pages live on maxkoc.com only; the parent, teacher, institution
   // and management addresses have nothing for search engines.
@@ -102,7 +102,7 @@ export function buildSitemap(origin: string, entries: readonly SitemapEntry[]): 
 
 /** eduivme.com's sitemap: the home page and the published product pages (site-service). */
 export function buildEduivmeSitemap(origin: string, pages: readonly { slug: string; lastModified: string }[]): string {
-  const urls: { loc: string; lastmod?: string }[] = [{ loc: `${origin}/` }, ...LEGAL_PATHS.map(path => ({ loc: `${origin}${path}` }))];
+  const urls: { loc: string; lastmod?: string }[] = [{ loc: `${origin}/` }, { loc: `${origin}/iletisim` }, ...LEGAL_PATHS.map(path => ({ loc: `${origin}${path}` }))];
   for (const page of pages) {
     if (!SLUG_PATTERN.test(page.slug)) continue;
     const date = new Date(page.lastModified);

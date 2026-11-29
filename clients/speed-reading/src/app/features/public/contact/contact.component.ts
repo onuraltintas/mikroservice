@@ -8,9 +8,11 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatCardModule } from '@angular/material/card';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { BaseComponent } from '../../../core/components/base.component';
-import { ContactMessageRequest, GoogleRecaptchaConfiguration, PublicCmsService } from '../../../core/services/public-cms.service';
+import { PublicCmsService } from '../../../core/services/public-cms.service';
+import { AuthRecaptchaService } from '../../../core/services/auth-recaptcha.service';
+import { RouterLink } from '@angular/router';
 import { SeoService } from '../../../core/services/seo.service';
-import { firstValueFrom, from } from 'rxjs';
+import { from } from 'rxjs';
 import { finalize, switchMap } from 'rxjs/operators';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { isTrustedMapEmbedUrl } from '../../../core/security/trusted-resource-url';
@@ -32,7 +34,8 @@ import { FooterComponent } from '../../../shared/components/footer/footer';
         MatCardModule,
         MatProgressSpinnerModule,
         NavbarComponent,
-        FooterComponent
+        FooterComponent,
+        RouterLink
     ],
     templateUrl: './contact.component.html',
     styleUrl: './contact.component.scss'
@@ -50,31 +53,28 @@ export class ContactComponent extends BaseComponent {
     heroTitle = 'İletişim';
     heroSubtitle = 'Sorularınız mı var? Size yardımcı olmaktan mutluluk duyarız!';
 
-    contactInfo = {
-        email: 'destek@hizliokuma.com',
-        phone: '+90 (212) 123 45 67',
-        address: 'İstanbul, Türkiye',
-        workingHours: 'Pazartesi - Cuma\n09:00 - 18:00'
-    };
+    /** 28.11.2026: only what the CMS gives is shown (the made-up placeholder address and phone are gone). */
+    contactInfo = { email: '', phone: '', address: '', workingHours: '' };
 
     mapUrl: SafeResourceUrl | null = null;
-    recaptchaConfiguration: GoogleRecaptchaConfiguration | null = null;
-    private recaptchaScript?: Promise<void>;
-    private recaptchaConfigurationRequest?: Promise<GoogleRecaptchaConfiguration>;
+    sent = false;
+    consentMissing = false;
+    private recaptcha = inject(AuthRecaptchaService);
 
     constructor() {
         super();
         this.initForm();
         this.loadContent();
-        this.loadRecaptchaConfiguration();
     }
 
     private initForm() {
         this.contactForm = this.fb.group({
             name: ['', [Validators.required, Validators.minLength(2)]],
             email: ['', [Validators.required, Validators.email]],
-            subject: ['', Validators.required],
-            message: ['', [Validators.required, Validators.minLength(10)]]
+            phone: [''],
+            message: ['', [Validators.required, Validators.minLength(10)]],
+            consent: [false],
+            website: ['']
         });
     }
 
@@ -106,75 +106,33 @@ export class ContactComponent extends BaseComponent {
         });
     }
 
-    private loadRecaptchaConfiguration() {
-        this.recaptchaConfigurationRequest = firstValueFrom(this.cmsService.getGoogleRecaptchaConfiguration());
-        this.recaptchaConfigurationRequest.then(
-            configuration => this.recaptchaConfiguration = configuration,
-            () => this.recaptchaConfiguration = null);
-    }
-
+    /** 28.11.2026: the shared contact form of the four sites (site-service); the robot test is Identity's. */
     onSubmit() {
-        if (this.contactForm.valid) {
-            this.loading.set(true);
-            const contact = this.contactForm.getRawValue() as ContactMessageRequest;
-            from(this.getRecaptchaToken())
-                .pipe(
-                    switchMap(recaptchaToken => this.cmsService.submitContact({ ...contact, recaptchaToken })),
-                    finalize(() => this.loading.set(false))
-                )
-                .subscribe({
-                    next: () => {
-                        this.toaster.success('Mesajınız başarıyla gönderildi! En kısa sürede size dönüş yapacağız.', 5000);
-                        this.formDir.resetForm();
-                        this.contactForm.reset();
-                    },
-                    error: (err) => {
-                        this.handleError(err, 'Mesaj gönderilirken bir hata oluştu. Lütfen tekrar deneyin.');
-                    }
-                });
-        } else {
-            this.toaster.warning('Lütfen tüm alanları doğru şekilde doldurun.', 3000);
+        const value = this.contactForm.getRawValue() as { name: string; email: string; phone: string; message: string; consent: boolean; website: string };
+        this.consentMissing = !value.consent;
+        if (this.contactForm.invalid || !value.consent) {
+            this.contactForm.markAllAsTouched();
+            return;
         }
-    }
-
-    private async getRecaptchaToken(): Promise<string | undefined> {
-        const configuration = this.recaptchaConfiguration
-            ?? await this.recaptchaConfigurationRequest;
-        if (!configuration?.enabled) return undefined;
-        if (!configuration.siteKey) throw new Error('reCAPTCHA site key is missing.');
-
-        await this.loadRecaptchaScript(configuration.siteKey);
-        return window.grecaptcha.execute(configuration.siteKey, { action: 'contact_submit' });
-    }
-
-    private loadRecaptchaScript(siteKey: string): Promise<void> {
-        if (this.recaptchaScript) return this.recaptchaScript;
-
-        this.recaptchaScript = new Promise((resolve, reject) => {
-            const ready = () => window.grecaptcha.ready(resolve);
-            if (window.grecaptcha) {
-                ready();
-                return;
-            }
-
-            const script = this.document.createElement('script');
-            script.src = `https://www.google.com/recaptcha/api.js?render=${encodeURIComponent(siteKey)}`;
-            script.async = true;
-            script.defer = true;
-            script.onload = ready;
-            script.onerror = () => reject(new Error('reCAPTCHA could not be loaded.'));
-            this.document.head.appendChild(script);
-        });
-
-        return this.recaptchaScript;
-    }
-}
-
-declare global {
-    interface Window {
-        grecaptcha: {
-            ready(callback: () => void): void;
-            execute(siteKey: string, options: { action: string }): Promise<string>;
-        };
+        this.loading.set(true);
+        from(this.recaptcha.createToken('site_contact'))
+            .pipe(
+                switchMap(captchaToken => this.cmsService.submitContact({
+                    name: value.name.trim(), email: value.email.trim(), phone: value.phone?.trim() || null,
+                    message: value.message.trim(), consent: true, captchaToken, website: value.website ?? ''
+                })),
+                finalize(() => this.loading.set(false))
+            )
+            .subscribe({
+                next: () => {
+                    this.sent = true;
+                    setTimeout(() => {
+                        const box = this.document.getElementById('contact-sent');
+                        box?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
+                        box?.focus({ preventScroll: true });
+                    });
+                },
+                error: (err) => this.handleError(err, 'Mesaj gönderilemedi. Biraz sonra yeniden deneyin.')
+            });
     }
 }

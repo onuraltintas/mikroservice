@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
 import { RouterLink } from '@angular/router';
+import { ThemeToggleComponent } from '../../../shared/public-site/theme-toggle.component';
 import { siteForHost } from '../../../../../shared/eduivme-sites';
 import { AUTH_PAGES } from './auth-page-content';
 
@@ -12,7 +13,7 @@ import { AUTH_PAGES } from './auth-page-content';
 @Component({
   selector: 'app-auth-shell',
   standalone: true,
-  imports: [RouterLink],
+  imports: [RouterLink, ThemeToggleComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './auth-shell.component.html',
   styleUrl: './auth-shell.component.scss'

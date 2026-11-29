@@ -1,3 +1,4 @@
+import { RouterLink } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -10,20 +11,18 @@ import {
   CoachingCmsNavigationItem,
   CoachingCmsNavigationRequest,
   CoachingCmsRevision,
-  CoachingNewsletterSubscriber,
   CoachingManagementPage,
   CoachingManagementService
 } from '../../../core/services/coaching-management.service';
 import { parseCoachingCmsContent } from '../../coaching-cms/coaching-cms-content';
 import { ToasterService } from '../../../core/services/toaster.service';
 
-import { CoachingLabelPipe } from '../../coaching-portal/coaching-labels';
-type CmsTab = 'home' | 'faq' | 'testimonials' | 'entries' | 'navigation' | 'media' | 'newsletter';
+type CmsTab = 'home' | 'faq' | 'testimonials' | 'entries' | 'navigation' | 'media';
 
 @Component({
   selector: 'app-coaching-cms',
   standalone: true,
-  imports: [CoachingLabelPipe, CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterLink],
   template: `
     <main class="space-y-6" aria-labelledby="coaching-cms-title">
       <header>
@@ -39,7 +38,7 @@ type CmsTab = 'home' | 'faq' | 'testimonials' | 'entries' | 'navigation' | 'medi
         <button type="button" class="ui-tab rounded-lg border px-3 py-2" [attr.aria-pressed]="tab() === 'entries'" (click)="selectTab('entries')">Sayfalar ve blog</button>
         <button type="button" class="ui-tab rounded-lg border px-3 py-2" [attr.aria-pressed]="tab() === 'navigation'" (click)="selectTab('navigation')">Menüler</button>
         <button type="button" class="ui-tab rounded-lg border px-3 py-2" [attr.aria-pressed]="tab() === 'media'" (click)="selectTab('media')">Görsel kütüphanesi</button>
-        <button type="button" class="ui-tab rounded-lg border px-3 py-2" [attr.aria-pressed]="tab() === 'newsletter'" (click)="selectTab('newsletter')">Bülten aboneleri</button>
+        <a class="ui-tab rounded-lg border px-3 py-2" routerLink="/dashboard/forms/maxkoc/subscribers" data-testid="forms-moved">Bülten aboneleri (İletişim ve bülten)</a>
       </nav>
 
       @if (error()) { <div role="alert" class="rounded-lg border border-(--ui-danger-soft) bg-(--ui-danger-soft) p-4 text-sm text-(--ui-danger)">{{ error() }}</div> }
@@ -161,12 +160,6 @@ type CmsTab = 'home' | 'faq' | 'testimonials' | 'entries' | 'navigation' | 'medi
           <form class="form-card" (ngSubmit)="uploadMedia()"><div class="form-grid"><label class="wide">Görsel dosyası<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" (change)="selectMediaFile($event)" required /></label><label class="wide">Alternatif metin<input [(ngModel)]="mediaAltText" name="mediaAltText" maxlength="300" placeholder="Ekran okuyucular için kısa açıklama" /></label></div><div class="form-actions"><button type="submit" class="primary" [disabled]="saving() || !selectedMediaFile">{{ saving() ? 'Yükleniyor…' : 'Görseli yükle' }}</button></div></form>
           <div class="data-card overflow-x-auto"><table class="data-table"><thead><tr><th>Önizleme</th><th>Dosya</th><th>Adres</th><th>Tarih</th><th></th></tr></thead><tbody>@for (asset of media().items; track asset.id) {<tr><td><img [src]="asset.url" [alt]="asset.altText || asset.fileName" class="h-16 w-24 rounded object-cover" /></td><td><strong>{{ asset.fileName }}</strong><div class="muted">{{ asset.contentType }}, {{ asset.sizeBytes / 1024 | number:'1.0-0' }} KB</div><div class="muted">{{ asset.altText }}</div></td><td class="font-mono"><a [href]="asset.url" target="_blank" rel="noopener noreferrer">{{ asset.url }}</a></td><td>{{ asset.createdAt | date:'dd.MM.yyyy HH:mm' }}</td><td class="actions"><button type="button" (click)="copyMediaEmbed(asset)">İçeriğe ekleme kodu</button><button type="button" (click)="deleteMedia(asset)">Sil</button></td></tr>} @empty {<tr><td colspan="5" class="empty">Henüz Koçluk görseli yüklenmedi.</td></tr>}</tbody></table><div class="pager"><span>Toplam {{ media().totalCount }}</span><button type="button" (click)="changeMediaPage(-1)" [disabled]="media().pageNumber <= 1">Önceki</button><button type="button" (click)="changeMediaPage(1)" [disabled]="media().pageNumber >= mediaPageCount()">Sonraki</button></div></div>
         </section>
-      } @else if (tab() === 'newsletter') {
-        <section class="space-y-4" aria-labelledby="newsletter-heading">
-          <div><h2 id="newsletter-heading" class="text-lg font-semibold">Koçluk bülteni aboneleri</h2><p class="muted">Yalnız Koçluk sitesinden açık onay vererek kayıt olan adresler. Abonelik durumu ve onay zamanları Koçluk veritabanında tutulur.</p></div>
-          <form class="form-card" (ngSubmit)="loadNewsletter(1)"><div class="form-grid"><label>E-posta ara<input [(ngModel)]="newsletterSearch" name="newsletterSearch" maxlength="100" placeholder="ornek@eposta.com" /></label><label>Abonelik durumu<select [(ngModel)]="newsletterStatus" name="newsletterStatus"><option value="">Tüm durumlar</option><option value="PendingConfirmation">Onay bekliyor</option><option value="Active">Onaylandı</option><option value="Unsubscribed">İptal edildi</option></select></label></div><div class="form-actions"><button type="submit" class="secondary">Filtrele</button><button type="button" class="primary" (click)="exportNewsletter()" [disabled]="saving()">CSV indir</button></div></form>
-          <div class="data-card overflow-x-auto"><table class="data-table"><thead><tr><th>E-posta</th><th>Durum</th><th>Onay ve izin kaydı</th><th>Kayıt tarihi</th><th>İşlemler</th></tr></thead><tbody>@for (subscriber of newsletterPage().items; track subscriber.id) {<tr><td><strong>{{ subscriber.email }}</strong><div class="muted">Kaynak: {{ subscriber.source | coachingLabel }}</div></td><td>{{ newsletterStatusLabel(subscriber.status) }}</td><td><div>Onay metni: {{ subscriber.consentTextVersion }}</div><div class="muted">İzin: {{ subscriber.consentedAt | date:'dd.MM.yyyy HH:mm' }}</div><div class="muted">Onay zamanı: {{ subscriber.confirmedAt ? (subscriber.confirmedAt | date:'dd.MM.yyyy HH:mm') : 'Henüz onaylanmadı' }}</div></td><td>{{ subscriber.createdAt | date:'dd.MM.yyyy HH:mm' }}</td><td class="actions">@if (subscriber.status !== 'Unsubscribed') {<button type="button" (click)="unsubscribeNewsletter(subscriber)">Aboneliği iptal et</button>}<button type="button" (click)="deleteNewsletterSubscriber(subscriber)">Kalıcı sil</button></td></tr>} @empty {<tr><td colspan="5" class="empty">Bu filtrelerle eşleşen bülten abonesi yok.</td></tr>}</tbody></table><div class="pager"><span>Toplam {{ newsletterPage().totalCount }}</span><button type="button" (click)="changeNewsletterPage(-1)" [disabled]="newsletterPage().pageNumber <= 1">Önceki</button><button type="button" (click)="changeNewsletterPage(1)" [disabled]="newsletterPage().pageNumber >= newsletterPageCount()">Sonraki</button></div></div>
-        </section>
       }
       @if (previewEntry(); as preview) {
         <div class="dialog-backdrop-shield">
@@ -253,7 +246,6 @@ export class CoachingCmsComponent implements OnInit {
   readonly specialEntries = computed(() => this.specialPage().items);
   readonly navigation = signal<CoachingCmsNavigationItem[]>([]);
   readonly media = signal<CoachingManagementPage<CoachingCmsMediaAsset>>({ items: [], pageNumber: 1, pageSize: 25, totalCount: 0 });
-  readonly newsletterPage = signal<CoachingManagementPage<CoachingNewsletterSubscriber>>({ items: [], pageNumber: 1, pageSize: 25, totalCount: 0 });
   readonly revisions = signal<CoachingCmsRevision[]>([]);
   readonly revisionEntry = signal<CoachingCmsEntry | null>(null);
   readonly loading = signal(false);
@@ -273,8 +265,6 @@ export class CoachingCmsComponent implements OnInit {
   navigationEditingId: string | null = null;
   selectedMediaFile: File | null = null;
   mediaAltText = '';
-  newsletterSearch = '';
-  newsletterStatus = '';
   search = '';
   scheduledLocal = '';
   publishedAtLocal = '';
@@ -299,7 +289,6 @@ export class CoachingCmsComponent implements OnInit {
     else if (value === 'entries') this.loadEntries();
     else if (value === 'navigation') this.loadNavigation();
     else if (value === 'media') this.loadMedia();
-    else this.loadNewsletter(1);
   }
   selectKind(value: CoachingCmsKind) { this.kind.set(value); this.pageNumber.set(1); this.cancelEdit(); this.loadEntries(); }
 
@@ -420,63 +409,6 @@ export class CoachingCmsComponent implements OnInit {
   }
 
   mediaPageCount() { return Math.max(1, Math.ceil(this.media().totalCount / this.media().pageSize)); }
-
-  loadNewsletter(pageNumber = this.newsletterPage().pageNumber) {
-    this.loading.set(true); this.error.set(null);
-    this.service.getCoachingNewsletterSubscribers(pageNumber, 25, this.newsletterSearch, this.newsletterStatus).subscribe({
-      next: page => { this.newsletterPage.set(page); this.loading.set(false); },
-      error: () => { this.error.set('Koçluk bülten aboneleri yüklenemedi. Sayfayı yenileyip yeniden deneyin.'); this.loading.set(false); }
-    });
-  }
-
-  newsletterPageCount() { return Math.max(1, Math.ceil(this.newsletterPage().totalCount / this.newsletterPage().pageSize)); }
-
-  changeNewsletterPage(delta: number) {
-    const pageNumber = Math.max(1, Math.min(this.newsletterPageCount(), this.newsletterPage().pageNumber + delta));
-    if (pageNumber !== this.newsletterPage().pageNumber) this.loadNewsletter(pageNumber);
-  }
-
-  newsletterStatusLabel(status: string) {
-    return status === 'Active' ? 'Onaylandı' : status === 'Unsubscribed' ? 'İptal edildi' : 'Onay bekliyor';
-  }
-
-  async exportNewsletter() {
-    this.saving.set(true); this.error.set(null);
-    try {
-      const blob = await firstValueFrom(this.service.exportCoachingNewsletterSubscribers(this.newsletterStatus, this.newsletterSearch));
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = 'coaching-newsletter-subscribers.csv';
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      URL.revokeObjectURL(url);
-      this.toaster.success('Bülten abone listesi indirildi.');
-    } catch (error) { this.error.set(this.apiError(error, 'Bülten abone listesi indirilemedi.')); }
-    finally { this.saving.set(false); }
-  }
-
-  async unsubscribeNewsletter(subscriber: CoachingNewsletterSubscriber) {
-    if (!await this.toaster.confirm(`${subscriber.email} adresinin bülten aboneliği iptal edilsin mi?`, { title: 'Aboneliği iptal et' })) return;
-    try {
-      await firstValueFrom(this.service.unsubscribeCoachingNewsletterSubscriber(subscriber.id));
-      this.toaster.success('Abonelik iptal edildi.');
-      this.loadNewsletter();
-    } catch (error) { this.error.set(this.apiError(error, 'Abonelik iptal edilemedi.')); }
-  }
-
-  async deleteNewsletterSubscriber(subscriber: CoachingNewsletterSubscriber) {
-    if (!await this.toaster.confirm(`${subscriber.email} adresini kalıcı olarak silmek istediğinizden emin misiniz? Bu işlem geri alınamaz.`, { title: 'Aboneyi kalıcı sil' })) return;
-    try {
-      await firstValueFrom(this.service.deleteCoachingNewsletterSubscriber(subscriber.id));
-      this.toaster.success('Abone kaydı kalıcı olarak silindi.');
-      const nextPage = this.newsletterPage().items.length === 1 && this.newsletterPage().pageNumber > 1
-        ? this.newsletterPage().pageNumber - 1
-        : this.newsletterPage().pageNumber;
-      this.loadNewsletter(nextPage);
-    } catch (error) { this.error.set(this.apiError(error, 'Abone kaydı silinemedi.')); }
-  }
 
   startCreate() { this.editingId = null; this.kind.set(this.draft.kind); this.draft = this.emptyDraft(this.kind()); this.scheduledLocal = ''; this.publishedAtLocal = ''; this.editing.set(true); this.error.set(null); if (this.kind() === 'Blog') this.loadMediaChoices(); }
   startEdit(entry: CoachingCmsEntry) {

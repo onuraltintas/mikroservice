@@ -59,14 +59,6 @@ export class MaxkampusApi {
   }
   post(slug: string) { return firstValueFrom(this.http.get<SiteEntry>(`${SITE}/posts/${encodeURIComponent(slug)}`)); }
   notices(audience: 'owners' | 'teachers') { return firstValueFrom(this.http.get<SiteEntry[]>(`${SITE}/notices`, { params: { audience } })); }
-  contact(body: { name: string; organization: string | null; email: string; phone: string | null; message: string; consent: boolean; captchaToken: string | null }) {
-    return firstValueFrom(this.http.post<void>(`${SITE}/contact`, body));
-  }
-  subscribe(body: { email: string; consent: boolean; captchaToken: string | null; source: string }) {
-    return firstValueFrom(this.http.post<void>(`${SITE}/newsletter`, body));
-  }
-  confirmSubscription(token: string) { return firstValueFrom(this.http.post<void>(`${SITE}/newsletter/confirm`, { token })); }
-  unsubscribe(token: string) { return firstValueFrom(this.http.post<void>(`${SITE}/newsletter/unsubscribe`, { token })); }
 
   // ---- Legal texts (Identity) ----
   legal(slug: string) {

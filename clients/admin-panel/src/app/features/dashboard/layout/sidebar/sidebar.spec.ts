@@ -33,7 +33,7 @@ describe('SidebarComponent', () => {
     ] });
     const component = TestBed.createComponent(SidebarComponent).componentInstance;
     const items = component.menuItems().flatMap(menu => [menu, ...(menu.children ?? [])]) as { label: string; icon?: string }[];
-    expect(items.some(item => item.label === 'Bülten aboneleri')).toBe(true);
+    expect(items.some(item => item.label === 'Aboneler')).toBe(true);
     expect(items.filter(item => !item.icon?.startsWith('<svg')).map(item => item.label)).toEqual([]);
   });
 

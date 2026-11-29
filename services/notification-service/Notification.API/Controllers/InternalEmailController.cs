@@ -59,14 +59,41 @@ public sealed class InternalEmailController(IEmailDeliveryQueue emailDeliveryQue
             return BadRequest(new { success = false, message = "A valid email queue request is required." });
         }
 
-        await emailDeliveryQueue.QueueAsync(
-            request.MessageId,
-            request.ConsumerType.Trim(),
-            request.Recipient.Trim(),
-            request.Subject.Trim(),
-            request.Body,
-            request.SubjectUserId,
-            cancellationToken);
+        // 28.11.2026: the sites' forms and newsletters (site-service) send with their own sender name, a reply address
+        // for the team and the reader's one-click way out (List-Unsubscribe). Only valid values are kept.
+        var senderName = string.IsNullOrWhiteSpace(request.SenderName) ? null : request.SenderName.Trim();
+        var replyTo = string.IsNullOrWhiteSpace(request.ReplyTo) ? null : request.ReplyTo.Trim();
+        var unsubscribeUrl = string.IsNullOrWhiteSpace(request.UnsubscribeUrl) ? null : request.UnsubscribeUrl.Trim();
+        if (senderName is { Length: > 100 } || (senderName is not null && senderName.IndexOfAny(['\r', '\n', '"', '<', '>']) >= 0)
+            || (replyTo is not null && (replyTo.Length > 320 || !System.Net.Mail.MailAddress.TryCreate(replyTo, out var parsed) || parsed.Address != replyTo))
+            || (unsubscribeUrl is not null && (unsubscribeUrl.Length > 1000
+                || !Uri.TryCreate(unsubscribeUrl, UriKind.Absolute, out var leave) || leave.Scheme != Uri.UriSchemeHttps)))
+        {
+            return BadRequest(new { success = false, message = "A valid email queue request is required." });
+        }
+
+        if (senderName is null && replyTo is null && unsubscribeUrl is null)
+        {
+            await emailDeliveryQueue.QueueAsync(
+                request.MessageId,
+                request.ConsumerType.Trim(),
+                request.Recipient.Trim(),
+                request.Subject.Trim(),
+                request.Body,
+                request.SubjectUserId,
+                cancellationToken);
+        }
+        else
+        {
+            await emailDeliveryQueue.QueueFromAsync(
+                request.MessageId,
+                request.ConsumerType.Trim(),
+                request.Recipient.Trim(),
+                request.Subject.Trim(),
+                request.Body,
+                new EmailSender(senderName, replyTo, unsubscribeUrl),
+                cancellationToken);
+        }
 
         return Accepted(new { success = true, messageId = request.MessageId });
     }
@@ -77,5 +104,8 @@ public sealed class InternalEmailController(IEmailDeliveryQueue emailDeliveryQue
         string Recipient,
         string Subject,
         string Body,
-        Guid? SubjectUserId = null);
+        Guid? SubjectUserId = null,
+        string? SenderName = null,
+        string? ReplyTo = null,
+        string? UnsubscribeUrl = null);
 }

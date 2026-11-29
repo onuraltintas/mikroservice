@@ -20,6 +20,12 @@
   </section>
 
   <main class="ds-auth__main">
+    <div class="ds-auth__theme">
+      <button type="button" class="theme-btn" (click)="theme.toggle()"
+        [attr.aria-label]="theme.isDark ? 'Açık temaya geç' : 'Koyu temaya geç'" [attr.title]="theme.isDark ? 'Açık temaya geç' : 'Koyu temaya geç'">
+        <mat-icon aria-hidden="true">{{ theme.isDark ? 'light_mode' : 'dark_mode' }}</mat-icon>
+      </button>
+    </div>
     <div class="ds-auth__panel" [class.shell-panel--wide]="mode === 'register'">
       <a routerLink="/" class="ds-auth__brand" aria-label="Master Hızlı Okuma ana sayfası">
         <img src="brand/master-hizli-okuma.svg" alt="" width="44" height="44">

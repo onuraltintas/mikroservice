@@ -5,6 +5,7 @@ import { StaffAuthRecaptchaService } from '../../../../staff-portal/src/app/auth
 import { LegalAcceptance, MaxkampusApi, TeacherInvitationInfo } from '../core/api';
 import { fieldErrors, problemCode, problemText } from '../core/problem';
 import { Seo } from '../core/seo';
+import { SiteFormsApi } from '../../../../../src/app/shared/site-forms/site-forms';
 import { MaxkampusSession } from '../core/session.service';
 import { AuthLayoutComponent } from './auth-layout.component';
 import { GoogleButtonComponent } from './google-button.component';
@@ -110,7 +111,7 @@ export function passwordLooksValid(value: string): boolean {
           <mk-legal-consent (accepted)="legal.set($event)" />
           @if (err('legal')) { <p class="ds-field__error">{{ err('legal') }}</p> }
           @if (kind() !== 'invited') {
-            <label class="ds-check optin"><input type="checkbox" name="optIn" [(ngModel)]="newsletter"> <span>Yenilikler ve kampanyalar için e-posta almak istiyorum (isteğe bağlı).</span></label>
+            <label class="ds-check optin"><input type="checkbox" name="optIn" [(ngModel)]="newsletter"> <span>maxkampüs bültenini e-postayla almak istiyorum (isteğe bağlı; <a routerLink="/yasal/maxkampus-newsletter-consent" target="_blank" rel="noopener">bülten onay metni</a>). Kayıttan sonra gelen e-postadaki bağlantıyla onaylarsınız.</span></label>
           }
           @if (error()) { <p class="ds-alert" role="alert">{{ error() }}</p> }
           <button class="ds-btn ds-btn--primary ds-btn--large ds-btn--block" type="submit" [disabled]="busy()">{{ busy() ? 'Kaydediliyor' : 'Hesabı aç' }}</button>
@@ -130,6 +131,7 @@ export function passwordLooksValid(value: string): boolean {
 })
 export class RegisterComponent implements OnInit {
   private readonly api = inject(MaxkampusApi);
+  private readonly forms = inject(SiteFormsApi);
   private readonly router = inject(Router);
   private readonly seo = inject(Seo);
   private readonly signup = inject(GoogleSignup);
@@ -237,8 +239,12 @@ export class RegisterComponent implements OnInit {
 
   private async subscribe(): Promise<void> {
     try {
+      // The shared newsletter (28.11.2026) records the published privacy and consent versions the person agreed to.
+      const terms = await this.forms.terms('maxkampus');
+      if (!terms.available) return;
       const captchaToken = await this.recaptcha.createToken('newsletter_subscribe').catch(() => null);
-      await this.api.subscribe({ email: this.email.trim(), consent: true, captchaToken, source: 'kayit' });
+      await this.forms.subscribe('maxkampus', { email: this.email.trim(), consent: true, captchaToken, source: 'kayit',
+        privacyVersion: terms.privacyVersion, consentVersion: terms.consentVersion, website: '' });
     } catch { /* the registration does not depend on the newsletter */ }
   }
 }

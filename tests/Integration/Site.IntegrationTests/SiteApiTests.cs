@@ -231,7 +231,7 @@ public sealed class SiteApiTests : IAsyncLifetime
         {
             Assert.Equal("test-ekip@example.com", item.Recipient);
             Assert.Equal("maxkampüs: yeni iletişim mesajı", item.Subject);
-            Assert.Contains("https://admin.eduivme.com/dashboard/maxkampus/messages", item.Html);
+            Assert.Contains("https://admin.eduivme.com/dashboard/forms/maxkampus/messages", item.Html);
         });
         Assert.All(receipts, item =>
         {
@@ -243,7 +243,7 @@ public sealed class SiteApiTests : IAsyncLifetime
             Assert.DoesNotContain("mesaj 0", item.Html);
             Assert.DoesNotContain("test-iletisim@example.com", item.Html);
         });
-        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync("/api/site/sites/eduivme/contact", Contact("başka site"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync("/api/site/sites/baska-site/contact", Contact("başka site"))).StatusCode);
 
         Assert.Equal(HttpStatusCode.Forbidden, (await Client("Teacher").GetAsync("/api/site-admin/sites/maxkampus/messages")).StatusCode);
         var admin = Client("SystemAdmin");
@@ -259,35 +259,210 @@ public sealed class SiteApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Every_site_takes_contact_messages_and_the_admin_answers_by_email()
+    {
+        var client = Client(null);
+        foreach (var site in new[] { "eduivme", "maxkoc", "masterhizliokuma" })
+            Assert.Equal(HttpStatusCode.Accepted, (await client.PostAsJsonAsync($"/api/site/sites/{site}/contact", Contact(site))).StatusCode);
+        // A filled hidden field is a robot: accepted, nothing kept, nothing sent.
+        var before = _integrations.Sent.Count;
+        Assert.Equal(HttpStatusCode.Accepted, (await client.PostAsJsonAsync("/api/site/sites/maxkoc/contact", Contact("robot") with { Website = "http://spam.example" })).StatusCode);
+        Assert.Equal(before, _integrations.Sent.Count);
+        Assert.Contains(_integrations.Sent, item => item.Subject == "maxkoç: yeni iletişim mesajı" && item.Html.Contains("/dashboard/forms/maxkoc/messages"));
+        Assert.Contains(_integrations.Sent, item => item.Subject == "Master Hızlı Okuma: mesajınızı aldık");
+
+        var admin = Client("SystemAdmin");
+        var page = await admin.GetFromJsonAsync<SitePage<ContactMessageView>>("/api/site-admin/sites/maxkoc/messages", Json);
+        var message = Assert.Single(page!.Items);
+        // Another site's inbox does not reach the message.
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.PostAsJsonAsync($"/api/site-admin/sites/eduivme/messages/{message.Id}/reply", new ReplyRequest("Merhaba"))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsJsonAsync($"/api/site-admin/sites/maxkoc/messages/{message.Id}/reply", new ReplyRequest(" "))).StatusCode);
+
+        var reply = await admin.PostAsJsonAsync($"/api/site-admin/sites/maxkoc/messages/{message.Id}/reply", new ReplyRequest("Merhaba,\n\n<b>Teşekkürler</b>, döneceğiz."));
+        Assert.Equal(HttpStatusCode.OK, reply.StatusCode);
+        var answered = (await reply.Content.ReadFromJsonAsync<ContactMessageView>(Json))!;
+        Assert.NotNull(answered.AnsweredAt);
+        Assert.NotNull(answered.RepliedAt);
+        var mail = _integrations.Sent.Last();
+        Assert.Equal(SiteIntegrations.ContactReplyType, mail.Type);
+        Assert.Equal("test-iletisim@example.com", mail.Recipient);
+        Assert.Equal("maxkoç: mesajınıza yanıt", mail.Subject);
+        // What the admin wrote is encoded (Turkish letters too, as character references), never markup.
+        Assert.Contains("&lt;b&gt;", mail.Html);
+        Assert.DoesNotContain("<b>", mail.Html);
+        Assert.Equal("test-ekip@example.com", mail.Options?.ReplyTo);
+        Assert.Equal("maxkoç", mail.Options?.SenderName);
+        var open = await admin.GetFromJsonAsync<SitePage<ContactMessageView>>("/api/site-admin/sites/maxkoc/messages?status=open", Json);
+        Assert.Equal(0, open!.Total);
+
+        // When the e-mail cannot be queued the answer is not recorded.
+        _integrations.QueueOk = false;
+        var other = (await admin.GetFromJsonAsync<SitePage<ContactMessageView>>("/api/site-admin/sites/eduivme/messages", Json))!.Items.Single();
+        Assert.Equal((HttpStatusCode)502, (await admin.PostAsJsonAsync($"/api/site-admin/sites/eduivme/messages/{other.Id}/reply", new ReplyRequest("Merhaba"))).StatusCode);
+        _integrations.QueueOk = true;
+        Assert.Null((await admin.GetFromJsonAsync<SitePage<ContactMessageView>>("/api/site-admin/sites/eduivme/messages", Json))!.Items.Single().AnsweredAt);
+    }
+
+    [Fact]
     public async Task A_newsletter_address_counts_only_after_confirmation_and_can_leave()
     {
         var client = Client(null);
         const string email = "Test-Bulten@Example.com";
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/site/sites/maxkampus/newsletter", new SubscribeRequest(email, false, "t", "footer"))).StatusCode);
-        Assert.Equal(HttpStatusCode.Accepted, (await client.PostAsJsonAsync("/api/site/sites/maxkampus/newsletter", new SubscribeRequest(email, true, "t", "footer"))).StatusCode);
+        var terms = await client.GetFromJsonAsync<NewsletterTerms>("/api/site/sites/maxkampus/newsletter/terms", Json);
+        Assert.True(terms!.Available);
+        Assert.Equal("maxkampus-newsletter-consent", terms.ConsentSlug);
+        SubscribeRequest Join(bool consent = true) => new(email, consent, "t", "footer", terms.PrivacyVersion, terms.ConsentVersion);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/site/sites/maxkampus/newsletter", Join(false))).StatusCode);
+        // The texts were updated since the form opened.
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync("/api/site/sites/maxkampus/newsletter", Join() with { ConsentVersion = 1 })).StatusCode);
+        Assert.Equal(HttpStatusCode.Accepted, (await client.PostAsJsonAsync("/api/site/sites/maxkampus/newsletter", Join())).StatusCode);
         Assert.Equal(SiteIntegrations.NewsletterAction, _integrations.LastAction);
         // A second click within minutes sends no second e-mail.
-        Assert.Equal(HttpStatusCode.Accepted, (await client.PostAsJsonAsync("/api/site/sites/maxkampus/newsletter", new SubscribeRequest(email, true, "t", "footer"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Accepted, (await client.PostAsJsonAsync("/api/site/sites/maxkampus/newsletter", Join())).StatusCode);
         var sent = Assert.Single(_integrations.Emails);
         Assert.Equal("test-bulten@example.com", sent.Recipient);
-        var token = System.Text.RegularExpressions.Regex.Match(sent.Html, "/bulten/onay\\?t=([0-9a-f]{64})").Groups[1].Value;
-        Assert.Equal(64, token.Length);
+        var token = Link(sent.Html, "/bulten/onay");
+        var cancel = Link(sent.Html, "/bulten/ayril");
+        Assert.NotEqual(token, cancel);
+
+        await using (var db = Db())
+        {
+            // Only digests are kept.
+            var row = await db.Subscribers.SingleAsync(item => item.Email == "test-bulten@example.com");
+            Assert.Equal(SiteForms.HashToken(token), row.ConfirmationTokenHash);
+            Assert.Equal((terms.PrivacyVersion, terms.ConsentVersion), (row.PrivacyVersion, row.ConsentVersion));
+            Assert.DoesNotContain(await db.SubscriberTokens.Select(item => item.TokenHash).ToListAsync(), hash => hash == cancel || hash == token);
+        }
 
         var admin = Client("SystemAdmin");
         Assert.DoesNotContain("test-bulten", await admin.GetStringAsync("/api/site-admin/sites/maxkampus/subscribers.csv"));
         Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync("/api/site/sites/maxkampus/newsletter/confirm", new NewsletterTokenRequest(new string('0', 64)))).StatusCode);
+        // A link works only on its own site.
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync("/api/site/sites/maxkoc/newsletter/confirm", new NewsletterTokenRequest(token))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsJsonAsync("/api/site/sites/maxkampus/newsletter/confirm", new NewsletterTokenRequest(token))).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsJsonAsync("/api/site/sites/maxkampus/newsletter/confirm", new NewsletterTokenRequest(token))).StatusCode);
         var csv = await admin.GetStringAsync("/api/site-admin/sites/maxkampus/subscribers.csv");
         Assert.Contains("test-bulten@example.com", csv);
-        Assert.Contains("/bulten/ayril?t=" + token, csv);
+        Assert.DoesNotContain(token, csv);
 
-        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsJsonAsync("/api/site/sites/maxkampus/newsletter/unsubscribe", new NewsletterTokenRequest(token))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsJsonAsync("/api/site/sites/maxkampus/newsletter/unsubscribe", new NewsletterTokenRequest(cancel))).StatusCode);
         Assert.DoesNotContain("test-bulten", await admin.GetStringAsync("/api/site-admin/sites/maxkampus/subscribers.csv"));
         // Leaving cannot be undone by the old confirmation link.
         Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync("/api/site/sites/maxkampus/newsletter/confirm", new NewsletterTokenRequest(token))).StatusCode);
         var list = await admin.GetFromJsonAsync<SitePage<SubscriberView>>("/api/site-admin/sites/maxkampus/subscribers?status=unsubscribed", Json);
         Assert.Equal("Unsubscribed", Assert.Single(list!.Items).Status);
         Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync($"/api/site-admin/sites/maxkampus/subscribers/{list.Items[0].Id}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task The_newsletter_stays_closed_until_its_consent_text_is_published()
+    {
+        var client = Client(null);
+        _integrations.LegalVersions.Remove("eduivme-newsletter-consent");
+        try
+        {
+            var terms = await client.GetFromJsonAsync<NewsletterTerms>("/api/site/sites/eduivme/newsletter/terms", Json);
+            Assert.False(terms!.Available);
+            var refused = await client.PostAsJsonAsync("/api/site/sites/eduivme/newsletter", new SubscribeRequest("test-kapali@example.com", true, "t", null, 3, null));
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, refused.StatusCode);
+        }
+        finally
+        {
+            _integrations.LegalVersions["eduivme-newsletter-consent"] = 1;
+        }
+        var maxkoc = await client.GetFromJsonAsync<NewsletterTerms>("/api/site/sites/maxkoc/newsletter/terms", Json);
+        Assert.Equal("coaching-newsletter-consent", maxkoc!.ConsentSlug);
+        Assert.Equal(HttpStatusCode.Accepted, (await client.PostAsJsonAsync("/api/site/sites/maxkoc/newsletter",
+            new SubscribeRequest("test-koc@example.com", true, "t", "footer", maxkoc.PrivacyVersion, maxkoc.ConsentVersion))).StatusCode);
+        // maxkoç keeps the addresses its e-mails always used.
+        var mail = _integrations.Emails.Single(item => item.Recipient == "test-koc@example.com");
+        Assert.Contains("https://maxkoc.com/coaching/newsletter/confirm?token=", mail.Html);
+        Assert.Contains("https://maxkoc.com/coaching/newsletter/unsubscribe?token=", mail.Html);
+    }
+
+    [Fact]
+    public async Task A_way_out_moved_from_the_old_newsletter_still_works()
+    {
+        // Hızlı Okuma and Koçluk stored SHA-256 digests of their links; the move copies the digests.
+        const string oldToken = "Eski_Hizli-Okuma_baglantisi_0123456789";
+        var id = Guid.NewGuid();
+        await using (var db = Db())
+        {
+            db.Subscribers.Add(new SiteSubscriber
+            {
+                Id = id, Site = SiteRules.MasterHizliOkuma, Email = "test-eski@example.com", Status = SiteSubscriberStatus.Confirmed,
+                CreatedAt = DateTime.UtcNow.AddDays(-30), ConfirmedAt = DateTime.UtcNow.AddDays(-30), PrivacyVersion = 3, ConsentVersion = 2
+            });
+            db.SubscriberTokens.Add(new SiteSubscriberToken { Id = Guid.NewGuid(), SubscriberId = id, TokenHash = SiteForms.HashToken(oldToken), CreatedAt = DateTime.UtcNow });
+            await db.SaveChangesAsync();
+        }
+        var client = Client(null);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync("/api/site/sites/maxkoc/newsletter/unsubscribe", new NewsletterTokenRequest(oldToken))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsJsonAsync("/api/site/sites/masterhizliokuma/newsletter/unsubscribe", new NewsletterTokenRequest(oldToken))).StatusCode);
+        await using (var db = Db())
+            Assert.Equal(SiteSubscriberStatus.Unsubscribed, (await db.Subscribers.SingleAsync(item => item.Id == id)).Status);
+    }
+
+    [Fact]
+    public async Task A_newsletter_from_the_panel_goes_to_confirmed_readers_with_their_own_way_out()
+    {
+        var subscribers = new[] { ("test-k1@example.com", SiteSubscriberStatus.Confirmed), ("test-k2@example.com", SiteSubscriberStatus.Confirmed),
+            ("test-k3@example.com", SiteSubscriberStatus.Pending), ("test-k4@example.com", SiteSubscriberStatus.Unsubscribed) };
+        await using (var db = Db())
+        {
+            foreach (var (address, status) in subscribers)
+                db.Subscribers.Add(new SiteSubscriber { Id = Guid.NewGuid(), Site = SiteRules.Eduivme, Email = address, Status = status, CreatedAt = DateTime.UtcNow });
+            await db.SaveChangesAsync();
+        }
+        var admin = Client("SystemAdmin", "test-yonetici@example.com");
+        Assert.Equal(HttpStatusCode.Forbidden, (await Client("Teacher").GetAsync("/api/site-admin/sites/eduivme/campaigns")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsJsonAsync("/api/site-admin/sites/eduivme/campaigns", new CampaignRequest("", "kısa"))).StatusCode);
+        var created = await admin.PostAsJsonAsync("/api/site-admin/sites/eduivme/campaigns",
+            new CampaignRequest("Kasım bülteni", "## Yenilikler\n\n- Rehber sayfası\n- [Blog](https://eduivme.com/blog)\n\n<script>alert(1)</script> bir paragraf."));
+        Assert.Equal(HttpStatusCode.OK, created.StatusCode);
+        var campaign = (await created.Content.ReadFromJsonAsync<CampaignView>(Json))!;
+        Assert.Equal("Draft", campaign.Status);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.PostAsync($"/api/site-admin/sites/eduivme/campaigns/{campaign.Id}/test", null)).StatusCode);
+        var test = _integrations.Sent.Last();
+        Assert.Equal(("test-yonetici@example.com", "[Deneme] Kasım bülteni", SiteIntegrations.CampaignTestType), (test.Recipient, test.Subject, test.Type));
+        Assert.Contains("<h2", test.Html);
+        Assert.Contains("<li><a href=\"https://eduivme.com/blog\"", test.Html);
+        Assert.Contains("&lt;script&gt;", test.Html);
+        Assert.DoesNotContain("<script>", test.Html);
+
+        var started = await admin.PostAsync($"/api/site-admin/sites/eduivme/campaigns/{campaign.Id}/send", null);
+        Assert.Equal(HttpStatusCode.OK, started.StatusCode);
+        Assert.Equal(2, (await started.Content.ReadFromJsonAsync<CampaignView>(Json))!.RecipientCount);
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PutAsJsonAsync($"/api/site-admin/sites/eduivme/campaigns/{campaign.Id}", new CampaignRequest("Yeni konu", "Yeni metin, yirmi karakterden uzun."))).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsync($"/api/site-admin/sites/eduivme/campaigns/{campaign.Id}/send", null)).StatusCode);
+
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Site:ContactNotifyEmail"] = "test-ekip@example.com" }).Build();
+        await using (var db = Db())
+        {
+            Assert.True(await SiteCampaignSender.RunAsync(db, _integrations, configuration, DateTime.UtcNow, CancellationToken.None));
+            Assert.False(await SiteCampaignSender.RunAsync(db, _integrations, configuration, DateTime.UtcNow, CancellationToken.None));
+            Assert.Equal(SiteCampaignStatus.Sent, (await db.Campaigns.SingleAsync(item => item.Id == campaign.Id)).Status);
+        }
+        var mails = _integrations.Sent.Where(item => item.Type == SiteIntegrations.CampaignType).ToList();
+        Assert.Equal(["test-k1@example.com", "test-k2@example.com"], mails.Select(item => item.Recipient).Order().ToArray());
+        Assert.All(mails, item =>
+        {
+            Assert.Equal("Kasım bülteni", item.Subject);
+            Assert.StartsWith("https://eduivme.com/bulten/ayril?token=", item.Options?.UnsubscribeUrl);
+            Assert.Contains(item.Options!.UnsubscribeUrl!, item.Html);
+        });
+        Assert.NotEqual(mails[0].Options?.UnsubscribeUrl, mails[1].Options?.UnsubscribeUrl);
+        // A reader's own way out works.
+        var leave = Link(mails[0].Html, "/bulten/ayril");
+        Assert.Equal(HttpStatusCode.NoContent, (await Client(null).PostAsJsonAsync("/api/site/sites/eduivme/newsletter/unsubscribe", new NewsletterTokenRequest(leave))).StatusCode);
+
+        var view = await admin.GetFromJsonAsync<CampaignView>($"/api/site-admin/sites/eduivme/campaigns/{campaign.Id}", Json);
+        Assert.Equal(("Sent", 2, 2), (view!.Status, view.RecipientCount, view.QueuedCount));
+        var empty = (await (await admin.PostAsJsonAsync("/api/site-admin/sites/masterhizliokuma/campaigns", new CampaignRequest("Boş liste", "Kimseye gitmeyecek bir bülten metni."))).Content
+            .ReadFromJsonAsync<CampaignView>(Json))!;
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsync($"/api/site-admin/sites/masterhizliokuma/campaigns/{empty.Id}/send", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync($"/api/site-admin/sites/masterhizliokuma/campaigns/{empty.Id}")).StatusCode);
     }
 
     [Fact]
@@ -302,23 +477,32 @@ public sealed class SiteApiTests : IAsyncLifetime
         };
         SiteSubscriber Subscriber(string email, SiteSubscriberStatus status, DateTime created) => new()
         {
-            Id = Guid.NewGuid(), Site = SiteRules.Maxkampus, Email = email, Token = Convert.ToHexStringLower(Guid.NewGuid().ToByteArray()) + Convert.ToHexStringLower(Guid.NewGuid().ToByteArray()),
-            Status = status, CreatedAt = created
+            Id = Guid.NewGuid(), Site = SiteRules.Maxkampus, Email = email, Status = status, CreatedAt = created
         };
         db.ContactMessages.AddRange(
             Message(now.AddDays(-200), now.AddDays(-190)),   // answered long ago: goes
             Message(now.AddDays(-200), null),                 // still open: stays
             Message(now.AddDays(-400), null),                 // over a year: goes
             Message(now.AddDays(-10), now.AddDays(-9)));      // answered recently: stays
+        var unopened = Subscriber("test-a@example.com", SiteSubscriberStatus.Pending, now.AddDays(-8));
         db.Subscribers.AddRange(
-            Subscriber("test-a@example.com", SiteSubscriberStatus.Pending, now.AddDays(-8)),     // goes
+            unopened,                                                                            // goes
             Subscriber("test-b@example.com", SiteSubscriberStatus.Pending, now.AddDays(-1)),     // stays
             Subscriber("test-c@example.com", SiteSubscriberStatus.Confirmed, now.AddDays(-900))); // stays
+        db.SubscriberTokens.Add(new SiteSubscriberToken { Id = Guid.NewGuid(), SubscriberId = unopened.Id, TokenHash = SiteForms.HashToken("token-of-the-unopened-one"), CreatedAt = now });
         await db.SaveChangesAsync();
 
         Assert.Equal(3, await SiteRetention.RunAsync(db, now, CancellationToken.None));
         Assert.Equal(2, await db.ContactMessages.CountAsync());
         Assert.Equal(["test-b@example.com", "test-c@example.com"], await db.Subscribers.OrderBy(item => item.Email).Select(item => item.Email).ToArrayAsync());
+        Assert.False(await db.SubscriberTokens.AnyAsync(item => item.SubscriberId == unopened.Id));
+    }
+
+    private static string Link(string html, string path)
+    {
+        var match = System.Text.RegularExpressions.Regex.Match(html, System.Text.RegularExpressions.Regex.Escape(path) + "\\?token=([A-Za-z0-9_-]{20,128})");
+        Assert.True(match.Success, $"no {path} link");
+        return match.Groups[1].Value;
     }
 
     [Theory]
@@ -473,13 +657,15 @@ public sealed class SiteApiTests : IAsyncLifetime
 
     private SiteDbContext Db() => new(new DbContextOptionsBuilder<SiteDbContext>().UseSiteDatabase(_postgres.ConnectionString).Options);
 
-    private HttpClient Client(string? role)
+    private HttpClient Client(string? role, string? email = null)
     {
         var client = _factory.CreateClient();
         if (role is null) return client;
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(Secret)) { KeyId = "tests" };
+        List<Claim> claims = [new Claim("sub", Guid.NewGuid().ToString()), new Claim(ClaimTypes.Role, role)];
+        if (email is not null) claims.Add(new Claim("email", email));
         var token = new JwtSecurityToken(Issuer, Audience,
-            [new Claim("sub", Guid.NewGuid().ToString()), new Claim(ClaimTypes.Role, role)],
+            claims,
             expires: DateTime.UtcNow.AddMinutes(5), signingCredentials: new SigningCredentials(key, SecurityAlgorithms.HmacSha256));
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", new JwtSecurityTokenHandler().WriteToken(token));
         return client;
@@ -489,9 +675,19 @@ public sealed class SiteApiTests : IAsyncLifetime
     private sealed class FakeIntegrations() : SiteIntegrations(new HttpClient(), new ConfigurationBuilder().Build(), null!, NullLogger<SiteIntegrations>.Instance)
     {
         public bool CaptchaOk { get; set; } = true;
+        public bool QueueOk { get; set; } = true;
         public string? LastAction { get; private set; }
         public List<(string Recipient, string Html)> Emails { get; } = [];
-        public List<(string Recipient, string Subject, string Html, string Type)> Sent { get; } = [];
+        public List<(string Recipient, string Subject, string Html, string Type, EmailOptions? Options)> Sent { get; } = [];
+        /// <summary>Published legal pages by slug (all four consent texts and the privacy policy).</summary>
+        public Dictionary<string, int> LegalVersions { get; } = new()
+        {
+            ["privacy"] = 3, ["eduivme-newsletter-consent"] = 1, ["maxkampus-newsletter-consent"] = 2,
+            ["coaching-newsletter-consent"] = 4, ["speed-reading-newsletter-consent"] = 5
+        };
+
+        public override Task<int?> PublishedLegalVersionAsync(string slug, CancellationToken cancellationToken) =>
+            Task.FromResult(LegalVersions.TryGetValue(slug, out var version) ? version : (int?)null);
 
         public override Task<bool> CaptchaAcceptedAsync(string? token, string action, CancellationToken cancellationToken)
         {
@@ -500,14 +696,18 @@ public sealed class SiteApiTests : IAsyncLifetime
         }
 
         public override Task<bool> QueueEmailAsync(Guid messageId, string recipient, string subject, string html, CancellationToken cancellationToken,
-            string consumerType = NewsletterConfirmationType)
+            string consumerType = NewsletterConfirmationType, EmailOptions? options = null)
         {
+            if (!QueueOk) return Task.FromResult(false);
             lock (Emails)
             {
-                Sent.Add((recipient, subject, html, consumerType));
+                Sent.Add((recipient, subject, html, consumerType, options));
                 if (consumerType == NewsletterConfirmationType) Emails.Add((recipient, html));
             }
             return Task.FromResult(true);
         }
+
+        public override Task<IReadOnlyDictionary<Guid, string>> DeliveryStatusAsync(string consumerType, IReadOnlyList<Guid> messageIds,
+            CancellationToken cancellationToken) => Task.FromResult<IReadOnlyDictionary<Guid, string>>(new Dictionary<Guid, string>());
     }
 }
