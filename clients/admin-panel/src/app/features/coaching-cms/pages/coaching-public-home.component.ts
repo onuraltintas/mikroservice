@@ -6,6 +6,7 @@ import { CoachingCmsEntry, CoachingManagementPage, CoachingManagementService, Co
 import { parseCoachingCmsContent } from '../coaching-cms-content';
 import { SiteAnalyticsService } from '../../../core/services/site-analytics.service';
 import { SiteSeoService } from '../../../core/services/site-seo.service';
+import { coachingPublicHref } from '../coaching-public-paths';
 
 @Component({
   selector: 'app-coaching-public-home',
@@ -30,8 +31,8 @@ import { SiteSeoService } from '../../../core/services/site-seo.service';
             </div>
           }
           <div class="hero__actions">
-            <a [href]="hero()?.linkUrl || '/auth/register/student'" class="ds-btn ds-btn--primary ds-btn--large">{{ hero()?.linkLabel || 'Ücretsiz hesap aç' }}</a>
-            <a [href]="hero()?.secondaryLinkUrl || '#nasil'" class="ds-btn ds-btn--secondary ds-btn--large">{{ hero()?.secondaryLinkLabel || 'Nasıl çalışır?' }}</a>
+            <a [href]="href(hero()?.linkUrl) || '/auth/register/student'" class="ds-btn ds-btn--primary ds-btn--large">{{ hero()?.linkLabel || 'Ücretsiz hesap aç' }}</a>
+            <a [href]="href(hero()?.secondaryLinkUrl) || '#nasil'" class="ds-btn ds-btn--secondary ds-btn--large">{{ hero()?.secondaryLinkLabel || 'Nasıl çalışır?' }}</a>
           </div>
           <p class="hero__note">LGS ve YKS öğrencileri için. Veli ve öğretmen aynı planı kendi ekranından izler.</p>
         </div>
@@ -92,7 +93,7 @@ import { SiteSeoService } from '../../../core/services/site-seo.service';
             <h2 id="coaching-areas-title">{{ areaHeading()?.title || 'Herkes aynı planı kendi yerinden görür' }}</h2>
             @if (areaHeading()?.summary) { <p>{{ areaHeading()?.summary }}</p> }
           </div>
-          @if (areaHeading()?.linkUrl) { <a [href]="areaHeading()?.linkUrl" class="ds-link">{{ areaHeading()?.linkLabel || 'Ayrıntılar' }}</a> }
+          @if (areaHeading()?.linkUrl) { <a [href]="href(areaHeading()?.linkUrl)" class="ds-link">{{ areaHeading()?.linkLabel || 'Ayrıntılar' }}</a> }
         </div>
         @if (blocks().length) {
           <div class="cards cards--people" aria-label="Koçluk ana sayfa içerikleri">
@@ -209,7 +210,7 @@ import { SiteSeoService } from '../../../core/services/site-seo.service';
                   }
                   <div class="plan__actions">
                     @if (plan.isContactOnly) {
-                      <a routerLink="/coaching/pages/kurumlar" [queryParams]="campaign()" class="ds-btn ds-btn--secondary ds-btn--block">{{ plan.audience === 'Institution' ? 'Kurum çözümlerini incele' : 'Bilgi al' }}</a>
+                      <a routerLink="/kurumlar" [queryParams]="campaign()" class="ds-btn ds-btn--secondary ds-btn--block">{{ plan.audience === 'Institution' ? 'Kurum çözümlerini incele' : 'Bilgi al' }}</a>
                     } @else {
                       <a [routerLink]="registerLink(plan)" [queryParams]="registerParams(plan)" [attr.data-testid]="'plan-register-' + plan.slug" (click)="selectPlan(plan)" class="ds-btn ds-btn--primary ds-btn--block">{{ plan.audience === 'Teacher' ? 'Öğretmen olarak kaydol' : plan.audience === 'Institution' ? 'Kurum olarak kaydol' : ((plan.trialDays ?? 0) > 0 ? 'Kaydol ve ücretsiz dene' : 'Kaydol ve başla') }}</a>
                       <a routerLink="/auth/login" [queryParams]="{ returnUrl: plan.audience === 'Teacher' ? '/coaching-portal' : '/coaching-portal/account/payments' }" class="ds-link plan__login">Hesabım var, giriş yap</a>
@@ -233,11 +234,11 @@ import { SiteSeoService } from '../../../core/services/site-seo.service';
         <section class="section" aria-labelledby="public-blog-title">
           <div class="section-head section-head--row" publicReveal>
             <div><h2 id="public-blog-title">{{ blogHeading()?.title || 'Daha iyi bir çalışma rutini için' }}</h2>@if (blogHeading()?.summary) { <p>{{ blogHeading()?.summary }}</p> }</div>
-            <a [href]="blogHeading()?.linkUrl || '/coaching/blog'" class="ds-link">{{ blogHeading()?.linkLabel || 'Tüm yazılar' }}</a>
+            <a [href]="href(blogHeading()?.linkUrl) || '/blog'" class="ds-link">{{ blogHeading()?.linkLabel || 'Tüm yazılar' }}</a>
           </div>
           <div class="cards">
             @for (post of blog().items; track post.id; let index = $index) {
-              <a [routerLink]="['/coaching/blog', post.slug]" class="card card--link public-lift" [attr.data-tone]="tone(index)" [publicReveal]="index">
+              <a [routerLink]="['/blog', post.slug]" class="card card--link public-lift" [attr.data-tone]="tone(index)" [publicReveal]="index">
                 @if (isCoachingMediaUrl(post.coverImageUrl)) { <img [src]="post.coverImageUrl" [alt]="post.title" class="card__image" /> } @else { <span class="card__band" aria-hidden="true"></span> }
                 <p class="card__meta">{{ post.publishedAt || post.scheduledPublishAt || post.updatedAt || post.createdAt | date:'dd.MM.yyyy' }}@if (post.author) {, {{ post.author }}}</p>
                 <h3>{{ post.title }}</h3>
@@ -290,13 +291,15 @@ import { SiteSeoService } from '../../../core/services/site-seo.service';
           <h2 id="coaching-cta-title">{{ closingCta()?.title || 'Bu haftanın planını bugün kur.' }}</h2>
           <p>{{ closingCta()?.summary || 'Hesap açmak ücretsiz. Boş saatlerini gir, ilk haftan hazır olsun.' }}</p>
         </div>
-        <a [href]="closingCta()?.linkUrl || '/auth/register/student'" class="ds-btn ds-btn--large closing__cta">{{ closingCta()?.linkLabel || 'Ücretsiz hesap aç' }}</a>
+        <a [href]="href(closingCta()?.linkUrl) || '/auth/register/student'" class="ds-btn ds-btn--large closing__cta">{{ closingCta()?.linkLabel || 'Ücretsiz hesap aç' }}</a>
       </section>
     </div>
   `,
   styleUrls: ['./coaching-public-home-hero.scss', './coaching-public-home.component.scss', './coaching-public-home-plans.scss']
 })
 export class CoachingPublicHomeComponent implements OnInit {
+  /** CMS links written before 29.11.2026 point at /coaching/...; they are shown with the new addresses. */
+  readonly href = coachingPublicHref;
   private readonly service = inject(CoachingManagementService);
   private readonly seo = inject(SiteSeoService);
   private readonly analytics = inject(SiteAnalyticsService);
@@ -337,9 +340,9 @@ export class CoachingPublicHomeComponent implements OnInit {
         const hero = blocks[0] ?? null;
         this.hero.set(hero);
         this.seo.apply({ title: hero?.seoTitle || `${hero?.title || 'Öğrenci Koçluğu'} | maxkoç`, description: hero?.seoDescription || hero?.summary,
-          path: '/coaching', jsonLd: this.seo.organization() });
+          path: '/', jsonLd: this.seo.organization() });
       },
-      error: () => { this.hero.set(null); this.seo.apply({ title: 'Öğrenci Koçluğu | maxkoç', path: '/coaching', jsonLd: this.seo.organization() }); }
+      error: () => { this.hero.set(null); this.seo.apply({ title: 'Öğrenci Koçluğu | maxkoç', path: '/', jsonLd: this.seo.organization() }); }
     });
     this.loadSingleBlock('HomeAreaHeading', this.areaHeading);
     this.loadSingleBlock('HomeProcessHeading', this.processHeading);

@@ -33,6 +33,8 @@ describe('CoachingPublicCmsLayoutComponent', () => {
     expect(service.getPublicCmsBlocks).toHaveBeenCalledWith('HomeBranding');
     expect(fixture.nativeElement.textContent).toContain('Koçluk için açıklama');
     expect(fixture.nativeElement.textContent).toContain('SSS');
-    expect(fixture.nativeElement.querySelector('a[href="/coaching/faq"]')).not.toBeNull();
+    // 29.11.2026: menus saved with the old /coaching addresses are shown with the new ones.
+    expect(fixture.nativeElement.querySelector('a[href="/sss"]')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('a[href="/blog"]')).not.toBeNull();
   });
 });

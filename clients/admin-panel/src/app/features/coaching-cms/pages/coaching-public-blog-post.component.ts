@@ -6,6 +6,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { switchMap } from 'rxjs';
 import { CoachingCmsEntry, CoachingManagementService } from '../../../core/services/coaching-management.service';
 import { parseCoachingCmsContent } from '../coaching-cms-content';
+import { maxkocBlogPost } from '../coaching-public-paths';
 
 @Component({
   selector: 'app-coaching-public-blog-post',
@@ -14,13 +15,13 @@ import { parseCoachingCmsContent } from '../coaching-cms-content';
   template: `
     @if (loading()) { <p role="status" class="status">Yazı yükleniyor…</p> }
     @if (error()) {
-      <section role="alert" class="sub sub--narrow"><div class="article"><h1>Yazı bulunamadı</h1><p>{{ error() }}</p><a routerLink="/coaching/blog" class="ds-link">Tüm yazılara dön</a></div></section>
+      <section role="alert" class="sub sub--narrow"><div class="article"><h1>Yazı bulunamadı</h1><p>{{ error() }}</p><a routerLink="/blog" class="ds-link">Tüm yazılara dön</a></div></section>
     }
     @if (post(); as content) {
       <div class="sub sub--narrow">
         <header class="band-hero">
           <div class="band-hero__glow" aria-hidden="true"><span class="band-hero__blob band-hero__blob--ink"></span><span class="band-hero__blob band-hero__blob--sun"></span></div>
-          <nav aria-label="Sayfa yolu" class="crumb"><a routerLink="/coaching/blog">Koçluk kaynakları</a><span aria-hidden="true">/</span><span>Yazı</span></nav>
+          <nav aria-label="Sayfa yolu" class="crumb"><a routerLink="/blog">Koçluk kaynakları</a><span aria-hidden="true">/</span><span>Yazı</span></nav>
           <h1>{{ content.title }}</h1>
           @if (content.summary) { <p class="band-hero__lead">{{ content.summary }}</p> }
           <p class="band-hero__meta">{{ content.publishedAt || content.scheduledPublishAt || content.updatedAt || content.createdAt | date:'dd.MM.yyyy' }}@if (content.author) {, {{ content.author }}}</p>
@@ -38,7 +39,7 @@ import { parseCoachingCmsContent } from '../coaching-cms-content';
           <div><p class="call__title">Bu haftanın planını bugün kur.</p><p>Hesap açmak ücretsiz. Boş saatlerini gir, ilk haftan hazır olsun.</p></div>
           <a routerLink="/auth/register/student" class="ds-btn ds-btn--large call__cta">Ücretsiz hesap aç</a>
         </aside>
-        <a routerLink="/coaching/blog" class="ds-link">Diğer yazıları keşfet</a>
+        <a routerLink="/blog" class="ds-link">Diğer yazıları keşfet</a>
       </div>
     }
   `,
@@ -64,11 +65,11 @@ export class CoachingPublicBlogPostComponent implements OnInit {
         const published = post.publishedAt || post.scheduledPublishAt || post.createdAt;
         const image = this.isCoachingMediaUrl(post.coverImageUrl) ? post.coverImageUrl : null;
         this.seo.apply({ title: post.seoTitle || `${post.title} | maxkoç`, description: post.seoDescription || post.summary,
-          path: `/coaching/blog/${post.slug}`, image, type: 'article', jsonLd: {
+          path: maxkocBlogPost(post.slug), image, type: 'article', jsonLd: {
             '@context': 'https://schema.org', '@type': 'BlogPosting', headline: post.title, description: post.seoDescription || post.summary || undefined,
             datePublished: published, dateModified: post.updatedAt || published, inLanguage: 'tr-TR',
             author: post.author ? { '@type': 'Person', name: post.author } : { '@type': 'Organization', name: 'eduivme' },
-            publisher: { '@type': 'Organization', name: 'eduivme' }, mainEntityOfPage: this.seo.absolute(`/coaching/blog/${post.slug}`),
+            publisher: { '@type': 'Organization', name: 'eduivme' }, mainEntityOfPage: this.seo.absolute(maxkocBlogPost(post.slug)),
             ...(image ? { image: this.seo.absolute(image) } : {}) } });
       },
       error: () => { this.post.set(null); this.error.set('Yayınlanan Koçluk yazısı bulunamadı.'); this.loading.set(false); }

@@ -4,6 +4,7 @@ import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { CoachingCmsEntry, CoachingCmsNavigationItem, CoachingManagementService } from '../../../core/services/coaching-management.service';
 import { SiteAnalyticsService } from '../../../core/services/site-analytics.service';
 import { ThemeToggleComponent } from '../../../shared/public-site/theme-toggle.component';
+import { coachingPublicHref } from '../coaching-public-paths';
 
 @Component({
   selector: 'app-coaching-public-cms-layout',
@@ -14,21 +15,21 @@ import { ThemeToggleComponent } from '../../../shared/public-site/theme-toggle.c
       <a class="skip ds-btn ds-btn--primary" href="#main-content">İçeriğe geç</a>
       <header class="site__header">
         <div class="site__bar">
-          <a routerLink="/coaching" class="site__brand" aria-label="maxkoç ana sayfası">
+          <a routerLink="/" class="site__brand" aria-label="maxkoç ana sayfası">
             <img src="brand/maxkoc.svg" alt="" width="40" height="40">
             <span><span class="site__name">{{ branding()?.title || 'maxkoç' }}</span><span class="site__note">{{ branding()?.eyebrow || 'Öğrenci koçluğu' }}</span></span>
           </a>
           <nav class="site__nav" aria-label="Koçluk içerik menüsü">
             @for (item of navigation(); track item.id) {
-              <a [href]="item.url" [target]="item.openInNewTab ? '_blank' : null" [rel]="item.openInNewTab ? 'noopener noreferrer' : null">{{ item.label }}</a>
+              <a [href]="href(item.url)" [target]="item.openInNewTab ? '_blank' : null" [rel]="item.openInNewTab ? 'noopener noreferrer' : null">{{ item.label }}</a>
             }
             <!-- 29.11.2026: the contact page is always in the menu unless the editors already put it there. -->
-            @if (!menuHasContact()) { <a routerLink="/coaching/iletisim" ariaCurrentWhenActive="page" routerLinkActive="site__nav-on">İletişim</a> }
+            @if (!menuHasContact()) { <a routerLink="/iletisim" ariaCurrentWhenActive="page" routerLinkActive="site__nav-on">İletişim</a> }
           </nav>
           <div class="site__actions">
             <app-theme-toggle />
             <a href="/auth/login?returnUrl=%2Fcoaching-portal" class="ds-btn ds-btn--quiet">Giriş yap</a>
-            <a [href]="branding()?.linkUrl || '/auth/register/student'" class="ds-btn ds-btn--primary">{{ branding()?.linkLabel || 'Ücretsiz başla' }}</a>
+            <a [href]="href(branding()?.linkUrl) || '/auth/register/student'" class="ds-btn ds-btn--primary">{{ branding()?.linkLabel || 'Ücretsiz başla' }}</a>
           </div>
         </div>
       </header>
@@ -41,10 +42,10 @@ import { ThemeToggleComponent } from '../../../shared/public-site/theme-toggle.c
           </div>
           <nav class="site__links" aria-label="Alt menü">
             @for (item of footerNavigation(); track item.id) {
-              <a [href]="item.url" [target]="item.openInNewTab ? '_blank' : null" [rel]="item.openInNewTab ? 'noopener noreferrer' : null">{{ item.label }}</a>
+              <a [href]="href(item.url)" [target]="item.openInNewTab ? '_blank' : null" [rel]="item.openInNewTab ? 'noopener noreferrer' : null">{{ item.label }}</a>
             }
-            <a routerLink="/coaching/iletisim">İletişim</a>
-            <a routerLink="/coaching/newsletter">Bültene abone ol</a>
+            <a routerLink="/iletisim">İletişim</a>
+            <a routerLink="/bulten">Bültene abone ol</a>
             <a routerLink="/legal/privacy">Gizlilik politikası</a>
             <a routerLink="/legal/kvkk">KVKK aydınlatma metni</a>
             @if (analytics.measurementId()) { <button type="button" data-testid="cookie-preferences" (click)="analytics.reopen()">Çerez tercihleri</button> }
@@ -98,7 +99,9 @@ export class CoachingPublicCmsLayoutComponent implements OnInit {
   readonly analytics = inject(SiteAnalyticsService);
   readonly navigation = signal<CoachingCmsNavigationItem[]>([]);
   readonly footerNavigation = signal<CoachingCmsNavigationItem[]>([]);
-  readonly menuHasContact = computed(() => this.navigation().some(item => /\/iletisim(?:[/?#]|$)/.test(item.url ?? '')));
+  readonly menuHasContact = computed(() => this.navigation().some(item => /\/iletisim(?:[/?#]|$)/.test(coachingPublicHref(item.url))));
+  /** Menus written before 29.11.2026 point at /coaching/...; they are shown with the new addresses. */
+  readonly href = coachingPublicHref;
   readonly branding = signal<CoachingCmsEntry | null>(null);
   readonly currentYear = new Date().getFullYear();
 

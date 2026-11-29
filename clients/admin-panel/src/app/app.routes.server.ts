@@ -18,7 +18,7 @@ export const serverRoutes: ServerRoute[] = [
     renderMode: RenderMode.Client
   },
   {
-    // Coaching CMS pages are public and parameterized; load them client-side to avoid prerendering dynamic slugs.
+    // Old Koçluk addresses (29.11.2026: redirected to the root of maxkoc.com).
     path: 'coaching/**',
     renderMode: RenderMode.Client
   },
@@ -45,6 +45,24 @@ export const serverRoutes: ServerRoute[] = [
   },
   {
     path: 'bulten/**',
+    renderMode: RenderMode.Client
+  },
+  {
+    // 29.11.2026: maxkoc.com's public pages at the root; only on that address and filled from the CMS, so in the browser.
+    path: 'sss',
+    renderMode: RenderMode.Client
+  },
+  {
+    path: 'blog',
+    renderMode: RenderMode.Client
+  },
+  {
+    path: 'blog/**',
+    renderMode: RenderMode.Client
+  },
+  {
+    // A Koçluk CMS page by its slug (maxkoc.com/kurumlar).
+    path: ':slug',
     renderMode: RenderMode.Client
   },
   {

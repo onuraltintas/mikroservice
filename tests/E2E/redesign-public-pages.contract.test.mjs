@@ -16,10 +16,14 @@ const block = (head) => {
   throw new Error(head);
 };
 
-test('maxkoc.com "/" opens the public Koçluk page, not the sign-in page', () => {
+test('maxkoc.com "/" opens the public Koçluk page itself, not the sign-in page (29.11.2026: at the root)', () => {
   const site = block('maxkoc.com:80');
-  assert.match(site, /@root path \/\n\s*redir @root \/coaching 302/);
-  assert.doesNotMatch(site, /redir @root \/coaching-portal/);
+  assert.doesNotMatch(site, /redir @root/, 'the root is no longer redirected');
+  const routes = read('clients/admin-panel/src/app/app.routes.ts');
+  assert.match(routes, /canMatch: \[maxkocSiteHost\],\s*loadComponent: \(\) => import\('\.\/features\/coaching-cms\/layout\/coaching-public-cms-layout\.component'\)/);
+  assert.ok(routes.indexOf('maxkocSiteHost],') < routes.indexOf("redirectTo: 'dashboard'"), 'the maxkoç site is matched before the dashboard redirect');
+  const server = read('clients/admin-panel/src/server.ts');
+  assert.match(server, /res\.redirect\(301, /, 'old /coaching addresses answer with a permanent redirect');
 });
 
 test('eduivme.com serves its own page and still sends sign-in, management and Koçluk addresses where they belong', () => {

@@ -376,8 +376,8 @@ public sealed class SiteApiTests : IAsyncLifetime
             new SubscribeRequest("test-koc@example.com", true, "t", "footer", maxkoc.PrivacyVersion, maxkoc.ConsentVersion))).StatusCode);
         // maxkoç keeps the addresses its e-mails always used.
         var mail = _integrations.Emails.Single(item => item.Recipient == "test-koc@example.com");
-        Assert.Contains("https://maxkoc.com/coaching/newsletter/confirm?token=", mail.Html);
-        Assert.Contains("https://maxkoc.com/coaching/newsletter/unsubscribe?token=", mail.Html);
+        Assert.Contains("https://maxkoc.com/bulten/onay?token=", mail.Html);
+        Assert.Contains("https://maxkoc.com/bulten/ayril?token=", mail.Html);
     }
 
     [Fact]

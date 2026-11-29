@@ -6,6 +6,7 @@ import { SiteSeoService } from '../../../core/services/site-seo.service';
 import { switchMap } from 'rxjs';
 import { CoachingCmsEntry, CoachingManagementService } from '../../../core/services/coaching-management.service';
 import { parseCoachingCmsContent } from '../coaching-cms-content';
+import { maxkocPage } from '../coaching-public-paths';
 
 @Component({
   selector: 'app-coaching-public-page',
@@ -14,13 +15,13 @@ import { parseCoachingCmsContent } from '../coaching-cms-content';
   template: `
     @if (loading()) { <p role="status" class="status">Sayfa yükleniyor…</p> }
     @if (error()) {
-      <section role="alert" class="sub sub--narrow"><div class="article"><h1>İçerik bulunamadı</h1><p>{{ error() }}</p><a routerLink="/coaching" class="ds-link">Koçluk ana sayfasına dön</a></div></section>
+      <section role="alert" class="sub sub--narrow"><div class="article"><h1>İçerik bulunamadı</h1><p>{{ error() }}</p><a routerLink="/" class="ds-link">Koçluk ana sayfasına dön</a></div></section>
     }
     @if (page(); as content) {
       <div class="sub sub--narrow">
         <header class="band-hero">
           <div class="band-hero__glow" aria-hidden="true"><span class="band-hero__blob band-hero__blob--ink"></span><span class="band-hero__blob band-hero__blob--sun"></span></div>
-          <nav aria-label="Sayfa yolu" class="crumb"><a routerLink="/coaching">maxkoç</a><span aria-hidden="true">/</span><span>{{ content.title }}</span></nav>
+          <nav aria-label="Sayfa yolu" class="crumb"><a routerLink="/">maxkoç</a><span aria-hidden="true">/</span><span>{{ content.title }}</span></nav>
           <h1>{{ content.title }}</h1>
           @if (content.summary) { <p class="band-hero__lead">{{ content.summary }}</p> }
         </header>
@@ -55,7 +56,7 @@ export class CoachingPublicPageComponent implements OnInit {
       next: page => {
         this.page.set(page); this.error.set(null); this.loading.set(false);
         this.seo.apply({ title: page.seoTitle || `${page.title} | maxkoç`, description: page.seoDescription || page.summary,
-          path: `/coaching/pages/${page.slug}`, jsonLd: { '@context': 'https://schema.org', '@type': 'WebPage', name: page.title,
+          path: maxkocPage(page.slug), jsonLd: { '@context': 'https://schema.org', '@type': 'WebPage', name: page.title,
             description: page.seoDescription || page.summary || undefined, inLanguage: 'tr-TR' } });
       },
       error: () => { this.page.set(null); this.error.set('Yayınlanan Koçluk sayfası bulunamadı.'); this.loading.set(false); }

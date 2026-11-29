@@ -24,7 +24,7 @@ import { CoachingCmsEntry, CoachingManagementPage, CoachingManagementService } f
           <article class="card public-lift" [attr.data-tone]="tone(index)" [publicReveal]="index % 2">
             @if (isCoachingMediaUrl(post.coverImageUrl)) { <img [src]="post.coverImageUrl" [alt]="post.title" class="card__image" /> }
             <p class="card__meta">{{ post.publishedAt || post.scheduledPublishAt || post.updatedAt || post.createdAt | date:'dd MMMM yyyy' }}@if (post.author) {<span>, {{ post.author }}</span>}</p>
-            <h2><a [routerLink]="['/coaching/blog', post.slug]">{{ post.title }}</a></h2>
+            <h2><a [routerLink]="['/blog', post.slug]">{{ post.title }}</a></h2>
             <p class="card__lead">{{ post.summary || post.content.slice(0, 400) }}</p>
             <span class="card__more" aria-hidden="true">Yazıyı oku</span>
           </article>
@@ -57,7 +57,7 @@ export class CoachingPublicBlogComponent implements OnInit {
         const heading = blocks[0] ?? null;
         this.heading.set(heading);
         this.seo.apply({ title: heading?.seoTitle || `${heading?.title || 'Koçluk yazıları'} | maxkoç`,
-          description: heading?.seoDescription || heading?.summary || 'LGS, YKS ve planlı çalışma üzerine koçluk yazıları.', path: '/coaching/blog' });
+          description: heading?.seoDescription || heading?.summary || 'LGS, YKS ve planlı çalışma üzerine koçluk yazıları.', path: '/blog' });
       },
       error: () => this.heading.set(null)
     });

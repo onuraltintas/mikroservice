@@ -5,7 +5,7 @@ import { Meta, Title } from '@angular/platform-browser';
 export interface SiteSeo {
   title: string;
   description?: string | null;
-  /** Path of the page, for example `/coaching/blog/lgs`; the canonical and og:url use it. */
+  /** Path of the page, for example `/blog/lgs`; the canonical and og:url use it. */
   path: string;
   image?: string | null;
   type?: 'website' | 'article';

@@ -40,9 +40,8 @@ maxkoc.com:80 {
 	}
 
 	route {
-		# Redesign 18.11.2026: the address opens the public Koçluk page; signed-in students reach the portal from it.
-		@root path /
-		redir @root /coaching 302
+		# 29.11.2026: the public Koçluk site is at the root of maxkoc.com (admin-panel app); the old /coaching addresses
+		# answer there with a permanent redirect to their new ones.
 
 		@parentPages path /coaching-portal/parent /coaching-portal/parent/*
 		redir @parentPages https://veli.maxkoc.com{uri} 302

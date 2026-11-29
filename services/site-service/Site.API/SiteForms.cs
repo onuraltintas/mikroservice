@@ -56,16 +56,16 @@ public static class SiteBrands
         _ => configuration["Site:EduivmePublicUrl"] ?? "https://eduivme.com"
     }).TrimEnd('/');
 
+    // 29.11.2026: maxkoç's pages are at the root of maxkoc.com, so its links are /bulten/onay and /bulten/ayril like
+    // eduivme's and maxkampüs'; links in e-mails sent before that answer with a permanent redirect (admin-panel server).
     public static string ConfirmPath(string site) => site switch
     {
-        SiteRules.Maxkoc => "/coaching/newsletter/confirm",
         SiteRules.MasterHizliOkuma => "/newsletter/confirm",
         _ => "/bulten/onay"
     };
 
     public static string LeavePath(string site) => site switch
     {
-        SiteRules.Maxkoc => "/coaching/newsletter/unsubscribe",
         SiteRules.MasterHizliOkuma => "/newsletter/unsubscribe",
         _ => "/bulten/ayril"
     };

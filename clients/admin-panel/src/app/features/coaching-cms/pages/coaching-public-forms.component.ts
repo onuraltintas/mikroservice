@@ -8,7 +8,7 @@ import { SiteNewsletterResultComponent } from '../../../shared/site-forms/site-n
 import { RevealDirective } from '../../../shared/public-site/reveal.directive';
 
 
-/** maxkoc.com/coaching/iletisim (28.11.2026): the shared contact form; messages reach İletişim ve bülten › maxkoç. */
+/** maxkoc.com/iletisim (28.11.2026; at the root since 29.11.2026): the shared contact form; messages reach İletişim ve bülten › maxkoç. */
 @Component({
   selector: 'app-coaching-public-contact',
   standalone: true,
@@ -41,11 +41,11 @@ export class CoachingPublicContactComponent implements OnInit {
   private readonly seo = inject(SiteSeoService);
 
   ngOnInit(): void {
-    this.seo.apply({ title: 'İletişim | maxkoç', description: 'maxkoç ekibine yazın: planlar, kurum kullanımı ve sorularınız için iletişim formu.', path: '/coaching/iletisim' });
+    this.seo.apply({ title: 'İletişim | maxkoç', description: 'maxkoç ekibine yazın: planlar, kurum kullanımı ve sorularınız için iletişim formu.', path: '/iletisim' });
   }
 }
 
-/** maxkoc.com/coaching/newsletter: the shared newsletter sign-up of the four sites (28.11.2026). */
+/** maxkoc.com/bulten: the shared newsletter sign-up of the four sites (28.11.2026). */
 @Component({
   selector: 'app-coaching-newsletter-signup',
   standalone: true,
@@ -68,11 +68,11 @@ export class CoachingNewsletterSignupComponent implements OnInit {
   private readonly seo = inject(SiteSeoService);
 
   ngOnInit(): void {
-    this.seo.apply({ title: 'Bülten | maxkoç', description: 'maxkoç bültenine abone ol: çalışma ipuçları, sınav hazırlığı yazıları ve duyurular.', path: '/coaching/newsletter' });
+    this.seo.apply({ title: 'Bülten | maxkoç', description: 'maxkoç bültenine abone ol: çalışma ipuçları, sınav hazırlığı yazıları ve duyurular.', path: '/bulten' });
   }
 }
 
-/** /coaching/newsletter/confirm and /unsubscribe: the links in maxkoç newsletter e-mails, old ones included. */
+/** /bulten/onay and /bulten/ayril: the links in maxkoç newsletter e-mails (old /coaching/newsletter links redirect here). */
 @Component({
   selector: 'app-coaching-newsletter-result',
   standalone: true,
@@ -80,7 +80,7 @@ export class CoachingNewsletterSignupComponent implements OnInit {
   imports: [SiteNewsletterResultComponent],
   template: `
     <div class="sub sub--narrow">
-      <div class="form-card"><app-site-newsletter-result site="maxkoc" [mode]="mode()" homeLink="/coaching" /></div>
+      <div class="form-card"><app-site-newsletter-result site="maxkoc" [mode]="mode()" homeLink="/" /></div>
     </div>
   `,
   styleUrls: ['./coaching-public-subpage.scss', './coaching-public-forms.scss']
@@ -93,7 +93,7 @@ export class CoachingNewsletterResultComponent implements OnInit {
   ngOnInit(): void {
     this.seo.apply({
       title: this.mode() === 'leave' ? 'Bültenden ayrıl | maxkoç' : 'Bülten onayı | maxkoç',
-      path: this.mode() === 'leave' ? '/coaching/newsletter/unsubscribe' : '/coaching/newsletter/confirm', noIndex: true
+      path: this.mode() === 'leave' ? '/bulten/ayril' : '/bulten/onay', noIndex: true
     });
   }
 }
