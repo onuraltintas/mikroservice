@@ -1,4 +1,5 @@
-import { HttpRequest } from '@angular/common/http';
+import { HttpErrorResponse, HttpRequest } from '@angular/common/http';
+import { isMissing } from './seo';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
@@ -109,5 +110,14 @@ describe('signed-in guard (21.11.2026 live test)', () => {
       { provide: MaxkampusSession, useValue: { ensure: () => new Promise(resolve => setTimeout(() => resolve(false))) } }] });
     const result = await TestBed.runInInjectionContext(() => signedIn({} as never, { url: '/panel' } as never));
     expect(TestBed.inject(Router).serializeUrl(result as never)).toBe('/giris?donus=%2Fpanel');
+  });
+});
+
+describe('maxkampus noindex (04.12.2026)', () => {
+  it('treats only a missing item as noindex, not a temporary failure', () => {
+    expect(isMissing(new HttpErrorResponse({ status: 404 }))).toBe(true);
+    expect(isMissing(new HttpErrorResponse({ status: 503 }))).toBe(false);
+    expect(isMissing(new HttpErrorResponse({ status: 0 }))).toBe(false);
+    expect(isMissing(new Error('x'))).toBe(false);
   });
 });

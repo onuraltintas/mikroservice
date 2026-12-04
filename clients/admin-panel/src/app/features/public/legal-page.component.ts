@@ -89,7 +89,9 @@ export class PlatformLegalPageComponent implements OnInit {
       description: (LEGAL_DESCRIPTIONS[slug]?.(brand) ?? summary(page?.content)) || `${brand} yasal belgeleri.`,
       path: `/legal/${slug}`,
       siteName: brand,
-      noIndex: !page
+      // 04.12.2026: only a document that does not exist is kept out of search. A failed request (timeout, 5xx) is
+      // temporary; marking the page noindex then made Google drop a published document.
+      noIndex: !page && !this.error()
     });
   }
 }

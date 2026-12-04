@@ -1,6 +1,15 @@
 import { DOCUMENT } from '@angular/common';
 import { Injectable, inject } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
 import { Meta, Title } from '@angular/platform-browser';
+
+/**
+ * 04.12.2026: whether a failed request means the item does not exist (404). Only then is a page marked noindex; a
+ * timeout or server error is temporary, and Search Console had dropped published posts and legal texts for it.
+ */
+export function isMissing(error: unknown): boolean {
+  return error instanceof HttpErrorResponse && (error.status === 404 || error.status === 410);
+}
 
 export const SITE_ORIGIN = 'https://maxkampus.com';
 const SUFFIX = ' | maxkampüs';

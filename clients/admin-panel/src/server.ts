@@ -7,7 +7,7 @@ import {
 import express from 'express';
 import { join } from 'node:path';
 import { googleAuthOpenerPolicy, resolveServerAllowedHosts, serverTrustProxyHeaders } from './server-config';
-import { CachedFetcher, SITE_BRAND_NAME, SitemapEntry, SocialPreview, brandForHost, buildRobots, buildEduivmeSitemap, buildSitemap, cmsPreviewTarget, enrichHead, isEduivmeSiteHost, isMaxkocSiteHost, permanentRedirect, productPagePreviewTarget, publicOrigin } from './server-site';
+import { CachedFetcher, SITE_BRAND_NAME, SitemapEntry, SocialPreview, brandForHost, buildRobots, buildEduivmeSitemap, buildSitemap, cmsPreviewTarget, enrichHead, isEduivmeSiteHost, isMaxkocSiteHost, pageCanonical, permanentRedirect, productPagePreviewTarget, publicOrigin } from './server-site';
 
 const browserDistFolder = join(import.meta.dirname, '../browser');
 
@@ -133,7 +133,8 @@ app.use((req, res, next) => {
       if (!(response.headers.get('content-type') ?? '').includes('text/html')) {
         return writeResponseToNodeResponse(response, res);
       }
-      const html = enrichHead(await response.text(), { gaMeasurementId, preview: await socialPreview(req), brand: requestBrand(req) });
+      const canonical = response.status === 200 ? pageCanonical(requestOrigin(req), req.path) : null;
+      const html = enrichHead(await response.text(), { gaMeasurementId, preview: await socialPreview(req), brand: requestBrand(req), canonical });
       const headers = new Headers(response.headers);
       headers.delete('content-length');
       return writeResponseToNodeResponse(new Response(html, { status: response.status, statusText: response.statusText, headers }), res);
