@@ -63,5 +63,11 @@ describe('PlatformLegalPageComponent', () => {
 
     expect(document.head.querySelector('meta[name="robots"]')?.getAttribute('content')).toBe('noindex');
   });
-});
 
+  it('does not mark a published document noindex when the request fails for a moment (04.12.2026)', async () => {
+    document.head.querySelector('meta[name="robots"]')?.remove();
+    await createComponent('privacy', vi.fn(() => throwError(() => ({ status: 503 }))));
+
+    expect(document.head.querySelector('meta[name="robots"]')).toBeNull();
+  });
+});

@@ -159,10 +159,24 @@ export function cmsPreviewTarget(path: string): { kind: 'blog' | 'pages'; slug: 
 }
 
 /**
- * Adds to the HTML head: the GA4 measurement id the browser reads (only a valid id), and the Open Graph / Twitter tags
- * of a CMS page or post replacing the site-wide defaults. Everything is escaped.
+ * 04.12.2026: canonical address of a public eduivme.com / maxkoc.com page, written into the HTML the server sends.
+ * The pages are drawn in the browser; when Googlebot's render failed (29.11, robots.txt still closing /api) it saw
+ * no canonical and Search Console reported "Kullanıcı tarafından seçilen standart sayfa olmadan kopya". The address has
+ * no query string, no "www." and no trailing slash (except the home page). Other hosts (panels) get none.
  */
-export function enrichHead(html: string, options: { gaMeasurementId?: string | null; preview?: SocialPreview | null; brand?: SiteBrand }): string {
+export function pageCanonical(origin: string, path: string): string | null {
+  const url = new URL(origin);
+  if (!isEduivmeSiteHost(url.hostname) && !isMaxkocSiteHost(url.hostname)) return null;
+  if (!path.startsWith('/') || path.startsWith('//')) return null;
+  const clean = path.length > 1 ? path.replace(/\/+$/, '') : path;
+  return `https://${url.hostname.replace(/^www\./i, '')}${clean || '/'}`;
+}
+
+/**
+ * Adds to the HTML head: the GA4 measurement id the browser reads (only a valid id), the Open Graph / Twitter tags
+ * of a CMS page or post replacing the site-wide defaults, and the page's canonical address. Everything is escaped.
+ */
+export function enrichHead(html: string, options: { gaMeasurementId?: string | null; preview?: SocialPreview | null; brand?: SiteBrand; canonical?: string | null }): string {
   html = applyBrand(html, options.brand ?? 'eduivme');
   let head = '';
   const ga = options.gaMeasurementId?.trim() ?? '';
@@ -180,6 +194,9 @@ export function enrichHead(html: string, options: { gaMeasurementId?: string | n
     ];
     for (const [attribute, key, value] of tags) if (value) head += `<meta ${attribute}="${key}" content="${escapeHtml(value)}">`;
     head += `<link rel="canonical" href="${escapeHtml(preview.url)}">`;
+  } else if (options.canonical) {
+    html = html.replace(/<link rel="canonical"[^>]*>\s*/g, '');
+    head += `<link rel="canonical" href="${escapeHtml(options.canonical)}">`;
   }
   return head ? html.replace('</head>', `${head}</head>`) : html;
 }

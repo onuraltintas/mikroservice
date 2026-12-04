@@ -1,7 +1,7 @@
 import { Component, OnInit, effect, inject, input, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { MaxkampusApi, SiteEntry } from '../core/api';
-import { Seo } from '../core/seo';
+import { Seo, isMissing } from '../core/seo';
 import { trDate } from '../core/text';
 import { ProseComponent } from './content-pages.component';
 import { NewsletterFormComponent } from './newsletter-form.component';
@@ -148,11 +148,12 @@ export class PostComponent implements OnInit {
   readonly date = trDate;
 
   async ngOnInit(): Promise<void> {
-    const post = await this.api.post(this.slug()).catch(() => null);
+    let missing = false;
+    const post = await this.api.post(this.slug()).catch(error => { missing = isMissing(error); return null; });
     this.post.set(post);
     this.loading.set(false);
     this.seo.set(post
       ? { title: post.seoTitle || post.title, description: post.seoDescription || post.subtitle, path: `/blog/${this.slug()}`, image: post.imageUrl }
-      : { title: 'Yazı bulunamadı', path: `/blog/${this.slug()}`, noindex: true });
+      : { title: 'Yazı bulunamadı', path: `/blog/${this.slug()}`, noindex: missing });
   }
 }

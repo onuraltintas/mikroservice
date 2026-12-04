@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import { CachedFetcher, applyBrand, brandForHost, buildRobots, buildSitemap, cmsPreviewTarget, enrichHead, publicOrigin } from './server-site';
+import { CachedFetcher, applyBrand, brandForHost, buildRobots, buildSitemap, cmsPreviewTarget, enrichHead, pageCanonical, publicOrigin } from './server-site';
 
 const allowed = ['eduivme.com', 'maxkoc.com', 'localhost'];
 
@@ -74,6 +74,24 @@ describe('server site helpers (O11)', () => {
     expect(html).toContain('<link rel="canonical" href="https://eduivme.com/coaching/blog/lgs">');
     expect(html).not.toContain('Varsayılan');
     expect(html.match(/og:title/g)).toHaveLength(1);
+  });
+
+  it('writes the canonical address of eduivme.com and maxkoc.com pages into the HTML (04.12.2026)', () => {
+    expect(pageCanonical('https://eduivme.com', '/legal/privacy')).toBe('https://eduivme.com/legal/privacy');
+    expect(pageCanonical('https://www.eduivme.com', '/legal/privacy/')).toBe('https://eduivme.com/legal/privacy');
+    expect(pageCanonical('https://maxkoc.com', '/')).toBe('https://maxkoc.com/');
+    expect(pageCanonical('https://www.maxkoc.com', '/blog/lgs')).toBe('https://maxkoc.com/blog/lgs');
+    expect(pageCanonical('https://ogretmen.eduivme.com', '/auth/login')).toBeNull();
+    expect(pageCanonical('https://maxkoc.com', '//evil.example/x')).toBeNull();
+
+    const shell = '<html><head><title>eduivme</title><link rel="canonical" href="https://eduivme.com/"></head><body></body></html>';
+    const html = enrichHead(shell, { canonical: 'https://eduivme.com/legal/"privacy"' });
+    expect(html.match(/rel="canonical"/g)).toHaveLength(1);
+    expect(html).toContain('<link rel="canonical" href="https://eduivme.com/legal/&quot;privacy&quot;"></head>');
+    // A CMS preview's own canonical wins.
+    const preview = enrichHead(shell, { canonical: 'https://maxkoc.com/x', preview: { title: 'T', description: null, url: 'https://maxkoc.com/blog/lgs', image: null, type: 'article' } });
+    expect(preview).toContain('href="https://maxkoc.com/blog/lgs"');
+    expect(preview).not.toContain('https://maxkoc.com/x');
   });
 
   it('caches API answers and gives up quickly when the API does not answer', async () => {

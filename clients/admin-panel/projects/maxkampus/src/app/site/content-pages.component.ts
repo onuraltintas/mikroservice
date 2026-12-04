@@ -1,7 +1,7 @@
 import { Component, OnInit, effect, inject, input, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { MaxkampusApi, SiteEntry } from '../core/api';
-import { Seo } from '../core/seo';
+import { Seo, isMissing } from '../core/seo';
 import { SiteStore } from '../core/site-store';
 import { TextBlock, textBlocks, trDate } from '../core/text';
 import { PlanCardsComponent } from './plan-cards.component';
@@ -96,12 +96,13 @@ export class ContentPageComponent implements OnInit {
   readonly loading = signal(true);
 
   async ngOnInit(): Promise<void> {
-    const page = await this.api.page(this.slug()).catch(() => null);
+    let missing = false;
+    const page = await this.api.page(this.slug()).catch(error => { missing = isMissing(error); return null; });
     this.page.set(page);
     this.loading.set(false);
     this.seo.set(page
       ? { title: page.seoTitle || page.title, description: page.seoDescription || page.subtitle, path: `/sayfa/${this.slug()}`, image: page.imageUrl }
-      : { title: 'Sayfa bulunamadı', path: `/sayfa/${this.slug()}`, noindex: true });
+      : { title: 'Sayfa bulunamadı', path: `/sayfa/${this.slug()}`, noindex: missing });
   }
 }
 
@@ -153,11 +154,12 @@ export class LegalPageComponent {
       this.version.set(page.version);
       this.updated.set(trDate(page.updatedAt ?? page.createdAt));
       this.seo.set({ title: page.title, path: `/yasal/${slug}` });
-    } catch {
+    } catch (error) {
       if (slug !== this.slug()) return;
+      const missing = isMissing(error);
       this.title.set('');
       this.content.set('');
-      this.seo.set({ title: 'Yasal metin', path: `/yasal/${slug}`, noindex: true });
+      this.seo.set({ title: 'Yasal metin', path: `/yasal/${slug}`, noindex: missing });
     } finally {
       if (slug === this.slug()) this.loading.set(false);
     }
