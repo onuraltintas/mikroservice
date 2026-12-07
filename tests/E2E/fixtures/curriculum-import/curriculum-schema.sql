@@ -219,6 +219,124 @@ CREATE TABLE curriculum.topic_outcome_shares (
   "ScopeDescription" character varying(2000) NOT NULL,
   CONSTRAINT "PK_topic_outcome_shares" PRIMARY KEY ("TopicId", "OutcomeId", "EstimateId")
 );
+CREATE TABLE curriculum.target_programs (
+  "Id" uuid NOT NULL,
+  "Source" character varying(100) NOT NULL,
+  "SourceId" character varying(100) NOT NULL,
+  "Name" character varying(300) NOT NULL,
+  "City" character varying(300),
+  "District" character varying(300),
+  "ScoreType" character varying(30),
+  "InstitutionType" character varying(300),
+  "Language" character varying(300),
+  "Field" character varying(300),
+  "Quota" integer,
+  "Placed" integer,
+  "MinimumScore" numeric(12,5),
+  "MaximumScore" numeric(12,5),
+  "Rank" integer,
+  "Percentile" numeric(7,4),
+  "Scholarship" character varying(300),
+  "EducationType" character varying(300),
+  "CatalogYear" integer,
+  "ScoreYear" integer,
+  "PlacementStage" character varying(40),
+  "SourceUrl" character varying(2000),
+  "UpdatedAt" timestamp with time zone,
+  "IsActive" boolean NOT NULL,
+  "UniversityName" character varying(300) NOT NULL,
+  "ProgramCode" character varying(50),
+  "FacultyName" character varying(300),
+  "ProgramType" character varying(20),
+  CONSTRAINT "PK_target_programs" PRIMARY KEY ("Id"),
+  CONSTRAINT ck_target_program_values CHECK (("Quota" IS NULL OR "Quota" >= 0) AND ("Placed" IS NULL OR "Placed" >= 0) AND ("Rank" IS NULL OR "Rank" > 0) AND ("Percentile" IS NULL OR "Percentile" BETWEEN 0 AND 100) AND ("MinimumScore" IS NULL OR "MinimumScore" >= 0) AND ("MaximumScore" IS NULL OR "MaximumScore" >= 0) AND ("MinimumScore" IS NULL OR "MaximumScore" IS NULL OR "MinimumScore" <= "MaximumScore")),
+  CONSTRAINT ck_target_program_year CHECK (("CatalogYear" IS NULL OR "CatalogYear" BETWEEN 2026 AND 2100) AND ("ScoreYear" IS NULL OR "ScoreYear" BETWEEN 1900 AND 2100)),
+  CONSTRAINT ck_target_program_degree CHECK ("ProgramType" IS NULL OR "ProgramType" IN ('Associate','Bachelor')),
+  CONSTRAINT ck_target_program_score_type CHECK ("ScoreType" IS NULL OR "ScoreType" IN ('TYT','SAY','EA','SOZ','YDT'))
+);
+CREATE UNIQUE INDEX "IX_target_programs_Source_SourceId" ON curriculum.target_programs ("Source", "SourceId");
+CREATE UNIQUE INDEX "IX_target_programs_ProgramCode" ON curriculum.target_programs ("ProgramCode");
+CREATE INDEX "IX_target_programs_IsActive_ScoreType" ON curriculum.target_programs ("IsActive", "ScoreType");
+CREATE INDEX "IX_target_programs_IsActive_City" ON curriculum.target_programs ("IsActive", "City");
+CREATE TABLE curriculum.target_schools (
+  "Id" uuid NOT NULL,
+  "Source" character varying(100) NOT NULL,
+  "SourceId" character varying(100) NOT NULL,
+  "Name" character varying(300) NOT NULL,
+  "City" character varying(300),
+  "District" character varying(300),
+  "ScoreType" character varying(30),
+  "InstitutionType" character varying(300),
+  "Language" character varying(300),
+  "Field" character varying(300),
+  "Quota" integer,
+  "Placed" integer,
+  "MinimumScore" numeric(12,5),
+  "MaximumScore" numeric(12,5),
+  "Rank" integer,
+  "Percentile" numeric(7,4),
+  "Scholarship" character varying(300),
+  "EducationType" character varying(300),
+  "CatalogYear" integer,
+  "ScoreYear" integer,
+  "PlacementStage" character varying(40),
+  "SourceUrl" character varying(2000),
+  "UpdatedAt" timestamp with time zone,
+  "IsActive" boolean NOT NULL,
+  "ProvinceId" character varying(20),
+  "DistrictId" character varying(20),
+  CONSTRAINT "PK_target_schools" PRIMARY KEY ("Id"),
+  CONSTRAINT ck_target_school_values CHECK (("Quota" IS NULL OR "Quota" >= 0) AND ("Placed" IS NULL OR "Placed" >= 0) AND ("Rank" IS NULL OR "Rank" > 0) AND ("Percentile" IS NULL OR "Percentile" BETWEEN 0 AND 100) AND ("MinimumScore" IS NULL OR "MinimumScore" >= 0) AND ("MaximumScore" IS NULL OR "MaximumScore" >= 0) AND ("MinimumScore" IS NULL OR "MaximumScore" IS NULL OR "MinimumScore" <= "MaximumScore")),
+  CONSTRAINT ck_target_school_year CHECK (("CatalogYear" IS NULL OR "CatalogYear" BETWEEN 2026 AND 2100) AND ("ScoreYear" IS NULL OR "ScoreYear" BETWEEN 1900 AND 2100)),
+  CONSTRAINT ck_target_school CHECK ("City" IS NOT NULL AND "District" IS NOT NULL AND "ScoreType" = 'LGS' AND ("MinimumScore" IS NULL OR "MinimumScore" <= 500) AND ("MaximumScore" IS NULL OR "MaximumScore" <= 500)),
+  CONSTRAINT ck_target_school_location_pair CHECK (("ProvinceId" IS NULL AND "DistrictId" IS NULL) OR ("ProvinceId" IS NOT NULL AND "DistrictId" IS NOT NULL))
+);
+CREATE UNIQUE INDEX "IX_target_schools_Source_SourceId" ON curriculum.target_schools ("Source", "SourceId");
+CREATE INDEX "IX_target_schools_IsActive_City_District" ON curriculum.target_schools ("IsActive", "City", "District");
+CREATE TABLE curriculum.score_models (
+  "Id" uuid NOT NULL,
+  "Year" integer NOT NULL,
+  "ScoreType" character varying(10) NOT NULL,
+  "BaseScore" numeric(8,3) NOT NULL,
+  "DiplomaWeight" numeric(6,4) NOT NULL,
+  "CoefficientsJson" jsonb NOT NULL,
+  "RanksJson" jsonb NOT NULL,
+  "UncertaintyShare" numeric(6,4) NOT NULL,
+  "UncertaintyCap" numeric(8,3),
+  "ImportedByUserId" uuid NOT NULL,
+  "ImportedAt" timestamp with time zone NOT NULL,
+  "CreatedAt" timestamp with time zone NOT NULL,
+  "UpdatedAt" timestamp with time zone,
+  CONSTRAINT "PK_score_models" PRIMARY KEY ("Id"),
+  CONSTRAINT ck_score_model_type CHECK ("ScoreType" IN ('LGS', 'TYT', 'SAY', 'EA', 'SOZ', 'DIL', 'P1', 'P2_TUR', 'P2_IMAT', 'P2_FEN', 'P2_SOS', 'P2_TDE', 'P2_TAR', 'P2_COG', 'P2_MAT', 'P2_FIZ', 'P2_KIM', 'P2_BIO', 'P2_REH', 'P2_SINIF', 'P2_OKUL', 'P2_BED', 'P2_OZEL', 'P2_16', 'P2_17')),
+  CONSTRAINT ck_score_model_year CHECK ("Year" BETWEEN 2018 AND 2100)
+);
+CREATE UNIQUE INDEX "IX_score_models_ScoreType_Year" ON curriculum.score_models ("ScoreType", "Year");
+CREATE TABLE curriculum.score_model_versions (
+  "Id" uuid NOT NULL,
+  "UploadId" uuid NOT NULL,
+  "Year" integer NOT NULL,
+  "ScoreType" character varying(10) NOT NULL,
+  "Action" character varying(10) NOT NULL,
+  "BaseScore" numeric(8,3) NOT NULL,
+  "DiplomaWeight" numeric(6,4) NOT NULL,
+  "CoefficientsJson" jsonb NOT NULL,
+  "RanksJson" jsonb NOT NULL,
+  "UncertaintyShare" numeric(6,4) NOT NULL,
+  "UncertaintyCap" numeric(8,3),
+  "RankRows" integer NOT NULL,
+  "FileSha256" character varying(64),
+  "Reason" character varying(500),
+  "ActorUserId" uuid NOT NULL,
+  "CreatedAt" timestamp with time zone NOT NULL,
+  "RestoredFromId" uuid,
+  CONSTRAINT "PK_score_model_versions" PRIMARY KEY ("Id"),
+  CONSTRAINT ck_score_model_version_type CHECK ("ScoreType" IN ('LGS', 'TYT', 'SAY', 'EA', 'SOZ', 'DIL', 'P1', 'P2_TUR', 'P2_IMAT', 'P2_FEN', 'P2_SOS', 'P2_TDE', 'P2_TAR', 'P2_COG', 'P2_MAT', 'P2_FIZ', 'P2_KIM', 'P2_BIO', 'P2_REH', 'P2_SINIF', 'P2_OKUL', 'P2_BED', 'P2_OZEL', 'P2_16', 'P2_17')),
+  CONSTRAINT ck_score_model_version_action CHECK ("Action" IN ('Upload', 'Restore', 'Delete')),
+  CONSTRAINT ck_score_model_version_year CHECK ("Year" BETWEEN 2018 AND 2100)
+);
+CREATE INDEX "IX_score_model_versions_Year_ScoreType_CreatedAt" ON curriculum.score_model_versions ("Year", "ScoreType", "CreatedAt");
+CREATE INDEX "IX_score_model_versions_UploadId" ON curriculum.score_model_versions ("UploadId");
 CREATE TABLE curriculum.change_sets (
   "Sequence" bigint GENERATED BY DEFAULT AS IDENTITY NOT NULL,
   "PublishedAt" timestamp with time zone NOT NULL,

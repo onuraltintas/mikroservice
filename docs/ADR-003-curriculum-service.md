@@ -188,6 +188,20 @@ ve ölçme sistemleri kazanımın kalıcı kimliğini saklar, çerçeveyi yayım
 - Bu karardan önce yazılan adım 3 (gölge kip), 4a (değişiklik akışının uygulanması) ve 4c'nin 409 katmanı B3'te
   kaldırılır; yerlerine yukarıdaki kurallar geçer.
 
+### Hedef ve yerleştirme modülü (B2, 7 Aralık 2026)
+- **Veri:** `target_programs` (üniversite programları), `target_schools` (LGS okulları), `score_models` (yıllık puan
+  modelleri), `score_model_versions` (yükleme, geri alma ve silme geçmişi). Kimlikler Koçluk'takiyle aynı; öğrencinin
+  seçtiği hedef Koçluk'ta bu kimlikle kalır.
+- **Kurallar:** sınav biçimleri (bölümler, soru sayıları, yanlış/doğru oranı), puan türleri, en düşük ham puan koşulları
+  ve puan hesabı (`ScoreCalculator`) müfredat servisinin alanında. Koçluk'taki hesapla aynı sonuçları verir.
+- **Okuma (servis anahtarı):** `exam-formats`, `score-types`, `targets/programs`, `targets/schools`,
+  `targets/resolve`, `score-models`, `POST score` (oturumların bölüm netlerinden puan, aralık, sıralama ya da
+  hesaplanmama nedeni). Ortak istemcide aynı adlarla.
+- **İlk aktarım:** `content-packs/target-import/v1` (Koçluk'tan dışa aktarma, müfredat veritabanına tek işlemde
+  aktarma; silmez, ikinci çalıştırma bir şey değiştirmez). Prova: `tests/E2E/target-import.postgres.test.mjs`.
+- **Sonraki adım (B2b):** program, okul ve puan modeli yönetimi (ekleme, düzenleme, durum, yıllık model yükleme, geri
+  alma) müfredat servisine ve panelin "Müfredat > Hedefler ve puan modelleri" bölümüne taşınır.
+
 ### Koçluk envanteri (7 Aralık 2026)
 - Koçluk'taki müfredat tabloları: `study_catalog_exams`, `study_catalog_lessons`, `study_catalog_units`,
   `study_catalog_topics`, `official_curriculum_editions`, `official_curriculum_topics`, `study_catalog_outcomes`,

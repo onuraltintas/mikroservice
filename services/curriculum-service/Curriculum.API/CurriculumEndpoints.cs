@@ -101,6 +101,19 @@ public static class CurriculumEndpoints
         service.MapGet("/lessons/{id:guid}/bundle", async (Guid id, ICurriculumReader reader, CancellationToken cancellationToken) =>
             await reader.GetLessonBundleAsync(id, cancellationToken) is { } bundle ? Results.Ok(bundle) : Results.NotFound());
         service.MapGet("/exam-sessions", (ICurriculumReader reader, CancellationToken cancellationToken) => reader.ListExamSessionsAsync(cancellationToken));
+        // Targets and placement (ADR-003 B2): exam formats, score types, the target catalog, score models and scores.
+        service.MapGet("/exam-formats", (ITargetReader targets) => targets.ExamFormats());
+        service.MapGet("/score-types", (ITargetReader targets) => targets.ScoreTypes());
+        service.MapGet("/targets/programs", ([AsParameters] TargetProgramQuery query, ITargetReader targets, CancellationToken cancellationToken) =>
+            targets.ProgramsAsync(query, cancellationToken));
+        service.MapGet("/targets/schools", ([AsParameters] TargetSchoolQuery query, ITargetReader targets, CancellationToken cancellationToken) =>
+            targets.SchoolsAsync(query, cancellationToken));
+        service.MapPost("/targets/resolve", (TargetResolveRequest request, ITargetReader targets, CancellationToken cancellationToken) =>
+            targets.ResolveAsync(request, cancellationToken));
+        service.MapGet("/score-models", ([FromQuery] int? year, ITargetReader targets, CancellationToken cancellationToken) =>
+            targets.ScoreModelsAsync(year, cancellationToken));
+        service.MapPost("/score", async (ScoreRequest request, ITargetReader targets, CancellationToken cancellationToken) =>
+            await targets.ScoreAsync(request, cancellationToken) is { } score ? Results.Ok(score) : Results.NotFound());
         service.MapGet("/sequence", async (ICurriculumReader reader, CancellationToken cancellationToken) =>
             Results.Ok(new { sequence = await reader.CurrentSequenceAsync(cancellationToken) }));
 

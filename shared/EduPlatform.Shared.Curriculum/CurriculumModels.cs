@@ -70,3 +70,56 @@ public sealed class CurriculumUnavailableException(string message, Exception? in
 
     public CurriculumUnavailableException(Exception? inner = null) : this(DefaultMessage, inner) { }
 }
+
+// Targets and placement (ADR-003 B2).
+
+public sealed record CurriculumExamFormatSection(string Code, string Name, int QuestionCount);
+
+public sealed record CurriculumExamFormat(string Code, string Name, int WrongAnswerDivisor, IReadOnlyList<CurriculumExamFormatSection> Sections);
+
+public sealed record CurriculumScoreType(string Code, string Name, string Group, IReadOnlyList<string> Exams, decimal MinScore, decimal MaxScore,
+    bool UsesDiplomaGrade, bool RanksRequired);
+
+public sealed record CurriculumScoreModelCoefficient(string Exam, string Section, decimal Coefficient);
+
+public sealed record CurriculumScoreModelRank(decimal Score, int Rank, decimal? Percentile);
+
+public sealed record CurriculumScoreModel(Guid Id, int Year, string ScoreType, string Name, decimal BaseScore, decimal DiplomaWeight,
+    decimal UncertaintyShare, decimal? UncertaintyCap, IReadOnlyList<CurriculumScoreModelCoefficient> Coefficients,
+    IReadOnlyList<CurriculumScoreModelRank> Ranks, DateTime ImportedAt);
+
+public sealed record CurriculumTargetProgram(Guid Id, string Source, string? ProgramCode, string UniversityName, string Name, string? FacultyName,
+    string? ProgramType, string? ScoreType, string? City, string? District, string? InstitutionType, string? Language, string? Scholarship,
+    string? EducationType, int? Quota, int? Placed, decimal? MinimumScore, decimal? MaximumScore, int? Rank, decimal? Percentile,
+    int? CatalogYear, int? ScoreYear, string? PlacementStage, string? SourceUrl, bool IsActive, bool OpenToEveryone);
+
+public sealed record CurriculumTargetSchool(Guid Id, string Source, string SourceId, string Name, string City, string District, string? ProvinceId,
+    string? DistrictId, string? InstitutionType, string? Language, string? Field, int? Quota, decimal? MinimumScore, decimal? Percentile,
+    int? ScoreYear, bool IsActive);
+
+public sealed record CurriculumTargetPage<T>(IReadOnlyList<T> Items, int Total, int Page, int PageSize);
+
+public sealed record CurriculumTargets(IReadOnlyList<CurriculumTargetProgram> Programs, IReadOnlyList<CurriculumTargetSchool> Schools);
+
+public sealed record CurriculumProgramSearch(string? Search = null, string? ScoreType = null, string? City = null, string? District = null,
+    string? University = null, string? ProgramType = null, string? InstitutionType = null, string? Language = null, decimal? MinScore = null,
+    decimal? MaxScore = null, decimal? MaxPercentile = null, bool? Active = true, bool OpenToEveryone = true, string? Sort = null, int Page = 1,
+    int PageSize = 50);
+
+public sealed record CurriculumSchoolSearch(string? Search = null, string? City = null, string? District = null, string? ProvinceId = null,
+    string? DistrictId = null, bool? Active = true, int Page = 1, int PageSize = 50);
+
+public sealed record CurriculumScoreSectionNet(string Code, decimal Net);
+
+public sealed record CurriculumScoreSitting(string ExamCode, IReadOnlyList<CurriculumScoreSectionNet> Sections);
+
+public sealed record CurriculumScoreRequest(string ScoreType, IReadOnlyList<CurriculumScoreSitting> Sittings, decimal? DiplomaGrade = null,
+    int? Year = null);
+
+public sealed record CurriculumScoreRawValue(string Code, string Name, decimal RawScore);
+
+public sealed record CurriculumScoreCondition(IReadOnlyList<CurriculumScoreRawValue> AnyOf);
+
+public sealed record CurriculumScore(string ScoreType, string Name, string Group, int Year, bool Computed, decimal? Score, decimal? Low,
+    decimal? High, int? Rank, int? RankHigh, int? RankLow, decimal? Percentile, decimal? Margin, decimal ScaleMin, decimal ScaleMax,
+    bool UsedDiplomaGrade, decimal MinimumRawScore, IReadOnlyList<CurriculumScoreCondition> FailedConditions, int Sittings);

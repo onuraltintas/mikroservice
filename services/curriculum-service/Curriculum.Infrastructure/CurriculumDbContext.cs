@@ -28,6 +28,10 @@ public sealed class CurriculumDbContext(DbContextOptions<CurriculumDbContext> op
     public DbSet<CurriculumExamSession> ExamSessions => Set<CurriculumExamSession>();
     public DbSet<OutcomeDurationEstimate> DurationEstimates => Set<OutcomeDurationEstimate>();
     public DbSet<TopicOutcomeShare> TopicOutcomeShares => Set<TopicOutcomeShare>();
+    public DbSet<TargetUniversityProgram> TargetPrograms => Set<TargetUniversityProgram>();
+    public DbSet<TargetSchool> TargetSchools => Set<TargetSchool>();
+    public DbSet<ScoreModel> ScoreModels => Set<ScoreModel>();
+    public DbSet<ScoreModelVersion> ScoreModelVersions => Set<ScoreModelVersion>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

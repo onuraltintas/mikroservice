@@ -29,6 +29,7 @@ if (migrationOnly)
 }
 
 builder.Services.AddScoped<ICurriculumReader, CurriculumReader>();
+builder.Services.AddScoped<ITargetReader, TargetReader>();
 builder.Services.AddScoped<CurriculumChangeRecorder>();
 builder.Services.AddScoped<ICurriculumManagement, CurriculumManagementService>();
 builder.Services.AddScoped<ICurriculumTools, CurriculumToolsService>();
