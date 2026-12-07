@@ -147,7 +147,7 @@ function orElse<S, T>(v: T): OperatorFunction<S, S | T> { return catchError(() =
       @if (session.isStaff() && !session.isOversight() && !session.isResident()) {
         <section class="grid sm:grid-cols-2 gap-4">
           <a class="action m-ticket" routerLink="/panel/talepler"><span class="icon-tile"><svg lucideIcon="wrench"></svg></span><span class="font-bold">Arıza ve talepler</span></a>
-          <a class="action m-structure" routerLink="/panel/yonetim/yapi"><span class="icon-tile"><svg lucideIcon="building-complex"></svg></span><span class="font-bold">Bloklar ve daireler</span></a>
+          <a class="action m-structure" routerLink="/panel/yonetim/yapi"><span class="icon-tile"><svg lucideIcon="building-complex"></svg></span><span class="font-bold">Daireler ve sakinler</span></a>
         </section>
       }
     </div>

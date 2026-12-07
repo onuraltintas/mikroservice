@@ -17,6 +17,8 @@ services:
   notification-service:
     environment:
       SiteManagement__Enabled: "true"
+      # 07.12.2026: verification and password-reset links of Site Takip accounts open onalsitetakip.com (they went to maxkoc.com).
+      PublicApp__SiteManagementBaseUrl: ${SITE_MANAGEMENT_PUBLIC_URL:-https://onalsitetakip.com}
       TextMessaging__Enabled: ${TEXT_MESSAGING_ENABLED:-false}
       TextMessaging__Provider: Netgsm
       TextMessaging__Consumers__0: SiteManagementText

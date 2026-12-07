@@ -1,3 +1,4 @@
+import { spreadsheetAsCsvFile } from '../../../shared/spreadsheet';
 import { CommonModule } from '@angular/common';
 import { A11yModule } from '@angular/cdk/a11y';
 import { Component, HostListener, OnInit, inject, signal } from '@angular/core';
@@ -24,7 +25,7 @@ import { ToasterService } from '../../../core/services/toaster.service';
     <main class="space-y-6">
       <header class="flex flex-wrap items-end justify-between gap-3">
         <div><p class="text-sm font-medium text-(--ui-brand-text)">Hızlı Okuma servisi</p><h1 class="mt-1 text-2xl font-bold text-(--ui-text)">Görselleştirme sahneleri</h1><p class="mt-2 text-sm text-(--ui-text-muted)">Sahneleri, soruları ve CSV içe aktarma akışını yönetin.</p></div>
-        <div class="actions"><label class="secondary upload">CSV içe aktar<input type="file" accept=".csv,text/csv" (change)="onFileSelected($event)" /></label><button type="button" (click)="startSceneCreate()" class="primary">Yeni sahne</button></div>
+        <div class="actions"><label class="secondary upload">Excel içe aktar<input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" (change)="onFileSelected($event)" /></label><button type="button" (click)="startSceneCreate()" class="primary">Yeni sahne</button></div>
       </header>
 
       @if (error()) { <div role="alert" class="rounded-lg border border-(--ui-danger-soft) bg-(--ui-danger-soft) p-4 text-sm text-(--ui-danger)">{{ error() }}</div> }
@@ -183,15 +184,19 @@ export class SpeedReadingVisualizationScenesComponent implements OnInit {
     });
   }
 
-  onFileSelected(event: Event): void {
+  async onFileSelected(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
-    this.selectedFile = input.files?.[0] ?? null;
-    if (!this.selectedFile) return;
+    const picked = input.files?.[0] ?? null;
+    input.value = '';
+    if (!picked) return;
     this.saving.set(true);
     this.importResult.set(null);
+    // 07.12.2026: the service reads CSV line by line; the Excel file is converted in the browser.
+    try { this.selectedFile = await spreadsheetAsCsvFile(picked, ',', true); }
+    catch { this.saving.set(false); this.error.set('Excel dosyası okunamadı.'); return; }
     this.service.importVisualizationCsv(this.selectedFile).pipe(finalize(() => this.saving.set(false))).subscribe({
       next: value => { this.importResult.set(value); this.loadScenes(); },
-      error: () => this.error.set('CSV içe aktarma başarısız oldu.')
+      error: () => this.error.set('Excel içe aktarma başarısız oldu.')
     });
   }
 

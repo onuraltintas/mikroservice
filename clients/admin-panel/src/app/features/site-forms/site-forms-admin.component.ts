@@ -1,3 +1,4 @@
+import { saveCsvAsXlsx } from '../../shared/spreadsheet';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -200,13 +201,7 @@ export class SiteFormsAdminComponent implements OnInit {
   async download(): Promise<void> {
     this.busy.set(true);
     try {
-      const blob = await firstValueFrom(this.api.exportSubscribers(this.site()));
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `${this.site()}-bulten-aboneleri.csv`;
-      link.click();
-      URL.revokeObjectURL(url);
+      await saveCsvAsXlsx(await firstValueFrom(this.api.exportSubscribers(this.site())), `${this.site()}-bulten-aboneleri.xlsx`, 'Aboneler');
     } catch (error) {
       this.toaster.error(problem(error, 'Liste indirilemedi.'));
     } finally {

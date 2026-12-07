@@ -5,7 +5,8 @@ import { CourseManagementService } from '../../course-management.service';
 import { CoursePanelApi, PanelEmailSettings, PanelStudentRow, SetupStepId } from '../panel-api.service';
 import { CoursePanelState, PanelSection, formatMoney, fullRoomNotice, problemText } from '../panel-state';
 import { FEE_MODELS, createFeeAgreementWithInstallments } from '../fee-agreements';
-import { readCsvText } from './students.component';
+import { STUDENT_TEMPLATE, studentFileText } from './students.component';
+import { EXCEL_ACCEPT, saveXlsx } from '../../../../../../../../src/app/shared/spreadsheet';
 
 type StepId = SetupStepId | 'summary';
 const STEPS: { id: StepId; title: string; question: string }[] = [
@@ -256,8 +257,9 @@ interface SchedulePlan { days: boolean[]; time: string; duration: number; roomId
                 <button type="submit" class="btn" [disabled]="busy() || !studentName.trim()">Ekle</button>
               </form>
               <div class="file-pick">
-                <input id="setup-csv" class="file-pick__input" type="file" accept=".csv,text/csv" (change)="pickCsv($event)">
-                <label for="setup-csv" class="btn-secondary file-pick__button">CSV dosyası seç</label>
+                <input id="setup-csv" class="file-pick__input" type="file" [accept]="excelAccept" (change)="pickCsv($event)">
+                <label for="setup-csv" class="btn-secondary file-pick__button">Excel dosyası seç</label>
+                <button type="button" class="btn-secondary btn-small" (click)="studentTemplate()">Şablon (Excel)</button>
                 <span class="file-pick__name" aria-live="polite">{{ csvMessage() || 'İlk satırda ad, e-posta, telefon başlıkları olmalı.' }}</span>
               </div>
               @if (csvReady() > 0) {
@@ -668,13 +670,16 @@ export class SetupWizardComponent implements OnInit {
       await this.reload();
     }, 'Öğrenci eklendi. Aşağıdan gruba yerleştirin.');
   }
+  readonly excelAccept = EXCEL_ACCEPT;
+  studentTemplate(): void { saveXlsx(STUDENT_TEMPLATE, 'ogrenci-listesi-sablonu.xlsx', 'Öğrenciler'); }
   async pickCsv(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
     this.csvReady.set(0); this.csvMessage.set(file?.name ?? '');
     if (!file) return;
     if (file.size > 1_000_000) { this.csvMessage.set('Dosya en çok 1 MB olabilir.'); return; }
-    this.csvText = readCsvText(await file.arrayBuffer());
+    try { this.csvText = await studentFileText(file); }
+    catch (error) { this.csvMessage.set(error instanceof Error ? error.message : 'Dosya okunamadı.'); input.value = ''; return; }
     input.value = '';
     try {
       const preview = await this.service.previewStudentCsv(this.state.id(), this.csvText);

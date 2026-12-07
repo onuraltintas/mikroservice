@@ -102,7 +102,7 @@ import { CoachingLabelPipe } from '../../coaching-portal/coaching-labels';
             <section class="space-y-3 rounded-xl border bg-(--ui-surface) p-5" aria-labelledby="student-history-heading">
               <div class="flex flex-wrap items-end justify-between gap-3">
                 <div><h3 id="student-history-heading" class="font-semibold">Tüm koçluk geçmişi</h3><p class="text-xs text-(--ui-text-muted)">Kurum değişikliği öncesi kayıtlar da dâhil, sayfalı geçmiş.</p></div>
-                <button type="button" (click)="exportStudentHistory()" [disabled]="studentHistoryExporting() || studentHistoryLoading()" class="rounded border px-3 py-2 text-sm disabled:opacity-50">{{ studentHistoryExporting() ? 'Tam rapor hazırlanıyor…' : 'Filtreli tam raporu CSV indir' }}</button>
+                <button type="button" (click)="exportStudentHistory()" [disabled]="studentHistoryExporting() || studentHistoryLoading()" class="rounded border px-3 py-2 text-sm disabled:opacity-50">{{ studentHistoryExporting() ? 'Tam rapor hazırlanıyor…' : 'Filtreli tam raporu Excel olarak indir' }}</button>
                 <button type="button" (click)="printStudentHistory()" [disabled]="studentHistoryExporting() || studentHistoryLoading()" class="rounded border px-3 py-2 text-sm disabled:opacity-50">Filtreli tam raporu yazdır</button>
                 <label class="text-sm">Kayıt türü
                   <select [ngModel]="studentHistoryType" (ngModelChange)="selectStudentHistoryType($event)" class="mt-1 rounded border px-3 py-2">

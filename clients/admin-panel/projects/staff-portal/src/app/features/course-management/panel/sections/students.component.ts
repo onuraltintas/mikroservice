@@ -1,3 +1,4 @@
+import { EXCEL_ACCEPT, blobBytes, saveCsvAsXlsx, saveXlsx, spreadsheetAsCsvText } from '../../../../../../../../src/app/shared/spreadsheet';
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CourseManagementService, CourseStudentAccount, StudentCsvImportPreview, StudentGuardianLink } from '../../course-management.service';
@@ -52,7 +53,7 @@ const RELATIONSHIPS = [{ value: 2, label: 'Annesi' }, { value: 3, label: 'Babas�
       @if (state.isOwner() && !state.readOnly()) {
         <div class="actions">
           @if (canImportFromProducts()) { <button type="button" class="btn-secondary" (click)="importOpen.set(!importOpen())">Başka üründen aktar</button> }
-          <button type="button" class="btn-secondary" (click)="csvName.set(''); csvPreview.set(null); cardError.set(''); csvGroupId = ''; csvOpen.set(true)">Toplu ekle (CSV)</button>
+          <button type="button" class="btn-secondary" (click)="csvName.set(''); csvPreview.set(null); cardError.set(''); csvGroupId = ''; csvOpen.set(true)">Toplu ekle (Excel)</button>
           <button type="button" class="btn" (click)="openNew()">Öğrenci ekle</button>
         </div>
       }
@@ -148,7 +149,7 @@ const RELATIONSHIPS = [{ value: 2, label: 'Annesi' }, { value: 3, label: 'Babas�
             </div>
           </nav>
         } @else {
-          <p class="empty">{{ hasFilters() ? 'Bu filtrelere uyan öğrenci yok.' : state.isOwner() ? 'Henüz öğrenci yok. Öğrenci ekleyin ya da CSV ile toplu yükleyin.' : 'Size atanmış öğrenci yok. Kurum sizi bir gruba öğretmen yaptığında öğrencileri burada görünür.' }}</p>
+          <p class="empty">{{ hasFilters() ? 'Bu filtrelere uyan öğrenci yok.' : state.isOwner() ? 'Henüz öğrenci yok. Öğrenci ekleyin ya da Excel ile toplu yükleyin.' : 'Size atanmış öğrenci yok. Kurum sizi bir gruba öğretmen yaptığında öğrencileri burada görünür.' }}</p>
         }
       } @else if (!error()) { <p class="empty" role="status">Yükleniyor…</p> }
     </section>
@@ -233,7 +234,7 @@ const RELATIONSHIPS = [{ value: 2, label: 'Annesi' }, { value: 3, label: 'Babas�
                   <p style="margin: 0">Bakiye <strong class="num">{{ money(balance.balance) }}</strong>, toplam tahsilat <span class="num">{{ money(balance.totalPayments) }}</span>.</p>
                   <!-- The student's statement, moved from the earlier screen (21.11.2026). -->
                   <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center">
-                    <button type="button" class="btn-secondary btn-small" (click)="statementCsv(balance)">Ekstreyi indir (CSV)</button>
+                    <button type="button" class="btn-secondary btn-small" (click)="statementCsv(balance)">Ekstreyi indir (Excel)</button>
                     <button type="button" class="btn-quiet" (click)="statementPrint(balance)">Ekstreyi yazdır</button>
                   </div>
                 </section>
@@ -256,11 +257,12 @@ const RELATIONSHIPS = [{ value: 2, label: 'Annesi' }, { value: 3, label: 'Babas�
     @if (csvOpen()) {
       <div class="dialog-backdrop" (click)="csvOpen.set(false)">
         <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="csv-title" (click)="$event.stopPropagation()">
-          <h2 id="csv-title">CSV ile toplu öğrenci ekleme</h2>
+          <h2 id="csv-title">Excel ile toplu öğrenci ekleme</h2>
           <p class="muted" style="margin: 0">İlk satır başlık olsun: <strong>ad, e-posta, telefon</strong>. Yalnız "ad" zorunlu; başka sütunlar okunmaz.
-            Excel'de "Farklı kaydet › CSV" seçin. Önce önizleme gösterilir; aynı kişiler iki kez eklenmez.</p>
+            Önce önizleme gösterilir; aynı kişiler iki kez eklenmez.</p>
+          <div><button type="button" class="btn-secondary btn-small" (click)="studentTemplate()">Şablonu indir (Excel)</button></div>
           <div class="file-pick">
-            <input id="csv-file" class="file-pick__input" type="file" accept=".csv,text/csv,text/plain" (change)="pickCsv($event)">
+            <input id="csv-file" class="file-pick__input" type="file" [accept]="excelAccept" (change)="pickCsv($event)">
             <label for="csv-file" class="btn-secondary file-pick__button">Dosya seç</label>
             <span class="file-pick__name" aria-live="polite">{{ csvName() || 'Dosya seçilmedi' }}</span>
           </div>
@@ -325,6 +327,10 @@ export class StudentsSectionComponent {
   readonly readyRows = computed(() => (this.csvPreview()?.rows ?? []).filter(row => row.status === 'Ready').slice(0, 50));
   readonly invalidRows = computed(() => (this.csvPreview()?.rows ?? []).filter(row => row.status === 'Invalid').slice(0, 20));
   private csvText = '';
+  readonly excelAccept = EXCEL_ACCEPT;
+
+  /** The student list template: the three columns and an example row. */
+  studentTemplate(): void { saveXlsx(STUDENT_TEMPLATE, 'ogrenci-listesi-sablonu.xlsx', 'Öğrenciler'); }
   filter: Required<Pick<PanelStudentFilter, 'q' | 'courseId' | 'groupId' | 'teacherId' | 'status' | 'sort' | 'skip' | 'take'>> = {
     q: '', courseId: '', groupId: '', teacherId: '', status: 'active', sort: 'name', skip: 0, take: 25
   };
@@ -439,17 +445,11 @@ export class StudentsSectionComponent {
     this.guardians.set(guardians); this.emails.set(emails); this.account.set(account);
   }
 
-  /** The student's statement as a CSV file (the earlier screen's "Öğrenci ekstresi", 21.11.2026). */
+  /** The student's statement as an Excel file (the earlier screen's "Öğrenci ekstresi", 21.11.2026; Excel since 07.12.2026). */
   statementCsv(account: CourseStudentAccount): void {
     const student = this.editing();
     if (!student?.id) return;
-    const url = URL.createObjectURL(new Blob([buildCourseStudentAccountCsv(this.state.workspace()?.name ?? '', student.displayName, account)],
-      { type: 'text/csv;charset=utf-8' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `ogrenci-ekstresi-${student.id}.csv`;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    void saveCsvAsXlsx(buildCourseStudentAccountCsv(this.state.workspace()?.name ?? '', student.displayName, account), `ogrenci-ekstresi-${student.id}.xlsx`, 'Ekstre');
   }
 
   /** The statement in a print window, from which it can be saved as PDF. */
@@ -633,7 +633,9 @@ export class StudentsSectionComponent {
     this.csvName.set(file?.name ?? '');
     if (!file) return;
     if (file.size > 1_000_000) { this.cardError.set('Dosya en çok 1 MB olabilir.'); return; }
-    this.csvText = readCsvText(await file.arrayBuffer());
+    // 07.12.2026: an Excel file (first sheet) is read here and sent as the text the service reads.
+    try { this.csvText = await studentFileText(file); }
+    catch (error) { this.cardError.set(error instanceof Error ? error.message : 'Dosya okunamadı.'); input.value = ''; return; }
     // The same file can be chosen again after it is fixed.
     input.value = '';
     try { this.csvPreview.set(await this.service.previewStudentCsv(this.state.id(), this.csvText)); }
@@ -654,6 +656,14 @@ export class StudentsSectionComponent {
       await this.load();
     }, '');
   }
+}
+
+export const STUDENT_TEMPLATE = [['ad', 'e-posta', 'telefon'], ['Ayşe Yılmaz', 'ayse@ornek.com', '0532 111 22 33']];
+
+/** A student list file as the text the service reads: an Excel workbook's first sheet, or a CSV (older files). */
+export async function studentFileText(file: File): Promise<string> {
+  const bytes = await blobBytes(file);
+  return bytes[0] === 0x50 && bytes[1] === 0x4B ? spreadsheetAsCsvText(file) : readCsvText(bytes.buffer as ArrayBuffer);
 }
 
 /** Excel in Turkish saves CSV as Windows-1254, not UTF-8; read UTF-8 when the bytes are valid UTF-8. */

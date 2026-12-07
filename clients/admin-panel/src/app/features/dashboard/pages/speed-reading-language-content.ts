@@ -1,3 +1,4 @@
+import { saveCsvAsXlsx, spreadsheetAsCsvFile } from '../../../shared/spreadsheet';
 import { CommonModule } from '@angular/common';
 import { A11yModule } from '@angular/cdk/a11y';
 import { Component, HostListener, OnInit, inject, signal } from '@angular/core';
@@ -42,7 +43,7 @@ type LanguageContentTab = 'questions' | 'vocabulary';
       }
 
       @if (selectedTab() === 'vocabulary') {
-        <section class="space-y-4" aria-labelledby="vocabulary-title"><div class="flex flex-wrap items-end justify-between gap-3"><div><h2 id="vocabulary-title" class="text-lg font-semibold text-(--ui-text)">Kelime havuzu</h2><p class="muted">Kelime, tanım, örnek kullanım ve zorluk bilgisini yönetin.</p></div><div class="actions"><label class="secondary upload">CSV içe aktar<input type="file" accept=".csv,text/csv" (change)="onVocabularyFileSelected($event)" /></label><button type="button" (click)="exportVocabulary()" class="secondary">CSV dışa aktar</button><button type="button" (click)="downloadVocabularyTemplate()" class="secondary">Şablon</button><button type="button" (click)="startVocabularyCreate()" class="primary">Yeni kelime</button></div></div>
+        <section class="space-y-4" aria-labelledby="vocabulary-title"><div class="flex flex-wrap items-end justify-between gap-3"><div><h2 id="vocabulary-title" class="text-lg font-semibold text-(--ui-text)">Kelime havuzu</h2><p class="muted">Kelime, tanım, örnek kullanım ve zorluk bilgisini yönetin.</p></div><div class="actions"><label class="secondary upload">Excel içe aktar<input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" (change)="onVocabularyFileSelected($event)" /></label><button type="button" (click)="exportVocabulary()" class="secondary">Excel dışa aktar</button><button type="button" (click)="downloadVocabularyTemplate()" class="secondary">Şablon (Excel)</button><button type="button" (click)="startVocabularyCreate()" class="primary">Yeni kelime</button></div></div>
           @if (vocabularyEditing()) {<div class="dialog-backdrop" role="presentation" (click)="cancelVocabularyEdit()"><form (ngSubmit)="saveVocabulary()" class="dialog-panel" role="dialog" aria-modal="true" aria-labelledby="vocabulary-dialog-title" cdkTrapFocus [cdkTrapFocusAutoCapture]="true" (click)="$event.stopPropagation()"><div class="dialog-header"><div><p class="dialog-eyebrow">Kelime havuzu</p><h3 id="vocabulary-dialog-title">{{ vocabularyEditingId ? 'Kelimeyi düzenle' : 'Yeni kelime' }}</h3></div><button type="button" (click)="cancelVocabularyEdit()" class="icon-button" aria-label="Dialogu kapat"><mat-icon>close</mat-icon></button></div><div class="dialog-body"><div class="form-grid"><label>Kelime<input [(ngModel)]="vocabularyDraft.word" name="vocabularyWord" required maxlength="200" /></label><label>Kategori<input [(ngModel)]="vocabularyDraft.category" name="vocabularyCategory" required maxlength="100" /></label><label>Zorluk<input type="number" [(ngModel)]="vocabularyDraft.difficultyLevel" name="vocabularyDifficulty" min="1" max="5" required /></label><label>Hedef yaş grubu<select [(ngModel)]="vocabularyDraft.targetAgeGroupId" name="vocabularyAgeGroup"><option [ngValue]="null">Tüm yaş grupları</option>@for (group of ageGroups(); track group.id) {<option [ngValue]="group.id">{{ group.displayName }} ({{ group.minAge }}–{{ group.maxAge }} yaş)</option>}</select></label><label class="wide">Tanım<textarea [(ngModel)]="vocabularyDraft.definition" name="vocabularyDefinition" required maxlength="3000"></textarea></label><label class="wide">Örnek cümle<textarea [(ngModel)]="vocabularyDraft.exampleSentence" name="vocabularyExample" maxlength="2000"></textarea></label><label>Eş anlamlılar<input [(ngModel)]="vocabularyDraft.synonyms" name="vocabularySynonyms" /></label><label>Zıt anlamlılar<input [(ngModel)]="vocabularyDraft.antonyms" name="vocabularyAntonyms" /></label></div></div><div class="dialog-footer"><button type="button" (click)="cancelVocabularyEdit()" class="secondary">İptal</button><button type="submit" class="primary" [disabled]="saving()">Kaydet</button></div></form></div>}
           <form (ngSubmit)="loadVocabulary()" class="data-card inline-filter"><input [(ngModel)]="vocabularySearch" name="vocabularySearch" placeholder="Kelime veya tanım ara" maxlength="100" /><input [(ngModel)]="vocabularyCategory" name="vocabularyCategoryFilter" placeholder="Kategori" maxlength="100" /><select [(ngModel)]="vocabularyDifficulty" name="vocabularyDifficultyFilter"><option [ngValue]="undefined">Tüm zorluklar</option><option [ngValue]="1">Seviye 1</option><option [ngValue]="2">Seviye 2</option><option [ngValue]="3">Seviye 3</option><option [ngValue]="4">Seviye 4</option><option [ngValue]="5">Seviye 5</option></select><select [(ngModel)]="vocabularyAgeGroupId" name="vocabularyAgeGroupFilter"><option value="">Tüm yaş grupları</option>@for (group of ageGroups(); track group.id) {<option [value]="group.id">{{ group.displayName }}</option>}</select><button type="submit" class="secondary">Filtrele</button></form>
           <div class="data-card"><div class="overflow-x-auto"><table class="data-table"><thead><tr><th>Kelime</th><th>Tanım</th><th>Kategori</th><th>Zorluk</th><th>Yaş grubu</th><th></th></tr></thead><tbody>@for (item of vocabulary().items; track item.id) {<tr><td><strong>{{ item.word }}</strong></td><td>{{ item.definition | slice:0:100 }}{{ item.definition.length > 100 ? '…' : '' }}</td><td>{{ item.category }}</td><td>{{ item.difficultyLevel }}</td><td>{{ item.targetAgeGroup || '—' }}</td><td class="actions"><button type="button" (click)="startVocabularyEdit(item)">Düzenle</button><button type="button" (click)="deleteVocabulary(item)" class="danger">Sil</button></td></tr>} @empty {<tr><td colspan="6" class="empty">Kelime bulunamadı.</td></tr>}</tbody></table></div><div class="pager"><span>Toplam {{ vocabulary().totalCount }}</span><button type="button" (click)="changeVocabularyPage(vocabularyPage - 1)" [disabled]="vocabularyPage <= 1 || loading()">Önceki</button><button type="button" (click)="changeVocabularyPage(vocabularyPage + 1)" [disabled]="vocabularyPage >= vocabularyTotalPages() || loading()">Sonraki</button></div></div>
@@ -269,25 +270,29 @@ export class SpeedReadingLanguageContentComponent implements OnInit {
   changeVocabularyPage(page: number): void { if (page < 1 || page > this.vocabularyTotalPages()) return; this.vocabularyPage = page; this.loadVocabulary(); }
   vocabularyTotalPages(): number { return Math.max(1, this.vocabulary().totalPages || Math.ceil(this.vocabulary().totalCount / this.pageSize)); }
 
-  onVocabularyFileSelected(event: Event): void {
+  async onVocabularyFileSelected(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
-    if (!file) return;
+    const picked = input.files?.[0];
+    if (!picked) return;
     this.saving.set(true);
     this.importResult.set(null);
+    // 07.12.2026: the service reads CSV line by line; the Excel file is converted in the browser.
+    let file: File;
+    try { file = await spreadsheetAsCsvFile(picked, ',', true); }
+    catch { this.saving.set(false); input.value = ''; this.error.set('Excel dosyası okunamadı.'); return; }
     this.service.importVocabulary(file).pipe(finalize(() => this.saving.set(false))).subscribe({
       next: value => { this.importResult.set(value); this.loadVocabulary(); },
-      error: () => this.error.set('Kelime CSV aktarımı başarısız oldu.')
+      error: () => this.error.set('Kelime Excel aktarımı başarısız oldu.')
     });
     input.value = '';
   }
 
   exportVocabulary(): void {
-    this.service.exportVocabulary(this.vocabularyCategory || undefined, this.vocabularyDifficulty).subscribe({ next: blob => this.download(blob, 'vocabulary-export.csv'), error: () => this.error.set('Kelime CSV dışa aktarılamadı.') });
+    this.service.exportVocabulary(this.vocabularyCategory || undefined, this.vocabularyDifficulty).subscribe({ next: blob => void saveCsvAsXlsx(blob, 'kelime-havuzu.xlsx', 'Kelimeler'), error: () => this.error.set('Kelime Excel dışa aktarılamadı.') });
   }
 
   downloadVocabularyTemplate(): void {
-    this.service.downloadVocabularyTemplate().subscribe({ next: blob => this.download(blob, 'vocabulary-import-template.csv'), error: () => this.error.set('CSV şablonu indirilemedi.') });
+    this.service.downloadVocabularyTemplate().subscribe({ next: blob => void saveCsvAsXlsx(blob, 'kelime-aktarim-sablonu.xlsx', 'Kelimeler'), error: () => this.error.set('Excel şablonu indirilemedi.') });
   }
 
   calculateWordCount(value: string): number {

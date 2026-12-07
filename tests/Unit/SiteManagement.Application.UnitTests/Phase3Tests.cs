@@ -93,10 +93,11 @@ public sealed class Phase3Tests
         aging[0].BalanceMinorUnits.Should().Be(150_000);
         aging[0].AgingBucket.Should().Be("61–90 Gün");
 
-        var csvBytes = await p3.ExportLedgerCsvAsync(setup.PropertyId,
+        // 07.12.2026: the export is Excel (was CSV); the movement and its Turkish type are in the sheet.
+        var xlsx = await p3.ExportLedgerXlsxAsync(setup.PropertyId,
             new LedgerFilterQuery(null, null, null, null, null, null, null, null, "Eylül"), CancellationToken.None);
-        csvBytes[0].Should().Be(0xEF); // UTF-8 BOM for Turkish Excel
-        Encoding.UTF8.GetString(csvBytes).Should().Contain("Eylül Aidatı");
+        var rows = SiteManagement.Infrastructure.Imports.UnitImportFile.ReadXlsx(xlsx);
+        rows.Should().Contain(r => r.Contains("Eylül Aidatı") && r.Contains("Borç") && r.Contains("1500"));
     }
 
     [Fact]

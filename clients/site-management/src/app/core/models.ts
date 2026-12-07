@@ -164,3 +164,6 @@ export interface LedgerRow {
 }
 
 export interface ApiError { code?: string; message?: string; }
+
+/** Result of the unit-and-resident import (07.12.2026). */
+export interface UnitImportResult { createdBlocks: number; createdUnits: number; createdOccupancies: number; skippedDuplicates: number; warnings: string[]; }

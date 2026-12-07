@@ -207,6 +207,41 @@ public static class Phase1Endpoints
             var result = await ops.BulkImportUnitsAsync(propertyId, rows, GetUserId(user), ct);
             return Results.Ok(result with { Warnings = [.. result.Warnings, .. errors] });
         });
+
+        // 07.12.2026: the list as an Excel file (or CSV), filled in from the template below.
+        managers.MapPost("/properties/{propertyId:guid}/units/import", async (
+            Guid propertyId,
+            IFormFile file,
+            PropertyPlans plans,
+            ClaimsPrincipal user,
+            ISiteManagementOperations ops,
+            CancellationToken ct) =>
+        {
+            if (file.Length == 0 || file.Length > 5 * 1024 * 1024)
+                return Results.BadRequest(new { code = "Import.Size", message = "Dosya 5 MB'tan küçük olmalıdır." });
+            await using var ms = new MemoryStream();
+            await file.CopyToAsync(ms, ct);
+            var bytes = ms.ToArray();
+            if (SiteManagement.Infrastructure.Imports.UnitImportFile.IsOldExcel(bytes))
+                return Results.BadRequest(new { code = "Import.OldExcel", message = "Eski Excel (.xls) dosyası okunamıyor. Excel'de \"Farklı kaydet → Excel Çalışma Kitabı (.xlsx)\" ile kaydedip yükleyin ya da şablonu kullanın." });
+            var (rows, errors) = SiteManagement.Infrastructure.Imports.UnitImportFile.Parse(bytes);
+            if (rows.Count == 0)
+                return Results.BadRequest(new { code = "Import.Empty", message = errors.FirstOrDefault() ?? "Dosyada daire satırı bulunamadı.", errors });
+            try { await plans.EnsureUnitsAsync(propertyId, rows.Count, ct); }
+            catch (FinanceRuleException ex) { return Results.BadRequest(new { code = ex.Code, message = ex.Message }); }
+
+            var result = await ops.BulkImportUnitsAsync(propertyId, rows, GetUserId(user), ct);
+            return Results.Ok(result with { Warnings = [.. result.Warnings, .. errors] });
+        }).DisableAntiforgery();
+
+        structureReaders.MapGet("/properties/{propertyId:guid}/units/export", async (Guid propertyId, SiteManagementDbContext db, CancellationToken ct) =>
+            Results.File(await SiteManagement.Infrastructure.Imports.UnitImportFile.ExportAsync(db, propertyId, ct),
+                SiteManagement.Infrastructure.Imports.UnitImportFile.XlsxContentType, "daireler-ve-sakinler.xlsx"));
+
+        managers.MapGet("/properties/{propertyId:guid}/units/import-template", (Guid propertyId) =>
+            Results.File(SiteManagement.Infrastructure.Imports.UnitImportFile.Template(),
+                SiteManagement.Infrastructure.Imports.UnitImportFile.XlsxContentType,
+                SiteManagement.Infrastructure.Imports.UnitImportFile.TemplateFileName));
     }
 
     private static bool IsJson(string? value)

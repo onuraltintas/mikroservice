@@ -1,3 +1,4 @@
+import { saveCsvAsXlsx, spreadsheetAsCsvText } from '../../../shared/spreadsheet';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Component, ElementRef, OnInit, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -30,15 +31,15 @@ export interface ScoreModelHistoryItem {
     <section aria-labelledby="score-models-title">
     <h1 id="score-models-title" class="mb-2 text-2xl font-bold">Puan tahmini verileri</h1>
     <p class="mb-4 max-w-3xl text-sm text-(--ui-text-muted)">Öğrencilerin LGS ve YKS puan ve sıralama tahmini bu verilerle hesaplanır. Her yıl ÖSYM ve MEB'in açıkladığı sonuçlarla
-      katsayıları ve puan–sıralama tablosunu tek bir CSV dosyasıyla yükleyin. Her puan türü için en son yılın verisi kullanılır.</p>
+      katsayıları ve puan–sıralama tablosunu tek bir Excel dosyasıyla yükleyin. Her puan türü için en son yılın verisi kullanılır.</p>
     @if (error()) { <p role="alert" class="mb-3 rounded-lg bg-(--ui-danger-soft) p-3 text-sm text-(--ui-danger)">{{ error() }}</p> }
     @if (success()) { <p role="status" class="mb-3 rounded-lg bg-(--ui-success-soft) p-3 text-sm text-(--ui-success)">{{ success() }}</p> }
     <section class="mb-6 rounded-xl border border-(--ui-border) p-4" aria-labelledby="score-upload-heading">
       <h2 id="score-upload-heading" class="mb-3 font-semibold">Yeni yılın verisini yükle</h2>
       <div class="flex flex-wrap items-end gap-3">
         <label class="grid gap-1 text-sm">Yıl <input type="number" name="year" min="2018" max="2100" [(ngModel)]="year" (ngModelChange)="yearChanged()" class="w-28 rounded border px-2 py-1"></label>
-        <label class="grid gap-1 text-sm">CSV dosyası <input #file type="file" accept=".csv,text/csv" (change)="choose($event)"></label>
-        <button type="button" class="rounded-lg border px-3 py-2 text-sm" (click)="template()">Şablonu indir</button>
+        <label class="grid gap-1 text-sm">Excel dosyası <input #file type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" (change)="choose($event)"></label>
+        <button type="button" class="rounded-lg border px-3 py-2 text-sm" (click)="template()">Şablonu indir (Excel)</button>
       </div>
       @if (preview(); as p) {
         <h3 class="mt-4 font-semibold">{{ p.year }} önizlemesi</h3>
@@ -123,7 +124,7 @@ export class CoachingScoreModelsComponent implements OnInit {
     const file = (event.target as HTMLInputElement).files?.[0];
     if (!file) return;
     if (file.size > 1024 * 1024) { this.error.set('Dosya en fazla 1 MB olabilir.'); this.resetFile(); return; }
-    this.csv = await readText(file);
+    this.csv = await spreadsheetAsCsvText(file, ';', true);
     // The same file can be chosen again right away: the input is emptied once its content is read.
     this.resetFile();
     await this.runPreview();
@@ -172,8 +173,7 @@ export class CoachingScoreModelsComponent implements OnInit {
   async template(): Promise<void> {
     await this.run(async () => {
       const blob = await firstValueFrom(this.http.get(`${this.url}/template`, { responseType: 'blob' }));
-      const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = 'puan-tahmini-sablonu.csv'; link.click();
-      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+      await saveCsvAsXlsx(blob, 'puan-tahmini-sablonu.xlsx');
     });
   }
 

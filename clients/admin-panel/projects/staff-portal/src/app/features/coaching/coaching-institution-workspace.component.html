@@ -120,7 +120,7 @@
         </form>
         @if (studentInvitationError()) { <p class="workspace-alert error" role="alert">{{ studentInvitationError() }}</p> }
         @if (studentInvitationSuccess()) { <p class="workspace-alert success" role="status">{{ studentInvitationSuccess() }}</p> }
-        <button type="button" class="outline-button" data-testid="toggle-bulk-import" [attr.aria-expanded]="bulkImportVisible()" (click)="bulkImportVisible.set(!bulkImportVisible())">{{ bulkImportVisible() ? 'Toplu yüklemeyi kapat' : 'CSV / Excel ile toplu yükle' }}</button>
+        <button type="button" class="outline-button" data-testid="toggle-bulk-import" [attr.aria-expanded]="bulkImportVisible()" (click)="bulkImportVisible.set(!bulkImportVisible())">{{ bulkImportVisible() ? 'Toplu yüklemeyi kapat' : 'Excel ile toplu yükle' }}</button>
         @if (bulkImportVisible()) { <staff-coaching-institution-bulk-import (applied)="bulkApplied()" /> }
         <button type="button" class="outline-button" data-testid="toggle-pending-invitations" [attr.aria-expanded]="pendingInvitationsVisible()" (click)="togglePendingInvitations()">{{ pendingInvitationsVisible() ? 'Bekleyen davetleri gizle' : 'Bekleyen davetleri yönet' }}</button>
         @if (pendingInvitationsVisible()) { <staff-pending-invitations [product]="'coaching'" [refreshKey]="invitationRefreshKey()" /> }

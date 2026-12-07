@@ -3,7 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { ApiService } from '../../core/api.service';
 import { Account, Expense } from '../../core/models';
-import { money, parseMoney, todayIso } from '../../core/format';
+import { money, parseMoney, saveBlob, todayIso } from '../../core/format';
 import { SessionService, errorText } from '../../core/session.service';
 import { ToastService } from '../../core/toast.service';
 import { ConfirmService } from '../../ui/confirm.service';
@@ -20,6 +20,7 @@ const CATEGORIES = ['Elektrik', 'Su', 'Doğalgaz', 'Temizlik', 'Güvenlik', 'Asa
   template: `
     <div class="page">
       <app-page-header title="Giderler" subtitle="Faturalar, maaşlar ve bakım; belgesiz giderler denetim raporunda ayrıca listelenir" icon="banknote" module="m-announce">
+        <button class="btn btn-secondary" (click)="excel()"><svg lucideIcon="file-spreadsheet"></svg>Excel</button>
         @if (session.isManager()) { <button class="btn btn-primary" (click)="openNew()"><svg lucideIcon="plus"></svg>Gider ekle</button> }
       </app-page-header>
 
@@ -107,6 +108,12 @@ export class ExpensesPage {
       next: () => { this.busy.set(false); this.open.set(false); this.toast.success('Gider kaydedildi.'); this.load(); },
       error: e => { this.busy.set(false); this.toast.error(errorText(e)); }
     });
+  }
+
+  /** 07.12.2026: the list as shown (dates and document filter) as Excel. */
+  excel(): void {
+    this.api.download(this.api.expensesXlsxUrl({ from: this.from, to: this.to, hasDocument: this.doc ?? undefined }))
+      .subscribe({ next: b => saveBlob(b, `giderler-${this.from}-${this.to}.xlsx`), error: e => this.toast.error(errorText(e)) });
   }
 
   markDoc(x: Expense): void { this.api.markExpenseDocument(x.id).subscribe({ next: () => { this.toast.success('Belge işaretlendi.'); this.load(); }, error: e => this.toast.error(errorText(e)) }); }

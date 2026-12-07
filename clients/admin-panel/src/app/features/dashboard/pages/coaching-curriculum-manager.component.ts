@@ -1,3 +1,4 @@
+import { saveCsvAsXlsx } from '../../../shared/spreadsheet';
 import { CommonModule } from '@angular/common';
 import { ChangeDetectorRef, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
@@ -550,9 +551,7 @@ export class CoachingCurriculumManagerComponent implements OnInit {
   qualityTotal() { const q=this.quality(); return q?.totalCount ?? q?.counts[this.filters.issue || ''] ?? q?.items.length ?? 0; }
   openQualityItem(item: { topicId: string; topicPath?: string; issue?: string }) { this.select({kind:'topics',id:item.topicId} as Node); }
   exportQuality() {
-    this.api.qualityCsv({examCode:this.filters.examCode || undefined,lessonId:this.filters.lessonId || undefined,issue:this.filters.issue || undefined}).pipe(takeUntilDestroyed(this.destroy)).subscribe({next:blob => {
-      const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download='mufredat-kalite.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(url),1000);
-    },error:e => this.fail(e)});
+    this.api.qualityCsv({examCode:this.filters.examCode || undefined,lessonId:this.filters.lessonId || undefined,issue:this.filters.issue || undefined}).pipe(takeUntilDestroyed(this.destroy)).subscribe({next:blob => { void saveCsvAsXlsx(blob,'mufredat-kalite.xlsx','Kalite'); },error:e => this.fail(e)});
   }
   // ---- shared ----
   private write<T extends {data:Node}>(request: Observable<T>,message: string | ((r: T) => string),preserveDuration = false,linksChanged = false) {

@@ -57,7 +57,7 @@
   <div class="workspace-grid" [class.wide-list]="tab === 'quality' || isTopicTab()" id="catalog-panel" role="tabpanel" [attr.aria-labelledby]="'tab-' + tab">
     @if (tab === 'quality') {
       <section class="hierarchy quality-pane" aria-label="Kalite görünümü" [attr.aria-busy]="qualityLoading()">
-        <div class="pane-header"><h2>Eksik bilgiler</h2><button type="button" (click)="exportQuality()" [disabled]="busy() || qualityLoading()">CSV indir</button></div>
+        <div class="pane-header"><h2>Eksik bilgiler</h2><button type="button" (click)="exportQuality()" [disabled]="busy() || qualityLoading()">Excel indir</button></div>
         @if (quality(); as q) {
           <div class="issue-cards">
             <button type="button" [class.current]="!filters.issue" (click)="filterQualityIssue('')">Tümü</button>

@@ -7,6 +7,13 @@ export interface ToastMessage { readonly id: number; readonly tone: ToastTone; r
 export class ToastService {
   private nextId = 1;
   readonly items = signal<ToastMessage[]>([]);
+  /**
+   * 07.12.2026: open modal dialogs, newest last. A modal <dialog> makes the rest of the page inert, so a toast outside it
+   * can be seen but not closed; while one is open the newest dialog shows the toasts itself.
+   */
+  readonly dialogs = signal<number[]>([]);
+  dialogOpened(id: number): void { this.dialogs.update(list => [...list.filter(x => x !== id), id]); }
+  dialogClosed(id: number): void { this.dialogs.update(list => list.filter(x => x !== id)); }
 
   show(tone: ToastTone, text: string, durationMs = 4500): void {
     const id = this.nextId++;

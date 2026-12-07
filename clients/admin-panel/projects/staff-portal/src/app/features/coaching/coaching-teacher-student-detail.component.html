@@ -80,7 +80,7 @@
         <span class="history-scope">Tüm Koçluk geçmişi</span>
         <div class="export-actions">
           <button type="button" data-testid="export-history" (click)="exportHistory()"
-            [disabled]="isExporting() || isHistoryLoading()">{{ isExporting() ? 'Hazırlanıyor…' : 'CSV indir' }}</button>
+            [disabled]="isExporting() || isHistoryLoading()">{{ isExporting() ? 'Hazırlanıyor…' : 'Excel indir' }}</button>
           <button type="button" data-testid="print-history" (click)="printHistory()"
             [disabled]="isExporting() || isHistoryLoading()">Yazdır</button>
         </div>

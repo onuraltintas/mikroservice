@@ -59,6 +59,16 @@ export class ApiService {
   addBlock(body: { name: string; floorCount: number }) { return this.http.post(`${BASE}/properties/${this.session.propertyId()}/blocks`, body); }
   addUnit(body: unknown) { return this.http.post<M.Unit>(`${BASE}/properties/${this.session.propertyId()}/units`, body); }
   transferOccupancy(unitId: string, body: unknown) { return this.http.post(`${BASE}/properties/${this.session.propertyId()}/units/${unitId}/transfer`, body); }
+  /** 07.12.2026: the unit-and-resident list as an Excel file (or CSV), filled in from the template. */
+  importUnitsFile(file: File) {
+    const form = new FormData(); form.append('file', file, file.name);
+    return this.http.post<M.UnitImportResult>(`${BASE}/properties/${this.session.propertyId()}/units/import`, form);
+  }
+  importTemplateUrl(): string { return this.p('/units/import-template'); }
+  /** 07.12.2026: every export is Excel. */
+  unitsXlsxUrl(): string { return this.p('/units/export'); }
+  ledgerXlsxUrl(q: { from?: string; to?: string; entryType?: number }): string { return this.fileUrl('/reports/ledger/xlsx', q); }
+  expensesXlsxUrl(q: { from?: string; to?: string; hasDocument?: boolean }): string { return this.fileUrl('/reports/expenses/xlsx', q); }
   importUnitsCsv(csvContent: string) { return this.http.post<{ createdBlocks: number; createdUnits: number; createdOccupancies: number; skippedDuplicates: number; warnings: string[] }>(`${BASE}/properties/${this.session.propertyId()}/units/bulk-import-csv`, { csvContent }); }
   plan(): Observable<M.PlanInfo> { return this.http.get<M.PlanInfo>(this.p('/plan')); }
   financeSummary(): Observable<M.FinanceSummary> { return this.http.get<M.FinanceSummary>(this.p('/finance/summary')); }

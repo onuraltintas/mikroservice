@@ -16,7 +16,7 @@ const EXPENSE_CATEGORIES = ['Elektrik', 'Su', 'Doğalgaz', 'Temizlik', 'Güvenli
   imports: [FormsModule, LucideDynamicIcon, PageHeaderComponent, MoneyPipe, TrDatePipe],
   template: `
     <div class="page">
-      <app-page-header title="Banka ekstresi" subtitle="Excel, CSV ya da MT940 yükleyin; gelen ödemeler dairelerle, giden ödemeler gider kategorileriyle eşleşir" icon="file-spreadsheet" module="m-payment" />
+      <app-page-header title="Banka ekstresi" subtitle="Bankanızdan indirdiğiniz Excel dosyasını yükleyin (bankanız yalnız CSV ya da MT940 veriyorsa onlar da olur); gelen ödemeler dairelerle, giden ödemeler gider kategorileriyle eşleşir" icon="file-spreadsheet" module="m-payment" />
 
       <div class="card card-pad row items-end">
         <div class="field min-w-56 flex-1"><label for="acc">Hangi hesabın ekstresi?</label><select id="acc" class="select" [(ngModel)]="accountId">@for (a of bankAccounts(); track a.id) { <option [value]="a.id">{{ a.name }}{{ a.iban ? ' · ' + a.iban.slice(-4) : '' }}</option> }</select></div>

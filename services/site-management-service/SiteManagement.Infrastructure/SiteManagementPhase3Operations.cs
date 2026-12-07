@@ -9,8 +9,8 @@ namespace SiteManagement.Infrastructure;
 public interface ISiteManagementPhase3Operations
 {
     Task<IReadOnlyList<LedgerReportRowDto>> QueryLedgerAsync(Guid propertyId, LedgerFilterQuery filter, CancellationToken ct);
-    Task<byte[]> ExportLedgerCsvAsync(Guid propertyId, LedgerFilterQuery filter, CancellationToken ct);
-    Task<byte[]> ExportExpensesCsvAsync(Guid propertyId, bool? hasDocument, string? category, DateOnly? from, DateOnly? to, CancellationToken ct);
+    Task<byte[]> ExportLedgerXlsxAsync(Guid propertyId, LedgerFilterQuery filter, CancellationToken ct);
+    Task<byte[]> ExportExpensesXlsxAsync(Guid propertyId, bool? hasDocument, string? category, DateOnly? from, DateOnly? to, CancellationToken ct);
     Task<IReadOnlyList<UnitBalanceAgingDto>> GetUnitBalancesWithAgingAsync(Guid propertyId, DateOnly asOfDate, CancellationToken ct);
     Task<IReadOnlyList<AuditLogItemDto>> GetAuditLogsAsync(Guid propertyId, int take, CancellationToken ct);
     Task<ResidentDashboardSummaryDto?> GetResidentSummaryAsync(Guid propertyId, Guid residentIdentityUserId, CancellationToken ct);
@@ -70,20 +70,19 @@ public sealed class SiteManagementPhase3Operations(SiteManagementDbContext db, T
         }).ToList();
     }
 
-    public async Task<byte[]> ExportLedgerCsvAsync(Guid propertyId, LedgerFilterQuery filter, CancellationToken ct)
+    /// <summary>07.12.2026: account movements as Excel (was CSV); money is a number cell, so Excel can sum it.</summary>
+    public async Task<byte[]> ExportLedgerXlsxAsync(Guid propertyId, LedgerFilterQuery filter, CancellationToken ct)
     {
         var rows = await QueryLedgerAsync(propertyId, filter, ct);
-        var sb = new StringBuilder();
-        sb.AppendLine("Tarih;Vade;Tur;Blok;Daire;TutarTL;Aciklama");
-        foreach (var r in rows)
-        {
-            var tl = (r.AmountMinorUnits / 100m).ToString("F2", CultureInfo.InvariantCulture);
-            sb.AppendLine($"{r.EntryDate:yyyy-MM-dd};{r.DueDate?.ToString("yyyy-MM-dd") ?? ""};{r.EntryType};{Escape(r.BlockName)};{Escape(r.UnitNumber)};{tl};{Escape(r.Description)}");
-        }
-        return [.. Encoding.UTF8.GetPreamble(), .. Encoding.UTF8.GetBytes(sb.ToString())];
+        var site = await db.Properties.AsNoTracking().Where(p => p.Id == propertyId).Select(p => p.Name).FirstAsync(ct);
+        var title = filter.EntryType == LedgerEntryType.PaymentCredit ? "Tahsilatlar" : "Hesap hareketleri";
+        return Reports.XlsxWriter.Write([new Reports.XlsxSheet(title, $"{site} — {title.ToLower(new CultureInfo("tr-TR"))}{Span(filter.FromDate, filter.ToDate)}",
+            ["Tarih", "Vade", "Tür", "Yöntem", "Blok", "Daire", "Açıklama", "Makbuz", "İptal", "Tutar"],
+            rows.Select(r => (IReadOnlyList<object?>)[r.EntryDate, r.DueDate, EntryLabel(r.EntryType), MethodLabel(r.PaymentMethod), r.BlockName, r.UnitNumber,
+                r.Description, r.ReceiptNumber, r.IsReversed ? "Evet" : "", r.AmountMinorUnits]).ToList())]);
     }
 
-    public async Task<byte[]> ExportExpensesCsvAsync(
+    public async Task<byte[]> ExportExpensesXlsxAsync(
         Guid propertyId, bool? hasDocument, string? category, DateOnly? from, DateOnly? to, CancellationToken ct)
     {
         var query = db.ExpenseRecords.AsNoTracking().Where(x => x.PropertyId == propertyId);
@@ -93,16 +92,34 @@ public sealed class SiteManagementPhase3Operations(SiteManagementDbContext db, T
         if (to.HasValue) query = query.Where(x => x.ExpenseDate <= to.Value);
 
         var rows = await query.OrderByDescending(x => x.ExpenseDate).ToListAsync(ct);
-        var sb = new StringBuilder();
-        sb.AppendLine("Tarih;Kategori;Baslik;Tedarikci;TutarTL;BelgeDurumu;BelgesizAciklama");
-        foreach (var r in rows)
-        {
-            var tl = (r.AmountMinorUnits / 100m).ToString("F2", CultureInfo.InvariantCulture);
-            var doc = r.HasDocument ? "Belgeli" : "Belgesiz";
-            sb.AppendLine($"{r.ExpenseDate:yyyy-MM-dd};{Escape(r.Category)};{Escape(r.Title)};{Escape(r.VendorName)};{tl};{doc};{Escape(r.NoDocumentReason)}");
-        }
-        return [.. Encoding.UTF8.GetPreamble(), .. Encoding.UTF8.GetBytes(sb.ToString())];
+        var site = await db.Properties.AsNoTracking().Where(p => p.Id == propertyId).Select(p => p.Name).FirstAsync(ct);
+        return Reports.XlsxWriter.Write([new Reports.XlsxSheet("Giderler", $"{site} — giderler{Span(from, to)}",
+            ["Tarih", "Kategori", "Açıklama", "Tedarikçi", "Belge", "Belgesiz gerekçe", "Tutar"],
+            rows.Select(r => (IReadOnlyList<object?>)[r.ExpenseDate, r.Category, r.Title, r.VendorName, r.HasDocument ? "Var" : "Yok", r.NoDocumentReason, r.AmountMinorUnits]).ToList(),
+            ["Toplam", null, null, null, null, null, rows.Sum(r => r.AmountMinorUnits)])]);
     }
+
+    private static string Span(DateOnly? from, DateOnly? to) =>
+        from is null && to is null ? "" : $" ({from?.ToString("dd.MM.yyyy") ?? "…"} – {to?.ToString("dd.MM.yyyy") ?? "…"})";
+
+    private static string EntryLabel(LedgerEntryType t) => t switch
+    {
+        LedgerEntryType.AssessmentDebit => "Borç",
+        LedgerEntryType.LateFeeDebit => "Gecikme tazminatı",
+        LedgerEntryType.PaymentCredit => "Tahsilat",
+        LedgerEntryType.ExpenseDebit => "Gider",
+        LedgerEntryType.Reversal => "İptal kaydı",
+        _ => t.ToString()
+    };
+
+    private static string MethodLabel(PaymentMethod? m) => m switch
+    {
+        PaymentMethod.ManualCash => "Nakit",
+        PaymentMethod.ManualBankTransfer => "Havale/EFT",
+        PaymentMethod.BankStatementAuto => "Banka ekstresi",
+        PaymentMethod.OnlineCard => "Kart",
+        _ => ""
+    };
 
     /// <summary>Plan 2.8: balances and aging from the charges (cancelled ones excluded, drafts not yet debts).</summary>
     public async Task<IReadOnlyList<UnitBalanceAgingDto>> GetUnitBalancesWithAgingAsync(Guid propertyId, DateOnly asOfDate, CancellationToken ct)
@@ -308,11 +325,4 @@ public sealed class SiteManagementPhase3Operations(SiteManagementDbContext db, T
             entity.HasPhotoAttachment, entity.Status, entity.ManagerNote, entity.CreatedAtUtc, entity.UpdatedAtUtc);
     }
 
-    private static string Escape(string? value)
-    {
-        if (string.IsNullOrEmpty(value)) return "";
-        var cleaned = value.Replace(";", ",").Replace("\r", " ").Replace("\n", " ");
-        // Review: a cell that starts like a formula is opened as text by Excel (CSV formula injection).
-        return cleaned.Length > 0 && cleaned[0] is '=' or '+' or '-' or '@' or '\t' ? "'" + cleaned : cleaned;
-    }
 }

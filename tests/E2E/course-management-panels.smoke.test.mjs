@@ -7,6 +7,16 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
 
+/**
+ * The cell texts and numbers of an .xlsx the panel saved, one per line. The panel writes an uncompressed (stored) zip with inline
+ * strings, so the sheet XML can be read straight from the bytes.
+ */
+function xlsxCellTexts(bytes) {
+  assert.equal(bytes.subarray(0, 2).toString('latin1'), 'PK', 'the download is an Excel (zip) file');
+  const unescape = value => value.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+  return [...bytes.toString('utf8').matchAll(/<(?:t|v)(?: [^>]*)?>([\s\S]*?)<\/(?:t|v)>/g)].map(match => unescape(match[1])).join('\n');
+}
+
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const studentId = 'ce9bec0b-b8cb-4dc0-95c2-6c2067aad855';
 const workspaceId = 'f5384382-060c-4cbc-a825-4d61cd509d60';
@@ -606,13 +616,15 @@ test('course teacher creates a profile, independent workspace and targeted invit
     await page.evaluate(() => { location.hash = '#onceki-ekran'; });
     await page.waitForFunction(() => location.hash === '#genel-bakis');
 
-    // Raporlar: the earlier screen's CSV reports, each from its own paged request.
+    // Raporlar: the earlier screen's reports, each from its own paged request; saved as Excel since 07.12.2026.
     await page.getByRole('link', { name: 'Raporlar' }).click();
     const reportCsv = async title => {
       const card = page.locator('section.card').filter({ has: page.getByRole('heading', { name: title, exact: true }) });
       const download = page.waitForEvent('download');
-      await card.getByRole('button', { name: 'CSV indir' }).click();
-      return readFile(await (await download).path(), 'utf8');
+      await card.getByRole('button', { name: 'Excel indir' }).click();
+      const file = await download;
+      assert.match(file.suggestedFilename(), /\.xlsx$/);
+      return xlsxCellTexts(await readFile(await file.path()));
     };
     const studentRequestsBeforeReport = studentPageRequests;
     const rosterCsv = await reportCsv('Öğrenci listesi');
@@ -629,16 +641,16 @@ test('course teacher creates a profile, independent workspace and targeted invit
     assert.match(debtsCsv, /Kullanılmamış ders paketi/);
     assert.doesNotMatch(debtsCsv, /private-report@example\.test|5551234567|ÖZEL TAHSİLAT NOTU/);
     const summaryCsv = await reportCsv('Tahsilat özeti');
-    assert.match(summaryCsv, /"Toplam borç"/);
+    assert.match(summaryCsv, /^Toplam borç$/m);
     assert.ok(financeReportRequests > 0, 'finance reports load from the owner-only finance API');
 
     // The student's statement moved to the student card (Öğrenciler).
     await page.getByRole('link', { name: 'Öğrenciler' }).click();
     await page.getByRole('button', { name: /Finans öğrencisi/ }).first().click();
     const statementDownload = page.waitForEvent('download');
-    await page.getByRole('button', { name: 'Ekstreyi indir (CSV)' }).click();
+    await page.getByRole('button', { name: 'Ekstreyi indir (Excel)' }).click();
     const statementFile = await statementDownload;
-    assert.match(statementFile.suggestedFilename(), /^ogrenci-ekstresi-[0-9a-f-]+\.csv$/i);
+    assert.match(statementFile.suggestedFilename(), /^ogrenci-ekstresi-[0-9a-f-]+\.xlsx$/i);
     assert.equal(displayName, 'Öğretmen adı');
   }, '/staff/');
 });

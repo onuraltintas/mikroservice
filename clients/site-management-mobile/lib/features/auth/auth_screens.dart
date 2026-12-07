@@ -57,16 +57,34 @@ class LoginScreen extends ConsumerStatefulWidget {
 
 class _LoginState extends ConsumerState<LoginScreen> {
   final _email = TextEditingController(), _pw = TextEditingController();
-  bool _busy = false, _show = false;
+  bool _busy = false, _show = false, _unverified = false, _resending = false;
   String? _error;
 
   Future<void> _submit() async {
-    setState(() { _busy = true; _error = null; });
+    setState(() { _busy = true; _error = null; _unverified = false; });
     try {
       await ref.read(sessionProvider.notifier).login(_email.text, _pw.text);
       if (mounted && widget.invite != null) context.go('/davet/${widget.invite}');
     } on ApiError catch (e) {
-      setState(() { _busy = false; _error = e.status == 400 || e.status == 401 ? 'E-posta ya da şifre hatalı.' : e.message; });
+      // 07.12.2026: an unverified account gets its own message and a button to send the link again.
+      final unverified = e.code == 'Auth.EmailNotConfirmed';
+      setState(() {
+        _busy = false;
+        _unverified = unverified;
+        _error = unverified ? e.message : e.status == 400 || e.status == 401 ? 'E-posta ya da şifre hatalı.' : e.message;
+      });
+    }
+  }
+
+  Future<void> _resend() async {
+    setState(() => _resending = true);
+    try {
+      await ref.read(sessionProvider.notifier).resendVerification(_email.text);
+      if (mounted) toast(context, 'Doğrulama bağlantısı e-posta adresinize gönderildi.');
+    } on ApiError {
+      if (mounted) toast(context, 'Birkaç dakika sonra tekrar deneyin.');
+    } finally {
+      if (mounted) setState(() => _resending = false);
     }
   }
 
@@ -79,6 +97,8 @@ class _LoginState extends ConsumerState<LoginScreen> {
                 icon: Icon(_show ? Icons.visibility_off : Icons.visibility), tooltip: _show ? 'Şifreyi gizle' : 'Şifreyi göster'))),
         Align(alignment: Alignment.centerRight, child: TextButton(onPressed: () => context.push('/sifremi-unuttum'), child: const Text('Şifremi unuttum'))),
         if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(_error!, style: TextStyle(color: context.c.danger, fontWeight: FontWeight.w600))),
+        if (_unverified) Padding(padding: const EdgeInsets.only(bottom: 12), child: OutlinedButton.icon(onPressed: _resending ? null : _resend,
+            icon: const Icon(Icons.send_outlined), label: const Text('Doğrulama bağlantısını yeniden gönder'))),
         FilledButton.icon(onPressed: _busy ? null : _submit, icon: _busy ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.login),
             label: const Text('Giriş yap')),
         const SizedBox(height: 12),
@@ -94,8 +114,8 @@ class RegisterScreen extends ConsumerStatefulWidget {
 }
 
 class _RegisterState extends ConsumerState<RegisterScreen> {
-  final _first = TextEditingController(), _last = TextEditingController(), _email = TextEditingController(), _phone = TextEditingController(), _pw = TextEditingController();
-  bool _kvkk = false, _busy = false, _sent = false;
+  final _first = TextEditingController(), _last = TextEditingController(), _email = TextEditingController(), _phone = TextEditingController(), _pw = TextEditingController(), _pw2 = TextEditingController();
+  bool _kvkk = false, _busy = false, _sent = false, _show = false;
   String? _error;
 
   Future<void> _submit() async {
@@ -104,6 +124,7 @@ class _RegisterState extends ConsumerState<RegisterScreen> {
       setState(() => _error = 'Şifre en az 8 karakter olmalı; büyük harf, küçük harf ve rakam içermeli.');
       return;
     }
+    if (_pw2.text != pw) { setState(() => _error = 'Şifreler birbiriyle aynı değil.'); return; }
     setState(() { _busy = true; _error = null; });
     try {
       final verify = await ref.read(sessionProvider.notifier).register(first: _first.text, last: _last.text, email: _email.text, password: pw, phone: _phone.text, invite: widget.invite);
@@ -131,7 +152,14 @@ class _RegisterState extends ConsumerState<RegisterScreen> {
       const SizedBox(height: 12),
       TextField(controller: _phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Cep telefonu (isteğe bağlı)')),
       const SizedBox(height: 12),
-      TextField(controller: _pw, obscureText: true, decoration: const InputDecoration(labelText: 'Şifre', helperText: 'En az 8 karakter; büyük-küçük harf ve rakam')),
+      TextField(controller: _pw, obscureText: !_show, autofillHints: const [AutofillHints.newPassword], onChanged: (_) => setState(() {}),
+          decoration: InputDecoration(labelText: 'Şifre', helperText: 'En az 8 karakter; büyük-küçük harf ve rakam',
+              suffixIcon: IconButton(onPressed: () => setState(() => _show = !_show), icon: Icon(_show ? Icons.visibility_off : Icons.visibility),
+                  tooltip: _show ? 'Şifreyi gizle' : 'Şifreyi göster'))),
+      const SizedBox(height: 12),
+      TextField(controller: _pw2, obscureText: !_show, autofillHints: const [AutofillHints.newPassword], onChanged: (_) => setState(() {}),
+          decoration: InputDecoration(labelText: 'Şifre (tekrar)',
+              errorText: _pw2.text.isNotEmpty && _pw2.text != _pw.text ? 'Şifreler birbiriyle aynı değil.' : null)),
       CheckboxListTile(value: _kvkk, onChanged: (v) => setState(() => _kvkk = v ?? false), contentPadding: EdgeInsets.zero, controlAffinity: ListTileControlAffinity.leading,
           title: const Text('KVKK aydınlatma metnini okudum, kullanım koşullarını kabul ediyorum.', style: TextStyle(fontSize: 14))),
       if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(_error!, style: TextStyle(color: context.c.danger, fontWeight: FontWeight.w600))),
