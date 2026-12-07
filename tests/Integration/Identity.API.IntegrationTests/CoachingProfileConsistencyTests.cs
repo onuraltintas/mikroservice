@@ -14,6 +14,8 @@ using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 
 using Shared.Curriculum.Testing;
+using TargetSchool = Curriculum.Domain.TargetSchool;
+using TargetUniversityProgram = Curriculum.Domain.TargetUniversityProgram;
 
 namespace Identity.API.IntegrationTests;
 
@@ -648,7 +650,7 @@ public sealed class CoachingProfileConsistencyTests
     private sealed class Setup : IAsyncDisposable
     {
         public CoachingOwnedProfilePersistenceTests.Fixture F { get; } = new();
-        /// <summary>ADR-003 B3.2: the curriculum service in memory (score models).</summary>
+        /// <summary>ADR-003 B3.2: the curriculum service in memory (score models, schools and programmes).</summary>
         public InMemoryCurriculumClient Curriculum { get; } = new();
         public Guid Student, School, ClosedSchool, LgsSession;
         public int Year;
@@ -658,10 +660,10 @@ public sealed class CoachingProfileConsistencyTests
         private Recorder Events => new(Published);
         private CoachingAccessPolicy Access => new(F.Actor);
 
-        public CoachingLearningSetupService Settings => new(F.Db, Access, F.Accounts, null, Events);
-        public CoachingStudentOnboardingService Onboarding => new(F.Db, Access, F.Accounts, Settings, Places, null, null, Events);
-        public CoachingProfileStore Store => new(F.Db, F.Accounts, Events, null, Places);
-        public CoachingGoalTargetService Targets => new(F.Db, Access, Events);
+        public CoachingLearningSetupService Settings => new(F.Db, Access, F.Accounts, null, Events, Curriculum);
+        public CoachingStudentOnboardingService Onboarding => new(F.Db, Access, F.Accounts, Settings, Places, null, null, Events, curriculumClient: Curriculum);
+        public CoachingProfileStore Store => new(F.Db, F.Accounts, Events, null, Places, curriculum: Curriculum);
+        public CoachingGoalTargetService Targets => new(F.Db, Access, Events, Curriculum);
 
         public static async Task<Setup> CreateAsync()
         {
@@ -674,12 +676,12 @@ public sealed class CoachingProfileConsistencyTests
             lgs.ReplaceSessions([new(null, new(s.Year, 6, 14), $"{s.Year}", null, null)]);
             s.F.Db.Add(lgs);
             var fen = TargetSchool.Create("meb", "fen-1", "Ankara Fen Lisesi", "ANKARA", "ÇANKAYA", 480, 2025);
-            fen.SetProgramDetails("Fen Lisesi", null, null); fen.SetActive(true); s.F.Db.Add(fen); s.School = fen.Id;
+            fen.SetProgramDetails("Fen Lisesi", null, null); fen.SetActive(true); s.Curriculum.Db.Add(fen); s.School = fen.Id;
             var closed = TargetSchool.Create("meb", "old", "Kapanan Lise", "ANKARA", "ÇANKAYA", 300, 2025);
-            closed.SetProgramDetails("Anadolu Lisesi", null, null); s.F.Db.Add(closed); s.ClosedSchool = closed.Id;
+            closed.SetProgramDetails("Anadolu Lisesi", null, null); s.Curriculum.Db.Add(closed); s.ClosedSchool = closed.Id;
             s.Program("1001", "Bilgisayar Mühendisliği", "SAY", 470);
             s.Program("1003", "Hukuk", "EA", 450);
-            await s.F.Db.SaveChangesAsync();
+            await s.F.Db.SaveChangesAsync(); s.Curriculum.Save();
             s.LgsSession = lgs.Sessions.Single().Id;
             s.F.Db.ChangeTracker.Clear();
             return s;
@@ -690,7 +692,7 @@ public sealed class CoachingProfileConsistencyTests
             var program = TargetUniversityProgram.Create(code, "Ankara Üniversitesi", name, "Fakülte", "Bachelor", scoreType);
             program.UpdateDetails(new(code, "Ankara Üniversitesi", name, scoreType, "ANKARA", null, "Devlet", "Bachelor", null, null, null, null, 50, 50, minimum, minimum, 1000, null),
                 2026, 2026, null, "https://yokatlas.yok.gov.tr");
-            program.SetActive(true); F.Db.Add(program); Programs[name] = program.Id;
+            program.SetActive(true); Curriculum.Db.Add(program); Programs[name] = program.Id;
         }
 
         /// <summary>E3 #14: no grade is a lise graduate unless another status is given.</summary>

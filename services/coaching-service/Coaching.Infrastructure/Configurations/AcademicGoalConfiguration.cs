@@ -66,10 +66,10 @@ public class AcademicGoalConfiguration : IEntityTypeConfiguration<AcademicGoal>
 
         builder.Property(x => x.TargetUniversityProgramId).HasColumnName("target_university_program_id");
         builder.Property(x => x.TargetSchoolId).HasColumnName("target_school_id");
-        builder.HasOne<TargetUniversityProgram>().WithMany().HasForeignKey(x => x.TargetUniversityProgramId)
-            .OnDelete(DeleteBehavior.Restrict);
-        builder.HasOne<TargetSchool>().WithMany().HasForeignKey(x => x.TargetSchoolId)
-            .OnDelete(DeleteBehavior.Restrict);
+        // ADR-003 B3.2b: the school and programme catalog is the curriculum service's; the goal keeps the target's id without a
+        // database link (the curriculum never deletes a target, it switches it off).
+        builder.HasIndex(x => x.TargetUniversityProgramId);
+        builder.HasIndex(x => x.TargetSchoolId);
 
         builder.Property(x => x.TargetScore)
             .HasColumnName("target_score")

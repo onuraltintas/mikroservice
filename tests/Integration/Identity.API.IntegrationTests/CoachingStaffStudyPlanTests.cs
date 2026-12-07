@@ -10,6 +10,8 @@ using EduPlatform.Shared.Security.Interfaces;
 using Microsoft.EntityFrameworkCore;
 using Shared.IntegrationTests.Fixtures;
 
+using Shared.Curriculum.Testing;
+
 namespace Identity.API.IntegrationTests;
 
 [Collection("Database")]
@@ -29,11 +31,11 @@ public sealed class CoachingStaffStudyPlanTests(PostgresFixture postgres)
             var policy = new CoachingAccessPolicy(actor);
             var identity = new Identity(student);
             var scope = new CoachingStudyPlanAccess(policy, identity, new Scope(student));
-            var service = new CoachingGoalTargetService(db, policy, new RecordingStudyPublisher(), scope);
+            var curriculum = new InMemoryCurriculumClient();
+            var service = new CoachingGoalTargetService(db, policy, new RecordingStudyPublisher(), curriculum, scope);
             var goal = AcademicGoal.Create(student, "Okul hedefi", Coaching.Domain.Enums.GoalCategory.ExamPreparation, teacher);
-            var school = TargetSchool.Create("test", "school", "Test Lisesi", "İstanbul", "Kadıköy", null, null);
-            school.SetActive(true);
-            db.AddRange(goal, school); await db.SaveChangesAsync(); db.ChangeTracker.Clear();
+            var school = curriculum.AddSchool("test", "school", "Test Lisesi", "İstanbul", "Kadıköy", null);
+            db.AddRange(goal); await db.SaveChangesAsync(); db.ChangeTracker.Clear();
             var target = (await service.GetForStudentAsync(student, goal.Id))!;
             Assert.True(target.CanEdit);
             var linked = await service.ReplaceForStudentAsync(student, goal.Id, new(target.Version, null, school.Id));

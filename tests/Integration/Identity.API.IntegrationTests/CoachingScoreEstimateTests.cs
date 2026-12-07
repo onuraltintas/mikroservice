@@ -10,6 +10,8 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 
 using Shared.Curriculum.Testing;
+using TargetSchool = Curriculum.Domain.TargetSchool;
+using TargetUniversityProgram = Curriculum.Domain.TargetUniversityProgram;
 
 namespace Identity.API.IntegrationTests;
 
@@ -91,7 +93,8 @@ public sealed class CoachingScoreEstimateTests
             2026, 2025, null, "https://meb.gov.tr/lgs");
         var goal = AcademicGoal.Create(s.Student, "Fen Lisesi", GoalCategory.ExamPreparation);
         goal.SetCatalogTarget(null, school.Id);
-        s.F.Db.AddRange(school, goal); await s.F.Db.SaveChangesAsync();
+        s.Curriculum.Db.Add(school); s.Curriculum.Save();
+        s.F.Db.AddRange(goal); await s.F.Db.SaveChangesAsync();
         s.F.Db.Add(StudentPrimaryGoal.Create(s.Student, goal.Id)); await s.F.Db.SaveChangesAsync();
 
         var target = (await s.Service.EstimateAsync(s.Student, s.Student, null, default)).Target!;
@@ -212,7 +215,8 @@ public sealed class CoachingScoreEstimateTests
         s.Exam("AYT_SAY", new(2026, 10, 2), answers: [("MAT", 0, 1), ("FIZ", 1, 2), ("KIM", 0, 1), ("BIO", 0, 0)]);
         var program = TargetUniversityProgram.Create("p", "Üniversite", "Bilgisayar Mühendisliği", null, "Bachelor", "SAY"); program.SetActive(true);
         var goal = AcademicGoal.Create(s.Student, "Bilgisayar", GoalCategory.ExamPreparation); goal.SetCatalogTarget(program.Id, null);
-        s.F.Db.AddRange(program, goal); await s.F.Db.SaveChangesAsync();
+        s.Curriculum.Db.Add(program); s.Curriculum.Save();
+        s.F.Db.AddRange(goal); await s.F.Db.SaveChangesAsync();
         s.F.Db.Add(StudentPrimaryGoal.Create(s.Student, goal.Id)); await s.F.Db.SaveChangesAsync();
 
         var estimate = await s.Service.EstimateAsync(s.Student, s.Student, null, default);

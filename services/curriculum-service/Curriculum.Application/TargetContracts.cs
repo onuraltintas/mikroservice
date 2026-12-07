@@ -17,17 +17,17 @@ public sealed record TargetProgramResponse(Guid Id, string Source, string? Progr
 
 public sealed record TargetSchoolResponse(Guid Id, string Source, string SourceId, string Name, string City, string District, string? ProvinceId,
     string? DistrictId, string? InstitutionType, string? Language, string? Field, int? Quota, decimal? MinimumScore, decimal? Percentile,
-    int? ScoreYear, bool IsActive);
+    int? ScoreYear, bool IsActive, int? Rank = null, int? CatalogYear = null, string? PlacementStage = null);
 
 /// <param name="OpenToEveryone">True leaves out places reserved for citizens of one country ("(KKTC Uyruklu)").</param>
 /// <param name="Sort">name (default), score-desc, score-asc or percentile.</param>
 public sealed record TargetProgramQuery(string? Search = null, string? ScoreType = null, string? City = null, string? District = null,
     string? University = null, string? ProgramType = null, string? InstitutionType = null, string? Language = null, decimal? MinScore = null,
-    decimal? MaxScore = null, decimal? MaxPercentile = null, bool? Active = true, bool OpenToEveryone = true, string? Sort = null, int Page = 1,
-    int PageSize = 50);
+    decimal? MaxScore = null, decimal? MaxPercentile = null, bool? Active = null, bool OpenToEveryone = true, string? Sort = null, int Page = 1,
+    int PageSize = 50, int? ScoreYear = null);
 
 public sealed record TargetSchoolQuery(string? Search = null, string? City = null, string? District = null, string? ProvinceId = null,
-    string? DistrictId = null, bool? Active = true, int Page = 1, int PageSize = 50);
+    string? DistrictId = null, bool? Active = null, int Page = 1, int PageSize = 50);
 
 public sealed record TargetPage<T>(IReadOnlyList<T> Items, int Total, int Page, int PageSize);
 
@@ -109,4 +109,47 @@ public interface ITargetReader
     Task<IReadOnlyList<ScoreModelResponse>> ScoreModelsAsync(int? year, CancellationToken cancellationToken);
     /// <summary>Null when there is no model for the score type (and year).</summary>
     Task<ScoreResponse?> ScoreAsync(ScoreRequest request, CancellationToken cancellationToken);
+}
+
+// ---------------------------------------------------------------- Koçluk's wizard lists (ADR-003 B3.2b)
+
+/// <summary>Value is the catalog's own spelling (sent back as the filter); Label is the same name for display.</summary>
+public sealed record TargetListOption(string Value, int Count)
+{
+    public string Label { get; init; } = Value;
+}
+
+public sealed record TargetSchoolListItem(Guid Id, string Name, string? District, decimal? MinimumScore, int? ScoreYear)
+{
+    /// <summary>The school is in the student's own district (those come first).</summary>
+    public bool InHomeDistrict { get; init; }
+    /// <summary>The catalog's school type (Anadolu Lisesi, Fen Lisesi, …).</summary>
+    public string? Type { get; init; }
+}
+
+/// <summary>A programme name (without its parenthesised variants) and the score type it admits with.</summary>
+public sealed record TargetProgramField(string Name, string ScoreType);
+
+public sealed record TargetProgramListItem(Guid Id, string Name, string University, string? Faculty, string? ScoreType, string? ProgramType,
+    decimal? MinimumScore, int? Rank, int? ScoreYear, string? EducationType, string? Scholarship, string? Language);
+
+/// <summary>
+/// The filtered target lists of the first-login wizard (moved from Koçluk with their rules). City: a catalog value or a place
+/// name ("Adıyaman"); both match the catalog's spelling. Never the whole catalog.
+/// </summary>
+public interface ITargetLists
+{
+    Task<IReadOnlyList<TargetListOption>> SchoolCitiesAsync(CancellationToken cancellationToken);
+    Task<IReadOnlyList<TargetListOption>> SchoolTypesAsync(string? city, CancellationToken cancellationToken);
+    /// <summary>Without a type: the student's own school (one entry per school); with a type: LGS targets (one row per programme).</summary>
+    Task<TargetPage<TargetSchoolListItem>> SchoolsAsync(string? city, string? type, string? search, int page, CancellationToken cancellationToken,
+        string? district = null);
+    /// <summary>The school's only type, or null when its rows differ (the type saved with the student's own school).</summary>
+    Task<string?> OwnSchoolTypeAsync(Guid schoolId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<TargetListOption>> ProgramCitiesAsync(string? programType, string? scoreType, CancellationToken cancellationToken);
+    Task<IReadOnlyList<TargetListOption>> UniversitiesAsync(string? programType, string? scoreType, string? city, string? search,
+        CancellationToken cancellationToken);
+    Task<TargetPage<TargetProgramListItem>> ProgramsAsync(string? programType, string? scoreType, string? city, string? university, string? search,
+        int page, CancellationToken cancellationToken);
+    Task<IReadOnlyList<TargetProgramField>> ProgramFieldsAsync(string? search, CancellationToken cancellationToken);
 }

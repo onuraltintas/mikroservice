@@ -64,6 +64,16 @@ public sealed record CurriculumBundleYksScope(Guid TopicId, string ExamCode, str
     IReadOnlyList<Guid> ExcludedOutcomeIds);
 
 /// <summary>curriculum-service could not answer and nothing usable was cached; the caller decides what to show.</summary>
+/// <summary>
+/// The curriculum service refused the request (400 / 404 / 409) with its own code and Turkish message, e.g. a wizard list asked
+/// without a city ("Şehri seç."). The caller shows the message; it is not an outage.
+/// </summary>
+public sealed class CurriculumRejectedException(int status, string code, string message) : Exception(message)
+{
+    public int Status { get; } = status;
+    public string Code { get; } = code;
+}
+
 public sealed class CurriculumUnavailableException(string message, Exception? inner = null) : Exception(message, inner)
 {
     public const string DefaultMessage = "Müfredat servisine şu an ulaşılamıyor. Biraz sonra yeniden deneyin.";
@@ -95,7 +105,7 @@ public sealed record CurriculumTargetProgram(Guid Id, string Source, string? Pro
 
 public sealed record CurriculumTargetSchool(Guid Id, string Source, string SourceId, string Name, string City, string District, string? ProvinceId,
     string? DistrictId, string? InstitutionType, string? Language, string? Field, int? Quota, decimal? MinimumScore, decimal? Percentile,
-    int? ScoreYear, bool IsActive);
+    int? ScoreYear, bool IsActive, int? Rank = null, int? CatalogYear = null, string? PlacementStage = null);
 
 public sealed record CurriculumTargetPage<T>(IReadOnlyList<T> Items, int Total, int Page, int PageSize);
 
@@ -104,7 +114,7 @@ public sealed record CurriculumTargets(IReadOnlyList<CurriculumTargetProgram> Pr
 public sealed record CurriculumProgramSearch(string? Search = null, string? ScoreType = null, string? City = null, string? District = null,
     string? University = null, string? ProgramType = null, string? InstitutionType = null, string? Language = null, decimal? MinScore = null,
     decimal? MaxScore = null, decimal? MaxPercentile = null, bool? Active = true, bool OpenToEveryone = true, string? Sort = null, int Page = 1,
-    int PageSize = 50);
+    int PageSize = 50, int? ScoreYear = null);
 
 public sealed record CurriculumSchoolSearch(string? Search = null, string? City = null, string? District = null, string? ProvinceId = null,
     string? DistrictId = null, bool? Active = true, int Page = 1, int PageSize = 50);
@@ -134,3 +144,16 @@ public sealed record CurriculumAdmission(Guid Id, Guid TargetId, string Name, st
     string? City, string? District, string? InstitutionType, string? Degree, string? Language, string? Scholarship, string? EducationType,
     string? Field, int? Quota, int? Placed, decimal? MinimumScore, decimal? MaximumScore, int? Rank, decimal? Percentile, int? Year,
     string? Stage, string SourceUrl);
+
+// The first-login wizard's target lists (ADR-003 B3.2b).
+
+/// <summary>Value is the catalog's own spelling (sent back as the filter); Label is the same name for display.</summary>
+public sealed record CurriculumListOption(string Value, int Count, string Label);
+
+public sealed record CurriculumSchoolListItem(Guid Id, string Name, string? District, decimal? MinimumScore, int? ScoreYear, bool InHomeDistrict,
+    string? Type);
+
+public sealed record CurriculumProgramListItem(Guid Id, string Name, string University, string? Faculty, string? ScoreType, string? ProgramType,
+    decimal? MinimumScore, int? Rank, int? ScoreYear, string? EducationType, string? Scholarship, string? Language);
+
+public sealed record CurriculumProgramField(string Name, string ScoreType);

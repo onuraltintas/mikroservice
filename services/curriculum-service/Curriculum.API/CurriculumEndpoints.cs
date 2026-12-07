@@ -151,6 +151,25 @@ public static class CurriculumEndpoints
             targets.AdmissionsAsync(filter, cancellationToken));
         service.MapGet("/targets/admissions/facets", ([AsParameters] TargetAdmissionFilter filter, ITargetReader targets,
             CancellationToken cancellationToken) => targets.AdmissionFacetsAsync(filter, cancellationToken));
+        // Koçluk's wizard lists (B3.2b).
+        var lists = service.MapGroup("/targets/lists");
+        lists.MapGet("/school-cities", (ITargetLists targets, CancellationToken cancellationToken) => targets.SchoolCitiesAsync(cancellationToken));
+        lists.MapGet("/school-types", ([FromQuery] string? city, ITargetLists targets, CancellationToken cancellationToken) =>
+            targets.SchoolTypesAsync(city, cancellationToken));
+        lists.MapGet("/schools", ([FromQuery] string? city, [FromQuery] string? type, [FromQuery] string? search, [FromQuery] int? page,
+            [FromQuery] string? district, ITargetLists targets, CancellationToken cancellationToken) =>
+            targets.SchoolsAsync(city, type, search, page ?? 1, cancellationToken, district));
+        lists.MapGet("/schools/{id:guid}/own-type", async (Guid id, ITargetLists targets, CancellationToken cancellationToken) =>
+            Results.Ok(new { type = await targets.OwnSchoolTypeAsync(id, cancellationToken) }));
+        lists.MapGet("/program-cities", ([FromQuery] string? programType, [FromQuery] string? scoreType, ITargetLists targets,
+            CancellationToken cancellationToken) => targets.ProgramCitiesAsync(programType, scoreType, cancellationToken));
+        lists.MapGet("/universities", ([FromQuery] string? programType, [FromQuery] string? scoreType, [FromQuery] string? city, [FromQuery] string? search,
+            ITargetLists targets, CancellationToken cancellationToken) => targets.UniversitiesAsync(programType, scoreType, city, search, cancellationToken));
+        lists.MapGet("/programs", ([FromQuery] string? programType, [FromQuery] string? scoreType, [FromQuery] string? city, [FromQuery] string? university,
+            [FromQuery] string? search, [FromQuery] int? page, ITargetLists targets, CancellationToken cancellationToken) =>
+            targets.ProgramsAsync(programType, scoreType, city, university, search, page ?? 1, cancellationToken));
+        lists.MapGet("/program-fields", ([FromQuery] string? search, ITargetLists targets, CancellationToken cancellationToken) =>
+            targets.ProgramFieldsAsync(search, cancellationToken));
         service.MapGet("/targets/programs", ([AsParameters] TargetProgramQuery query, ITargetReader targets, CancellationToken cancellationToken) =>
             targets.ProgramsAsync(query, cancellationToken));
         service.MapGet("/targets/schools", ([AsParameters] TargetSchoolQuery query, ITargetReader targets, CancellationToken cancellationToken) =>

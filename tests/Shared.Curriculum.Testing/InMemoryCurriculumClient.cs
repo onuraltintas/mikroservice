@@ -1,7 +1,10 @@
-using System.Globalization;
-using System.Text;
+using System.Text.Json;
+using Curriculum.Application;
 using Curriculum.Domain;
+using Curriculum.Infrastructure;
 using EduPlatform.Shared.Curriculum;
+using EduPlatform.Shared.Kernel.Exceptions;
+using Microsoft.EntityFrameworkCore;
 using CurriculumExam = EduPlatform.Shared.Curriculum.CurriculumExam;
 using CurriculumExamSession = EduPlatform.Shared.Curriculum.CurriculumExamSession;
 using CurriculumLesson = EduPlatform.Shared.Curriculum.CurriculumLesson;
@@ -9,26 +12,37 @@ using CurriculumLesson = EduPlatform.Shared.Curriculum.CurriculumLesson;
 namespace Shared.Curriculum.Testing;
 
 /// <summary>
-/// The curriculum service in memory, for the tests of services that read the curriculum through <see cref="ICurriculumClient"/>
-/// (ADR-003 B3.1). Tests put what the curriculum holds into the public lists; reads answer from them the way the curriculum
-/// service does. Scores are computed with the curriculum service's own <see cref="ScoreCalculator"/>, so a test of a
-/// consumer checks the real formula. <see cref="Calls"/> counts reads, for tests about caching or call counts.
+/// The curriculum service in-process, for the tests of services that read the curriculum through <see cref="ICurriculumClient"/>
+/// (ADR-003 B3). Targets and score models live in <see cref="Db"/>, an in-memory curriculum database, and are read by the
+/// curriculum service's own readers (<see cref="TargetReader"/>, <see cref="TargetListReader"/>): a consumer's test sees the
+/// real search, lists, scores and refusals. Every answer goes through JSON like the HTTP client's, so the wire shapes are
+/// checked too. Exams, lessons, sessions, bundles and nodes are plain lists until their readers move (B3.3, B3.4).
 /// </summary>
 public sealed class InMemoryCurriculumClient : ICurriculumClient
 {
+    private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
+
+    public CurriculumDbContext Db { get; } = new(new DbContextOptionsBuilder<CurriculumDbContext>()
+        .UseInMemoryDatabase("curriculum-" + Guid.NewGuid().ToString("N")).Options);
+
     public List<CurriculumExam> Exams { get; } = [];
     public List<CurriculumLesson> Lessons { get; } = [];
     public List<CurriculumExamSession> ExamSessions { get; } = [];
     public Dictionary<Guid, CurriculumLessonBundle> Bundles { get; } = [];
     public List<CurriculumNode> Nodes { get; } = [];
-    public List<CurriculumTargetProgram> Programs { get; } = [];
-    public List<CurriculumTargetSchool> Schools { get; } = [];
-    public List<ScoreModel> ScoreModels { get; } = [];
     public long Sequence { get; set; }
     public int Calls { get; private set; }
 
     /// <summary>When set, every read throws it (the curriculum service is down).</summary>
     public Exception? Failure { get; set; }
+
+    /// <summary>The stored score models (read-only; add them with <see cref="UploadScoreModels"/> or <see cref="AddScoreModel"/>).</summary>
+    public IReadOnlyList<ScoreModel> ScoreModels { get { Db.SaveChanges(); return Db.ScoreModels.AsNoTracking().ToList(); } }
+
+    private TargetReader Targets => new(Db);
+    private TargetListReader Lists => new(Db);
+
+    // ---------------------------------------------------------------- curriculum
 
     public Task<IReadOnlyList<CurriculumExam>> ListExamsAsync(CancellationToken cancellationToken) =>
         Read<IReadOnlyList<CurriculumExam>>(() => Exams.OrderBy(x => x.DisplayOrder).ToArray());
@@ -62,133 +76,96 @@ public sealed class InMemoryCurriculumClient : ICurriculumClient
 
     public Task<long> CurrentSequenceAsync(CancellationToken cancellationToken) => Read(() => Sequence);
 
+    // ---------------------------------------------------------------- targets and placement (the curriculum service's readers)
+
     public Task<IReadOnlyList<CurriculumExamFormat>> ListExamFormatsAsync(CancellationToken cancellationToken) =>
-        Read<IReadOnlyList<CurriculumExamFormat>>(() => ExamFormats.All.Select(format => new CurriculumExamFormat(format.Code, format.Name,
-            format.WrongAnswerDivisor, format.Sections.Select(s => new CurriculumExamFormatSection(s.Code, s.Name, s.QuestionCount)).ToArray())).ToArray());
+        Wire<IReadOnlyList<CurriculumExamFormat>>(() => Task.FromResult<object?>(Targets.ExamFormats()));
 
     public Task<IReadOnlyList<CurriculumScoreType>> ListScoreTypesAsync(CancellationToken cancellationToken) =>
-        Read<IReadOnlyList<CurriculumScoreType>>(() => ScoreModelRules.Types.Select(type => new CurriculumScoreType(type.Code, type.Name, type.Group,
-            type.Exams, type.MinScore, type.MaxScore, type.UsesDiplomaGrade, type.RanksRequired)).ToArray());
+        Wire<IReadOnlyList<CurriculumScoreType>>(() => Task.FromResult<object?>(Targets.ScoreTypes()));
 
     public Task<IReadOnlyList<CurriculumScoreModel>> ListScoreModelsAsync(CancellationToken cancellationToken) =>
-        Read<IReadOnlyList<CurriculumScoreModel>>(() => ScoreModels.OrderByDescending(x => x.Year).ThenBy(x => x.ScoreType).Select(x =>
-            new CurriculumScoreModel(x.Id, x.Year, x.ScoreType, ScoreModelRules.Get(x.ScoreType).Name, x.BaseScore, x.DiplomaWeight, x.UncertaintyShare,
-                x.UncertaintyCap, x.Coefficients().Select(c => new CurriculumScoreModelCoefficient(c.Exam, c.Section, c.Coefficient)).ToArray(),
-                x.Ranks().Select(r => new CurriculumScoreModelRank(r.Score, r.Rank, r.Percentile)).ToArray(), x.ImportedAt)).ToArray());
+        Wire<IReadOnlyList<CurriculumScoreModel>>(async () => await Targets.ScoreModelsAsync(null, cancellationToken));
 
     public Task<CurriculumTargetPage<CurriculumTargetProgram>> SearchProgramsAsync(CurriculumProgramSearch search, CancellationToken cancellationToken) =>
-        Read(() =>
-        {
-            var rows = Programs.Where(x => (search.Active == null || x.IsActive == search.Active) && (!search.OpenToEveryone || x.OpenToEveryone)
-                    && Matches(search.Search, x.Name, x.UniversityName, x.ProgramCode) && Matches(search.University, x.UniversityName)
-                    && (search.ScoreType == null || x.ScoreType == ProgramScoreType(search.ScoreType)) && (search.City == null || x.City == search.City))
-                .OrderBy(x => x.UniversityName).ThenBy(x => x.Name).ThenBy(x => x.Id).ToArray();
-            return Page(rows, search.Page, search.PageSize);
-        });
+        Wire<CurriculumTargetPage<CurriculumTargetProgram>>(async () => await Targets.ProgramsAsync(Convert<TargetProgramQuery>(search), cancellationToken));
 
     public Task<CurriculumTargetPage<CurriculumTargetSchool>> SearchSchoolsAsync(CurriculumSchoolSearch search, CancellationToken cancellationToken) =>
-        Read(() =>
-        {
-            var rows = Schools.Where(x => (search.Active == null || x.IsActive == search.Active) && Matches(search.Search, x.Name)
-                    && (search.City == null || x.City == search.City) && (search.District == null || x.District == search.District)
-                    && (search.ProvinceId == null || x.ProvinceId == search.ProvinceId) && (search.DistrictId == null || x.DistrictId == search.DistrictId))
-                .OrderBy(x => x.City).ThenBy(x => x.District).ThenBy(x => x.Name).ThenBy(x => x.Id).ToArray();
-            return Page(rows, search.Page, search.PageSize);
-        });
+        Wire<CurriculumTargetPage<CurriculumTargetSchool>>(async () => await Targets.SchoolsAsync(Convert<TargetSchoolQuery>(search), cancellationToken));
 
     public Task<CurriculumTargets> ResolveTargetsAsync(IEnumerable<Guid> ids, CancellationToken cancellationToken)
     {
-        var wanted = ids.ToHashSet();
-        return Read(() => new CurriculumTargets(Programs.Where(x => wanted.Contains(x.Id)).OrderBy(x => x.Id).ToArray(),
-            Schools.Where(x => wanted.Contains(x.Id)).OrderBy(x => x.Id).ToArray()));
+        var wanted = ids.Where(id => id != Guid.Empty).Distinct().ToArray();
+        return Wire<CurriculumTargets>(async () => await Targets.ResolveAsync(new TargetResolveRequest(wanted), cancellationToken));
     }
 
-    public Task<CurriculumTargetPage<CurriculumAdmission>> SearchAdmissionsAsync(CurriculumAdmissionFilter f, CancellationToken cancellationToken) =>
-        Read(() =>
-        {
-            var rows = Admissions(f).ToArray();
-            IEnumerable<CurriculumAdmission> ordered = f.Sort switch
-            {
-                "score-desc" => rows.OrderByDescending(x => x.MinimumScore.HasValue).ThenByDescending(x => x.MinimumScore),
-                "percentile" => rows.OrderByDescending(x => x.Percentile.HasValue).ThenBy(x => x.Percentile),
-                _ => rows.OrderBy(x => x.Institution, StringComparer.Ordinal).ThenBy(x => x.Name, StringComparer.Ordinal)
-            };
-            return new CurriculumTargetPage<CurriculumAdmission>(ordered.Skip((f.PageNumber - 1) * f.PageSize).Take(f.PageSize).ToArray(), rows.Length,
-                f.PageNumber, f.PageSize);
-        });
+    public Task<CurriculumTargetPage<CurriculumAdmission>> SearchAdmissionsAsync(CurriculumAdmissionFilter filter, CancellationToken cancellationToken) =>
+        Wire<CurriculumTargetPage<CurriculumAdmission>>(async () => await Targets.AdmissionsAsync(Convert<TargetAdmissionFilter>(filter), cancellationToken));
 
-    public Task<IReadOnlyDictionary<string, string[]>> AdmissionFacetsAsync(CurriculumAdmissionFilter f, CancellationToken cancellationToken) =>
-        Read<IReadOnlyDictionary<string, string[]>>(() =>
-        {
-            string[] Values(Func<CurriculumAdmissionFilter, CurriculumAdmissionFilter> without, Func<CurriculumAdmission, string?> value) =>
-                Admissions(without(f)).Select(value).OfType<string>().Distinct().Order(StringComparer.Ordinal).ToArray();
-            return f.ExamCode == "YKS"
-                ? new Dictionary<string, string[]>
-                {
-                    ["programType"] = Values(x => x with { ProgramType = null }, x => x.Degree),
-                    ["scoreType"] = Values(x => x with { ScoreType = null }, x => x.ScoreType)
-                }
-                : new Dictionary<string, string[]>
-                {
-                    ["city"] = Values(x => x with { City = null }, x => x.City),
-                    ["district"] = Values(x => x with { District = null }, x => x.District),
-                    ["institutionType"] = Values(x => x with { InstitutionType = null }, x => x.InstitutionType),
-                    ["language"] = Values(x => x with { Language = null }, x => x.Language),
-                    ["field"] = Values(x => x with { Field = null }, x => x.Field)
-                };
-        });
+    public Task<IReadOnlyDictionary<string, string[]>> AdmissionFacetsAsync(CurriculumAdmissionFilter filter, CancellationToken cancellationToken) =>
+        Wire<IReadOnlyDictionary<string, string[]>>(async () =>
+            await Targets.AdmissionFacetsAsync(Convert<TargetAdmissionFilter>(filter), cancellationToken));
 
-    public Task<CurriculumScore?> ScoreAsync(CurriculumScoreRequest request, CancellationToken cancellationToken) =>
-        Read(() =>
-        {
-            var type = ScoreModelRules.Normalize(request.ScoreType);
-            var model = ScoreModels.Where(x => x.ScoreType == type && (request.Year == null || x.Year == request.Year)).MaxBy(x => x.Year);
-            if (model is null) return null;
-            var result = ScoreCalculator.Calculate(model, request.Sittings.Select(x => new ScoreSitting(x.ExamCode,
-                x.Sections.ToDictionary(s => s.Code, s => s.Net, StringComparer.Ordinal))).ToArray(), request.DiplomaGrade);
-            return new CurriculumScore(result.ScoreType, result.Name, result.Group, result.Year, result.Computed, result.Score, result.Low, result.High,
-                result.Rank, result.RankHigh, result.RankLow, result.Percentile, result.Margin, result.ScaleMin, result.ScaleMax, result.UsedDiplomaGrade,
-                result.MinimumRawScore, result.FailedConditions.Select(c => new CurriculumScoreCondition(c.AnyOf.Select(v =>
-                    new CurriculumScoreRawValue(v.Code, v.Name, v.RawScore)).ToArray())).ToArray(), result.Sittings);
-        });
+    public Task<IReadOnlyList<CurriculumListOption>> SchoolCitiesAsync(CancellationToken cancellationToken) =>
+        Wire<IReadOnlyList<CurriculumListOption>>(async () => await Lists.SchoolCitiesAsync(cancellationToken));
+
+    public Task<IReadOnlyList<CurriculumListOption>> SchoolTypesAsync(string city, CancellationToken cancellationToken) =>
+        Wire<IReadOnlyList<CurriculumListOption>>(async () => await Lists.SchoolTypesAsync(city, cancellationToken));
+
+    public Task<CurriculumTargetPage<CurriculumSchoolListItem>> SchoolListAsync(string city, string? type, string? search, int page, string? district,
+        CancellationToken cancellationToken) =>
+        Wire<CurriculumTargetPage<CurriculumSchoolListItem>>(async () => await Lists.SchoolsAsync(city, type, search, page, cancellationToken, district));
+
+    public async Task<string?> OwnSchoolTypeAsync(Guid schoolId, CancellationToken cancellationToken) =>
+        (await Wire<OwnType>(async () => new OwnType(await Lists.OwnSchoolTypeAsync(schoolId, cancellationToken)))).Type;
+
+    public Task<IReadOnlyList<CurriculumListOption>> ProgramCitiesAsync(string programType, string? scoreType, CancellationToken cancellationToken) =>
+        Wire<IReadOnlyList<CurriculumListOption>>(async () => await Lists.ProgramCitiesAsync(programType, scoreType, cancellationToken));
+
+    public Task<IReadOnlyList<CurriculumListOption>> UniversitiesAsync(string programType, string? scoreType, string city, string? search,
+        CancellationToken cancellationToken) =>
+        Wire<IReadOnlyList<CurriculumListOption>>(async () => await Lists.UniversitiesAsync(programType, scoreType, city, search, cancellationToken));
+
+    public Task<CurriculumTargetPage<CurriculumProgramListItem>> ProgramListAsync(string programType, string? scoreType, string city, string university,
+        string? search, int page, CancellationToken cancellationToken) =>
+        Wire<CurriculumTargetPage<CurriculumProgramListItem>>(async () =>
+            await Lists.ProgramsAsync(programType, scoreType, city, university, search, page, cancellationToken));
+
+    public Task<IReadOnlyList<CurriculumProgramField>> ProgramFieldsAsync(string? search, CancellationToken cancellationToken) =>
+        Wire<IReadOnlyList<CurriculumProgramField>>(async () => await Lists.ProgramFieldsAsync(search, cancellationToken));
+
+    public async Task<CurriculumScore?> ScoreAsync(CurriculumScoreRequest request, CancellationToken cancellationToken)
+    {
+        var score = await Wire<CurriculumScore?>(async () => await Targets.ScoreAsync(Convert<ScoreRequest>(request), cancellationToken));
+        return score;
+    }
 
     public void Invalidate() { }
 
-    // ---------------------------------------------------------------- seeding helpers
+    // ---------------------------------------------------------------- seeding (what the curriculum service's admins and imports write)
 
-    /// <summary>A programme as the catalog import would write it (active, open to everyone unless the name says otherwise).</summary>
-    public CurriculumTargetProgram AddProgram(string programCode, string universityName, string name, string scoreType, string programType = "Bachelor",
-        decimal? minimumScore = null, int? rank = null, string? city = null, string? faculty = null, bool isActive = true, int? catalogYear = null,
-        int? scoreYear = null, Guid? id = null)
+    /// <summary>A school as the catalog import writes it; active unless said otherwise. Saved before the next read.</summary>
+    public TargetSchool AddSchool(string source, string sourceId, string name, string city, string district, decimal? minimumScore, int? scoreYear = null,
+        bool active = true)
     {
-        var program = new CurriculumTargetProgram(id ?? Guid.NewGuid(), "mebi-yks", programCode, universityName, name, faculty, programType,
-            ProgramScoreType(scoreType), city, null, null, null, null, null, null, null, minimumScore, null, rank, null, catalogYear, scoreYear, null,
-            null, isActive, !name.ToUpperInvariant().Contains("UYRUKLU"));
-        Programs.Add(program);
-        return program;
-    }
-
-    public CurriculumTargetSchool AddSchool(string name, string city, string district, decimal? minimumScore = null, bool isActive = true,
-        string? provinceId = null, string? districtId = null, int? scoreYear = null, Guid? id = null, string source = "mebi-lgs")
-    {
-        var school = new CurriculumTargetSchool(id ?? Guid.NewGuid(), source, Guid.NewGuid().ToString("N"), name, city, district, provinceId,
-            districtId, null, null, null, null, minimumScore, null, scoreYear, isActive);
-        Schools.Add(school);
+        var school = TargetSchool.Create(source, sourceId, name, city, district, minimumScore, scoreYear);
+        school.SetActive(active);
+        Db.TargetSchools.Add(school);
         return school;
     }
 
-    /// <summary>A score model built the way the curriculum service validates it.</summary>
-    public ScoreModel AddScoreModel(int year, string scoreType, decimal baseScore, IReadOnlyDictionary<(string Exam, string Section), decimal> coefficients,
-        IReadOnlyList<(decimal Score, int Rank, decimal? Percentile)> ranks, decimal diplomaWeight = 0, decimal uncertaintyShare = 0,
-        decimal? uncertaintyCap = null)
+    /// <summary>A programme as the official import writes it; active unless said otherwise. Saved before the next read.</summary>
+    public TargetUniversityProgram AddProgram(string programCode, string universityName, string name, string? facultyName, string? programType,
+        string? scoreType, bool active = true)
     {
-        var model = ScoreModel.Create(year, scoreType, baseScore, diplomaWeight,
-            coefficients.Select(x => new ScoreModelCoefficient(x.Key.Exam, x.Key.Section, x.Value)).ToArray(),
-            ranks.Select(x => new ScoreModelRank(x.Score, x.Rank, x.Percentile)).ToArray(), Guid.NewGuid(), DateTime.UtcNow, uncertaintyShare, uncertaintyCap);
-        ScoreModels.RemoveAll(x => x.Year == year && x.ScoreType == model.ScoreType);
-        ScoreModels.Add(model);
-        return model;
+        var program = TargetUniversityProgram.Create(programCode, universityName, name, facultyName, programType, scoreType);
+        program.SetActive(active);
+        Db.TargetPrograms.Add(program);
+        return program;
     }
+
+    /// <summary>Saves what the test changed on the seeded entities.</summary>
+    public void Save() => Db.SaveChanges();
 
     /// <summary>
     /// A yearly score model file applied as the curriculum service's admin would (preview without errors, then apply): each
@@ -200,38 +177,33 @@ public sealed class InMemoryCurriculumClient : ICurriculumClient
         if (parsed.Errors.Count > 0 || parsed.Models.Count == 0)
             throw new InvalidOperationException("Puan modeli dosyası hatalı: " + string.Join("; ", parsed.Errors.Select(x => $"{x.Line}: {x.Message}")));
         foreach (var model in parsed.Models)
-        {
-            ScoreModels.RemoveAll(x => x.Year == year && x.ScoreType == model.ScoreType);
-            ScoreModels.Add(ScoreModel.Create(year, model.ScoreType, model.BaseScore, model.DiplomaWeight, model.Coefficients, model.Ranks, Guid.NewGuid(),
+            Replace(ScoreModel.Create(year, model.ScoreType, model.BaseScore, model.DiplomaWeight, model.Coefficients, model.Ranks, Guid.NewGuid(),
                 DateTime.UtcNow, model.UncertaintyShare, model.UncertaintyCap));
-        }
         return parsed.Models.Count;
     }
 
-    /// <summary>The file header of <see cref="UploadScoreModels"/> (Koçluk's tests built their files with it).</summary>
+    /// <summary>The file header of <see cref="UploadScoreModels"/>.</summary>
     public const string ScoreModelHeader = ScoreModelFile.Header;
+
+    /// <summary>A score model built the way the curriculum service validates it.</summary>
+    public ScoreModel AddScoreModel(int year, string scoreType, decimal baseScore, IReadOnlyDictionary<(string Exam, string Section), decimal> coefficients,
+        IReadOnlyList<(decimal Score, int Rank, decimal? Percentile)> ranks, decimal diplomaWeight = 0, decimal uncertaintyShare = 0,
+        decimal? uncertaintyCap = null) =>
+        Replace(ScoreModel.Create(year, scoreType, baseScore, diplomaWeight,
+            coefficients.Select(x => new ScoreModelCoefficient(x.Key.Exam, x.Key.Section, x.Value)).ToArray(),
+            ranks.Select(x => new ScoreModelRank(x.Score, x.Rank, x.Percentile)).ToArray(), Guid.NewGuid(), DateTime.UtcNow, uncertaintyShare, uncertaintyCap));
+
+    private ScoreModel Replace(ScoreModel model)
+    {
+        Db.ScoreModels.RemoveRange(Db.ScoreModels.Where(x => x.Year == model.Year && x.ScoreType == model.ScoreType));
+        Db.ScoreModels.Add(model);
+        Db.SaveChanges();
+        return model;
+    }
 
     // ---------------------------------------------------------------- internals
 
-    private IEnumerable<CurriculumAdmission> Admissions(CurriculumAdmissionFilter f)
-    {
-        if (f.ExamCode == "YKS")
-            return Programs.Where(p => p.IsActive && p.OpenToEveryone && (p.CatalogYear == null || p.CatalogYear == f.Year)
-                    && (f.ProgramType == null || p.ProgramType == f.ProgramType) && Matches(f.University, p.UniversityName)
-                    && Matches(f.Faculty, p.FacultyName) && Matches(f.ProgramName, p.Name)
-                    && (f.ScoreType == null || p.ScoreType == ProgramScoreType(f.ScoreType)))
-                .Select(p => new CurriculumAdmission(p.Id, p.Id, p.Name, p.UniversityName, p.ProgramCode ?? "", p.ScoreType ?? "", p.City, p.District,
-                    p.InstitutionType, p.ProgramType, p.Language, p.Scholarship, p.EducationType, p.FacultyName, p.Quota, p.Placed, p.MinimumScore,
-                    p.MaximumScore, p.Rank, p.Percentile, p.ScoreYear, p.PlacementStage, p.SourceUrl ?? ""));
-        return Schools.Where(s => s.IsActive && Matches(f.Search, s.Name, s.SourceId) && (f.City == null || s.City == f.City)
-                && (f.District == null || s.District == f.District) && (f.InstitutionType == null || s.InstitutionType == f.InstitutionType)
-                && (f.Language == null || s.Language == f.Language) && (f.Field == null || s.Field == f.Field)
-                && (f.MinimumScore == null || s.MinimumScore >= f.MinimumScore) && (f.MaximumScore == null || s.MinimumScore <= f.MaximumScore)
-                && (f.MaximumPercentile == null || s.Percentile <= f.MaximumPercentile))
-            .Select(s => new CurriculumAdmission(s.Id, s.Id, s.Name, s.Name, s.SourceId, "LGS", s.City, s.District, s.InstitutionType, null, s.Language,
-                null, null, s.Field, s.Quota, null, s.MinimumScore, null, null, s.Percentile, s.ScoreYear, null,
-                "https://ogmmateryal.eba.gov.tr/mebi/lgs-hazirlik/hedef-belirle"));
-    }
+    private sealed record OwnType(string? Type);
 
     private async Task<T> Read<T>(Func<T> answer)
     {
@@ -241,36 +213,22 @@ public sealed class InMemoryCurriculumClient : ICurriculumClient
         return answer();
     }
 
-    private static CurriculumTargetPage<T> Page<T>(IReadOnlyList<T> rows, int page, int size)
+    /// <summary>Runs one of the curriculum service's readers and returns its answer the way the HTTP client would read it.</summary>
+    private async Task<T> Wire<T>(Func<Task<object?>> answer)
     {
-        page = Math.Max(1, page);
-        size = Math.Clamp(size, 1, 200);
-        return new(rows.Skip((page - 1) * size).Take(size).ToArray(), rows.Count, page, size);
+        Calls++;
+        if (Failure is not null) throw Failure;
+        Db.SaveChanges();
+        try
+        {
+            return Convert<T>(await answer());
+        }
+        catch (BusinessRuleException refused)
+        {
+            // The HTTP client turns the curriculum service's 400 into the same exception.
+            throw new CurriculumRejectedException(400, refused.Code, refused.Message);
+        }
     }
 
-    private static string? ProgramScoreType(string? value) => value?.Trim().ToUpperInvariant() switch
-    {
-        null or "" => null,
-        "DIL" or "DİL" or "YDT" => "YDT",
-        "SOZ" or "SÖZ" => "SOZ",
-        var other => other
-    };
-
-    /// <summary>Every word of the term is in one of the texts, Turkish case- and mark-insensitively (as the service searches).</summary>
-    private static bool Matches(string? term, params string?[] texts)
-    {
-        if (string.IsNullOrWhiteSpace(term)) return true;
-        var folded = texts.OfType<string>().Select(Fold).ToArray();
-        return Fold(term).Split(' ', StringSplitOptions.RemoveEmptyEntries).All(word => folded.Any(text => text.Contains(word, StringComparison.Ordinal)));
-    }
-
-    private static string Fold(string value)
-    {
-        var lower = value.Replace("İ", "i", StringComparison.Ordinal).Replace("I", "ı", StringComparison.Ordinal).ToLowerInvariant()
-            .Normalize(NormalizationForm.FormD);
-        var text = new StringBuilder(lower.Length);
-        foreach (var c in lower)
-            if (CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark) text.Append(c == 'ı' ? 'i' : c);
-        return text.ToString().Normalize(NormalizationForm.FormC);
-    }
+    private static T Convert<T>(object? value) => JsonSerializer.Deserialize<T>(JsonSerializer.Serialize(value, Web), Web)!;
 }

@@ -162,6 +162,15 @@ public sealed class TargetAdmissionSearchTests : IAsyncLifetime
     }
 
     [Fact]
+    public void Mebi_five_field_filters_accept_YDT_and_legacy_language_aliases()
+    {
+        TargetReader.Validate(new("YKS", 2026, ProgramType: "Bachelor", University: "Ankara", Faculty: "Engineering", ProgramName: "Computer", ScoreType: "YDT"));
+        TargetReader.Validate(new("YKS", 2026, ScoreType: "DİL"));
+        Assert.Throws<BusinessRuleException>(() => TargetReader.Validate(new("YKS", 2026, ProgramType: "Doctorate")));
+        Assert.Throws<BusinessRuleException>(() => TargetReader.Validate(new("YKS", 2026, Search: "legacy search")));
+    }
+
+    [Fact]
     public void Folding_removes_Turkish_marks_like_the_client()
     {
         Assert.Equal("karsiyaka cagdas gogus ozel umit", TurkishSearch.Fold("KARŞIYAKA Çağdaş Göğüs Özel Ümİt"));

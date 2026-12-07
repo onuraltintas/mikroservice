@@ -1,5 +1,4 @@
 using Coaching.API.Controllers;
-using Coaching.Infrastructure.StudyPlanning;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Mvc;
@@ -17,13 +16,5 @@ public sealed class CoachingTargetSearchApiTests
         Assert.Equal("target-catalog-search", Assert.Single(type.GetCustomAttributes(typeof(EnableRateLimitingAttribute), false).Cast<EnableRateLimitingAttribute>()).PolicyName);
     }
 
-    [Fact]
-    public void MebiFiveFieldFiltersAcceptYdtAndNormalizeLegacyLanguageAliases()
-    {
-        TargetAdmissionSearchService.Validate(new("YKS", 2026, ProgramType: "Bachelor", University: "Ankara",
-            Faculty: "Engineering", ProgramName: "Computer", ScoreType: "YDT"));
-        TargetAdmissionSearchService.Validate(new("YKS", 2026, ScoreType: "DİL"));
-        Assert.Throws<ArgumentException>(() => TargetAdmissionSearchService.Validate(new("YKS", 2026, ProgramType: "Doctorate")));
-        Assert.Throws<ArgumentException>(() => TargetAdmissionSearchService.Validate(new("YKS", 2026, Search: "legacy search")));
-    }
+    // ADR-003 B3.2b: the filter rules moved with the search to the curriculum service (Curriculum.IntegrationTests/TargetAdmissionSearchTests).
 }

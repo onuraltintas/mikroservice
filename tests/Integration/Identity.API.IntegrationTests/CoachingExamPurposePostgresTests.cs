@@ -9,6 +9,8 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
+using Shared.Curriculum.Testing;
+
 namespace Identity.API.IntegrationTests;
 
 // KM1 (01.11.2026): AGS (+ÖABT), YDS and YÖKDİL preparation end to end through the setup service and the primary goal API.
@@ -91,7 +93,7 @@ public sealed class CoachingExamPurposePostgresTests
             var goal = AcademicGoal.Create(student, "AGS hedefim", GoalCategory.ExamPreparation); goal.SetNetTarget("AGS", 60); goal.SetNetTarget("OABT_OZEL", 35);
             var wrong = AcademicGoal.Create(student, "Yanlış kapsam", GoalCategory.ExamPreparation); wrong.SetNetTarget("OABT_TUR", 30);
             db.AddRange(goal, wrong); await db.SaveChangesAsync(); db.ChangeTracker.Clear();
-            var api = new StudentPrimaryGoalController(db, new CoachingAccessPolicy(actor));
+            var api = new StudentPrimaryGoalController(db, new CoachingAccessPolicy(actor), new InMemoryCurriculumClient());
             Assert.IsType<BadRequestObjectResult>(await api.Save(new(wrong.Id, null), default));
             Assert.IsType<OkObjectResult>(await api.Save(new(goal.Id, null), default));
         }

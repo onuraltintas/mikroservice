@@ -9,6 +9,7 @@ using Coaching.Infrastructure.StudyPlanning;
 using EduPlatform.Shared.Kernel.Exceptions;
 using EduPlatform.Shared.Security.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using Shared.Curriculum.Testing;
 using Shared.IntegrationTests.Fixtures;
 
 namespace Identity.API.IntegrationTests;
@@ -28,7 +29,7 @@ public sealed class CoachingGoalTargetServiceTests(PostgresFixture postgres)
             goal.UpdateProgress(30);
             var teacher = AcademicGoal.Create(actor.UserId.Value, "Teacher target", GoalCategory.ExamPreparation, Guid.NewGuid());
             db.AddRange(goal, teacher); await db.SaveChangesAsync(); db.ChangeTracker.Clear();
-            var service = new CoachingGoalTargetService(db, new CoachingAccessPolicy(actor), events);
+            var service = new CoachingGoalTargetService(db, new CoachingAccessPolicy(actor), events, new InMemoryCurriculumClient());
             var original = (await service.GetAsync(goal.Id))!;
             var saved = await service.ReplaceScoreAsync(goal.Id, new(original.Version, 400, 500, ExamType.LGS));
             Assert.Equal(500, saved.ScoreTarget!.MaxScore); Assert.Equal(400, saved.ScoreTarget.TargetScore);
@@ -61,16 +62,16 @@ public sealed class CoachingGoalTargetServiceTests(PostgresFixture postgres)
             var goal = AcademicGoal.Create(actor.UserId!.Value, "My goal", GoalCategory.ExamPreparation);
             goal.UpdateProgress(30);
             var teacherGoal = AcademicGoal.Create(actor.UserId.Value, "Teacher goal", GoalCategory.ExamPreparation, Guid.NewGuid());
-            var school = TargetSchool.Create("test", "s", "School", "City", "District", null);
-            var program = TargetUniversityProgram.Create("p", "University", "Program", null, "Bachelor", "SAY");
-            var inactive = TargetSchool.Create("test", "inactive", "Hidden", "City", "District", null);
-            db.AddRange(goal, teacherGoal, school, program, inactive);
-            db.Entry(school).Property(x => x.IsActive).CurrentValue = true;
-            db.Entry(program).Property(x => x.IsActive).CurrentValue = true;
+            // ADR-003 B3.2b: the catalog is the curriculum service's (here in memory); no database link from the goal to it.
+            var curriculum = new InMemoryCurriculumClient();
+            var school = curriculum.AddSchool("test", "s", "School", "City", "District", null);
+            var program = curriculum.AddProgram("p", "University", "Program", null, "Bachelor", "SAY");
+            var inactive = curriculum.AddSchool("test", "inactive", "Hidden", "City", "District", null, active: false);
+            db.AddRange(goal, teacherGoal);
             await db.SaveChangesAsync();
             db.ChangeTracker.Clear();
             var events = new Events();
-            var service = new CoachingGoalTargetService(db, new CoachingAccessPolicy(actor), events);
+            var service = new CoachingGoalTargetService(db, new CoachingAccessPolicy(actor), events, curriculum);
             var original = (await service.GetAsync(goal.Id))!;
             Assert.True(original.CanEdit);
             var linked = await service.ReplaceAsync(goal.Id, new(original.Version, null, school.Id));
@@ -80,9 +81,8 @@ public sealed class CoachingGoalTargetServiceTests(PostgresFixture postgres)
             Assert.True(linked.CatalogTarget.IsActive);
             Assert.True(linked.Version > original.Version);
             db.ChangeTracker.Clear();
-            var storedSchool = await db.TargetSchools.SingleAsync(x => x.Id == school.Id);
-            db.Entry(storedSchool).Property(x => x.IsActive).CurrentValue = false;
-            await db.SaveChangesAsync();
+            school.SetActive(false);
+            curriculum.Save();
             db.ChangeTracker.Clear();
             var historical = (await service.GetAsync(goal.Id))!;
             Assert.Equal("School", historical.CatalogTarget!.Name);

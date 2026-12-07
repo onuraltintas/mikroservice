@@ -92,34 +92,7 @@ public sealed class CoachingYksScopeAdminController(CoachingCatalogAdminToolsSer
         => CatalogAdminResult.Execute(async () => await tools.SaveYksScopesAsync(topic, request, ct));
 }
 
-/// <summary>KM7: the university program catalog.</summary>
-[ApiController, ApiVersion(1.0), Authorize]
-[HasPermission(PlatformPermissions.Coaching.View)]
-[MfaCategory(MfaOperationCategories.Coaching)]
-[Route("api/coaching-admin/catalog/university-programs")]
-public sealed class CoachingUniversityProgramsAdminController(CoachingUniversityProgramAdminService programs) : ControllerBase
-{
-    [HttpGet]
-    public Task<IActionResult> List(string? search = null, string? scoreType = null, string? city = null, int? year = null, bool? active = null,
-        int page = 1, int pageSize = 25, CancellationToken ct = default)
-        => CatalogAdminResult.Execute(async () => await programs.ListAsync(search, scoreType, city, year, active, page, pageSize, ct));
-
-    [HttpGet("{id:guid}")]
-    public Task<IActionResult> Get(Guid id, CancellationToken ct) => CatalogAdminResult.Execute(async () => await programs.GetAsync(id, ct));
-
-    [HttpPost, HasPermission(PlatformPermissions.Coaching.ContentManage), RequestSizeLimit(16384)]
-    public Task<IActionResult> Create(UniversityProgramSaveRequest request, CancellationToken ct) => CatalogAdminResult.Execute(async () => await programs.CreateAsync(request, ct));
-
-    [HttpPut("{id:guid}"), HasPermission(PlatformPermissions.Coaching.ContentManage), RequestSizeLimit(16384)]
-    public Task<IActionResult> Update(Guid id, UniversityProgramSaveRequest request, CancellationToken ct) => CatalogAdminResult.Execute(async () => await programs.UpdateAsync(id, request, ct));
-
-    [HttpPatch("{id:guid}/status"), HasPermission(PlatformPermissions.Coaching.ContentManage), RequestSizeLimit(4096)]
-    public Task<IActionResult> Status(Guid id, UniversityProgramStatusRequest request, CancellationToken ct) => CatalogAdminResult.Execute(async () => await programs.SetActiveAsync(id, request, ct));
-
-    [HttpDelete("{id:guid}"), HasPermission(PlatformPermissions.Coaching.ContentManage), RequestSizeLimit(4096)]
-    public Task<IActionResult> Delete(Guid id, [FromBody] UniversityProgramDeleteRequest request, CancellationToken ct)
-        => CatalogAdminResult.Execute(async () => { await programs.DeleteAsync(id, request, ct); return new { deleted = true }; });
-}
+// ADR-003 B3.2b: the university programme catalog is managed in the curriculum service (management/targets/programs).
 
 /// <summary>KM7: the shared {success, data} / Turkish error mapping of the catalog administration endpoints.</summary>
 internal static class CatalogAdminResult

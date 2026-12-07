@@ -30,6 +30,7 @@ if (migrationOnly)
 
 builder.Services.AddScoped<ICurriculumReader, CurriculumReader>();
 builder.Services.AddScoped<ITargetReader, TargetReader>();
+builder.Services.AddScoped<ITargetLists, TargetListReader>();
 builder.Services.AddScoped<ITargetManagement, TargetManagementService>();
 builder.Services.AddHttpClient<ILocationDirectory, IdentityLocationDirectory>(client => client.Timeout = TimeSpan.FromSeconds(5));
 builder.Services.AddScoped<CurriculumChangeRecorder>();

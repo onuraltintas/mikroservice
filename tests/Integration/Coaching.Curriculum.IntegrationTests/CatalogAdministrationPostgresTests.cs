@@ -222,32 +222,7 @@ public sealed class CatalogAdministrationPostgresTests
         Assert.Equal(emptyUnit.Id, (await f.Service.MoveAsync("units", emptyUnit.Id, new(spareLesson.Id, unitDoc.Fingerprint, "Üniteyi taşı"), default)).Id);
     }
 
-    [LocalPostgresFact]
-    public async Task UniversityProgramsAreSearchedEditedAndDeletedOnlyWhenUnused()
-    {
-        await using var f = await Pg.Create();
-        var service = new CoachingUniversityProgramAdminService(f.Db, f.Data.Scope, f.Data.User);
-        var official = TargetUniversityProgram.Create("101110001", "İSTANBUL ÜNİVERSİTESİ", "Tıp", "TIP FAKÜLTESİ", "Bachelor", "SAY"); official.SetActive(true);
-        f.Db.Add(official); await f.Db.SaveChangesAsync(); f.Db.ChangeTracker.Clear();
-        Assert.Single((await service.ListAsync("istanbul", "SAY", null, null, true, 1, 25, default)).Items);
-        Assert.Single((await service.ListAsync("101110001", null, null, null, null, 1, 25, default)).Items);
-        Assert.Empty((await service.ListAsync(null, "EA", null, null, null, 1, 25, default)).Items);
-        var created = await service.CreateAsync(new("Elle eklenen program", Name: "Hukuk", UniversityName: "Örnek Üniversitesi", ScoreType: "EA", MinimumScore: 400.5m, Rank: 12000, Year: 2025, IsActive: true), default);
-        Assert.Equal(("admin-manual", "EA", 2025), (created.Data.Source, created.Data.ScoreType, created.Data.Year));
-        var doc = await service.GetAsync(official.Id, default);
-        var updated = await service.UpdateAsync(official.Id, new("Taban puanı düzelt", doc.Fingerprint, "Tıp", "TIP FAKÜLTESİ", 480.12345m, 500m, 1500, 300, 300, 2025), default);
-        Assert.Equal((480.12345m, 1500), (updated.Data.MinimumScore, updated.Data.Rank));
-        await Assert.ThrowsAsync<BusinessRuleException>(() => service.UpdateAsync(official.Id, new("Eski formu kaydet", doc.Fingerprint, "Tıp"), default));
-        await Assert.ThrowsAsync<ArgumentException>(() => service.UpdateAsync(official.Id, new("Ters puan aralığı", updated.Fingerprint, "Tıp", MinimumScore: 500, MaximumScore: 400), default));
-        var off = await service.SetActiveAsync(official.Id, new(updated.Fingerprint, false, "Program kapandı"), default);
-        Assert.False(off.Data.IsActive);
-        var goal = AcademicGoal.Create(Guid.NewGuid(), "Hedef", GoalCategory.ExamPreparation); goal.SetCatalogTarget(official.Id, null); f.Db.Add(goal); await f.Db.SaveChangesAsync(); f.Db.ChangeTracker.Clear();
-        off = await service.GetAsync(official.Id, default);
-        Assert.Equal(1, off.GoalCount);
-        await Assert.ThrowsAsync<BusinessRuleException>(() => service.DeleteAsync(official.Id, new(off.Fingerprint, "Kullanılan programı sil"), default));
-        await service.DeleteAsync(created.Data.Id, new(created.Fingerprint, "Yanlış eklenen programı sil"), default);
-        Assert.Equal(4, await f.Db.AdminAuditRecords.CountAsync(x => x.ResourceType == "UniversityProgram"));
-    }
+    // ADR-003 B3.2b: programme management moved to the curriculum service (Curriculum.IntegrationTests/TargetManagementTests).
 
     // ADR-003 B3.2: score model history, restore and delete moved with the models to the curriculum service (TargetManagementTests).
 
@@ -255,7 +230,7 @@ public sealed class CatalogAdministrationPostgresTests
     public void NewEndpointsKeepMfaPermissionAndGlobalAdminChecks()
     {
         foreach (var type in new[] { typeof(CoachingCurriculumToolsAdminController), typeof(CoachingOutcomeLinksAdminController),
-                     typeof(CoachingYksScopeAdminController), typeof(CoachingUniversityProgramsAdminController) })
+                     typeof(CoachingYksScopeAdminController) })
         {
             Assert.NotEmpty(type.GetCustomAttributes<AuthorizeAttribute>());
             Assert.NotNull(type.GetCustomAttribute<MfaCategoryAttribute>());

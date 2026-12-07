@@ -10,7 +10,7 @@ namespace Identity.API.IntegrationTests;
 public sealed class CoachingGoalCatalogPostgresTests(PostgresFixture postgres)
 {
     [Fact]
-    public async Task GoalCatalogLinks_RejectMissingTargetsAndPreserveReferencedHistory()
+    public async Task GoalKeepsTheCurriculumTargetIdWithoutADatabaseLink()
     {
         await using var db = new CoachingDbContext(new DbContextOptionsBuilder<CoachingDbContext>()
             .UseNpgsql(postgres.ConnectionString, x => x.EnableRetryOnFailure()).Options);
@@ -18,22 +18,22 @@ public sealed class CoachingGoalCatalogPostgresTests(PostgresFixture postgres)
         await db.Database.EnsureCreatedAsync();
         try
         {
-            var school = TargetSchool.Create("test", "school", "School", "City", "District", null);
+            // ADR-003 B3.2b: the school and programme catalog is the curriculum service's; the goal keeps the target's id without
+            // a foreign key, so a target Koçluk does not hold is stored as it is (the curriculum switches targets off, never deletes).
+            var schoolId = Guid.NewGuid();
             var goal = AcademicGoal.Create(Guid.NewGuid(), "Target", GoalCategory.ExamPreparation);
-            goal.SetCatalogTarget(null, school.Id);
-            db.TargetSchools.Add(school);
+            goal.SetCatalogTarget(null, schoolId);
             db.AcademicGoals.Add(goal);
             await db.SaveChangesAsync();
             db.ChangeTracker.Clear();
-            // Raw SQL exercises the database FK even when entities are not loaded.
-            await Assert.ThrowsAsync<Npgsql.PostgresException>(() => db.Database.ExecuteSqlInterpolatedAsync(
-                $"DELETE FROM coaching.target_schools WHERE \"Id\" = {school.Id}"));
             var stored = await db.AcademicGoals.SingleAsync();
-            Assert.Equal(school.Id, stored.TargetSchoolId);
-            stored.SetCatalogTarget(Guid.NewGuid(), null);
-            await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
+            Assert.Equal(schoolId, stored.TargetSchoolId);
+            var programId = Guid.NewGuid();
+            stored.SetCatalogTarget(programId, null);
+            await db.SaveChangesAsync();
             db.ChangeTracker.Clear();
-            Assert.Equal(school.Id, (await db.AcademicGoals.SingleAsync()).TargetSchoolId);
+            Assert.Equal(programId, (await db.AcademicGoals.SingleAsync()).TargetUniversityProgramId);
+            Assert.Empty(db.Model.FindEntityType(typeof(AcademicGoal))!.GetForeignKeys());
         }
         finally { await db.Database.EnsureDeletedAsync(); }
     }

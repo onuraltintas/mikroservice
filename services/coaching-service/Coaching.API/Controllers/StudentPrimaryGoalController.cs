@@ -1,3 +1,4 @@
+using EduPlatform.Shared.Curriculum;
 using Asp.Versioning;
 using Coaching.Application.Authorization;
 using Coaching.Domain.Entities;
@@ -12,7 +13,7 @@ namespace Coaching.API.Controllers;
 
 [ApiController, ApiVersion(1.0), Authorize(Roles = "Student")]
 [Route("api/coaching/study-planning/primary-goal")]
-public sealed class StudentPrimaryGoalController(CoachingDbContext db, ICoachingAccessPolicy access) : ControllerBase
+public sealed class StudentPrimaryGoalController(CoachingDbContext db, ICoachingAccessPolicy access, ICurriculumClient curriculum) : ControllerBase
 {
     [HttpGet]
     public async Task<IActionResult> Get(CancellationToken ct)
@@ -34,7 +35,8 @@ public sealed class StudentPrimaryGoalController(CoachingDbContext db, ICoaching
             return BadRequest(new { message = "Hedef eğitim bağlamındaki sınavla eşleşmiyor." });
         if (context?.Purpose == LearningPurpose.Yks && goal.TargetUniversityProgramId is { } programId)
         {
-            var score = await db.TargetUniversityPrograms.Where(x => x.Id == programId).Select(x => x.ScoreType).SingleAsync(ct);
+            // ADR-003 B3.2b: the programme comes from the curriculum service.
+            var score = (await curriculum.ResolveTargetsAsync([programId], ct)).Programs.SingleOrDefault(x => x.Id == programId)?.ScoreType;
             if (!YksScoreTypes.ProgramFitsProfile(context.PrimaryScoreType, score))
                 return BadRequest(new { message = "Programın puan türü profilindeki alanla eşleşmiyor." });
         }

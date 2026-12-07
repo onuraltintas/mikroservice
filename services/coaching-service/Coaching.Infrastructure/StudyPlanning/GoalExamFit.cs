@@ -1,3 +1,4 @@
+using EduPlatform.Shared.Curriculum;
 using Coaching.Application.Interfaces;
 using Coaching.Domain.Entities;
 using Coaching.Domain.Enums;
@@ -20,31 +21,31 @@ internal static class GoalExamFit
     /// The study settings changed the exam or the field: the student's own primary goal keeps only what still fits, and the
     /// change is published as any goal change. A teacher's goal is never changed here (Hedefim then shows the mismatch).
     /// </summary>
-    public static async Task AlignPrimaryAsync(CoachingDbContext db, Guid student, StudentLearningContext context, ICoachingEventPublisher? events, CancellationToken ct)
+    public static async Task AlignPrimaryAsync(CoachingDbContext db, ICurriculumClient? curriculum, Guid student, StudentLearningContext context, ICoachingEventPublisher? events, CancellationToken ct)
     {
         if (!LearningPurposes.IsExamPreparation(context.Purpose)) return;
         var goalId = await db.Set<StudentPrimaryGoal>().AsNoTracking().Where(x => x.StudentId == student).Select(x => (Guid?)x.GoalId).SingleOrDefaultAsync(ct);
         var goal = goalId is null ? null : await db.AcademicGoals.SingleOrDefaultAsync(x => x.Id == goalId && x.StudentId == student && x.SetByTeacherId == null, ct);
-        if (goal is null || !await ApplyAsync(db, goal, context, true, ct)) return;
+        if (goal is null || !await ApplyAsync(curriculum, goal, context, true, ct)) return;
         if (events is not null) await events.PublishAsync(new GoalUpdatedEvent(goal.Id, goal.StudentId, goal.SetByTeacherId, goal.Title), ct);
     }
 
     /// <summary>True when every part of the goal fits the exam (nothing would be removed).</summary>
-    public static async Task<bool> FitsAsync(CoachingDbContext db, AcademicGoal goal, StudentLearningContext context, CancellationToken ct) =>
-        !LearningPurposes.IsExamPreparation(context.Purpose) || !(await PlanAsync(db, goal, context, ct)).Removes;
+    public static async Task<bool> FitsAsync(ICurriculumClient? curriculum, AcademicGoal goal, StudentLearningContext context, CancellationToken ct) =>
+        !LearningPurposes.IsExamPreparation(context.Purpose) || !(await PlanAsync(curriculum, goal, context, ct)).Removes;
 
     /// <summary>
     /// E4 #26: the parts of the goal the exam would remove, as the student reads them ("Ankara Üniversitesi, Bilgisayar
     /// Mühendisliği", "YKS Sayısal hedef puanın (420)", "AYT, Sayısal net hedefin (60)"); nothing is changed.
     /// </summary>
-    public static async Task<IReadOnlyList<string>> DescribeRemovalsAsync(CoachingDbContext db, AcademicGoal goal, StudentLearningContext context, CancellationToken ct)
+    public static async Task<IReadOnlyList<string>> DescribeRemovalsAsync(ICurriculumClient? curriculum, AcademicGoal goal, StudentLearningContext context, CancellationToken ct)
     {
         if (!LearningPurposes.IsExamPreparation(context.Purpose)) return [];
-        var plan = await PlanAsync(db, goal, context, ct);
+        var plan = await PlanAsync(curriculum, goal, context, ct);
         if (!plan.Removes) return [];
         var parts = new List<string>();
-        if (!plan.SchoolFits) parts.Add(await SchoolNameAsync(db, goal.TargetSchoolId!.Value, ct));
-        if (!plan.ProgramFits) parts.Add(await ProgramNameAsync(db, goal.TargetUniversityProgramId!.Value, ct));
+        if (!plan.SchoolFits) parts.Add(await SchoolNameAsync(curriculum, goal.TargetSchoolId!.Value, ct));
+        if (!plan.ProgramFits) parts.Add(await ProgramNameAsync(curriculum, goal.TargetUniversityProgramId!.Value, ct));
         if (!plan.ScoresFit)
         {
             if (goal.ScoreTargets.Count == 0) parts.Add($"Hedef puanın ({Number(goal.TargetScore!.Value)})");
@@ -55,20 +56,20 @@ internal static class GoalExamFit
     }
 
     /// <summary>E4 #23/#26: every part of the goal as the student reads it (the catalog target first, then the scores).</summary>
-    public static async Task<string?> DescribeAsync(CoachingDbContext db, AcademicGoal goal, CancellationToken ct)
+    public static async Task<string?> DescribeAsync(ICurriculumClient? curriculum, AcademicGoal goal, CancellationToken ct)
     {
         var parts = new List<string>();
-        if (goal.TargetSchoolId is { } school) parts.Add(await SchoolNameAsync(db, school, ct));
-        if (goal.TargetUniversityProgramId is { } program) parts.Add(await ProgramNameAsync(db, program, ct));
+        if (goal.TargetSchoolId is { } school) parts.Add(await SchoolNameAsync(curriculum, school, ct));
+        if (goal.TargetUniversityProgramId is { } program) parts.Add(await ProgramNameAsync(curriculum, program, ct));
         if (goal.ScoreTargets.Count > 0) parts.AddRange(goal.ScoreTargets.Select(x => $"{ScoreName(x.ScoreType)} hedef puanın ({Number(x.Score)})"));
         else if (goal.TargetScore is { } legacy) parts.Add($"Hedef puanın ({Number(legacy)})");
         return parts.Count == 0 ? null : string.Join(", ", parts);
     }
 
     /// <summary>Returns whether something does not fit; with <paramref name="apply"/> it is removed from the goal.</summary>
-    private static async Task<bool> ApplyAsync(CoachingDbContext db, AcademicGoal goal, StudentLearningContext context, bool apply, CancellationToken ct)
+    private static async Task<bool> ApplyAsync(ICurriculumClient? curriculum, AcademicGoal goal, StudentLearningContext context, bool apply, CancellationToken ct)
     {
-        var plan = await PlanAsync(db, goal, context, ct);
+        var plan = await PlanAsync(curriculum, goal, context, ct);
         if (!plan.Removes) return false;
         if (!apply) return true;
         if (!plan.SchoolFits || !plan.ProgramFits)
@@ -93,14 +94,14 @@ internal static class GoalExamFit
         public bool Removes => !(SchoolFits && ProgramFits && ScoresFit && NetsFit);
     }
 
-    private static async Task<Plan> PlanAsync(CoachingDbContext db, AcademicGoal goal, StudentLearningContext context, CancellationToken ct)
+    private static async Task<Plan> PlanAsync(ICurriculumClient? curriculum, AcademicGoal goal, StudentLearningContext context, CancellationToken ct)
     {
         var purpose = context.Purpose;
         var examType = CoachingStudentOnboardingService.ExamTypeOf(purpose);
         var schoolFits = goal.TargetSchoolId is null || purpose == LearningPurpose.Lgs;
         string? programScore = null;
         if (goal.TargetUniversityProgramId is { } programId)
-            programScore = await db.TargetUniversityPrograms.AsNoTracking().Where(x => x.Id == programId).Select(x => x.ScoreType).SingleOrDefaultAsync(ct);
+            programScore = await ProgramScoreTypeAsync(curriculum, programId, ct);
         var programFits = goal.TargetUniversityProgramId is null
             || purpose == LearningPurpose.Yks && YksScoreTypes.ProgramFitsProfile(context.PrimaryScoreType, programScore);
 
@@ -117,10 +118,17 @@ internal static class GoalExamFit
         return new(schoolFits, programFits, scoresFit, keptNets.Length == goal.NetTargets.Count, keptScores, keptNets, examType);
     }
 
-    private static async Task<string> SchoolNameAsync(CoachingDbContext db, Guid id, CancellationToken ct) =>
-        await db.TargetSchools.AsNoTracking().Where(x => x.Id == id).Select(x => x.Name).SingleOrDefaultAsync(ct) ?? "Hedef okulun";
-    private static async Task<string> ProgramNameAsync(CoachingDbContext db, Guid id, CancellationToken ct) =>
-        await db.TargetUniversityPrograms.AsNoTracking().Where(x => x.Id == id).Select(x => x.UniversityName + ", " + x.Name).SingleOrDefaultAsync(ct) ?? "Hedef bölümün";
+    // ADR-003 B3.2b: the target catalog is the curriculum service's; inactive targets still resolve. The client is needed only
+    // when the goal names a catalog target (callers built without one, as in tests, work for goals without a target).
+    private static ICurriculumClient Need(ICurriculumClient? curriculum) =>
+        curriculum ?? throw new InvalidOperationException("The curriculum client is not registered.");
+    internal static async Task<string?> ProgramScoreTypeAsync(ICurriculumClient? curriculum, Guid id, CancellationToken ct) =>
+        (await Need(curriculum).ResolveTargetsAsync([id], ct)).Programs.SingleOrDefault(x => x.Id == id)?.ScoreType;
+    private static async Task<string> SchoolNameAsync(ICurriculumClient? curriculum, Guid id, CancellationToken ct) =>
+        (await Need(curriculum).ResolveTargetsAsync([id], ct)).Schools.SingleOrDefault(x => x.Id == id)?.Name ?? "Hedef okulun";
+    private static async Task<string> ProgramNameAsync(ICurriculumClient? curriculum, Guid id, CancellationToken ct) =>
+        (await Need(curriculum).ResolveTargetsAsync([id], ct)).Programs.Where(x => x.Id == id).Select(x => x.UniversityName + ", " + x.Name).SingleOrDefault()
+            ?? "Hedef bölümün";
     private static string ScoreName(string type) => CoachingStudentOnboardingService.ScoreTypeName(type);
     private static string NetName(string code) => PracticeExamRules.Profiles.SingleOrDefault(x => x.Code == code)?.Name ?? code;
     private static string Number(decimal value) => value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture).Replace('.', ',');
