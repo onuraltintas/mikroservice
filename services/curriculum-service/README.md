@@ -16,13 +16,20 @@ baskıları, kazanım ve alt kazanım, konu–kazanım bağlantıları, YKS kaps
 - İç uç (paylaşılan servis anahtarı, gateway yönlendirmez):
   `GET /internal/curriculum/v1/change-sets?after={n}&limit={m}`.
 
-Sıradaki adımlar: Koçluk kataloğunun ilk aktarımı (içerik paketi), `CurriculumChangeSetPublishedV1`
-olayı ve Koçluk'ta gölge kip tüketicisi, kesme.
+## Adım 2: ilk aktarım
+
+[`content-packs/curriculum-import/v1`](../../content-packs/curriculum-import/v1/README.md): Koçluk
+kataloğunu aynı kimliklerle aktarır, ikinci çalıştırmada 0 değişiklik verir, `kind = baseline` olan bir
+değişiklik paketi kaydeder.
+
+Sıradaki adımlar: `CurriculumChangeSetPublishedV1` olayı ve Koçluk'ta gölge kip tüketicisi, kesme.
 
 ## Model dosyaları
 
-`Curriculum.Infrastructure/CurriculumModel.cs`, ilk migration ve model snapshot'ı aynı model
-tanımından üretildi. Sonraki değişiklikler normal EF migration'larıyla yapılır.
+`Curriculum.Infrastructure/CurriculumModel.cs`, ilk migration ve model snapshot'ı
+`tools/curriculum/curriculum_model_gen.py` içindeki model tanımından bir kez üretildi. Sonraki
+değişiklikler normal EF migration'larıyla yapılır; aktarım provasının SQL şeması aynı betiğin
+`--ddl-only` kipiyle yenilenir.
 
 ## Yerelde çalıştırma
 
