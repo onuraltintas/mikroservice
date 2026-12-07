@@ -1,0 +1,21 @@
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace EduPlatform.Shared.Curriculum;
+
+public static class CurriculumClientRegistration
+{
+    /// <summary>
+    /// Registers <see cref="ICurriculumClient"/> for a service that reads the curriculum. Needs
+    /// <c>Services:CurriculumService</c> (or <c>Curriculum:Client:BaseAddress</c>) and <c>INTERNAL_SERVICE_API_KEY</c>.
+    /// </summary>
+    public static IServiceCollection AddCurriculumClient(this IServiceCollection services, IConfiguration configuration, bool refreshCache = true)
+    {
+        services.AddOptions<CurriculumClientOptions>().Bind(configuration.GetSection(CurriculumClientOptions.Section));
+        services.AddMemoryCache();
+        services.AddHttpClient<ICurriculumClient, CurriculumClient>(client => client.Timeout = Timeout.InfiniteTimeSpan);
+        services.AddSingleton(TimeProvider.System);
+        if (refreshCache) services.AddHostedService<CurriculumCacheRefresher>();
+        return services;
+    }
+}

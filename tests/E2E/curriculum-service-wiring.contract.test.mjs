@@ -69,3 +69,13 @@ test('CI builds, tests and checks the migrations of the curriculum service', () 
   assert.match(ci, /dockerfile: services\/curriculum-service\/Dockerfile/);
   assert.match(ci, /node --test tests\/E2E\/curriculum-service-wiring\.contract\.test\.mjs/);
 });
+
+test('the shared curriculum client sends the header curriculum-service checks and only reads', () => {
+  const client = read('shared/EduPlatform.Shared.Curriculum/CurriculumClient.cs');
+  const security = read('shared/EduPlatform.Shared.Security/Services/InternalServiceAuthentication.cs');
+  const header = security.match(/HeaderName = "([^"]+)"/)[1];
+  assert.match(client, new RegExp(`ServiceKeyHeader = "${header}"`), 'Same service-key header as InternalServiceAuthentication.');
+  assert.doesNotMatch(client, /HttpMethod\.(Put|Patch|Delete)/, 'The client never writes: curriculum-service is managed only through its own admin routes.');
+  const project = read('shared/EduPlatform.Shared.Curriculum/EduPlatform.Shared.Curriculum.csproj');
+  assert.doesNotMatch(project, /PackageReference/, 'Only the shared framework, so every service can take it.');
+});
