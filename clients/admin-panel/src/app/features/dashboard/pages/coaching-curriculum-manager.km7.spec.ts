@@ -5,6 +5,9 @@ import { provideRouter } from '@angular/router';
 import { ToasterService } from '../../../core/services/toaster.service';
 import { CoachingCurriculumManagerComponent } from './coaching-curriculum-manager.component';
 import { KM7A_REAL, KM7A_STUBS } from './coaching-km7a-embeds.testing';
+import { of } from 'rxjs';
+import { signal } from '@angular/core';
+import { CoachingCurriculumOwnerService } from '../../../core/services/coaching-curriculum-owner.service';
 
 // KM7 (01.11.2026): Müfredat Yönetimi is the single curriculum editor (filters, Turkish search, inline minutes/weight,
 // bulk status, link approval, quality view, YKS scope and outcome source editors, topic shares, Turkish labels).
@@ -18,6 +21,8 @@ describe('Müfredat Yönetimi (KM7)', () => {
   function setup() {
     confirm.mockClear();
     TestBed.configureTestingModule({ imports: [CoachingCurriculumManagerComponent], providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
+      // ADR-003 step 4c: these tests cover the Koçluk-only mode; the curriculum mode is tested in coaching-curriculum-owner.spec.ts.
+      { provide: CoachingCurriculumOwnerService, useValue: { owned: signal(false), load: () => of(false) } },
       { provide: ToasterService, useValue: { confirm, success: vi.fn(), error: vi.fn(), info: vi.fn() } }] });
     TestBed.overrideComponent(CoachingCurriculumManagerComponent, { remove: { imports: KM7A_REAL }, add: { imports: KM7A_STUBS } });
     const fixture = TestBed.createComponent(CoachingCurriculumManagerComponent); fixture.detectChanges();

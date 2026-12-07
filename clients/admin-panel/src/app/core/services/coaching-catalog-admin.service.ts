@@ -1,6 +1,7 @@
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { map } from 'rxjs';
+import { Observable, map } from 'rxjs';
+import { CoachingCurriculumOwnerService } from './coaching-curriculum-owner.service';
 import { environment } from '../../../environments/environment';
 
 /** KM7 (01.11.2026): typed client for the catalog administration API (api/coaching-admin). */
@@ -38,28 +39,36 @@ export interface Page<T> { items: T[]; totalCount: number; pageNumber: number; p
 export class CoachingCatalogAdminService {
   private readonly http = inject(HttpClient);
   private readonly base = `${environment.apiUrl}/coaching-admin`;
+  /** ADR-003, step 4c: curriculum writes go to the curriculum service once it owns the curriculum. */
+  private readonly owner = inject(CoachingCurriculumOwnerService);
 
-  bulkStatus(body: { kind: string; ids: string[]; active: boolean; includeDescendants: boolean; reason: string }) {
+  bulkStatus(body: { kind: string; ids: string[]; active: boolean; includeDescendants: boolean; reason: string }): Observable<{ changed: number; skipped: BulkSkip[] }> {
+    if (this.owner.owned()) return this.owner.bulkStatus(body);
     return this.http.post<{ data: { changed: number; skipped: BulkSkip[] } }>(`${this.base}/curriculum-management/bulk/status`, body).pipe(map(r => r.data));
   }
   mappings(filter: MappingFilter) {
     return this.http.get<{ data: MappingPage }>(`${this.base}/outcomes/mappings`, { params: params(filter) }).pipe(map(r => r.data));
   }
   mappingSources() { return this.http.get<{ data: string[] }>(`${this.base}/outcomes/mappings/sources`).pipe(map(r => r.data)); }
-  reviewMappings(items: MappingKey[], decision: LinkDecision, reason: string) {
+  reviewMappings(items: MappingKey[], decision: LinkDecision, reason: string): Observable<{ changed: number; skipped: MappingSkip[] }> {
+    if (this.owner.owned()) return this.owner.reviewLinks(items, decision, reason);
     return this.http.post<{ data: { changed: number; skipped: MappingSkip[] } }>(`${this.base}/outcomes/mappings/bulk`, { items, decision, reason }).pipe(map(r => r.data));
   }
-  deleteMapping(topicId: string, outcomeId: string, reason: string) {
+  /** Once the curriculum service owns the curriculum a link is rejected instead (links are never deleted there). */
+  deleteMapping(topicId: string, outcomeId: string, reason: string): Observable<{ deleted: boolean }> {
+    if (this.owner.owned()) return this.owner.reviewLinks([{ topicId, outcomeId }], 'reject', reason).pipe(map(() => ({ deleted: true })));
     return this.http.delete<{ data: { deleted: boolean } }>(`${this.base}/outcomes/mappings/${topicId}/${outcomeId}`, { body: { reason } }).pipe(map(r => r.data));
   }
   outcomeTopics(outcomeId: string) { return this.http.get<{ data: OutcomeTopic[] }>(`${this.base}/outcomes/${outcomeId}/topics`).pipe(map(r => r.data)); }
   outcomeSource(outcomeId: string) { return this.http.get<{ data: OutcomeSource }>(`${this.base}/outcomes/${outcomeId}/source`).pipe(map(r => r.data)); }
-  saveOutcomeSource(outcomeId: string, body: { sourceUrl: string | null; sourceIds: OutcomeSourceId[]; reason: string }) {
+  saveOutcomeSource(outcomeId: string, body: { sourceUrl: string | null; sourceIds: OutcomeSourceId[]; reason: string }): Observable<OutcomeSource> {
+    if (this.owner.owned()) return this.owner.saveOutcomeSource(outcomeId, body);
     return this.http.put<{ data: OutcomeSource }>(`${this.base}/outcomes/${outcomeId}/source`, body).pipe(map(r => r.data));
   }
   yksTestCodes() { return this.http.get<{ data: YksTestCode[] }>(`${this.base}/catalog/yks-test-codes`).pipe(map(r => r.data)); }
   yksScopes(topicId: string) { return this.http.get<{ data: YksScope[] }>(`${this.base}/catalog/topics/${topicId}/yks-scopes`).pipe(map(r => r.data)); }
-  saveYksScopes(topicId: string, scopes: YksScope[], reason: string) {
+  saveYksScopes(topicId: string, scopes: YksScope[], reason: string): Observable<YksScope[]> {
+    if (this.owner.owned()) return this.owner.saveYksScopes(topicId, scopes, reason);
     return this.http.put<{ data: YksScope[] }>(`${this.base}/catalog/topics/${topicId}/yks-scopes`, { scopes, reason }).pipe(map(r => r.data));
   }
   programs(filter: UniversityProgramFilter) {
