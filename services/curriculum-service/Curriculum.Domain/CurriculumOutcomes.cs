@@ -177,15 +177,34 @@ public sealed class TopicOutcome
             ? throw Rule.Invalid("Curriculum.TopicOutcomeInvalid", "Konu ve kazanım gereklidir.")
             : new TopicOutcome { TopicId = topicId, OutcomeId = outcomeId, Evidence = Rule.Text(evidence, 2000, "Curriculum.TopicOutcomeInvalid") };
 
-    public void Approve(Guid reviewer, DateTime now) => Review(true, reviewer, now);
+    public void Approve(Guid reviewer, DateTime now) => Review(true, false, reviewer, now);
 
-    public void Reject(Guid reviewer, DateTime now) => Review(false, reviewer, now);
+    /// <summary>
+    /// The link no longer counts; the record and its evidence stay. A link is never deleted (decision 07.12.2026): Koçluk's
+    /// duration shares point at it, and its read copy could not delete it.
+    /// </summary>
+    public void Reject(Guid reviewer, DateTime now) => Review(false, true, reviewer, now);
 
-    private void Review(bool approved, Guid reviewer, DateTime now)
+    /// <summary>Back to the review queue (Koçluk's "onayı kaldır").</summary>
+    public void Unapprove(Guid reviewer, DateTime now) => Review(false, false, reviewer, now);
+
+    /// <summary>A rejected link made again (an outcome moved back): pending, with the new evidence.</summary>
+    public void Reopen(string evidence)
+    {
+        Evidence = Rule.Text(evidence, 2000, "Curriculum.TopicOutcomeInvalid");
+        IsApproved = false;
+        IsRejected = false;
+        ReviewedBy = null;
+        ReviewedAt = null;
+    }
+
+    public string Status => IsRejected ? "rejected" : IsApproved ? "approved" : "pending";
+
+    private void Review(bool approved, bool rejected, Guid reviewer, DateTime now)
     {
         if (reviewer == Guid.Empty) throw Rule.Invalid("Curriculum.ReviewerRequired", "İnceleyen kişi gereklidir.");
         IsApproved = approved;
-        IsRejected = !approved;
+        IsRejected = rejected;
         ReviewedBy = reviewer;
         ReviewedAt = now;
     }

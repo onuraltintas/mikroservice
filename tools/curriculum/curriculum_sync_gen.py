@@ -18,8 +18,9 @@ from curriculum_tables import T  # noqa: E402
 ROOT = sys.argv[1]
 q = lambda c: f'"{c}"'
 CURRICULUM_ONLY = {"ParentOutcomeId"}
-# Link rows nothing else points at: the only lists a change set may delete from. Every other node is deactivated or archived.
-DELETABLE = {"outcomeSources", "topicOutcomes", "yksScopes", "editionLessonBindings"}
+# Link rows nothing else points at: the only lists a change set may delete from. Every other node is deactivated or archived,
+# and a topic–outcome link is rejected, never deleted (07.12.2026): Koçluk's duration shares point at it.
+DELETABLE = {"outcomeSources", "yksScopes", "editionLessonBindings"}
 # Koçluk columns the copy fills itself: on insert, and on update.
 COACHING_INSERT = {
     "curriculum_versions": [("Version", "1"), ("CreatedAt", "now()"), ("CreatedBy", "'curriculum-service'")],

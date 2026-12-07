@@ -69,7 +69,7 @@ SELECT coalesce(jsonb_agg(to_jsonb(y) ORDER BY y."Id"), '[]'::jsonb)::text AS "V
 FROM (SELECT DISTINCT x."Id", x."OutcomeId", x."Source", x."SourceId"
   FROM curriculum.outcome_sources x JOIN jsonb_to_recordset(@keys) AS k("Id" text) ON x."Id"::text = k."Id") y
 """),
-        new("topicOutcomes", ["TopicId", "OutcomeId"], true,
+        new("topicOutcomes", ["TopicId", "OutcomeId"], false,
             """
 SELECT coalesce(jsonb_agg(to_jsonb(y) ORDER BY y."TopicId", y."OutcomeId"), '[]'::jsonb)::text AS "Value"
 FROM (SELECT DISTINCT x."TopicId", x."OutcomeId", x."IsApproved", x."IsRejected", x."Evidence", x."ReviewedBy", to_char(x."ReviewedAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "ReviewedAt"

@@ -11,8 +11,8 @@ namespace Curriculum.Infrastructure;
 
 /// <summary>
 /// "Müfredat Yönetimi" moved from Koçluk (ADR-003, step 4b; CoachingCurriculumManagementService). The rules are Koçluk's, for
-/// the curriculum fields only, with two decisions of 07.12.2026: nodes are never deleted (deactivate or archive; links may be
-/// removed), and a unit or topic move is in place or a copy as the admin chooses, because this service does not read Koçluk's
+/// the curriculum fields only, with the decisions of 07.12.2026: nodes are never deleted (deactivate or archive), topic–outcome
+/// links are rejected instead of deleted, and a unit or topic move is in place or a copy as the admin chooses, because this service does not read Koçluk's
 /// study records. Every edit is one transaction that records one change set (<see cref="CurriculumChangeRecorder"/>).
 /// </summary>
 public sealed class CurriculumManagementService(CurriculumDbContext db, CurriculumChangeRecorder recorder, TimeProvider clock) : ICurriculumManagement
@@ -197,10 +197,10 @@ public sealed class CurriculumManagementService(CurriculumDbContext db, Curricul
                     var added = Add(changes, CurriculumTopic.Create(Guid.NewGuid(), Manual, Guid.NewGuid().ToString("N"), place.LessonId, place.UnitId, place.ParentId,
                         r.Name, r.DisplayOrder, false));
                     if (place.ParentId is { } upper && r.MoveParentOutcomes)
-                        foreach (var link in await db.TopicOutcomes.Where(x => x.TopicId == upper).ToArrayAsync(ct))
+                        foreach (var link in await db.TopicOutcomes.Where(x => x.TopicId == upper && !x.IsRejected).ToArrayAsync(ct))
                         {
-                            Link(changes, TopicOutcome.Create(added.Id, link.OutcomeId, Evidence("Üst konudan alt konuya aktarıldı; kapsamı yeniden inceleyin. ", r.Reason)));
-                            Unlink(changes, link);
+                            await LinkAsync(changes, added.Id, link.OutcomeId, Evidence("Üst konudan alt konuya aktarıldı; kapsamı yeniden inceleyin. ", r.Reason), ct);
+                            Reject(changes, link, user);
                         }
                     return added;
                 default:
@@ -216,7 +216,7 @@ public sealed class CurriculumManagementService(CurriculumDbContext db, Curricul
                     var kindOfSource = r.SourceKind ?? OutcomeSourceKinds.Official;
                     var outcome = Add(changes, CurriculumOutcome.Create(Guid.NewGuid(), official.EditionId, official.Id, r.ParentOutcomeId, r.Code ?? "", r.Name, r.Notes,
                         kindOfSource == OutcomeSourceKinds.Official ? r.SourcePage ?? 1 : r.SourcePage, kindOfSource, r.SourceUrl, r.DisplayOrder ?? 1, false));
-                    Link(changes, TopicOutcome.Create(target.Id, outcome.Id, Evidence("", r.Reason)));
+                    await LinkAsync(changes, target.Id, outcome.Id, Evidence("", r.Reason), ct);
                     return outcome;
             }
         }, ct);
@@ -240,11 +240,10 @@ public sealed class CurriculumManagementService(CurriculumDbContext db, Curricul
                     await LeafAsync(target, ct);
                     await OutcomeScopeAsync(target, outcome.EditionId, ct);
                     if (!r.SourceTopicId.HasValue || r.SourceTopicId == target.Id) throw Invalid("Kaynak ve farklı hedef konu seçin.");
-                    var old = await db.TopicOutcomes.SingleOrDefaultAsync(x => x.TopicId == r.SourceTopicId && x.OutcomeId == id, ct)
+                    var old = await db.TopicOutcomes.SingleOrDefaultAsync(x => x.TopicId == r.SourceTopicId && x.OutcomeId == id && !x.IsRejected, ct)
                         ?? throw Conflict("Kaynak konu bağlantısı değişmiş.");
-                    if (await db.TopicOutcomes.AnyAsync(x => x.TopicId == target.Id && x.OutcomeId == id, ct)) throw Invalid("Kazanım hedef konuda zaten var.");
-                    Link(changes, TopicOutcome.Create(target.Id, id, Evidence("Taşıma sonrası kapsamı yeniden onaylayın. ", r.Reason)));
-                    Unlink(changes, old);
+                    await LinkAsync(changes, target.Id, id, Evidence("Taşıma sonrası kapsamı yeniden onaylayın. ", r.Reason), ct);
+                    Reject(changes, old, user);
                     return outcome;
 
                 case CurriculumUnit unit:
@@ -455,7 +454,7 @@ public sealed class CurriculumManagementService(CurriculumDbContext db, Curricul
         if (await db.Units.FindAsync([id], ct) is { } unit) return (unit.LessonId, unit.Id, null);
         var parent = (CurriculumTopic)await LoadAsync(CurriculumKinds.Topics, id, ct);
         if (parent.ParentId.HasValue) throw Invalid("Hiyerarşi konu ve alt konu olmak üzere iki düzeylidir.");
-        if (!allowOutcomes && await db.TopicOutcomes.AnyAsync(x => x.TopicId == id, ct))
+        if (!allowOutcomes && await db.TopicOutcomes.AnyAsync(x => x.TopicId == id && !x.IsRejected, ct))
             throw Invalid("Üst konudaki kazanımları yeni alt konuya aktarmayı açıkça onaylayın.");
         return (parent.LessonId, parent.UnitId, parent.Id);
     }
@@ -569,7 +568,8 @@ public sealed class CurriculumManagementService(CurriculumDbContext db, Curricul
         {
             var copied = TopicOutcome.Create(copy.Id, link.OutcomeId, link.Evidence);
             if (link.IsApproved) copied.Approve(user, clock.GetUtcNow().UtcDateTime);
-            Link(changes, copied);
+            db.TopicOutcomes.Add(copied);
+            changes.Upsert("topicOutcomes", new { copied.TopicId, copied.OutcomeId });
         }
         foreach (var child in descendants.Where(x => x.ParentId == old.Id)) await CopyTopicAsync(changes, child, lesson, unit, copy.Id, [], user, ct);
         return copy;
@@ -598,16 +598,21 @@ public sealed class CurriculumManagementService(CurriculumDbContext db, Curricul
         }
     }
 
-    private void Link(CurriculumChanges changes, TopicOutcome link)
+    /// <summary>A new link waiting for review; a rejected one with the same topic and outcome is reopened (links are never deleted).</summary>
+    private async Task LinkAsync(CurriculumChanges changes, Guid topicId, Guid outcomeId, string evidence, CancellationToken ct)
     {
-        db.TopicOutcomes.Add(link);
-        changes.Upsert("topicOutcomes", new { link.TopicId, link.OutcomeId });
+        var existing = await db.TopicOutcomes.SingleOrDefaultAsync(x => x.TopicId == topicId && x.OutcomeId == outcomeId, ct);
+        if (existing is { IsRejected: false }) throw Invalid("Kazanım hedef konuda zaten var.");
+        if (existing is null) db.TopicOutcomes.Add(TopicOutcome.Create(topicId, outcomeId, evidence));
+        else existing.Reopen(evidence);
+        changes.Upsert("topicOutcomes", new { TopicId = topicId, OutcomeId = outcomeId });
     }
 
-    private void Unlink(CurriculumChanges changes, TopicOutcome link)
+    /// <summary>Decision 07.12.2026: a link is rejected, never deleted; Koçluk's duration shares point at it.</summary>
+    private void Reject(CurriculumChanges changes, TopicOutcome link, Guid user)
     {
-        db.TopicOutcomes.Remove(link);
-        changes.Delete("topicOutcomes", new { link.TopicId, link.OutcomeId });
+        link.Reject(user, clock.GetUtcNow().UtcDateTime);
+        changes.Upsert("topicOutcomes", new { link.TopicId, link.OutcomeId });
     }
 
     private static string Evidence(string prefix, string reason)

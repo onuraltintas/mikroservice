@@ -33,7 +33,7 @@ test('the curriculum service records change sets in the edit\'s transaction, one
   assert.match(recorder, /\["format"\] = CurriculumChangeSql\.Format,\s*\n\s*\["kind"\] = "changes"/);
   const sql = read(generated[0]);
   const deletable = [...sql.matchAll(/new\("(\w+)", \[[^\]]*\], true,/g)].map(m => m[1]);
-  assert.deepEqual(deletable, ['outcomeSources', 'topicOutcomes', 'yksScopes', 'editionLessonBindings']);
+  assert.deepEqual(deletable, ['outcomeSources', 'yksScopes', 'editionLessonBindings'], 'A topic–outcome link is rejected, never deleted.');
   assert.match(read('services/curriculum-service/Curriculum.API/Program.cs'), /AddScoped<CurriculumChangeRecorder>\(\)/);
 });
 
@@ -47,7 +47,7 @@ test('Koçluk applies the feed only when turned on and started, in order, under 
   assert.match(statement, /if \(list\.Prepare is not null\) parts\.Add/, 'Study records keep an outcome\'s old text.');
   const apply = read(generated[1]);
   assert.doesNotMatch(apply, /"EstimatedMinutes"|"ParentOutcomeId"/);
-  assert.doesNotMatch(apply, /DELETE FROM coaching\.(study_catalog_topics|study_catalog_lessons|study_catalog_units|study_catalog_outcomes|study_catalog_exams)\b/);
+  assert.doesNotMatch(apply, /DELETE FROM coaching\.(study_catalog_topics|study_catalog_lessons|study_catalog_units|study_catalog_outcomes|study_catalog_exams|study_catalog_topic_outcomes)\b/);
 
   const di = read('services/coaching-service/Coaching.Infrastructure/DependencyInjection.cs');
   assert.match(di, /if \(configuration\.GetValue\("Curriculum:Sync:Enabled", false\)\)\s*\n\s*services\.AddHostedService<Coaching\.Infrastructure\.Catalogs\.CurriculumSyncWorker>\(\);/);

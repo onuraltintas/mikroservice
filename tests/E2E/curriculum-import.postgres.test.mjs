@@ -225,21 +225,23 @@ test('change feed: edited rows are recorded in the snapshot shape and applied to
   assert.deepEqual(compare(readAs(snapshotQuery(), 'UTC'), readAs(copyQuery(), 'UTC')), [], 'Start from a matching copy.');
   const minutes = run(`SELECT "EstimatedMinutes" || '/' || "YieldWeight" FROM coaching.study_catalog_topics WHERE "Id" = '${id(7)}'`);
 
-  // Edits in the curriculum service: a renamed and deactivated topic, a new sub topic, a new version name, a removed link,
-  // a reworded outcome.
+  // Edits in the curriculum service: a renamed and deactivated topic, a new sub topic, a new version name, a rejected link
+  // (links are never deleted), a removed edition–lesson binding, a reworded outcome.
   run(`UPDATE curriculum.topics SET "Name" = 'Rakamlar', "IsActive" = false WHERE "Id" = '${id(7)}';
        INSERT INTO curriculum.topics VALUES ('${id(40)}','km','tyt-mat-t1-2','${id(4)}','${id(5)}','${id(6)}','Basamak Değeri',2,true);
        UPDATE curriculum.versions SET "Name" = 'Onaylı katalog 2026' WHERE "Id" = '${id(3)}';
-       DELETE FROM curriculum.topic_outcomes WHERE "TopicId" = '${id(7)}' AND "OutcomeId" = '${id(11)}';
+       UPDATE curriculum.topic_outcomes SET "IsRejected" = true WHERE "TopicId" = '${id(7)}' AND "OutcomeId" = '${id(11)}';
+       DELETE FROM curriculum.edition_lesson_bindings WHERE "EditionId" = '${id(8)}' AND "LessonId" = '${id(4)}';
        UPDATE curriculum.outcomes SET "Name" = 'Rakam ile sayı arasındaki farkı açıklar.' WHERE "Id" = '${id(10)}';`);
   const topics = record('topics', [{ Id: id(40) }, { Id: id(7) }, { Id: id(7) }]);
   assert.deepEqual(topics.map(row => row.Id), [id(7), id(40)], 'Rows come once each, in key order.');
-  assert.deepEqual(record('topicOutcomes', [{ TopicId: id(7), OutcomeId: id(11) }]), [], 'A deleted link has no row left to record.');
+  assert.deepEqual(record('editionLessonBindings', [{ EditionId: id(8), LessonId: id(4) }]), [], 'A deleted binding has no row left to record.');
   assert.equal(record('topicOutcomes', [{ TopicId: id(7), OutcomeId: id(10) }])[0].ReviewedAt, '2026-11-01T07:00:00.000000Z');
-  const change = { upserts: { topics, versions: record('versions', [{ Id: id(3) }]), outcomes: record('outcomes', [{ Id: id(10) }]) },
-    deletes: { topicOutcomes: [{ TopicId: id(7), OutcomeId: id(11) }] } };
+  const change = { upserts: { topics, versions: record('versions', [{ Id: id(3) }]), outcomes: record('outcomes', [{ Id: id(10) }]),
+    topicOutcomes: record('topicOutcomes', [{ TopicId: id(7), OutcomeId: id(11) }]) },
+    deletes: { editionLessonBindings: [{ EditionId: id(8), LessonId: id(4) }] } };
 
-  assert.equal(applyChange(change), '4/1');
+  assert.equal(applyChange(change), '5/1');
   assert.equal(applyChange(change), '0/0', 'Applying the same change set again changes nothing.');
   assert.deepEqual(compare(readAs(snapshotQuery(), 'UTC'), readAs(copyQuery(), 'Asia/Tokyo')), []);
   assert.equal(run(`SELECT "EstimatedMinutes" || '/' || "YieldWeight" FROM coaching.study_catalog_topics WHERE "Id" = '${id(7)}'`), minutes,
@@ -251,7 +253,7 @@ test('change feed: edited rows are recorded in the snapshot shape and applied to
   for (const { upsert, del } of applyLists()) {
     assert.match(upsert, /^INSERT INTO coaching\.\w+ AS t /);
     assert.doesNotMatch(upsert, /"(EstimatedMinutes|ParentOutcomeId)"/);
-    if (del) assert.match(del, /^DELETE FROM coaching\.(study_catalog_outcome_sources|study_catalog_topic_outcomes|study_catalog_yks_scopes|official_curriculum_lesson_bindings) AS t/);
+    if (del) assert.match(del, /^DELETE FROM coaching\.(study_catalog_outcome_sources|study_catalog_yks_scopes|official_curriculum_lesson_bindings) AS t/);
   }
 });
 

@@ -234,15 +234,23 @@ public sealed class CurriculumManagementTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task An_outcome_moves_between_topics_as_a_new_link_waiting_for_review()
+    public async Task An_outcome_moves_as_a_new_link_waiting_for_review_and_the_old_link_is_rejected_not_deleted()
     {
         var outcome = await Node("outcomes", Outcome);
         var (status, moved) = await Send(HttpMethod.Post, $"/outcomes/{Outcome}/move", new
             { destinationId = Other, sourceTopicId = Study, reason = "Yanlış konuya bağlanmıştı", fingerprint = outcome.GetProperty("fingerprint").GetString() });
         Assert.Equal(HttpStatusCode.OK, status);
         var payload = await Payload(moved.GetProperty("changeSet").GetInt64());
-        Assert.Equal(new[] { $"{Other}/{Outcome}" }, Ids(payload, "upserts", "topicOutcomes"));
-        Assert.Equal(new[] { $"{Study}/{Outcome}" }, Ids(payload, "deletes", "topicOutcomes"));
-        Assert.Equal("pending", Assert.Single(moved.GetProperty("mappings").EnumerateArray()).GetProperty("status").GetString());
+        Assert.Equal(new[] { $"{Study}/{Outcome}", $"{Other}/{Outcome}" }.Order(), Ids(payload, "upserts", "topicOutcomes").Order());
+        Assert.Empty(Ids(payload, "deletes", "topicOutcomes"));
+        var mappings = moved.GetProperty("mappings").EnumerateArray().ToDictionary(x => x.GetProperty("topicId").GetGuid(), x => x.GetProperty("status").GetString());
+        Assert.Equal(("pending", "rejected"), (mappings[Other], mappings[Study]));
+
+        // Moving it back reopens the rejected link instead of making a second one.
+        var (back, again) = await Send(HttpMethod.Post, $"/outcomes/{Outcome}/move", new
+            { destinationId = Study, sourceTopicId = Other, reason = "Yine ilk konuya", fingerprint = moved.GetProperty("fingerprint").GetString() });
+        Assert.Equal(HttpStatusCode.OK, back);
+        mappings = again.GetProperty("mappings").EnumerateArray().ToDictionary(x => x.GetProperty("topicId").GetGuid(), x => x.GetProperty("status").GetString());
+        Assert.Equal(("rejected", "pending"), (mappings[Other], mappings[Study]));
     }
 }

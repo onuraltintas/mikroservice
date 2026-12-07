@@ -106,7 +106,8 @@ Bağlantılar `Restrict` silme kuralıyla korunur; öğrencinin seçtiği bir ko
    durur. **4b:** yönetim uçları curriculum-service'e taşınır (`/api/curriculum/v1/management/...`: children, get,
    ekle/düzenle, taşı, durum). Kurallar Koçluk'unkiler, yalnız müfredat alanları için; konu süresi, verim ağırlığı,
    sınav oturumları ve süre tahminleri Koçluk'ta düzenlenir. Kararlar (07.12.2026): düğüm silinmez, pasife alınır
-   ya da arşivlenir (bağlantılar silinebilir); ünite ve konu taşımada yönetici yerinde taşıma ile "kopyala, eskisini
+   ya da arşivlenir; konu–kazanım bağlantısı da silinmez, reddedilir (Koçluk'un süre payları ona bağlı; silinseydi
+   Koçluk kopyasında silinemez, akış dururdu); kaynak kimliği, YKS kapsamı ve baskı–ders bağlantısı silinebilir; ünite ve konu taşımada yönetici yerinde taşıma ile "kopyala, eskisini
    pasife al" arasında seçer, çünkü curriculum-service Koçluk'un öğrenci kayıtlarına bakmaz. Her düzenleme parmak izi
    denetimiyle tek işlemde yapılır ve gerekçesiyle bir değişiklik paketi olarak kaydedilir (paket özeti denetim izidir).
    Toplu işler, eşleştirme onayı, kaynak kimlikleri, YKS kapsamı ve içe aktarıcılar 4b'nin ikinci parçasıdır. **4c:** yönetim paneli yeni uçlara bağlanır ve

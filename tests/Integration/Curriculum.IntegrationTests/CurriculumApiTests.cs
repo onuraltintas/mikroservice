@@ -193,10 +193,10 @@ public sealed class CurriculumApiTests : IAsyncLifetime
             await using var transaction = await db.Database.BeginTransactionAsync();
             var topic = await db.Topics.SingleAsync(item => item.Id == Study);
             topic.SetActive(false);
-            db.TopicOutcomes.Remove(await db.TopicOutcomes.SingleAsync(link => link.TopicId == Study && link.OutcomeId == Pending));
+            db.EditionLessonBindings.Remove(await db.EditionLessonBindings.SingleAsync(binding => binding.EditionId == Edition && binding.LessonId == Lesson));
             await db.SaveChangesAsync();
             var changes = new CurriculumChanges().Upsert("topics", new { Id = Study }).Upsert("topics", new { Id = Study })
-                .Delete("topicOutcomes", new { TopicId = Study, OutcomeId = Pending });
+                .Delete("editionLessonBindings", new { EditionId = Edition, LessonId = Lesson });
             Assert.Equal(3, await new CurriculumChangeRecorder(db).RecordAsync("Konu pasife alındı", null, DateTime.UtcNow, changes, default));
             Assert.Null(await new CurriculumChangeRecorder(db).RecordAsync("Boş", null, DateTime.UtcNow, new CurriculumChanges(), default));
             await transaction.CommitAsync();
@@ -212,8 +212,8 @@ public sealed class CurriculumApiTests : IAsyncLifetime
         Assert.Equal("changes", payload.RootElement.GetProperty("kind").GetString());
         var row = Assert.Single(payload.RootElement.GetProperty("upserts").GetProperty("topics").EnumerateArray());
         Assert.False(row.GetProperty("IsActive").GetBoolean());
-        var deleted = Assert.Single(payload.RootElement.GetProperty("deletes").GetProperty("topicOutcomes").EnumerateArray());
-        Assert.Equal((Study.ToString(), Pending.ToString()), (deleted.GetProperty("TopicId").GetString(), deleted.GetProperty("OutcomeId").GetString()));
+        var deleted = Assert.Single(payload.RootElement.GetProperty("deletes").GetProperty("editionLessonBindings").EnumerateArray());
+        Assert.Equal((Edition.ToString(), Lesson.ToString()), (deleted.GetProperty("EditionId").GetString(), deleted.GetProperty("LessonId").GetString()));
 
         // The recorded row is the snapshot's row: a read copy that applies it ends up where a fresh comparison would.
         using var snapshot = JsonDocument.Parse(await client.GetStringAsync("/internal/curriculum/v1/snapshot"));
@@ -231,8 +231,9 @@ public sealed class CurriculumApiTests : IAsyncLifetime
         Assert.Throws<ArgumentException>(() => new CurriculumChanges().Delete("topics", new { Id = Study }));
         Assert.Throws<ArgumentException>(() => new CurriculumChanges().Upsert("topics", new { TopicId = Study }));
         Assert.Throws<ArgumentException>(() => new CurriculumChanges().Upsert("nodes", new { Id = Study }));
-        Assert.Throws<ArgumentException>(() => new CurriculumChanges().Upsert("topicOutcomes", new { TopicId = Study, OutcomeId = Pending })
-            .Delete("topicOutcomes", new { TopicId = Study, OutcomeId = Pending }));
+        Assert.Throws<ArgumentException>(() => new CurriculumChanges().Delete("topicOutcomes", new { TopicId = Study, OutcomeId = Pending }));
+        Assert.Throws<ArgumentException>(() => new CurriculumChanges().Upsert("editionLessonBindings", new { EditionId = Edition, LessonId = Lesson })
+            .Delete("editionLessonBindings", new { EditionId = Edition, LessonId = Lesson }));
 
         await using var transaction = await db.Database.BeginTransactionAsync();
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
