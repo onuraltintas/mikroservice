@@ -16,7 +16,7 @@ export type DetailSource = 'own' | 'shared' | 'hidden' | 'empty';
 
 /** The contact details' fields, in the order the pages show them. */
 const CONTACT_FIELDS: readonly { key: ContactField; hide: HideFlag; label: string; hint: string; multiline: boolean; type: string; max: number }[] = [
-  { key: 'email', hide: 'hideEmail', label: 'E-posta', hint: 'Ziyaretçinin yazabileceği adres, örneğin bilgi@eduivme.com.', multiline: false, type: 'email', max: 254 },
+  { key: 'email', hide: 'hideEmail', label: 'E-posta', hint: 'Ziyaretçinin yazabileceği adres, örneğin info@eduivme.com.', multiline: false, type: 'email', max: 254 },
   { key: 'phone', hide: 'hidePhone', label: 'Telefon', hint: 'Örnek: +90 212 000 00 00. Telefonda numaraya dokunulunca arama başlar.', multiline: false, type: 'tel', max: 40 },
   { key: 'address', hide: 'hideAddress', label: 'Adres', hint: 'Her satır sayfada ayrı satırda görünür.', multiline: true, type: 'text', max: 300 },
   { key: 'workingHours', hide: 'hideWorkingHours', label: 'Çalışma saatleri', hint: 'Örnek: Hafta içi 09.00–18.00', multiline: true, type: 'text', max: 200 },
