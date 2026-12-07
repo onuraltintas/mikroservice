@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Content.Domain;
+using Content.Domain.Bodies;
 
 namespace Content.Application;
 
@@ -15,7 +16,12 @@ public sealed record ContentItemSummary(
     int? PublishedVersionNo,
     bool IsRetired,
     DateTime CreatedAt,
-    DateTime? UpdatedAt);
+    DateTime? UpdatedAt,
+    int? Grade,
+    string? LessonName,
+    string? TopicName,
+    string? PrimaryOutcomeCode,
+    int? Difficulty);
 
 public sealed record ContentVersionInfo(
     int VersionNo,
@@ -63,7 +69,9 @@ public sealed record ContentItemResponse(
     int? PublishedVersionNo,
     bool IsRetired,
     IReadOnlyList<ContentVersionInfo> Versions,
-    ContentVersionResponse Working)
+    ContentVersionResponse Working,
+    ContentClassification Classification,
+    IReadOnlyList<BodyIssue> ReviewIssues)
 {
     public static ContentItemResponse From(ContentItem item)
     {
@@ -72,11 +80,15 @@ public sealed record ContentItemResponse(
             item.SourceKind, item.SourceUrl, item.License, item.CreatedBy, item.CreatedAt, item.UpdatedAt, item.Revision,
             item.PublishedVersionNo, item.IsRetired,
             item.Versions.OrderBy(v => v.VersionNo).Select(ContentVersionInfo.From).ToArray(),
-            ContentVersionResponse.From(working));
+            ContentVersionResponse.From(working), item.Classification, item.ReviewIssues());
     }
 }
 
-public sealed record CreateContentItemRequest(Guid LibraryId, ContentType Type, string? Title, int SchemaVersion, JsonElement Body);
+/// <summary>A new item: questions and stimuli come with their place in the curriculum (at least the lesson).</summary>
+public sealed record CreateContentItemRequest(Guid LibraryId, ContentType Type, string? Title, int SchemaVersion, JsonElement Body,
+    ContentClassification? Classification);
+
+public sealed record ClassifyItemRequest(int Revision, ContentClassification Classification);
 
 /// <summary>Every change carries the revision the editor last saw; a different one is a 409.</summary>
 public sealed record EditDraftRequest(int Revision, int SchemaVersion, JsonElement Body);
@@ -100,6 +112,10 @@ public sealed record ContentItemQuery(
     ContentType? Type,
     ContentStatus? Status,
     string? Search,
+    Guid? LessonId = null,
+    Guid? TopicId = null,
+    int? Grade = null,
+    int? Difficulty = null,
     int Page = 1,
     int PageSize = 50);
 
@@ -113,5 +129,6 @@ public interface IContentItems
     Task<ContentItemResponse> CreateAsync(CreateContentItemRequest request, Guid by, CancellationToken cancellationToken);
     Task<ContentItemResponse> EditDraftAsync(Guid id, EditDraftRequest request, CancellationToken cancellationToken);
     Task<ContentItemResponse> EditDetailsAsync(Guid id, EditItemDetailsRequest request, CancellationToken cancellationToken);
+    Task<ContentItemResponse> ClassifyAsync(Guid id, ClassifyItemRequest request, CancellationToken cancellationToken);
     Task<ContentItemResponse> ActAsync(Guid id, ContentItemAction action, ContentItemActionRequest request, Guid by, CancellationToken cancellationToken);
 }

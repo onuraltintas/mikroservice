@@ -18,6 +18,10 @@ public sealed class ContentItems(ContentDbContext db, TimeProvider clock) : ICon
         var items = db.Items.AsNoTracking();
         if (query.LibraryId is { } libraryId) items = items.Where(item => item.LibraryId == libraryId);
         if (query.Type is { } type) items = items.Where(item => item.Type == type);
+        if (query.LessonId is { } lessonId) items = items.Where(item => item.LessonId == lessonId);
+        if (query.TopicId is { } topicId) items = items.Where(item => item.TopicId == topicId);
+        if (query.Grade is { } grade) items = items.Where(item => item.Grade == grade);
+        if (query.Difficulty is { } difficulty) items = items.Where(item => item.Difficulty == difficulty);
         if (query.Status is { } status)
             items = items.Where(item => item.Versions.OrderByDescending(v => v.VersionNo).Select(v => v.Status).First() == status);
         if (!string.IsNullOrWhiteSpace(query.Search))
@@ -38,7 +42,10 @@ public sealed class ContentItems(ContentDbContext db, TimeProvider clock) : ICon
             .ToListAsync(cancellationToken);
         return new ContentItemPage(rows.Select(row => new ContentItemSummary(row.Item.Id, row.Item.LibraryId, row.Item.Type,
             row.Item.Title, row.Item.Revision, row.Latest.VersionNo, row.Latest.Status, row.Item.PublishedVersionNo,
-            row.Item.IsRetired, row.Item.CreatedAt, row.Item.UpdatedAt)).ToArray(), total, page, pageSize);
+            row.Item.IsRetired, row.Item.CreatedAt, row.Item.UpdatedAt, row.Item.Grade, row.Item.Classification.Lesson?.Name,
+            row.Item.Classification.Topic?.Name,
+            row.Item.Classification.Outcomes.FirstOrDefault(outcome => outcome.Role == OutcomeRole.Primary)?.Code,
+            row.Item.Difficulty)).ToArray(), total, page, pageSize);
     }
 
     public async Task<ContentItemResponse?> GetAsync(Guid id, CancellationToken cancellationToken) =>
@@ -60,7 +67,7 @@ public sealed class ContentItems(ContentDbContext db, TimeProvider clock) : ICon
         if (!library.IsActive)
             throw new BusinessRuleException("Content.LibraryInactive", "Pasif kütüphaneye içerik eklenemez.");
         var item = ContentItem.Create(library.Id, request.Type, request.Title ?? string.Empty, request.SchemaVersion,
-            BodyText(request.Body), by, Now());
+            BodyText(request.Body), by, Now(), request.Classification);
         db.Items.Add(item);
         await SaveAsync(item.Id, cancellationToken);
         return ContentItemResponse.From(item);
@@ -75,6 +82,9 @@ public sealed class ContentItems(ContentDbContext db, TimeProvider clock) : ICon
             if (!string.Equals(item.Title, request.Title?.Trim(), StringComparison.Ordinal)) item.Rename(request.Title ?? string.Empty, now);
             item.SetSource(request.SourceKind, request.SourceUrl, request.License, now);
         }, cancellationToken);
+
+    public Task<ContentItemResponse> ClassifyAsync(Guid id, ClassifyItemRequest request, CancellationToken cancellationToken) =>
+        ChangeAsync(id, request.Revision, (item, now) => item.Classify(request.Classification ?? ContentClassification.Empty, now), cancellationToken);
 
     public Task<ContentItemResponse> ActAsync(Guid id, ContentItemAction action, ContentItemActionRequest request, Guid by,
         CancellationToken cancellationToken) =>

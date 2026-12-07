@@ -28,14 +28,29 @@ namespace Content.Infrastructure.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("Classification")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasDefaultValueSql("'{}'::jsonb");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<Guid>("CreatedBy")
                         .HasColumnType("uuid");
 
+                    b.Property<int?>("Difficulty")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("Grade")
+                        .HasColumnType("integer");
+
                     b.Property<bool>("IsRetired")
                         .HasColumnType("boolean");
+
+                    b.Property<Guid?>("LessonId")
+                        .HasColumnType("uuid");
 
                     b.Property<Guid>("LibraryId")
                         .HasColumnType("uuid");
@@ -54,6 +69,9 @@ namespace Content.Infrastructure.Migrations
                     b.Property<int>("Revision")
                         .IsConcurrencyToken()
                         .HasColumnType("integer");
+
+                    b.Property<Guid?>("TopicId")
+                        .HasColumnType("uuid");
 
                     b.Property<string>("SourceKind")
                         .IsRequired()
@@ -80,6 +98,10 @@ namespace Content.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("OriginContentId");
+
+                    b.HasIndex("Grade", "Difficulty");
+
+                    b.HasIndex("LessonId", "TopicId");
 
                     b.HasIndex("LibraryId", "Type");
 

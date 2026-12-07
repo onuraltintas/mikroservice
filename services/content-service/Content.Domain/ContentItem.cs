@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Content.Domain.Bodies;
 using EduPlatform.Shared.Kernel.Exceptions;
 
 namespace Content.Domain;
@@ -48,6 +49,26 @@ public sealed class ContentItem
     public bool IsRetired { get; private set; }
     /// <summary>Goes up by one on every change; editors send it back so a stale screen gets a 409 instead of overwriting.</summary>
     public int Revision { get; private set; } = 1;
+    /// <summary>Where the item sits in the curriculum and what kind of item it is; not versioned.</summary>
+    public ContentClassification Classification
+    {
+        get => _classification;
+        private set
+        {
+            _classification = value;
+            LessonId = value.Lesson?.Id;
+            TopicId = value.Topic?.Id;
+            Grade = value.Grade;
+            Difficulty = value.Difficulty;
+        }
+    }
+    private ContentClassification _classification = ContentClassification.Empty;
+
+    // Copies of the classification's main keys as columns, so lists filter and sort on indexes.
+    public Guid? LessonId { get; private set; }
+    public Guid? TopicId { get; private set; }
+    public int? Grade { get; private set; }
+    public int? Difficulty { get; private set; }
 
     public IReadOnlyList<ContentVersion> Versions => _versions;
 
@@ -57,18 +78,43 @@ public sealed class ContentItem
     public ContentVersion? PublishedVersion =>
         PublishedVersionNo is { } no ? _versions.Single(v => v.VersionNo == no) : null;
 
+    /// <summary>
+    /// Creates an item with its first draft. Questions and stimuli are placed in the curriculum first: a lesson at
+    /// least; topic, primary outcome and difficulty are needed before review.
+    /// </summary>
     public static ContentItem Create(Guid libraryId, ContentType type, string title, int schemaVersion, string body,
-        Guid createdBy, DateTime now, Guid? originContentId = null)
+        Guid createdBy, DateTime now, ContentClassification? classification = null, Guid? originContentId = null)
     {
         if (libraryId == Guid.Empty)
             throw new BusinessRuleException("Content.LibraryRequired", "İçerik bir kütüphaneye bağlı olmalıdır.");
         var item = new ContentItem
         {
             LibraryId = libraryId, Type = type, Title = NormalizeTitle(title), CreatedBy = createdBy, CreatedAt = now,
-            OriginContentId = originContentId
+            OriginContentId = originContentId, Classification = Placed(type, classification ?? ContentClassification.Empty)
         };
-        item._versions.Add(ContentVersion.Draft(item.Id, 1, schemaVersion, body, createdBy, now));
+        var draft = ContentVersion.Draft(item.Id, 1, schemaVersion, body, createdBy, now);
+        RejectBrokenStructure(type, draft.SchemaVersion, draft.Body);
+        item._versions.Add(draft);
         return item;
+    }
+
+    public void Classify(ContentClassification classification, DateTime now)
+    {
+        EnsureNotRetired();
+        Classification = Placed(Type, classification);
+        Touch(now);
+    }
+
+    /// <summary>
+    /// Everything that keeps the working version from going to review: body issues of both levels and what the
+    /// classification still lacks. The editor shows this list; submitting is refused while it has completeness issues.
+    /// </summary>
+    public IReadOnlyList<BodyIssue> ReviewIssues()
+    {
+        var working = OpenVersion ?? PublishedVersion ?? _versions.MaxBy(v => v.VersionNo)!;
+        var issues = ContentBodies.Check(Type, working.SchemaVersion, working.Body);
+        Classification.CheckReadyForReview(Type, issues);
+        return issues.Items;
     }
 
     public void Rename(string title, DateTime now)
@@ -108,7 +154,9 @@ public sealed class ContentItem
         var open = OpenVersion;
         if (open is null || open.Status != ContentStatus.Draft)
             throw new BusinessRuleException("Content.NoDraft", "Düzenlenecek taslak sürüm yok; önce yeni bir taslak açın.");
-        open.ReplaceBody(schemaVersion, body, now);
+        var canonical = ContentVersion.Canonicalize(body);
+        RejectBrokenStructure(Type, schemaVersion, canonical);
+        open.ReplaceBody(schemaVersion, canonical, now);
         Touch(now);
     }
 
@@ -125,7 +173,17 @@ public sealed class ContentItem
         return draft;
     }
 
-    public void SubmitForReview(DateTime now) => MoveOpen(ContentStatus.InReview, now);
+    public void SubmitForReview(DateTime now)
+    {
+        if (OpenVersion is { Status: ContentStatus.Draft })
+        {
+            var issues = ReviewIssues();
+            if (issues.Count > 0)
+                throw new ContentBodyRejectedException("Content.NotReadyForReview",
+                    $"İncelemeye gönderilmeden önce {issues.Count} eksik tamamlanmalı.", issues);
+        }
+        MoveOpen(ContentStatus.InReview, now);
+    }
 
     public void RequestChanges(DateTime now) => MoveOpen(ContentStatus.Draft, now);
 
@@ -166,6 +224,22 @@ public sealed class ContentItem
         var open = OpenVersion ?? throw new BusinessRuleException("Content.NoOpenVersion", "Açık sürüm yok.");
         open.MoveTo(to, now);
         Touch(now);
+    }
+
+    private static ContentClassification Placed(ContentType type, ContentClassification classification)
+    {
+        var normalized = classification.Normalize();
+        if (type is ContentType.Question or ContentType.Stimulus && normalized.Lesson is null)
+            throw new BusinessRuleException("Content.LessonRequired", "Soru ve bağlam yazmadan önce en az ders seçilmelidir.");
+        return normalized;
+    }
+
+    private static void RejectBrokenStructure(ContentType type, int schemaVersion, string canonicalBody)
+    {
+        var issues = ContentBodies.Check(type, schemaVersion, canonicalBody);
+        if (issues.HasStructureIssues)
+            throw new ContentBodyRejectedException("Content.BodyStructure", "İçerik gövdesi bu türün şemasına uymuyor.",
+                issues.Items.Where(issue => issue.Level == BodyIssueLevel.Structure).ToArray());
     }
 
     private void Touch(DateTime now)

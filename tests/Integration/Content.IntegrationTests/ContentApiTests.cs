@@ -137,7 +137,8 @@ public sealed class ContentApiTests : IAsyncLifetime
             type = "Question",
             title = "Kesirlerde toplama",
             schemaVersion = 1,
-            body = new { stem = "1/2 + 1/4 = ?", choices = new[] { "3/4", "2/6" } }
+            body = QuestionJson("3/4", "2/6"),
+            classification = Placed()
         }), HttpStatusCode.Created);
         var id = created.GetProperty("id").GetGuid();
         Assert.Equal("Draft", created.GetProperty("working").GetProperty("version").GetProperty("status").GetString());
@@ -146,12 +147,14 @@ public sealed class ContentApiTests : IAsyncLifetime
 
         var edited = await Json(await admin.PutAsJsonAsync($"/api/content/v1/items/{id}/draft", new
         {
-            revision, schemaVersion = 1, body = new { stem = "1/2 + 1/4 = ?", choices = new[] { "3/4", "2/6", "1/8" } }
+            revision, schemaVersion = 1, body = QuestionJson("3/4", "2/6", "1/8")
         }), HttpStatusCode.OK);
-        Assert.Equal(3, edited.GetProperty("working").GetProperty("body").GetProperty("choices").GetArrayLength());
+        Assert.Equal(3, Choices(edited.GetProperty("working").GetProperty("body")));
+        Assert.Equal(0, edited.GetProperty("reviewIssues").GetArrayLength());
+        Assert.Equal("Matematik", edited.GetProperty("classification").GetProperty("lesson").GetProperty("name").GetString());
         revision = edited.GetProperty("revision").GetInt32();
 
-        var stale = await admin.PutAsJsonAsync($"/api/content/v1/items/{id}/draft", new { revision = revision - 1, schemaVersion = 1, body = new { stem = "x" } });
+        var stale = await admin.PutAsJsonAsync($"/api/content/v1/items/{id}/draft", new { revision = revision - 1, schemaVersion = 1, body = QuestionJson("x", "y") });
         Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
 
         foreach (var action in new[] { "submit", "approve", "publish" })
@@ -165,11 +168,13 @@ public sealed class ContentApiTests : IAsyncLifetime
 
         var first = await Json(await admin.GetAsync($"/api/content/v1/items/{id}/versions/1"), HttpStatusCode.OK);
         Assert.Equal("Published", first.GetProperty("version").GetProperty("status").GetString());
-        Assert.Equal(3, first.GetProperty("body").GetProperty("choices").GetArrayLength());
+        Assert.Equal(3, Choices(first.GetProperty("body")));
 
-        var list = await Json(await admin.GetAsync("/api/content/v1/items?type=Question&status=Draft&search=kesir"), HttpStatusCode.OK);
+        var list = await Json(await admin.GetAsync($"/api/content/v1/items?type=Question&status=Draft&search=kesir&lessonId={LessonId}&grade=6"), HttpStatusCode.OK);
         var row = Assert.Single(list.GetProperty("items").EnumerateArray());
         Assert.Equal(2, row.GetProperty("latestVersionNo").GetInt32());
+        Assert.Equal("M.6.1.3.2", row.GetProperty("primaryOutcomeCode").GetString());
+        Assert.Equal("Kesirlerle toplama", row.GetProperty("topicName").GetString());
 
         Assert.Equal(HttpStatusCode.NotFound, (await admin.PostAsJsonAsync($"/api/content/v1/items/{id}/actions/explode", new { revision })).StatusCode);
         var notOwner = await Client("Teacher").GetAsync($"/api/content/v1/items/{id}");
@@ -189,13 +194,14 @@ public sealed class ContentApiTests : IAsyncLifetime
 
         var missingLibrary = await admin.PostAsJsonAsync("/api/content/v1/items", new
         {
-            libraryId = Guid.NewGuid(), type = "Question", title = "x", schemaVersion = 1, body = new { stem = "x" }
+            libraryId = Guid.NewGuid(), type = "Question", title = "x", schemaVersion = 1, body = QuestionJson("a", "b"), classification = Placed()
         });
         Assert.Contains("Content.LibraryNotFound", await missingLibrary.Content.ReadAsStringAsync());
 
         var created = await Json(await admin.PostAsJsonAsync("/api/content/v1/items", new
         {
-            libraryId = ContentSeed.EduivmeLibraryId, type = "Stimulus", title = "Okuma metni", schemaVersion = 1, body = new { text = "..." }
+            libraryId = ContentSeed.EduivmeLibraryId, type = "Stimulus", title = "Okuma metni", schemaVersion = 1,
+            body = new { content = Doc("Bir varmış bir yokmuş.") }, classification = new { lesson = new { id = Guid.NewGuid(), name = "Türkçe" } }
         }), HttpStatusCode.Created);
         var id = created.GetProperty("id").GetGuid();
         var noLicense = await admin.PutAsJsonAsync($"/api/content/v1/items/{id}/details", new
@@ -221,7 +227,8 @@ public sealed class ContentApiTests : IAsyncLifetime
         var admin = Client("SystemAdmin");
         var created = await Json(await admin.PostAsJsonAsync("/api/content/v1/items", new
         {
-            libraryId = ContentSeed.EduivmeLibraryId, type = "Question", title = "Tek açık sürüm", schemaVersion = 1, body = new { stem = "x" }
+            libraryId = ContentSeed.EduivmeLibraryId, type = "Question", title = "Tek açık sürüm", schemaVersion = 1, body = QuestionJson("a", "b"),
+            classification = Placed()
         }), HttpStatusCode.Created);
         var id = created.GetProperty("id").GetGuid();
 
@@ -231,5 +238,81 @@ public sealed class ContentApiTests : IAsyncLifetime
             VALUES ({Guid.NewGuid()}, {id}, 2, 1, CAST({"{}"} AS jsonb), {new string('0', 64)}, 'Draft', {Guid.NewGuid()}, now())
             """));
         Assert.Contains("ux_versions_one_open", error.ToString());
+    }
+
+    private static readonly Guid LessonId = Guid.Parse("7a0c0000-0000-4000-8000-000000000006");
+
+    private static object Doc(string text) => new { type = "doc", content = new[] { new { type = "paragraph", content = new[] { new { type = "text", text } } } } };
+
+    private static object QuestionJson(params string[] choices) => new
+    {
+        stem = Doc("1/2 + 1/4 = ?"),
+        parts = new[]
+        {
+            new
+            {
+                id = "a", points = 1,
+                interaction = new { type = "single", correct = "c0", choices = choices.Select((text, i) => new { id = $"c{i}", content = Doc(text) }).ToArray() }
+            }
+        }
+    };
+
+    private static object Placed() => new
+    {
+        examCodes = new[] { "LGS" }, grade = 6,
+        lesson = new { id = LessonId, name = "Matematik" },
+        unit = new { id = Guid.NewGuid(), name = "Kesirlerle işlemler" },
+        topic = new { id = Guid.NewGuid(), name = "Kesirlerle toplama" },
+        outcomes = new[] { new { nodeId = Guid.NewGuid(), code = "M.6.1.3.2", name = "Kesirlerle toplama yapar.", role = "Primary" } },
+        difficulty = 2, bloom = "Apply", purpose = "Practice"
+    };
+
+    private static int Choices(JsonElement body) =>
+        body.GetProperty("parts")[0].GetProperty("interaction").GetProperty("choices").GetArrayLength();
+
+    [Fact]
+    public async Task A_question_needs_a_lesson_a_body_that_fits_the_schema_and_nothing_missing_before_review()
+    {
+        var admin = Client("SystemAdmin");
+
+        var noLesson = await admin.PostAsJsonAsync("/api/content/v1/items", new
+        {
+            libraryId = ContentSeed.EduivmeLibraryId, type = "Question", title = "x", schemaVersion = 1, body = QuestionJson("a", "b")
+        });
+        Assert.Contains("Content.LessonRequired", await noLesson.Content.ReadAsStringAsync());
+
+        var broken = await admin.PostAsJsonAsync("/api/content/v1/items", new
+        {
+            libraryId = ContentSeed.EduivmeLibraryId, type = "Question", title = "x", schemaVersion = 1,
+            body = new { stem = new { type = "doc", content = new[] { new { type = "iframe" } } }, parts = Array.Empty<object>() },
+            classification = Placed()
+        });
+        var rejected = await Json(broken, HttpStatusCode.BadRequest);
+        Assert.Equal("Content.BodyStructure", rejected.GetProperty("code").GetString());
+        var issue = Assert.Single(rejected.GetProperty("issues").EnumerateArray());
+        Assert.Equal("$.stem.content[0]", issue.GetProperty("path").GetString());
+
+        var draft = await Json(await admin.PostAsJsonAsync("/api/content/v1/items", new
+        {
+            libraryId = ContentSeed.EduivmeLibraryId, type = "Question", title = "Yarım soru", schemaVersion = 1,
+            body = new { stem = Doc("Soru"), parts = new[] { new { id = "a", points = 1, interaction = new { type = "single", choices = Array.Empty<object>() } } } },
+            classification = new { lesson = new { id = LessonId, name = "Matematik" } }
+        }), HttpStatusCode.Created);
+        var codes = draft.GetProperty("reviewIssues").EnumerateArray().Select(item => item.GetProperty("code").GetString()).ToArray();
+        Assert.Contains("Question.CorrectMissing", codes);
+        Assert.Contains("Classification.PrimaryOutcomeMissing", codes);
+
+        var id = draft.GetProperty("id").GetGuid();
+        var submit = await admin.PostAsJsonAsync($"/api/content/v1/items/{id}/actions/submit", new { revision = draft.GetProperty("revision").GetInt32() });
+        var notReady = await Json(submit, HttpStatusCode.BadRequest);
+        Assert.Equal("Content.NotReadyForReview", notReady.GetProperty("code").GetString());
+
+        var classified = await Json(await admin.PutAsJsonAsync($"/api/content/v1/items/{id}/classification", new
+        {
+            revision = draft.GetProperty("revision").GetInt32(), classification = Placed()
+        }), HttpStatusCode.OK);
+        Assert.Equal(6, classified.GetProperty("classification").GetProperty("grade").GetInt32());
+        Assert.DoesNotContain(classified.GetProperty("reviewIssues").EnumerateArray(),
+            item => item.GetProperty("code").GetString()!.StartsWith("Classification.", StringComparison.Ordinal));
     }
 }

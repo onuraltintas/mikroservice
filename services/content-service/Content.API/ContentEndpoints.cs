@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Content.Application;
 using Content.Domain;
+using Content.Domain.Bodies;
 
 namespace Content.API;
 
@@ -19,7 +20,7 @@ public static class ContentEndpoints
 
     public static void MapContentEndpoints(this WebApplication app)
     {
-        var admin = app.MapGroup(Prefix).RequireAuthorization(ContentPolicies.Admin);
+        var admin = app.MapGroup(Prefix).RequireAuthorization(ContentPolicies.Admin).AddEndpointFilter(BodyIssuesFilter);
 
         admin.MapGet("/capabilities", () => Results.Ok(CapabilitiesResponse.Current));
 
@@ -34,9 +35,10 @@ public static class ContentEndpoints
         });
 
         // F1: content items and their numbered versions. Every change sends the revision the editor saw.
-        admin.MapGet("/items", (Guid? libraryId, ContentType? type, ContentStatus? status, string? search, int? page, int? pageSize,
-                IContentItems items, CancellationToken cancellationToken) =>
-            items.ListAsync(new ContentItemQuery(libraryId, type, status, search, page ?? 1, pageSize ?? 50), cancellationToken));
+        admin.MapGet("/items", (Guid? libraryId, ContentType? type, ContentStatus? status, string? search, Guid? lessonId, Guid? topicId,
+                int? grade, int? difficulty, int? page, int? pageSize, IContentItems items, CancellationToken cancellationToken) =>
+            items.ListAsync(new ContentItemQuery(libraryId, type, status, search, lessonId, topicId, grade, difficulty, page ?? 1, pageSize ?? 50),
+                cancellationToken));
         admin.MapGet("/items/{id:guid}", async (Guid id, IContentItems items, CancellationToken cancellationToken) =>
             await items.GetAsync(id, cancellationToken) is { } item ? Results.Ok(item) : Results.NotFound());
         admin.MapGet("/items/{id:guid}/versions/{versionNo:int}", async (Guid id, int versionNo, IContentItems items,
@@ -53,6 +55,9 @@ public static class ContentEndpoints
         admin.MapPut("/items/{id:guid}/details", (Guid id, EditItemDetailsRequest request, IContentItems items,
                 CancellationToken cancellationToken) =>
             items.EditDetailsAsync(id, request, cancellationToken));
+        admin.MapPut("/items/{id:guid}/classification", (Guid id, ClassifyItemRequest request, IContentItems items,
+                CancellationToken cancellationToken) =>
+            items.ClassifyAsync(id, request, cancellationToken));
         admin.MapPost("/items/{id:guid}/actions/{action}", async (Guid id, string action, ContentItemActionRequest request,
             ClaimsPrincipal user, IContentItems items, CancellationToken cancellationToken) =>
             Actions.TryGetValue(action, out var known)
@@ -70,6 +75,23 @@ public static class ContentEndpoints
         ["new-draft"] = ContentItemAction.NewDraft,
         ["retire"] = ContentItemAction.Retire
     };
+
+    /// <summary>
+    /// A body or classification the rules turned down comes back as a 400 with every issue (path, code, message),
+    /// so the editor can mark each field; the shared exception handler would only give the first message.
+    /// </summary>
+    private static async ValueTask<object?> BodyIssuesFilter(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
+    {
+        try
+        {
+            return await next(context);
+        }
+        catch (ContentBodyRejectedException rejected)
+        {
+            return Results.Json(new { success = false, code = rejected.Code, message = rejected.Message, issues = rejected.Issues },
+                statusCode: StatusCodes.Status400BadRequest);
+        }
+    }
 
     // The admin policy already requires a non-empty "sub".
     private static Guid UserId(ClaimsPrincipal user) => Guid.Parse(user.FindFirstValue("sub")!);
