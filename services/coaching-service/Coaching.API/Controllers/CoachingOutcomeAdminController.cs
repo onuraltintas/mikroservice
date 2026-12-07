@@ -5,6 +5,7 @@ using EduPlatform.Shared.Kernel.Exceptions;
 using EduPlatform.Shared.Security.Authorization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Coaching.API.Security;
 
 namespace Coaching.API.Controllers;
 
@@ -18,8 +19,10 @@ public sealed class CoachingOutcomeAdminController(CoachingOutcomeCatalogService
     [HttpGet("{edition:guid}")] public Task<IActionResult> Get(Guid edition, CancellationToken ct) => Execute(async () => await service.GetAsync(edition, ct));
     [HttpPost("import-preview"), RequestSizeLimit(1048576)]
     public Task<IActionResult> Preview(OutcomeImportPackage package, CancellationToken ct) => Execute(async () => await service.PreviewAsync(package, ct));
+    [CurriculumOwnedWrite()]
     [HttpPost("import"), RequestSizeLimit(1048576)]
     public Task<IActionResult> Import(OutcomeImportApproval request, CancellationToken ct) => Execute(async () => await service.ImportAsync(request, ct));
+    [CurriculumOwnedWrite()]
     [HttpPut("mappings/{topic:guid}/{outcome:guid}"), RequestSizeLimit(8192)]
     public Task<IActionResult> Review(Guid topic, Guid outcome, OutcomeMappingReview request, CancellationToken ct) => Execute(async () => await service.ReviewMappingAsync(topic, outcome, request, ct));
     [HttpPost("{outcome:guid}/estimates"), RequestSizeLimit(8192)]

@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using Coaching.API.Security;
 
 namespace Coaching.API.Controllers;
 
@@ -17,6 +18,7 @@ namespace Coaching.API.Controllers;
 [Route("api/coaching-admin/curriculum-management")]
 public sealed class CoachingCurriculumToolsAdminController(CoachingCatalogAdminToolsService tools) : ControllerBase
 {
+    [CurriculumOwnedWrite()]
     [HttpPost("bulk/status"), HasPermission(PlatformPermissions.Coaching.ContentManage), RequestSizeLimit(65536)]
     public Task<IActionResult> BulkStatus(BulkStatusRequest request, CancellationToken ct) => CatalogAdminResult.Execute(async () => await tools.BulkStatusAsync(request, ct));
 
@@ -50,9 +52,11 @@ public sealed class CoachingOutcomeLinksAdminController(CoachingCatalogAdminTool
     [HttpGet("mappings/sources")]
     public Task<IActionResult> MappingSources(CancellationToken ct) => CatalogAdminResult.Execute(async () => await tools.MappingSourcesAsync(ct));
 
+    [CurriculumOwnedWrite()]
     [HttpPost("mappings/bulk"), RequestSizeLimit(131072)]
     public Task<IActionResult> BulkReview(MappingBulkRequest request, CancellationToken ct) => CatalogAdminResult.Execute(async () => await tools.BulkReviewAsync(request, ct));
 
+    [CurriculumOwnedWrite()]
     [HttpDelete("mappings/{topic:guid}/{outcome:guid}"), RequestSizeLimit(4096)]
     public Task<IActionResult> DeleteMapping(Guid topic, Guid outcome, [FromBody] CatalogReasonRequest request, CancellationToken ct)
         => CatalogAdminResult.Execute(async () => { await tools.DeleteMappingAsync(topic, outcome, request, ct); return new { deleted = true }; });
@@ -63,6 +67,7 @@ public sealed class CoachingOutcomeLinksAdminController(CoachingCatalogAdminTool
     [HttpGet("{outcome:guid}/source")]
     public Task<IActionResult> Source(Guid outcome, CancellationToken ct) => CatalogAdminResult.Execute(async () => await tools.OutcomeSourceAsync(outcome, ct));
 
+    [CurriculumOwnedWrite()]
     [HttpPut("{outcome:guid}/source"), RequestSizeLimit(16384)]
     public Task<IActionResult> SaveSource(Guid outcome, OutcomeSourceRequest request, CancellationToken ct)
         => CatalogAdminResult.Execute(async () => await tools.SaveOutcomeSourceAsync(outcome, request, ct));
@@ -81,6 +86,7 @@ public sealed class CoachingYksScopeAdminController(CoachingCatalogAdminToolsSer
     [HttpGet("topics/{topic:guid}/yks-scopes")]
     public Task<IActionResult> Scopes(Guid topic, CancellationToken ct) => CatalogAdminResult.Execute(async () => await tools.YksScopesAsync(topic, ct));
 
+    [CurriculumOwnedWrite()]
     [HttpPut("topics/{topic:guid}/yks-scopes"), HasPermission(PlatformPermissions.Coaching.ContentManage), RequestSizeLimit(65536)]
     public Task<IActionResult> SaveScopes(Guid topic, YksScopeSaveRequest request, CancellationToken ct)
         => CatalogAdminResult.Execute(async () => await tools.SaveYksScopesAsync(topic, request, ct));

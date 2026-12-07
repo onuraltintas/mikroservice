@@ -312,5 +312,35 @@ public sealed class CurriculumManagementTests : IAsyncLifetime
             { kind = "units", ids = new[] { Unit }, active = true, includeDescendants = true, reason = "Ünite geri geldi" });
         Assert.Equal(5, back.GetProperty("changed").GetInt32());
     }
+
+    [Fact]
+    public async Task Curriculum_versions_move_too_new_ones_take_unversioned_lessons_and_publication_needs_the_fingerprint()
+    {
+        var (_, list) = await Send(HttpMethod.Get, "/versions");
+        var current = Assert.Single(list.EnumerateArray());
+        Assert.Equal(2, current.GetProperty("lessonCount").GetInt32());
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Post, "/versions", new
+            { code = "katalog-2027", name = "Yeni", versionLabel = "2027.1", validFromYear = 2027, validToYear = 2028, source = "km", lessonIds = new[] { Lesson }, reason = "Yeni sürüm" })).Status);
+        var (_, lesson) = await Send(HttpMethod.Post, "/lessons", new { name = "Fizik", examCode = "TYT", parentId = Tyt, reason = "Yeni ders" });
+        var (created, version) = await Send(HttpMethod.Post, "/versions", new
+        {
+            code = "katalog-2027", name = "Yeni", versionLabel = "2027.1", validFromYear = 2027, validToYear = 2028, source = "km",
+            lessonIds = new[] { lesson.GetProperty("id").GetGuid() }, reason = "Yeni sürüm"
+        });
+        Assert.Equal(HttpStatusCode.OK, created);
+        var payload = await Payload(version.GetProperty("changeSet").GetInt64());
+        Assert.Single(Ids(payload, "upserts", "versions"));
+        Assert.Equal(new[] { lesson.GetProperty("id").GetString()! }, Ids(payload, "upserts", "lessons"));
+
+        var publish = new { fingerprint = version.GetProperty("fingerprint").GetString(), isPublished = true, reason = "Yayına alındı" };
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Put, $"/versions/{version.GetProperty("id").GetGuid()}/publication", publish)).Status);
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Put, $"/versions/{Version}/publication",
+            new { fingerprint = "eski", isPublished = false, reason = "Yayından kaldırıldı" })).Status);
+        var (ok, unpublished) = await Send(HttpMethod.Put, $"/versions/{Version}/publication",
+            new { fingerprint = current.GetProperty("fingerprint").GetString(), isPublished = false, reason = "Yayından kaldırıldı" });
+        Assert.Equal(HttpStatusCode.OK, ok);
+        Assert.False(unpublished.GetProperty("isPublished").GetBoolean());
+    }
 }
 

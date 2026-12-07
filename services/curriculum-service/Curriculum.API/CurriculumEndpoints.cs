@@ -60,6 +60,11 @@ public static class CurriculumEndpoints
             tools.YksScopesAsync(id, cancellationToken));
         management.MapPut("/topics/{id:guid}/yks-scopes", (Guid id, CurriculumYksScopeRequest request, ClaimsPrincipal user, ICurriculumTools tools,
             CancellationToken cancellationToken) => tools.SaveYksScopesAsync(id, request, UserId(user), cancellationToken));
+        management.MapGet("/versions", (ICurriculumTools tools, CancellationToken cancellationToken) => tools.VersionsAsync(cancellationToken));
+        management.MapPost("/versions", (CurriculumVersionCreateRequest request, ClaimsPrincipal user, ICurriculumTools tools, CancellationToken cancellationToken) =>
+            tools.CreateVersionAsync(request, UserId(user), cancellationToken));
+        management.MapPut("/versions/{id:guid}/publication", (Guid id, CurriculumVersionPublishRequest request, ClaimsPrincipal user, ICurriculumTools tools,
+            CancellationToken cancellationToken) => tools.PublishVersionAsync(id, request, UserId(user), cancellationToken));
         management.MapPost("/bulk/status", (CurriculumBulkStatusRequest request, ClaimsPrincipal user, ICurriculumTools tools, CancellationToken cancellationToken) =>
             tools.BulkStatusAsync(request, UserId(user), cancellationToken));
 

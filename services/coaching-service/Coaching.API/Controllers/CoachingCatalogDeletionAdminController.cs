@@ -5,6 +5,7 @@ using EduPlatform.Shared.Security.Authorization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Npgsql;
+using Coaching.API.Security;
 
 namespace Coaching.API.Controllers;
 
@@ -25,6 +26,7 @@ public sealed class CoachingCatalogDeletionAdminController(ICoachingCatalogDelet
         { return NotFound(new { success = false, message = exception.Message }); }
     }
 
+    [CurriculumOwnedWrite("schools")]
     [HttpDelete("{kind}/{id:guid}")]
     [HasPermission(PlatformPermissions.Coaching.ContentManage)]
     public async Task<IActionResult> Delete(string kind, Guid id, [FromBody] CatalogDeleteRequest request, CancellationToken cancellationToken)

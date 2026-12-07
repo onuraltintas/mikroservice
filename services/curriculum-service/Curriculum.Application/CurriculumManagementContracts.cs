@@ -130,6 +130,15 @@ public sealed record CurriculumYksTestCode(string Code, string ExamCode, string 
 /// <param name="Kind">exams, lessons, units, topics or outcomes.</param>
 public sealed record CurriculumBulkStatusRequest(string Kind, IReadOnlyList<Guid> Ids, bool Active, bool IncludeDescendants, string Reason);
 
+public sealed record CurriculumVersionView(Guid Id, string Code, string Name, string VersionLabel, int ValidFromYear, int ValidToYear, string Source,
+    string? SourceUrl, bool IsPublished, int LessonCount, string Fingerprint, long? ChangeSet = null);
+
+/// <summary>A new curriculum version for 1–500 lessons that have none yet (Koçluk's "Ders programları").</summary>
+public sealed record CurriculumVersionCreateRequest(string Code, string Name, string VersionLabel, int ValidFromYear, int ValidToYear, string Source,
+    string? SourceUrl, IReadOnlyList<Guid> LessonIds, string Reason);
+
+public sealed record CurriculumVersionPublishRequest(string Fingerprint, bool IsPublished, string Reason);
+
 /// <summary>"Müfredat Yönetimi" tools moved from Koçluk (CoachingCatalogAdminToolsService), curriculum data only.</summary>
 public interface ICurriculumTools
 {
@@ -143,4 +152,7 @@ public interface ICurriculumTools
     Task<CurriculumYksScopeView> YksScopesAsync(Guid topicId, CancellationToken cancellationToken);
     Task<CurriculumYksScopeView> SaveYksScopesAsync(Guid topicId, CurriculumYksScopeRequest request, Guid user, CancellationToken cancellationToken);
     Task<CurriculumBatchResult> BulkStatusAsync(CurriculumBulkStatusRequest request, Guid user, CancellationToken cancellationToken);
+    Task<IReadOnlyList<CurriculumVersionView>> VersionsAsync(CancellationToken cancellationToken);
+    Task<CurriculumVersionView> CreateVersionAsync(CurriculumVersionCreateRequest request, Guid user, CancellationToken cancellationToken);
+    Task<CurriculumVersionView> PublishVersionAsync(Guid id, CurriculumVersionPublishRequest request, Guid user, CancellationToken cancellationToken);
 }

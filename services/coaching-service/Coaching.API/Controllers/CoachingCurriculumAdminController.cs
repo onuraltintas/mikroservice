@@ -5,6 +5,7 @@ using EduPlatform.Shared.Kernel.Exceptions;
 using EduPlatform.Shared.Security.Authorization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Coaching.API.Security;
 
 namespace Coaching.API.Controllers;
 
@@ -18,9 +19,11 @@ public sealed class CoachingCurriculumAdminController(CoachingCurriculumService 
 {
     [HttpGet]
     public Task<IActionResult> List(CancellationToken ct) => Execute(async () => await service.ListAsync(ct));
+    [CurriculumOwnedWrite()]
     [HttpPost]
     [RequestSizeLimit(65536)]
     public Task<IActionResult> Create([FromBody] CurriculumCreateRequest request, CancellationToken ct) => Execute(async () => await service.CreateAsync(request, ct));
+    [CurriculumOwnedWrite()]
     [HttpPut("{id:guid}/publication")]
     public Task<IActionResult> Publish(Guid id, [FromBody] CurriculumPublishRequest request, CancellationToken ct) => Execute(async () => await service.SetPublishedAsync(id, request, ct));
     private async Task<IActionResult> Execute(Func<Task<object>> action)

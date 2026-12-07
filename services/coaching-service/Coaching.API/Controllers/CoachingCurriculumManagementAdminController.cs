@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using Coaching.API.Security;
 
 namespace Coaching.API.Controllers;
 
@@ -22,17 +23,25 @@ public sealed class CoachingCurriculumManagementAdminController(CoachingCurricul
         => Execute(async () => await service.ChildrenAsync(kind,parentId,search,page,new CurriculumChildrenFilter(examCode,lessonId,active,pageSize),ct,all,level));
     [HttpGet("{kind}/{id:guid}")]
     public Task<IActionResult> Get(string kind,Guid id,CancellationToken ct) => Execute(async () => await service.GetAsync(kind,id,ct));
+    [CurriculumOwnedWrite()]
     [HttpPost("{kind}"), HasPermission(PlatformPermissions.Coaching.ContentManage), RequestSizeLimit(16384)]
     public Task<IActionResult> Create(string kind,CurriculumSaveRequest request,CancellationToken ct) => Execute(async () => await service.SaveAsync(kind,null,request,ct));
+    [CurriculumOwnedWrite()]
     [HttpPut("{kind}/{id:guid}"), HasPermission(PlatformPermissions.Coaching.ContentManage), RequestSizeLimit(16384)]
     public Task<IActionResult> Edit(string kind,Guid id,CurriculumSaveRequest request,CancellationToken ct) => Execute(async () => await service.SaveAsync(kind,id,request,ct));
+    [CurriculumOwnedWrite()]
     [HttpPost("{kind}/{id:guid}/move"), HasPermission(PlatformPermissions.Coaching.ContentManage), RequestSizeLimit(4096)]
     public Task<IActionResult> Move(string kind,Guid id,CurriculumMoveRequest request,CancellationToken ct) => Execute(async () => await service.MoveAsync(kind,id,request,ct));
+    [CurriculumOwnedWrite()]
     [HttpPut("{kind}/{id:guid}/status"), HasPermission(PlatformPermissions.Coaching.ContentManage), RequestSizeLimit(4096)]
     public Task<IActionResult> Status(string kind,Guid id,CurriculumStatusRequest request,CancellationToken ct) => Execute(async () => await service.SetActiveAsync(kind,id,request,ct));
+    [CurriculumOwnedWrite()]
     [HttpDelete("{kind}/{id:guid}"), HasPermission(PlatformPermissions.Coaching.ContentManage), RequestSizeLimit(4096)]
     public Task<IActionResult> Delete(string kind,Guid id,CurriculumDeleteRequest request,CancellationToken ct)
         => Execute(async () => { await service.DeleteAsync(kind,id,request,ct); return new { deleted = true }; });
+    /// <summary>ADR-003, step 4c: exam sessions are Koçluk's; this stays open when the curriculum service owns the exam itself.</summary>
+    [HttpPut("exams/{id:guid}/sessions"), HasPermission(PlatformPermissions.Coaching.ContentManage), RequestSizeLimit(16384)]
+    public Task<IActionResult> Sessions(Guid id,CurriculumExamSessionsRequest request,CancellationToken ct) => Execute(async () => await service.ReplaceExamSessionsAsync(id,request,ct));
     [HttpPut("outcomes/{outcome:guid}/estimates/{estimate:guid}/publication"), HasPermission(PlatformPermissions.Coaching.ContentManage), RequestSizeLimit(4096)]
     public Task<IActionResult> Withdraw(Guid outcome,Guid estimate,CurriculumStatusRequest request,CancellationToken ct)
         => Execute(async () => await service.SetEstimatePublicationAsync(outcome,estimate,request,ct));
