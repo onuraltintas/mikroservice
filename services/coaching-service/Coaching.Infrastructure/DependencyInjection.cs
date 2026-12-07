@@ -229,6 +229,15 @@ public static class DependencyInjection
             services.AddHostedService<Coaching.Infrastructure.Privacy.CoachingFinancialRetentionWorker>();
         services.AddSingleton<IAdminAuditWriter, CoachingAdminAuditWriter>();
         services.AddAdminAuditClientDataRetention<CoachingAdminAuditClientDataPurger>(configuration);
+        // ADR-003, step 3 (shadow mode): Koçluk compares its catalog with the curriculum service and only counts the differences.
+        services.AddScoped<Coaching.Infrastructure.Catalogs.CoachingCurriculumCopyReader>();
+        services.AddScoped<Coaching.Infrastructure.Catalogs.CurriculumShadowProcessor>();
+        services.AddHttpClient<Coaching.Application.CatalogAdministration.ICurriculumSnapshotSource, Coaching.Infrastructure.ExternalServices.CurriculumSnapshotClient>(client =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(60);
+        }).AddCorrelationIdPropagation();
+        if (configuration.GetValue("Curriculum:Shadow:Enabled", false))
+            services.AddHostedService<Coaching.Infrastructure.Catalogs.CurriculumShadowWorker>();
         services.AddScoped<Coaching.Application.CatalogAdministration.ICoachingAdminCatalogReader, Coaching.Infrastructure.Catalogs.CoachingAdminCatalogReader>();
         services.AddScoped<Coaching.Application.CatalogAdministration.ICoachingCatalogDeletionService, Coaching.Infrastructure.Catalogs.CoachingCatalogDeletionService>();
         services.AddScoped<Coaching.Application.CatalogAdministration.ICoachingCatalogManagementService, Coaching.Infrastructure.Catalogs.CoachingCatalogManagementService>();

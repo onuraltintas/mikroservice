@@ -2805,6 +2805,48 @@ namespace Coaching.Infrastructure.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Coaching.Domain.Entities.CurriculumShadowRun", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<long?>("CurriculumSequence")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("DifferenceCount")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Error")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<DateTime>("FinishedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<DateTime>("StartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Summary")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StartedAt");
+
+                    b.ToTable("curriculum_shadow_runs", "coaching", t =>
+                        {
+                            t.HasCheckConstraint("ck_curriculum_shadow_outcome", "(\"Outcome\" IN ('Match', 'Differences') AND \"CurriculumSequence\" >= 0 AND \"Error\" IS NULL AND (\"Outcome\" = 'Match') = (\"DifferenceCount\" = 0)) OR (\"Outcome\" = 'Failed' AND \"CurriculumSequence\" IS NULL AND \"DifferenceCount\" = 0 AND \"Error\" IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_curriculum_shadow_times", "\"FinishedAt\" >= \"StartedAt\" AND \"DifferenceCount\" >= 0");
+                        });
+                });
+
             modelBuilder.Entity("Coaching.Domain.Entities.CurriculumVersion", b =>
                 {
                     b.Property<Guid>("Id")

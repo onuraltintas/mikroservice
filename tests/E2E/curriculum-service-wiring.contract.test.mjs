@@ -18,14 +18,18 @@ test('the gateway has a curriculum cluster and one signed-in route, loaded only 
   assert.match(routing, /Products = \[[^\]]*\bCurriculum\b[^\]]*\]/);
 });
 
-test('the tree is for the system admin and the change-set feed needs the service key', () => {
+test('the tree is for the system admin and the internal routes need the service key', () => {
   const program = read('services/curriculum-service/Curriculum.API/Program.cs');
   assert.match(program, /AddPolicy\(CurriculumPolicies\.Admin, policy => policy\.RequireAuthenticatedUser\(\)\s*\.RequireRole\("SystemAdmin"\)/);
   assert.match(program, /InternalServiceAuthentication\.ValidateConfiguration\(builder\.Configuration\)/);
   assert.match(program, /--migrate-only/);
   const endpoints = read('services/curriculum-service/Curriculum.API/CurriculumEndpoints.cs');
   assert.match(endpoints, /MapGroup\(Prefix\)\.RequireAuthorization\(CurriculumPolicies\.Admin\)/);
-  assert.equal((endpoints.match(/AllowAnonymous\(\)/g) ?? []).length, 1, 'Only the internal feed skips the user check.');
+  const internal = (endpoints.match(/MapGet\(\$"\{InternalPrefix\}\//g) ?? []).length;
+  assert.equal(internal, 2, 'The internal change-set feed and the snapshot (ADR-003, step 3).');
+  assert.equal((endpoints.match(/AllowAnonymous\(\)/g) ?? []).length, internal, 'Only the internal routes skip the user check.');
+  assert.equal((endpoints.match(/!InternalServiceAuthentication\.IsValid\(request, configuration\)/g) ?? []).length, internal,
+    'Every internal route asks for the service key.');
   assert.match(endpoints, /InternalPrefix = "\/internal\/curriculum\/v1"/);
   assert.match(endpoints, /!InternalServiceAuthentication\.IsValid\(request, configuration\)\s*\?\s*Results\.Unauthorized\(\)/);
 });

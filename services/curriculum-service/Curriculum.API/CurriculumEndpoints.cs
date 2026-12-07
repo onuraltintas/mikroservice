@@ -37,5 +37,13 @@ public static class CurriculumEndpoints
                     ? Results.BadRequest()
                     : Results.Ok(await reader.ListChangeSetsAsync(after ?? 0, limit ?? 100, cancellationToken)))
             .AllowAnonymous();
+
+        // Shadow mode (ADR-003, step 3): a read copy compares its rows with the whole curriculum, also with the service key only.
+        app.MapGet($"{InternalPrefix}/snapshot", async (HttpRequest request, IConfiguration configuration, ICurriculumReader reader,
+                CancellationToken cancellationToken) =>
+            !InternalServiceAuthentication.IsValid(request, configuration)
+                ? Results.Unauthorized()
+                : Results.Text(await reader.GetSnapshotJsonAsync(cancellationToken), "application/json"))
+            .AllowAnonymous();
     }
 }

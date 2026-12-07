@@ -57,6 +57,13 @@ services:
         condition: service_completed_successfully
     networks: [edu-network]
 
+  # Shadow mode (ADR-003, step 3): Koçluk compares its catalog with this service and only counts the differences.
+  # Off unless CURRICULUM_SHADOW_ENABLED=true; a run can also be started from POST /api/coaching-admin/curriculum-shadow/runs.
+  coaching-service:
+    environment:
+      - Services__CurriculumService=http://curriculum-service:8080
+      - Curriculum__Shadow__Enabled=${CURRICULUM_SHADOW_ENABLED:-false}
+
   api-gateway:
     environment:
       - Curriculum__Enabled=true
