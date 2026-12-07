@@ -1050,6 +1050,16 @@ jobs:
       - name: Validate the optional content development overlay
         env:
           CONTENT_DB_PASSWORD: ci-content-only
+          # The production check below reads docker-compose.production.yml, which needs these.
+          DATAPROTECTION_CERTIFICATE_HOST_PATH: ${{ runner.temp }}/dataprotection-ci.pfx
+          DATAPROTECTION_CERTIFICATE_PASSWORD: ci-config-only
+          RELEASE_TAG: ci
+          SMTP_HOST: smtp-ci.invalid
+          SMTP_PORT: 25
+          SMTP_FROM_EMAIL: ci@example.invalid
+          SMTP_USERNAME: ci-only
+          SMTP_PASSWORD: ci-only
+          SPEED_READING_CONNECTION_STRING: 'Host=ci-speed-reading;Port=5432;Database=speedreading;Username=ci;Password=ci-only'
         run: |
           docker compose --env-file .env.example -f docker-compose.yml -f docker-compose.content.yml config --format json |
             node -e 'const config=JSON.parse(require("fs").readFileSync(0,"utf8")); const env=config.services["api-gateway"].environment; if (env.Content__Enabled!=="true" || env["ReverseProxy__Clusters__content-cluster__Destinations__destination1__Address"]!=="http://content-service:8080" || !config.services["content-service"].depends_on["content-migrations"]) throw new Error("The content overlay must switch the gateway on, point it at the service and migrate first.");'
@@ -1059,6 +1069,16 @@ jobs:
       - name: Validate the optional curriculum development overlay
         env:
           CURRICULUM_DB_PASSWORD: ci-curriculum-only
+          # The production check below reads docker-compose.production.yml, which needs these.
+          DATAPROTECTION_CERTIFICATE_HOST_PATH: ${{ runner.temp }}/dataprotection-ci.pfx
+          DATAPROTECTION_CERTIFICATE_PASSWORD: ci-config-only
+          RELEASE_TAG: ci
+          SMTP_HOST: smtp-ci.invalid
+          SMTP_PORT: 25
+          SMTP_FROM_EMAIL: ci@example.invalid
+          SMTP_USERNAME: ci-only
+          SMTP_PASSWORD: ci-only
+          SPEED_READING_CONNECTION_STRING: 'Host=ci-speed-reading;Port=5432;Database=speedreading;Username=ci;Password=ci-only'
         run: |
           docker compose --env-file .env.example -f docker-compose.yml -f docker-compose.curriculum.yml config --format json |
             node -e 'const config=JSON.parse(require("fs").readFileSync(0,"utf8")); const env=config.services["api-gateway"].environment; if (env.Curriculum__Enabled!=="true" || env["ReverseProxy__Clusters__curriculum-cluster__Destinations__destination1__Address"]!=="http://curriculum-service:8080" || !config.services["curriculum-service"].depends_on["curriculum-migrations"]) throw new Error("The curriculum overlay must switch the gateway on, point it at the service and migrate first.");'
