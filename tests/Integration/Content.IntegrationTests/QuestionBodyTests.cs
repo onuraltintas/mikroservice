@@ -14,7 +14,7 @@ public sealed class QuestionBodyTests
     private static JsonObject Question(JsonObject interaction, JsonNode? stem = null) => new()
     {
         ["stem"] = stem ?? Doc("Soru"),
-        ["parts"] = new JsonArray(new JsonObject { ["id"] = "a", ["points"] = 1, ["interaction"] = interaction })
+        ["parts"] = new JsonArray(new JsonObject { ["id"] = "a", ["points"] = 1, ["interaction"] = interaction.DeepClone() })
     };
 
     private static JsonObject Choices(params string[] texts) => new()
