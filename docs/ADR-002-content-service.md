@@ -1,0 +1,61 @@
+# ADR-002: Öğrenme içeriği için ayrı içerik servisi (content-service)
+
+**Durum:** Kabul edildi, 7 Aralık 2026
+
+Ayrıntılı araştırma ve tasarım: "İçerik Servisi (content-service) — Araştırma ve Tasarım Planı"
+(Claude Docs, proje belgesi `content-service-plan.md`).
+
+## Bağlam
+
+Platform ileride öğrenciye test ve deneme çözümü, beceri temelli ve açık uçlu soru, ders videosu,
+podcast, PDF, ders sayfası, H5P, HTML/JavaScript etkinlik ve oyun sunacak. Bugün öğrenme içeriği
+dağınık: Hızlı Okuma metinleri ve soruları speed-reading veritabanında, `content-packs` ile doğrudan
+SQL olarak yükleniyor; Koçluk'ta soru bankası yok. Kalite kuralları, kopya tespiti, inceleme ve yedek
+her yerde ayrı ayrı çözülüyor.
+
+## Karar
+
+1. Yeni `content-service` bütün öğrenme içeriğinin **yazıldığı, incelendiği, sürümlendiği ve
+   yayımlandığı** tek kaynaktır. Öğrencinin içerikle karşılaşması (atama, çözüm, puanlama, ilerleme,
+   xAPI) bu servisin işi değildir; ileride kurulacak `learning-service`'in işidir.
+2. Ürün kuralları kendi servisinde kalır: Hızlı Okuma egzersiz tanımı, kelime aralığı, hız ve seviye
+   speed-reading'de; tanıtım siteleri site-service'te; ödev ekleri coaching'de.
+3. Yayımlanan sürüm değişmez. Testler ve denemeler içeriğe `contentId@version` ile bağlanır.
+4. İç model QTI 3 etkileşim adlarıyla kurulur; QTI içe/dışa aktarma sonraki aşamadadır.
+5. Her yayımlanan içerik en az bir kazanıma ya da konuya bağlanır. Kazanım ağacı `curriculum-service`'te
+   tutulur (ADR-003); content-service onun olaylarıyla bir okuma kopyası tutar.
+6. İkili dosyalar veritabanında değil nesne deposundadır (MinIO, S3 uyumlu; SHA-256 ile içerik adresli).
+   Başlangıçta tek sunucuda ayrı bir diskte; CDN'e geçiş yalnız ayar değişikliğidir.
+7. H5P ve HTML5 paketleri ayrı bir alan adından sandbox iframe ile oynatılır; cevap anahtarı istemciye
+   gitmez.
+8. İçerik kütüphanelerde tutulur. Kütüphane sahibi platform (eduivme) ya da kurumdur; ilk sürümde
+   yalnız platform kütüphaneleri açıktır.
+
+## Servis bilgileri
+
+| | |
+| --- | --- |
+| Dizin | `services/content-service` (`Content.Domain`, `Content.Application`, `Content.Infrastructure`, `Content.API`) |
+| Veritabanı | kendi veritabanı, şema `content` |
+| Yerel port | 5012 (veritabanı 5438) |
+| Gateway | `/api/content/**`, `Content:Enabled` anahtarıyla açılır (isteğe bağlı ürün) |
+| Yayın | Bütün aşamalar bitene kadar yalnız geliştirme overlay'iyle (`docker-compose.content.yml`) çalışır |
+
+## Aşamalar
+
+| Aşama | Kapsam |
+| --- | --- |
+| F0 | Servis iskeleti, kütüphaneler, içerik türleri ve yaşam döngüsü kuralları, gateway ve CI; curriculum-service taşıma planı (ADR-003) |
+| F1 | İçerik, sürüm, inceleme, kazanım bağlama, görseller (MinIO), soru ve bağlam türleri, Excel içe aktarma, önizleme |
+| F2 | Test formu, deneme şablonları, havuzdan test kurma, PDF çıktısı |
+| F3 | Video (HLS), podcast, PDF, ders sayfası; content-worker |
+| F4 | H5P, HTML5 paketleri, sandbox alan adı, şablon oyunlar, gömülü H5P editörü |
+| F5 | learning-service entegrasyonu, madde istatistiği, Hızlı Okuma metinlerinin taşınması, yapay zekâ taslakları, QTI |
+
+## Sonuçlar
+
+- F0'da servis kişisel veri tutmaz; hesap silme akışına katılım, yazar kimlikleri geldiğinde (F1)
+  eklenir.
+- F0'da yetki `SystemAdmin` rolüdür. İçerik yazarı ve inceleyici izinleri F1'de Identity'ye eklenir.
+- Servis canlıya bütün aşamalar bittiğinde tek yayında çıkar; o zamana kadar üretim compose'unda yoktur
+  ve gateway onu yönlendirmez.
