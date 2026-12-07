@@ -28,10 +28,13 @@ test('every edit is one transaction that checks the fingerprint and records one 
   assert.match(service, /why\.Length is < 5 or > 500/);
 });
 
-test('only curriculum fields: Koçluk keeps topic minutes, yield weight, exam sessions and estimates', () => {
+test('study data belongs to the curriculum: topic minutes, yield weight and exam sessions are managed here (ADR-003, 07.12.2026)', () => {
   const contracts = read('services/curriculum-service/Curriculum.Application/CurriculumManagementContracts.cs');
-  for (const field of ['EstimatedMinutes', 'YieldWeight', 'Sessions', 'Estimates'])
-    assert.doesNotMatch(contracts, new RegExp(`\\b${field}\\b`), `${field} stays in Koçluk.`);
+  for (const field of ['int? EstimatedMinutes', 'int? YieldWeight', 'CurriculumExamSessionsRequest', 'SaveExamSessionsAsync'])
+    assert.ok(contracts.includes(field), `${field} is managed by the curriculum service.`);
+  const endpoints = read('services/curriculum-service/Curriculum.API/CurriculumEndpoints.cs');
+  assert.match(endpoints, /MapPut\("\/exams\/\{id:guid\}\/sessions"/);
+  assert.match(endpoints, /MapGet\("\/exam-sessions"/);
   assert.match(contracts, /bool Copy = false/, 'The admin chooses an in-place move or a copy.');
   assert.match(read('.github/workflows/ci.yml'), /node --test tests\/E2E\/curriculum-management\.contract\.test\.mjs/);
 });
