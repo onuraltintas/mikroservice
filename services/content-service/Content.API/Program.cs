@@ -29,6 +29,7 @@ if (migrationOnly)
 
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<IContentLibraries, ContentLibraries>();
+builder.Services.AddScoped<IContentItems, ContentItems>();
 builder.Services.AddEduPlatformOpenTelemetry(builder.Configuration, builder.Environment, "EduPlatform.Content");
 
 builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));

@@ -5,14 +5,19 @@ using Microsoft.EntityFrameworkCore.Design;
 namespace Content.Infrastructure;
 
 /// <summary>
-/// The content service's own database (schema "content"). F0 holds the libraries; content items, versions, reviews,
-/// assets and alignments arrive with F1 (ADR-002).
+/// The content service's own database (schema "content"): libraries, and the content items with their numbered
+/// versions (F1). Reviews, assets and alignments follow (ADR-002).
 /// </summary>
 public sealed class ContentDbContext(DbContextOptions<ContentDbContext> options) : DbContext(options)
 {
     public const string Schema = "content";
 
     public DbSet<ContentLibrary> Libraries => Set<ContentLibrary>();
+    public DbSet<ContentItem> Items => Set<ContentItem>();
+    public DbSet<ContentVersion> Versions => Set<ContentVersion>();
+
+    /// <summary>The statuses of a version that is still open for editing or review; one per item at most.</summary>
+    public const string OpenVersionFilter = "\"Status\" IN ('Draft', 'InReview', 'Approved')";
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -37,6 +42,41 @@ public sealed class ContentDbContext(DbContextOptions<ContentDbContext> options)
                 IsActive = true,
                 CreatedAt = ContentSeed.CreatedAt
             });
+        });
+
+        modelBuilder.Entity<ContentItem>(entity =>
+        {
+            entity.ToTable("items", table => table.HasCheckConstraint("ck_item_source",
+                "(\"SourceKind\" = 'Original' AND \"SourceUrl\" IS NULL) OR (\"SourceKind\" = 'External' AND \"SourceUrl\" IS NOT NULL)"));
+            entity.HasKey(item => item.Id);
+            // Ids are made in the domain; a new version found through the navigation must be inserted, not updated.
+            entity.Property(item => item.Id).ValueGeneratedNever();
+            entity.Property(item => item.Type).HasConversion<string>().HasMaxLength(30);
+            entity.Property(item => item.Title).HasMaxLength(ContentItem.MaxTitleLength).IsRequired();
+            entity.Property(item => item.SourceKind).HasConversion<string>().HasMaxLength(20);
+            entity.Property(item => item.SourceUrl).HasMaxLength(ContentItem.MaxSourceUrlLength);
+            entity.Property(item => item.License).HasMaxLength(ContentItem.MaxLicenseLength).IsRequired();
+            entity.Property(item => item.Revision).IsConcurrencyToken();
+            entity.Ignore(item => item.OpenVersion);
+            entity.Ignore(item => item.PublishedVersion);
+            entity.HasOne<ContentLibrary>().WithMany().HasForeignKey(item => item.LibraryId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasMany(item => item.Versions).WithOne().HasForeignKey(version => version.ContentItemId).OnDelete(DeleteBehavior.Cascade);
+            entity.Navigation(item => item.Versions).UsePropertyAccessMode(PropertyAccessMode.Field);
+            entity.HasIndex(item => new { item.LibraryId, item.Type });
+            entity.HasIndex(item => item.OriginContentId);
+        });
+
+        modelBuilder.Entity<ContentVersion>(entity =>
+        {
+            entity.ToTable("versions");
+            entity.HasKey(version => version.Id);
+            entity.Property(version => version.Id).ValueGeneratedNever();
+            entity.Property(version => version.Body).HasColumnType("jsonb").IsRequired();
+            entity.Property(version => version.ContentHash).HasMaxLength(64).IsFixedLength().IsRequired();
+            entity.Property(version => version.Status).HasConversion<string>().HasMaxLength(20);
+            entity.HasIndex(version => new { version.ContentItemId, version.VersionNo }).IsUnique();
+            entity.HasIndex(version => version.ContentItemId, "ux_versions_one_open").IsUnique().HasFilter(OpenVersionFilter);
+            entity.HasIndex(version => version.ContentHash);
         });
     }
 }
