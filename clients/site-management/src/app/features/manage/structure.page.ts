@@ -3,8 +3,8 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { ApiService } from '../../core/api.service';
-import { AgingRow, Block, Structure, Unit } from '../../core/models';
-import { todayIso } from '../../core/format';
+import { AgingRow, Block, Structure, Unit, UnitImportResult } from '../../core/models';
+import { saveBlob, todayIso } from '../../core/format';
 import { SessionService, errorText } from '../../core/session.service';
 import { ToastService } from '../../core/toast.service';
 import { ModalComponent } from '../../ui/modal.component';
@@ -21,9 +21,9 @@ import { MoneyPipe } from '../../ui/pipes';
   `],
   template: `
     <div class="page">
-      <app-page-header title="Bloklar ve daireler" [subtitle]="summary()" icon="building-complex" module="m-structure">
+      <app-page-header title="Daireler ve sakinler" [subtitle]="summary()" icon="building-complex" module="m-structure">
         @if (session.isManager()) {
-          <button class="btn btn-secondary" (click)="importOpen.set(true)"><svg lucideIcon="file-spreadsheet"></svg>Excel/CSV'den aktar</button>
+          <button class="btn btn-secondary" (click)="openImport()"><svg lucideIcon="file-spreadsheet"></svg>Excel'den aktar</button>
           <button class="btn btn-secondary" (click)="blockOpen.set(true)"><svg lucideIcon="plus"></svg>Blok</button>
           <button class="btn btn-primary" (click)="newUnit()"><svg lucideIcon="plus"></svg>Daire</button>
         }
@@ -102,12 +102,37 @@ import { MoneyPipe } from '../../ui/pipes';
       </div>
     </app-modal>
 
-    <app-modal [open]="importOpen()" title="Daireleri ve sakinleri aktar" subtitle="Excel'de farklı kaydet → CSV (noktalı virgül) seçin ya da tabloyu buraya yapıştırın." (closed)="importOpen.set(false)">
+    <app-modal [open]="importOpen()" title="Daireleri ve sakinleri Excel'den aktarın" subtitle="Şablonu indirin, örnek satırları silip kendi dairelerinizi yazın, sonra dosyayı yükleyin." (closed)="importOpen.set(false)">
       <div class="stack">
-        <p class="text-sm">Sütunlar: <code class="text-xs">Blok;Daire No;Kat;m²;Arsa Payı;Malik Adı;Malik Tel;Kiracı Adı;Kiracı Tel</code></p>
-        <input type="file" class="input" accept=".csv,.txt" (change)="readFile($any($event.target))" />
-        <textarea class="textarea font-mono text-xs" rows="8" [(ngModel)]="csv" placeholder="A Blok;1;1;120;0,05;Ahmet Yılmaz;05321112233;;"></textarea>
-        <div class="row justify-end"><button class="btn btn-secondary" (click)="importOpen.set(false)">Vazgeç</button><button class="btn btn-primary" (click)="importCsv()" [disabled]="busy() || !csv.trim()"><svg lucideIcon="upload"></svg>Aktar</button></div>
+        @if (importResult(); as r) {
+          <div class="alert alert-success" role="status"><svg lucideIcon="circle-check"></svg>
+            <span>{{ r.createdUnits }} daire ve {{ r.createdOccupancies }} sakin eklendi.@if (r.skippedDuplicates) { {{ r.skippedDuplicates }} satır sistemde zaten vardı, atlandı. }</span></div>
+          @if (r.warnings.length) {
+            <div class="alert alert-warning" role="status"><svg lucideIcon="triangle-exclamation-point"></svg>
+              <div class="stack gap-1"><strong>Aktarılmayan satırlar ({{ r.warnings.length }})</strong>
+                <ul class="text-sm list-disc pl-5">@for (w of r.warnings.slice(0, 20); track $index) { <li>{{ w }}</li> }</ul>
+                @if (r.warnings.length > 20) { <span class="text-sm">… ve {{ r.warnings.length - 20 }} satır daha.</span> }</div></div>
+          }
+          <div class="row justify-end"><button class="btn btn-primary" (click)="importOpen.set(false)">Tamam</button></div>
+        } @else {
+          <ol class="stack gap-3 text-sm">
+            <li class="row items-start flex-nowrap gap-3"><span class="chip chip-brand shrink-0">1</span>
+              <div class="stack gap-2"><span>Excel şablonunu indirin. İçinde üç örnek satır ve her sütunun açıklaması var.</span>
+                <button type="button" class="btn btn-secondary self-start" (click)="downloadTemplate()" [disabled]="templateBusy()"><svg lucideIcon="file-down"></svg>Şablonu indir (Excel)</button></div></li>
+            <li class="row items-start flex-nowrap gap-3"><span class="chip chip-brand shrink-0">2</span>
+              <span>Örnek satırları silin; her daireyi bir satıra yazın. Zorunlu olan yalnız <strong>Daire No</strong>; malik ve kiracı bilgileri isteğe bağlı.</span></li>
+            <li class="row items-start flex-nowrap gap-3"><span class="chip chip-brand shrink-0">3</span>
+              <div class="stack gap-2 flex-1"><label for="imp-file">Doldurduğunuz dosyayı seçin</label>
+                <input id="imp-file" type="file" class="input" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" (change)="pickFile($any($event.target))" />
+                @if (importFile(); as f) { <span class="hint">{{ f.name }}</span> }</div></li>
+          </ol>
+          <details class="text-sm"><summary class="cursor-pointer font-semibold">Ya da Excel'den kopyalayıp buraya yapıştırın</summary>
+            <textarea class="textarea font-mono text-xs mt-2" rows="6" [(ngModel)]="csv" placeholder="Başlık satırıyla birlikte (Blok, Daire No, Kat…) Excel'deki hücreleri seçip yapıştırın."></textarea>
+          </details>
+          @if (importError()) { <div class="alert alert-danger" role="alert"><svg lucideIcon="circle-x"></svg><span>{{ importError() }}</span></div> }
+          <div class="row justify-end"><button class="btn btn-secondary" (click)="importOpen.set(false)">Vazgeç</button>
+            <button class="btn btn-primary" (click)="runImport()" [disabled]="busy() || (!importFile() && !csv.trim())"><svg lucideIcon="upload"></svg>Aktar</button></div>
+        }
       </div>
     </app-modal>
   `
@@ -128,6 +153,10 @@ export class StructurePage {
   bName = ''; bFloors = 5;
   uBlock = ''; uNumber = ''; uFloor = 1; uType = 1; uArea = 0; uLand = 0;
   csv = '';
+  readonly importFile = signal<File | null>(null);
+  readonly importError = signal<string | null>(null);
+  readonly importResult = signal<UnitImportResult | null>(null);
+  readonly templateBusy = signal(false);
 
   readonly blocks = computed(() => this.structure()?.blocks ?? []);
   readonly allUnits = computed(() => this.blocks().flatMap(b => b.units));
@@ -175,19 +204,37 @@ export class StructurePage {
     });
   }
 
-  readFile(input: HTMLInputElement): void {
-    const f = input.files?.[0]; if (!f) return;
-    const r = new FileReader();
-    r.onload = () => { this.csv = String(r.result ?? ''); };
-    r.readAsText(f, 'utf-8');
+  openImport(): void {
+    this.importFile.set(null); this.importError.set(null); this.importResult.set(null); this.csv = '';
+    this.importOpen.set(true);
   }
 
-  importCsv(): void {
-    this.busy.set(true);
-    this.api.importUnitsCsv(this.csv).subscribe({
-      next: r => { this.busy.set(false); this.importOpen.set(false); this.csv = ''; this.toast.success(`${r.createdUnits} daire, ${r.createdOccupancies} sakin eklendi; ${r.skippedDuplicates} satır zaten vardı.`);
-        r.warnings.slice(0, 3).forEach(w => this.toast.info(w)); this.load(); },
-      error: e => { this.busy.set(false); this.toast.error(errorText(e)); }
+  pickFile(input: HTMLInputElement): void {
+    this.importFile.set(input.files?.[0] ?? null);
+    this.importError.set(null);
+  }
+
+  downloadTemplate(): void {
+    this.templateBusy.set(true);
+    this.api.download(this.api.importTemplateUrl()).subscribe({
+      next: b => { this.templateBusy.set(false); saveBlob(b, 'site-takip-daire-sakin-sablonu.xlsx'); },
+      error: e => { this.templateBusy.set(false); this.importError.set(errorText(e, 'Şablon indirilemedi.')); }
+    });
+  }
+
+  /** 07.12.2026: the Excel file (or a pasted table); the result and any error stay in the dialog. */
+  runImport(): void {
+    const file = this.importFile();
+    this.busy.set(true); this.importError.set(null);
+    const call = file ? this.api.importUnitsFile(file) : this.api.importUnitsCsv(this.csv);
+    call.subscribe({
+      next: r => { this.busy.set(false); this.importResult.set(r); this.csv = ''; this.load(); this.session.loadPlan(); },
+      error: e => {
+        this.busy.set(false);
+        const body = (e as { error?: { errors?: string[] } })?.error;
+        const extra = Array.isArray(body?.errors) && body!.errors!.length > 1 ? ` (${body!.errors!.slice(1, 4).join(' ')})` : '';
+        this.importError.set(errorText(e, 'Dosya aktarılamadı.') + extra);
+      }
     });
   }
 }

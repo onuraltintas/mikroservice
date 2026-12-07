@@ -56,7 +56,7 @@ export const APP_ROUTES: Routes = [
               { path: 'odeme-bildirimleri', canActivate: [roleGuard], data: { roles: MB }, loadComponent: () => import('./features/manage/notices.page').then(m => m.NoticesPage), title: 'Ödeme bildirimleri' },
               { path: 'ekstre', canActivate: [roleGuard], data: { roles: M }, loadComponent: () => import('./features/manage/statements.page').then(m => m.StatementsPage), title: 'Banka ekstresi' },
               { path: 'giderler', canActivate: [roleGuard], data: { roles: MB }, loadComponent: () => import('./features/manage/expenses.page').then(m => m.ExpensesPage), title: 'Giderler' },
-              { path: 'yapi', canActivate: [roleGuard], data: { roles: [...MB, R.Staff] }, loadComponent: () => import('./features/manage/structure.page').then(m => m.StructurePage), title: 'Bloklar ve daireler' },
+              { path: 'yapi', canActivate: [roleGuard], data: { roles: [...MB, R.Staff] }, loadComponent: () => import('./features/manage/structure.page').then(m => m.StructurePage), title: 'Daireler ve sakinler' },
               { path: 'uyeler', canActivate: [roleGuard], data: { roles: M }, loadComponent: () => import('./features/manage/members.page').then(m => m.MembersPage), title: 'Üyeler ve davetler' },
               { path: 'mesajlar', canActivate: [roleGuard], data: { roles: M }, loadComponent: () => import('./features/manage/broadcasts.page').then(m => m.BroadcastsPage), title: 'Mesaj gönder' },
               { path: 'ayarlar', canActivate: [roleGuard], data: { roles: M }, loadComponent: () => import('./features/manage/settings.page').then(m => m.SettingsPage), title: 'Site ayarları' }

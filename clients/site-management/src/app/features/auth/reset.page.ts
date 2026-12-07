@@ -18,9 +18,9 @@ import { SessionService, errorText } from '../../core/session.service';
       <h1>Yeni şifre belirleyin</h1>
       <p class="muted mt-2">{{ email() }}</p>
       <form class="stack mt-7" (ngSubmit)="submit()" #f="ngForm">
-        <div class="field"><label for="pw">Yeni şifre</label><input id="pw" name="pw" type="password" class="input" required minlength="8" autocomplete="new-password" [(ngModel)]="password" />
+        <div class="field"><label for="pw">Yeni şifre</label><div class="relative"><input id="pw" name="pw" [type]="show() ? 'text' : 'password'" class="input pr-12" required minlength="8" autocomplete="new-password" [(ngModel)]="password" /><button type="button" class="btn btn-ghost btn-icon btn-sm absolute right-1 top-1/2 -translate-y-1/2" (click)="show.set(!show())" [attr.aria-label]="show() ? 'Şifreyi gizle' : 'Şifreyi göster'" [attr.aria-pressed]="show()"><svg [lucideIcon]="show() ? 'eye-off' : 'eye'"></svg></button></div>
           <span class="hint">En az 8 karakter; büyük harf, küçük harf ve rakam.</span></div>
-        <div class="field"><label for="pw2">Yeni şifre (tekrar)</label><input id="pw2" name="pw2" type="password" class="input" required autocomplete="new-password" [(ngModel)]="password2" /></div>
+        <div class="field"><label for="pw2">Yeni şifre (tekrar)</label><input id="pw2" name="pw2" [type]="show() ? 'text' : 'password'" class="input" required autocomplete="new-password" [(ngModel)]="password2" /></div>
         @if (error()) { <div class="alert alert-danger"><svg lucideIcon="circle-x"></svg><span>{{ error() }}</span></div> }
         <button class="btn btn-primary btn-block" [disabled]="busy() || !f.valid">Şifremi yenile</button>
       </form>
@@ -32,6 +32,7 @@ export class ResetPage {
   readonly token = input<string>('');
   readonly email = input<string>('');
   password = ''; password2 = '';
+  readonly show = signal(false);
   readonly busy = signal(false);
   readonly done = signal(false);
   readonly error = signal<string | null>(null);

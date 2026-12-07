@@ -51,8 +51,8 @@ import { NAV, NavItem } from './nav';
 
         <nav class="flex-1 overflow-y-auto px-3 py-2 flex flex-col gap-4" aria-label="Ana menü">
           @for (g of groups(); track g.title) {
-            <div>
-              <p class="px-3 pb-1.5 text-[0.7rem] font-extrabold uppercase tracking-wider muted">{{ g.title }}</p>
+            <div [attr.role]="g.title ? 'group' : null" [attr.aria-label]="g.title || null">
+              @if (g.title) { <p class="px-3 pb-1.5 text-[0.7rem] font-extrabold uppercase tracking-wider muted" aria-hidden="true">{{ g.title }}</p> }
               <div class="flex flex-col gap-0.5">
                 @for (i of g.items; track i.link) {
                   <a class="nav-link" [class]="i.module" [routerLink]="i.link" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: !!i.exact }" (click)="drawer.set(false)">

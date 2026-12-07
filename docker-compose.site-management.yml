@@ -8,6 +8,7 @@ services:
   notification-service:
     environment:
       SiteManagement__Enabled: "true"
+      PublicApp__SiteManagementBaseUrl: ${SITE_MANAGEMENT_PUBLIC_URL:-http://localhost:4300}
 
   site-management-db:
     image: postgres:16-alpine

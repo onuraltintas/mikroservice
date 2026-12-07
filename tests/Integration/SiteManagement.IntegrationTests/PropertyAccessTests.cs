@@ -32,6 +32,8 @@ public sealed class PropertyAccessTests(SiteManagementHost host)
         ["POST /units"] = M,
         ["POST /units/{unitId:guid}/transfer"] = M,
         ["POST /units/bulk-import-csv"] = M,
+        ["POST /units/import"] = M,
+        ["GET /units/import-template"] = M,
         ["GET /finance/summary"] = O,
         ["POST /payments/manual"] = M,
         ["POST /ledger/{entryId:guid}/reverse"] = M,

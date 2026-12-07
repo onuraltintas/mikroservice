@@ -31,13 +31,24 @@ import { ToastService } from '../../core/toast.service';
         <div class="field"><label for="ph">Cep telefonu <span class="muted font-normal">(isteğe bağlı)</span></label><input id="ph" name="ph" type="tel" class="input" autocomplete="tel" placeholder="05xx xxx xx xx" [(ngModel)]="phone" /></div>
         <div class="field">
           <label for="pw">Şifre</label>
-          <input id="pw" name="pw" type="password" class="input" required minlength="8" autocomplete="new-password" [(ngModel)]="password" />
-          <span class="hint">En az 8 karakter; büyük harf, küçük harf ve rakam içersin.</span>
+          <div class="relative">
+            <input id="pw" name="pw" [type]="show() ? 'text' : 'password'" class="input pr-12" required minlength="8" autocomplete="new-password" [(ngModel)]="password" aria-describedby="pw-hint" />
+            <button type="button" class="btn btn-ghost btn-icon btn-sm absolute right-1 top-1/2 -translate-y-1/2" (click)="show.set(!show())" [attr.aria-label]="show() ? 'Şifreyi gizle' : 'Şifreyi göster'" [attr.aria-pressed]="show()">
+            <svg [lucideIcon]="show() ? 'eye-off' : 'eye'"></svg>
+          </button>
+          </div>
+          <span class="hint" id="pw-hint">En az 8 karakter; büyük harf, küçük harf ve rakam içersin.</span>
+        </div>
+        <div class="field">
+          <label for="pw2">Şifre (tekrar)</label>
+          <input id="pw2" name="pw2" [type]="show() ? 'text' : 'password'" class="input" required autocomplete="new-password" [(ngModel)]="password2"
+            [attr.aria-invalid]="mismatch() ? 'true' : null" aria-describedby="pw2-hint" />
+          @if (mismatch()) { <span class="hint" id="pw2-hint" style="color:var(--c-danger)">Şifreler aynı değil.</span> }
         </div>
         <label class="check"><input type="checkbox" name="kvkk" [(ngModel)]="kvkk" required />
           <span><a routerLink="/yasal/kvkk" target="_blank">KVKK aydınlatma metnini</a> okudum, <a routerLink="/yasal/kullanim" target="_blank">kullanım koşullarını</a> kabul ediyorum.</span></label>
         @if (error()) { <div class="alert alert-danger" role="alert"><svg lucideIcon="circle-x"></svg><span>{{ error() }}</span></div> }
-        <button class="btn btn-primary btn-block" type="submit" [disabled]="busy() || !f.valid || !kvkk">
+        <button class="btn btn-primary btn-block" type="submit" [disabled]="busy() || !f.valid || !kvkk || mismatch()">
           @if (busy()) { <svg lucideIcon="refresh-cw" class="animate-spin"></svg> } Hesabımı oluştur
         </button>
       </form>
@@ -51,7 +62,10 @@ export class RegisterPage implements OnInit {
   private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
   readonly invite = input<string>();
-  firstName = ''; lastName = ''; email = ''; phone = ''; password = ''; kvkk = false;
+  firstName = ''; lastName = ''; email = ''; phone = ''; password = ''; password2 = ''; kvkk = false;
+  readonly show = signal(false);
+  /** True once the second box has text that differs from the first. */
+  mismatch(): boolean { return this.password2.length > 0 && this.password !== this.password2; }
   readonly busy = signal(false);
   readonly sent = signal(false);
   readonly error = signal<string | null>(null);
@@ -71,6 +85,7 @@ export class RegisterPage implements OnInit {
     if (!/[a-zçğıöşü]/.test(this.password) || !/[A-ZÇĞİÖŞÜ]/.test(this.password) || !/\d/.test(this.password) || this.password.length < 8) {
       this.error.set('Şifre en az 8 karakter olmalı; büyük harf, küçük harf ve rakam içermelidir.'); return;
     }
+    if (this.password !== this.password2) { this.error.set('Şifreler aynı değil.'); return; }
     this.busy.set(true); this.error.set(null);
     this.session.register({ email: this.email.trim(), password: this.password, firstName: this.firstName.trim(), lastName: this.lastName.trim(),
       phone: this.phone.trim() || undefined, inviteToken: this.invite() ?? null, acceptKvkk: this.kvkk }).subscribe({

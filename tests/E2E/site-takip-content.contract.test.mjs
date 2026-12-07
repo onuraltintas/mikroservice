@@ -60,3 +60,14 @@ test('a contact e-mail replies to the address the service names and has no prefe
   assert.match(inquiries, /PreferencesUrl: "", ReplyTo: CompanyAddress\(company\)/);
   assert.match(inquiries, /PreferencesUrl: "", ReplyTo: inquiry\.Email/);
 });
+
+test('account e-mails of Site Takip link to onalsitetakip.com (verification and password reset)', () => {
+  // 07.12.2026: without this the links fell back to maxkoc.com and a new manager could not verify the e-mail.
+  const compose = read('docker-compose.site-management.production.yml');
+  assert.match(compose, /notification-service:\s*\n\s*environment:[\s\S]{0,400}?PublicApp__SiteManagementBaseUrl: \$\{SITE_MANAGEMENT_PUBLIC_URL:-https:\/\/onalsitetakip\.com\}/);
+  const options = read('services/notification-service/Notification.Application/Configuration/PublicAppUrlOptions.cs');
+  assert.match(options, /SiteManagementVerificationPath = "\/eposta-dogrula"/);
+  assert.match(options, /SiteManagementResetPath = "\/sifre-yenile"/);
+  const routes = read('clients/site-management/src/app/app.routes.ts');
+  for (const path of ['eposta-dogrula', 'sifre-yenile']) assert.match(routes, new RegExp(`path: '${path}'`));
+});
