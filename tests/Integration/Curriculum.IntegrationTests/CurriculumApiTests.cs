@@ -157,4 +157,31 @@ public sealed class CurriculumApiTests : IAsyncLifetime
             Assert.Equal("KM2 bağlantıları", Assert.Single(after.RootElement.EnumerateArray()).GetProperty("summary").GetString());
         Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/internal/curriculum/v1/change-sets?after=-1")).StatusCode);
     }
+    [Fact]
+    public async Task Read_copies_compare_against_the_whole_snapshot_with_the_service_key_only()
+    {
+        var client = _factory.CreateClient();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/internal/curriculum/v1/snapshot")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Client("SystemAdmin").GetAsync("/internal/curriculum/v1/snapshot")).StatusCode);
+
+        client.DefaultRequestHeaders.Add("X-Internal-Service-Key", ServiceKey);
+        using var response = await client.GetAsync("/internal/curriculum/v1/snapshot");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
+        using var snapshot = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var root = snapshot.RootElement;
+        Assert.Equal("curriculum-import/v1", root.GetProperty("format").GetString());
+        Assert.Equal(2, root.GetProperty("sequence").GetInt64());
+        Assert.Equal(5, root.GetProperty("exams").GetArrayLength());
+        Assert.Equal(Study, root.GetProperty("topics").EnumerateArray().Single(topic => topic.GetProperty("ParentId").ValueKind == JsonValueKind.String).GetProperty("Id").GetGuid());
+        Assert.Equal(2, root.GetProperty("outcomes").GetArrayLength());
+        Assert.True(root.GetProperty("outcomes")[0].TryGetProperty("ParentOutcomeId", out _));
+        var approved = root.GetProperty("topicOutcomes").EnumerateArray().Single(link => link.GetProperty("IsApproved").GetBoolean());
+        // Timestamps are UTC text with microseconds, whatever the database session's time zone is.
+        Assert.Matches(@"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$", approved.GetProperty("ReviewedAt").GetString());
+        Assert.Single(root.GetProperty("yksScopes").EnumerateArray());
+        Assert.Single(root.GetProperty("editionLessonBindings").EnumerateArray());
+        foreach (var list in new[] { "versions", "lessons", "units", "officialEditions", "officialTopics", "outcomeSources" })
+            Assert.Equal(JsonValueKind.Array, root.GetProperty(list).ValueKind);
+    }
 }
