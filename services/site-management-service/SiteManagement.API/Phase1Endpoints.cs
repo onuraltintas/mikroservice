@@ -234,6 +234,15 @@ public static class Phase1Endpoints
             return Results.Ok(result with { Warnings = [.. result.Warnings, .. errors] });
         }).DisableAntiforgery();
 
+        // 07.12.2026: a unit, a resident record or an empty block entered by mistake (an import, say) can be removed while nothing
+        // refers to it yet; anything with charges, payments, an account or a membership is refused with 409.
+        managers.MapDelete("/properties/{propertyId:guid}/units/{unitId:guid}", async (Guid propertyId, Guid unitId, ClaimsPrincipal user, ISiteManagementOperations ops, CancellationToken ct) =>
+            DeleteResult(await ops.DeleteUnitAsync(propertyId, unitId, GetUserId(user), ct)));
+        managers.MapDelete("/properties/{propertyId:guid}/occupancies/{occupancyId:guid}", async (Guid propertyId, Guid occupancyId, ClaimsPrincipal user, ISiteManagementOperations ops, CancellationToken ct) =>
+            DeleteResult(await ops.DeleteOccupancyAsync(propertyId, occupancyId, GetUserId(user), ct)));
+        managers.MapDelete("/properties/{propertyId:guid}/blocks/{blockId:guid}", async (Guid propertyId, Guid blockId, ClaimsPrincipal user, ISiteManagementOperations ops, CancellationToken ct) =>
+            DeleteResult(await ops.DeleteBlockAsync(propertyId, blockId, GetUserId(user), ct)));
+
         structureReaders.MapGet("/properties/{propertyId:guid}/units/export", async (Guid propertyId, SiteManagementDbContext db, CancellationToken ct) =>
             Results.File(await SiteManagement.Infrastructure.Imports.UnitImportFile.ExportAsync(db, propertyId, ct),
                 SiteManagement.Infrastructure.Imports.UnitImportFile.XlsxContentType, "daireler-ve-sakinler.xlsx"));
@@ -243,6 +252,13 @@ public static class Phase1Endpoints
                 SiteManagement.Infrastructure.Imports.UnitImportFile.XlsxContentType,
                 SiteManagement.Infrastructure.Imports.UnitImportFile.TemplateFileName));
     }
+
+    private static IResult DeleteResult(StructureDeleteResult result) => result.Outcome switch
+    {
+        StructureDeleteOutcome.Deleted => Results.NoContent(),
+        StructureDeleteOutcome.NotFound => Results.NotFound(),
+        _ => Results.Conflict(new { code = result.Code, message = result.Message })
+    };
 
     private static bool IsJson(string? value)
     {

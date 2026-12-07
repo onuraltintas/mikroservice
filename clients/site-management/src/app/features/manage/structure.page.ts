@@ -7,6 +7,7 @@ import { AgingRow, Block, Structure, Unit, UnitImportResult } from '../../core/m
 import { saveBlob, todayIso } from '../../core/format';
 import { SessionService, errorText } from '../../core/session.service';
 import { ToastService } from '../../core/toast.service';
+import { ConfirmService } from '../../ui/confirm.service';
 import { ModalComponent } from '../../ui/modal.component';
 import { PageHeaderComponent } from '../../ui/page-header.component';
 import { MoneyPipe } from '../../ui/pipes';
@@ -35,7 +36,11 @@ import { MoneyPipe } from '../../ui/pipes';
 
       @for (b of blocks(); track b.id) {
         <section class="card card-pad stack">
-          <div class="row"><span class="icon-tile m-structure"><svg lucideIcon="building"></svg></span><h2 class="flex-1">{{ b.name }}</h2><span class="chip">{{ b.units.length }} daire · {{ b.floorCount }} kat</span></div>
+          <div class="row"><span class="icon-tile m-structure"><svg lucideIcon="building"></svg></span><h2 class="flex-1">{{ b.name }}</h2><span class="chip">{{ b.units.length }} daire · {{ b.floorCount }} kat</span>
+            @if (session.isManager() && b.units.length === 0 && blocks().length > 1) {
+              <button type="button" class="btn btn-ghost btn-sm" (click)="removeBlock(b)" [disabled]="busy()"><svg lucideIcon="trash"></svg>Bloğu sil</button>
+            }</div>
+          @if (b.units.length === 0) { <p class="muted text-sm">Bu blokta daire yok.</p> }
           <div class="grid gap-2 grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 stagger">
             @for (u of filter(b); track u.id) {
               <button type="button" class="unit" [class.debt]="late(u.id)" (click)="select(u)">
@@ -58,6 +63,9 @@ import { MoneyPipe } from '../../ui/pipes';
             <div class="row p-3 rounded-[var(--r-md)]" style="background:var(--c-surface-2)">
               <span class="icon-tile m-member" style="width:2.25rem;height:2.25rem"><svg lucideIcon="user"></svg></span>
               <div class="flex-1"><p class="font-bold">{{ o.fullName }} <span class="chip ml-1">{{ o.role === 1 ? 'Kat maliki' : 'Kiracı' }}</span></p><p class="text-sm muted">{{ o.phoneNumber ?? '' }} {{ o.email ?? '' }} · {{ o.startDate }}'den beri</p></div>
+              @if (session.isManager()) {
+                <button type="button" class="btn btn-ghost btn-icon btn-sm" (click)="removeOccupancy(o.id, o.fullName)" [disabled]="busy()" [attr.aria-label]="o.fullName + ' kaydını sil'" title="Kaydı sil"><svg lucideIcon="trash"></svg></button>
+              }
             </div>
           } @empty { <p class="muted">Bu dairede kayıtlı kimse yok.</p> }
           @if (session.isManager()) {
@@ -72,6 +80,7 @@ import { MoneyPipe } from '../../ui/pipes';
             <label class="check"><input type="checkbox" [(ngModel)]="tClose" />Önceki {{ tRole === 1 ? 'malikin' : 'kiracının' }} kaydını bu tarihte kapat</label>
             <p class="hint">Borçlar gün sayısına ya da dönem başına göre (Site ayarları → Finans) eski ve yeni kişiye bölünür. Uygulamaya girmesi için ayrıca davet gönderin.</p>
             <div class="row justify-end">
+              <button type="button" class="btn btn-ghost mr-auto" style="color:var(--c-danger)" (click)="removeUnit(u)" [disabled]="busy()"><svg lucideIcon="trash"></svg>Daireyi sil</button>
               <a class="btn btn-ghost" routerLink="/panel/yonetim/uyeler" [queryParams]="{ daire: u.id }"><svg lucideIcon="user-plus"></svg>Davet gönder</a>
               <a class="btn btn-secondary" routerLink="/panel/yonetim/tahsilat"><svg lucideIcon="hand-coins"></svg>Hesabı</a>
               <button class="btn btn-primary" (click)="transfer()" [disabled]="busy() || !tName.trim()">Kaydet</button>
@@ -142,6 +151,7 @@ export class StructurePage {
   readonly session = inject(SessionService);
   private readonly api = inject(ApiService);
   private readonly toast = inject(ToastService);
+  private readonly confirm = inject(ConfirmService);
   readonly structure = signal<Structure | null>(null);
   readonly aging = signal<AgingRow[]>([]);
   readonly unit = signal<Unit | null>(null);
@@ -195,6 +205,39 @@ export class StructurePage {
   addBlock(): void {
     this.busy.set(true);
     this.api.addBlock({ name: this.bName.trim(), floorCount: +this.bFloors }).subscribe({ next: () => { this.busy.set(false); this.blockOpen.set(false); this.bName = ''; this.load(); }, error: e => { this.busy.set(false); this.toast.error(errorText(e)); } });
+  }
+
+  /**
+   * 07.12.2026: a unit, resident record or empty block entered by mistake. The service refuses (409, with the reason) anything
+   * that already has charges, payments, an account or a membership.
+   */
+  async removeUnit(u: Unit): Promise<void> {
+    const people = u.activeOccupancies.length ? ` Dairedeki ${u.activeOccupancies.length} sakin kaydı da silinir.` : '';
+    const r = await this.confirm.ask({ title: `${u.blockName} / ${u.unitNumber} silinsin mi?`, danger: true, confirmText: 'Daireyi sil',
+      text: `Yalnız yeni eklenmiş, borcu, ödemesi ya da başka işlemi olmayan daireler silinebilir.${people} Bu işlem geri alınamaz.` });
+    if (!r.ok) return;
+    this.run(this.api.deleteUnit(u.id), 'Daire silindi.', () => this.unit.set(null));
+  }
+
+  async removeOccupancy(id: string, name: string): Promise<void> {
+    const r = await this.confirm.ask({ title: `${name} kaydı silinsin mi?`, danger: true, confirmText: 'Kaydı sil',
+      text: 'Yanlış girilmiş bir sakin kaydı içindir; borcu ya da ödemesi olan kayıtlar silinemez. Sakin taşındıysa "Sakin değişikliği"ni kullanın.' });
+    if (!r.ok) return;
+    this.run(this.api.deleteOccupancy(id), 'Sakin kaydı silindi.');
+  }
+
+  async removeBlock(b: Block): Promise<void> {
+    const r = await this.confirm.ask({ title: `${b.name} silinsin mi?`, danger: true, confirmText: 'Bloğu sil', text: 'Blokta daire yok; blok listeden kalkar.' });
+    if (!r.ok) return;
+    this.run(this.api.deleteBlock(b.id), 'Blok silindi.');
+  }
+
+  private run(call: ReturnType<ApiService['deleteUnit']>, done: string, after?: () => void): void {
+    this.busy.set(true);
+    call.subscribe({
+      next: () => { this.busy.set(false); this.toast.success(done); after?.(); this.load(); this.session.loadPlan(); },
+      error: e => { this.busy.set(false); this.toast.error(errorText(e, 'Silinemedi.')); }
+    });
   }
 
   newUnit(): void { this.uBlock = this.blocks()[0]?.id ?? ''; this.uNumber = ''; this.unitOpen.set(true); }

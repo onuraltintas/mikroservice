@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using SiteManagement.Application;
 using SiteManagement.Application.Charges;
 using SiteManagement.Domain;
 
@@ -347,7 +348,8 @@ public sealed class ChargeOperations(SiteManagementDbContext db, TimeProvider ti
         }
         if (scope.ExcludedUnitIds is { Count: > 0 } excluded) unitsQuery = unitsQuery.Where(u => !excluded.Contains(u.Id));
 
-        var units = await unitsQuery.Include(u => u.Block).OrderBy(u => u.Block!.Name).ThenBy(u => u.FloorNumber).ThenBy(u => u.UnitNumber).ToListAsync(ct);
+        var units = (await unitsQuery.Include(u => u.Block).ToListAsync(ct))
+            .OrderBy(u => u.Block!.Name, NaturalComparer.Instance).ThenBy(u => u.FloorNumber).ThenBy(u => u.UnitNumber, NaturalComparer.Instance).ToList();
         var unitIds = units.Select(u => u.Id).ToList();
         var occupancies = (await db.UnitOccupancies.AsNoTracking().Where(o => unitIds.Contains(o.UnitId)).ToListAsync(ct))
             .GroupBy(o => o.UnitId).ToDictionary(g => g.Key, g => g.Select(o =>

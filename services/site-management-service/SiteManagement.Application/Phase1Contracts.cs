@@ -185,3 +185,18 @@ public sealed record BulkUnitImportResult(
     int CreatedOccupancies,
     int SkippedDuplicates,
     IReadOnlyList<string> Warnings);
+
+/// <summary>07.12.2026: removing a unit, a resident record or an empty block that nothing else refers to yet.</summary>
+public enum StructureDeleteOutcome
+{
+    Deleted = 1,
+    NotFound = 2,
+    Blocked = 3
+}
+
+public sealed record StructureDeleteResult(StructureDeleteOutcome Outcome, string? Code = null, string? Message = null)
+{
+    public static readonly StructureDeleteResult Deleted = new(StructureDeleteOutcome.Deleted);
+    public static readonly StructureDeleteResult NotFound = new(StructureDeleteOutcome.NotFound);
+    public static StructureDeleteResult Blocked(string code, string message) => new(StructureDeleteOutcome.Blocked, code, message);
+}
