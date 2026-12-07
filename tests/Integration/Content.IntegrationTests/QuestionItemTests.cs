@@ -88,14 +88,14 @@ public sealed class QuestionItemTests
     [Fact]
     public void Classification_rules_hold()
     {
-        Assert.Equal("Content.OnePrimaryOutcome", Assert.Throws<BusinessRuleException>(() => Placed() with
+        Assert.Equal("Content.OnePrimaryOutcome", Assert.Throws<BusinessRuleException>(() => (Placed() with
         {
             Outcomes =
             [
                 new OutcomeLink(Guid.NewGuid(), OutcomeRole.Primary),
                 new OutcomeLink(Guid.NewGuid(), OutcomeRole.Primary)
             ]
-        }.Normalize()).Code);
+        }).Normalize()).Code);
         Assert.Equal("Content.DifficultyInvalid", Assert.Throws<BusinessRuleException>(() => (Placed() with { Difficulty = 6 }).Normalize()).Code);
         Assert.Equal("Content.LessonRequired", Assert.Throws<BusinessRuleException>(() =>
             (ContentClassification.Empty with { TopicId = Guid.NewGuid() }).Normalize()).Code);
