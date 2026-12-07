@@ -89,6 +89,16 @@ public static class CurriculumEndpoints
 
         // Other services keep only curriculum ids and ask here (ADR-003 amendment, 07.12.2026): names, paths and whether a
         // place fits the tree. Service key only; not routed by the gateway.
+        // Read routes for services, the same reads the admin has, plus a lesson's whole bundle for planning.
+        var service = app.MapGroup(InternalPrefix).AllowAnonymous().AddEndpointFilter(ServiceKeyOnly);
+        service.MapGet("/exams", (ICurriculumReader reader, CancellationToken cancellationToken) => reader.ListExamsAsync(cancellationToken));
+        service.MapGet("/lessons", ([FromQuery] string? exam, [FromQuery] int? grade, ICurriculumReader reader, CancellationToken cancellationToken) =>
+            reader.ListLessonsAsync(exam, grade, cancellationToken));
+        service.MapGet("/lessons/{id:guid}/bundle", async (Guid id, ICurriculumReader reader, CancellationToken cancellationToken) =>
+            await reader.GetLessonBundleAsync(id, cancellationToken) is { } bundle ? Results.Ok(bundle) : Results.NotFound());
+        service.MapGet("/sequence", async (ICurriculumReader reader, CancellationToken cancellationToken) =>
+            Results.Ok(new { sequence = await reader.CurrentSequenceAsync(cancellationToken) }));
+
         app.MapPost($"{InternalPrefix}/resolve", async (ResolveRequest body, HttpRequest request, IConfiguration configuration,
                 ICurriculumReader reader, CancellationToken cancellationToken) =>
             !InternalServiceAuthentication.IsValid(request, configuration)
@@ -126,4 +136,10 @@ public static class CurriculumEndpoints
                 extensions: new Dictionary<string, object?> { ["code"] = "Curriculum.NotFound" });
         }
     }
+
+    /// <summary>Internal read routes take the shared service key only (no user token; the gateway never routes them).</summary>
+    private static async ValueTask<object?> ServiceKeyOnly(EndpointFilterInvocationContext context, EndpointFilterDelegate next) =>
+        InternalServiceAuthentication.IsValid(context.HttpContext.Request, context.HttpContext.RequestServices.GetRequiredService<IConfiguration>())
+            ? await next(context)
+            : Results.Unauthorized();
 }
