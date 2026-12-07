@@ -183,6 +183,53 @@ public sealed class GatewayContractTests
         (await EchoResponse.ReadAsync(signedInResponse)).Cluster.Should().Be("billing");
     }
 
+    // İçerik servisi (ADR-002, 07.12.2026) is built in stages and goes live in one release at the end; until its
+    // overlay sets Content:Enabled, the gateway does not route to it.
+    [Theory]
+    [InlineData("/api/content/v1/capabilities")]
+    [InlineData("/api/content/v1/libraries")]
+    public async Task Content_paths_are_not_routed_when_content_is_disabled(string path)
+    {
+        await using var gateway = _fixture.CreateGateway(new Dictionary<string, string?> { ["Content:Enabled"] = "false" });
+        using var client = gateway.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Get, path);
+        request.Headers.Authorization = new AuthenticationHeaderValue(
+            "Bearer",
+            GatewayFactory.CreateToken(Guid.NewGuid().ToString(), roles: ["SystemAdmin"]));
+        request.Headers.Add(GatewayFactory.TestRemoteIpHeader, GatewayFactory.RandomClientIp());
+
+        using var response = await client.SendAsync(request);
+
+        response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task Content_needs_a_signed_in_user_when_its_overlay_enables_it()
+    {
+        await using var gateway = _fixture.CreateGateway(new Dictionary<string, string?>
+        {
+            ["Content:Enabled"] = "true",
+            ["ReverseProxy:Clusters:content-cluster:Destinations:destination1:Address"] = $"{_fixture.Backend.BaseAddress}/content"
+        });
+        using var client = gateway.CreateClient();
+
+        using var anonymous = new HttpRequestMessage(HttpMethod.Get, "/api/content/v1/libraries");
+        anonymous.Headers.Add(GatewayFactory.TestRemoteIpHeader, GatewayFactory.RandomClientIp());
+        using var anonymousResponse = await client.SendAsync(anonymous);
+        anonymousResponse.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+
+        using var signedIn = new HttpRequestMessage(HttpMethod.Get, "/api/content/v1/libraries");
+        signedIn.Headers.Authorization = new AuthenticationHeaderValue(
+            "Bearer",
+            GatewayFactory.CreateToken(Guid.NewGuid().ToString(), roles: ["SystemAdmin"]));
+        signedIn.Headers.Add(GatewayFactory.TestRemoteIpHeader, GatewayFactory.RandomClientIp());
+        using var signedInResponse = await client.SendAsync(signedIn);
+        signedInResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+        var echo = await EchoResponse.ReadAsync(signedInResponse);
+        echo.Cluster.Should().Be("content");
+        echo.Path.Should().Be("/content/api/content/v1/libraries");
+    }
+
     // eduivme.com (19.11.2026): visitors read the site without signing in; editing it needs a signed-in user (the
     // service itself admits only the system admin).
     [Fact]
