@@ -100,7 +100,8 @@ public sealed class CurriculumSyncPostgresTests
         var updated = await f.Db.StudyCatalogTopics.AsNoTracking().SingleAsync(item => item.Id == topic.Id);
         Assert.Equal(("Çarpanlar ve Katlar", false, topic.EstimatedMinutes), (updated.Name, updated.IsActive, updated.EstimatedMinutes));
         var inserted = await f.Db.StudyCatalogTopics.AsNoTracking().SingleAsync(item => item.Id == addedId);
-        Assert.Equal((topic.Id, (int?)null, 3), (inserted.ParentId, inserted.EstimatedMinutes, inserted.YieldWeight));
+        // Topic minutes and yield weight come with the change set since 07.12.2026 (ADR-003 B1): the new topic took its row's.
+        Assert.Equal((topic.Id, topic.EstimatedMinutes, topic.YieldWeight), (inserted.ParentId, inserted.EstimatedMinutes, inserted.YieldWeight));
         Assert.True(Assert.Single(await f.Db.Set<StudyCatalogTopicOutcome>().AsNoTracking().ToListAsync()).IsRejected);
 
         // The copy now matches the curriculum the change sets describe.

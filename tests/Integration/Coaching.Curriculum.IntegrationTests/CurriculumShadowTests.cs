@@ -161,7 +161,8 @@ public sealed class CurriculumShadowPostgresTests
         Assert.Contains(root.GetProperty("topics").EnumerateArray(), row => row.GetProperty("Id").GetGuid() == topic.Id);
         var outcome = Assert.Single(root.GetProperty("outcomes").EnumerateArray());
         Assert.False(outcome.TryGetProperty("ParentOutcomeId", out _));
-        Assert.False(root.GetProperty("topics")[0].TryGetProperty("EstimatedMinutes", out _));
+        // Since 07.12.2026 topic minutes and yield weight are curriculum data (ADR-003 B1), so the copy carries them too.
+        Assert.True(root.GetProperty("topics")[0].TryGetProperty("EstimatedMinutes", out _));
         var link = Assert.Single(root.GetProperty("topicOutcomes").EnumerateArray());
         Assert.Matches(@"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$", link.GetProperty("ReviewedAt").GetString());
         foreach (var list in CurriculumShadowShape.Lists) Assert.Equal(JsonValueKind.Array, root.GetProperty(list.Name).ValueKind);
