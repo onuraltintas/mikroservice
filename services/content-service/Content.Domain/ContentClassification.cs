@@ -37,27 +37,22 @@ public enum OutcomeRole
     Secondary
 }
 
-/// <param name="NodeId">The curriculum-service node id of the outcome or sub-outcome.</param>
-/// <param name="Code">Its code when it was chosen (e.g. M.6.1.3.2), kept for lists and search.</param>
-/// <param name="Name">Its text when it was chosen.</param>
-public sealed record OutcomeLink(Guid NodeId, string Code, string Name, OutcomeRole Role);
-
-/// <param name="Id">The curriculum-service node id.</param>
-/// <param name="Name">Its name when it was chosen, for lists.</param>
-public sealed record CurriculumRef(Guid Id, string Name);
+/// <param name="NodeId">The curriculum-service id of the outcome or sub-outcome. Its code and text live there only.</param>
+public sealed record OutcomeLink(Guid NodeId, OutcomeRole Role);
 
 /// <summary>
 /// Where a content item sits in the curriculum and what kind of item it is: chosen before the question is written,
 /// saved with it, used by the list's filters, the test builder's pool rules and the student's study plan
-/// (07.12.2026: "soru yazılmadan önce sınıf, ders, konu, kazanım seçilir"). Ids are curriculum-service ids (ADR-003);
-/// names and codes are a copy taken when chosen, refreshed from the curriculum feed.
+/// (07.12.2026: "soru yazılmadan önce sınıf, ders, konu, kazanım seçilir"). Only curriculum-service ids are kept:
+/// names, codes and paths are asked from curriculum-service when shown, and whether the place fits the tree is checked
+/// there (ADR-003 amendment, 07.12.2026: the curriculum lives in one place).
 /// </summary>
 public sealed record ContentClassification(
     IReadOnlyList<string> ExamCodes,
     int? Grade,
-    CurriculumRef? Lesson,
-    CurriculumRef? Unit,
-    CurriculumRef? Topic,
+    Guid? LessonId,
+    Guid? UnitId,
+    Guid? TopicId,
     IReadOnlyList<OutcomeLink> Outcomes,
     int? Difficulty,
     BloomLevel? Bloom,
@@ -72,6 +67,11 @@ public sealed record ContentClassification(
     public const int MaxKeywordLength = 40;
 
     public static ContentClassification Empty { get; } = new([], null, null, null, null, [], null, null, null, null, null, null, []);
+
+    public Guid? PrimaryOutcomeId => Outcomes.FirstOrDefault(outcome => outcome.Role == OutcomeRole.Primary)?.NodeId;
+
+    /// <summary>Every curriculum id this classification points at, to resolve or check in one call.</summary>
+    public IEnumerable<Guid> NodeIds => new[] { LessonId, UnitId, TopicId }.OfType<Guid>().Concat(Outcomes.Select(outcome => outcome.NodeId));
 
     /// <summary>Checks the shape; throws for values that can never be right.</summary>
     public ContentClassification Normalize()
@@ -93,10 +93,10 @@ public sealed record ContentClassification(
             throw new BusinessRuleException("Content.OnePrimaryOutcome", "Yalnız bir kazanım birincil olabilir.");
         if (Outcomes.Select(outcome => outcome.NodeId).Distinct().Count() != Outcomes.Count)
             throw new BusinessRuleException("Content.OutcomeRepeated", "Aynı kazanım iki kez seçilmiş.");
-        if (Outcomes.Any(outcome => outcome.NodeId == Guid.Empty) || new[] { Lesson, Unit, Topic }.Any(node => node is { Id: var id } && id == Guid.Empty))
+        if (Outcomes.Any(outcome => outcome.NodeId == Guid.Empty) || new[] { LessonId, UnitId, TopicId }.Any(id => id == Guid.Empty))
             throw new BusinessRuleException("Content.CurriculumNodeInvalid", "Müfredat seçimi geçerli değil.");
-        if ((Unit is not null || Topic is not null) && Lesson is null)
-            throw new BusinessRuleException("Content.LessonRequired", "Ünite ya da konu seçmeden önce ders seçilmelidir.");
+        if ((UnitId is not null || TopicId is not null || Outcomes.Count > 0) && LessonId is null)
+            throw new BusinessRuleException("Content.LessonRequired", "Ünite, konu ya da kazanım seçmeden önce ders seçilmelidir.");
         var exams = ExamCodes.Select(code => (code ?? string.Empty).Trim().ToUpperInvariant()).Where(code => code.Length > 0).Distinct().ToArray();
         if (exams.Any(code => code.Length > 20 || !code.All(c => char.IsAsciiLetterOrDigit(c) || c == '_')))
             throw new BusinessRuleException("Content.ExamCodeInvalid", "Sınav kodu geçerli değil.");
@@ -116,9 +116,9 @@ public sealed record ContentClassification(
     public void CheckReadyForReview(ContentType type, BodyIssueList issues)
     {
         if (type is not (ContentType.Question or ContentType.Stimulus)) return;
-        if (Lesson is null) issues.Incomplete("classification.lesson", "Classification.LessonMissing", "Ders seçilmemiş.");
+        if (LessonId is null) issues.Incomplete("classification.lesson", "Classification.LessonMissing", "Ders seçilmemiş.");
         if (type != ContentType.Question) return;
-        if (Topic is null) issues.Incomplete("classification.topic", "Classification.TopicMissing", "Konu seçilmemiş.");
+        if (TopicId is null) issues.Incomplete("classification.topic", "Classification.TopicMissing", "Konu seçilmemiş.");
         if (!Outcomes.Any(outcome => outcome.Role == OutcomeRole.Primary))
             issues.Incomplete("classification.outcomes", "Classification.PrimaryOutcomeMissing", "Birincil kazanım seçilmemiş.");
         if (Difficulty is null) issues.Incomplete("classification.difficulty", "Classification.DifficultyMissing", "Zorluk seçilmemiş.");

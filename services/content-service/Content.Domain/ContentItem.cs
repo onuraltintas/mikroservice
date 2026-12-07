@@ -56,17 +56,24 @@ public sealed class ContentItem
         private set
         {
             _classification = value;
-            LessonId = value.Lesson?.Id;
-            TopicId = value.Topic?.Id;
+            LessonId = value.LessonId;
+            UnitId = value.UnitId;
+            TopicId = value.TopicId;
             Grade = value.Grade;
             Difficulty = value.Difficulty;
+            PrimaryOutcomeId = value.PrimaryOutcomeId;
+            OutcomeIds = value.Outcomes.Select(outcome => outcome.NodeId).ToArray();
         }
     }
     private ContentClassification _classification = ContentClassification.Empty;
 
     // Copies of the classification's main keys as columns, so lists filter and sort on indexes.
     public Guid? LessonId { get; private set; }
+    public Guid? UnitId { get; private set; }
     public Guid? TopicId { get; private set; }
+    public Guid? PrimaryOutcomeId { get; private set; }
+    /// <summary>Every linked outcome, primary and secondary, for "questions of this outcome".</summary>
+    public Guid[] OutcomeIds { get; private set; } = [];
     public int? Grade { get; private set; }
     public int? Difficulty { get; private set; }
 
@@ -229,7 +236,7 @@ public sealed class ContentItem
     private static ContentClassification Placed(ContentType type, ContentClassification classification)
     {
         var normalized = classification.Normalize();
-        if (type is ContentType.Question or ContentType.Stimulus && normalized.Lesson is null)
+        if (type is ContentType.Question or ContentType.Stimulus && normalized.LessonId is null)
             throw new BusinessRuleException("Content.LessonRequired", "Soru ve bağlam yazmadan önce en az ders seçilmelidir.");
         return normalized;
     }

@@ -40,6 +40,28 @@ namespace Content.Infrastructure.Migrations
                 type: "uuid",
                 nullable: true);
 
+            migrationBuilder.AddColumn<Guid[]>(
+                name: "OutcomeIds",
+                schema: "content",
+                table: "items",
+                type: "uuid[]",
+                nullable: false,
+                defaultValue: new Guid[0]);
+
+            migrationBuilder.AddColumn<Guid>(
+                name: "PrimaryOutcomeId",
+                schema: "content",
+                table: "items",
+                type: "uuid",
+                nullable: true);
+
+            migrationBuilder.AddColumn<Guid>(
+                name: "UnitId",
+                schema: "content",
+                table: "items",
+                type: "uuid",
+                nullable: true);
+
             migrationBuilder.AddColumn<Guid>(
                 name: "TopicId",
                 schema: "content",
@@ -58,6 +80,19 @@ namespace Content.Infrastructure.Migrations
                 schema: "content",
                 table: "items",
                 columns: new[] { "LessonId", "TopicId" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_items_OutcomeIds",
+                schema: "content",
+                table: "items",
+                column: "OutcomeIds")
+                .Annotation("Npgsql:IndexMethod", "gin");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_items_PrimaryOutcomeId",
+                schema: "content",
+                table: "items",
+                column: "PrimaryOutcomeId");
         }
 
         /// <inheritdoc />
@@ -73,11 +108,24 @@ namespace Content.Infrastructure.Migrations
                 schema: "content",
                 table: "items");
 
+            migrationBuilder.DropIndex(
+                name: "IX_items_OutcomeIds",
+                schema: "content",
+                table: "items");
+
+            migrationBuilder.DropIndex(
+                name: "IX_items_PrimaryOutcomeId",
+                schema: "content",
+                table: "items");
+
             migrationBuilder.DropColumn(name: "Classification", schema: "content", table: "items");
             migrationBuilder.DropColumn(name: "Difficulty", schema: "content", table: "items");
             migrationBuilder.DropColumn(name: "Grade", schema: "content", table: "items");
             migrationBuilder.DropColumn(name: "LessonId", schema: "content", table: "items");
             migrationBuilder.DropColumn(name: "TopicId", schema: "content", table: "items");
+            migrationBuilder.DropColumn(name: "UnitId", schema: "content", table: "items");
+            migrationBuilder.DropColumn(name: "PrimaryOutcomeId", schema: "content", table: "items");
+            migrationBuilder.DropColumn(name: "OutcomeIds", schema: "content", table: "items");
         }
     }
 }

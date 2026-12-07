@@ -26,14 +26,14 @@ public sealed class QuestionItemTests
 
     public static ContentClassification Lesson() => ContentClassification.Empty with
     {
-        Grade = 6, ExamCodes = ["lgs"], Lesson = new CurriculumRef(Guid.NewGuid(), "Matematik")
+        Grade = 6, ExamCodes = ["lgs"], LessonId = Guid.NewGuid()
     };
 
     public static ContentClassification Placed() => Lesson() with
     {
-        Unit = new CurriculumRef(Guid.NewGuid(), "Kesirlerle işlemler"),
-        Topic = new CurriculumRef(Guid.NewGuid(), "Kesirlerle toplama"),
-        Outcomes = [new OutcomeLink(Guid.NewGuid(), "M.6.1.3.2", "Kesirlerle toplama ve çıkarma işlemlerini yapar.", OutcomeRole.Primary)],
+        UnitId = Guid.NewGuid(),
+        TopicId = Guid.NewGuid(),
+        Outcomes = [new OutcomeLink(Guid.NewGuid(), OutcomeRole.Primary)],
         Difficulty = 2, Bloom = BloomLevel.Apply, Purpose = QuestionPurpose.Practice
     };
 
@@ -92,13 +92,13 @@ public sealed class QuestionItemTests
         {
             Outcomes =
             [
-                new OutcomeLink(Guid.NewGuid(), "A", "a", OutcomeRole.Primary),
-                new OutcomeLink(Guid.NewGuid(), "B", "b", OutcomeRole.Primary)
+                new OutcomeLink(Guid.NewGuid(), OutcomeRole.Primary),
+                new OutcomeLink(Guid.NewGuid(), OutcomeRole.Primary)
             ]
         }.Normalize()).Code);
         Assert.Equal("Content.DifficultyInvalid", Assert.Throws<BusinessRuleException>(() => (Placed() with { Difficulty = 6 }).Normalize()).Code);
         Assert.Equal("Content.LessonRequired", Assert.Throws<BusinessRuleException>(() =>
-            (ContentClassification.Empty with { Topic = new CurriculumRef(Guid.NewGuid(), "x") }).Normalize()).Code);
+            (ContentClassification.Empty with { TopicId = Guid.NewGuid() }).Normalize()).Code);
 
         var normalized = (Placed() with { ExamCodes = ["lgs", "LGS", " tyt "], Keywords = ["kesir", "Kesir", ""] }).Normalize();
         Assert.Equal(["LGS", "TYT"], normalized.ExamCodes);

@@ -1,13 +1,18 @@
 using System.Text.Json;
 using Content.Application;
 using Content.Domain;
+using Content.Domain.Bodies;
 using EduPlatform.Shared.Kernel.Exceptions;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
 namespace Content.Infrastructure;
 
-public sealed class ContentItems(ContentDbContext db, TimeProvider clock) : IContentItems
+/// <summary>
+/// Content items. The curriculum place of a question is stored as ids only and checked with curriculum-service on every
+/// change of place and before review; names and paths are asked when shown (ADR-003 amendment, 07.12.2026).
+/// </summary>
+public sealed class ContentItems(ContentDbContext db, TimeProvider clock, ICurriculumDirectory curriculum) : IContentItems
 {
     public const int MaxPageSize = 200;
 
@@ -20,6 +25,7 @@ public sealed class ContentItems(ContentDbContext db, TimeProvider clock) : ICon
         if (query.Type is { } type) items = items.Where(item => item.Type == type);
         if (query.LessonId is { } lessonId) items = items.Where(item => item.LessonId == lessonId);
         if (query.TopicId is { } topicId) items = items.Where(item => item.TopicId == topicId);
+        if (query.OutcomeId is { } outcomeId) items = items.Where(item => item.OutcomeIds.Contains(outcomeId));
         if (query.Grade is { } grade) items = items.Where(item => item.Grade == grade);
         if (query.Difficulty is { } difficulty) items = items.Where(item => item.Difficulty == difficulty);
         if (query.Status is { } status)
@@ -36,22 +42,26 @@ public sealed class ContentItems(ContentDbContext db, TimeProvider clock) : ICon
             .Skip((page - 1) * pageSize).Take(pageSize)
             .Select(item => new
             {
-                Item = item,
+                item.Id, item.LibraryId, item.Type, item.Title, item.Revision, item.PublishedVersionNo, item.IsRetired, item.CreatedAt,
+                item.UpdatedAt, item.Grade, item.LessonId, item.TopicId, item.PrimaryOutcomeId, item.Difficulty,
                 Latest = item.Versions.OrderByDescending(v => v.VersionNo).Select(v => new { v.VersionNo, v.Status }).First()
             })
             .ToListAsync(cancellationToken);
-        return new ContentItemPage(rows.Select(row => new ContentItemSummary(row.Item.Id, row.Item.LibraryId, row.Item.Type,
-            row.Item.Title, row.Item.Revision, row.Latest.VersionNo, row.Latest.Status, row.Item.PublishedVersionNo,
-            row.Item.IsRetired, row.Item.CreatedAt, row.Item.UpdatedAt, row.Item.Grade, row.Item.Classification.Lesson?.Name,
-            row.Item.Classification.Topic?.Name,
-            row.Item.Classification.Outcomes.FirstOrDefault(outcome => outcome.Role == OutcomeRole.Primary)?.Code,
-            row.Item.Difficulty)).ToArray(), total, page, pageSize);
+
+        // One call for the page's names; the list still shows (with ids) when curriculum-service is away.
+        var ids = rows.SelectMany(row => new[] { row.LessonId, row.TopicId, row.PrimaryOutcomeId }).OfType<Guid>();
+        var nodes = await TryResolveAsync(ids, cancellationToken);
+        return new ContentItemPage(rows.Select(row => new ContentItemSummary(row.Id, row.LibraryId, row.Type, row.Title, row.Revision,
+            row.Latest.VersionNo, row.Latest.Status, row.PublishedVersionNo, row.IsRetired, row.CreatedAt, row.UpdatedAt, row.Grade,
+            row.LessonId, row.TopicId, row.PrimaryOutcomeId, row.Difficulty,
+            Lookup(nodes, row.LessonId)?.Name, Lookup(nodes, row.TopicId)?.Path, Lookup(nodes, row.PrimaryOutcomeId)?.Code)).ToArray(),
+            total, page, pageSize);
     }
 
     public async Task<ContentItemResponse?> GetAsync(Guid id, CancellationToken cancellationToken) =>
         await db.Items.AsNoTracking().Include(item => item.Versions).AsSplitQuery()
             .FirstOrDefaultAsync(item => item.Id == id, cancellationToken) is { } item
-            ? ContentItemResponse.From(item)
+            ? await RespondAsync(item, cancellationToken)
             : null;
 
     public async Task<ContentVersionResponse?> GetVersionAsync(Guid id, int versionNo, CancellationToken cancellationToken) =>
@@ -66,33 +76,55 @@ public sealed class ContentItems(ContentDbContext db, TimeProvider clock) : ICon
             ?? throw new BusinessRuleException("Content.LibraryNotFound", "Kütüphane bulunamadı.");
         if (!library.IsActive)
             throw new BusinessRuleException("Content.LibraryInactive", "Pasif kütüphaneye içerik eklenemez.");
+        var classification = (request.Classification ?? ContentClassification.Empty).Normalize();
+        await RejectWrongPlaceAsync(classification, cancellationToken);
         var item = ContentItem.Create(library.Id, request.Type, request.Title ?? string.Empty, request.SchemaVersion,
-            BodyText(request.Body), by, Now(), request.Classification);
+            BodyText(request.Body), by, Now(), classification);
         db.Items.Add(item);
         await SaveAsync(item.Id, cancellationToken);
-        return ContentItemResponse.From(item);
+        return await RespondAsync(item, cancellationToken);
     }
 
     public Task<ContentItemResponse> EditDraftAsync(Guid id, EditDraftRequest request, CancellationToken cancellationToken) =>
-        ChangeAsync(id, request.Revision, (item, now) => item.EditDraft(request.SchemaVersion, BodyText(request.Body), now), cancellationToken);
+        ChangeAsync(id, request.Revision, (item, now) =>
+        {
+            item.EditDraft(request.SchemaVersion, BodyText(request.Body), now);
+            return Task.CompletedTask;
+        }, cancellationToken);
 
     public Task<ContentItemResponse> EditDetailsAsync(Guid id, EditItemDetailsRequest request, CancellationToken cancellationToken) =>
         ChangeAsync(id, request.Revision, (item, now) =>
         {
             if (!string.Equals(item.Title, request.Title?.Trim(), StringComparison.Ordinal)) item.Rename(request.Title ?? string.Empty, now);
             item.SetSource(request.SourceKind, request.SourceUrl, request.License, now);
+            return Task.CompletedTask;
         }, cancellationToken);
 
     public Task<ContentItemResponse> ClassifyAsync(Guid id, ClassifyItemRequest request, CancellationToken cancellationToken) =>
-        ChangeAsync(id, request.Revision, (item, now) => item.Classify(request.Classification ?? ContentClassification.Empty, now), cancellationToken);
+        ChangeAsync(id, request.Revision, async (item, now) =>
+        {
+            var classification = (request.Classification ?? ContentClassification.Empty).Normalize();
+            await RejectWrongPlaceAsync(classification, cancellationToken);
+            item.Classify(classification, now);
+        }, cancellationToken);
 
     public Task<ContentItemResponse> ActAsync(Guid id, ContentItemAction action, ContentItemActionRequest request, Guid by,
         CancellationToken cancellationToken) =>
-        ChangeAsync(id, request.Revision, (item, now) =>
+        ChangeAsync(id, request.Revision, async (item, now) =>
         {
             switch (action)
             {
-                case ContentItemAction.Submit: item.SubmitForReview(now); break;
+                case ContentItemAction.Submit:
+                    // A place that went passive since it was chosen keeps the question out of review.
+                    var placement = await PlacementIssuesAsync(item.Classification, cancellationToken);
+                    if (placement.Count > 0)
+                    {
+                        var all = item.ReviewIssues().Concat(placement).ToArray();
+                        throw new ContentBodyRejectedException("Content.NotReadyForReview",
+                            $"İncelemeye gönderilmeden önce {all.Length} eksik tamamlanmalı.", all);
+                    }
+                    item.SubmitForReview(now);
+                    break;
                 case ContentItemAction.RequestChanges: item.RequestChanges(now); break;
                 case ContentItemAction.Approve: item.Approve(now); break;
                 case ContentItemAction.Publish: item.Publish(by, now); break;
@@ -102,17 +134,72 @@ public sealed class ContentItems(ContentDbContext db, TimeProvider clock) : ICon
             }
         }, cancellationToken);
 
-    private async Task<ContentItemResponse> ChangeAsync(Guid id, int revision, Action<ContentItem, DateTime> change,
+    private async Task<ContentItemResponse> ChangeAsync(Guid id, int revision, Func<ContentItem, DateTime, Task> change,
         CancellationToken cancellationToken)
     {
         var item = await db.Items.Include(entry => entry.Versions).AsSplitQuery()
             .FirstOrDefaultAsync(entry => entry.Id == id, cancellationToken)
             ?? throw new NotFoundException("ContentItem", id);
         if (item.Revision != revision) throw new ConcurrencyException("ContentItem", id);
-        change(item, Now());
+        await change(item, Now());
         await SaveAsync(id, cancellationToken);
-        return ContentItemResponse.From(item);
+        return await RespondAsync(item, cancellationToken);
     }
+
+    /// <summary>The item with its curriculum names and passive-node warnings; without them when curriculum-service is away.</summary>
+    private async Task<ContentItemResponse> RespondAsync(ContentItem item, CancellationToken cancellationToken)
+    {
+        if (!item.Classification.NodeIds.Any()) return ContentItemResponse.From(item, new Dictionary<Guid, CurriculumNode>(), null);
+        try
+        {
+            var check = await curriculum.CheckAsync(item.Classification, cancellationToken);
+            return ContentItemResponse.From(item, check.Nodes.ToDictionary(node => node.Id), ToBodyIssues(check.Issues));
+        }
+        catch (CurriculumUnavailableException)
+        {
+            return ContentItemResponse.From(item, null, null);
+        }
+    }
+
+    private async Task RejectWrongPlaceAsync(ContentClassification classification, CancellationToken cancellationToken)
+    {
+        if (!classification.NodeIds.Any()) return;
+        var check = await curriculum.CheckAsync(classification, cancellationToken);
+        var issues = ToBodyIssues(check.Issues.Where(issue => issue.Blocking)).ToList();
+        var lesson = classification.LessonId is { } lessonId ? check.Nodes.FirstOrDefault(node => node.Id == lessonId) : null;
+        if (lesson?.GradeNumber is { } lessonGrade && classification.Grade is { } grade && grade != lessonGrade)
+            issues.Add(new BodyIssue(BodyIssueLevel.Structure, "classification.grade", "Classification.GradeMismatch",
+                $"Seçilen ders {lessonGrade}. sınıf dersi; sınıf {grade} seçilmiş."));
+        if (issues.Count > 0)
+            throw new ContentBodyRejectedException("Content.PlacementInvalid", "Seçilen müfredat yeri müfredat ağacına uymuyor.", issues);
+    }
+
+    private async Task<IReadOnlyList<BodyIssue>> PlacementIssuesAsync(ContentClassification classification, CancellationToken cancellationToken)
+    {
+        if (!classification.NodeIds.Any()) return [];
+        var check = await curriculum.CheckAsync(classification, cancellationToken);
+        return ToBodyIssues(check.Issues).ToArray();
+    }
+
+    /// <summary>Wrong places are structure issues; passive or archived nodes only keep the item out of review.</summary>
+    private static IEnumerable<BodyIssue> ToBodyIssues(IEnumerable<PlacementIssue> issues) =>
+        issues.Select(issue => new BodyIssue(issue.Blocking ? BodyIssueLevel.Structure : BodyIssueLevel.Completeness,
+            "classification." + issue.Field, issue.Code, issue.Message));
+
+    private async Task<IReadOnlyDictionary<Guid, CurriculumNode>?> TryResolveAsync(IEnumerable<Guid> ids, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await curriculum.ResolveAsync(ids, cancellationToken);
+        }
+        catch (CurriculumUnavailableException)
+        {
+            return null;
+        }
+    }
+
+    private static CurriculumNode? Lookup(IReadOnlyDictionary<Guid, CurriculumNode>? nodes, Guid? id) =>
+        id is { } key && nodes is not null ? nodes.GetValueOrDefault(key) : null;
 
     private async Task SaveAsync(Guid id, CancellationToken cancellationToken)
     {

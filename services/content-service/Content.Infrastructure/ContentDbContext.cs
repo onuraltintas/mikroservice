@@ -74,6 +74,8 @@ public sealed class ContentDbContext(DbContextOptions<ContentDbContext> options)
                         value => ClassificationJson.Write(value).GetHashCode(), value => ClassificationJson.Read(ClassificationJson.Write(value))));
             entity.HasIndex(item => new { item.LessonId, item.TopicId });
             entity.HasIndex(item => new { item.Grade, item.Difficulty });
+            entity.HasIndex(item => item.PrimaryOutcomeId);
+            entity.HasIndex(item => item.OutcomeIds).HasMethod("gin");
         });
 
         modelBuilder.Entity<ContentVersion>(entity =>

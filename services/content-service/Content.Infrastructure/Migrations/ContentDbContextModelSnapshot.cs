@@ -60,7 +60,14 @@ namespace Content.Infrastructure.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<Guid[]>("OutcomeIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]");
+
                     b.Property<Guid?>("OriginContentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("PrimaryOutcomeId")
                         .HasColumnType("uuid");
 
                     b.Property<int?>("PublishedVersionNo")
@@ -92,12 +99,21 @@ namespace Content.Infrastructure.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)");
 
+                    b.Property<Guid?>("UnitId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
 
                     b.HasIndex("OriginContentId");
+
+                    b.HasIndex("OutcomeIds");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("OutcomeIds"), "gin");
+
+                    b.HasIndex("PrimaryOutcomeId");
 
                     b.HasIndex("Grade", "Difficulty");
 

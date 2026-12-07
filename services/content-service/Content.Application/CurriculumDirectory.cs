@@ -1,0 +1,48 @@
+using Content.Domain;
+
+namespace Content.Application;
+
+/// <summary>A curriculum node as curriculum-service gives it. The content service keeps only the id.</summary>
+public sealed record CurriculumNode(Guid Id, string Kind, string? Code, string Name, bool IsActive, string Path, Guid? LessonId,
+    int? GradeNumber, string? ExamCode, Guid? ParentOutcomeId);
+
+/// <param name="Field">lesson, unit, topic or outcomes[i], as curriculum-service names it.</param>
+/// <param name="Blocking">True when the place is wrong; false when it is right but no longer in use.</param>
+public sealed record PlacementIssue(string Field, string Code, string Message, bool Blocking);
+
+public sealed record PlacementCheck(bool Valid, IReadOnlyList<PlacementIssue> Issues, IReadOnlyList<CurriculumNode> Nodes);
+
+/// <summary>
+/// The curriculum, asked from its only owner, curriculum-service (ADR-003 amendment, 07.12.2026): the content service
+/// stores ids and asks for names, paths and whether a place fits the tree. Answers may be cached for a few minutes.
+/// </summary>
+public interface ICurriculumDirectory
+{
+    Task<IReadOnlyDictionary<Guid, CurriculumNode>> ResolveAsync(IEnumerable<Guid> ids, CancellationToken cancellationToken);
+
+    Task<PlacementCheck> CheckAsync(ContentClassification classification, CancellationToken cancellationToken);
+}
+
+/// <summary>curriculum-service could not be reached; the request that needed it can be retried later.</summary>
+public sealed class CurriculumUnavailableException(Exception? inner = null)
+    : Exception("Müfredat servisine şu an ulaşılamıyor. Soru metni kaydedilebilir; müfredattaki yer ve incelemeye gönderme biraz sonra yeniden denenmeli.", inner);
+
+/// <summary>A classification with the names and paths curriculum-service gives for its ids, for the editor.</summary>
+public sealed record ClassificationView(
+    ContentClassification Classification,
+    CurriculumNode? Lesson,
+    CurriculumNode? Unit,
+    CurriculumNode? Topic,
+    IReadOnlyList<OutcomeView> Outcomes,
+    bool CurriculumUnavailable)
+{
+    public static ClassificationView From(ContentClassification classification, IReadOnlyDictionary<Guid, CurriculumNode>? nodes)
+    {
+        CurriculumNode? Node(Guid? id) => id is { } key && nodes is not null ? nodes.GetValueOrDefault(key) : null;
+        return new ClassificationView(classification, Node(classification.LessonId), Node(classification.UnitId), Node(classification.TopicId),
+            classification.Outcomes.Select(outcome => new OutcomeView(outcome.NodeId, outcome.Role, Node(outcome.NodeId))).ToArray(),
+            nodes is null);
+    }
+}
+
+public sealed record OutcomeView(Guid Id, OutcomeRole Role, CurriculumNode? Node);

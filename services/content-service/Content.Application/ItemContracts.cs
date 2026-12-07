@@ -18,10 +18,13 @@ public sealed record ContentItemSummary(
     DateTime CreatedAt,
     DateTime? UpdatedAt,
     int? Grade,
-    string? LessonName,
-    string? TopicName,
-    string? PrimaryOutcomeCode,
-    int? Difficulty);
+    Guid? LessonId,
+    Guid? TopicId,
+    Guid? PrimaryOutcomeId,
+    int? Difficulty,
+    string? LessonName = null,
+    string? TopicPath = null,
+    string? PrimaryOutcomeCode = null);
 
 public sealed record ContentVersionInfo(
     int VersionNo,
@@ -70,17 +73,19 @@ public sealed record ContentItemResponse(
     bool IsRetired,
     IReadOnlyList<ContentVersionInfo> Versions,
     ContentVersionResponse Working,
-    ContentClassification Classification,
+    ClassificationView Classification,
     IReadOnlyList<BodyIssue> ReviewIssues)
 {
-    public static ContentItemResponse From(ContentItem item)
+    /// <param name="placement">What curriculum-service says about the item's place (passive nodes); null when unknown.</param>
+    public static ContentItemResponse From(ContentItem item, IReadOnlyDictionary<Guid, CurriculumNode>? nodes, IEnumerable<BodyIssue>? placement)
     {
         var working = item.OpenVersion ?? item.PublishedVersion ?? item.Versions.MaxBy(v => v.VersionNo)!;
         return new ContentItemResponse(item.Id, item.LibraryId, item.Type, item.Title, item.OriginContentId,
             item.SourceKind, item.SourceUrl, item.License, item.CreatedBy, item.CreatedAt, item.UpdatedAt, item.Revision,
             item.PublishedVersionNo, item.IsRetired,
             item.Versions.OrderBy(v => v.VersionNo).Select(ContentVersionInfo.From).ToArray(),
-            ContentVersionResponse.From(working), item.Classification, item.ReviewIssues());
+            ContentVersionResponse.From(working), ClassificationView.From(item.Classification, nodes),
+            item.ReviewIssues().Concat(placement ?? []).ToArray());
     }
 }
 
@@ -114,6 +119,7 @@ public sealed record ContentItemQuery(
     string? Search,
     Guid? LessonId = null,
     Guid? TopicId = null,
+    Guid? OutcomeId = null,
     int? Grade = null,
     int? Difficulty = null,
     int Page = 1,

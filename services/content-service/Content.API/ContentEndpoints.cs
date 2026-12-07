@@ -36,9 +36,9 @@ public static class ContentEndpoints
 
         // F1: content items and their numbered versions. Every change sends the revision the editor saw.
         admin.MapGet("/items", (Guid? libraryId, ContentType? type, ContentStatus? status, string? search, Guid? lessonId, Guid? topicId,
-                int? grade, int? difficulty, int? page, int? pageSize, IContentItems items, CancellationToken cancellationToken) =>
-            items.ListAsync(new ContentItemQuery(libraryId, type, status, search, lessonId, topicId, grade, difficulty, page ?? 1, pageSize ?? 50),
-                cancellationToken));
+                Guid? outcomeId, int? grade, int? difficulty, int? page, int? pageSize, IContentItems items, CancellationToken cancellationToken) =>
+            items.ListAsync(new ContentItemQuery(libraryId, type, status, search, lessonId, topicId, outcomeId, grade, difficulty, page ?? 1,
+                pageSize ?? 50), cancellationToken));
         admin.MapGet("/items/{id:guid}", async (Guid id, IContentItems items, CancellationToken cancellationToken) =>
             await items.GetAsync(id, cancellationToken) is { } item ? Results.Ok(item) : Results.NotFound());
         admin.MapGet("/items/{id:guid}/versions/{versionNo:int}", async (Guid id, int versionNo, IContentItems items,
@@ -90,6 +90,11 @@ public static class ContentEndpoints
         {
             return Results.Json(new { success = false, code = rejected.Code, message = rejected.Message, issues = rejected.Issues },
                 statusCode: StatusCodes.Status400BadRequest);
+        }
+        catch (CurriculumUnavailableException unavailable)
+        {
+            return Results.Json(new { success = false, code = "Curriculum.Unavailable", message = unavailable.Message },
+                statusCode: StatusCodes.Status503ServiceUnavailable);
         }
     }
 
