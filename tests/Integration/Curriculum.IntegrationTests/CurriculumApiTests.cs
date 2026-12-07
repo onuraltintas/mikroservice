@@ -184,4 +184,61 @@ public sealed class CurriculumApiTests : IAsyncLifetime
         foreach (var list in new[] { "versions", "lessons", "units", "officialEditions", "officialTopics", "outcomeSources" })
             Assert.Equal(JsonValueKind.Array, root.GetProperty(list).ValueKind);
     }
+
+    [Fact]
+    public async Task An_edit_is_recorded_as_one_change_set_with_the_rows_as_they_now_are()
+    {
+        await using (var db = Db())
+        {
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            var topic = await db.Topics.SingleAsync(item => item.Id == Study);
+            topic.SetActive(false);
+            db.TopicOutcomes.Remove(await db.TopicOutcomes.SingleAsync(link => link.TopicId == Study && link.OutcomeId == Pending));
+            await db.SaveChangesAsync();
+            var changes = new CurriculumChanges().Upsert("topics", new { Id = Study }).Upsert("topics", new { Id = Study })
+                .Delete("topicOutcomes", new { TopicId = Study, OutcomeId = Pending });
+            Assert.Equal(3, await new CurriculumChangeRecorder(db).RecordAsync("Konu pasife alındı", null, DateTime.UtcNow, changes, default));
+            Assert.Null(await new CurriculumChangeRecorder(db).RecordAsync("Boş", null, DateTime.UtcNow, new CurriculumChanges(), default));
+            await transaction.CommitAsync();
+        }
+
+        var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Internal-Service-Key", ServiceKey);
+        using var feed = JsonDocument.Parse(await client.GetStringAsync("/internal/curriculum/v1/change-sets?after=2"));
+        var set = Assert.Single(feed.RootElement.EnumerateArray());
+        Assert.Equal(3, set.GetProperty("sequence").GetInt64());
+        using var payload = JsonDocument.Parse(set.GetProperty("payload").GetString()!);
+        Assert.Equal("curriculum-change/v1", payload.RootElement.GetProperty("format").GetString());
+        Assert.Equal("changes", payload.RootElement.GetProperty("kind").GetString());
+        var row = Assert.Single(payload.RootElement.GetProperty("upserts").GetProperty("topics").EnumerateArray());
+        Assert.False(row.GetProperty("IsActive").GetBoolean());
+        var deleted = Assert.Single(payload.RootElement.GetProperty("deletes").GetProperty("topicOutcomes").EnumerateArray());
+        Assert.Equal((Study.ToString(), Pending.ToString()), (deleted.GetProperty("TopicId").GetString(), deleted.GetProperty("OutcomeId").GetString()));
+
+        // The recorded row is the snapshot's row: a read copy that applies it ends up where a fresh comparison would.
+        using var snapshot = JsonDocument.Parse(await client.GetStringAsync("/internal/curriculum/v1/snapshot"));
+        Assert.Equal(3, snapshot.RootElement.GetProperty("sequence").GetInt64());
+        Assert.True(JsonElement.DeepEquals(row, snapshot.RootElement.GetProperty("topics").EnumerateArray().Single(item => item.GetProperty("Id").GetGuid() == Study)));
+    }
+
+    [Fact]
+    public async Task A_change_set_needs_the_edit_s_transaction_saved_rows_and_link_only_deletes()
+    {
+        await using var db = Db();
+        var recorder = new CurriculumChangeRecorder(db);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            recorder.RecordAsync("Dışarıda", null, DateTime.UtcNow, new CurriculumChanges().Upsert("topics", new { Id = Study }), default));
+        Assert.Throws<ArgumentException>(() => new CurriculumChanges().Delete("topics", new { Id = Study }));
+        Assert.Throws<ArgumentException>(() => new CurriculumChanges().Upsert("topics", new { TopicId = Study }));
+        Assert.Throws<ArgumentException>(() => new CurriculumChanges().Upsert("nodes", new { Id = Study }));
+        Assert.Throws<ArgumentException>(() => new CurriculumChanges().Upsert("topicOutcomes", new { TopicId = Study, OutcomeId = Pending })
+            .Delete("topicOutcomes", new { TopicId = Study, OutcomeId = Pending }));
+
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            recorder.RecordAsync("Yok", null, DateTime.UtcNow, new CurriculumChanges().Upsert("topics", new { Id = Guid.NewGuid() }), default));
+        await transaction.RollbackAsync();
+        await using var check = Db();
+        Assert.Equal(2, await check.ChangeSets.CountAsync());
+    }
 }
