@@ -88,7 +88,9 @@ export class PlatformLegalPageComponent implements OnInit, OnDestroy {
     this.restoreSeo = null;
     const page = this.page();
     if (!page) {
-      this.seo.setNoIndex(true);
+      // 07.12.2026: only a missing or unpublished document is kept out of search. A failed request (timeout,
+      // 5xx, or an API path robots.txt keeps from Googlebot) is not the document's state.
+      this.seo.setNoIndex(!this.error());
       return;
     }
     this.seo.setNoIndex(false);

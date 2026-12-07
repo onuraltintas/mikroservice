@@ -22,6 +22,8 @@ Allow: /api/platform/legal-pages/cookies$
 Allow: /api/platform/legal-pages/privacy$
 Allow: /api/platform/legal-pages/kvkk$
 Allow: /api/platform/legal-pages/speed-reading-terms$
+# /legal/speed-reading-newsletter-consent (in the sitemap; 07.12.2026):
+Allow: /api/platform/legal-pages/speed-reading-newsletter-consent$
 # Home page, navigation, CMS pages (/help, /<slug>) and the blog:
 Allow: /api/speed-reading/cms/landing
 Allow: /api/speed-reading/cms/navigation
