@@ -93,6 +93,7 @@ jobs:
           node --test tests/E2E/support/ci-failure-report.contract.test.mjs
           node --test tests/E2E/course-management-foundation.contract.test.mjs
           node --test tests/E2E/billing-service-wiring.contract.test.mjs
+          node --test tests/E2E/content-service-wiring.contract.test.mjs
           node --test tests/E2E/site-takip-wiring.contract.test.mjs
           node --test tests/E2E/site-takip-phone-links.contract.test.mjs
           node --test tests/E2E/site-takip-content.contract.test.mjs
@@ -322,6 +323,8 @@ jobs:
             project: services/site-management-service/SiteManagement.API/SiteManagement.API.csproj
           - name: payment
             project: services/payment-service/Payment.API/Payment.API.csproj
+          - name: content
+            project: services/content-service/Content.API/Content.API.csproj
           - name: gateway
             project: services/api-gateway/EduPlatform.Gateway.csproj
     steps:
@@ -491,6 +494,36 @@ jobs:
         with:
           name: site-test-results
           path: tests/Integration/Site.IntegrationTests/TestResults/
+          if-no-files-found: warn
+
+  content-tests:
+    name: İçerik servisi domain, PostgreSQL and host tests
+    runs-on: ubuntu-latest
+    needs: [source-safety, dotnet]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Restore content test project
+        run: dotnet restore tests/Integration/Content.IntegrationTests/Content.IntegrationTests.csproj
+
+      # Testcontainers starts PostgreSQL; the tests cover the library rules, the lifecycle and the real host.
+      - name: Run content tests
+        run: >-
+          dotnet test tests/Integration/Content.IntegrationTests/Content.IntegrationTests.csproj
+          --configuration Release --no-restore --logger "trx;LogFileName=content-tests.trx"
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: content-test-results
+          path: tests/Integration/Content.IntegrationTests/TestResults/
           if-no-files-found: warn
 
   site-management-tests:
@@ -835,6 +868,7 @@ jobs:
           dotnet restore services/site-service/Site.API/Site.API.csproj
           dotnet restore services/site-management-service/SiteManagement.API/SiteManagement.API.csproj
           dotnet restore services/payment-service/Payment.API/Payment.API.csproj
+          dotnet restore services/content-service/Content.API/Content.API.csproj
 
       - name: Fail when EF models have unapplied changes
         shell: bash
@@ -877,6 +911,10 @@ jobs:
           "$ef" migrations has-pending-model-changes \
             --project services/payment-service/Payment.Infrastructure/Payment.Infrastructure.csproj \
             --startup-project services/payment-service/Payment.API/Payment.API.csproj \
+            --configuration Release
+          "$ef" migrations has-pending-model-changes \
+            --project services/content-service/Content.Infrastructure/Content.Infrastructure.csproj \
+            --startup-project services/content-service/Content.Infrastructure/Content.Infrastructure.csproj \
             --configuration Release
 
   gateway-smoke:
@@ -970,6 +1008,15 @@ jobs:
         env:
           COURSE_MANAGEMENT_DB_PASSWORD: ci-course-management-only
         run: docker compose --env-file .env.example -f docker-compose.yml -f docker-compose.course-management.yml config --quiet
+
+      - name: Validate the optional content development overlay
+        env:
+          CONTENT_DB_PASSWORD: ci-content-only
+        run: |
+          docker compose --env-file .env.example -f docker-compose.yml -f docker-compose.content.yml config --format json |
+            node -e 'const config=JSON.parse(require("fs").readFileSync(0,"utf8")); const env=config.services["api-gateway"].environment; if (env.Content__Enabled!=="true" || env["ReverseProxy__Clusters__content-cluster__Destinations__destination1__Address"]!=="http://content-service:8080" || !config.services["content-service"].depends_on["content-migrations"]) throw new Error("The content overlay must switch the gateway on, point it at the service and migrate first.");'
+          docker compose --env-file .env.example -f docker-compose.yml -f docker-compose.production.yml config --format json |
+            node -e 'const config=JSON.parse(require("fs").readFileSync(0,"utf8")); if (config.services["content-service"] || config.services["api-gateway"].environment.Content__Enabled) throw new Error("Production must not run the content service before its release.");'
 
       - name: Validate the optional Billing overlays
         env:
@@ -1150,7 +1197,7 @@ jobs:
   container-build:
     name: Container build (${{ matrix.name }})
     runs-on: ubuntu-latest
-    needs: [dotnet, tests, course-management-postgres-smoke, billing-tests, site-tests, privacy-erasure-e2e, migration-drift, gateway-smoke, compose, vulnerabilities, frontend, speed-reading-frontend, coaching-development-regression]
+    needs: [dotnet, tests, course-management-postgres-smoke, billing-tests, site-tests, content-tests, privacy-erasure-e2e, migration-drift, gateway-smoke, compose, vulnerabilities, frontend, speed-reading-frontend, coaching-development-regression]
     strategy:
       fail-fast: false
       matrix:
@@ -1197,6 +1244,9 @@ jobs:
           - name: payment-service
             context: .
             dockerfile: services/payment-service/Dockerfile
+          - name: content-service
+            context: .
+            dockerfile: services/content-service/Dockerfile
           - name: site-management-web
             context: clients
             dockerfile: clients/site-management/Dockerfile

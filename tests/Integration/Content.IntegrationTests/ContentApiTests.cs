@@ -81,7 +81,7 @@ public sealed class ContentApiTests : IAsyncLifetime
         Assert.Equal(10, types.Length);
         Assert.Contains(types, type => type.GetProperty("code").GetString() == "Question" && type.GetProperty("name").GetString() == "Soru");
         var statuses = document.RootElement.GetProperty("statuses").EnumerateArray().Select(item => item.GetString()).ToArray();
-        Assert.Equal(["Draft", "InReview", "Approved", "Published", "Retired"], statuses);
+        Assert.Equal(new string?[] { "Draft", "InReview", "Approved", "Published", "Retired" }, statuses);
     }
 
     [Fact]

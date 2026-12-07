@@ -24,7 +24,13 @@ public static class OptionalProductRouting
     /// <summary>The shared payment service (28.11.2026): only its provider callbacks are public, where its overlay sets Payments:Enabled.</summary>
     public static readonly Product Payments = new("Payments:Enabled", "payment-cluster", "/api/payments");
 
-    public static readonly IReadOnlyList<Product> Products = [CourseManagement, Billing, SiteManagement, Payments];
+    /// <summary>
+    /// İçerik servisi (ADR-002, 07.12.2026): built in stages like billing; routed only where its overlay sets
+    /// Content:Enabled.
+    /// </summary>
+    public static readonly Product Content = new("Content:Enabled", "content-cluster", "/api/content");
+
+    public static readonly IReadOnlyList<Product> Products = [CourseManagement, Billing, SiteManagement, Payments, Content];
 
     public static bool IsEnabled(IConfiguration configuration, Product product) =>
         configuration.GetValue(product.EnabledKey, false);

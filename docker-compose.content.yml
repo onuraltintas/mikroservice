@@ -1,0 +1,64 @@
+# Optional development overlay for the content service ("İçerik", ADR-002); existing services keep their
+# configuration. The content service is built in stages (F0–F5) and goes live in one release at the end, so no
+# environment runs it unless this overlay is used.
+#   docker compose --env-file .env -f docker-compose.yml -f docker-compose.content.yml up -d
+services:
+  content-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: content
+      POSTGRES_USER: content
+      POSTGRES_PASSWORD: ${CONTENT_DB_PASSWORD:?Set a separate content database password}
+    ports:
+      - "127.0.0.1:${CONTENT_DB_PORT:-5438}:5432"
+    volumes:
+      - content_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U content -d content"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [edu-network]
+
+  content-migrations:
+    build:
+      context: .
+      dockerfile: services/content-service/Dockerfile
+    command: ["--migrate-only"]
+    restart: "no"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      CONTENT_CONNECTION_STRING: "Host=content-db;Database=content;Username=content;Password=${CONTENT_DB_PASSWORD};GSS Encryption Mode=Disable"
+    depends_on:
+      content-db:
+        condition: service_healthy
+    networks: [edu-network]
+
+  content-service:
+    build:
+      context: .
+      dockerfile: services/content-service/Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      CONTENT_CONNECTION_STRING: "Host=content-db;Database=content;Username=content;Password=${CONTENT_DB_PASSWORD};GSS Encryption Mode=Disable"
+      JWT_SECRET: ${JWT_SECRET:?Set Identity JWT secret}
+      JWT_ISSUER: ${JWT_ISSUER:?Set Identity JWT issuer}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:?Set Identity JWT audience}
+      JWT_KEY_ID: ${JWT_KEY_ID:-}
+      JWT_PREVIOUS_SECRETS: ${JWT_PREVIOUS_SECRETS:-}
+      JWT_PREVIOUS_KEY_IDS: ${JWT_PREVIOUS_KEY_IDS:-}
+      AllowedHosts: "localhost;127.0.0.1;content-service"
+    ports:
+      - "127.0.0.1:${CONTENT_PORT:-5012}:8080"
+    depends_on:
+      content-migrations:
+        condition: service_completed_successfully
+    networks: [edu-network]
+
+  api-gateway:
+    environment:
+      - Content__Enabled=true
+      - ReverseProxy__Clusters__content-cluster__Destinations__destination1__Address=http://content-service:8080
+
+volumes:
+  content_data:

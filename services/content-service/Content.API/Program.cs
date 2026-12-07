@@ -1,0 +1,54 @@
+using System.Security.Claims;
+using System.Text.Json.Serialization;
+using Content.API;
+using Content.Application;
+using Content.Infrastructure;
+using EduPlatform.Shared.Infrastructure.Extensions;
+using EduPlatform.Shared.Infrastructure.Observability;
+using EduPlatform.Shared.Security.Extensions;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.EntityFrameworkCore;
+
+// İçerik servisi (ADR-002): authoring, review, versions and publishing of all learning content.
+var builder = WebApplication.CreateBuilder(args);
+var migrationOnly = args.Any(argument =>
+    string.Equals(argument, "--migrate-only", StringComparison.OrdinalIgnoreCase));
+var connectionString = builder.Configuration["CONTENT_CONNECTION_STRING"]
+    ?? builder.Configuration.GetConnectionString("Content")
+    ?? throw new InvalidOperationException("Content database connection is not configured.");
+builder.Services.AddDbContext<ContentDbContext>(options => options.UseContentDatabase(connectionString));
+
+if (migrationOnly)
+{
+    await using var migrationApp = builder.Build();
+    await using var migrationScope = migrationApp.Services.CreateAsyncScope();
+    var migrationDb = migrationScope.ServiceProvider.GetRequiredService<ContentDbContext>();
+    await migrationDb.Database.MigrateAsync();
+    return;
+}
+
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddScoped<IContentLibraries, ContentLibraries>();
+builder.Services.AddEduPlatformOpenTelemetry(builder.Configuration, builder.Environment, "EduPlatform.Content");
+
+builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+builder.Services.AddCustomAuthentication(builder.Configuration);
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy(ContentPolicies.Admin, policy => policy.RequireAuthenticatedUser()
+        .RequireRole("SystemAdmin")
+        .RequireAssertion(context => Guid.TryParse(context.User.FindFirstValue("sub"), out var id) && id != Guid.Empty));
+});
+builder.Services.AddGlobalExceptionHandler();
+builder.Services.AddHealthChecks().AddDbContextCheck<ContentDbContext>("content-db", tags: ["ready"]);
+
+var app = builder.Build();
+app.UseExceptionHandler();
+app.UseAuthentication();
+app.UseAuthorization();
+app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false }).AllowAnonymous();
+app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") }).AllowAnonymous();
+app.MapContentEndpoints();
+app.Run();
+
+public partial class Program { }
