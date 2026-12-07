@@ -91,3 +91,56 @@ public interface ICurriculumManagement
     Task<CurriculumNode> MoveAsync(string kind, Guid id, CurriculumMoveRequest request, Guid user, CancellationToken cancellationToken);
     Task<CurriculumNode> SetActiveAsync(string kind, Guid id, CurriculumStatusRequest request, Guid user, CancellationToken cancellationToken);
 }
+
+// ---------------------------------------------------------------- step 4b, second part: links, sources, YKS scopes, bulk status
+
+public sealed record CurriculumLinkQuery(string? Status = "pending", string? ExamCode = null, Guid? LessonId = null, string? Source = null,
+    string? Search = null, int Page = 1, int PageSize = 50);
+
+public sealed record CurriculumLinkRow(Guid TopicId, string TopicPath, string LessonName, string? ExamCode, Guid OutcomeId, string OutcomeCode,
+    string OutcomeText, string Evidence, string Source, string Status, DateTime? ReviewedAt);
+
+public sealed record CurriculumLinkPage(IReadOnlyList<CurriculumLinkRow> Items, int TotalCount);
+
+public sealed record CurriculumLinkKey(Guid TopicId, Guid OutcomeId);
+
+/// <param name="Decision">approve, unapprove (back to the queue) or reject.</param>
+public sealed record CurriculumLinkReviewRequest(IReadOnlyList<CurriculumLinkKey> Items, string Decision, string Reason);
+
+public sealed record CurriculumSkip(Guid Id, Guid? OtherId, string Reason);
+
+/// <param name="ChangeSet">The change set that recorded the changes; null when nothing changed.</param>
+public sealed record CurriculumBatchResult(int Changed, IReadOnlyList<CurriculumSkip> Skipped, long? ChangeSet);
+
+public sealed record CurriculumOutcomeTopic(Guid TopicId, string TopicPath, string Status, bool IsActive);
+
+public sealed record CurriculumOutcomeSourceRequest(string? SourceUrl, IReadOnlyList<CurriculumSourceId>? SourceIds, string Reason);
+
+public sealed record CurriculumOutcomeSourceView(Guid OutcomeId, string SourceKind, string? SourceUrl, IReadOnlyList<CurriculumSourceId> SourceIds,
+    long? ChangeSet = null);
+
+public sealed record CurriculumYksScopeItem(string ScoreType, string TestCode, string ExamCode, string? ForeignLanguage, IReadOnlyList<Guid>? ExcludedOutcomeIds);
+
+public sealed record CurriculumYksScopeRequest(IReadOnlyList<CurriculumYksScopeItem> Scopes, string Reason);
+
+public sealed record CurriculumYksScopeView(IReadOnlyList<CurriculumYksScopeItem> Scopes, long? ChangeSet = null);
+
+public sealed record CurriculumYksTestCode(string Code, string ExamCode, string Label);
+
+/// <param name="Kind">exams, lessons, units, topics or outcomes.</param>
+public sealed record CurriculumBulkStatusRequest(string Kind, IReadOnlyList<Guid> Ids, bool Active, bool IncludeDescendants, string Reason);
+
+/// <summary>"Müfredat Yönetimi" tools moved from Koçluk (CoachingCatalogAdminToolsService), curriculum data only.</summary>
+public interface ICurriculumTools
+{
+    Task<CurriculumLinkPage> LinksAsync(CurriculumLinkQuery query, CancellationToken cancellationToken);
+    Task<IReadOnlyList<string>> LinkSourcesAsync(CancellationToken cancellationToken);
+    Task<CurriculumBatchResult> ReviewLinksAsync(CurriculumLinkReviewRequest request, Guid user, CancellationToken cancellationToken);
+    Task<IReadOnlyList<CurriculumOutcomeTopic>> OutcomeTopicsAsync(Guid outcomeId, CancellationToken cancellationToken);
+    Task<CurriculumOutcomeSourceView> OutcomeSourceAsync(Guid outcomeId, CancellationToken cancellationToken);
+    Task<CurriculumOutcomeSourceView> SaveOutcomeSourceAsync(Guid outcomeId, CurriculumOutcomeSourceRequest request, Guid user, CancellationToken cancellationToken);
+    Task<IReadOnlyList<CurriculumYksTestCode>> YksTestCodesAsync(CancellationToken cancellationToken);
+    Task<CurriculumYksScopeView> YksScopesAsync(Guid topicId, CancellationToken cancellationToken);
+    Task<CurriculumYksScopeView> SaveYksScopesAsync(Guid topicId, CurriculumYksScopeRequest request, Guid user, CancellationToken cancellationToken);
+    Task<CurriculumBatchResult> BulkStatusAsync(CurriculumBulkStatusRequest request, Guid user, CancellationToken cancellationToken);
+}

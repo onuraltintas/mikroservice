@@ -132,6 +132,15 @@ public sealed class CurriculumOutcome
 
     public void SetArchived(bool archived) => IsArchived = archived;
 
+    /// <summary>Sets or clears the source link; an exam-skill outcome always keeps one (Koçluk's rule).</summary>
+    public void SetSourceUrl(string? url)
+    {
+        var value = Rule.OptionalHttps(url, "Curriculum.OutcomeInvalid");
+        if (value is null && SourceKind == OutcomeSourceKinds.ExamSkill)
+            throw Rule.Invalid("Curriculum.OutcomeInvalid", "Sınav becerisi kazanımlarının kaynak adresi boş bırakılamaz.");
+        SourceUrl = value;
+    }
+
     /// <summary>The programme and kind stay; a new programme link is a new outcome (same rule as Koçluk).</summary>
     public void Edit(string code, string name, string? notes, int? sourcePage, int displayOrder)
     {
@@ -239,6 +248,13 @@ public sealed class YksScope
             TopicId = topicId, ExamCode = exam, ScoreType = scoreType, TestCode = Rule.Text(testCode, 40, "Curriculum.YksScopeInvalid"),
             ForeignLanguage = foreignLanguage, Evidence = Rule.Text(evidence, 2000, "Curriculum.YksScopeInvalid"), ExcludedOutcomeIds = excluded
         };
+    }
+
+    public void ExcludeOutcomes(IEnumerable<Guid> outcomeIds)
+    {
+        var ids = outcomeIds.Distinct().Order().ToArray();
+        if (ids.Any(id => id == Guid.Empty)) throw Rule.Invalid("Curriculum.YksScopeInvalid", "Geçerli kapsam dışı kazanım kimlikleri belirtin.");
+        ExcludedOutcomeIds = ids;
     }
 }
 

@@ -253,4 +253,64 @@ public sealed class CurriculumManagementTests : IAsyncLifetime
         mappings = again.GetProperty("mappings").EnumerateArray().ToDictionary(x => x.GetProperty("topicId").GetGuid(), x => x.GetProperty("status").GetString());
         Assert.Equal(("rejected", "pending"), (mappings[Other], mappings[Study]));
     }
+
+    [Fact]
+    public async Task Links_are_reviewed_in_bulk_with_skips_and_one_change_set()
+    {
+        var (status, queue) = await Send(HttpMethod.Get, "/links?status=approved");
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Equal("Matematik, TYT / Sayılar / Temel Kavramlar / Rakam ve Sayı", Assert.Single(queue.GetProperty("items").EnumerateArray()).GetProperty("topicPath").GetString());
+        var items = new[] { new { topicId = Study, outcomeId = Outcome }, new { topicId = Other, outcomeId = Outcome } };
+        var (_, review) = await Send(HttpMethod.Post, "/links/review", new { items, decision = "reject", reason = "Kapsam dışı bulundu" });
+        Assert.Equal(1, review.GetProperty("changed").GetInt32());
+        Assert.Equal("Bağlantı bulunamadı.", Assert.Single(review.GetProperty("skipped").EnumerateArray()).GetProperty("reason").GetString());
+        var payload = await Payload(review.GetProperty("changeSet").GetInt64());
+        Assert.Equal(new[] { $"{Study}/{Outcome}" }, Ids(payload, "upserts", "topicOutcomes"));
+        var (_, again) = await Send(HttpMethod.Post, "/links/review", new { items, decision = "reject", reason = "Kapsam dışı bulundu" });
+        Assert.Equal((0, JsonValueKind.Null), (again.GetProperty("changed").GetInt32(), again.GetProperty("changeSet").ValueKind));
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Post, "/links/review", new { items, decision = "delete", reason = "Silinsin istendi" })).Status);
+    }
+
+    [Fact]
+    public async Task Outcome_source_ids_and_YKS_scopes_are_replaced_and_their_removed_rows_are_deleted()
+    {
+        var (_, saved) = await Send(HttpMethod.Put, $"/outcomes/{Outcome}/source", new
+            { sourceUrl = "https://meb.gov.tr/program", sourceIds = new[] { new { source = "meb", sourceId = "M.1.1" } }, reason = "MEB kimliği eklendi" });
+        Assert.Equal("M.1.1", Assert.Single(saved.GetProperty("sourceIds").EnumerateArray()).GetProperty("sourceId").GetString());
+        var (_, cleared) = await Send(HttpMethod.Put, $"/outcomes/{Outcome}/source", new { sourceUrl = (string?)null, sourceIds = Array.Empty<object>(), reason = "Kimlik yanlıştı" });
+        var removed = await Payload(cleared.GetProperty("changeSet").GetInt64());
+        Assert.Single(Ids(removed, "deletes", "outcomeSources"));
+        Assert.Equal(new[] { Outcome.ToString() }, Ids(removed, "upserts", "outcomes"));
+
+        var (status, scopes) = await Send(HttpMethod.Put, $"/topics/{Study}/yks-scopes", new
+            { scopes = new[] { new { scoreType = "tyt", testCode = "TYT.MAT", examCode = "TYT", excludedOutcomeIds = new[] { Outcome } } }, reason = "ÖSYM kılavuzu" });
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Equal("TYT.MAT", Assert.Single(scopes.GetProperty("scopes").EnumerateArray()).GetProperty("testCode").GetString());
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Put, $"/topics/{Study}/yks-scopes", new
+            { scopes = new[] { new { scoreType = "SAY", testCode = "TYT.MAT", examCode = "AYT", excludedOutcomeIds = Array.Empty<Guid>() } }, reason = "Yanlış oturum" })).Status);
+        var (_, none) = await Send(HttpMethod.Put, $"/topics/{Study}/yks-scopes", new { scopes = Array.Empty<object>(), reason = "Kapsam kaldırıldı" });
+        var gone = await Payload(none.GetProperty("changeSet").GetInt64());
+        var key = Assert.Single(gone.GetProperty("deletes").GetProperty("yksScopes").EnumerateArray());
+        Assert.Equal(("TYT", "TYT.MAT"), (key.GetProperty("ScoreType").GetString(), key.GetProperty("TestCode").GetString()));
+    }
+
+    [Fact]
+    public async Task Bulk_deactivation_goes_children_first_and_archives_outcomes_no_active_topic_links_to()
+    {
+        var (status, result) = await Send(HttpMethod.Post, "/bulk/status", new
+            { kind = "units", ids = new[] { Unit, Guid.NewGuid() }, active = false, includeDescendants = true, reason = "Ünite programdan çıktı" });
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Equal(5, result.GetProperty("changed").GetInt32()); // the unit, three topics, the outcome
+        Assert.Equal("Kayıt bulunamadı.", Assert.Single(result.GetProperty("skipped").EnumerateArray()).GetProperty("reason").GetString());
+        var payload = await Payload(result.GetProperty("changeSet").GetInt64());
+        Assert.Equal(3, Ids(payload, "upserts", "topics").Count());
+        Assert.Equal(new[] { Outcome.ToString() }, Ids(payload, "upserts", "outcomes"));
+        await using var db = Db();
+        Assert.True((await db.Outcomes.SingleAsync(x => x.Id == Outcome)).IsArchived);
+
+        var (_, back) = await Send(HttpMethod.Post, "/bulk/status", new
+            { kind = "units", ids = new[] { Unit }, active = true, includeDescendants = true, reason = "Ünite geri geldi" });
+        Assert.Equal(5, back.GetProperty("changed").GetInt32());
+    }
 }
+

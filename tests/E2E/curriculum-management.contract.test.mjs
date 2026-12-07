@@ -13,7 +13,11 @@ test('the tree is managed by the system admin under /api/curriculum/v1/managemen
   assert.doesNotMatch(endpoints, /management\.MapDelete/, 'Nodes are deactivated or archived, never deleted.');
   for (const route of ['"/children"', '"/{kind}/{id:guid}"', '"/{kind}"', '"/{kind}/{id:guid}/move"', '"/{kind}/{id:guid}/status"'])
     assert.ok(endpoints.includes(route), route);
-  assert.doesNotMatch(service, /db\.(Topics|Units|Lessons|Outcomes|Exams|OfficialEditions|OfficialTopics)\.Remove/);
+  const tools = read('services/curriculum-service/Curriculum.Infrastructure/CurriculumToolsService.cs');
+  for (const code of [service, tools]) assert.doesNotMatch(code, /db\.(Topics|Units|Lessons|Outcomes|Exams|OfficialEditions|OfficialTopics|TopicOutcomes)\.Remove/,
+    'Nodes are deactivated and topic–outcome links rejected; only source ids and YKS scopes are removed.');
+  for (const route of ['"/links"', '"/links/review"', '"/outcomes/{id:guid}/source"', '"/topics/{id:guid}/yks-scopes"', '"/bulk/status"'])
+    assert.ok(endpoints.includes(route), route);
 });
 
 test('every edit is one transaction that checks the fingerprint and records one change set with the reason', () => {

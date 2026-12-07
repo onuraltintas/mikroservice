@@ -43,6 +43,26 @@ public static class CurriculumEndpoints
         management.MapPut("/{kind}/{id:guid}/status", (string kind, Guid id, CurriculumStatusRequest request, ClaimsPrincipal user, ICurriculumManagement service,
             CancellationToken cancellationToken) => service.SetActiveAsync(kind, id, request, UserId(user), cancellationToken));
 
+        // Step 4b, second part: the link review queue, outcome sources, YKS scopes and bulk status (Koçluk's tools).
+        management.MapGet("/links", ([AsParameters] CurriculumLinkQuery query, ICurriculumTools tools, CancellationToken cancellationToken) =>
+            tools.LinksAsync(query, cancellationToken));
+        management.MapGet("/links/sources", (ICurriculumTools tools, CancellationToken cancellationToken) => tools.LinkSourcesAsync(cancellationToken));
+        management.MapPost("/links/review", (CurriculumLinkReviewRequest request, ClaimsPrincipal user, ICurriculumTools tools, CancellationToken cancellationToken) =>
+            tools.ReviewLinksAsync(request, UserId(user), cancellationToken));
+        management.MapGet("/outcomes/{id:guid}/topics", (Guid id, ICurriculumTools tools, CancellationToken cancellationToken) =>
+            tools.OutcomeTopicsAsync(id, cancellationToken));
+        management.MapGet("/outcomes/{id:guid}/source", (Guid id, ICurriculumTools tools, CancellationToken cancellationToken) =>
+            tools.OutcomeSourceAsync(id, cancellationToken));
+        management.MapPut("/outcomes/{id:guid}/source", (Guid id, CurriculumOutcomeSourceRequest request, ClaimsPrincipal user, ICurriculumTools tools,
+            CancellationToken cancellationToken) => tools.SaveOutcomeSourceAsync(id, request, UserId(user), cancellationToken));
+        management.MapGet("/yks-test-codes", (ICurriculumTools tools, CancellationToken cancellationToken) => tools.YksTestCodesAsync(cancellationToken));
+        management.MapGet("/topics/{id:guid}/yks-scopes", (Guid id, ICurriculumTools tools, CancellationToken cancellationToken) =>
+            tools.YksScopesAsync(id, cancellationToken));
+        management.MapPut("/topics/{id:guid}/yks-scopes", (Guid id, CurriculumYksScopeRequest request, ClaimsPrincipal user, ICurriculumTools tools,
+            CancellationToken cancellationToken) => tools.SaveYksScopesAsync(id, request, UserId(user), cancellationToken));
+        management.MapPost("/bulk/status", (CurriculumBulkStatusRequest request, ClaimsPrincipal user, ICurriculumTools tools, CancellationToken cancellationToken) =>
+            tools.BulkStatusAsync(request, UserId(user), cancellationToken));
+
         // Not under /api: the gateway never routes it. Read copies (Koçluk, the content service) call it with the shared
         // service key when they see a gap in the change-set sequence (ADR-003, decision 5).
         app.MapGet($"{InternalPrefix}/change-sets", async ([FromQuery] long? after, [FromQuery] int? limit, HttpRequest request,
