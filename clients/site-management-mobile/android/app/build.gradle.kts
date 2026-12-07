@@ -36,6 +36,12 @@ android {
             signingConfig = signingConfigs.getByName("debug")
         }
     }
+
+    // 07.12.2026: the release lint pass crashes inside plugin sources (image_picker, firebase_core) on JDK 17
+    // ("List.removeLast()" is a JDK 21 method). It is a check only; the app is still built and analysed by flutter analyze.
+    lint {
+        checkReleaseBuilds = false
+    }
 }
 
 kotlin {
