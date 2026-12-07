@@ -29,6 +29,7 @@
   <ItemGroup>
     <ProjectReference Include="../../../services/identity-service/Identity.API/Identity.API.csproj" />
     <ProjectReference Include="../../../services/coaching-service/Coaching.API/Coaching.API.csproj" />
+    <ProjectReference Include="../../Shared.Curriculum.Testing/Shared.Curriculum.Testing.csproj" />
     <ProjectReference Include="../../../services/notification-service/Notification.API/Notification.API.csproj" />
     <ProjectReference Include="../../../services/speed-reading-service/SpeedReading.API/SpeedReading.API.csproj" />
     <ProjectReference Include="../../../services/api-gateway/EduPlatform.Gateway.csproj" />

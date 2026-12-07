@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- ADR-003 B3.1: an in-memory curriculum service for the tests of services that read the curriculum (Koçluk). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../shared/EduPlatform.Shared.Curriculum/EduPlatform.Shared.Curriculum.csproj" />
+    <ProjectReference Include="../../services/curriculum-service/Curriculum.Domain/Curriculum.Domain.csproj" />
+  </ItemGroup>
+</Project>

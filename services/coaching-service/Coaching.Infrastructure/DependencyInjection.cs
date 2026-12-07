@@ -1,3 +1,4 @@
+using EduPlatform.Shared.Curriculum;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -229,6 +230,10 @@ public static class DependencyInjection
             services.AddHostedService<Coaching.Infrastructure.Privacy.CoachingFinancialRetentionWorker>();
         services.AddSingleton<IAdminAuditWriter, CoachingAdminAuditWriter>();
         services.AddAdminAuditClientDataRetention<CoachingAdminAuditClientDataPurger>(configuration);
+        // ADR-003 B3.1: Koçluk reads the curriculum and the targets from the curriculum service through the shared client
+        // (memory cache, stale fallback, pause after repeated failures). Readers switch to it step by step (B3.2–B3.4); the
+        // cache refresher runs only where the curriculum service is deployed (Curriculum:Client:RefreshCache).
+        services.AddCurriculumClient(configuration, refreshCache: configuration.GetValue("Curriculum:Client:RefreshCache", false));
         // ADR-003, step 3 (shadow mode): Koçluk compares its catalog with the curriculum service and only counts the differences.
         services.AddScoped<Coaching.Infrastructure.Catalogs.CoachingCurriculumCopyReader>();
         services.AddScoped<Coaching.Infrastructure.Catalogs.CurriculumShadowProcessor>();

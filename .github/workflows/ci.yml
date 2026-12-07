@@ -100,6 +100,7 @@ jobs:
           node --test tests/E2E/curriculum-sync.contract.test.mjs
           node --test tests/E2E/curriculum-management.contract.test.mjs
           node --test tests/E2E/curriculum-targets.contract.test.mjs
+          node --test tests/E2E/coaching-curriculum-client.contract.test.mjs
           node --test tests/E2E/curriculum-cutover.contract.test.mjs
           node --test tests/E2E/site-takip-wiring.contract.test.mjs
           node --test tests/E2E/site-takip-phone-links.contract.test.mjs
