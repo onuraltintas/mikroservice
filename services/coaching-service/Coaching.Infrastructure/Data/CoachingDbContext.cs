@@ -42,6 +42,8 @@ public class CoachingDbContext : DbContext
     public DbSet<CoachingReminderReceipt> CoachingReminderReceipts => Set<CoachingReminderReceipt>();
     /// <summary>ADR-003, step 3: the results of shadow-mode comparisons with the curriculum service.</summary>
     public DbSet<CurriculumShadowRun> CurriculumShadowRuns => Set<CurriculumShadowRun>();
+    /// <summary>ADR-003, step 4a: Koçluk's place in the curriculum service's change feed.</summary>
+    public DbSet<CurriculumSyncEntry> CurriculumSyncEntries => Set<CurriculumSyncEntry>();
     public DbSet<CoachingFeeAgreement> CoachingFeeAgreements => Set<CoachingFeeAgreement>();
     public DbSet<CoachingFeeInstallment> CoachingFeeInstallments => Set<CoachingFeeInstallment>();
     public DbSet<CoachingFeePayment> CoachingFeePayments => Set<CoachingFeePayment>();

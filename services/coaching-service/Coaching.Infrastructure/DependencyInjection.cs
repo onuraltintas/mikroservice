@@ -238,6 +238,14 @@ public static class DependencyInjection
         }).AddCorrelationIdPropagation();
         if (configuration.GetValue("Curriculum:Shadow:Enabled", false))
             services.AddHostedService<Coaching.Infrastructure.Catalogs.CurriculumShadowWorker>();
+        // ADR-003, step 4a (change feed): Koçluk applies the curriculum service's change sets to its copy, once started.
+        services.AddScoped<Coaching.Infrastructure.Catalogs.CurriculumSyncProcessor>();
+        services.AddHttpClient<Coaching.Application.CatalogAdministration.ICurriculumChangeFeed, Coaching.Infrastructure.ExternalServices.CurriculumChangeFeedClient>(client =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(30);
+        }).AddCorrelationIdPropagation();
+        if (configuration.GetValue("Curriculum:Sync:Enabled", false))
+            services.AddHostedService<Coaching.Infrastructure.Catalogs.CurriculumSyncWorker>();
         services.AddScoped<Coaching.Application.CatalogAdministration.ICoachingAdminCatalogReader, Coaching.Infrastructure.Catalogs.CoachingAdminCatalogReader>();
         services.AddScoped<Coaching.Application.CatalogAdministration.ICoachingCatalogDeletionService, Coaching.Infrastructure.Catalogs.CoachingCatalogDeletionService>();
         services.AddScoped<Coaching.Application.CatalogAdministration.ICoachingCatalogManagementService, Coaching.Infrastructure.Catalogs.CoachingCatalogManagementService>();

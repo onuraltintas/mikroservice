@@ -63,6 +63,8 @@ services:
     environment:
       - Services__CurriculumService=http://curriculum-service:8080
       - Curriculum__Shadow__Enabled=${CURRICULUM_SHADOW_ENABLED:-false}
+      # Step 4a: apply the change feed (off until the cut-over; an admin also starts it after a matching shadow run).
+      - Curriculum__Sync__Enabled=${CURRICULUM_SYNC_ENABLED:-false}
 
   api-gateway:
     environment:

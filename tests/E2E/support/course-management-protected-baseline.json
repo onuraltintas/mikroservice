@@ -1138,7 +1138,7 @@
     "services/coaching-service/Coaching.Infrastructure/Configurations/ExamConfiguration.cs": "0f4d35f2fe498a3f3ab0b189853c55235e7a4ac8a2f17cadc70da2663d73c55c",
     "services/coaching-service/Coaching.Infrastructure/Data/CoachingAdminAuditClientDataPurger.cs": "3ab4e32b31713bd36997f49c839a676e702bbed360b02f8cddcc3120ae7f0130",
     "services/coaching-service/Coaching.Infrastructure/Data/CoachingAdminAuditWriter.cs": "54514d526a2041e478eb1dd27645774457083aca7d1e04adc7b3b2b49e5004af",
-    "services/coaching-service/Coaching.Infrastructure/Data/CoachingDbContext.cs": "ddb82e64e19d207b359c9ea327a796d67ae7ddce2068b1a9237a5be5fe3e6ffa",
+    "services/coaching-service/Coaching.Infrastructure/Data/CoachingDbContext.cs": "64ed93054f7370c8ed30e8c699e3c099df2a9281a8934d3712ccae392350696f",
     "services/coaching-service/Coaching.Infrastructure/Data/CoachingDesignTimeDbContextFactory.cs": "8c9b2267cb5dd5e533e243059ae3e18cb961d5f0017bfb68dc9a5d083fb3b79e",
     "services/coaching-service/Coaching.Infrastructure/Data/Configurations/CoachingFeeConfigurations.cs": "b47e2ea14b3c223a9e999d5538cd52b2b8556a1776bd21e61d5dd9b59890193b",
     "services/coaching-service/Coaching.Infrastructure/Data/Configurations/CoachingProfileConfigurations.cs": "bcf594dfaa2817a27338763cdedc12fb95ef77fd390c4d771ad9ff8e0b6f9e1f",
@@ -1361,8 +1361,8 @@
     "services/coaching-service/Coaching.Infrastructure/Data/Migrations/20261124090000_StudentCanPlanOwnStudy.cs": "e5ccbbcb5d7883df99bd39ff42b6c81862e6c4ba5a120d2770934035f8d8cff9",
     "services/coaching-service/Coaching.Infrastructure/Data/Migrations/20261125090000_PlanEndingReminder.Designer.cs": "f9795e8cff80444e92eda821be832d683752a679c99fd8dfff597fef4f6dc04a",
     "services/coaching-service/Coaching.Infrastructure/Data/Migrations/20261125090000_PlanEndingReminder.cs": "e034e7e8cd30211b2ee146ffc3b71be760789213920fa5fbdba838d4b6db641f",
-    "services/coaching-service/Coaching.Infrastructure/Data/Migrations/CoachingDbContextModelSnapshot.cs": "c02dd443b5ab1cb9b471f40a1d541558727dcbab030ac2e94275c642a7f33788",
-    "services/coaching-service/Coaching.Infrastructure/DependencyInjection.cs": "008ed53288a06fdd1e13487eeb1d6aff5693e5d6146fe64762ea992b35606037",
+    "services/coaching-service/Coaching.Infrastructure/Data/Migrations/CoachingDbContextModelSnapshot.cs": "464f45bad88752e4093e395c0a31165f0cc257f25188b016c605e9f668c3bfac",
+    "services/coaching-service/Coaching.Infrastructure/DependencyInjection.cs": "005dcb4df6c05cc3a52da425016ca2a074cbe966382765e3d0853eaaf7729c09",
     "services/coaching-service/Coaching.Infrastructure/ExternalServices/CoachingAccountDirectoryClient.cs": "f9d226b4bf1a55d5e12a301e3d69d625bdc99775ec62c627ff0aaa4e8d82f278",
     "services/coaching-service/Coaching.Infrastructure/ExternalServices/CoachingBillingAccessClient.cs": "0baa4674dbcd8a51a04fce2790890f9ae8b97ae45a3e06258bf6f308b0c41161",
     "services/coaching-service/Coaching.Infrastructure/ExternalServices/CoachingBillingSeatsClient.cs": "5816ee6ef65ecbb44f2d221b4138b1059bb5a729d71a1301cc2a4e588af39d6c",
@@ -1928,7 +1928,17 @@
     "services/coaching-service/Coaching.Infrastructure/Data/Configurations/CurriculumShadowRunConfiguration.cs": "625ce12e1fa56b6b0b1e971453d1b0beea0cc03e7f82a31c4a6c3297d2808618",
     "services/coaching-service/Coaching.Infrastructure/Data/Migrations/20261207140000_CurriculumShadowRuns.Designer.cs": "60cfa6dda7dbdfa05cd0168a911b6767e9a303257c5957c08e168eb595bbd676",
     "services/coaching-service/Coaching.Infrastructure/Data/Migrations/20261207140000_CurriculumShadowRuns.cs": "140a8751a69c7652ac07e90e7cb129ccd6540b397c73d55cfecb4c4e6d67e686",
-    "services/coaching-service/Coaching.Infrastructure/ExternalServices/CurriculumSnapshotClient.cs": "a181c0ac5487eefe2befbd0de195eeb2c8dbc0ff808f6c33336806f5a1b4e341"
+    "services/coaching-service/Coaching.Infrastructure/ExternalServices/CurriculumSnapshotClient.cs": "a181c0ac5487eefe2befbd0de195eeb2c8dbc0ff808f6c33336806f5a1b4e341",
+    "services/coaching-service/Coaching.API/Controllers/CoachingCurriculumSyncAdminController.cs": "db3381b720f1c6a3fe6e1590515d8d305cc0811d670593a8bc8615099655e63e",
+    "services/coaching-service/Coaching.Application/CatalogAdministration/CurriculumSync.cs": "b7232a72baa6f1103fc1cc3cd5e60ab7e50ccdbe6768f813dfc764dde518d9e0",
+    "services/coaching-service/Coaching.Domain/Entities/CurriculumSyncEntry.cs": "bd6015875c5818bd7e715f580ce32e5293127e6e545a38ff374e05c63d3417f8",
+    "services/coaching-service/Coaching.Infrastructure/Catalogs/CurriculumApplySql.cs": "496f89d4b7575d985f7d4dfb43ffde661a5fe034cc5bf477a117302e00244f72",
+    "services/coaching-service/Coaching.Infrastructure/Catalogs/CurriculumSyncProcessor.cs": "3bcc6e429be0e10a00f239a9c10ebc1e527bf28ec4aeb089d6a3eebfe1c7896c",
+    "services/coaching-service/Coaching.Infrastructure/Catalogs/CurriculumSyncWorker.cs": "ab12e74f36f3d67fc32eeaf639514b0cb4f5ce7a53742d62d09fd64a28053bc6",
+    "services/coaching-service/Coaching.Infrastructure/Data/Configurations/CurriculumSyncEntryConfiguration.cs": "2e5a8fa48e151cf6392049e5b77d43d538c60da0fb9a570f8eca4a2b9d2e5e4c",
+    "services/coaching-service/Coaching.Infrastructure/Data/Migrations/20261207150000_CurriculumSyncLog.Designer.cs": "07d59b748405d8d0971ea57e2aee90d9d08f5548e71dfb12bbeaad42feadb5ea",
+    "services/coaching-service/Coaching.Infrastructure/Data/Migrations/20261207150000_CurriculumSyncLog.cs": "c5db4b8e26796d9735c11093b594e1ed3b7299ef6df12dd2709962305f96f92f",
+    "services/coaching-service/Coaching.Infrastructure/ExternalServices/CurriculumChangeFeedClient.cs": "2d4f8f079912d18ed4c2192abd60578971fd0f8845da199fd0fd1720005465f4"
   },
   "routes": {
     "identity-platform-legal-pages-admin-route": {
