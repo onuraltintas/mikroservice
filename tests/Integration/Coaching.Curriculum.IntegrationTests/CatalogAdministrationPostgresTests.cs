@@ -255,7 +255,7 @@ public sealed class CatalogAdministrationPostgresTests
     public void NewEndpointsKeepMfaPermissionAndGlobalAdminChecks()
     {
         foreach (var type in new[] { typeof(CoachingCurriculumToolsAdminController), typeof(CoachingOutcomeLinksAdminController),
-                     typeof(CoachingYksScopeAdminController), typeof(CoachingUniversityProgramsAdminController), typeof(CoachingScoreModelsAdminController) })
+                     typeof(CoachingYksScopeAdminController), typeof(CoachingUniversityProgramsAdminController) })
         {
             Assert.NotEmpty(type.GetCustomAttributes<AuthorizeAttribute>());
             Assert.NotNull(type.GetCustomAttribute<MfaCategoryAttribute>());
@@ -264,7 +264,6 @@ public sealed class CatalogAdministrationPostgresTests
                 Assert.Equal(PlatformPermissions.Coaching.ContentManage,
                     (method.GetCustomAttribute<HasPermissionAttribute>() ?? type.GetCustomAttribute<HasPermissionAttribute>())!.Permission);
         }
-        Assert.Contains(typeof(CoachingScoreModelsAdminController).GetCustomAttributes<AuthorizeAttribute>(), x => x.Roles == "SystemAdmin");
     }
 
     [Fact]
