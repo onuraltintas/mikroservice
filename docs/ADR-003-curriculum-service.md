@@ -42,6 +42,8 @@ Bağlantılar `Restrict` silme kuralıyla korunur; öğrencinin seçtiği bir ko
 
 ## Karar
 
+> **Güncel karar (7 Aralık 2026, 21:30):** aşağıdaki "yerinde okuma kopyası" yaklaşımı geçicidir; yerine sondaki "Karar değişikliği: tek kaynak, hiçbir serviste kopya yok" bölümü geçer.
+
 1. Yeni `curriculum-service` kazanım ağacının **tek yazarı** olur. Sahip olduğu veriler: sınav tanımları
    ve kodları; müfredat sürümleri; ders, ünite, konu, kazanım ve alt kazanım (mikro kazanım); resmî
    program baskıları ve kaynak bağlantıları; konu–kazanım bağlantıları ve onayları; YKS kapsamı.
@@ -132,24 +134,66 @@ Bağlantılar `Restrict` silme kuralıyla korunur; öğrencinin seçtiği bir ko
   tutarlılığı sağlar; gölge kip ve sayım karşılaştırması kesmeden önce bunu kanıtlar.
 - Yeni KM içerik paketleri (sınav, kazanım, kapsam) Koçluk'a değil curriculum-service'e yüklenir.
 
-## Ek (7 Aralık 2026): diğer servisler sorar, kopya tutmaz
+## Karar değişikliği (7 Aralık 2026, 21:30): tek kaynak, hiçbir serviste kopya yok
 
-Karar: müfredat tek yerde, curriculum-service'te durur ve oradan yönetilir. Koçluk dışındaki servisler müfredatın
-kopyasını tutmaz; yalnız düğüm kimliklerini saklar ve gerektiğinde curriculum-service'e sorar. Sektördeki yerleşik
-ilke "her verinin tek kayıt sahibi" ve "kopyaya ancak gecikme ya da hacim zorunlu kılınca geçilir"dir; eğitim
-standardı 1EdTech CASE'te de içerik, kazanımın kalıcı kimliğini saklar, çerçeveyi yayımlayan sunucu verir.
+Bu bölüm yukarıdaki "yerinde okuma kopyası" kararının yerini alır. Kullanıcı kararı: müfredat servisi kendi başına
+bir servistir; müfredat yalnız orada durur ve yalnız oradan yönetilir. Koçluk, İçerik ve ileride gelecek her servis
+oradan okur; **hiçbir serviste müfredat kopyası olmaz**. Koçluk'taki öğrenciler test öğrencisidir; verileri gerekirse
+silinebilir, bu yüzden geçiş gölge kip ve özellik bayrağı olmadan doğrudan yapılır.
 
-- **Uçlar (servis anahtarı, ağ geçidinden geçmez):**
-  - `POST /internal/curriculum/v1/resolve` `{ids}` → her düğümün türü (ders, ünite, konu, kazanım), kodu, adı, yolu,
-    aktifliği, sınıfı ve sınavı. En çok 500 kimlik.
-  - `POST /internal/curriculum/v1/placements/check` `{lessonId, unitId, topicId, outcomeIds}` → yerin ağaca uyup
-    uymadığı. Kurallar burada, tek yerde: ünite dersin, konu ünitenin ve dersin; her kazanımın konuya, üstündeki ya da
-    altındaki bir konuya onaylı bağlantısı olmalı (konu yoksa dersin bir konusuna); alt kazanım üst kazanımının
-    bağlantısına dayanabilir. Yanlış yer `blocking: true`; pasif ya da arşivlenmiş düğüm `blocking: false`.
-- **İçerik servisi (ADR-002):** soruda yalnız kimlikler ve kazanım rolü durur. Kaydederken yer denetlenir; incelemeye
-  gönderirken pasif düğüm de engeller. Listelerde ve editörde adlar ve yollar o an `resolve` ile alınır; birkaç
-  dakikalık bellek önbelleği yalnız hız içindir. curriculum-service kapalıyken soru metni kaydedilir, yer değişikliği
-  ve incelemeye gönderme bekler (503).
-- **Koçluk:** okuma kopyası geçici bir istisnadır; öğrenci planları katalog tablolarına veritabanı bağlarıyla bağlı
-  olduğu için şimdilik kalır (kullanıcı kararı, 07.12.2026). Kaldırılması ayrıca konuşulacak; yazma zaten yalnız
-  curriculum-service'te (4c).
+Gerekçe (sektör uygulaması): her verinin tek kayıt sahibi olur, başka yerdeki kopyalar en fazla salt okunur önbellektir;
+yerel kopyaya ancak gecikme ya da hacim zorunlu kılınca geçilir, çünkü sıra, tekrar, tazelik ve hata ayıklama sorunları
+getirir; servisler arası tutarlı olması gereken referans veri için ayrı bir servis önerilir. 1EdTech CASE'te de içerik
+ve ölçme sistemleri kazanımın kalıcı kimliğini saklar, çerçeveyi yayımlayan sunucu verir.
+
+### Kurallar
+1. **Sahiplik:** sınavlar, resmî programlar ve konuları, ders, ünite, konu, alt konu, kazanım, alt kazanım, kaynak
+   kimlikleri, konu–kazanım bağlantıları, YKS kapsamı, baskı–ders bağlantıları, ders programı sürümleri yalnız
+   curriculum-service'te.
+2. **Tüketiciler kimlik saklar.** Bir servisin kendi iş verisi müfredat kimlikleriyle o serviste durur ve kopya sayılmaz:
+   Koçluk'ta konu süresi ve verim ağırlığı, kazanım süre tahminleri ve konu payları, sınav oturumları, öğrenci
+   bağlamı ve planları; İçerik'te sorunun yeri. Tarihsel kayıtlar (görevde o gün planlanan kazanımın kodu ve adı) da
+   kopya değil, yapılan işin kaydıdır.
+3. **Veritabanı bağı yok.** Tüketicilerde müfredat tablolarına yabancı anahtar olmaz; geçerlilik müfredat servisinin
+   yer denetimiyle sağlanır. Müfredatta silme yok (pasife alma, arşivleme, bağlantıyı reddetme), bu yüzden kopuk kimlik
+   oluşmaz.
+4. **Okuma sözleşmesi:**
+   - Panel ve uygulamalar: ağ geçidinden `/api/curriculum/v1` (yetkili).
+   - Servisler (servis anahtarı, ağ geçidinden geçmez): `/internal/curriculum/v1` altında `exams`, `lessons`,
+     `lessons/{id}/bundle` (dersin ağacı, onaylı konu–kazanım bağlantıları, kazanımlar, YKS kapsamı, baskı
+     bağlantıları tek cevapta), `resolve`, `placements/check`.
+5. **Ortak istemci:** `shared/EduPlatform.Shared.Curriculum`. Bütün servisler müfredat servisini yalnız bununla çağırır:
+   zaman aşımı, kısa yeniden deneme, devre kesici, bellek önbelleği ve müfredat servisi geçici olarak kapalıyken
+   son bilinen değerle cevap (bayat önbellek). Önbellek kopya değildir: süreli, yalnız bellekte, sahibi her zaman
+   müfredat servisi.
+6. **Değişiklik bildirimi:** değişiklik paketleri (`change_sets`) kalır; tüketiciler bunu yalnız önbelleklerini
+   tazelemek için okur ("şu kimlikler değişti"), veriyi saklamak için değil. RabbitMQ ile bildirim sonraki adımdır.
+7. **Yönetim:** admin panelinde Koçluk'tan bağımsız "Müfredat" bölümü; yalnız müfredat servisine bağlı. Koçluk'a ait
+   alanlar (süre, verim, tahminler, sınav oturumları) Koçluk menüsünde kendi ekranında.
+
+### Geçiş planı
+- **A (müfredat servisi):** A1 iç okuma uçları; A2 ortak istemci; A3 değişiklik bildirimiyle önbellek tazeleme;
+  A4 panelde Müfredat bölümü (toplu içe aktarma, değişiklik geçmişi, kullanım bilgisi); A5 üretime alma.
+- **B (Koçluk):** B1 Koçluk'a ait alanlar kimlik anahtarlı Koçluk tablolarına taşınır, müfredat tablolarına giden
+  yabancı anahtarlar kaldırılır; B2 Koçluk'un müfredat okumaları ortak istemciye geçer (bellekte birleştirme);
+  B3 Koçluk'taki müfredat tabloları, eşitleme/gölge/uygulama kodu, 409 katmanı, eski içe aktarıcılar ve Koçluk içindeki
+  müfredat yönetim uçları ve ekranı kaldırılır.
+- **C (İçerik):** zaten kimlik saklıyor (#286); ortak istemciye geçer.
+- Bu karardan önce yazılan adım 3 (gölge kip), 4a (değişiklik akışının uygulanması) ve 4c'nin 409 katmanı B3'te
+  kaldırılır; yerlerine yukarıdaki kurallar geçer.
+
+### Koçluk envanteri (7 Aralık 2026)
+- Koçluk'taki müfredat tabloları: `study_catalog_exams`, `study_catalog_lessons`, `study_catalog_units`,
+  `study_catalog_topics`, `official_curriculum_editions`, `official_curriculum_topics`, `study_catalog_outcomes`,
+  `study_catalog_outcome_sources`, `study_catalog_topic_outcomes`, `study_catalog_yks_scopes`,
+  `official_curriculum_lesson_bindings`, `curriculum_versions`.
+- Bu tablolarda duran Koçluk verisi (B1'de Koçluk tablosuna): konu `EstimatedMinutes`, `YieldWeight`.
+- Koçluk'un kendi tabloları, bugün müfredata yabancı anahtarla bağlı (B1'de bağ kalkar, kimlik kalır):
+  `study_catalog_exam_sessions` (sınav kodu), `outcome_duration_estimates` (kazanım),
+  `study_catalog_topic_outcome_shares` (konu, kazanım), `study_plan_tasks` (konu), `study_plan_task_outcomes`
+  (kazanım), öğrenci bağlamı (`curriculum_version`, ders, konu), öğrenci konu durumu (konu).
+- Müfredatı okuyan Koçluk kodu (B2): `StudyPlanning` altında 15 dosya (en yoğunları haftalık kazanım planı, öğrenme
+  kurulumu, alıştırma uyarlama, sınav oturumları, konu arama, otomatik plan önizleme, elle plan), `OutcomeScopeBudget`,
+  `YksCatalogEligibility`, veri dışa aktarma.
+- Kaldırılacak Koçluk kodu (B3): `Catalogs` altında yönetim, içe aktarma, yayın, silme, gölge, uygulama SQL'i ve
+  sahiplik; `CurriculumShadowRun`, `CurriculumSyncEntry`; ilgili uçlar ve panel bileşenleri.
