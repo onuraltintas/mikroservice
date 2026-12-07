@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Curriculum.Application;
 using EduPlatform.Shared.Security.Services;
 using Microsoft.AspNetCore.Mvc;
@@ -27,6 +28,21 @@ public static class CurriculumEndpoints
         admin.MapGet("/topics/{id:guid}/outcomes", async (Guid id, ICurriculumReader reader, CancellationToken cancellationToken) =>
             await reader.ListTopicOutcomesAsync(id, cancellationToken) is { } outcomes ? Results.Ok(outcomes) : Results.NotFound());
 
+        // "Müfredat Yönetimi" (ADR-003, step 4b): the tree's nodes. Every edit records one change set for the read copies.
+        var management = admin.MapGroup("/management").AddEndpointFilter(ManagementErrors);
+        management.MapGet("/children", ([AsParameters] CurriculumChildrenQuery query, ICurriculumManagement service, CancellationToken cancellationToken) =>
+            service.ChildrenAsync(query, cancellationToken));
+        management.MapGet("/{kind}/{id:guid}", (string kind, Guid id, ICurriculumManagement service, CancellationToken cancellationToken) =>
+            service.GetAsync(kind, id, cancellationToken));
+        management.MapPost("/{kind}", (string kind, CurriculumSaveRequest request, ClaimsPrincipal user, ICurriculumManagement service,
+            CancellationToken cancellationToken) => service.SaveAsync(kind, null, request, UserId(user), cancellationToken));
+        management.MapPut("/{kind}/{id:guid}", (string kind, Guid id, CurriculumSaveRequest request, ClaimsPrincipal user, ICurriculumManagement service,
+            CancellationToken cancellationToken) => service.SaveAsync(kind, id, request, UserId(user), cancellationToken));
+        management.MapPost("/{kind}/{id:guid}/move", (string kind, Guid id, CurriculumMoveRequest request, ClaimsPrincipal user, ICurriculumManagement service,
+            CancellationToken cancellationToken) => service.MoveAsync(kind, id, request, UserId(user), cancellationToken));
+        management.MapPut("/{kind}/{id:guid}/status", (string kind, Guid id, CurriculumStatusRequest request, ClaimsPrincipal user, ICurriculumManagement service,
+            CancellationToken cancellationToken) => service.SetActiveAsync(kind, id, request, UserId(user), cancellationToken));
+
         // Not under /api: the gateway never routes it. Read copies (Koçluk, the content service) call it with the shared
         // service key when they see a gap in the change-set sequence (ADR-003, decision 5).
         app.MapGet($"{InternalPrefix}/change-sets", async ([FromQuery] long? after, [FromQuery] int? limit, HttpRequest request,
@@ -45,5 +61,27 @@ public static class CurriculumEndpoints
                 ? Results.Unauthorized()
                 : Results.Text(await reader.GetSnapshotJsonAsync(cancellationToken), "application/json"))
             .AllowAnonymous();
+    }
+
+    /// <summary>The admin's id (the policy requires a valid "sub").</summary>
+    private static Guid UserId(ClaimsPrincipal user) => Guid.TryParse(user.FindFirstValue("sub"), out var id) ? id : Guid.Empty;
+
+    /// <summary>A record that changed meanwhile is a 409 the screen answers by reopening it; an unknown record is a 404.</summary>
+    private static async ValueTask<object?> ManagementErrors(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
+    {
+        try
+        {
+            return await next(context);
+        }
+        catch (CurriculumConflictException conflict)
+        {
+            return Results.Problem(conflict.Message, statusCode: StatusCodes.Status409Conflict, title: "Conflict",
+                extensions: new Dictionary<string, object?> { ["code"] = conflict.Code });
+        }
+        catch (KeyNotFoundException missing)
+        {
+            return Results.Problem(missing.Message, statusCode: StatusCodes.Status404NotFound, title: "Not Found",
+                extensions: new Dictionary<string, object?> { ["code"] = "Curriculum.NotFound" });
+        }
     }
 }

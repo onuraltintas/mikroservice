@@ -103,7 +103,13 @@ Bağlantılar `Restrict` silme kuralıyla korunur; öğrencinin seçtiği bir ko
    `coaching.curriculum_sync_log` tablosunda tutar. Uygulama `Curriculum:Sync:Enabled` ile açılır ve yönetici
    `POST /api/coaching-admin/curriculum-sync/start` ile başlatır; başlangıç için son bir saat içindeki en son gölge
    çalıştırması o sıra numarasında farksız eşleşmiş olmalıdır. Uygulanamayan ilk pakette (ör. yeni bir aktarım)
-   durur. **4b:** yönetim uçları curriculum-service'e taşınır. **4c:** yönetim paneli yeni uçlara bağlanır ve
+   durur. **4b:** yönetim uçları curriculum-service'e taşınır (`/api/curriculum/v1/management/...`: children, get,
+   ekle/düzenle, taşı, durum). Kurallar Koçluk'unkiler, yalnız müfredat alanları için; konu süresi, verim ağırlığı,
+   sınav oturumları ve süre tahminleri Koçluk'ta düzenlenir. Kararlar (07.12.2026): düğüm silinmez, pasife alınır
+   ya da arşivlenir (bağlantılar silinebilir); ünite ve konu taşımada yönetici yerinde taşıma ile "kopyala, eskisini
+   pasife al" arasında seçer, çünkü curriculum-service Koçluk'un öğrenci kayıtlarına bakmaz. Her düzenleme parmak izi
+   denetimiyle tek işlemde yapılır ve gerekçesiyle bir değişiklik paketi olarak kaydedilir (paket özeti denetim izidir).
+   Toplu işler, eşleştirme onayı, kaynak kimlikleri, YKS kapsamı ve içe aktarıcılar 4b'nin ikinci parçasıdır. **4c:** yönetim paneli yeni uçlara bağlanır ve
    aşağıdaki 409 kuralı devreye girer. **4d:** üretimde kesme.
    "Müfredat Yönetimi" curriculum-service'e geçer; Koçluk'un curriculum'a ait alanları
    değiştiren yönetim uçları `409` ile "bu kayıt artık Müfredat servisinde düzenleniyor" der; tüketici

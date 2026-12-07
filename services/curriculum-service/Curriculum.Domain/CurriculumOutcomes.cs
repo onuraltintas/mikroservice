@@ -32,6 +32,15 @@ public sealed class OfficialEdition
         };
     }
 
+    public void Edit(string code, string examCode, int? gradeNumber, string subjectName, int yearStart, int yearEnd,
+        string sourceUrl, string documentSha256, string scopeEvidenceUrl)
+    {
+        var valid = Create(Id, code, examCode, gradeNumber, subjectName, yearStart, yearEnd, sourceUrl, documentSha256, scopeEvidenceUrl, PackageSha256);
+        Code = valid.Code; ExamCode = valid.ExamCode; GradeNumber = valid.GradeNumber; SubjectName = valid.SubjectName;
+        AcademicYearStart = valid.AcademicYearStart; AcademicYearEnd = valid.AcademicYearEnd; SourceUrl = valid.SourceUrl;
+        DocumentSha256 = valid.DocumentSha256; ScopeEvidenceUrl = valid.ScopeEvidenceUrl;
+    }
+
     private static string Sha256(string? value, string error) =>
         value is { Length: 64 } && value.All(Uri.IsHexDigit) ? value.ToLowerInvariant() : throw Rule.Invalid(error, "Belge SHA-256 özeti gereklidir.");
 }
@@ -56,6 +65,12 @@ public sealed class OfficialTopic
             Id = Rule.Id(id), EditionId = editionId, Code = Rule.Text(code, 100, "Curriculum.OfficialTopicInvalid"),
             Name = Rule.Text(name, 300, "Curriculum.OfficialTopicInvalid"), OutcomeCount = outcomeCount, LessonPeriods = lessonPeriods
         };
+    }
+
+    public void Edit(string code, string name, int outcomeCount, int? lessonPeriods)
+    {
+        var valid = Create(Id, EditionId, code, name, outcomeCount, lessonPeriods);
+        Code = valid.Code; Name = valid.Name; OutcomeCount = valid.OutcomeCount; LessonPeriods = valid.LessonPeriods;
     }
 }
 
@@ -114,6 +129,15 @@ public sealed class CurriculumOutcome
     }
 
     public void Archive() => IsArchived = true;
+
+    public void SetArchived(bool archived) => IsArchived = archived;
+
+    /// <summary>The programme and kind stay; a new programme link is a new outcome (same rule as Koçluk).</summary>
+    public void Edit(string code, string name, string? notes, int? sourcePage, int displayOrder)
+    {
+        var valid = Create(Id, EditionId, OfficialTopicId, ParentOutcomeId, code, name, notes, sourcePage, SourceKind, SourceUrl, displayOrder, IsArchived);
+        Code = valid.Code; Name = valid.Name; Notes = valid.Notes; SourcePage = valid.SourcePage; DisplayOrder = valid.DisplayOrder;
+    }
 }
 
 /// <summary>An outside identifier of an outcome (for example the old catalog's key).</summary>

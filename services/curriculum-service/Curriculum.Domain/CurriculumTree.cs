@@ -24,6 +24,13 @@ public sealed class CurriculumExam
 
     public void SetActive(bool active) => IsActive = active;
 
+    /// <summary>The code never changes: lessons and editions point at it.</summary>
+    public void Edit(string name, int displayOrder)
+    {
+        var valid = Create(Id, Code, name, displayOrder);
+        Name = valid.Name; DisplayOrder = valid.DisplayOrder;
+    }
+
     /// <summary>Same rule as Koçluk: 1–10 characters, A–Z, 0–9 and underscore.</summary>
     public static string NormalizeCode(string? code)
     {
@@ -88,6 +95,20 @@ public sealed class CurriculumLesson
     }
 
     public void SetActive(bool active) => IsActive = active;
+
+    public void Edit(string name, int? gradeNumber, string? examCode)
+    {
+        var valid = Create(Id, Source, SourceId, name, gradeNumber, examCode, CurriculumVersionId, IsActive);
+        Name = valid.Name; GradeNumber = valid.GradeNumber; ExamCode = valid.ExamCode;
+    }
+
+    /// <summary>Same rule as Koçluk: a lesson's curriculum version is set once; a new version is a new lesson.</summary>
+    public void AssignVersion(Guid versionId)
+    {
+        if (versionId == Guid.Empty || CurriculumVersionId.HasValue && CurriculumVersionId != versionId)
+            throw Rule.Invalid("Curriculum.LessonVersionFixed", "Dersin program sürümü değiştirilemez; yeni ders kaydı oluşturun.");
+        CurriculumVersionId = versionId;
+    }
 }
 
 public sealed class CurriculumUnit
@@ -112,6 +133,16 @@ public sealed class CurriculumUnit
     }
 
     public void SetActive(bool active) => IsActive = active;
+
+    public void Edit(string name, int? displayOrder)
+    {
+        var valid = Create(Id, Source, SourceId, LessonId, name, displayOrder, IsActive);
+        Name = valid.Name; DisplayOrder = valid.DisplayOrder;
+    }
+
+    /// <summary>Moves the unit to another lesson; its topics move with it (<see cref="CurriculumTopic.MoveTo"/>).</summary>
+    public void MoveTo(Guid lessonId) =>
+        LessonId = lessonId != Guid.Empty ? lessonId : throw Rule.Invalid("Curriculum.UnitInvalid", "Hedef dersi seçin.");
 }
 
 /// <summary>A parentless topic is an upper topic; its children are the individual study topics.</summary>
@@ -143,6 +174,18 @@ public sealed class CurriculumTopic
     }
 
     public void SetActive(bool active) => IsActive = active;
+
+    public void Edit(string name, int? displayOrder)
+    {
+        var valid = Create(Id, Source, SourceId, LessonId, UnitId, ParentId, name, displayOrder, IsActive);
+        Name = valid.Name; DisplayOrder = valid.DisplayOrder;
+    }
+
+    public void MoveTo(Guid lessonId, Guid unitId, Guid? parentId)
+    {
+        var valid = Create(Id, Source, SourceId, lessonId, unitId, parentId, Name, DisplayOrder, IsActive);
+        LessonId = valid.LessonId; UnitId = valid.UnitId; ParentId = valid.ParentId;
+    }
 }
 
 internal static class Rule
