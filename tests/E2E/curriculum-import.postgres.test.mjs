@@ -274,3 +274,34 @@ test('change feed: a unit and its topics move to another lesson in one statement
   assert.deepEqual(compare(readAs(snapshotQuery(), 'UTC'), readAs(copyQuery(), 'UTC')), []);
   assert.equal(run(`SELECT count(*) FROM coaching.study_catalog_topics WHERE "LessonId" = '${id(41)}'`), '3');
 });
+
+test('content packs record their edits with curriculum.record_change_set(), and Koçluk applies the change set', { skip }, () => {
+  run(generatedQuery('services/curriculum-service/Curriculum.Infrastructure/CurriculumChangeFunctionSql.cs'));
+  const before = Number(run('SELECT max("Sequence") FROM curriculum.change_sets'));
+  run(`UPDATE curriculum.topics SET "Name" = 'Sayı Basamakları' WHERE "Id" = '${id(40)}';
+       INSERT INTO curriculum.yks_scopes ("TopicId","ExamCode","ScoreType","TestCode","ForeignLanguage","Evidence","ExcludedOutcomeIds")
+         VALUES ('${id(40)}','TYT','TYT','TYT.MAT',null,'ÖSYM 2027',ARRAY[]::uuid[]);
+       DELETE FROM curriculum.yks_scopes WHERE "TopicId" = '${id(7)}';`);
+  const sequence = run(`SELECT curriculum.record_change_set('KM4 paketi: basamaklar', null,
+      ${literal({ topics: [{ Id: id(40) }, { Id: id(40) }], yksScopes: [{ TopicId: id(40), ScoreType: 'TYT', TestCode: 'TYT.MAT' }] })},
+      ${literal({ yksScopes: [{ TopicId: id(7), ScoreType: 'TYT', TestCode: 'TYT.MAT' }] })})`);
+  assert.equal(Number(sequence), before + 1);
+  const payload = JSON.parse(run(`SELECT "Payload"::text FROM curriculum.change_sets WHERE "Sequence" = ${sequence}`));
+  assert.equal(payload.format, 'curriculum-change/v1');
+  assert.deepEqual(payload.upserts.topics.map(row => row.Name), ['Sayı Basamakları'], 'Each row once, as it now is.');
+  assert.deepEqual(payload.upserts.topics, record('topics', [{ Id: id(40) }]), 'The same rows the service\'s recorder writes.');
+  assert.equal(applyChange(payload), '2/1');
+  assert.deepEqual(compare(readAs(snapshotQuery(), 'UTC'), readAs(copyQuery(), 'UTC')), []);
+
+  assert.equal(run(`SELECT coalesce(curriculum.record_change_set('Boş', null, '{}'::jsonb)::text, 'null')`), 'null', 'Nothing touched, no change set.');
+  for (const [call, message] of [
+    [`'X', null, ${literal({ nodes: [{ Id: id(40) }] })}`, /unknown list/],
+    [`'X', null, '{}'::jsonb, ${literal({ topicOutcomes: [{ TopicId: id(7), OutcomeId: id(10) }] })}`, /topic-outcome links rejected/],
+    [`'X', null, ${literal({ topics: [{ Id: id(99) }] })}`, /topics: 1 of the recorded rows do not exist/],
+    [`'X', null, '{}'::jsonb, ${literal({ yksScopes: [{ TopicId: id(40), ScoreType: 'TYT', TestCode: 'TYT.MAT' }] })}`, /still exists/],
+  ]) {
+    const result = psql(['-qAt'], `SELECT curriculum.record_change_set(${call});`);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, message);
+  }
+});

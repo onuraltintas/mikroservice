@@ -342,5 +342,20 @@ public sealed class CurriculumManagementTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, ok);
         Assert.False(unpublished.GetProperty("isPublished").GetBoolean());
     }
+
+    [Fact]
+    public async Task A_content_pack_records_its_edit_with_the_database_function_the_migration_creates()
+    {
+        await using (var db = Db())
+        {
+            await db.Database.ExecuteSqlRawAsync($"UPDATE curriculum.topics SET \"Name\" = 'Rakamlar' WHERE \"Id\" = '{Study}'");
+            var keys = $"{{\"topics\":[{{\"Id\":\"{Study}\"}}]}}";
+            var sequence = await db.Database.SqlQueryRaw<long?>("SELECT curriculum.record_change_set('KM paketi: konu adı', NULL, {0}::jsonb) AS \"Value\"", keys).SingleAsync();
+            Assert.NotNull(sequence);
+            var payload = await Payload(sequence!.Value);
+            var row = Assert.Single(payload.GetProperty("upserts").GetProperty("topics").EnumerateArray());
+            Assert.Equal("Rakamlar", row.GetProperty("Name").GetString());
+        }
+    }
 }
 

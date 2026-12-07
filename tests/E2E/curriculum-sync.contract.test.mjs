@@ -12,6 +12,7 @@ const read = path => readFileSync(new URL(path, repo), 'utf8');
 const generated = [
   'services/curriculum-service/Curriculum.Infrastructure/CurriculumChangeSql.cs',
   'services/coaching-service/Coaching.Infrastructure/Catalogs/CurriculumApplySql.cs',
+  'services/curriculum-service/Curriculum.Infrastructure/CurriculumChangeFunctionSql.cs',
 ];
 
 test('the change-feed queries are generated from the shared table list and are current', () => {
@@ -68,3 +69,13 @@ test('Koçluk applies the feed only when turned on and started, in order, under 
   for (const file of ['docker-compose.yml', 'docker-compose.production.yml']) assert.doesNotMatch(read(file), /Curriculum__Sync/);
   assert.match(read('.github/workflows/ci.yml'), /node --test tests\/E2E\/curriculum-sync\.contract\.test\.mjs/);
 });
+
+test('content packs have the same recorder as a database function, created by a curriculum migration', () => {
+  const migration = read('services/curriculum-service/Curriculum.Infrastructure/Migrations/20261207160000_ChangeSetFunction.cs');
+  assert.match(migration, /migrationBuilder\.Sql\(CurriculumChangeFunctionSql\.Create\)/);
+  assert.match(migration, /migrationBuilder\.Sql\(CurriculumChangeFunctionSql\.Drop\)/);
+  const fn = read(generated[2]);
+  assert.match(fn, /LOCK TABLE curriculum\.change_sets IN SHARE ROW EXCLUSIVE MODE;/);
+  assert.match(fn, /k NOT IN \('outcomeSources', 'yksScopes', 'editionLessonBindings'\)/, 'Packs delete link rows only, never topic–outcome links.');
+});
+
