@@ -122,11 +122,12 @@ public static class UnitImportFile
             var o = occupants.Where(x => x.UnitId == unit && x.Role == role).OrderByDescending(x => x.StartDate).FirstOrDefault();
             return o is null ? null : phone ? o.PhoneNumber : o.FullName;
         }
-        var ordered = units.OrderBy(u => u.Block, StringComparer.Create(new CultureInfo("tr-TR"), true))
-            .ThenBy(u => u.UnitNumber.Length).ThenBy(u => u.UnitNumber, StringComparer.Create(new CultureInfo("tr-TR"), true));
+        var ordered = units.OrderBy(u => u.Block, NaturalComparer.Instance).ThenBy(u => u.UnitNumber, NaturalComparer.Instance);
+        // 07.12.2026: an area or land share never entered stays empty instead of 0.00 / 0.000000.
+        static object? Optional(decimal value) => value == 0 ? null : value / 1.0000000000000000000000000000m;
         return XlsxWriter.Write([
             new XlsxSheet("Daireler", $"{site} — daire ve sakin listesi ({TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Europe/Istanbul")):dd.MM.yyyy})", UnitImportTable.TemplateHeaders,
-                ordered.Select(u => (IReadOnlyList<object?>)[u.Block, u.UnitNumber, u.FloorNumber, u.AreaSquareMeters, u.LandShareRatio,
+                ordered.Select(u => (IReadOnlyList<object?>)[u.Block, u.UnitNumber, u.FloorNumber, Optional(u.AreaSquareMeters), Optional(u.LandShareRatio),
                     Pick(u.Id, SiteManagement.Domain.OccupancyRole.Owner, false), Pick(u.Id, SiteManagement.Domain.OccupancyRole.Owner, true),
                     Pick(u.Id, SiteManagement.Domain.OccupancyRole.Tenant, false), Pick(u.Id, SiteManagement.Domain.OccupancyRole.Tenant, true)]).ToList())
         ]);

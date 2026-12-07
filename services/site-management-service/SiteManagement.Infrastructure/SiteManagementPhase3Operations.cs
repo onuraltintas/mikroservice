@@ -124,13 +124,14 @@ public sealed class SiteManagementPhase3Operations(SiteManagementDbContext db, T
     /// <summary>Plan 2.8: balances and aging from the charges (cancelled ones excluded, drafts not yet debts).</summary>
     public async Task<IReadOnlyList<UnitBalanceAgingDto>> GetUnitBalancesWithAgingAsync(Guid propertyId, DateOnly asOfDate, CancellationToken ct)
     {
-        var units = await db.Units.AsNoTracking()
+        var units = (await db.Units.AsNoTracking()
             .Where(u => u.PropertyId == propertyId && u.IsActive)
             .Include(u => u.Block)
-            .OrderBy(u => u.Block!.Name)
+            .ToListAsync(ct))
+            .OrderBy(u => u.Block!.Name, NaturalComparer.Instance)
             .ThenBy(u => u.FloorNumber)
-            .ThenBy(u => u.UnitNumber)
-            .ToListAsync(ct);
+            .ThenBy(u => u.UnitNumber, NaturalComparer.Instance)
+            .ToList();
 
         var occs = await db.UnitOccupancies.AsNoTracking()
             .Where(o => o.PropertyId == propertyId && o.IsActive)

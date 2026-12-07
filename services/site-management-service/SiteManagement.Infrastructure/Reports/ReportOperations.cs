@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using SiteManagement.Application;
 using SiteManagement.Application.Charges;
 using SiteManagement.Domain;
 
@@ -157,7 +158,7 @@ public sealed class ReportOperations(SiteManagementDbContext db, ISiteManagement
             .GroupBy(o => o.UnitId).ToDictionary(g => g.Key, g => string.Join(", ", g.OrderBy(o => o.Role).Select(o => o.FullName)));
         var byUnit = flows.GroupBy(f => f.UnitId!.Value).ToDictionary(g => g.Key, g => g.ToList());
 
-        var rows = units.OrderBy(u => u.Block).ThenBy(u => u.FloorNumber).ThenBy(u => u.UnitNumber).Select(u =>
+        var rows = units.OrderBy(u => u.Block, NaturalComparer.Instance).ThenBy(u => u.FloorNumber).ThenBy(u => u.UnitNumber, NaturalComparer.Instance).Select(u =>
         {
             var list = byUnit.GetValueOrDefault(u.Id) ?? [];
             var opening = list.Where(f => f.Date < from).Sum(f => IsDebit(f) ? f.Amount : -f.Amount);

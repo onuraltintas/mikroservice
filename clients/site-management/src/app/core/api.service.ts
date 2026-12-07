@@ -59,6 +59,10 @@ export class ApiService {
   addBlock(body: { name: string; floorCount: number }) { return this.http.post(`${BASE}/properties/${this.session.propertyId()}/blocks`, body); }
   addUnit(body: unknown) { return this.http.post<M.Unit>(`${BASE}/properties/${this.session.propertyId()}/units`, body); }
   transferOccupancy(unitId: string, body: unknown) { return this.http.post(`${BASE}/properties/${this.session.propertyId()}/units/${unitId}/transfer`, body); }
+  /** 07.12.2026: removes a unit, resident record or empty block that nothing refers to yet (409 with a reason otherwise). */
+  deleteUnit(unitId: string) { return this.http.delete(`${BASE}/properties/${this.session.propertyId()}/units/${unitId}`); }
+  deleteOccupancy(occupancyId: string) { return this.http.delete(`${BASE}/properties/${this.session.propertyId()}/occupancies/${occupancyId}`); }
+  deleteBlock(blockId: string) { return this.http.delete(`${BASE}/properties/${this.session.propertyId()}/blocks/${blockId}`); }
   /** 07.12.2026: the unit-and-resident list as an Excel file (or CSV), filled in from the template. */
   importUnitsFile(file: File) {
     const form = new FormData(); form.append('file', file, file.name);
