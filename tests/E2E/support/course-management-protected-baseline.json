@@ -601,7 +601,7 @@
     "clients/speed-reading/src/app/features/student/exercises/universal-player/exercise-action-queue.ts": "3d002aa57bec17e5c95b1bdaf6c9ae2d3dc471ca6ac5f49681dc53264b6de472",
     "clients/speed-reading/src/app/features/student/exercises/universal-player/exercise-player.component.html": "0c47017ff08c4c463fb3e626a788c80c7f17ad3318858a5905587337ee5ed771",
     "clients/speed-reading/src/app/features/student/exercises/universal-player/exercise-player.component.scss": "d107d3a9cf135af8c4d9b8e0269e57e19794bc1ffede07fc192f4447964c6d06",
-    "clients/speed-reading/src/app/features/student/exercises/universal-player/exercise-player.component.ts": "d6aa1445610b8bc184f970f08fe4cbbf8e46a805f0d51522420416f1960b7464",
+    "clients/speed-reading/src/app/features/student/exercises/universal-player/exercise-player.component.ts": "1049d8dcda3d3d1e9ecbce384ceccbd0c42321b6ab3f83b51f0af246e60038a8",
     "clients/speed-reading/src/app/features/student/exercises/universal-player/exercise-preview-role.spec.ts": "6b042fcfaa60487736a38b0d68836717397a3cd270b27049a3144aa1566f7f65",
     "clients/speed-reading/src/app/features/student/exercises/universal-player/expansion-answer-input.spec.ts": "f651cd09cfd52050b93b684f6bb244ee3185ac5a3f3ed7dbda265c4ad83dc1b3",
     "clients/speed-reading/src/app/features/student/exercises/universal-player/expansion-answer-input.ts": "f434cc2872cd0f0eea36f6fa9975647d285f050ff9602f4b032c14e16a868f5d",
@@ -1914,7 +1914,9 @@
     "services/speed-reading-service/SpeedReading.Infrastructure/Persistence/Migrations/20261126120000_GroupingTempoByAge.cs": "7f372533ea021c55c989e6c161783626547feca73f6a36b389e7474da91528d5",
     "clients/speed-reading/src/app/features/student/exercises/category-tabs-layout.spec.ts": "3c0e35e192f4f73124ac642117a7fced1dc0c540864b11ae0e0af0c5103ddd78",
     "clients/speed-reading/src/app/core/utils/public-site-url.ts": "8d043372d2cd7f15063052ab17262007f5e7bfcafe59b19b908c0f438c6ae000",
-    "clients/speed-reading/src/app/core/utils/public-site-url.spec.ts": "d43fa6301d0302a295c896e40ec55ff5d9b38653164bd424df3032946c42b4b9"
+    "clients/speed-reading/src/app/core/utils/public-site-url.spec.ts": "d43fa6301d0302a295c896e40ec55ff5d9b38653164bd424df3032946c42b4b9",
+    "clients/speed-reading/src/app/features/student/exercises/universal-player/preview-text-uses.ts": "5bed53db8a4c48805836341d4de964ddad2d51228c68b0d8916defdb2d4d13bc",
+    "clients/speed-reading/src/app/features/student/exercises/universal-player/preview-text-uses.spec.ts": "7cb8780a0dc4d038f05253a0faf40a99984b7bcc11d51b2dc93cfdb05131200a"
   },
   "routes": {
     "identity-platform-legal-pages-admin-route": {
