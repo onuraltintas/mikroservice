@@ -40,6 +40,9 @@ public interface ICurriculumClient
     Task<CurriculumTargetPage<CurriculumTargetSchool>> SearchSchoolsAsync(CurriculumSchoolSearch search, CancellationToken cancellationToken);
     /// <summary>Programmes and schools by id, inactive ones included; unknown ids are left out.</summary>
     Task<CurriculumTargets> ResolveTargetsAsync(IEnumerable<Guid> ids, CancellationToken cancellationToken);
+    /// <summary>The student-facing target search (ADR-003 B3.0): active targets of the year, Turkish case- and mark-insensitive.</summary>
+    Task<CurriculumTargetPage<CurriculumAdmission>> SearchAdmissionsAsync(CurriculumAdmissionFilter filter, CancellationToken cancellationToken);
+    Task<IReadOnlyDictionary<string, string[]>> AdmissionFacetsAsync(CurriculumAdmissionFilter filter, CancellationToken cancellationToken);
     /// <summary>Null when there is no score model for the score type (and year). Never cached: the answer depends on the nets.</summary>
     Task<CurriculumScore?> ScoreAsync(CurriculumScoreRequest request, CancellationToken cancellationToken);
     /// <summary>Forgets every fresh answer (stale ones stay as a fallback).</summary>
@@ -162,6 +165,13 @@ public sealed class CurriculumClient(
     public async Task<CurriculumTargetPage<CurriculumTargetSchool>> SearchSchoolsAsync(CurriculumSchoolSearch search,
         CancellationToken cancellationToken) =>
         (await GetAsync<CurriculumTargetPage<CurriculumTargetSchool>>("targets/schools" + Query(search), cancellationToken))!;
+
+    public async Task<CurriculumTargetPage<CurriculumAdmission>> SearchAdmissionsAsync(CurriculumAdmissionFilter filter,
+        CancellationToken cancellationToken) =>
+        (await GetAsync<CurriculumTargetPage<CurriculumAdmission>>("targets/admissions" + Query(filter), cancellationToken))!;
+
+    public async Task<IReadOnlyDictionary<string, string[]>> AdmissionFacetsAsync(CurriculumAdmissionFilter filter, CancellationToken cancellationToken) =>
+        (await GetAsync<Dictionary<string, string[]>>("targets/admissions/facets" + Query(filter), cancellationToken))!;
 
     public async Task<CurriculumTargets> ResolveTargetsAsync(IEnumerable<Guid> ids, CancellationToken cancellationToken)
     {

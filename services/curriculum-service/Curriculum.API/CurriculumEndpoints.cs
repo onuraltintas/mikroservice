@@ -145,6 +145,10 @@ public static class CurriculumEndpoints
         // Targets and placement (ADR-003 B2): exam formats, score types, the target catalog, score models and scores.
         service.MapGet("/exam-formats", (ITargetReader targets) => targets.ExamFormats());
         service.MapGet("/score-types", (ITargetReader targets) => targets.ScoreTypes());
+        service.MapGet("/targets/admissions", ([AsParameters] TargetAdmissionFilter filter, ITargetReader targets, CancellationToken cancellationToken) =>
+            targets.AdmissionsAsync(filter, cancellationToken));
+        service.MapGet("/targets/admissions/facets", ([AsParameters] TargetAdmissionFilter filter, ITargetReader targets,
+            CancellationToken cancellationToken) => targets.AdmissionFacetsAsync(filter, cancellationToken));
         service.MapGet("/targets/programs", ([AsParameters] TargetProgramQuery query, ITargetReader targets, CancellationToken cancellationToken) =>
             targets.ProgramsAsync(query, cancellationToken));
         service.MapGet("/targets/schools", ([AsParameters] TargetSchoolQuery query, ITargetReader targets, CancellationToken cancellationToken) =>

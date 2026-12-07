@@ -123,3 +123,14 @@ public sealed record CurriculumScoreCondition(IReadOnlyList<CurriculumScoreRawVa
 public sealed record CurriculumScore(string ScoreType, string Name, string Group, int Year, bool Computed, decimal? Score, decimal? Low,
     decimal? High, int? Rank, int? RankHigh, int? RankLow, decimal? Percentile, decimal? Margin, decimal ScaleMin, decimal ScaleMax,
     bool UsedDiplomaGrade, decimal MinimumRawScore, IReadOnlyList<CurriculumScoreCondition> FailedConditions, int Sittings);
+
+/// <summary>The student-facing target search (ADR-003 B3.0). ExamCode YKS searches programmes, LGS schools.</summary>
+public sealed record CurriculumAdmissionFilter(string ExamCode = "YKS", int Year = 2026, string? ProgramType = null, string? University = null,
+    string? Faculty = null, string? ProgramName = null, string? ScoreType = null, string? Search = null, string? City = null, string? District = null,
+    string? InstitutionType = null, decimal? MinimumScore = null, decimal? MaximumScore = null, decimal? MaximumPercentile = null, int PageNumber = 1,
+    int PageSize = 20, string Sort = "name", string? Language = null, string? Field = null);
+
+public sealed record CurriculumAdmission(Guid Id, Guid TargetId, string Name, string Institution, string ExternalCode, string ScoreType,
+    string? City, string? District, string? InstitutionType, string? Degree, string? Language, string? Scholarship, string? EducationType,
+    string? Field, int? Quota, int? Placed, decimal? MinimumScore, decimal? MaximumScore, int? Rank, decimal? Percentile, int? Year,
+    string? Stage, string SourceUrl);
