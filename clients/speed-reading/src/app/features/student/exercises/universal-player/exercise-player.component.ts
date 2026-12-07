@@ -69,6 +69,7 @@ import {
 import { toCompleteSessionRequest } from '../../../../core/services/exercise-session-completion';
 import { completionLevelToast } from './completion-toasts';
 import { getErrorMessage } from '../../../../core/utils/error-message';
+import { readPreviewTextUses, recordPreviewTextUse } from './preview-text-uses';
 
 /** User decision 26.11.2026: every word-grouping (Chunking) exercise asks exactly four comprehension questions. */
 const WORD_GROUPING_QUESTION_COUNT = 4;
@@ -872,7 +873,7 @@ export class ExercisePlayerComponent implements OnInit, OnDestroy, AfterViewChec
             retry();
             return;
           }
-          uses?.set(readingTextId, (uses.get(readingTextId) || 0) + 1);
+          if (uses) recordPreviewTextUse(this.authService?.currentUserValue?.id, readingTextId);
           if (this.parsedConfig?.['engineType'] === 'adaptive_fluency') {
             this.loadPreviewTransferText(readingTextId);
           } else {
@@ -883,14 +884,9 @@ export class ExercisePlayerComponent implements OnInit, OnDestroy, AfterViewChec
       });
   }
 
+  /** Preview text counts of this user, kept in the browser and shared by every exercise (see preview-text-uses.ts). */
   private getPreviewTextUses(): Map<string, number> {
-    const key = `${this.authService?.currentUserValue?.id || 'preview'}:${this.exercise?.id}`;
-    let uses = ExercisePlayerComponent.previewReadingUses.get(key);
-    if (!uses) {
-      uses = new Map<string, number>();
-      ExercisePlayerComponent.previewReadingUses.set(key, uses);
-    }
-    return uses;
+    return readPreviewTextUses(this.authService?.currentUserValue?.id);
   }
 
   private loadPreviewTransferText(primaryId: string): void {
@@ -932,8 +928,6 @@ export class ExercisePlayerComponent implements OnInit, OnDestroy, AfterViewChec
         }, error: () => this.failPreviewReadingText()
       });
   }
-
-  private static readonly previewReadingUses = new Map<string, Map<string, number>>();
 
   private previewTextMatchesAge(text: any): boolean {
     const ageGroup = this.exercise?.targetAgeGroupConfigurationId || this.exercise?.targetAgeGroupId;
