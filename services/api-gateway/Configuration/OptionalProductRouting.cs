@@ -30,7 +30,10 @@ public static class OptionalProductRouting
     /// </summary>
     public static readonly Product Content = new("Content:Enabled", "content-cluster", "/api/content");
 
-    public static readonly IReadOnlyList<Product> Products = [CourseManagement, Billing, SiteManagement, Payments, Content];
+    /// <summary>Müfredat servisi (ADR-003, 07.12.2026): routed only where its overlay sets Curriculum:Enabled.</summary>
+    public static readonly Product Curriculum = new("Curriculum:Enabled", "curriculum-cluster", "/api/curriculum");
+
+    public static readonly IReadOnlyList<Product> Products = [CourseManagement, Billing, SiteManagement, Payments, Content, Curriculum];
 
     public static bool IsEnabled(IConfiguration configuration, Product product) =>
         configuration.GetValue(product.EnabledKey, false);

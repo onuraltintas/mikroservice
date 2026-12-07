@@ -58,7 +58,7 @@ Bağlantılar `Restrict` silme kuralıyla korunur; öğrencinin seçtiği bir ko
    akışı) tek bir `CurriculumChangeSetPublishedV1` olayı üretir. Olay, artan bir sıra numarası ve
    ebeveynler önce gelecek biçimde sıralanmış düğüm listesi taşır. Tüketici paketi tek işlemde uygular,
    son uyguladığı sıra numarasını saklar, eskiyi atlar; arada boşluk görürse eksik paketleri
-   `GET /internal/v1/curriculum/change-sets?after={n}` ile ister.
+   `GET /internal/curriculum/v1/change-sets?after={n}` ile ister.
 6. Yönetim panelindeki "Müfredat Yönetimi" ekranı (onay kuyruğu, kalite sekmesi, toplu işler, denetim
    kaydı) curriculum-service'e bağlanır. Koçluk'a özgü alanların ekranları Koçluk'ta kalır.
 
