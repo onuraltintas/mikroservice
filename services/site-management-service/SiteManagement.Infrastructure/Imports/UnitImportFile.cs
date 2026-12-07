@@ -103,6 +103,35 @@ public static class UnitImportFile
         return n == 0 ? null : n - 1;
     }
 
+    /// <summary>
+    /// 07.12.2026: the site's units and current residents in the template's columns, so the list can be edited in Excel and
+    /// loaded again (units that exist are skipped, new rows are added).
+    /// </summary>
+    public static async Task<byte[]> ExportAsync(SiteManagement.Infrastructure.SiteManagementDbContext db, Guid propertyId, CancellationToken ct)
+    {
+        var site = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.FirstAsync(
+            db.Properties.Where(p => p.Id == propertyId).Select(p => p.Name), ct);
+        var units = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ToListAsync(
+            db.Units.Where(u => u.PropertyId == propertyId && u.IsActive)
+                .Select(u => new { Block = u.Block!.Name, u.UnitNumber, u.FloorNumber, u.AreaSquareMeters, u.LandShareRatio, u.Id }), ct);
+        var occupants = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ToListAsync(
+            db.UnitOccupancies.Where(o => o.PropertyId == propertyId && o.IsActive)
+                .Select(o => new { o.UnitId, o.Role, o.FullName, o.PhoneNumber, o.StartDate }), ct);
+        string? Pick(Guid unit, SiteManagement.Domain.OccupancyRole role, bool phone)
+        {
+            var o = occupants.Where(x => x.UnitId == unit && x.Role == role).OrderByDescending(x => x.StartDate).FirstOrDefault();
+            return o is null ? null : phone ? o.PhoneNumber : o.FullName;
+        }
+        var ordered = units.OrderBy(u => u.Block, StringComparer.Create(new CultureInfo("tr-TR"), true))
+            .ThenBy(u => u.UnitNumber.Length).ThenBy(u => u.UnitNumber, StringComparer.Create(new CultureInfo("tr-TR"), true));
+        return XlsxWriter.Write([
+            new XlsxSheet("Daireler", $"{site} — daire ve sakin listesi ({TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Europe/Istanbul")):dd.MM.yyyy})", UnitImportTable.TemplateHeaders,
+                ordered.Select(u => (IReadOnlyList<object?>)[u.Block, u.UnitNumber, u.FloorNumber, u.AreaSquareMeters, u.LandShareRatio,
+                    Pick(u.Id, SiteManagement.Domain.OccupancyRole.Owner, false), Pick(u.Id, SiteManagement.Domain.OccupancyRole.Owner, true),
+                    Pick(u.Id, SiteManagement.Domain.OccupancyRole.Tenant, false), Pick(u.Id, SiteManagement.Domain.OccupancyRole.Tenant, true)]).ToList())
+        ]);
+    }
+
     /// <summary>The template: the columns, three example rows to replace, and a sheet that explains each column.</summary>
     public static byte[] Template() => XlsxWriter.Write([
         new XlsxSheet("Daireler", "OnAl Site Takip — daire ve sakin listesi (örnek satırları silip kendi bilgilerinizi yazın)",

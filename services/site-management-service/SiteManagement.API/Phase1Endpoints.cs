@@ -234,6 +234,10 @@ public static class Phase1Endpoints
             return Results.Ok(result with { Warnings = [.. result.Warnings, .. errors] });
         }).DisableAntiforgery();
 
+        structureReaders.MapGet("/properties/{propertyId:guid}/units/export", async (Guid propertyId, SiteManagementDbContext db, CancellationToken ct) =>
+            Results.File(await SiteManagement.Infrastructure.Imports.UnitImportFile.ExportAsync(db, propertyId, ct),
+                SiteManagement.Infrastructure.Imports.UnitImportFile.XlsxContentType, "daireler-ve-sakinler.xlsx"));
+
         managers.MapGet("/properties/{propertyId:guid}/units/import-template", (Guid propertyId) =>
             Results.File(SiteManagement.Infrastructure.Imports.UnitImportFile.Template(),
                 SiteManagement.Infrastructure.Imports.UnitImportFile.XlsxContentType,

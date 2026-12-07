@@ -69,4 +69,35 @@ public sealed class UnitImportTests(SiteManagementHost host)
         Assert.Equal(HttpStatusCode.BadRequest, empty.StatusCode);
         Assert.Contains("bulunamadı", JsonDocument.Parse(await empty.Content.ReadAsStringAsync()).RootElement.GetProperty("message").GetString());
     }
+
+    [Fact]
+    public async Task Exports_are_Excel_and_the_unit_list_goes_back_in_unchanged()
+    {
+        var manager = Guid.NewGuid();
+        var id = await host.SetupAsync(manager, $"Exp {Guid.NewGuid():N}"[..10]);
+        var client = host.Client(manager);
+        const string xlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+        var export = await client.GetAsync(Url(id, "/units/export"));
+        Assert.Equal(HttpStatusCode.OK, export.StatusCode);
+        Assert.Equal(xlsx, export.Content.Headers.ContentType?.MediaType);
+        var bytes = await export.Content.ReadAsByteArrayAsync();
+        var table = SiteManagement.Infrastructure.Imports.UnitImportFile.ReadXlsx(bytes);
+        Assert.Contains(table, r => r.Count > 1 && r[0] == "Blok" && r[1] == "Daire No");
+
+        // The exported list loads again: every unit already exists, nothing is added twice.
+        var again = JsonDocument.Parse(await (await client.PostAsync(Url(id, "/units/import"), File(bytes, "liste.xlsx"))).Content.ReadAsStringAsync()).RootElement;
+        Assert.Equal(0, again.GetProperty("createdUnits").GetInt32());
+        Assert.True(again.GetProperty("skippedDuplicates").GetInt32() > 0);
+
+        foreach (var path in new[] { "/reports/ledger/xlsx?entryType=3", "/reports/expenses/xlsx" })
+        {
+            var r = await client.GetAsync(Url(id, path));
+            Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+            Assert.Equal(xlsx, r.Content.Headers.ContentType?.MediaType);
+            var rows = SiteManagement.Infrastructure.Imports.UnitImportFile.ReadXlsx(await r.Content.ReadAsByteArrayAsync());
+            Assert.Contains(rows, row => row.Contains("Tutar"));
+        }
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(Url(id, "/reports/ledger/export-csv"))).StatusCode);
+    }
 }

@@ -22,8 +22,9 @@ import { MoneyPipe } from '../../ui/pipes';
   template: `
     <div class="page">
       <app-page-header title="Daireler ve sakinler" [subtitle]="summary()" icon="building-complex" module="m-structure">
+        <button class="btn btn-secondary" (click)="exportUnits()" [disabled]="exportBusy()"><svg lucideIcon="file-spreadsheet"></svg>Excel'e aktar</button>
         @if (session.isManager()) {
-          <button class="btn btn-secondary" (click)="openImport()"><svg lucideIcon="file-spreadsheet"></svg>Excel'den aktar</button>
+          <button class="btn btn-secondary" (click)="openImport()"><svg lucideIcon="upload"></svg>Excel'den aktar</button>
           <button class="btn btn-secondary" (click)="blockOpen.set(true)"><svg lucideIcon="plus"></svg>Blok</button>
           <button class="btn btn-primary" (click)="newUnit()"><svg lucideIcon="plus"></svg>Daire</button>
         }
@@ -123,7 +124,7 @@ import { MoneyPipe } from '../../ui/pipes';
               <span>Örnek satırları silin; her daireyi bir satıra yazın. Zorunlu olan yalnız <strong>Daire No</strong>; malik ve kiracı bilgileri isteğe bağlı.</span></li>
             <li class="row items-start flex-nowrap gap-3"><span class="chip chip-brand shrink-0">3</span>
               <div class="stack gap-2 flex-1"><label for="imp-file">Doldurduğunuz dosyayı seçin</label>
-                <input id="imp-file" type="file" class="input" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" (change)="pickFile($any($event.target))" />
+                <input id="imp-file" type="file" class="input" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" (change)="pickFile($any($event.target))" />
                 @if (importFile(); as f) { <span class="hint">{{ f.name }}</span> }</div></li>
           </ol>
           <details class="text-sm"><summary class="cursor-pointer font-semibold">Ya da Excel'den kopyalayıp buraya yapıştırın</summary>
@@ -157,6 +158,7 @@ export class StructurePage {
   readonly importError = signal<string | null>(null);
   readonly importResult = signal<UnitImportResult | null>(null);
   readonly templateBusy = signal(false);
+  readonly exportBusy = signal(false);
 
   readonly blocks = computed(() => this.structure()?.blocks ?? []);
   readonly allUnits = computed(() => this.blocks().flatMap(b => b.units));
@@ -212,6 +214,15 @@ export class StructurePage {
   pickFile(input: HTMLInputElement): void {
     this.importFile.set(input.files?.[0] ?? null);
     this.importError.set(null);
+  }
+
+  /** The list in the template's columns: edit it in Excel and load it back from "Excel'den aktar". */
+  exportUnits(): void {
+    this.exportBusy.set(true);
+    this.api.download(this.api.unitsXlsxUrl()).subscribe({
+      next: b => { this.exportBusy.set(false); saveBlob(b, `daireler-ve-sakinler-${todayIso()}.xlsx`); },
+      error: e => { this.exportBusy.set(false); this.toast.error(errorText(e, 'Liste indirilemedi.')); }
+    });
   }
 
   downloadTemplate(): void {

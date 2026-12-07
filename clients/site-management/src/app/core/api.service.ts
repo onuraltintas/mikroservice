@@ -65,6 +65,10 @@ export class ApiService {
     return this.http.post<M.UnitImportResult>(`${BASE}/properties/${this.session.propertyId()}/units/import`, form);
   }
   importTemplateUrl(): string { return this.p('/units/import-template'); }
+  /** 07.12.2026: every export is Excel. */
+  unitsXlsxUrl(): string { return this.p('/units/export'); }
+  ledgerXlsxUrl(q: { from?: string; to?: string; entryType?: number }): string { return this.fileUrl('/reports/ledger/xlsx', q); }
+  expensesXlsxUrl(q: { from?: string; to?: string; hasDocument?: boolean }): string { return this.fileUrl('/reports/expenses/xlsx', q); }
   importUnitsCsv(csvContent: string) { return this.http.post<{ createdBlocks: number; createdUnits: number; createdOccupancies: number; skippedDuplicates: number; warnings: string[] }>(`${BASE}/properties/${this.session.propertyId()}/units/bulk-import-csv`, { csvContent }); }
   plan(): Observable<M.PlanInfo> { return this.http.get<M.PlanInfo>(this.p('/plan')); }
   financeSummary(): Observable<M.FinanceSummary> { return this.http.get<M.FinanceSummary>(this.p('/finance/summary')); }

@@ -64,7 +64,7 @@ import { MoneyPipe, TrDatePipe } from '../../ui/pipes';
           }
 
           <div class="card overflow-hidden">
-            <div class="row px-5 pt-4 pb-2"><h3 class="flex-1">Son tahsilatlar</h3></div>
+            <div class="row px-5 pt-4 pb-2"><h3 class="flex-1">Son tahsilatlar</h3><button class="btn btn-ghost btn-sm" (click)="paymentsExcel()"><svg lucideIcon="file-spreadsheet"></svg>Tümü (Excel)</button></div>
             <div class="list">
               @for (p of payments(); track p.id) {
                 <div class="list-item" [style.opacity]="p.isReversed ? .55 : 1">
@@ -145,6 +145,12 @@ export class CollectionsPage {
     this.api.accounts().subscribe(a => { this.accounts.set(a.filter(x => x.isActive)); this.payAccount ||= this.accounts()[0]?.id ?? ''; });
     this.loadPayments();
   }
+  /** 07.12.2026: every payment of this year as Excel (the list shows the last 30). */
+  paymentsExcel(): void {
+    const from = `${new Date().getFullYear()}-01-01`;
+    this.api.download(this.api.ledgerXlsxUrl({ entryType: 3, from })).subscribe({ next: b => saveBlob(b, `tahsilatlar-${from.slice(0, 4)}.xlsx`), error: e => this.toast.error(errorText(e)) });
+  }
+
   loadPayments(): void { this.api.ledger({ entryType: 3 }).subscribe(p => this.payments.set(p.slice(0, 30))); }
 
   balance(unitId: string): AgingRow | undefined { return this.aging().find(a => a.unitId === unitId); }

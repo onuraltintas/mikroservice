@@ -8,6 +8,8 @@ namespace SiteManagement.API;
 
 public static class Phase3Endpoints
 {
+    private const string Xlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
     public static void MapPhase3Endpoints(this WebApplication app)
     {
         var api = app.MapGroup("/api/site-management/v1/properties/{propertyId:guid}")
@@ -36,7 +38,7 @@ public static class Phase3Endpoints
             return Results.Ok(await ops.QueryLedgerAsync(propertyId, filter, ct));
         });
 
-        readers.MapGet("/reports/ledger/export-csv", async (
+        readers.MapGet("/reports/ledger/xlsx", async (
             Guid propertyId,
             DateOnly? from,
             DateOnly? to,
@@ -49,11 +51,11 @@ public static class Phase3Endpoints
             CancellationToken ct) =>
         {
             var filter = new LedgerFilterQuery(from, to, entryType, blockId, unitId, paymentMethod, null, null, q);
-            var bytes = await ops.ExportLedgerCsvAsync(propertyId, filter, ct);
-            return Results.File(bytes, "text/csv; charset=utf-8", $"hesap-hareketleri-{propertyId:N}.csv");
+            var bytes = await ops.ExportLedgerXlsxAsync(propertyId, filter, ct);
+            return Results.File(bytes, Xlsx, entryType == LedgerEntryType.PaymentCredit ? "tahsilatlar.xlsx" : "hesap-hareketleri.xlsx");
         });
 
-        readers.MapGet("/reports/expenses/export-csv", async (
+        readers.MapGet("/reports/expenses/xlsx", async (
             Guid propertyId,
             bool? hasDocument,
             string? category,
@@ -62,8 +64,8 @@ public static class Phase3Endpoints
             ISiteManagementPhase3Operations ops,
             CancellationToken ct) =>
         {
-            var bytes = await ops.ExportExpensesCsvAsync(propertyId, hasDocument, category, from, to, ct);
-            return Results.File(bytes, "text/csv; charset=utf-8", $"harcama-raporu-{propertyId:N}.csv");
+            var bytes = await ops.ExportExpensesXlsxAsync(propertyId, hasDocument, category, from, to, ct);
+            return Results.File(bytes, Xlsx, "giderler.xlsx");
         });
 
         readers.MapGet("/reports/unit-balances", async (
