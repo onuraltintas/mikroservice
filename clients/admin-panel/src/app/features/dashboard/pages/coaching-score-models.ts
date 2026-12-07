@@ -93,7 +93,8 @@ export interface ScoreModelHistoryItem {
 export class CoachingScoreModelsComponent implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly toaster = inject(ToasterService);
-  private readonly url = `${environment.apiUrl}/coaching-admin/score-models`;
+  // ADR-003 B3.2: score models belong to the curriculum service ("Müfredat > Hedefler ve puan modelleri").
+  private readonly url = `${environment.apiUrl}/curriculum/v1/management/score-models`;
   private readonly fileInput = viewChild<ElementRef<HTMLInputElement>>('file');
   readonly models = signal<ScoreModelItem[]>([]);
   readonly history = signal<ScoreModelHistoryItem[]>([]);
@@ -144,8 +145,8 @@ export class CoachingScoreModelsComponent implements OnInit {
     if (replaced.length && !await this.toaster.confirm(`${p.year} yılı için ${replaced.join(', ')} verisi değiştirilecek. Önceki sürüm geçmişte kalır ve geri yüklenebilir. Devam edilsin mi?`,
       { title: 'Mevcut verinin üzerine yaz', confirmText: 'Evet, değiştir', cancelText: 'Vazgeç' })) return;
     await this.run(async () => {
-      const result = await firstValueFrom(this.http.post<{ applied: number }>(`${this.url}/apply`, { year: p.year, csv: this.csv, fingerprint: p.fingerprint, reason: this.applyReason.trim() }));
-      this.success.set(`${p.year} yılı için ${result.applied} puan türünün verisi kaydedildi.`);
+      const result = await firstValueFrom(this.http.post<{ models: number }>(`${this.url}/apply`, { year: p.year, csv: this.csv, fingerprint: p.fingerprint, reason: this.applyReason.trim() }));
+      this.success.set(`${p.year} yılı için ${result.models} puan türünün verisi kaydedildi.`);
       this.preview.set(null); this.csv = ''; this.applyReason = ''; this.resetFile(); await this.load();
     });
   }
@@ -155,7 +156,7 @@ export class CoachingScoreModelsComponent implements OnInit {
     if (!await this.toaster.confirm(`${model.year} yılı ${model.name} verisi silinecek. Öğrencilerin tahmini bir önceki yılın verisiyle hesaplanır; silinen veri geçmişten geri yüklenebilir. Devam edilsin mi?`,
       { title: 'Puan verisini sil', confirmText: 'Evet, sil', cancelText: 'Vazgeç' })) return;
     await this.run(async () => {
-      await firstValueFrom(this.http.delete(`${this.url}/${model.year}/${encodeURIComponent(model.scoreType)}`, { body: { reason: this.changeReason.trim() } }));
+      await firstValueFrom(this.http.post(`${this.url}/${model.year}/${encodeURIComponent(model.scoreType)}/delete`, { reason: this.changeReason.trim() }));
       this.success.set(`${model.year} yılı ${model.name} verisi silindi.`); this.changeReason = ''; await this.load();
     });
   }
@@ -191,7 +192,10 @@ export class CoachingScoreModelsComponent implements OnInit {
   private resetFile(): void { const input = this.fileInput()?.nativeElement; if (input) input.value = ''; }
 
   private async load(): Promise<void> {
-    try { this.models.set(await firstValueFrom(this.http.get<ScoreModelItem[]>(this.url))); }
+    try {
+      const models = await firstValueFrom(this.http.get<(Omit<ScoreModelItem, 'rankRows'> & { ranks: unknown[] })[]>(this.url));
+      this.models.set(models.map(x => ({ id: x.id, year: x.year, scoreType: x.scoreType, name: x.name, baseScore: x.baseScore, rankRows: x.ranks.length, importedAt: x.importedAt })));
+    }
     catch (error) { this.error.set(message(error)); }
     await this.loadHistory();
   }

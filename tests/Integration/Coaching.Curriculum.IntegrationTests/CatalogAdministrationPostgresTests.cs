@@ -249,33 +249,7 @@ public sealed class CatalogAdministrationPostgresTests
         Assert.Equal(4, await f.Db.AdminAuditRecords.CountAsync(x => x.ResourceType == "UniversityProgram"));
     }
 
-    [LocalPostgresFact]
-    public async Task ScoreModelHistoryKeepsEveryUploadAndRestoresOrDeletesWithAudit()
-    {
-        await using var f = await Pg.Create();
-        var admin = Guid.NewGuid(); var service = new CoachingScoreEstimateService(f.Db, null!, TimeProvider.System);
-        string Csv(int baseScore) => CoachingScoreEstimateService.Header + $"\ntaban;LGS;;;{baseScore};;\n" +
-            string.Join("\n", new[] { "TUR", "MAT", "FEN", "INK", "DIN", "ENG" }.Select(x => $"katsayi;LGS;LGS;{x};3;;")) + "\nsiralama;LGS;;;500;1;\nsiralama;LGS;;;400;80000;";
-        foreach (var score in new[] { 200, 210 })
-        {
-            var preview = await service.PreviewAsync(admin, new(2025, Csv(score), null), default);
-            await service.ApplyAsync(admin, new(2025, Csv(score), preview.Fingerprint, $"{score} tabanlı dosya"), default);
-        }
-        var history = await service.HistoryAsync(2025, default);
-        Assert.Equal(2, history.Count);
-        Assert.Equal((210m, true), (history[0].BaseScore, history[0].IsCurrent));
-        Assert.Equal(64, history[0].FileSha256!.Length);
-        var restored = await service.RestoreAsync(admin, history[1].Id, "Eski katsayılar doğruydu", default);
-        Assert.Equal(200m, restored.BaseScore);
-        Assert.True((await service.HistoryAsync(2025, default)).First().IsCurrent);
-        await service.DeleteAsync(admin, 2025, "LGS", "Yanlış yıl yüklendi", default);
-        Assert.Empty(await f.Db.Set<CoachingScoreModel>().ToArrayAsync());
-        Assert.Equal(4, (await service.HistoryAsync(null, default)).Count);
-        await Assert.ThrowsAsync<ArgumentException>(() => service.DeleteAsync(admin, 2025, "LGS", "kısa", default));
-        await Assert.ThrowsAsync<KeyNotFoundException>(() => service.DeleteAsync(admin, 2025, "LGS", "Olmayan veriyi sil", default));
-        Assert.Equal(new[] { "ScoreModelApply", "ScoreModelApply", "ScoreModelDelete", "ScoreModelRestore" },
-            (await f.Db.AdminAuditRecords.Select(x => x.Action!).ToArrayAsync()).Order().ToArray());
-    }
+    // ADR-003 B3.2: score model history, restore and delete moved with the models to the curriculum service (TargetManagementTests).
 
     [Fact]
     public void NewEndpointsKeepMfaPermissionAndGlobalAdminChecks()

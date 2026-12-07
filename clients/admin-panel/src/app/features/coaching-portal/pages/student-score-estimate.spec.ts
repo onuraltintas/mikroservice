@@ -130,12 +130,12 @@ describe('O5 score estimate', () => {
     TestBed.configureTestingModule({ imports: [CoachingScoreModelsComponent], providers: [provideHttpClient(), provideHttpClientTesting()] });
     const fixture = TestBed.createComponent(CoachingScoreModelsComponent); const http = TestBed.inject(HttpTestingController);
     fixture.detectChanges();
-    http.expectOne(r => r.url.endsWith('/coaching-admin/score-models')).flush([]);
+    http.expectOne(r => r.url.endsWith('/curriculum/v1/management/score-models')).flush([]);
     const component = fixture.componentInstance; component.year = 2025;
     const file = new File(['tur;puan_turu;sinav;ders;deger;siralama;yuzdelik'], 'puan.csv', { type: 'text/csv' });
     const choosing = component.choose({ target: { files: [file] } } as unknown as Event);
     await vi.waitFor(() => {
-      const preview = http.expectOne(r => r.url.endsWith('/coaching-admin/score-models/preview'));
+      const preview = http.expectOne(r => r.url.endsWith('/curriculum/v1/management/score-models/preview'));
       expect(preview.request.body.year).toBe(2025);
       preview.flush({ fingerprint: 'fp', year: 2025, models: [], errors: [{ line: 3, message: 'Değer bir sayı olmalı' }] });
     });
@@ -144,15 +144,15 @@ describe('O5 score estimate', () => {
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('3. satır');
     component.preview.set({ fingerprint: 'fp', year: 2025, models: [{ scoreType: 'TYT', name: 'TYT', baseScore: 100, coefficients: 9, rankRows: 3, replaces: false }], errors: [] });
     // KM7: every write takes a 5–500 character reason.
-    await component.apply(); http.expectNone(r => r.url.endsWith('/coaching-admin/score-models/apply'));
+    await component.apply(); http.expectNone(r => r.url.endsWith('/curriculum/v1/management/score-models/apply'));
     component.applyReason = '2025 sonuçları yüklendi';
     const applying = component.apply();
     await vi.waitFor(() => {
-      const apply = http.expectOne(r => r.url.endsWith('/coaching-admin/score-models/apply'));
-      expect(apply.request.body.fingerprint).toBe('fp'); expect(apply.request.body.reason).toBe('2025 sonuçları yüklendi'); apply.flush({ applied: 1 });
+      const apply = http.expectOne(r => r.url.endsWith('/curriculum/v1/management/score-models/apply'));
+      expect(apply.request.body.fingerprint).toBe('fp'); expect(apply.request.body.reason).toBe('2025 sonuçları yüklendi'); apply.flush({ models: 1, uploadId: 'u1' });
     });
-    await vi.waitFor(() => http.expectOne(r => r.url.endsWith('/coaching-admin/score-models')).flush([]));
-    await vi.waitFor(() => { const history = http.match(r => r.url.endsWith('/coaching-admin/score-models/history')); history.forEach(x => x.flush([])); expect(history.length).toBeGreaterThan(0); });
+    await vi.waitFor(() => http.expectOne(r => r.url.endsWith('/curriculum/v1/management/score-models')).flush([]));
+    await vi.waitFor(() => { const history = http.match(r => r.url.endsWith('/curriculum/v1/management/score-models/history')); history.forEach(x => x.flush([])); expect(history.length).toBeGreaterThan(0); });
     await applying;
     expect(component.success()).toContain('1 puan türünün');
     expect(DASHBOARD_ROUTES.find(route => route.path === 'coaching/score-models')?.data?.['role']).toBe('SystemAdmin');

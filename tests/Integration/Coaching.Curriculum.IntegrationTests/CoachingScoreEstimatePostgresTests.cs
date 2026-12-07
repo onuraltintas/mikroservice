@@ -5,10 +5,12 @@ using Coaching.Infrastructure.Management;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Shared.Curriculum.Testing;
 
 namespace Coaching.Curriculum.IntegrationTests;
 
-// Roadmap O5: score models round-trip through jsonb and the estimate query runs on PostgreSQL.
+// Roadmap O5: the estimate query runs on PostgreSQL. ADR-003 B3.2: score models and the score come from the curriculum service
+// (here its in-memory stand-in, which scores with the curriculum service's own calculator).
 public sealed class CoachingScoreEstimatePostgresTests
 {
     [CurriculumPostgresTests.LocalPostgresFact]
@@ -16,15 +18,14 @@ public sealed class CoachingScoreEstimatePostgresTests
     {
         await using var f = await CurriculumPostgresTests.Pg.Create();
         var student = Guid.NewGuid(); var admin = Guid.NewGuid();
-        var service = new CoachingScoreEstimateService(f.Db, new Reader(student), TimeProvider.System);
-        var csv = CoachingScoreEstimateService.Header + "\ntaban;LGS;;;200;;\n" +
+        var curriculum = new InMemoryCurriculumClient();
+        var service = new CoachingScoreEstimateService(f.Db, new Reader(student), TimeProvider.System, curriculum);
+        var csv = InMemoryCurriculumClient.ScoreModelHeader + "\ntaban;LGS;;;200;;\n" +
             string.Join("\n", new[] { ("TUR", 4), ("MAT", 4), ("FEN", 4), ("INK", 2), ("DIN", 2), ("ENG", 2) }.Select(x => $"katsayi;LGS;LGS;{x.Item1};{x.Item2};;")) +
             "\nsiralama;LGS;;;500;1;0,01\nsiralama;LGS;;;400;80000;8";
-        var preview = await service.PreviewAsync(admin, new(2025, csv, null), default);
-        Assert.Empty(preview.Errors);
-        Assert.Equal(1, await service.ApplyAsync(admin, new(2025, csv, preview.Fingerprint), default));
-        Assert.Equal(1, await service.ApplyAsync(admin, new(2025, csv, preview.Fingerprint), default)); // replaced, not duplicated
-        Assert.Equal(1, await f.Db.Set<CoachingScoreModel>().CountAsync());
+        Assert.Equal(1, curriculum.UploadScoreModels(2025, csv));
+        Assert.Equal(1, curriculum.UploadScoreModels(2025, csv)); // replaced, not duplicated
+        Assert.Single(curriculum.ScoreModels);
 
         var profile = PracticeExamRules.Profiles.Single(x => x.Code == "LGS");
         var sections = profile.Sections.Select(x => new PracticeSectionAnswers(x.Code, x.QuestionCount / 2, 0, x.QuestionCount - x.QuestionCount / 2)).ToArray();
@@ -46,7 +47,8 @@ public sealed class CoachingScoreEstimatePostgresTests
     {
         await using var f = await CurriculumPostgresTests.Pg.Create();
         var student = Guid.NewGuid();
-        var service = new CoachingScoreEstimateService(f.Db, new Reader(student), TimeProvider.System);
+        var curriculum = new InMemoryCurriculumClient();
+        var service = new CoachingScoreEstimateService(f.Db, new Reader(student), TimeProvider.System, curriculum);
         void Add(string code, ExamType type, int correct, int wrong, int daysAgo)
         {
             var exam = Exam.CreateStudentReported(student, code + " denemesi", type, DateTime.UtcNow.Date.AddDays(-daysAgo), 100);
@@ -85,11 +87,12 @@ public sealed class CoachingScoreEstimatePostgresTests
     {
         await using var f = await CurriculumPostgresTests.Pg.Create();
         var student = Guid.NewGuid(); var admin = Guid.NewGuid();
-        var service = new CoachingScoreEstimateService(f.Db, new Reader(student), TimeProvider.System);
+        var curriculum = new InMemoryCurriculumClient();
+        var service = new CoachingScoreEstimateService(f.Db, new Reader(student), TimeProvider.System, curriculum);
         var tyt = PracticeExamRules.Profiles.Single(x => x.Code == "TYT");
-        var csv = CoachingScoreEstimateService.Header + "\ntaban;TYT;;;100;;\n" +
+        var csv = InMemoryCurriculumClient.ScoreModelHeader + "\ntaban;TYT;;;100;;\n" +
             string.Join("\n", tyt.Sections.Select(x => $"katsayi;TYT;TYT;{x.Code};3;;")) + "\nsiralama;TYT;;;400;10000;\nsiralama;TYT;;;200;800000;";
-        await service.ApplyAsync(admin, new(2026, csv, (await service.PreviewAsync(admin, new(2026, csv, null), default)).Fingerprint), default);
+        curriculum.UploadScoreModels(2026, csv);
 
         var sections = tyt.Sections.Select(x => x.Code switch
         {
@@ -112,22 +115,20 @@ public sealed class CoachingScoreEstimatePostgresTests
     }
 
     [CurriculumPostgresTests.LocalPostgresFact]
-    // Paket B (05.11.2026): the 2026 MEB-AGS and LGS packs go through the admin import on PostgreSQL (new score types, no rank
+    // Paket B (05.11.2026): the 2026 MEB-AGS and LGS packs go through the score model file (new score types, no rank
     // table, the model's ± range) and an AGS + ÖABT student gets P1 and P2 with ranges; LGS has no rank.
     public async Task MebAgsAndLgsPacksApplyAndEstimateOnPostgres()
     {
         await using var f = await CurriculumPostgresTests.Pg.Create();
         Assert.False(f.Db.Database.HasPendingModelChanges());
         var student = Guid.NewGuid(); var admin = Guid.NewGuid();
-        var service = new CoachingScoreEstimateService(f.Db, new Reader(student), TimeProvider.System);
+        var curriculum = new InMemoryCurriculumClient();
+        var service = new CoachingScoreEstimateService(f.Db, new Reader(student), TimeProvider.System, curriculum);
         foreach (var (folder, file, count) in new[] { ("2026-meb-ags", "puan-modelleri-2026-meb-ags.csv", 19), ("2026-lgs", "puan-modelleri-2026-lgs.csv", 1) })
         {
             var csv = await File.ReadAllTextAsync(Pack(folder, file));
-            var preview = await service.PreviewAsync(admin, new(2026, csv, null), default);
-            Assert.Empty(preview.Errors);
-            Assert.Equal(count, await service.ApplyAsync(admin, new(2026, csv, preview.Fingerprint, "2026 modelleri yüklendi."), default));
+            Assert.Equal(count, curriculum.UploadScoreModels(2026, csv));
         }
-        Assert.Equal(20, await f.Db.Set<CoachingScoreModelVersion>().CountAsync());
         f.Db.AddRange(Coaching.Domain.Profiles.CoachingStudentProfile.Create(student),
             StudentLearningContext.Create(student, 2026, LearningPurpose.Ags, DateTime.UtcNow.Year + 1, "OABT_SINIF", null));
         void Add(string code, Func<PracticeSection, PracticeSectionAnswers> answers)
@@ -156,33 +157,6 @@ public sealed class CoachingScoreEstimatePostgresTests
         var lgs = estimate.Estimates.Single(x => x.ScoreType == "LGS");
         Assert.Equal((500m, (int?)null), (Math.Round(lgs.Score), lgs.Rank));
 
-        // Down refuses while MEB-AGS models exist. EF runs each Down in its own transaction, so later migrations (e.g.
-        // 20261113090000_StudentOnboarding) may be reverted first; ScoreModelsAllExams itself stays applied and Up re-applies the rest.
-        await Assert.ThrowsAnyAsync<Exception>(() => f.Db.GetService<IMigrator>().MigrateAsync("20261111090000_TopicMinutesCap4320"));
-        Assert.Contains("20261112090000_ScoreModelsAllExams", await f.Db.Database.GetAppliedMigrationsAsync());
-        await f.Db.Database.MigrateAsync();
-        Assert.Empty(await f.Db.Database.GetPendingMigrationsAsync());
-    }
-
-    [CurriculumPostgresTests.LocalPostgresFact]
-    // Review 06.11.2026: the previous release cannot read an LGS model without a rank table either, so Down refuses then too;
-    // without such rows it goes down and up again.
-    public async Task DownRefusesWhileAnLgsModelHasNoRankTable()
-    {
-        await using var f = await CurriculumPostgresTests.Pg.Create();
-        var admin = Guid.NewGuid();
-        var service = new CoachingScoreEstimateService(f.Db, new Reader(Guid.NewGuid()), TimeProvider.System);
-        await f.Db.GetService<IMigrator>().MigrateAsync("20261111090000_TopicMinutesCap4320");
-        await f.Db.Database.MigrateAsync(); f.Db.ChangeTracker.Clear();
-        var csv = await File.ReadAllTextAsync(Pack("2026-lgs", "puan-modelleri-2026-lgs.csv"));
-        await service.ApplyAsync(admin, new(2026, csv, (await service.PreviewAsync(admin, new(2026, csv, null), default)).Fingerprint, "LGS 2026 yüklendi."), default);
-
-        var error = await Assert.ThrowsAnyAsync<Exception>(() => f.Db.GetService<IMigrator>().MigrateAsync("20261111090000_TopicMinutesCap4320"));
-        Assert.Contains("without a rank table", error.ToString());
-        Assert.Contains("20261112090000_ScoreModelsAllExams", await f.Db.Database.GetAppliedMigrationsAsync());
-        await f.Db.Database.MigrateAsync();
-        Assert.Empty(await f.Db.Database.GetPendingMigrationsAsync());
-        Assert.Equal(0.2m, (await f.Db.Set<CoachingScoreModel>().AsNoTracking().SingleAsync()).UncertaintyShare);
     }
 
     private static string Pack(string folder, string file)
