@@ -13,7 +13,11 @@ const LEGAL_PAGES = [
   { component: 'kvkk/kvkk.component.ts', slug: 'kvkk' },
   { component: 'terms/terms.component.ts', slug: 'speed-reading-terms' },
 ];
-const ALLOWED_API_PATHS = LEGAL_PAGES.map(({ slug }) => `/api/platform/legal-pages/${slug}`);
+// Shared legal documents shown at /legal/<slug> by the generic legal page and listed in the sitemap. Without
+// these the page is noindex for Googlebot (07.12.2026: /legal/speed-reading-newsletter-consent).
+const SITEMAP_LEGAL_SLUGS = ['speed-reading-newsletter-consent'];
+const ALLOWED_API_PATHS = [...LEGAL_PAGES.map(({ slug }) => slug), ...SITEMAP_LEGAL_SLUGS]
+  .map((slug) => `/api/platform/legal-pages/${slug}`);
 // Read-only content endpoints the public pages (home, navigation, CMS pages such as
 // /help, blog, pricing) load; without them crawlers see these pages empty (27.11.2026).
 const CONTENT_ALLOW_PREFIXES = [
@@ -93,7 +97,6 @@ const STILL_BLOCKED = [
   '/api/platform/legal-pages/',
   '/api/platform/legal-pages/accessibility-policy',
   '/api/platform/legal-pages/coaching-terms',
-  '/api/platform/legal-pages/speed-reading-newsletter-consent',
   '/api/platform/admin/legal-pages',
   '/api/platform/admin/legal-pages/cookies',
   '/api/platform/admin/legal-pages/privacy',
@@ -158,4 +161,15 @@ test('the robots check fails when a Googlebot group drops the legal Allow lines'
 
   const withWideAllow = robots.replace('Disallow: /api/', 'Disallow: /api/\nAllow: /api/platform/');
   assert.throws(() => assertCrawlPolicy(withWideAllow), /must stay disallowed|must allow only/);
+});
+
+test('every /legal/<slug> page in the sitemap can load its text through robots.txt (07.12.2026)', () => {
+  const sitemap = read('services/speed-reading-service/SpeedReading.API/Controllers/SitemapController.cs');
+  const paths = [...sitemap.matchAll(/"\/legal\/([a-z0-9-]+)"/g)].map((match) => match[1]);
+  assert.ok(paths.includes('speed-reading-newsletter-consent'));
+  const apiSlug = (slug) => (slug === 'terms' ? 'speed-reading-terms' : slug);
+  const rules = rulesFor(parseGroups(robots), 'Googlebot');
+  for (const slug of paths) {
+    assert.equal(allows(rules, `/api/platform/legal-pages/${apiSlug(slug)}`), true, `/legal/${slug} is in the sitemap; its API must be crawlable`);
+  }
 });
