@@ -14,14 +14,25 @@ public static class CurriculumKinds
 }
 
 /// <summary>
-/// Creates or edits a node. Only curriculum fields: topic minutes, yield weight, exam sessions and duration estimates are
-/// Koçluk's and are edited there. <see cref="Fingerprint"/> is the one <see cref="CurriculumNode"/> showed (edits only).
+/// Creates or edits a node. Since 07.12.2026 topic minutes and yield weight are curriculum data too: for a topic,
+/// <see cref="YieldWeight"/> set means both study fields are sent (minutes may be null). <see cref="Fingerprint"/> is the
+/// one <see cref="CurriculumNode"/> showed (edits only).
 /// </summary>
 public sealed record CurriculumSaveRequest(string Name, string Reason, string? Fingerprint = null, Guid? ParentId = null,
     int? GradeNumber = null, string? ExamCode = null, int? DisplayOrder = null, string? Code = null, Guid? OfficialTopicId = null,
     int? SourcePage = null, string? Notes = null, bool MoveParentOutcomes = false, int? AcademicYearStart = null, int? AcademicYearEnd = null,
     string? SourceUrl = null, string? DocumentSha256 = null, string? ScopeEvidenceUrl = null, int? OutcomeCount = null, int? LessonPeriods = null,
-    Guid? CurriculumVersionId = null, string? SourceKind = null, Guid? ParentOutcomeId = null);
+    Guid? CurriculumVersionId = null, string? SourceKind = null, Guid? ParentOutcomeId = null, int? EstimatedMinutes = null,
+    int? YieldWeight = null);
+
+public sealed record CurriculumExamSessionView(Guid Id, DateOnly Date, string Label, DateOnly? ApplicationStart, DateOnly? ApplicationEnd);
+
+public sealed record CurriculumExamSessionsView(Guid ExamId, string ExamCode, IReadOnlyList<CurriculumExamSessionView> Sessions, long? ChangeSet = null);
+
+/// <summary>An exam's sittings, replaced as a whole (decision 07.12.2026: the exam calendar lives with the exam).</summary>
+public sealed record CurriculumExamSessionInput(Guid? Id, DateOnly Date, string Label, DateOnly? ApplicationStart, DateOnly? ApplicationEnd);
+
+public sealed record CurriculumExamSessionsRequest(IReadOnlyList<CurriculumExamSessionInput> Sessions, string Reason);
 
 /// <param name="Copy">
 /// For units and topics: false moves the node itself (same ids, so Koçluk's study records follow it); true leaves a deactivated
@@ -65,6 +76,8 @@ public sealed record CurriculumNode
     public int? OutcomeCount { get; init; }
     public int? LessonPeriods { get; init; }
     public int? PendingLinkCount { get; init; }
+    public int? EstimatedMinutes { get; init; }
+    public int? YieldWeight { get; init; }
     public string Path { get; init; } = "";
     /// <summary>Changes whenever the node or its links change; an edit must send the one it was shown.</summary>
     public string Fingerprint { get; init; } = "";
@@ -152,6 +165,9 @@ public interface ICurriculumTools
     Task<CurriculumYksScopeView> YksScopesAsync(Guid topicId, CancellationToken cancellationToken);
     Task<CurriculumYksScopeView> SaveYksScopesAsync(Guid topicId, CurriculumYksScopeRequest request, Guid user, CancellationToken cancellationToken);
     Task<CurriculumBatchResult> BulkStatusAsync(CurriculumBulkStatusRequest request, Guid user, CancellationToken cancellationToken);
+    Task<CurriculumExamSessionsView> ExamSessionsAsync(Guid examId, CancellationToken cancellationToken);
+    /// <summary>Replaces an exam's sittings: kept ids are updated in place, new ones added, missing ones removed.</summary>
+    Task<CurriculumExamSessionsView> SaveExamSessionsAsync(Guid examId, CurriculumExamSessionsRequest request, Guid user, CancellationToken cancellationToken);
     Task<IReadOnlyList<CurriculumVersionView>> VersionsAsync(CancellationToken cancellationToken);
     Task<CurriculumVersionView> CreateVersionAsync(CurriculumVersionCreateRequest request, Guid user, CancellationToken cancellationToken);
     Task<CurriculumVersionView> PublishVersionAsync(Guid id, CurriculumVersionPublishRequest request, Guid user, CancellationToken cancellationToken);

@@ -276,6 +276,14 @@ namespace Curriculum.Infrastructure.Migrations
                     b.Property<Guid>("UnitId")
                         .HasColumnType("uuid");
 
+                    b.Property<int?>("EstimatedMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("YieldWeight")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(3);
+
                     b.HasKey("Id");
 
                     b.HasIndex("LessonId", "IsActive", "DisplayOrder");
@@ -292,6 +300,140 @@ namespace Curriculum.Infrastructure.Migrations
                             t.HasCheckConstraint("ck_topic_order", "\"DisplayOrder\" IS NULL OR \"DisplayOrder\" >= 0");
 
                             t.HasCheckConstraint("ck_topic_parent", "\"ParentId\" IS NULL OR \"ParentId\" <> \"Id\"");
+
+                            t.HasCheckConstraint("ck_topic_minutes", "\"EstimatedMinutes\" IS NULL OR \"EstimatedMinutes\" BETWEEN 1 AND 4320");
+
+                            t.HasCheckConstraint("ck_topic_yield", "\"YieldWeight\" BETWEEN 1 AND 5");
+                        });
+                });
+
+            modelBuilder.Entity("Curriculum.Domain.CurriculumExamSession", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly?>("ApplicationEnd")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("ApplicationStart")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("ExamId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExamId", "Date")
+                        .IsUnique();
+
+                    b.HasIndex("ExamId", "Label")
+                        .IsUnique();
+
+                    b.ToTable("exam_sessions", "curriculum", t =>
+                        {
+                            t.HasCheckConstraint("ck_exam_session_application", "(\"ApplicationStart\" IS NULL) = (\"ApplicationEnd\" IS NULL) AND (\"ApplicationEnd\" IS NULL OR (\"ApplicationStart\" <= \"ApplicationEnd\" AND \"ApplicationEnd\" < \"Date\"))");
+                        });
+                });
+
+            modelBuilder.Entity("Curriculum.Domain.OutcomeDurationEstimate", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("CheckMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Confidence")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Evidence")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<bool>("IsPublished")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("LearningMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Method")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("OutcomeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("PracticeMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("ReviewedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ReviewedBy")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("Id", "OutcomeId");
+
+                    b.HasIndex("OutcomeId", "Number")
+                        .IsUnique();
+
+                    b.ToTable("outcome_duration_estimates", "curriculum", t =>
+                        {
+                            t.HasCheckConstraint("ck_outcome_minutes", "\"LearningMinutes\" >= 0 AND \"PracticeMinutes\" >= 0 AND \"CheckMinutes\" >= 0 AND (\"LearningMinutes\"::bigint + \"PracticeMinutes\" + \"CheckMinutes\") BETWEEN 1 AND 4320 AND \"Number\" > 0");
+
+                            t.HasCheckConstraint("ck_outcome_review", "\"Method\" IN ('OfficialBudgetDraft','ReviewedStudy') AND \"Confidence\" IN ('Low','Medium','High') AND (\"Method\" <> 'ReviewedStudy' OR (\"ReviewedBy\" IS NOT NULL AND \"ReviewedAt\" IS NOT NULL)) AND (NOT \"IsPublished\" OR \"Method\" = 'ReviewedStudy')");
+                        });
+                });
+
+            modelBuilder.Entity("Curriculum.Domain.TopicOutcomeShare", b =>
+                {
+                    b.Property<Guid>("TopicId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("OutcomeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("EstimateId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("CheckMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("LearningMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("PracticeMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ScopeDescription")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.HasKey("TopicId", "OutcomeId", "EstimateId");
+
+                    b.HasIndex("EstimateId", "OutcomeId");
+
+                    b.ToTable("topic_outcome_shares", "curriculum", t =>
+                        {
+                            t.HasCheckConstraint("ck_topic_outcome_share_minutes", "\"LearningMinutes\" >= 0 AND \"PracticeMinutes\" >= 0 AND \"CheckMinutes\" >= 0 AND (\"LearningMinutes\"::bigint + \"PracticeMinutes\" + \"CheckMinutes\") BETWEEN 1 AND 4320");
                         });
                 });
 
@@ -717,6 +859,39 @@ namespace Curriculum.Infrastructure.Migrations
                     b.HasOne("Curriculum.Domain.CurriculumTopic", null)
                         .WithMany()
                         .HasForeignKey("TopicId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+            modelBuilder.Entity("Curriculum.Domain.CurriculumExamSession", b =>
+                {
+                    b.HasOne("Curriculum.Domain.CurriculumExam", null)
+                        .WithMany()
+                        .HasForeignKey("ExamId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Curriculum.Domain.OutcomeDurationEstimate", b =>
+                {
+                    b.HasOne("Curriculum.Domain.CurriculumOutcome", null)
+                        .WithMany()
+                        .HasForeignKey("OutcomeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Curriculum.Domain.TopicOutcomeShare", b =>
+                {
+                    b.HasOne("Curriculum.Domain.OutcomeDurationEstimate", null)
+                        .WithMany()
+                        .HasForeignKey("EstimateId", "OutcomeId")
+                        .HasPrincipalKey("Id", "OutcomeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Curriculum.Domain.TopicOutcome", null)
+                        .WithMany()
+                        .HasForeignKey("TopicId", "OutcomeId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

@@ -295,6 +295,64 @@ public sealed class CurriculumManagementTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Study_data_belongs_to_the_curriculum_topic_minutes_exam_sessions_and_estimates_reach_services()
+    {
+        var fingerprint = (await Node("topics", Study)).GetProperty("fingerprint").GetString();
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Put, $"/topics/{Study}",
+            new { name = "Rakam ve Sayı", reason = "Süre girildi", fingerprint, estimatedMinutes = 90, yieldWeight = 9 })).Status);
+        var (status, topic) = await Send(HttpMethod.Put, $"/topics/{Study}",
+            new { name = "Rakam ve Sayı", reason = "Süre girildi", fingerprint, estimatedMinutes = 90, yieldWeight = 5 });
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Equal((90, 5), (topic.GetProperty("estimatedMinutes").GetInt32(), topic.GetProperty("yieldWeight").GetInt32()));
+        Assert.Equal(new[] { Study.ToString() }, Ids(await Payload(topic.GetProperty("changeSet").GetInt64()), "upserts", "topics"));
+
+        var (saved, sessions) = await Send(HttpMethod.Put, $"/exams/{Tyt}/sessions", new
+        {
+            sessions = new[]
+            {
+                new { id = (Guid?)null, date = "2027-06-19", label = "YKS 2027", applicationStart = (string?)"2027-02-01", applicationEnd = (string?)"2027-02-20" },
+                new { id = (Guid?)null, date = "2028-06-17", label = "YKS 2028", applicationStart = (string?)null, applicationEnd = (string?)null }
+            },
+            reason = "ÖSYM takvimi"
+        });
+        Assert.Equal(HttpStatusCode.OK, saved);
+        var first = sessions.GetProperty("sessions")[0];
+        Assert.Equal("YKS 2027", first.GetProperty("label").GetString());
+        var kept = first.GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Put, $"/exams/{Tyt}/sessions", new
+            { sessions = new[] { new { id = (Guid?)null, date = "2027-06-19", label = "YKS", applicationStart = (string?)"2027-03-01", applicationEnd = (string?)"2027-02-01" } }, reason = "Ters tarih" })).Status);
+        var (_, replaced) = await Send(HttpMethod.Put, $"/exams/{Tyt}/sessions", new
+            { sessions = new[] { new { id = (Guid?)kept, date = "2027-06-20", label = "YKS 2027", applicationStart = (string?)null, applicationEnd = (string?)null } }, reason = "Tarih değişti" });
+        Assert.Equal(kept, Assert.Single(replaced.GetProperty("sessions").EnumerateArray()).GetProperty("id").GetGuid());
+        var payload = await Payload(replaced.GetProperty("changeSet").GetInt64());
+        Assert.Equal(new[] { kept.ToString() }, Ids(payload, "upserts", "examSessions"));
+        Assert.Single(Ids(payload, "deletes", "examSessions"));
+
+        var estimate = Guid.NewGuid();
+        await using (var db = Db())
+        {
+            db.DurationEstimates.Add(OutcomeDurationEstimate.Create(estimate, Outcome, 1, 40, 30, 10, OutcomeDurationEstimate.ReviewedStudy, "High",
+                "Sınıf içi gözlem", Admin, DateTime.UtcNow, true));
+            await db.SaveChangesAsync();
+            db.TopicOutcomeShares.Add(TopicOutcomeShare.Create(Study, Outcome, estimate, 40, 30, 10, ""));
+            await db.SaveChangesAsync();
+        }
+
+        var service = _factory.CreateClient();
+        service.DefaultRequestHeaders.Add("X-Internal-Service-Key", ServiceKey);
+        using var bundle = JsonDocument.Parse(await service.GetStringAsync($"/internal/curriculum/v1/lessons/{Lesson}/bundle"));
+        var studyTopic = bundle.RootElement.GetProperty("topics").EnumerateArray().Single(x => x.GetProperty("id").GetGuid() == Study);
+        Assert.Equal((90, 5), (studyTopic.GetProperty("estimatedMinutes").GetInt32(), studyTopic.GetProperty("yieldWeight").GetInt32()));
+        Assert.Equal(3, bundle.RootElement.GetProperty("topics").EnumerateArray().Single(x => x.GetProperty("id").GetGuid() == Other).GetProperty("yieldWeight").GetInt32());
+        var read = Assert.Single(bundle.RootElement.GetProperty("estimates").EnumerateArray());
+        Assert.Equal((estimate, 80), (read.GetProperty("id").GetGuid(), read.GetProperty("learningMinutes").GetInt32() + read.GetProperty("practiceMinutes").GetInt32() + read.GetProperty("checkMinutes").GetInt32()));
+        Assert.Equal(estimate, Assert.Single(bundle.RootElement.GetProperty("shares").EnumerateArray()).GetProperty("estimateId").GetGuid());
+        using var calendar = JsonDocument.Parse(await service.GetStringAsync("/internal/curriculum/v1/exam-sessions"));
+        var sitting = Assert.Single(calendar.RootElement.EnumerateArray());
+        Assert.Equal(("TYT", "2027-06-20"), (sitting.GetProperty("examCode").GetString(), sitting.GetProperty("date").GetString()));
+    }
+
+    [Fact]
     public async Task Bulk_deactivation_goes_children_first_and_archives_outcomes_no_active_topic_links_to()
     {
         var (status, result) = await Send(HttpMethod.Post, "/bulk/status", new

@@ -60,6 +60,10 @@ public static class CurriculumEndpoints
             tools.YksScopesAsync(id, cancellationToken));
         management.MapPut("/topics/{id:guid}/yks-scopes", (Guid id, CurriculumYksScopeRequest request, ClaimsPrincipal user, ICurriculumTools tools,
             CancellationToken cancellationToken) => tools.SaveYksScopesAsync(id, request, UserId(user), cancellationToken));
+        management.MapGet("/exams/{id:guid}/sessions", (Guid id, ICurriculumTools tools, CancellationToken cancellationToken) =>
+            tools.ExamSessionsAsync(id, cancellationToken));
+        management.MapPut("/exams/{id:guid}/sessions", (Guid id, CurriculumExamSessionsRequest request, ClaimsPrincipal user, ICurriculumTools tools,
+            CancellationToken cancellationToken) => tools.SaveExamSessionsAsync(id, request, UserId(user), cancellationToken));
         management.MapGet("/versions", (ICurriculumTools tools, CancellationToken cancellationToken) => tools.VersionsAsync(cancellationToken));
         management.MapPost("/versions", (CurriculumVersionCreateRequest request, ClaimsPrincipal user, ICurriculumTools tools, CancellationToken cancellationToken) =>
             tools.CreateVersionAsync(request, UserId(user), cancellationToken));
@@ -96,6 +100,7 @@ public static class CurriculumEndpoints
             reader.ListLessonsAsync(exam, grade, cancellationToken));
         service.MapGet("/lessons/{id:guid}/bundle", async (Guid id, ICurriculumReader reader, CancellationToken cancellationToken) =>
             await reader.GetLessonBundleAsync(id, cancellationToken) is { } bundle ? Results.Ok(bundle) : Results.NotFound());
+        service.MapGet("/exam-sessions", (ICurriculumReader reader, CancellationToken cancellationToken) => reader.ListExamSessionsAsync(cancellationToken));
         service.MapGet("/sequence", async (ICurriculumReader reader, CancellationToken cancellationToken) =>
             Results.Ok(new { sequence = await reader.CurrentSequenceAsync(cancellationToken) }));
 

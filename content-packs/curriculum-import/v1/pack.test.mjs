@@ -12,20 +12,24 @@ const importSql = read('./import.sql');
 const exported = () => [...exportSql.matchAll(/^  '(\w+)', \(SELECT/gm)].map(m => m[1]);
 const imported = () => [...importSql.matchAll(/jsonb_to_recordset\(j -> '(\w+)'\)/g)].map(m => m[1]);
 
-test('the export reads Koçluk read-only and leaves Koçluk-only data out', () => {
+test('the export reads Koçluk read-only, takes the curriculum study data and leaves student data out', () => {
   assert.match(exportSql, /BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY;/);
   assert.doesNotMatch(exportSql, /\b(INSERT|UPDATE|DELETE|TRUNCATE|DROP|ALTER)\b/i);
-  for (const column of ['EstimatedMinutes', 'YieldWeight', 'CreatedAt', 'UpdatedBy'])
-    assert.doesNotMatch(exportSql, new RegExp(`"${column}"`), `${column} stays in Koçluk.`);
+  for (const column of ['CreatedAt', 'UpdatedBy'])
+    assert.doesNotMatch(exportSql, new RegExp(`"${column}"`), `${column} is Koçluk bookkeeping.`);
+  // Decision 07.12.2026: study data that describes the curriculum moves to curriculum-service with the same ids.
+  for (const column of ['EstimatedMinutes', 'YieldWeight']) assert.match(exportSql, new RegExp(`"${column}"`));
   for (const table of ['study_catalog_exam_sessions', 'outcome_duration_estimates', 'study_catalog_topic_outcome_shares'])
-    assert.doesNotMatch(exportSql, new RegExp(table), `${table} stays in Koçluk.`);
+    assert.match(exportSql, new RegExp(`FROM coaching\\.${table}\\b`), `${table} moves to curriculum-service.`);
+  for (const table of ['study_plan_tasks', 'study_plan_task_outcomes', 'student_learning_contexts'])
+    assert.doesNotMatch(exportSql, new RegExp(table), `${table} is student data and stays in Koçluk.`);
   assert.match(exportSql, /NULL::uuid AS "ParentOutcomeId"/, 'Micro outcomes are new; Koçluk has none.');
 });
 
 test('every exported list is imported, in parent-first order', () => {
   assert.deepEqual(imported(), exported().flatMap(key => [key, key]), 'Each list is upserted, then verified.');
   assert.deepEqual(exported(), ['exams', 'versions', 'lessons', 'units', 'topics', 'officialEditions', 'officialTopics', 'outcomes',
-    'outcomeSources', 'topicOutcomes', 'yksScopes', 'editionLessonBindings']);
+    'outcomeSources', 'topicOutcomes', 'yksScopes', 'editionLessonBindings', 'examSessions', 'durationEstimates', 'topicOutcomeShares']);
 });
 
 test('the import is one transaction that never deletes and refuses a partial result', () => {

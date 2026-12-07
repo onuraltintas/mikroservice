@@ -42,7 +42,7 @@ FROM (SELECT DISTINCT x."Id", x."Source", x."SourceId", x."LessonId", x."Name", 
         new("topics", ["Id"], false,
             """
 SELECT coalesce(jsonb_agg(to_jsonb(y) ORDER BY y."Id"), '[]'::jsonb)::text AS "Value"
-FROM (SELECT DISTINCT x."Id", x."Source", x."SourceId", x."LessonId", x."UnitId", x."ParentId", x."Name", x."DisplayOrder", x."IsActive"
+FROM (SELECT DISTINCT x."Id", x."Source", x."SourceId", x."LessonId", x."UnitId", x."ParentId", x."Name", x."DisplayOrder", x."IsActive", x."EstimatedMinutes", x."YieldWeight"
   FROM curriculum.topics x JOIN jsonb_to_recordset(@keys) AS k("Id" text) ON x."Id"::text = k."Id") y
 """),
         new("officialEditions", ["Id"], false,
@@ -86,6 +86,24 @@ FROM (SELECT DISTINCT x."TopicId", x."ScoreType", x."TestCode", x."ExamCode", x.
 SELECT coalesce(jsonb_agg(to_jsonb(y) ORDER BY y."EditionId", y."LessonId"), '[]'::jsonb)::text AS "Value"
 FROM (SELECT DISTINCT x."EditionId", x."LessonId"
   FROM curriculum.edition_lesson_bindings x JOIN jsonb_to_recordset(@keys) AS k("EditionId" text, "LessonId" text) ON x."EditionId"::text = k."EditionId" AND x."LessonId"::text = k."LessonId") y
+"""),
+        new("examSessions", ["Id"], true,
+            """
+SELECT coalesce(jsonb_agg(to_jsonb(y) ORDER BY y."Id"), '[]'::jsonb)::text AS "Value"
+FROM (SELECT DISTINCT x."Id", x."ExamId", x."Date", x."Label", x."ApplicationStart", x."ApplicationEnd"
+  FROM curriculum.exam_sessions x JOIN jsonb_to_recordset(@keys) AS k("Id" text) ON x."Id"::text = k."Id") y
+"""),
+        new("durationEstimates", ["Id"], false,
+            """
+SELECT coalesce(jsonb_agg(to_jsonb(y) ORDER BY y."Id"), '[]'::jsonb)::text AS "Value"
+FROM (SELECT DISTINCT x."Id", x."OutcomeId", x."Number", x."LearningMinutes", x."PracticeMinutes", x."CheckMinutes", x."Method", x."Confidence", x."Evidence", x."ReviewedBy", to_char(x."ReviewedAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "ReviewedAt", x."IsPublished"
+  FROM curriculum.outcome_duration_estimates x JOIN jsonb_to_recordset(@keys) AS k("Id" text) ON x."Id"::text = k."Id") y
+"""),
+        new("topicOutcomeShares", ["TopicId", "OutcomeId", "EstimateId"], false,
+            """
+SELECT coalesce(jsonb_agg(to_jsonb(y) ORDER BY y."TopicId", y."OutcomeId", y."EstimateId"), '[]'::jsonb)::text AS "Value"
+FROM (SELECT DISTINCT x."TopicId", x."OutcomeId", x."EstimateId", x."LearningMinutes", x."PracticeMinutes", x."CheckMinutes", x."ScopeDescription"
+  FROM curriculum.topic_outcome_shares x JOIN jsonb_to_recordset(@keys) AS k("TopicId" text, "OutcomeId" text, "EstimateId" text) ON x."TopicId"::text = k."TopicId" AND x."OutcomeId"::text = k."OutcomeId" AND x."EstimateId"::text = k."EstimateId") y
 """),
     ];
 }

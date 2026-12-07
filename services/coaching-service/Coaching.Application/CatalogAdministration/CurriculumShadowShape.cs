@@ -14,7 +14,7 @@ public static class CurriculumShadowShape
         new("versions", "curriculum_versions", ["Id"], ["Id", "Code", "Name", "VersionLabel", "ValidFromYear", "ValidToYear", "Source", "SourceUrl", "IsPublished"]),
         new("lessons", "study_catalog_lessons", ["Id"], ["Id", "Source", "SourceId", "Name", "GradeNumber", "ExamCode", "CurriculumVersionId", "IsActive"]),
         new("units", "study_catalog_units", ["Id"], ["Id", "Source", "SourceId", "LessonId", "Name", "DisplayOrder", "IsActive"]),
-        new("topics", "study_catalog_topics", ["Id"], ["Id", "Source", "SourceId", "LessonId", "UnitId", "ParentId", "Name", "DisplayOrder", "IsActive"]),
+        new("topics", "study_catalog_topics", ["Id"], ["Id", "Source", "SourceId", "LessonId", "UnitId", "ParentId", "Name", "DisplayOrder", "IsActive", "EstimatedMinutes", "YieldWeight"]),
         new("officialEditions", "official_curriculum_editions", ["Id"], ["Id", "Code", "ExamCode", "GradeNumber", "SubjectName", "AcademicYearStart", "AcademicYearEnd", "SourceUrl", "DocumentSha256", "ScopeEvidenceUrl", "PackageSha256"]),
         new("officialTopics", "official_curriculum_topics", ["Id"], ["Id", "EditionId", "Code", "Name", "OutcomeCount", "LessonPeriods"]),
         new("outcomes", "study_catalog_outcomes", ["Id"], ["Id", "EditionId", "OfficialTopicId", "Code", "Name", "Notes", "SourcePage", "SourceKind", "SourceUrl", "DisplayOrder", "IsArchived"]),
@@ -22,5 +22,8 @@ public static class CurriculumShadowShape
         new("topicOutcomes", "study_catalog_topic_outcomes", ["TopicId", "OutcomeId"], ["TopicId", "OutcomeId", "IsApproved", "IsRejected", "Evidence", "ReviewedBy", "ReviewedAt"]),
         new("yksScopes", "study_catalog_yks_scopes", ["TopicId", "ScoreType", "TestCode"], ["TopicId", "ScoreType", "TestCode", "ExamCode", "ForeignLanguage", "Evidence", "ExcludedOutcomeIds"]),
         new("editionLessonBindings", "official_curriculum_lesson_bindings", ["EditionId", "LessonId"], ["EditionId", "LessonId"]),
+        new("examSessions", "study_catalog_exam_sessions", ["Id"], ["Id", "ExamId", "Date", "Label", "ApplicationStart", "ApplicationEnd"]),
+        new("durationEstimates", "outcome_duration_estimates", ["Id"], ["Id", "OutcomeId", "Number", "LearningMinutes", "PracticeMinutes", "CheckMinutes", "Method", "Confidence", "Evidence", "ReviewedBy", "ReviewedAt", "IsPublished"]),
+        new("topicOutcomeShares", "study_catalog_topic_outcome_shares", ["TopicId", "OutcomeId", "EstimateId"], ["TopicId", "OutcomeId", "EstimateId", "LearningMinutes", "PracticeMinutes", "CheckMinutes", "ScopeDescription"]),
     ];
 }

@@ -16,7 +16,7 @@ SELECT jsonb_build_object(
   'units', (SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY x."Id"), '[]'::jsonb)
     FROM (SELECT "Id", "Source", "SourceId", "LessonId", "Name", "DisplayOrder", "IsActive" FROM coaching.study_catalog_units) x),
   'topics', (SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY x."Id"), '[]'::jsonb)
-    FROM (SELECT "Id", "Source", "SourceId", "LessonId", "UnitId", "ParentId", "Name", "DisplayOrder", "IsActive" FROM coaching.study_catalog_topics) x),
+    FROM (SELECT "Id", "Source", "SourceId", "LessonId", "UnitId", "ParentId", "Name", "DisplayOrder", "IsActive", "EstimatedMinutes", "YieldWeight" FROM coaching.study_catalog_topics) x),
   'officialEditions', (SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY x."Id"), '[]'::jsonb)
     FROM (SELECT "Id", "Code", "ExamCode", "GradeNumber", "SubjectName", "AcademicYearStart", "AcademicYearEnd", "SourceUrl", "DocumentSha256", "ScopeEvidenceUrl", "PackageSha256" FROM coaching.official_curriculum_editions) x),
   'officialTopics', (SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY x."Id"), '[]'::jsonb)
@@ -30,7 +30,13 @@ SELECT jsonb_build_object(
   'yksScopes', (SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY x."TopicId", x."ScoreType", x."TestCode"), '[]'::jsonb)
     FROM (SELECT "TopicId", "ScoreType", "TestCode", "ExamCode", "ForeignLanguage", "Evidence", "ExcludedOutcomeIds" FROM coaching.study_catalog_yks_scopes) x),
   'editionLessonBindings', (SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY x."EditionId", x."LessonId"), '[]'::jsonb)
-    FROM (SELECT "EditionId", "LessonId" FROM coaching.official_curriculum_lesson_bindings) x)
+    FROM (SELECT "EditionId", "LessonId" FROM coaching.official_curriculum_lesson_bindings) x),
+  'examSessions', (SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY x."Id"), '[]'::jsonb)
+    FROM (SELECT "Id", "ExamId", "Date", "Label", "ApplicationStart", "ApplicationEnd" FROM coaching.study_catalog_exam_sessions) x),
+  'durationEstimates', (SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY x."Id"), '[]'::jsonb)
+    FROM (SELECT "Id", "OutcomeId", "Number", "LearningMinutes", "PracticeMinutes", "CheckMinutes", "Method", "Confidence", "Evidence", "ReviewedBy", to_char("ReviewedAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "ReviewedAt", "IsPublished" FROM coaching.outcome_duration_estimates) x),
+  'topicOutcomeShares', (SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY x."TopicId", x."OutcomeId", x."EstimateId"), '[]'::jsonb)
+    FROM (SELECT "TopicId", "OutcomeId", "EstimateId", "LearningMinutes", "PracticeMinutes", "CheckMinutes", "ScopeDescription" FROM coaching.study_catalog_topic_outcome_shares) x)
 )::text AS "Value"
 """;
 }

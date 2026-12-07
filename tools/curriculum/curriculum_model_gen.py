@@ -25,6 +25,7 @@ def col(kind, maxlen=None):
         "datetime": ("DateTime", "timestamp with time zone"), "datetime?": ("DateTime?", "timestamp with time zone"),
         "string": ("string", f"character varying({maxlen})"), "string?": ("string", f"character varying({maxlen})"),
         "jsonb": ("string", "jsonb"), "guid[]": ("Guid[]", "uuid[]"),
+        "date": ("DateOnly", "date"), "date?": ("DateOnly?", "date"),
     }[kind]
 
 def P(name, kind, maxlen=None):
@@ -56,7 +57,8 @@ entity("CurriculumUnit", "units", [P("Id","guid"), P("Source","string",100), P("
        ["Id"], indexes=[(["Source","SourceId"], True)], fks=[(["LessonId"], "CurriculumLesson", "lessons", True)],
        checks=[("ck_unit_order", f'{q("DisplayOrder")} IS NULL OR {q("DisplayOrder")} >= 0')])
 entity("CurriculumTopic", "topics", [P("Id","guid"), P("Source","string",100), P("SourceId","string",100), P("LessonId","guid"),
-       P("UnitId","guid"), P("ParentId","guid?"), P("Name","string",300), P("DisplayOrder","int?"), P("IsActive","bool")],
+       P("UnitId","guid"), P("ParentId","guid?"), P("Name","string",300), P("DisplayOrder","int?"), P("IsActive","bool"),
+       P("EstimatedMinutes","int?"), P("YieldWeight","int")],
        ["Id"], indexes=[(["Source","SourceId"], True), (["LessonId","IsActive","DisplayOrder"], False)],
        fks=[(["LessonId"], "CurriculumLesson", "lessons", True), (["UnitId"], "CurriculumUnit", "units", True),
             (["ParentId"], "CurriculumTopic", "topics", False)],
@@ -92,6 +94,18 @@ entity("YksScope", "yks_scopes", [P("TopicId","guid"), P("ScoreType","string",10
        checks=[("ck_yks_scope", f"{q('ExamCode')} IN ('TYT','AYT','YDT') AND {q('ScoreType')} IN ('TYT','SAY','EA','SOZ','DIL') AND ({q('ExamCode')} <> 'AYT' OR {q('ScoreType')} IN ('SAY','EA','SOZ')) AND (({q('ExamCode')} = 'YDT' AND {q('ScoreType')} = 'DIL' AND {q('ForeignLanguage')} IS NOT NULL AND {q('ForeignLanguage')} = 'English') OR ({q('ExamCode')} <> 'YDT' AND {q('ForeignLanguage')} IS NULL))")])
 entity("EditionLessonBinding", "edition_lesson_bindings", [P("EditionId","guid"), P("LessonId","guid")],
        ["EditionId","LessonId"], fks=[(["EditionId"], "OfficialEdition", "official_editions", True), (["LessonId"], "CurriculumLesson", "lessons", True)])
+# Study data that describes the curriculum (decision 07.12.2026); migration 20261207220000_StudyData. Composite foreign keys
+# (shares → links and estimates) are only in the EF model; the test schema needs the columns.
+entity("CurriculumExamSession", "exam_sessions", [P("Id","guid"), P("ExamId","guid"), P("Date","date"), P("Label","string",100),
+       P("ApplicationStart","date?"), P("ApplicationEnd","date?")],
+       ["Id"], indexes=[(["ExamId","Date"], True), (["ExamId","Label"], True)], fks=[(["ExamId"], "CurriculumExam", "exams", True)])
+entity("OutcomeDurationEstimate", "outcome_duration_estimates", [P("Id","guid"), P("OutcomeId","guid"), P("Number","int"),
+       P("LearningMinutes","int"), P("PracticeMinutes","int"), P("CheckMinutes","int"), P("Method","string",40), P("Confidence","string",20),
+       P("Evidence","string",2000), P("ReviewedBy","guid?"), P("ReviewedAt","datetime?"), P("IsPublished","bool")],
+       ["Id"], indexes=[(["OutcomeId","Number"], True)], fks=[(["OutcomeId"], "CurriculumOutcome", "outcomes", True)])
+entity("TopicOutcomeShare", "topic_outcome_shares", [P("TopicId","guid"), P("OutcomeId","guid"), P("EstimateId","guid"),
+       P("LearningMinutes","int"), P("PracticeMinutes","int"), P("CheckMinutes","int"), P("ScopeDescription","string",2000)],
+       ["TopicId","OutcomeId","EstimateId"])
 entity("CurriculumChangeSet", "change_sets", [P("Sequence","long"), P("PublishedAt","datetime"), P("PublishedBy","guid?"),
        P("Summary","string",500), P("Payload","jsonb")], ["Sequence"], identity=True)
 

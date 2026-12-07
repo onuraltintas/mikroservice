@@ -15,8 +15,8 @@ q = lambda c: f'"{c}"'
 # ---------------- export.sql ----------------
 X = ["-- content-packs/curriculum-import/v1/export.sql (ADR-003, step 2: the first import).",
      "-- Run on the Koçluk database, read-only. Prints the curriculum-owned part of the Koçluk catalog as ONE line of JSON,",
-     "-- with every record's Koçluk id. Koçluk-only data (topic minutes and yield weight, duration estimates and shares,",
-     "-- exam sessions, targets, score models) is not exported.",
+     "-- with every record's Koçluk id, including the study data that describes the curriculum (topic minutes and yield",
+     "-- weight, exam sessions, duration estimates and topic shares; decision 07.12.2026). Student data is not exported.",
      "--   PGOPTIONS='-c default_transaction_read_only=on' psql -X -qAt -v ON_ERROR_STOP=1 -d coaching_db -f export.sql > curriculum-catalog.json",
      "\\set ON_ERROR_STOP on",
      "BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY;",

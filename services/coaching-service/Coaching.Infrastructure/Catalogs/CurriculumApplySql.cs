@@ -61,11 +61,11 @@ ON CONFLICT ("Id") DO UPDATE SET "Source" = excluded."Source", "SourceId" = excl
             null),
         new("topics", "study_catalog_topics",
             """
-INSERT INTO coaching.study_catalog_topics AS t ("Id", "Source", "SourceId", "LessonId", "UnitId", "ParentId", "Name", "DisplayOrder", "IsActive", "YieldWeight")
-SELECT r."Id", r."Source", r."SourceId", r."LessonId", r."UnitId", r."ParentId", r."Name", r."DisplayOrder", r."IsActive", 3
-FROM jsonb_to_recordset(@rows) AS r("Id" uuid, "Source" varchar, "SourceId" varchar, "LessonId" uuid, "UnitId" uuid, "ParentId" uuid, "Name" varchar, "DisplayOrder" integer, "IsActive" boolean)
-ON CONFLICT ("Id") DO UPDATE SET "Source" = excluded."Source", "SourceId" = excluded."SourceId", "LessonId" = excluded."LessonId", "UnitId" = excluded."UnitId", "ParentId" = excluded."ParentId", "Name" = excluded."Name", "DisplayOrder" = excluded."DisplayOrder", "IsActive" = excluded."IsActive"
-  WHERE (t."Source", t."SourceId", t."LessonId", t."UnitId", t."ParentId", t."Name", t."DisplayOrder", t."IsActive") IS DISTINCT FROM (excluded."Source", excluded."SourceId", excluded."LessonId", excluded."UnitId", excluded."ParentId", excluded."Name", excluded."DisplayOrder", excluded."IsActive")
+INSERT INTO coaching.study_catalog_topics AS t ("Id", "Source", "SourceId", "LessonId", "UnitId", "ParentId", "Name", "DisplayOrder", "IsActive", "EstimatedMinutes", "YieldWeight")
+SELECT r."Id", r."Source", r."SourceId", r."LessonId", r."UnitId", r."ParentId", r."Name", r."DisplayOrder", r."IsActive", r."EstimatedMinutes", r."YieldWeight"
+FROM jsonb_to_recordset(@rows) AS r("Id" uuid, "Source" varchar, "SourceId" varchar, "LessonId" uuid, "UnitId" uuid, "ParentId" uuid, "Name" varchar, "DisplayOrder" integer, "IsActive" boolean, "EstimatedMinutes" integer, "YieldWeight" integer)
+ON CONFLICT ("Id") DO UPDATE SET "Source" = excluded."Source", "SourceId" = excluded."SourceId", "LessonId" = excluded."LessonId", "UnitId" = excluded."UnitId", "ParentId" = excluded."ParentId", "Name" = excluded."Name", "DisplayOrder" = excluded."DisplayOrder", "IsActive" = excluded."IsActive", "EstimatedMinutes" = excluded."EstimatedMinutes", "YieldWeight" = excluded."YieldWeight"
+  WHERE (t."Source", t."SourceId", t."LessonId", t."UnitId", t."ParentId", t."Name", t."DisplayOrder", t."IsActive", t."EstimatedMinutes", t."YieldWeight") IS DISTINCT FROM (excluded."Source", excluded."SourceId", excluded."LessonId", excluded."UnitId", excluded."ParentId", excluded."Name", excluded."DisplayOrder", excluded."IsActive", excluded."EstimatedMinutes", excluded."YieldWeight")
 """,
             null,
             null),
@@ -154,6 +154,40 @@ DELETE FROM coaching.official_curriculum_lesson_bindings AS t
 USING jsonb_to_recordset(@rows) AS r("EditionId" uuid, "LessonId" uuid)
 WHERE t."EditionId" = r."EditionId" AND t."LessonId" = r."LessonId"
 """,
+            null),
+        new("examSessions", "study_catalog_exam_sessions",
+            """
+INSERT INTO coaching.study_catalog_exam_sessions AS t ("Id", "ExamId", "Date", "Label", "ApplicationStart", "ApplicationEnd")
+SELECT r."Id", r."ExamId", r."Date", r."Label", r."ApplicationStart", r."ApplicationEnd"
+FROM jsonb_to_recordset(@rows) AS r("Id" uuid, "ExamId" uuid, "Date" date, "Label" varchar, "ApplicationStart" date, "ApplicationEnd" date)
+ON CONFLICT ("Id") DO UPDATE SET "ExamId" = excluded."ExamId", "Date" = excluded."Date", "Label" = excluded."Label", "ApplicationStart" = excluded."ApplicationStart", "ApplicationEnd" = excluded."ApplicationEnd"
+  WHERE (t."ExamId", t."Date", t."Label", t."ApplicationStart", t."ApplicationEnd") IS DISTINCT FROM (excluded."ExamId", excluded."Date", excluded."Label", excluded."ApplicationStart", excluded."ApplicationEnd")
+""",
+            """
+DELETE FROM coaching.study_catalog_exam_sessions AS t
+USING jsonb_to_recordset(@rows) AS r("Id" uuid)
+WHERE t."Id" = r."Id"
+""",
+            null),
+        new("durationEstimates", "outcome_duration_estimates",
+            """
+INSERT INTO coaching.outcome_duration_estimates AS t ("Id", "OutcomeId", "Number", "LearningMinutes", "PracticeMinutes", "CheckMinutes", "Method", "Confidence", "Evidence", "ReviewedBy", "ReviewedAt", "IsPublished")
+SELECT r."Id", r."OutcomeId", r."Number", r."LearningMinutes", r."PracticeMinutes", r."CheckMinutes", r."Method", r."Confidence", r."Evidence", r."ReviewedBy", r."ReviewedAt", r."IsPublished"
+FROM jsonb_to_recordset(@rows) AS r("Id" uuid, "OutcomeId" uuid, "Number" integer, "LearningMinutes" integer, "PracticeMinutes" integer, "CheckMinutes" integer, "Method" varchar, "Confidence" varchar, "Evidence" varchar, "ReviewedBy" uuid, "ReviewedAt" timestamptz, "IsPublished" boolean)
+ON CONFLICT ("Id") DO UPDATE SET "OutcomeId" = excluded."OutcomeId", "Number" = excluded."Number", "LearningMinutes" = excluded."LearningMinutes", "PracticeMinutes" = excluded."PracticeMinutes", "CheckMinutes" = excluded."CheckMinutes", "Method" = excluded."Method", "Confidence" = excluded."Confidence", "Evidence" = excluded."Evidence", "ReviewedBy" = excluded."ReviewedBy", "ReviewedAt" = excluded."ReviewedAt", "IsPublished" = excluded."IsPublished"
+  WHERE (t."OutcomeId", t."Number", t."LearningMinutes", t."PracticeMinutes", t."CheckMinutes", t."Method", t."Confidence", t."Evidence", t."ReviewedBy", t."ReviewedAt", t."IsPublished") IS DISTINCT FROM (excluded."OutcomeId", excluded."Number", excluded."LearningMinutes", excluded."PracticeMinutes", excluded."CheckMinutes", excluded."Method", excluded."Confidence", excluded."Evidence", excluded."ReviewedBy", excluded."ReviewedAt", excluded."IsPublished")
+""",
+            null,
+            null),
+        new("topicOutcomeShares", "study_catalog_topic_outcome_shares",
+            """
+INSERT INTO coaching.study_catalog_topic_outcome_shares AS t ("TopicId", "OutcomeId", "EstimateId", "LearningMinutes", "PracticeMinutes", "CheckMinutes", "ScopeDescription")
+SELECT r."TopicId", r."OutcomeId", r."EstimateId", r."LearningMinutes", r."PracticeMinutes", r."CheckMinutes", r."ScopeDescription"
+FROM jsonb_to_recordset(@rows) AS r("TopicId" uuid, "OutcomeId" uuid, "EstimateId" uuid, "LearningMinutes" integer, "PracticeMinutes" integer, "CheckMinutes" integer, "ScopeDescription" varchar)
+ON CONFLICT ("TopicId", "OutcomeId", "EstimateId") DO UPDATE SET "LearningMinutes" = excluded."LearningMinutes", "PracticeMinutes" = excluded."PracticeMinutes", "CheckMinutes" = excluded."CheckMinutes", "ScopeDescription" = excluded."ScopeDescription"
+  WHERE (t."LearningMinutes", t."PracticeMinutes", t."CheckMinutes", t."ScopeDescription") IS DISTINCT FROM (excluded."LearningMinutes", excluded."PracticeMinutes", excluded."CheckMinutes", excluded."ScopeDescription")
+""",
+            null,
             null),
     ];
 }

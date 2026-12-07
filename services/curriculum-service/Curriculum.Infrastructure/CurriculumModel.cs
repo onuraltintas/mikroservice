@@ -78,7 +78,10 @@ internal static class CurriculumModel
             {
                 table.HasCheckConstraint("ck_topic_order", "\"DisplayOrder\" IS NULL OR \"DisplayOrder\" >= 0");
                 table.HasCheckConstraint("ck_topic_parent", "\"ParentId\" IS NULL OR \"ParentId\" <> \"Id\"");
+                table.HasCheckConstraint("ck_topic_minutes", "\"EstimatedMinutes\" IS NULL OR \"EstimatedMinutes\" BETWEEN 1 AND 4320");
+                table.HasCheckConstraint("ck_topic_yield", "\"YieldWeight\" BETWEEN 1 AND 5");
             });
+            entity.Property(x => x.YieldWeight).HasDefaultValue(CurriculumTopic.DefaultYieldWeight);
             entity.HasKey(x => x.Id);
             entity.Property(x => x.Source).HasMaxLength(100).IsRequired();
             entity.Property(x => x.SourceId).HasMaxLength(100).IsRequired();
@@ -159,6 +162,57 @@ internal static class CurriculumModel
             entity.Property(x => x.Evidence).HasMaxLength(2000).IsRequired();
             entity.HasOne<CurriculumTopic>().WithMany().HasForeignKey(x => x.TopicId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<CurriculumOutcome>().WithMany().HasForeignKey(x => x.OutcomeId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // Study data that describes the curriculum (decision 07.12.2026), moved from Koçluk with the same ids.
+        modelBuilder.Entity<CurriculumExamSession>(entity =>
+        {
+            entity.ToTable("exam_sessions", table =>
+            {
+                table.HasCheckConstraint("ck_exam_session_application",
+                    "(\"ApplicationStart\" IS NULL) = (\"ApplicationEnd\" IS NULL) AND (\"ApplicationEnd\" IS NULL OR (\"ApplicationStart\" <= \"ApplicationEnd\" AND \"ApplicationEnd\" < \"Date\"))");
+            });
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedNever();
+            entity.Property(x => x.Label).HasMaxLength(100).IsRequired();
+            entity.HasIndex(x => new { x.ExamId, x.Date }).IsUnique();
+            entity.HasIndex(x => new { x.ExamId, x.Label }).IsUnique();
+            entity.HasOne<CurriculumExam>().WithMany().HasForeignKey(x => x.ExamId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<OutcomeDurationEstimate>(entity =>
+        {
+            entity.ToTable("outcome_duration_estimates", table =>
+            {
+                table.HasCheckConstraint("ck_outcome_minutes",
+                    "\"LearningMinutes\" >= 0 AND \"PracticeMinutes\" >= 0 AND \"CheckMinutes\" >= 0 AND (\"LearningMinutes\"::bigint + \"PracticeMinutes\" + \"CheckMinutes\") BETWEEN 1 AND 4320 AND \"Number\" > 0");
+                table.HasCheckConstraint("ck_outcome_review",
+                    "\"Method\" IN ('OfficialBudgetDraft','ReviewedStudy') AND \"Confidence\" IN ('Low','Medium','High') AND (\"Method\" <> 'ReviewedStudy' OR (\"ReviewedBy\" IS NOT NULL AND \"ReviewedAt\" IS NOT NULL)) AND (NOT \"IsPublished\" OR \"Method\" = 'ReviewedStudy')");
+            });
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedNever();
+            entity.HasAlternateKey(x => new { x.Id, x.OutcomeId });
+            entity.HasIndex(x => new { x.OutcomeId, x.Number }).IsUnique();
+            entity.Ignore(x => x.TotalMinutes);
+            entity.Property(x => x.Method).HasMaxLength(40).IsRequired();
+            entity.Property(x => x.Confidence).HasMaxLength(20).IsRequired();
+            entity.Property(x => x.Evidence).HasMaxLength(2000).IsRequired();
+            entity.HasOne<CurriculumOutcome>().WithMany().HasForeignKey(x => x.OutcomeId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<TopicOutcomeShare>(entity =>
+        {
+            entity.ToTable("topic_outcome_shares", table =>
+            {
+                table.HasCheckConstraint("ck_topic_outcome_share_minutes",
+                    "\"LearningMinutes\" >= 0 AND \"PracticeMinutes\" >= 0 AND \"CheckMinutes\" >= 0 AND (\"LearningMinutes\"::bigint + \"PracticeMinutes\" + \"CheckMinutes\") BETWEEN 1 AND 4320");
+            });
+            entity.HasKey(x => new { x.TopicId, x.OutcomeId, x.EstimateId });
+            entity.Ignore(x => x.TotalMinutes);
+            entity.Property(x => x.ScopeDescription).HasMaxLength(2000).IsRequired();
+            entity.HasOne<TopicOutcome>().WithMany().HasForeignKey(x => new { x.TopicId, x.OutcomeId }).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<OutcomeDurationEstimate>().WithMany().HasForeignKey(x => new { x.EstimateId, x.OutcomeId })
+                .HasPrincipalKey(x => new { x.Id, x.OutcomeId }).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<YksScope>(entity =>

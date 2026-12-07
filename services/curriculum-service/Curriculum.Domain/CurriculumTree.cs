@@ -160,6 +160,13 @@ public sealed class CurriculumTopic
     public string Name { get; private set; } = string.Empty;
     public int? DisplayOrder { get; private set; }
     public bool IsActive { get; private set; }
+    /// <summary>The average minutes to learn the topic (decision 07.12.2026: study data that describes the curriculum lives here).</summary>
+    public int? EstimatedMinutes { get; private set; }
+    /// <summary>How much the topic pays off in its exam, 1 (little) to 5 (much); 3 when nobody said.</summary>
+    public int YieldWeight { get; private set; } = DefaultYieldWeight;
+
+    public const int DefaultYieldWeight = 3;
+    public const int MaxTopicMinutes = 4320;
 
     public static CurriculumTopic Create(Guid id, string source, string sourceId, Guid lessonId, Guid unitId, Guid? parentId,
         string name, int? displayOrder, bool isActive)
@@ -181,6 +188,16 @@ public sealed class CurriculumTopic
     {
         var valid = Create(Id, Source, SourceId, LessonId, UnitId, ParentId, name, displayOrder, IsActive);
         Name = valid.Name; DisplayOrder = valid.DisplayOrder;
+    }
+
+    public void SetStudy(int? estimatedMinutes, int yieldWeight)
+    {
+        if (estimatedMinutes is not null and not (>= 1 and <= MaxTopicMinutes))
+            throw Rule.Invalid("Curriculum.TopicMinutesInvalid", $"Konu süresi 1–{MaxTopicMinutes} dakika olmalıdır.");
+        if (yieldWeight is < 1 or > 5)
+            throw Rule.Invalid("Curriculum.TopicYieldInvalid", "Verim ağırlığı 1–5 arasında olmalıdır.");
+        EstimatedMinutes = estimatedMinutes;
+        YieldWeight = yieldWeight;
     }
 
     public void MoveTo(Guid lessonId, Guid unitId, Guid? parentId)

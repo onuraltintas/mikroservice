@@ -1,5 +1,8 @@
 """The curriculum-owned catalog lists shared by the import pack and shadow mode (ADR-003, steps 2 and 3).
 
+Since 07.12.2026 this includes the study data that describes the curriculum (topic minutes and yield, exam sessions,
+duration estimates, topic shares): Koçluk reads it from curriculum-service like the rest.
+
 Each generator imports this list; change it here, then rerun curriculum_import_gen.py and curriculum_shadow_gen.py.
 """
 
@@ -13,7 +16,8 @@ T = [
  ("units", "study_catalog_units", "units", [("Id","uuid"),("Source","varchar"),("SourceId","varchar"),("LessonId","uuid"),("Name","varchar"),
    ("DisplayOrder","integer"),("IsActive","boolean")], ["Id"]),
  ("topics", "study_catalog_topics", "topics", [("Id","uuid"),("Source","varchar"),("SourceId","varchar"),("LessonId","uuid"),("UnitId","uuid"),
-   ("ParentId","uuid"),("Name","varchar"),("DisplayOrder","integer"),("IsActive","boolean")], ["Id"]),
+   ("ParentId","uuid"),("Name","varchar"),("DisplayOrder","integer"),("IsActive","boolean"),("EstimatedMinutes","integer"),
+   ("YieldWeight","integer")], ["Id"]),
  ("officialEditions", "official_curriculum_editions", "official_editions", [("Id","uuid"),("Code","varchar"),("ExamCode","varchar"),("GradeNumber","integer"),
    ("SubjectName","varchar"),("AcademicYearStart","integer"),("AcademicYearEnd","integer"),("SourceUrl","varchar"),("DocumentSha256","varchar"),
    ("ScopeEvidenceUrl","varchar"),("PackageSha256","varchar")], ["Id"]),
@@ -28,4 +32,13 @@ T = [
  ("yksScopes", "study_catalog_yks_scopes", "yks_scopes", [("TopicId","uuid"),("ScoreType","varchar"),("TestCode","varchar"),("ExamCode","varchar"),
    ("ForeignLanguage","varchar"),("Evidence","varchar"),("ExcludedOutcomeIds","uuid[]")], ["TopicId","ScoreType","TestCode"]),
  ("editionLessonBindings", "official_curriculum_lesson_bindings", "edition_lesson_bindings", [("EditionId","uuid"),("LessonId","uuid")], ["EditionId","LessonId"]),
+ # Study data that describes the curriculum (decision 07.12.2026): moved from Koçluk with the same ids.
+ ("examSessions", "study_catalog_exam_sessions", "exam_sessions", [("Id","uuid"),("ExamId","uuid"),("Date","date"),("Label","varchar"),
+   ("ApplicationStart","date"),("ApplicationEnd","date")], ["Id"]),
+ ("durationEstimates", "outcome_duration_estimates", "outcome_duration_estimates", [("Id","uuid"),("OutcomeId","uuid"),("Number","integer"),
+   ("LearningMinutes","integer"),("PracticeMinutes","integer"),("CheckMinutes","integer"),("Method","varchar"),("Confidence","varchar"),
+   ("Evidence","varchar"),("ReviewedBy","uuid"),("ReviewedAt","timestamptz"),("IsPublished","boolean")], ["Id"]),
+ ("topicOutcomeShares", "study_catalog_topic_outcome_shares", "topic_outcome_shares", [("TopicId","uuid"),("OutcomeId","uuid"),("EstimateId","uuid"),
+   ("LearningMinutes","integer"),("PracticeMinutes","integer"),("CheckMinutes","integer"),("ScopeDescription","varchar")],
+   ["TopicId","OutcomeId","EstimateId"]),
 ]

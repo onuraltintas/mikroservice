@@ -27,11 +27,29 @@ public sealed record CurriculumLessonBundle(
     IReadOnlyList<CurriculumBundleOutcome> Outcomes,
     IReadOnlyList<CurriculumBundleLink> Links,
     IReadOnlyList<CurriculumBundleYksScope> YksScopes,
+    IReadOnlyList<CurriculumBundleEstimate> Estimates,
+    IReadOnlyList<CurriculumBundleShare> Shares,
     long Sequence);
 
 public sealed record CurriculumBundleUnit(Guid Id, string Name, int? DisplayOrder, bool IsActive);
 
-public sealed record CurriculumBundleTopic(Guid Id, Guid UnitId, Guid? ParentId, string Name, int? DisplayOrder, bool IsActive);
+public sealed record CurriculumBundleTopic(Guid Id, Guid UnitId, Guid? ParentId, string Name, int? DisplayOrder, bool IsActive,
+    int? EstimatedMinutes, int YieldWeight);
+
+public sealed record CurriculumBundleEstimate(Guid Id, Guid OutcomeId, int Number, int LearningMinutes, int PracticeMinutes, int CheckMinutes,
+    string Method, string Confidence, bool IsPublished)
+{
+    public int TotalMinutes => LearningMinutes + PracticeMinutes + CheckMinutes;
+}
+
+public sealed record CurriculumBundleShare(Guid TopicId, Guid OutcomeId, Guid EstimateId, int LearningMinutes, int PracticeMinutes, int CheckMinutes,
+    string ScopeDescription)
+{
+    public int TotalMinutes => LearningMinutes + PracticeMinutes + CheckMinutes;
+}
+
+public sealed record CurriculumExamSession(Guid Id, Guid ExamId, string ExamCode, DateOnly Date, string Label, DateOnly? ApplicationStart,
+    DateOnly? ApplicationEnd);
 
 public sealed record CurriculumBundleEdition(Guid Id, string Code, string ExamCode, int? GradeNumber, string SubjectName,
     int AcademicYearStart, int AcademicYearEnd);

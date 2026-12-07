@@ -29,11 +29,26 @@ public sealed record LessonBundle(
     IReadOnlyList<BundleOutcome> Outcomes,
     IReadOnlyList<BundleLink> Links,
     IReadOnlyList<BundleYksScope> YksScopes,
+    IReadOnlyList<BundleEstimate> Estimates,
+    IReadOnlyList<BundleShare> Shares,
     long Sequence);
 
 public sealed record BundleUnit(Guid Id, string Name, int? DisplayOrder, bool IsActive);
 
-public sealed record BundleTopic(Guid Id, Guid UnitId, Guid? ParentId, string Name, int? DisplayOrder, bool IsActive);
+public sealed record BundleTopic(Guid Id, Guid UnitId, Guid? ParentId, string Name, int? DisplayOrder, bool IsActive, int? EstimatedMinutes,
+    int YieldWeight);
+
+/// <summary>A duration estimate of one of the bundle's outcomes (published or not; consumers choose).</summary>
+public sealed record BundleEstimate(Guid Id, Guid OutcomeId, int Number, int LearningMinutes, int PracticeMinutes, int CheckMinutes, string Method,
+    string Confidence, bool IsPublished);
+
+/// <summary>The part of an estimate that falls on one of the bundle's topics.</summary>
+public sealed record BundleShare(Guid TopicId, Guid OutcomeId, Guid EstimateId, int LearningMinutes, int PracticeMinutes, int CheckMinutes,
+    string ScopeDescription);
+
+/// <summary>One sitting of an exam, with the exam's code.</summary>
+public sealed record ExamSessionResponse(Guid Id, Guid ExamId, string ExamCode, DateOnly Date, string Label, DateOnly? ApplicationStart,
+    DateOnly? ApplicationEnd);
 
 public sealed record BundleEdition(Guid Id, string Code, string ExamCode, int? GradeNumber, string SubjectName, int AcademicYearStart, int AcademicYearEnd);
 
@@ -70,6 +85,9 @@ public interface ICurriculumReader
 
     /// <summary>The lesson's bundle; null when there is no such lesson.</summary>
     Task<LessonBundle?> GetLessonBundleAsync(Guid lessonId, CancellationToken cancellationToken);
+
+    /// <summary>Every exam's sittings, by exam then date.</summary>
+    Task<IReadOnlyList<ExamSessionResponse>> ListExamSessionsAsync(CancellationToken cancellationToken);
 
     /// <summary>The last change-set sequence (0 before the first one).</summary>
     Task<long> CurrentSequenceAsync(CancellationToken cancellationToken);

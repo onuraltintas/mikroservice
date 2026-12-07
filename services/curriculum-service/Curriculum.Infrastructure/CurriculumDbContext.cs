@@ -25,6 +25,9 @@ public sealed class CurriculumDbContext(DbContextOptions<CurriculumDbContext> op
     public DbSet<YksScope> YksScopes => Set<YksScope>();
     public DbSet<EditionLessonBinding> EditionLessonBindings => Set<EditionLessonBinding>();
     public DbSet<CurriculumChangeSet> ChangeSets => Set<CurriculumChangeSet>();
+    public DbSet<CurriculumExamSession> ExamSessions => Set<CurriculumExamSession>();
+    public DbSet<OutcomeDurationEstimate> DurationEstimates => Set<OutcomeDurationEstimate>();
+    public DbSet<TopicOutcomeShare> TopicOutcomeShares => Set<TopicOutcomeShare>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
