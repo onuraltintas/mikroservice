@@ -61,7 +61,8 @@ export class AppComponent {
       const layer = this.toastLayer().nativeElement;
       if (!this.browser || typeof layer.showPopover !== 'function') return;
       if (layer.matches(':popover-open')) layer.hidePopover();
-      if (count > 0) layer.showPopover();
+      // While a dialog is open it shows the toasts itself (see ModalComponent).
+      if (count > 0 && this.toasts.dialogs().length === 0) layer.showPopover();
     });
   }
 

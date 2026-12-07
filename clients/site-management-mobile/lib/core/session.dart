@@ -109,6 +109,9 @@ class SessionController extends StateNotifier<SessionState> {
 
   Future<void> forgot(String email) => api.post('$_auth/forgot-password', {'email': email.trim()});
 
+  /// 07.12.2026: an account whose e-mail is not verified yet asks for the link again (same call as the web site).
+  Future<void> resendVerification(String email) => api.post('$_auth/resend-verification-email', {'email': email.trim()});
+
   Future<void> loadAll() async {
     final profile = await api.get('/api/site-management/v1/me/profile') as Json;
     state = state.copyWith(profile: profile);
