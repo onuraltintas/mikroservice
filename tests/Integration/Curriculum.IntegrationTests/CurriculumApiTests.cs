@@ -242,4 +242,49 @@ public sealed class CurriculumApiTests : IAsyncLifetime
         await using var check = Db();
         Assert.Equal(2, await check.ChangeSets.CountAsync());
     }
+
+    [Fact]
+    public async Task Other_services_resolve_ids_and_check_placements_with_the_service_key_only()
+    {
+        var client = _factory.CreateClient();
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await client.PostAsync("/internal/curriculum/v1/resolve", Json(new { ids = new[] { Lesson } }))).StatusCode);
+        client.DefaultRequestHeaders.Add("X-Internal-Service-Key", ServiceKey);
+
+        using (var resolved = JsonDocument.Parse(await (await client.PostAsync("/internal/curriculum/v1/resolve",
+                   Json(new { ids = new[] { Lesson, Study, Approved, Guid.NewGuid() } }))).Content.ReadAsStringAsync()))
+        {
+            var nodes = resolved.RootElement.EnumerateArray().ToDictionary(node => node.GetProperty("id").GetGuid());
+            Assert.Equal(3, nodes.Count);
+            Assert.Equal("topic", nodes[Study].GetProperty("kind").GetString());
+            Assert.Equal("TYT Matematik › Sayılar › Temel Kavramlar › Rakam ve Sayı", nodes[Study].GetProperty("path").GetString());
+            Assert.Equal("MAT.1.1", nodes[Approved].GetProperty("code").GetString());
+            Assert.Equal("TYT", nodes[Lesson].GetProperty("examCode").GetString());
+        }
+
+        async Task<JsonElement> Check(object placement)
+        {
+            var response = await client.PostAsync("/internal/curriculum/v1/placements/check", Json(placement));
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            return document.RootElement.Clone();
+        }
+
+        // The outcome's approved link is on the study topic under the chosen upper topic: it fits.
+        var fits = await Check(new { lessonId = Lesson, unitId = Unit, topicId = Upper, outcomeIds = new[] { Approved } });
+        Assert.True(fits.GetProperty("valid").GetBoolean());
+        Assert.Equal(0, fits.GetProperty("issues").GetArrayLength());
+
+        var pending = await Check(new { lessonId = Lesson, unitId = Unit, topicId = Study, outcomeIds = new[] { Pending } });
+        Assert.False(pending.GetProperty("valid").GetBoolean());
+        Assert.Equal("Curriculum.OutcomeNotLinked", Assert.Single(pending.GetProperty("issues").EnumerateArray()).GetProperty("code").GetString());
+
+        var noLesson = await Check(new { topicId = Study });
+        Assert.Contains(noLesson.GetProperty("issues").EnumerateArray(), issue => issue.GetProperty("code").GetString() == "Curriculum.LessonRequired");
+
+        var unknownUnit = await Check(new { lessonId = Lesson, unitId = Guid.NewGuid() });
+        Assert.Equal("Curriculum.UnitNotFound", Assert.Single(unknownUnit.GetProperty("issues").EnumerateArray()).GetProperty("code").GetString());
+    }
+
+    private static StringContent Json(object value) => new(JsonSerializer.Serialize(value), Encoding.UTF8, "application/json");
 }
