@@ -4,6 +4,7 @@ using Coaching.Domain.Entities;
 using Coaching.Infrastructure.Data;
 using EduPlatform.Shared.Kernel.Exceptions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Npgsql;
@@ -12,7 +13,8 @@ using NpgsqlTypes;
 namespace Coaching.Infrastructure.Catalogs;
 
 /// <summary>
-/// ADR-003, step 4a: applies the curriculum service's change sets to Koçluk's copy, in sequence order, one transaction each.
+/// ADR-003, step 4a: applies the curriculum service's change sets to Koçluk's copy, in sequence order, one transaction and one
+/// statement each (CurriculumApplyStatement).
 /// Only curriculum-owned columns are written (CurriculumApplySql); topic minutes and yield weight stay Koçluk's. Applying
 /// starts only after a shadow run matched at the starting sequence, and stops at the first change set it cannot apply.
 /// </summary>
@@ -80,21 +82,23 @@ public sealed class CurriculumSyncProcessor(CoachingDbContext db, ICurriculumCha
             await using var transaction = await db.Database.BeginTransactionAsync(token);
             await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock({0})", [ApplyLock], token);
             if (await PositionAsync(token) >= changeSet.Sequence) return; // another instance was first
-            int deleted = 0, upserted = 0;
-            foreach (var list in CurriculumApplySql.Lists.Reverse())
-                if (deletes.TryGetValue(list.Name, out var keys))
-                    deleted += await db.Database.ExecuteSqlRawAsync(list.Delete!, [Rows(keys)], token);
-            foreach (var list in CurriculumApplySql.Lists)
-                if (upserts.TryGetValue(list.Name, out var rows))
-                    upserted += await db.Database.ExecuteSqlRawAsync(list.Upsert, [Rows(rows)], token);
+            int upserted = 0, deleted = 0;
+            if (CurriculumApplyStatement.Build(upserts, deletes) is { } statement)
+            {
+                await using var command = db.Database.GetDbConnection().CreateCommand();
+                command.Transaction = transaction.GetDbTransaction();
+                command.CommandText = statement.Sql;
+                foreach (var (name, json) in statement.Parameters)
+                    command.Parameters.Add(new NpgsqlParameter(name, NpgsqlDbType.Jsonb) { Value = json });
+                await using var reader = await command.ExecuteReaderAsync(token);
+                if (await reader.ReadAsync(token)) (upserted, deleted) = (reader.GetInt32(0), reader.GetInt32(1));
+            }
             db.CurriculumSyncEntries.Add(CurriculumSyncEntry.Applied(changeSet.Sequence, clock.GetUtcNow().UtcDateTime, upserted, deleted, changeSet.Summary));
             await db.SaveChangesAsync(token);
             await transaction.CommitAsync(token);
             logger.LogInformation("Curriculum change set {Sequence} applied: {Upserted} rows written, {Deleted} deleted.", changeSet.Sequence, upserted, deleted);
         }, cancellationToken);
     }
-
-    private static NpgsqlParameter Rows(string json) => new("rows", NpgsqlDbType.Jsonb) { Value = json };
 
     /// <summary>The lists of a curriculum-change/v1 change set; anything else (an import baseline) cannot be applied.</summary>
     internal static (Dictionary<string, string> Upserts, Dictionary<string, string> Deletes) Read(CurriculumChangeSetItem changeSet)

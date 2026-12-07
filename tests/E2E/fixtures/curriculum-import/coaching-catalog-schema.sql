@@ -15,20 +15,28 @@ CREATE TABLE coaching.study_catalog_lessons ("Id" uuid PRIMARY KEY, "Source" var
   "CurriculumVersionId" uuid REFERENCES coaching.curriculum_versions ("Id"), "IsActive" boolean NOT NULL, UNIQUE ("Source", "SourceId"));
 CREATE TABLE coaching.study_catalog_units ("Id" uuid PRIMARY KEY, "Source" varchar(100) NOT NULL, "SourceId" varchar(100) NOT NULL,
   "LessonId" uuid NOT NULL REFERENCES coaching.study_catalog_lessons ("Id"), "Name" varchar(300) NOT NULL, "DisplayOrder" integer,
-  "IsActive" boolean NOT NULL, UNIQUE ("Source", "SourceId"));
+  "IsActive" boolean NOT NULL, UNIQUE ("Source", "SourceId"), UNIQUE ("Id", "LessonId"));
+-- Koçluk's composite keys (StudyCatalogConfigurations): a topic points at its unit and lesson, a sub topic at its parent, unit
+-- and lesson together; ON DELETE RESTRICT, ON UPDATE NO ACTION (checked when the statement ends).
 CREATE TABLE coaching.study_catalog_topics ("Id" uuid PRIMARY KEY, "Source" varchar(100) NOT NULL, "SourceId" varchar(100) NOT NULL,
-  "LessonId" uuid NOT NULL REFERENCES coaching.study_catalog_lessons ("Id"), "UnitId" uuid NOT NULL REFERENCES coaching.study_catalog_units ("Id"),
-  "ParentId" uuid REFERENCES coaching.study_catalog_topics ("Id"), "Name" varchar(300) NOT NULL, "DisplayOrder" integer,
-  "EstimatedMinutes" integer, "IsActive" boolean NOT NULL, "YieldWeight" integer NOT NULL DEFAULT 3, UNIQUE ("Source", "SourceId"));
+  "LessonId" uuid NOT NULL, "UnitId" uuid NOT NULL, "ParentId" uuid, "Name" varchar(300) NOT NULL, "DisplayOrder" integer,
+  "EstimatedMinutes" integer, "IsActive" boolean NOT NULL, "YieldWeight" integer NOT NULL DEFAULT 3, UNIQUE ("Source", "SourceId"),
+  UNIQUE ("Id", "UnitId", "LessonId"),
+  FOREIGN KEY ("UnitId", "LessonId") REFERENCES coaching.study_catalog_units ("Id", "LessonId") ON DELETE RESTRICT,
+  FOREIGN KEY ("ParentId", "UnitId", "LessonId") REFERENCES coaching.study_catalog_topics ("Id", "UnitId", "LessonId") ON DELETE RESTRICT);
 CREATE TABLE coaching.official_curriculum_editions ("Id" uuid PRIMARY KEY, "Code" varchar(100) NOT NULL UNIQUE, "ExamCode" varchar(10) NOT NULL,
   "GradeNumber" integer, "SubjectName" varchar(300) NOT NULL, "AcademicYearStart" integer NOT NULL, "AcademicYearEnd" integer NOT NULL,
   "SourceUrl" varchar(1000) NOT NULL, "DocumentSha256" varchar(64) NOT NULL, "ScopeEvidenceUrl" varchar(1000) NOT NULL, "PackageSha256" varchar(64) NOT NULL);
 CREATE TABLE coaching.official_curriculum_topics ("Id" uuid PRIMARY KEY, "EditionId" uuid NOT NULL REFERENCES coaching.official_curriculum_editions ("Id"),
-  "Code" varchar(100) NOT NULL, "Name" varchar(300) NOT NULL, "OutcomeCount" integer NOT NULL, "LessonPeriods" integer, UNIQUE ("EditionId", "Code"));
+  "Code" varchar(100) NOT NULL, "Name" varchar(300) NOT NULL, "OutcomeCount" integer NOT NULL, "LessonPeriods" integer, UNIQUE ("EditionId", "Code"), UNIQUE ("Id", "EditionId"));
 CREATE TABLE coaching.study_catalog_outcomes ("Id" uuid PRIMARY KEY, "EditionId" uuid NOT NULL REFERENCES coaching.official_curriculum_editions ("Id"),
-  "OfficialTopicId" uuid NOT NULL REFERENCES coaching.official_curriculum_topics ("Id"), "Code" varchar(100) NOT NULL, "Name" varchar(2000) NOT NULL,
+  "OfficialTopicId" uuid NOT NULL, "Code" varchar(100) NOT NULL, "Name" varchar(2000) NOT NULL,
   "Notes" varchar(8000) NOT NULL, "SourcePage" integer, "SourceKind" varchar(20) NOT NULL DEFAULT 'Official', "SourceUrl" varchar(1000),
-  "DisplayOrder" integer NOT NULL, "IsArchived" boolean NOT NULL, UNIQUE ("EditionId", "Code"));
+  "DisplayOrder" integer NOT NULL, "IsArchived" boolean NOT NULL, UNIQUE ("EditionId", "Code"),
+  FOREIGN KEY ("OfficialTopicId", "EditionId") REFERENCES coaching.official_curriculum_topics ("Id", "EditionId") ON DELETE RESTRICT);
+-- Koçluk's study records keep an outcome's text from before an edit.
+CREATE TABLE coaching.study_plan_task_outcomes ("TaskId" uuid NOT NULL, "OutcomeId" uuid NOT NULL REFERENCES coaching.study_catalog_outcomes ("Id"),
+  "CodeSnapshot" varchar(100), "NameSnapshot" varchar(2000), PRIMARY KEY ("TaskId", "OutcomeId"));
 CREATE TABLE coaching.study_catalog_outcome_sources ("Id" uuid PRIMARY KEY, "OutcomeId" uuid NOT NULL REFERENCES coaching.study_catalog_outcomes ("Id"),
   "Source" varchar(100) NOT NULL, "SourceId" varchar(100) NOT NULL, UNIQUE ("Source", "SourceId"));
 CREATE TABLE coaching.study_catalog_topic_outcomes ("TopicId" uuid NOT NULL REFERENCES coaching.study_catalog_topics ("Id"),

@@ -5,9 +5,14 @@ namespace Coaching.Infrastructure.Catalogs;
 /// <param name="Upsert">Inserts or updates the rows in @rows (jsonb); only the curriculum-owned columns change, and only
 /// when they differ. Koçluk's own columns (topic minutes, yield weight) keep their values.</param>
 /// <param name="Delete">Deletes the rows with the keys in @rows; null for lists whose rows are never deleted.</param>
-public sealed record CurriculumApplyList(string Name, string CoachingTable, string Upsert, string? Delete);
+/// <param name="Prepare">Runs with the upsert, on the rows before it: Koçluk's study records keep an outcome's old text.</param>
+public sealed record CurriculumApplyList(string Name, string CoachingTable, string Upsert, string? Delete, string? Prepare);
 
-/// <summary>How Koçluk applies a curriculum-change/v1 change set to its copy (ADR-003, step 4a), parents first.</summary>
+/// <summary>
+/// How Koçluk applies a curriculum-change/v1 change set to its copy (ADR-003, step 4a), parents first. A change set is applied
+/// as ONE statement (each part a data-modifying CTE): Koçluk's composite keys (a topic points at its unit and lesson together)
+/// are checked when the statement ends, so a unit and its topics can move to another lesson together.
+/// </summary>
 public static class CurriculumApplySql
 {
     public const string Format = "curriculum-change/v1";
@@ -22,6 +27,7 @@ FROM jsonb_to_recordset(@rows) AS r("Id" uuid, "Code" varchar, "Name" varchar, "
 ON CONFLICT ("Id") DO UPDATE SET "Code" = excluded."Code", "Name" = excluded."Name", "DisplayOrder" = excluded."DisplayOrder", "IsActive" = excluded."IsActive"
   WHERE (t."Code", t."Name", t."DisplayOrder", t."IsActive") IS DISTINCT FROM (excluded."Code", excluded."Name", excluded."DisplayOrder", excluded."IsActive")
 """,
+            null,
             null),
         new("versions", "curriculum_versions",
             """
@@ -31,6 +37,7 @@ FROM jsonb_to_recordset(@rows) AS r("Id" uuid, "Code" varchar, "Name" varchar, "
 ON CONFLICT ("Id") DO UPDATE SET "Code" = excluded."Code", "Name" = excluded."Name", "VersionLabel" = excluded."VersionLabel", "ValidFromYear" = excluded."ValidFromYear", "ValidToYear" = excluded."ValidToYear", "Source" = excluded."Source", "SourceUrl" = excluded."SourceUrl", "IsPublished" = excluded."IsPublished", "Version" = t."Version" + 1, "UpdatedAt" = now(), "UpdatedBy" = 'curriculum-service'
   WHERE (t."Code", t."Name", t."VersionLabel", t."ValidFromYear", t."ValidToYear", t."Source", t."SourceUrl", t."IsPublished") IS DISTINCT FROM (excluded."Code", excluded."Name", excluded."VersionLabel", excluded."ValidFromYear", excluded."ValidToYear", excluded."Source", excluded."SourceUrl", excluded."IsPublished")
 """,
+            null,
             null),
         new("lessons", "study_catalog_lessons",
             """
@@ -40,6 +47,7 @@ FROM jsonb_to_recordset(@rows) AS r("Id" uuid, "Source" varchar, "SourceId" varc
 ON CONFLICT ("Id") DO UPDATE SET "Source" = excluded."Source", "SourceId" = excluded."SourceId", "Name" = excluded."Name", "GradeNumber" = excluded."GradeNumber", "ExamCode" = excluded."ExamCode", "CurriculumVersionId" = excluded."CurriculumVersionId", "IsActive" = excluded."IsActive"
   WHERE (t."Source", t."SourceId", t."Name", t."GradeNumber", t."ExamCode", t."CurriculumVersionId", t."IsActive") IS DISTINCT FROM (excluded."Source", excluded."SourceId", excluded."Name", excluded."GradeNumber", excluded."ExamCode", excluded."CurriculumVersionId", excluded."IsActive")
 """,
+            null,
             null),
         new("units", "study_catalog_units",
             """
@@ -49,6 +57,7 @@ FROM jsonb_to_recordset(@rows) AS r("Id" uuid, "Source" varchar, "SourceId" varc
 ON CONFLICT ("Id") DO UPDATE SET "Source" = excluded."Source", "SourceId" = excluded."SourceId", "LessonId" = excluded."LessonId", "Name" = excluded."Name", "DisplayOrder" = excluded."DisplayOrder", "IsActive" = excluded."IsActive"
   WHERE (t."Source", t."SourceId", t."LessonId", t."Name", t."DisplayOrder", t."IsActive") IS DISTINCT FROM (excluded."Source", excluded."SourceId", excluded."LessonId", excluded."Name", excluded."DisplayOrder", excluded."IsActive")
 """,
+            null,
             null),
         new("topics", "study_catalog_topics",
             """
@@ -58,6 +67,7 @@ FROM jsonb_to_recordset(@rows) AS r("Id" uuid, "Source" varchar, "SourceId" varc
 ON CONFLICT ("Id") DO UPDATE SET "Source" = excluded."Source", "SourceId" = excluded."SourceId", "LessonId" = excluded."LessonId", "UnitId" = excluded."UnitId", "ParentId" = excluded."ParentId", "Name" = excluded."Name", "DisplayOrder" = excluded."DisplayOrder", "IsActive" = excluded."IsActive"
   WHERE (t."Source", t."SourceId", t."LessonId", t."UnitId", t."ParentId", t."Name", t."DisplayOrder", t."IsActive") IS DISTINCT FROM (excluded."Source", excluded."SourceId", excluded."LessonId", excluded."UnitId", excluded."ParentId", excluded."Name", excluded."DisplayOrder", excluded."IsActive")
 """,
+            null,
             null),
         new("officialEditions", "official_curriculum_editions",
             """
@@ -67,6 +77,7 @@ FROM jsonb_to_recordset(@rows) AS r("Id" uuid, "Code" varchar, "ExamCode" varcha
 ON CONFLICT ("Id") DO UPDATE SET "Code" = excluded."Code", "ExamCode" = excluded."ExamCode", "GradeNumber" = excluded."GradeNumber", "SubjectName" = excluded."SubjectName", "AcademicYearStart" = excluded."AcademicYearStart", "AcademicYearEnd" = excluded."AcademicYearEnd", "SourceUrl" = excluded."SourceUrl", "DocumentSha256" = excluded."DocumentSha256", "ScopeEvidenceUrl" = excluded."ScopeEvidenceUrl", "PackageSha256" = excluded."PackageSha256"
   WHERE (t."Code", t."ExamCode", t."GradeNumber", t."SubjectName", t."AcademicYearStart", t."AcademicYearEnd", t."SourceUrl", t."DocumentSha256", t."ScopeEvidenceUrl", t."PackageSha256") IS DISTINCT FROM (excluded."Code", excluded."ExamCode", excluded."GradeNumber", excluded."SubjectName", excluded."AcademicYearStart", excluded."AcademicYearEnd", excluded."SourceUrl", excluded."DocumentSha256", excluded."ScopeEvidenceUrl", excluded."PackageSha256")
 """,
+            null,
             null),
         new("officialTopics", "official_curriculum_topics",
             """
@@ -76,6 +87,7 @@ FROM jsonb_to_recordset(@rows) AS r("Id" uuid, "EditionId" uuid, "Code" varchar,
 ON CONFLICT ("Id") DO UPDATE SET "EditionId" = excluded."EditionId", "Code" = excluded."Code", "Name" = excluded."Name", "OutcomeCount" = excluded."OutcomeCount", "LessonPeriods" = excluded."LessonPeriods"
   WHERE (t."EditionId", t."Code", t."Name", t."OutcomeCount", t."LessonPeriods") IS DISTINCT FROM (excluded."EditionId", excluded."Code", excluded."Name", excluded."OutcomeCount", excluded."LessonPeriods")
 """,
+            null,
             null),
         new("outcomes", "study_catalog_outcomes",
             """
@@ -85,7 +97,13 @@ FROM jsonb_to_recordset(@rows) AS r("Id" uuid, "EditionId" uuid, "OfficialTopicI
 ON CONFLICT ("Id") DO UPDATE SET "EditionId" = excluded."EditionId", "OfficialTopicId" = excluded."OfficialTopicId", "Code" = excluded."Code", "Name" = excluded."Name", "Notes" = excluded."Notes", "SourcePage" = excluded."SourcePage", "SourceKind" = excluded."SourceKind", "SourceUrl" = excluded."SourceUrl", "DisplayOrder" = excluded."DisplayOrder", "IsArchived" = excluded."IsArchived"
   WHERE (t."EditionId", t."OfficialTopicId", t."Code", t."Name", t."Notes", t."SourcePage", t."SourceKind", t."SourceUrl", t."DisplayOrder", t."IsArchived") IS DISTINCT FROM (excluded."EditionId", excluded."OfficialTopicId", excluded."Code", excluded."Name", excluded."Notes", excluded."SourcePage", excluded."SourceKind", excluded."SourceUrl", excluded."DisplayOrder", excluded."IsArchived")
 """,
-            null),
+            null,
+            """
+UPDATE coaching.study_plan_task_outcomes AS p SET "CodeSnapshot" = o."Code", "NameSnapshot" = o."Name"
+FROM coaching.study_catalog_outcomes AS o, jsonb_to_recordset(@rows) AS r("Id" uuid, "Code" varchar, "Name" varchar)
+WHERE p."OutcomeId" = o."Id" AND o."Id" = r."Id" AND (p."CodeSnapshot" IS NULL OR p."NameSnapshot" IS NULL)
+  AND (o."Code", o."Name") IS DISTINCT FROM (r."Code", r."Name")
+"""),
         new("outcomeSources", "study_catalog_outcome_sources",
             """
 INSERT INTO coaching.study_catalog_outcome_sources AS t ("Id", "OutcomeId", "Source", "SourceId")
@@ -98,7 +116,8 @@ ON CONFLICT ("Id") DO UPDATE SET "OutcomeId" = excluded."OutcomeId", "Source" = 
 DELETE FROM coaching.study_catalog_outcome_sources AS t
 USING jsonb_to_recordset(@rows) AS r("Id" uuid)
 WHERE t."Id" = r."Id"
-"""),
+""",
+            null),
         new("topicOutcomes", "study_catalog_topic_outcomes",
             """
 INSERT INTO coaching.study_catalog_topic_outcomes AS t ("TopicId", "OutcomeId", "IsApproved", "IsRejected", "Evidence", "ReviewedBy", "ReviewedAt")
@@ -111,7 +130,8 @@ ON CONFLICT ("TopicId", "OutcomeId") DO UPDATE SET "IsApproved" = excluded."IsAp
 DELETE FROM coaching.study_catalog_topic_outcomes AS t
 USING jsonb_to_recordset(@rows) AS r("TopicId" uuid, "OutcomeId" uuid)
 WHERE t."TopicId" = r."TopicId" AND t."OutcomeId" = r."OutcomeId"
-"""),
+""",
+            null),
         new("yksScopes", "study_catalog_yks_scopes",
             """
 INSERT INTO coaching.study_catalog_yks_scopes AS t ("TopicId", "ScoreType", "TestCode", "ExamCode", "ForeignLanguage", "Evidence", "ExcludedOutcomeIds")
@@ -124,7 +144,8 @@ ON CONFLICT ("TopicId", "ScoreType", "TestCode") DO UPDATE SET "ExamCode" = excl
 DELETE FROM coaching.study_catalog_yks_scopes AS t
 USING jsonb_to_recordset(@rows) AS r("TopicId" uuid, "ScoreType" varchar, "TestCode" varchar)
 WHERE t."TopicId" = r."TopicId" AND t."ScoreType" = r."ScoreType" AND t."TestCode" = r."TestCode"
-"""),
+""",
+            null),
         new("editionLessonBindings", "official_curriculum_lesson_bindings",
             """
 INSERT INTO coaching.official_curriculum_lesson_bindings AS t ("EditionId", "LessonId")
@@ -136,6 +157,7 @@ ON CONFLICT ("EditionId", "LessonId") DO NOTHING
 DELETE FROM coaching.official_curriculum_lesson_bindings AS t
 USING jsonb_to_recordset(@rows) AS r("EditionId" uuid, "LessonId" uuid)
 WHERE t."EditionId" = r."EditionId" AND t."LessonId" = r."LessonId"
-"""),
+""",
+            null),
     ];
 }

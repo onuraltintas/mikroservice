@@ -1932,13 +1932,14 @@
     "services/coaching-service/Coaching.API/Controllers/CoachingCurriculumSyncAdminController.cs": "db3381b720f1c6a3fe6e1590515d8d305cc0811d670593a8bc8615099655e63e",
     "services/coaching-service/Coaching.Application/CatalogAdministration/CurriculumSync.cs": "b7232a72baa6f1103fc1cc3cd5e60ab7e50ccdbe6768f813dfc764dde518d9e0",
     "services/coaching-service/Coaching.Domain/Entities/CurriculumSyncEntry.cs": "bd6015875c5818bd7e715f580ce32e5293127e6e545a38ff374e05c63d3417f8",
-    "services/coaching-service/Coaching.Infrastructure/Catalogs/CurriculumApplySql.cs": "496f89d4b7575d985f7d4dfb43ffde661a5fe034cc5bf477a117302e00244f72",
-    "services/coaching-service/Coaching.Infrastructure/Catalogs/CurriculumSyncProcessor.cs": "3bcc6e429be0e10a00f239a9c10ebc1e527bf28ec4aeb089d6a3eebfe1c7896c",
+    "services/coaching-service/Coaching.Infrastructure/Catalogs/CurriculumApplySql.cs": "3eca55a84558f09bb46e433f953066f260489559d2604ea32ceca12d09012c97",
+    "services/coaching-service/Coaching.Infrastructure/Catalogs/CurriculumSyncProcessor.cs": "42decdf2dba0d541a97ff26799afc302f300f9be175b2e634ced44031e4b457e",
     "services/coaching-service/Coaching.Infrastructure/Catalogs/CurriculumSyncWorker.cs": "ab12e74f36f3d67fc32eeaf639514b0cb4f5ce7a53742d62d09fd64a28053bc6",
     "services/coaching-service/Coaching.Infrastructure/Data/Configurations/CurriculumSyncEntryConfiguration.cs": "2e5a8fa48e151cf6392049e5b77d43d538c60da0fb9a570f8eca4a2b9d2e5e4c",
     "services/coaching-service/Coaching.Infrastructure/Data/Migrations/20261207150000_CurriculumSyncLog.Designer.cs": "07d59b748405d8d0971ea57e2aee90d9d08f5548e71dfb12bbeaad42feadb5ea",
     "services/coaching-service/Coaching.Infrastructure/Data/Migrations/20261207150000_CurriculumSyncLog.cs": "c5db4b8e26796d9735c11093b594e1ed3b7299ef6df12dd2709962305f96f92f",
-    "services/coaching-service/Coaching.Infrastructure/ExternalServices/CurriculumChangeFeedClient.cs": "2d4f8f079912d18ed4c2192abd60578971fd0f8845da199fd0fd1720005465f4"
+    "services/coaching-service/Coaching.Infrastructure/ExternalServices/CurriculumChangeFeedClient.cs": "2d4f8f079912d18ed4c2192abd60578971fd0f8845da199fd0fd1720005465f4",
+    "services/coaching-service/Coaching.Infrastructure/Catalogs/CurriculumApplyStatement.cs": "fb6b5441e0455da56c1e4875e8abec816742fddb6b99b26674952a6b69562f86"
   },
   "routes": {
     "identity-platform-legal-pages-admin-route": {

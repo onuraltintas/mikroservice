@@ -41,7 +41,10 @@ test('Koçluk applies the feed only when turned on and started, in order, under 
   const processor = read('services/coaching-service/Coaching.Infrastructure/Catalogs/CurriculumSyncProcessor.cs');
   assert.match(processor, /pg_advisory_xact_lock/);
   assert.match(processor, /CurriculumShadowOutcomes\.Match/);
-  assert.match(processor, /foreach \(var list in CurriculumApplySql\.Lists\.Reverse\(\)\)[\s\S]*?list\.Delete!/, 'Deletes go children first.');
+  assert.match(processor, /CurriculumApplyStatement\.Build\(upserts, deletes\)/, 'A change set is one statement (composite keys).');
+  const statement = read('services/coaching-service/Coaching.Infrastructure/Catalogs/CurriculumApplyStatement.cs');
+  assert.match(statement, /parts\.Add\(\$"d_\{i\} AS/);
+  assert.match(statement, /if \(list\.Prepare is not null\) parts\.Add/, 'Study records keep an outcome\'s old text.');
   const apply = read(generated[1]);
   assert.doesNotMatch(apply, /"EstimatedMinutes"|"ParentOutcomeId"/);
   assert.doesNotMatch(apply, /DELETE FROM coaching\.(study_catalog_topics|study_catalog_lessons|study_catalog_units|study_catalog_outcomes|study_catalog_exams)\b/);
