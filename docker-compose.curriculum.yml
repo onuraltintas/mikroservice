@@ -49,6 +49,8 @@ services:
       JWT_PREVIOUS_KEY_IDS: ${JWT_PREVIOUS_KEY_IDS:-}
       # Read copies (Koçluk, the content service) ask for missed change sets with the shared key.
       INTERNAL_SERVICE_API_KEY: ${INTERNAL_SERVICE_API_KEY:?Set the shared internal service key}
+      # Schools are placed with the shared province/district directory (ADR-003 B2).
+      Services__IdentityService: http://identity-service:8080
       AllowedHosts: "localhost;127.0.0.1;curriculum-service"
     ports:
       - "127.0.0.1:${CURRICULUM_PORT:-5013}:8080"

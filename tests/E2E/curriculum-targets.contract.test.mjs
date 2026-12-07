@@ -27,6 +27,21 @@ test('services read targets and ask for scores on the internal routes, with the 
   for (const method of ['ScoreAsync', 'ResolveTargetsAsync', 'ListScoreModelsAsync', 'ListExamFormatsAsync']) assert.ok(client.includes(method), method);
 });
 
+test('the system admin manages targets and score models here; targets are switched off, never deleted', () => {
+  const endpoints = read('services/curriculum-service/Curriculum.API/CurriculumEndpoints.cs');
+  const management = endpoints.slice(endpoints.indexOf('var management = admin.MapGroup("/management")'), endpoints.indexOf('var service = app.MapGroup'));
+  for (const route of ['MapPost("/targets/programs"', 'MapPut("/targets/programs/{id:guid}"', 'MapPatch("/targets/programs/{id:guid}/status"',
+    'MapPost("/targets/schools"', 'MapPut("/targets/schools/{id:guid}"', 'MapPatch("/targets/schools/{id:guid}/status"', 'MapGet("/targets/audit"',
+    'MapGet("/score-models/template"', 'MapPost("/score-models/preview"', 'MapPost("/score-models/apply"', 'MapGet("/score-models/history"',
+    'MapPost("/score-models/history/{id:guid}/restore"'])
+    assert.ok(management.includes(route), route);
+  assert.doesNotMatch(management, /MapDelete\("\/targets/, 'Targets are switched off, never deleted.');
+  const service = read('services/curriculum-service/Curriculum.Infrastructure/TargetManagementService.cs');
+  assert.doesNotMatch(service, /TargetPrograms\.Remove|TargetSchools\.Remove/);
+  assert.match(service, /TargetAuditEntry\.Create/);
+  assert.match(read('docker-compose.curriculum.yml'), /Services__IdentityService: http:\/\/identity-service:8080/);
+});
+
 test('the target import pack writes exactly the curriculum tables\' columns', () => {
   const ddl = read('tests/E2E/fixtures/curriculum-import/curriculum-schema.sql');
   const columns = table => [...ddl.match(new RegExp(`CREATE TABLE curriculum\\.${table} \\(([\\s\\S]*?)\\n\\);`))[1].matchAll(/^  "(\w+)" /gm)]

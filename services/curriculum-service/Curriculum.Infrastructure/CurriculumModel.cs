@@ -353,6 +353,25 @@ internal static class CurriculumModel
             entity.HasIndex(x => x.UploadId);
         });
 
+        modelBuilder.Entity<TargetAuditEntry>(entity =>
+        {
+            entity.ToTable("target_audit", table =>
+            {
+                table.HasCheckConstraint("ck_target_audit_kind", "\"Kind\" IN ('Program', 'School', 'ScoreModel')");
+            });
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedNever();
+            entity.Property(x => x.Action).HasMaxLength(40).IsRequired();
+            entity.Property(x => x.Kind).HasMaxLength(20).IsRequired();
+            entity.Property(x => x.EntityId).HasMaxLength(100).IsRequired();
+            entity.Property(x => x.Label).HasMaxLength(300).IsRequired();
+            entity.Property(x => x.Reason).HasMaxLength(500).IsRequired();
+            entity.Property(x => x.Before).HasMaxLength(64);
+            entity.Property(x => x.After).HasMaxLength(64);
+            entity.HasIndex(x => new { x.Kind, x.EntityId, x.At });
+            entity.HasIndex(x => x.At);
+        });
+
         modelBuilder.Entity<CurriculumChangeSet>(entity =>
         {
             entity.ToTable("change_sets");

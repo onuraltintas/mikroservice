@@ -155,6 +155,28 @@ namespace Curriculum.Infrastructure.Migrations
                     table.CheckConstraint("ck_score_model_version_year", "\"Year\" BETWEEN 2018 AND 2100");
                 });
 
+            migrationBuilder.CreateTable(
+                name: "target_audit",
+                schema: "curriculum",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    At = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    By = table.Column<Guid>(type: "uuid", nullable: false),
+                    Action = table.Column<string>(type: "character varying(40)", maxLength: 40, nullable: false),
+                    Kind = table.Column<string>(type: "character varying(20)", maxLength: 20, nullable: false),
+                    EntityId = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),
+                    Label = table.Column<string>(type: "character varying(300)", maxLength: 300, nullable: false),
+                    Reason = table.Column<string>(type: "character varying(500)", maxLength: 500, nullable: false),
+                    Before = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: true),
+                    After = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_target_audit", x => x.Id);
+                    table.CheckConstraint("ck_target_audit_kind", "\"Kind\" IN ('Program', 'School', 'ScoreModel')");
+                });
+
             migrationBuilder.CreateIndex(
                 name: "IX_target_programs_Source_SourceId",
                 schema: "curriculum",
@@ -213,11 +235,24 @@ namespace Curriculum.Infrastructure.Migrations
                 schema: "curriculum",
                 table: "score_model_versions",
                 column: "UploadId");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_target_audit_Kind_EntityId_At",
+                schema: "curriculum",
+                table: "target_audit",
+                columns: new[] { "Kind", "EntityId", "At" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_target_audit_At",
+                schema: "curriculum",
+                table: "target_audit",
+                column: "At");
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.DropTable(name: "target_audit", schema: "curriculum");
             migrationBuilder.DropTable(name: "score_model_versions", schema: "curriculum");
             migrationBuilder.DropTable(name: "score_models", schema: "curriculum");
             migrationBuilder.DropTable(name: "target_schools", schema: "curriculum");

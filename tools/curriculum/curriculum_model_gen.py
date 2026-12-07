@@ -121,6 +121,10 @@ entity("ScoreModel", "score_models", [P("Id","guid"), P("Year","int"), P("ScoreT
 entity("ScoreModelVersion", "score_model_versions", [P("Id","guid"), P("UploadId","guid"), P("Year","int"), P("ScoreType","string",10), P("Action","string",10), P("BaseScore","decimal","8,3"), P("DiplomaWeight","decimal","6,4"), P("CoefficientsJson","jsonb"), P("RanksJson","jsonb"), P("UncertaintyShare","decimal","6,4"), P("UncertaintyCap","decimal?","8,3"), P("RankRows","int"), P("FileSha256","string?",64), P("Reason","string?",500), P("ActorUserId","guid"), P("CreatedAt","datetime"), P("RestoredFromId","guid?")],
        ["Id"], indexes=[(['Year', 'ScoreType', 'CreatedAt'], False), (['UploadId'], False)],
        checks=[("ck_score_model_version_type", '"ScoreType" IN (\'LGS\', \'TYT\', \'SAY\', \'EA\', \'SOZ\', \'DIL\', \'P1\', \'P2_TUR\', \'P2_IMAT\', \'P2_FEN\', \'P2_SOS\', \'P2_TDE\', \'P2_TAR\', \'P2_COG\', \'P2_MAT\', \'P2_FIZ\', \'P2_KIM\', \'P2_BIO\', \'P2_REH\', \'P2_SINIF\', \'P2_OKUL\', \'P2_BED\', \'P2_OZEL\', \'P2_16\', \'P2_17\')'.replace('"', '\\"')), ("ck_score_model_version_action", '"Action" IN (\'Upload\', \'Restore\', \'Delete\')'.replace('"', '\\"')), ("ck_score_model_version_year", '"Year" BETWEEN 2018 AND 2100'.replace('"', '\\"'))])
+entity("TargetAuditEntry", "target_audit", [P("Id","guid"), P("At","datetime"), P("By","guid"), P("Action","string",40), P("Kind","string",20),
+       P("EntityId","string",100), P("Label","string",300), P("Reason","string",500), P("Before","string?",64), P("After","string?",64)],
+       ["Id"], indexes=[(['Kind', 'EntityId', 'At'], False), (['At'], False)],
+       checks=[("ck_target_audit_kind", '"Kind" IN (\'Program\', \'School\', \'ScoreModel\')'.replace('"', '\\"'))])
 entity("CurriculumChangeSet", "change_sets", [P("Sequence","long"), P("PublishedAt","datetime"), P("PublishedBy","guid?"),
        P("Summary","string",500), P("Payload","jsonb")], ["Sequence"], identity=True)
 

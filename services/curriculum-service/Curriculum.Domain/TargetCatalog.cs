@@ -200,3 +200,36 @@ internal static class TargetText
 
     internal static string Require(string? value, int maxLength) => Rule.Text(value, maxLength, "Targets.Invalid");
 }
+
+/// <summary>
+/// One administrator change to the targets module (ADR-003 B2): what was done to which record, by whom, why, and the
+/// record's fingerprint before and after. Score models also keep their versions (<see cref="ScoreModelVersion"/>).
+/// </summary>
+public sealed class TargetAuditEntry
+{
+    public Guid Id { get; private set; }
+    public DateTime At { get; private set; }
+    public Guid By { get; private set; }
+    public string Action { get; private set; } = string.Empty;
+    public string Kind { get; private set; } = string.Empty;
+    public string EntityId { get; private set; } = string.Empty;
+    public string Label { get; private set; } = string.Empty;
+    public string Reason { get; private set; } = string.Empty;
+    public string? Before { get; private set; }
+    public string? After { get; private set; }
+
+    private TargetAuditEntry() { }
+
+    public static TargetAuditEntry Create(DateTime at, Guid by, string action, string kind, string entityId, string label, string reason,
+        string? before, string? after)
+    {
+        if (at.Kind != DateTimeKind.Utc || by == Guid.Empty || kind is not ("Program" or "School" or "ScoreModel"))
+            throw TargetText.Invalid("Hedef işlem kaydı geçersiz.");
+        var text = label.Trim();
+        return new()
+        {
+            Id = Guid.NewGuid(), At = at, By = by, Action = TargetText.Require(action, 40), Kind = kind, EntityId = TargetText.Require(entityId, 100),
+            Label = text.Length <= 300 ? text : text[..300], Reason = TargetText.Require(reason, 500), Before = before, After = after
+        };
+    }
+}

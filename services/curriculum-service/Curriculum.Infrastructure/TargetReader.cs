@@ -106,15 +106,15 @@ public sealed class TargetReader(CurriculumDbContext db) : ITargetReader
             result.Sittings);
     }
 
-    private static TargetProgramResponse Program(TargetUniversityProgram x) => new(x.Id, x.Source, x.ProgramCode, x.UniversityName, x.Name,
+    internal static TargetProgramResponse Program(TargetUniversityProgram x) => new(x.Id, x.Source, x.ProgramCode, x.UniversityName, x.Name,
         x.FacultyName, x.ProgramType, x.ScoreType, x.City, x.District, x.InstitutionType, x.Language, x.Scholarship, x.EducationType, x.Quota,
         x.Placed, x.MinimumScore, x.MaximumScore, x.Rank, x.Percentile, x.CatalogYear, x.ScoreYear, x.PlacementStage, x.SourceUrl, x.IsActive,
         !x.Name.ToUpperInvariant().Contains(NationalityMarker));
 
-    private static TargetSchoolResponse School(TargetSchool x) => new(x.Id, x.Source, x.SourceId, x.Name, x.City ?? "", x.District ?? "",
+    internal static TargetSchoolResponse School(TargetSchool x) => new(x.Id, x.Source, x.SourceId, x.Name, x.City ?? "", x.District ?? "",
         x.ProvinceId, x.DistrictId, x.InstitutionType, x.Language, x.Field, x.Quota, x.MinimumScore, x.Percentile, x.ScoreYear, x.IsActive);
 
-    private static ScoreModelResponse Model(ScoreModel x) => new(x.Id, x.Year, x.ScoreType, ScoreModelRules.Get(x.ScoreType).Name, x.BaseScore,
+    internal static ScoreModelResponse Model(ScoreModel x) => new(x.Id, x.Year, x.ScoreType, ScoreModelRules.Get(x.ScoreType).Name, x.BaseScore,
         x.DiplomaWeight, x.UncertaintyShare, x.UncertaintyCap,
         x.Coefficients().Select(c => new ScoreModelCoefficientResponse(c.Exam, c.Section, c.Coefficient)).ToArray(),
         x.Ranks().Select(r => new ScoreModelRankResponse(r.Score, r.Rank, r.Percentile)).ToArray(), x.ImportedAt);

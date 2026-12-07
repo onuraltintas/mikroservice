@@ -199,8 +199,11 @@ ve ölçme sistemleri kazanımın kalıcı kimliğini saklar, çerçeveyi yayım
   hesaplanmama nedeni). Ortak istemcide aynı adlarla.
 - **İlk aktarım:** `content-packs/target-import/v1` (Koçluk'tan dışa aktarma, müfredat veritabanına tek işlemde
   aktarma; silmez, ikinci çalıştırma bir şey değiştirmez). Prova: `tests/E2E/target-import.postgres.test.mjs`.
-- **Sonraki adım (B2b):** program, okul ve puan modeli yönetimi (ekleme, düzenleme, durum, yıllık model yükleme, geri
-  alma) müfredat servisine ve panelin "Müfredat > Hedefler ve puan modelleri" bölümüne taşınır.
+- **Yönetim (panelde "Müfredat > Hedefler ve puan modelleri"):** program ekleme, düzenleme ve pasife alma; okul ekleme
+  (il ve ilçe ortak konum dizininden doğrulanır), düzenleme ve pasife alma; yıllık puan modeli şablonu, önizleme,
+  uygulama, geçmiş, geri alma ve silme. Her yazma 5–500 karakterlik gerekçe ve gösterilen parmak izini ister,
+  `target_audit` tablosuna yazılır. Programlar ve okullar silinmez, pasife alınır: öğrencilerin Koçluk'taki hedefleri
+  kimliklerini korur. Uçlar `/api/curriculum/v1/management/targets/...` ve `/management/score-models/...`.
 
 ### Koçluk envanteri (7 Aralık 2026)
 - Koçluk'taki müfredat tabloları: `study_catalog_exams`, `study_catalog_lessons`, `study_catalog_units`,
