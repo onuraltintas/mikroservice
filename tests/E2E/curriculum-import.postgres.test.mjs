@@ -1,0 +1,140 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+
+// Rehearses content-packs/curriculum-import/v1 (ADR-003, step 2) on a disposable database that holds the Koçluk catalog
+// tables and the curriculum schema side by side:
+//   CURRICULUM_IMPORT_TEST_DATABASE_URL=postgres://user:pass@127.0.0.1:5432/postgres \
+//   node --test tests/E2E/curriculum-import.postgres.test.mjs
+// In production the two schemas live in different databases; the pack never reads one from the other.
+const serverUrl = process.env.CURRICULUM_IMPORT_TEST_DATABASE_URL;
+const skip = !serverUrl && 'set CURRICULUM_IMPORT_TEST_DATABASE_URL';
+const file = path => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
+const database = `curriculum_import_test_${process.pid}`;
+const databaseUrl = () => { const url = new URL(serverUrl); url.pathname = `/${database}`; return url.toString(); };
+const psql = (args, input, url = databaseUrl()) => spawnSync('psql', [url, '-X', '-v', 'ON_ERROR_STOP=1', ...args],
+  { input, encoding: 'utf8', timeout: 300000, maxBuffer: 64 * 1024 * 1024 });
+const run = (sql, url) => {
+  const result = psql(['-qAt'], sql, url);
+  assert.equal(result.status, 0, result.stderr || result.error?.message);
+  return result.stdout.trim();
+};
+const notices = result => result.stderr.split('\n').filter(x => x.includes('NOTICE:')).map(x => x.split('NOTICE:')[1].trim());
+
+let work;
+const exportCatalog = () => {
+  const result = spawnSync('psql', [databaseUrl(), '-X', '-qAt', '-v', 'ON_ERROR_STOP=1', '-f', join(work, 'export.sql')],
+    { encoding: 'utf8', env: { ...process.env, PGOPTIONS: '-c default_transaction_read_only=on' }, maxBuffer: 64 * 1024 * 1024 });
+  assert.equal(result.status, 0, result.stderr);
+  writeFileSync(join(work, 'catalog.json'), result.stdout);
+  return result.stdout;
+};
+const importCatalog = () => psql(['-q', '-f', join(work, 'import.sql')], readFileSync(join(work, 'catalog.json'), 'utf8'));
+
+const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const seed = `
+INSERT INTO coaching.study_catalog_exams VALUES
+  ('f0ca1000-0000-4000-8000-000000000001','LGS','Liselere Geçiş Sistemi',0,true),('f0ca1000-0000-4000-8000-000000000002','TYT','Temel Yeterlilik Testi',1,true),
+  ('f0ca1000-0000-4000-8000-000000000003','AYT','Alan Yeterlilik Testleri',2,true),('f0ca1000-0000-4000-8000-000000000004','YDT','Yabancı Dil Testi',3,true),
+  ('f0ca1000-0000-4000-8000-000000000005','TDP','Temel Destek Paketleri',4,true),('${id(1)}','AGS','Akademi Giriş "Sınavı" \\ MEB',5,true);
+INSERT INTO coaching.study_catalog_exam_sessions VALUES ('${id(2)}','f0ca1000-0000-4000-8000-000000000002','2027-06-19','2027',null,null);
+INSERT INTO coaching.curriculum_versions ("Id","Code","Name","VersionLabel","ValidFromYear","ValidToYear","Source","SourceUrl","IsPublished")
+  VALUES ('${id(3)}','coaching-approved-catalog-2026-10','Onaylı katalog','2026.1',2026,2027,'kanka',null,true);
+INSERT INTO coaching.study_catalog_lessons VALUES ('${id(4)}','km','tyt-mat','TYT Matematik',null,'TYT','${id(3)}',true);
+INSERT INTO coaching.study_catalog_units VALUES ('${id(5)}','km','tyt-mat-u1','${id(4)}','Sayılar',1,true);
+INSERT INTO coaching.study_catalog_topics VALUES
+  ('${id(6)}','km','tyt-mat-t1','${id(4)}','${id(5)}',null,'Temel Kavramlar',1,null,true,4),
+  ('${id(7)}','km','tyt-mat-t1-1','${id(4)}','${id(5)}','${id(6)}','Rakam ve Sayı',1,90,true,5);
+INSERT INTO coaching.official_curriculum_editions VALUES
+  ('${id(8)}','YKS-2026-MAT','TYT',null,'Matematik',2026,2027,'https://www.osym.gov.tr/yks',repeat('a',64),'https://www.osym.gov.tr/kapsam',repeat('a',64));
+INSERT INTO coaching.official_curriculum_topics VALUES ('${id(9)}','${id(8)}','MAT.1','Sayılar',2,null);
+INSERT INTO coaching.study_catalog_outcomes VALUES
+  ('${id(10)}','${id(8)}','${id(9)}','MAT.1.1','Rakam ile sayıyı ayırt eder.',E'Not\\nikinci satır',3,'Official',null,1,false),
+  ('${id(11)}','${id(8)}','${id(9)}','S.1','Beceri','',null,'ExamSkill','https://www.osym.gov.tr/beceri',2,false);
+INSERT INTO coaching.study_catalog_outcome_sources VALUES ('${id(12)}','${id(10)}','kanka','k-1');
+INSERT INTO coaching.study_catalog_topic_outcomes VALUES
+  ('${id(7)}','${id(10)}',true,false,'KM2','${id(13)}','2026-11-01 10:00:00+03'),('${id(7)}','${id(11)}',false,false,'KM2',null,null);
+INSERT INTO coaching.study_catalog_yks_scopes VALUES ('${id(7)}','TYT','TYT','TYT.MAT',null,'ÖSYM 2026',ARRAY['${id(11)}']::uuid[]);
+INSERT INTO coaching.official_curriculum_lesson_bindings VALUES ('${id(8)}','${id(4)}');`;
+
+before(() => {
+  if (skip) return;
+  work = mkdtempSync(join(tmpdir(), 'curriculum-import-'));
+  for (const name of ['export.sql', 'import.sql']) writeFileSync(join(work, name), file(`content-packs/curriculum-import/v1/${name}`));
+  run(`DROP DATABASE IF EXISTS ${database}; CREATE DATABASE ${database};`, serverUrl);
+  run(file('tests/E2E/fixtures/curriculum-import/coaching-catalog-schema.sql'));
+  run(file('tests/E2E/fixtures/curriculum-import/curriculum-schema.sql'));
+  run(seed);
+});
+
+after(() => {
+  if (skip) return;
+  run(`DROP DATABASE IF EXISTS ${database};`, serverUrl);
+  rmSync(work, { recursive: true, force: true });
+});
+
+test('the export is one line of JSON with Koçluk ids and without Koçluk-only data', { skip }, () => {
+  const text = exportCatalog();
+  assert.equal(text.trim().split('\n').length, 1);
+  const catalog = JSON.parse(text);
+  assert.equal(catalog.format, 'curriculum-import/v1');
+  assert.equal(catalog.topics.find(x => x.Id === id(7)).ParentId, id(6));
+  assert.ok(catalog.outcomes.every(x => x.ParentOutcomeId === null), 'Koçluk has no micro outcomes yet.');
+  for (const field of ['EstimatedMinutes', 'YieldWeight', 'CreatedAt', 'Version', 'Date', 'ApplicationStart'])
+    assert.doesNotMatch(text, new RegExp(`"${field}"`), `${field} stays in Koçluk.`);
+  assert.equal(catalog.examSessions, undefined, 'Exam sessions stay in Koçluk.');
+});
+
+test('the first import inserts everything with the same ids and records one baseline change set; the second changes nothing', { skip }, () => {
+  exportCatalog();
+  const first = importCatalog();
+  assert.equal(first.status, 0, first.stderr);
+  assert.ok(notices(first).includes('exams: 6 exported, 1 inserted, 0 updated, 6 matching'), notices(first).join('\n'));
+  assert.ok(notices(first).includes('topics: 2 exported, 2 inserted, 0 updated, 2 matching'));
+  assert.ok(notices(first).includes('curriculum-import/v1: 15 inserted, 0 updated; change set 1'), notices(first).join('\n'));
+  assert.equal(run(`SELECT "Name" FROM curriculum.exams WHERE "Id" = '${id(1)}'`), 'Akademi Giriş "Sınavı" \\ MEB');
+  assert.equal(run(`SELECT "Notes" FROM curriculum.outcomes WHERE "Id" = '${id(10)}'`), 'Not\nikinci satır');
+  assert.equal(run(`SELECT "ExcludedOutcomeIds"::text FROM curriculum.yks_scopes`), `{${id(11)}}`);
+  assert.equal(run(`SELECT "Payload"->>'kind' FROM curriculum.change_sets WHERE "Sequence" = 1`), 'baseline');
+
+  const second = importCatalog();
+  assert.equal(second.status, 0, second.stderr);
+  assert.ok(notices(second).includes('curriculum-import/v1: 0 inserted, 0 updated; nothing changed'), notices(second).join('\n'));
+  assert.equal(run('SELECT count(*) FROM curriculum.change_sets'), '1');
+});
+
+test('a changed Koçluk record is updated in place and recorded as a new change set; nothing is ever deleted', { skip }, () => {
+  run(`UPDATE coaching.study_catalog_topics SET "Name" = 'Rakam, Sayı ve Basamak', "YieldWeight" = 2 WHERE "Id" = '${id(7)}';
+       DELETE FROM coaching.study_catalog_outcome_sources;`);
+  exportCatalog();
+  const result = importCatalog();
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(notices(result).includes('topics: 2 exported, 0 inserted, 1 updated, 2 matching'), notices(result).join('\n'));
+  assert.ok(notices(result).includes('curriculum-import/v1: 0 inserted, 1 updated; change set 2'), notices(result).join('\n'));
+  assert.equal(run(`SELECT "Name" FROM curriculum.topics WHERE "Id" = '${id(7)}'`), 'Rakam, Sayı ve Basamak');
+  assert.equal(run('SELECT count(*) FROM curriculum.outcome_sources'), '1', 'The import never deletes; removals are decided in curriculum-service.');
+});
+
+test('a conflicting record stops the import and keeps nothing', { skip }, () => {
+  run(`INSERT INTO curriculum.lessons VALUES ('${id(20)}','km','tyt-fiz','TYT Fizik',null,'TYT',null,true);
+       INSERT INTO coaching.study_catalog_lessons VALUES ('${id(21)}','km','tyt-fiz','TYT Fizik',null,'TYT',null,true);
+       UPDATE coaching.study_catalog_exams SET "Name" = 'Akademi Giriş Sınavı' WHERE "Id" = '${id(1)}';`);
+  exportCatalog();
+  const before = run('SELECT count(*) FROM curriculum.change_sets');
+  const result = importCatalog();
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /IX_lessons_Source_SourceId|duplicate key/);
+  assert.equal(run(`SELECT "Name" FROM curriculum.exams WHERE "Id" = '${id(1)}'`), 'Akademi Giriş "Sınavı" \\ MEB', 'The exam change was rolled back too.');
+  assert.equal(run('SELECT count(*) FROM curriculum.change_sets'), before);
+});
+
+test('standard input must be one curriculum-import/v1 export', { skip }, () => {
+  const empty = psql(['-q', '-f', join(work, 'import.sql')], '');
+  assert.notEqual(empty.status, 0);
+  assert.match(empty.stderr, /standard input is not one curriculum-import\/v1 export/);
+  const other = psql(['-q', '-f', join(work, 'import.sql')], '{"format":"something-else"}\n');
+  assert.notEqual(other.status, 0);
+});
