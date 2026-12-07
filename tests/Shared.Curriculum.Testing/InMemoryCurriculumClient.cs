@@ -36,6 +36,10 @@ public sealed class InMemoryCurriculumClient : ICurriculumClient
     /// <summary>When set, every read throws it (the curriculum service is down).</summary>
     public Exception? Failure { get; set; }
 
+    /// <summary>Runs before every read of <see cref="Exams"/>, <see cref="Lessons"/>, <see cref="ExamSessions"/> and the other lists
+    /// (a consumer's test can refresh them from data it still keeps elsewhere during a move).</summary>
+    public Action? BeforeRead { get; set; }
+
     /// <summary>The stored score models (read-only; add them with <see cref="UploadScoreModels"/> or <see cref="AddScoreModel"/>).</summary>
     public IReadOnlyList<ScoreModel> ScoreModels { get { Db.SaveChanges(); return Db.ScoreModels.AsNoTracking().ToList(); } }
 
@@ -210,6 +214,7 @@ public sealed class InMemoryCurriculumClient : ICurriculumClient
         await Task.Yield();
         Calls++;
         if (Failure is not null) throw Failure;
+        BeforeRead?.Invoke();
         return answer();
     }
 

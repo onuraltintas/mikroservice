@@ -41,12 +41,12 @@ public sealed class YksCatalogTests
             foreach(var s in scores)f.Db.Add(StudyCatalogYksScope.Create(topic.Id,test.StartsWith("AYT")?"AYT":exam,s,test,lang,"Doğrulanmış sınav kapsamı"));
         }
         await f.Db.SaveChangesAsync();
-        var catalog=await new CoachingLearningSetupService(f.Db,new CoachingAccessPolicy(f.User),new Accounts()).GetCatalogAsync(null,1,default);
+        var catalog=await new CoachingLearningSetupService(f.Db,new CoachingAccessPolicy(f.User),new Accounts(),curriculum:CurriculumMirror.ExamsOf(f.Db)).GetCatalogAsync(null,1,default);
         if(expected is null){Assert.Empty(catalog.Lessons);Assert.Empty(catalog.Topics.Items);}
         else
         {
             var lesson=Assert.Single(catalog.Lessons);Assert.Equal(expected,lesson.Name);
-            var topics=await new CoachingLearningSetupService(f.Db,new CoachingAccessPolicy(f.User),new Accounts()).GetCatalogAsync(lesson.Id,1,default);
+            var topics=await new CoachingLearningSetupService(f.Db,new CoachingAccessPolicy(f.User),new Accounts(),curriculum:CurriculumMirror.ExamsOf(f.Db)).GetCatalogAsync(lesson.Id,1,default);
             Assert.Equal(expected,Assert.Single(topics.Topics.Items).Name);
         }
     }

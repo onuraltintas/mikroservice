@@ -17,7 +17,8 @@ public sealed class CoachingLearningSetupService(CoachingDbContext db, ICoaching
     ICurriculumClient? curriculum = null) : ILearningSetupService
 {
     // ADR-003 B3.2b: the target catalog (for the goal's fit with the exam) is the curriculum service's; GoalExamFit asks for the
-    // client only when the goal names a catalog target.
+    // client only when the goal names a catalog target. B3.3: so are the exam sessions.
+    private ICurriculumClient Curriculum => curriculum ?? throw new InvalidOperationException("The curriculum client is not registered.");
 
     public async Task<LearningSetupView> GetAsync(CancellationToken ct)
     {
@@ -199,15 +200,12 @@ public sealed class CoachingLearningSetupService(CoachingDbContext db, ICoaching
             // G2 review (M1): a newly chosen year whose exam has already happened is refused; a saved one is resent as it is.
             var unchanged = saved is not null && saved.Purpose == r.Purpose && saved.TargetExamSessionId is null && saved.TargetExamYear == r.TargetExamYear;
             if (!unchanged && r.TargetExamYear is { } year && LearningPurposes.CatalogExamCode(r.Purpose) is { } exam
-                && year < (await CoachingExamSessions.FirstOpenYearsAsync(db, [exam], CoachingTodayInTurkey(), ct))[exam])
+                && year < (await CoachingExamSessions.FirstOpenYearsAsync(Curriculum, [exam], CoachingTodayInTurkey(), ct))[exam])
                 throw new ArgumentException(PastExamYearNotice);
             return;
         }
         var code = LearningPurposes.CatalogExamCode(r.Purpose) ?? throw new ArgumentException("Sınav oturumu yalnız sınav hazırlığında seçilir.");
-        var session = await (from s in db.Set<StudyCatalogExamSession>().AsNoTracking()
-                             join e in db.Set<StudyCatalogExam>().AsNoTracking() on s.ExamId equals e.Id
-                             where s.Id == id && e.Code == code && e.IsActive
-                             select s).SingleOrDefaultAsync(ct)
+        var session = (await CoachingExamSessions.SessionsAsync(Curriculum, ct)).SingleOrDefault(x => x.Id == id && x.ExamCode == code)
             ?? throw new ArgumentException("Seçilen oturum bu sınava ait değil veya artık sunulmuyor.");
         if (session.Date <= CoachingTodayInTurkey() || session.Date.Year != r.TargetExamYear)
             throw new ArgumentException("Hedef oturum gelecekte ve hedef sınav yılında olmalıdır.");
@@ -218,7 +216,7 @@ public sealed class CoachingLearningSetupService(CoachingDbContext db, ICoaching
     private async Task<IReadOnlyList<LearningExamOpenYear>> OpenYearsAsync(CancellationToken ct)
     {
         var codes = Enum.GetValues<LearningPurpose>().Select(LearningPurposes.CatalogExamCode).OfType<string>().ToArray();
-        return (await CoachingExamSessions.FirstOpenYearsAsync(db, codes, CoachingTodayInTurkey(), ct)).Select(x => new LearningExamOpenYear(x.Key, x.Value))
+        return (await CoachingExamSessions.FirstOpenYearsAsync(Curriculum, codes, CoachingTodayInTurkey(), ct)).Select(x => new LearningExamOpenYear(x.Key, x.Value))
             .OrderBy(x => x.ExamCode, StringComparer.Ordinal).ToArray();
     }
 
@@ -228,11 +226,8 @@ public sealed class CoachingLearningSetupService(CoachingDbContext db, ICoaching
     {
         var today = CoachingTodayInTurkey();
         var codes = Enum.GetValues<LearningPurpose>().Select(LearningPurposes.CatalogExamCode).OfType<string>().ToArray();
-        return await (from s in db.Set<StudyCatalogExamSession>().AsNoTracking()
-                      join e in db.Set<StudyCatalogExam>().AsNoTracking() on s.ExamId equals e.Id
-                      where e.IsActive && Enumerable.Contains(codes, e.Code) && s.Date > today
-                      orderby e.Code, s.Date
-                      select new LearningExamSessionView(s.Id, e.Code, e.Name, s.Date, s.Label, s.ApplicationStart, s.ApplicationEnd)).ToArrayAsync(ct);
+        return (await CoachingExamSessions.SessionsAsync(Curriculum, ct)).Where(x => codes.Contains(x.ExamCode) && x.Date > today)
+            .Select(x => new LearningExamSessionView(x.Id, x.ExamCode, x.ExamName, x.Date, x.Label, x.ApplicationStart, x.ApplicationEnd)).ToArray();
     }
 
     private IQueryable<StudyCatalogTopic> Topics(IQueryable<StudyCatalogLesson> lessons,StudentLearningContext? context) =>

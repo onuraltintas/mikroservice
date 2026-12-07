@@ -61,7 +61,7 @@ public sealed class CoachingExamPurposePostgresTests
             var actor = new CoachingOwnedProfilePersistenceTests.Actor { UserId = student, Roles = ["Student"] };
             var accounts = new CoachingOwnedProfilePersistenceTests.FakeAccounts();
             accounts.Users[student] = new(student, "Test", "Student", "test@example.test", true, true, ["Student"], null);
-            var service = new CoachingLearningSetupService(db, new CoachingAccessPolicy(actor), accounts);
+            var service = new CoachingLearningSetupService(db, new CoachingAccessPolicy(actor), accounts, curriculum: Coaching.Curriculum.IntegrationTests.CurriculumMirror.ExamsOf(db));
             var autumn = yds.Sessions.Single(x => x.Label == "2027/2").Id;
 
             var saved = await service.SaveAsync(new(null, 2026, LearningPurpose.Yds, 2027, null, null, [], [], false, autumn), default);

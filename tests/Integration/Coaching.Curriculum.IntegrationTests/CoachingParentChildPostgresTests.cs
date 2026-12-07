@@ -246,7 +246,7 @@ public sealed class CoachingParentChildPostgresTests
             var clock = new Clock(now ?? Now);
             var directory = new OwnedCoachingDirectory(Pg.Db, Accounts, Pg.Data.User);
             var access = new CoachingAccessPolicy(Pg.Data.User);
-            var today = new CoachingStudentTodayService(Pg.Db, new CoachingMotivationService(Pg.Db, directory, clock), clock);
+            var today = new CoachingStudentTodayService(Pg.Db, new CoachingMotivationService(Pg.Db, directory, clock), clock, CurriculumMirror.ExamsOf(Pg.Db));
             return new CoachingParentChildrenController(Pg.Db, new CoachingParentChildService(Pg.Db, access, directory, Accounts, today, clock), clock);
         }
     }

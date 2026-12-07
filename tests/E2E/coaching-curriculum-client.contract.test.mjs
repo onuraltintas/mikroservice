@@ -73,3 +73,20 @@ test('B3.2b: Koçluk reads schools and programmes from the curriculum service an
   assert.match(panel, /\/curriculum\/v1\/management\/targets\/programs/);
   assert.doesNotMatch(panel, /deleteProgram/);
 });
+
+test('B3.3: Koçluk reads exams and their sessions from the curriculum service', () => {
+  const sessions = read('services/coaching-service/Coaching.Infrastructure/StudyPlanning/CoachingExamSessions.cs');
+  assert.match(sessions, /curriculum\.ListExamSessionsAsync\(ct\)/);
+  assert.match(sessions, /curriculum\.ListExamsAsync\(ct\)/);
+  for (const path of [
+    'services/coaching-service/Coaching.Infrastructure/StudyPlanning/CoachingExamSessions.cs',
+    'services/coaching-service/Coaching.Infrastructure/StudyPlanning/CoachingLearningSetupService.cs',
+    'services/coaching-service/Coaching.Infrastructure/StudyPlanning/CoachingWeeklyOutcomePlanService.cs',
+    'services/coaching-service/Coaching.Infrastructure/StudyPlanning/CoachingStudentTodayService.cs',
+    'services/coaching-service/Coaching.Infrastructure/Profiles/CoachingStudentOnboardingService.cs',
+    'services/coaching-service/Coaching.API/Controllers/CoachingCatalogLookupsController.cs'])
+    assert.doesNotMatch(read(path), /StudyCatalogExamSession\b|Include\(x ?=> ?x\.Sessions\)/, path);
+  assert.doesNotMatch(read('services/coaching-service/Coaching.API/Controllers/CoachingCatalogLookupsController.cs'), /CoachingDbContext/);
+  // Tests still seeding Koçluk's exam table read it through the in-memory curriculum service until B4 removes the table.
+  assert.match(read('tests/Integration/Coaching.Curriculum.IntegrationTests/CurriculumMirror.cs'), /BeforeRead = \(\) => curriculum\.SyncExamsFrom\(db\)/);
+});

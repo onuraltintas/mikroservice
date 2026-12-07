@@ -45,17 +45,18 @@ public sealed class ExamTargetDateTests
         yds.ReplaceSessions([new(null, new DateOnly(2026, 3, 22), "2026/1"), new(null, new DateOnly(2028, 3, 26), "2028/1")]);
         f.Db.AddRange(yds, StudentLearningContext.Create(student, 2026, LearningPurpose.Yds, 2027, null, "English"));
         await f.Db.SaveChangesAsync();
+        var curriculum = CurriculumMirror.ExamsOf(f.Db); // ADR-003 B3.3: the sessions are the curriculum service's
         var july = new DateOnly(2027, 7, 10);
         // The 2027 estimate (22 March) has passed: the next session from 2027 on is used, never an earlier one.
-        Assert.Null(await CoachingExamSessions.ForYearAsync(f.Db, "YDS", 2027, july, default));
-        var target = await CoachingExamSessions.ForStudentAsync(f.Db, student, ["YDS"], july, default);
+        Assert.Null(await CoachingExamSessions.ForYearAsync(curriculum, "YDS", 2027, july, default));
+        var target = await CoachingExamSessions.ForStudentAsync(f.Db, curriculum, student, ["YDS"], july, default);
         Assert.Equal((new DateOnly(2028, 3, 26), "Catalog"), (target!.Date, target.Source));
         // Before it, the same year counts down to its estimate (the first session of the latest known year, 26 March 2028).
-        var march = await CoachingExamSessions.ForStudentAsync(f.Db, student, ["YDS"], new DateOnly(2027, 1, 5), default);
+        var march = await CoachingExamSessions.ForStudentAsync(f.Db, curriculum, student, ["YDS"], new DateOnly(2027, 1, 5), default);
         Assert.Equal((new DateOnly(2027, 3, 26), "Estimated", false), (march!.Date, march.Source, march.Guessed));
         // An inactive exam's sessions are not used: the guess is 15 June.
-        yds.SetActive(false); await f.Db.SaveChangesAsync();
-        var guess = await CoachingExamSessions.ForYearAsync(f.Db, "YDS", 2027, new DateOnly(2027, 1, 5), default);
+        yds.SetActive(false); await f.Db.SaveChangesAsync(); curriculum.SyncExamsFrom(f.Db);
+        var guess = await CoachingExamSessions.ForYearAsync(curriculum, "YDS", 2027, new DateOnly(2027, 1, 5), default);
         Assert.Equal((new DateOnly(2027, 6, 15), true), (guess!.Date, guess.Guessed));
     }
 }

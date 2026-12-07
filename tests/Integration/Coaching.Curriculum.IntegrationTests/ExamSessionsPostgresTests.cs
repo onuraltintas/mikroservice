@@ -154,9 +154,10 @@ public sealed class ExamSessionsPostgresTests
         var weekly = WeeklyStudyDraft.Create(student); weekly.Replace("Europe/Istanbul", [new(Guid.NewGuid(), lesson.Id, lesson.Name, "YDS", DayOfWeek.Monday, 1080, 30)]);
         var context = StudentLearningContext.Create(student, 2026, LearningPurpose.Yds, 2027, null, null);
         pg.Db.AddRange(weekly, context); await pg.Db.SaveChangesAsync();
+        var curriculum = new Shared.Curriculum.Testing.InMemoryCurriculumClient(); // ADR-003 B3.3: the sessions are the curriculum service's
         var api = new StudentTodayController(pg.Db, new CoachingAccessPolicy(pg.Data.User),
-            new CoachingStudentTodayService(pg.Db, new CoachingMotivationService(pg.Db, new NoReaders(), clock), clock), clock);
-        async Task<StudentTodayExam?> Exam() { pg.Db.ChangeTracker.Clear(); return Assert.IsType<StudentTodayView>(Assert.IsType<OkObjectResult>(await api.Get()).Value).Exam; }
+            new CoachingStudentTodayService(pg.Db, new CoachingMotivationService(pg.Db, new NoReaders(), clock), clock, curriculum), clock);
+        async Task<StudentTodayExam?> Exam() { pg.Db.ChangeTracker.Clear(); curriculum.SyncExamsFrom(pg.Db); pg.Db.ChangeTracker.Clear(); return Assert.IsType<StudentTodayView>(Assert.IsType<OkObjectResult>(await api.Get()).Value).Exam; }
 
         Assert.Equal(new StudentTodayExam("YDS", new(2027, 3, 28), 146, "Catalog"), await Exam());
         context.SetTargetExamSession(yds.Sessions[1].Id); pg.Db.Update(context); await pg.Db.SaveChangesAsync();

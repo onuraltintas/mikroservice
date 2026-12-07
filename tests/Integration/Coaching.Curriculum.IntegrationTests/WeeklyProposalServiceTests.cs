@@ -53,9 +53,9 @@ public sealed class WeeklyProposalServiceTests
         return new(student, math, turkish, topic);
     }
     private static CoachingWeeklyProposalService Proposals(CurriculumManagementTests.Fixture f, CoachingStudyPlanAccess? staff = null, DateTimeOffset? now = null) =>
-        new(f.Db, new CoachingAccessPolicy(f.User), new WeeklyStudyDraftTests.Catalog(f.Db), new FixedClock(now ?? Now), staff);
+        new(f.Db, new CoachingAccessPolicy(f.User), new WeeklyStudyDraftTests.Catalog(f.Db), new FixedClock(now ?? Now), CurriculumMirror.ExamsOf(f.Db), staff);
     private static CoachingWeeklyOutcomePlanService Plans(CurriculumManagementTests.Fixture f, DateTimeOffset? now = null) =>
-        new(f.Db, new CoachingAccessPolicy(f.User), new WeeklyStudyDraftTests.Catalog(f.Db), new FixedClock(now ?? Now));
+        new(f.Db, new CoachingAccessPolicy(f.User), new WeeklyStudyDraftTests.Catalog(f.Db), new FixedClock(now ?? Now), CurriculumMirror.ExamsOf(f.Db));
     private static object? Body(IActionResult result, string name) { var value = ((ObjectResult)result).Value!; return value.GetType().GetProperty(name)!.GetValue(value); }
     private static Coaching.API.Controllers.CoachingStaffStudyController StaffApi(CurriculumManagementTests.Fixture f, CoachingStudyPlanAccess staff) =>
         new(null!, null!, staff, f.Db, null!, null!, null!, null!);

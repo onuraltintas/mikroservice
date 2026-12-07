@@ -192,7 +192,7 @@ public sealed class WeeklyPlanEngineServiceTests
         // The teacher's preview: the same order; the messages speak about the student.
         f.User.UserId = Guid.NewGuid(); f.User.Roles = ["Teacher"]; var access = new Coaching.Application.Authorization.CoachingAccessPolicy(f.User);
         var staff = new Coaching.Infrastructure.StudyPlanning.CoachingWeeklyOutcomePlanService(f.Db, access, new WeeklyStudyDraftTests.Catalog(f.Db), TimeProvider.System,
-            new Coaching.Application.Authorization.CoachingStudyPlanAccess(access, new WeeklyStudyDraftTests.Teaching(student), f.Scope));
+            CurriculumMirror.ExamsOf(f.Db), new Coaching.Application.Authorization.CoachingStudyPlanAccess(access, new WeeklyStudyDraftTests.Teaching(student), f.Scope));
         var teacher = await staff.PreviewForStudentAsync(student, Input with { FocusTopicIds = [later.Id] }, default);
         Assert.Equal(later.Id, teacher.Schedule.Tasks[0].Outcome.TopicId);
         // Review of PR #132 (S2): the student reads that her teacher brought the topic forward.
@@ -284,7 +284,7 @@ public sealed class WeeklyPlanEngineServiceTests
         await f.Db.SaveChangesAsync();
         f.User.UserId = Guid.NewGuid(); f.User.Roles = ["Teacher"]; var access = new Coaching.Application.Authorization.CoachingAccessPolicy(f.User);
         var staff = new Coaching.Infrastructure.StudyPlanning.CoachingWeeklyOutcomePlanService(f.Db, access, new WeeklyStudyDraftTests.Catalog(f.Db), TimeProvider.System,
-            new Coaching.Application.Authorization.CoachingStudyPlanAccess(access, new WeeklyStudyDraftTests.Teaching(student), f.Scope));
+            CurriculumMirror.ExamsOf(f.Db), new Coaching.Application.Authorization.CoachingStudyPlanAccess(access, new WeeklyStudyDraftTests.Teaching(student), f.Scope));
         var api = new Coaching.API.Controllers.CoachingStaffStudyController(null!, null!, null!, null!, null!, null!, null!, staff);
         var request = Input with { FocusTopicIds = topics, PrioritizeWhenShort = true };
         var body = Assert.IsType<Microsoft.AspNetCore.Mvc.OkObjectResult>(await api.OutcomePreview(student, request, default)).Value!;
@@ -316,7 +316,7 @@ public sealed class WeeklyPlanEngineServiceTests
 
         f.User.UserId = Guid.NewGuid(); f.User.Roles = ["Teacher"]; var access = new Coaching.Application.Authorization.CoachingAccessPolicy(f.User);
         var staff = new Coaching.Infrastructure.StudyPlanning.CoachingWeeklyOutcomePlanService(f.Db, access, new WeeklyStudyDraftTests.Catalog(f.Db), TimeProvider.System,
-            new Coaching.Application.Authorization.CoachingStudyPlanAccess(access, new WeeklyStudyDraftTests.Teaching(student), f.Scope));
+            CurriculumMirror.ExamsOf(f.Db), new Coaching.Application.Authorization.CoachingStudyPlanAccess(access, new WeeklyStudyDraftTests.Teaching(student), f.Scope));
         var staffConflict = Assert.IsType<Microsoft.AspNetCore.Mvc.ConflictObjectResult>(await new Coaching.API.Controllers.CoachingStaffStudyController(null!, null!, null!, null!, null!, null!, null!, staff)
             .CreateOutcomeDraft(student, new("Öğretmenin planı", Input, again.Fingerprint), default));
         Assert.Equal("StudyPlanning.DraftExists", staffConflict.Value!.GetType().GetProperty("code")!.GetValue(staffConflict.Value));
