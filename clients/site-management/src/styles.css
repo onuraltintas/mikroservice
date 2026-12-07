@@ -190,5 +190,8 @@ dialog.modal[open] .modal-body { animation: modal-in var(--d-base) var(--ease) b
 
 /* 07.12.2026: the toast layer is a popover (top layer, above <dialog>); undo the browser's popover box. */
 .toast-layer[popover] { top: auto; left: auto; margin: 0; padding: 0; border: 0; background: transparent; color: inherit; overflow: visible; }
+/* 07.12.2026: the layer's `flex` utility overrode the browser's hiding of a closed popover, so while a dialog showed the toasts the
+   closed layer still drew them a second time behind the dialog's backdrop. */
+.toast-layer[popover]:not(:popover-open) { display: none; }
 @media (max-width: 767.98px) { .toast-layer[popover] { top: calc(0.75rem + env(safe-area-inset-top)); bottom: auto; } }
 @media (min-width: 768px) { .toast-layer[popover] { top: auto; } }
