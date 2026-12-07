@@ -172,7 +172,7 @@ export class CoachingTeacherStudentDetailComponent implements OnInit {
     try {
       const records = await collectCoachingHistory((page, pageSize) =>
         this.studentsService.getStudentHistory(this.student.userId, type, page, pageSize, this.historyFilter()));
-      downloadCoachingHistoryCsv(coachingHistoryCsv(records), `kocluk-${this.student.userId}-${type.toLowerCase()}.csv`);
+      downloadCoachingHistoryCsv(coachingHistoryCsv(records), `kocluk-${this.student.userId}-${type.toLowerCase()}.xlsx`);
     } catch {
       this.historyError.set('Tam rapor indirilemedi. Kayıtlar değişmiş veya bağlantı kesilmiş olabilir; yeniden deneyin.');
     } finally {

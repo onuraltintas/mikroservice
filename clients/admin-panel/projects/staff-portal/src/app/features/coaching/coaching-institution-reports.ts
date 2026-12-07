@@ -1,3 +1,4 @@
+import { saveCsvAsXlsx } from '../../../../../../src/app/shared/spreadsheet';
 import { CommonModule } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Component, EventEmitter, Injectable, OnInit, Output, inject, signal } from '@angular/core';
@@ -201,7 +202,7 @@ const ACTION_LABELS: Record<string, string> = {
     tr.error td{color:#b91c1c}`],
   template: `
     <h3>Toplu yükleme</h3>
-    <p class="muted">CSV (noktalı virgül veya virgülle ayrılmış) ya da Excel dosyası yükleyin; en çok 300 satır. Önce her satırın ne olacağını görürsünüz, hatasız dosya onayınızla uygulanır.</p>
+    <p class="muted">Excel dosyası yükleyin (şablonu aşağıdan indirebilirsiniz); en çok 300 satır. Önce her satırın ne olacağını görürsünüz, hatasız dosya onayınızla uygulanır.</p>
     <fieldset>
       <legend class="muted">İşlem</legend>
       <label><input type="radio" name="bulkKind" value="student-invitations" [ngModel]="kind()" (ngModelChange)="setKind($event)" data-testid="bulk-kind-invitations">Öğrenci davetleri</label>
@@ -211,8 +212,8 @@ const ACTION_LABELS: Record<string, string> = {
       ? 'Sütunlar: eposta; ogretmen_eposta (isteğe bağlı). Kurumda olmayan her adrese davet gider.'
       : 'Sütunlar: ogrenci_eposta; ogretmen_eposta. İkisi de kurum üyesi olmalı; mevcut atamalar değişmez.' }}</p>
     <div class="row">
-      <label>CSV ya da Excel dosyası <input type="file" accept=".csv,.xlsx,text/csv" data-testid="bulk-file" [disabled]="busy()" (change)="choose($event)"></label>
-      <button type="button" data-testid="bulk-template" [disabled]="busy()" (click)="downloadTemplate()">Şablonu indir</button>
+      <label>Excel dosyası <input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" data-testid="bulk-file" [disabled]="busy()" (change)="choose($event)"></label>
+      <button type="button" data-testid="bulk-template" [disabled]="busy()" (click)="downloadTemplate()">Şablonu indir (Excel)</button>
     </div>
     @if (error()) { <p class="err" role="alert">{{ error() }}</p> }
     @if (message()) { <p class="ok" role="status">{{ message() }}</p> }
@@ -289,10 +290,9 @@ export class CoachingInstitutionBulkImportComponent {
 
   async downloadTemplate(): Promise<void> {
     try {
-      const blob = await firstValueFrom(this.api.template(this.kind()));
-      const link = document.createElement('a'); const url = URL.createObjectURL(blob);
-      link.href = url; link.download = this.kind() === 'student-invitations' ? 'ogrenci-davet-sablonu.csv' : 'ogretmen-atama-sablonu.csv';
-      link.click(); setTimeout(() => URL.revokeObjectURL(url), 0);
+      // 07.12.2026: the template is saved as Excel; the service still answers CSV.
+      await saveCsvAsXlsx(await firstValueFrom(this.api.template(this.kind())),
+        this.kind() === 'student-invitations' ? 'ogrenci-davet-sablonu.xlsx' : 'ogretmen-atama-sablonu.xlsx');
     } catch { this.error.set('Şablon indirilemedi.'); }
   }
 }

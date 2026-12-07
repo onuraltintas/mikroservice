@@ -100,7 +100,7 @@ import { AdminMeterComponent, AdminStatComponent, AdminTone } from '../../../sha
           @if (comparisonError()) { <div class="rounded-lg border border-(--ui-danger-soft) bg-(--ui-danger-soft) p-3 text-sm text-(--ui-danger)">{{ comparisonError() }}</div> }
           @if (comparison(); as report) {
             <div class="flex flex-wrap gap-2">
-              <button type="button" (click)="exportComparison(report)" class="rounded border px-3 py-2 text-sm">Getirilen kurum özetini CSV indir</button>
+              <button type="button" (click)="exportComparison(report)" class="rounded border px-3 py-2 text-sm">Getirilen kurum özetini Excel olarak indir</button>
               <button type="button" (click)="printComparison(report)" class="rounded border px-3 py-2 text-sm">Getirilen kurum özetini yazdır</button>
             </div>
             <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -130,7 +130,7 @@ import { AdminMeterComponent, AdminStatComponent, AdminTone } from '../../../sha
           @if (earlyWarningsError()) { <div class="rounded-lg border border-(--ui-danger-soft) bg-(--ui-danger-soft) p-3 text-sm text-(--ui-danger)">{{ earlyWarningsError() }}</div> }
           @if (earlyWarnings(); as warnings) {
             <div class="flex flex-wrap gap-2">
-              <button type="button" (click)="exportEarlyWarnings(warnings)" [disabled]="earlyWarningsExporting()" class="rounded border px-3 py-2 text-sm disabled:opacity-50">{{ earlyWarningsExporting() ? 'Tam rapor hazırlanıyor…' : 'Filtreli tüm uyarıları CSV indir' }}</button>
+              <button type="button" (click)="exportEarlyWarnings(warnings)" [disabled]="earlyWarningsExporting()" class="rounded border px-3 py-2 text-sm disabled:opacity-50">{{ earlyWarningsExporting() ? 'Tam rapor hazırlanıyor…' : 'Filtreli tüm uyarıları Excel olarak indir' }}</button>
               <button type="button" (click)="printEarlyWarnings(warnings)" [disabled]="earlyWarningsExporting()" class="rounded border px-3 py-2 text-sm disabled:opacity-50">Filtreli tüm uyarıları yazdır</button>
             </div>
             <div class="flex flex-wrap items-center justify-between gap-3 text-sm text-(--ui-text-muted)">

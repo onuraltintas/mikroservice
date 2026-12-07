@@ -1,3 +1,4 @@
+import { saveCsvAsXlsx } from '../../../../../../src/app/shared/spreadsheet';
 import { CommonModule } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -61,10 +62,8 @@ export class CoachingInstitutionExamsComponent implements OnInit {
   async downloadTemplate(): Promise<void> {
     const exam = this.selected(); if (!exam) return;
     try {
-      const blob = await firstValueFrom(this.api.template(exam.examCode));
-      const url = URL.createObjectURL(blob); const link = document.createElement('a');
-      link.href = url; link.download = `deneme-sablonu-${exam.examCode.toLowerCase()}.csv`; link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 0);
+      // 07.12.2026: the template is saved as Excel; the service still answers CSV.
+      await saveCsvAsXlsx(await firstValueFrom(this.api.template(exam.examCode)), `deneme-sablonu-${exam.examCode.toLowerCase()}.xlsx`, 'Sonuçlar');
     } catch { this.error.set('Şablon indirilemedi.'); }
   }
 

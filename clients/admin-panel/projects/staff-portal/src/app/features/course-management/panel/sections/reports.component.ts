@@ -1,3 +1,4 @@
+import { saveCsvAsXlsx } from '../../../../../../../../src/app/shared/spreadsheet';
 import { Component, inject, signal } from '@angular/core';
 import {
   CourseManagementService, CourseReportTable, buildCourseAssignmentProgressReport, buildCourseFinanceSummaryCsv,
@@ -15,13 +16,13 @@ const REPORTS: { id: ReportId; title: string; text: string; ownerOnly: boolean; 
   { id: 'finance', title: 'Tahsilat özeti', text: 'Toplam borç, tahsilat, bakiye ve yönteme göre tahsilat.', ownerOnly: true, print: false }
 ];
 
-/** Raporlar: the same tables as before, as CSV (Excel opens it) or a printable page (save as PDF from the print window). */
+/** Raporlar: the same tables as before, as Excel or a printable page (save as PDF from the print window). */
 @Component({
   selector: 'course-reports-section',
   standalone: true,
   styleUrl: '../panel.scss',
   template: `
-    <header class="page-head"><div><h1>Raporlar</h1><p>CSV dosyasını Excel açar; yazdırma penceresinden PDF olarak da kaydedebilirsiniz.</p></div></header>
+    <header class="page-head"><div><h1>Raporlar</h1><p>Raporları Excel olarak indirin; yazdırma penceresinden PDF olarak da kaydedebilirsiniz.</p></div></header>
     @if (error()) { <p class="alert" role="alert">{{ error() }}</p> }
     <div class="kpis">
       @for (report of visible(); track report.id) {
@@ -29,7 +30,7 @@ const REPORTS: { id: ReportId; title: string; text: string; ownerOnly: boolean; 
           <h2>{{ report.title }}</h2>
           <p class="muted" style="margin: 0">{{ report.text }}</p>
           <div class="actions">
-            <button type="button" class="btn-secondary btn-small" (click)="csv(report.id)" [disabled]="busy()">CSV indir</button>
+            <button type="button" class="btn-secondary btn-small" (click)="csv(report.id)" [disabled]="busy()">Excel indir</button>
             @if (report.print) { <button type="button" class="btn-secondary btn-small" (click)="print(report.id)" [disabled]="busy()">Yazdır</button> }
           </div>
         </section>
@@ -55,13 +56,9 @@ export class ReportsSectionComponent {
     }
   }
 
+  /** 07.12.2026: reports are saved as Excel (.xlsx); the CSV text the builders write is turned into a workbook. */
   private download(content: string, name: string): void {
-    const url = URL.createObjectURL(new Blob([content], { type: 'text/csv;charset=utf-8' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${name}.csv`;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    void saveCsvAsXlsx(content, `${name}.xlsx`);
   }
 
   async csv(id: ReportId): Promise<void> {

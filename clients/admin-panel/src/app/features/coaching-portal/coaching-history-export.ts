@@ -1,3 +1,4 @@
+import { saveCsvAsXlsx } from '../../shared/spreadsheet';
 import { firstValueFrom, Observable } from 'rxjs';
 
 export interface CoachingHistoryExportItem {
@@ -64,15 +65,9 @@ export function coachingReportCsv(
   return `\uFEFF${[columns.join(';'), ...rows.map(row => row.map(csvCell).join(';'))].join('\r\n')}\r\n`;
 }
 
+/** 07.12.2026: saved as Excel (.xlsx); the CSV text is still built here, so its rules (columns, escaping) stay tested. */
 export function downloadCoachingHistoryCsv(csv: string, filename: string): void {
-  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = filename;
-  document.body.append(anchor);
-  anchor.click();
-  anchor.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 0);
+  void saveCsvAsXlsx(csv, filename);
 }
 
 export function renderCoachingHistoryPrint(

@@ -120,7 +120,7 @@ export const PROBLEM_TEXTS: Record<string, string> = {
   'Course.InvalidInput': 'Kurs adını kontrol edin.',
   'Course.ConcurrentChange': 'Aynı anda başka bir değişiklik yapıldı. Sayfayı yenileyip yeniden deneyin.',
   'StudentImport.InvalidHeader': 'İlk satır başlık olmalı: ad, e-posta, telefon. Yalnız "ad" sütunu zorunlu.',
-  'StudentImport.MalformedCsv': 'Dosya CSV olarak okunamadı. Excel\'de "CSV (virgülle ayrılmış)" olarak kaydedin.',
+  'StudentImport.MalformedCsv': 'Dosya okunamadı. Şablonu indirip Excel (.xlsx) olarak doldurun.',
   'StudentImport.EmptyFile': 'Dosya boş.',
   'StudentImport.EmptyRows': 'Dosyada öğrenci satırı yok.',
   'StudentImport.FileTooLarge': 'Dosya çok büyük; en çok 1 MB olabilir.',

@@ -13,7 +13,7 @@
       </p>
     </div>
     @if (tab() === 'subscribers') {
-      <button type="button" class="ds-btn ds-btn--secondary" (click)="download()" [disabled]="busy()">Onaylı adresleri indir (CSV)</button>
+      <button type="button" class="ds-btn ds-btn--secondary" (click)="download()" [disabled]="busy()">Onaylı adresleri indir (Excel)</button>
     } @else if (tab() === 'campaigns' && !editing()) {
       <button type="button" class="ds-btn ds-btn--primary" (click)="startNew()">Yeni bülten</button>
     }

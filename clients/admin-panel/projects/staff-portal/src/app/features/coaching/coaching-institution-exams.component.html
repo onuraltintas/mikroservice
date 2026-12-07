@@ -1,6 +1,6 @@
 <section class="institution-exams" aria-labelledby="institution-exams-title">
   <header class="section-heading"><div><h3 id="institution-exams-title">Kurum denemeleri</h3>
-    <p>Tüm öğrencileriniz için ortak deneme açın, sonuçları CSV dosyasıyla yükleyin; sıralama, yüzdelik ve şube analizi otomatik hesaplanır.</p></div></header>
+    <p>Tüm öğrencileriniz için ortak deneme açın, sonuçları Excel dosyasıyla yükleyin; sıralama, yüzdelik ve şube analizi otomatik hesaplanır.</p></div></header>
   @if (error()) { <p class="workspace-alert error" role="alert">{{ error() }}</p> }
   @if (message()) { <p class="workspace-alert success" role="status">{{ message() }}</p> }
 
@@ -25,8 +25,8 @@
     <section class="exam-detail" aria-labelledby="exam-detail-title">
       <h4 id="exam-detail-title">{{ exam.title }}</h4>
       <div class="exam-import">
-        <button type="button" class="outline-button" (click)="downloadTemplate()">CSV şablonunu indir</button>
-        <label class="file-button">Sonuç dosyası yükle (CSV ya da Excel)<input type="file" accept=".csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" (change)="chooseFile($event)" [disabled]="busy()"></label>
+        <button type="button" class="outline-button" (click)="downloadTemplate()">Excel şablonunu indir</button>
+        <label class="file-button">Sonuç dosyası yükle (Excel)<input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" (change)="chooseFile($event)" [disabled]="busy()"></label>
         <p class="hint">Her satırda öğrencinin e-postası, puanı ve her ders için doğru ile yanlış sayısı olur. Boşlar kendiliğinden hesaplanır. Excel'de şablonun sütunlarını ilk sayfada kullanın.</p>
       </div>
       @if (preview(); as check) {

@@ -1,3 +1,4 @@
+import { saveCsvAsXlsx, spreadsheetAsCsvFile } from '../../../shared/spreadsheet';
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { Component, PLATFORM_ID, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -24,7 +25,7 @@ const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
       <header>
         <p class="text-sm font-medium text-(--ui-brand-text)">Kimlik yönetimi</p>
         <h1 id="bulk-users-title" class="mt-1 text-2xl font-bold text-(--ui-text)">Toplu kullanıcı işlemleri</h1>
-        <p class="mt-2 max-w-3xl text-sm text-(--ui-text-muted)">Kullanıcıları UTF-8 CSV ile güvenli biçimde içe veya dışa aktarın; seçili kullanıcılara tek seferde rol atayın.</p>
+        <p class="mt-2 max-w-3xl text-sm text-(--ui-text-muted)">Kullanıcıları Excel dosyasıyla güvenli biçimde içe veya dışa aktarın; seçili kullanıcılara tek seferde rol atayın.</p>
       </header>
 
       @if (error()) {
@@ -34,10 +35,10 @@ const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
       <div class="grid grid-cols-1 gap-6 xl:grid-cols-2">
         @if (canImport()) {
           <section class="data-card space-y-4" aria-labelledby="bulk-import-title">
-            <div><h2 id="bulk-import-title" class="text-lg font-semibold text-(--ui-text)">CSV içe aktar</h2><p class="muted">Her satır yeni bir kullanıcı daveti oluşturur. Parola panelde tutulmaz.</p></div>
+            <div><h2 id="bulk-import-title" class="text-lg font-semibold text-(--ui-text)">Excel içe aktar</h2><p class="muted">Her satır yeni bir kullanıcı daveti oluşturur. Parola panelde tutulmaz.</p></div>
             <div class="flex flex-wrap gap-3">
               <button type="button" class="secondary" (click)="downloadTemplate()" [disabled]="busy()">Şablonu indir</button>
-              <label class="secondary cursor-pointer">CSV seç<input #fileInput type="file" accept=".csv,text/csv" class="sr-only" (change)="selectFile($event)" /></label>
+              <label class="secondary cursor-pointer">Excel dosyası seç<input #fileInput type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" class="sr-only" (change)="selectFile($event)" /></label>
               @if (selectedFile()) { <span class="muted self-center">{{ selectedFile()?.name }}</span> }
             </div>
             <p class="text-xs text-(--ui-text-muted)">UTF-8, en fazla 5 MB ve 1.000 satır. Sütunlar: firstName, lastName, email, phoneNumber, role.</p>
@@ -48,13 +49,13 @@ const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
 
         @if (canView()) {
           <section class="data-card space-y-4" aria-labelledby="bulk-export-title">
-            <div><h2 id="bulk-export-title" class="text-lg font-semibold text-(--ui-text)">CSV dışa aktar</h2><p class="muted">Yetkiniz dahilindeki kullanıcı alanları UTF-8 CSV olarak indirilir.</p></div>
+            <div><h2 id="bulk-export-title" class="text-lg font-semibold text-(--ui-text)">Excel dışa aktar</h2><p class="muted">Yetkiniz dahilindeki kullanıcı alanları UTF-8 CSV olarak indirilir.</p></div>
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <label>Arama<input [(ngModel)]="exportSearch" name="exportSearch" maxlength="100" placeholder="Ad veya e-posta" /></label>
               <label>Rol<select [(ngModel)]="exportRole" name="exportRole"><option value="">Tüm roller</option>@for (role of roles(); track role) { <option [value]="role">{{ role }}</option> }</select></label>
               <label>Durum<select [(ngModel)]="exportStatus" name="exportStatus"><option value="">Tümü</option><option value="true">Aktif</option><option value="false">Pasif</option></select></label>
             </div>
-            <button type="button" class="primary" (click)="exportUsers()" [disabled]="busy()">{{ exporting() ? 'Dışa aktarılıyor…' : 'CSV indir' }}</button>
+            <button type="button" class="primary" (click)="exportUsers()" [disabled]="busy()">{{ exporting() ? 'Dışa aktarılıyor…' : 'Excel indir' }}</button>
           </section>
         }
       </div>
@@ -160,30 +161,32 @@ export class BulkUserOperationsComponent {
     });
   }
 
-  selectFile(event: Event): void {
+  async selectFile(event: Event): Promise<void> {
     const file = (event.target as HTMLInputElement).files?.[0] ?? null;
     if (!file) return;
-    if (!file.name.toLowerCase().endsWith('.csv') || file.size > MAX_IMPORT_BYTES) {
+    if (!file.name.toLowerCase().endsWith('.xlsx') || file.size > MAX_IMPORT_BYTES) {
       this.selectedFile.set(null);
-      this.error.set('Yalnızca 5 MB boyutuna kadar CSV dosyası seçilebilir.');
+      this.error.set('Yalnızca 5 MB boyutuna kadar Excel (.xlsx) dosyası seçilebilir.');
       return;
     }
     this.error.set('');
     this.importResult.set(null);
-    this.selectedFile.set(file);
+    // 07.12.2026: the identity service still reads CSV; the Excel file is converted in the browser.
+    try { this.selectedFile.set(await spreadsheetAsCsvFile(file, ',', true)); }
+    catch { this.selectedFile.set(null); this.error.set('Excel dosyası okunamadı.'); }
   }
 
   downloadTemplate(): void {
     this.identityService.getBulkUserImportTemplate().subscribe({
-      next: blob => this.download(blob, 'users-import-template.csv'),
-      error: () => this.error.set('CSV şablonu indirilemedi.')
+      next: blob => void saveCsvAsXlsx(blob, 'kullanici-aktarim-sablonu.xlsx', 'Kullanıcılar'),
+      error: () => this.error.set('Excel şablonu indirilemedi.')
     });
   }
 
   async importUsers(): Promise<void> {
     const file = this.selectedFile();
     if (!file || this.busy()) return;
-    if (!await this.toaster.confirm('CSV içindeki kullanıcılar oluşturulsun mu?', { title: 'Toplu içe aktarma' })) return;
+    if (!await this.toaster.confirm('Excel dosyasındaki kullanıcılar oluşturulsun mu?', { title: 'Toplu içe aktarma' })) return;
 
     this.importing.set(true);
     this.error.set('');
@@ -193,7 +196,7 @@ export class BulkUserOperationsComponent {
         this.selectedFile.set(null);
         this.toaster.success(`İçe aktarma tamamlandı: ${result.succeeded} başarılı, ${result.failed} başarısız.`);
       },
-      error: err => this.error.set(getAdminErrorMessage(err, 'Kullanıcılar içe aktarılamadı; CSV biçimini ve yetkinizi kontrol edin.', true))
+      error: err => this.error.set(getAdminErrorMessage(err, 'Kullanıcılar içe aktarılamadı; Excel dosyasını ve yetkinizi kontrol edin.', true))
     });
   }
 
@@ -204,7 +207,7 @@ export class BulkUserOperationsComponent {
     this.identityService.exportUsers(this.exportSearch.trim(), this.exportRole, isActive).pipe(
       finalize(() => this.exporting.set(false))
     ).subscribe({
-      next: blob => this.download(blob, `users-${new Date().toISOString().slice(0, 10)}.csv`),
+      next: blob => void saveCsvAsXlsx(blob, `kullanicilar-${new Date().toISOString().slice(0, 10)}.xlsx`, 'Kullanıcılar'),
       error: err => this.error.set(getAdminErrorMessage(err, 'Kullanıcılar dışa aktarılamadı; yetkinizi kontrol edin.'))
     });
   }

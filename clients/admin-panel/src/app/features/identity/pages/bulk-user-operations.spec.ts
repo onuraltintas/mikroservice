@@ -1,3 +1,5 @@
+import { blobBytes, rowsToXlsx } from '../../../shared/spreadsheet';
+const blobText = async (b: Blob) => new TextDecoder().decode(await blobBytes(b));
 import { TestBed } from '@angular/core/testing';
 import { PLATFORM_ID } from '@angular/core';
 import { of } from 'rxjs';
@@ -60,21 +62,21 @@ describe('BulkUserOperationsComponent', () => {
     expect(component.selectedUserIds()).toEqual([]);
   });
 
-  it('rejects non-CSV files and imports only files within the 5 MB limit', () => {
+  it('accepts only Excel files within the 5 MB limit and hands the service the converted CSV', async () => {
     const component = TestBed.createComponent(BulkUserOperationsComponent).componentInstance;
-    const invalidInput = document.createElement('input');
-    invalidInput.type = 'file';
+    const pick = (file: File) => { const input = document.createElement('input'); input.type = 'file'; Object.defineProperty(input, 'files', { value: [file] }); return component.selectFile({ target: input } as unknown as Event); };
 
-    Object.defineProperty(invalidInput, 'files', { value: [new File(['data'], 'users.txt', { type: 'text/plain' })] });
-    component.selectFile({ target: invalidInput } as unknown as Event);
+    await pick(new File(['data'], 'users.csv', { type: 'text/csv' }));
     expect(component.selectedFile()).toBeNull();
-    expect(component.error()).toContain('CSV');
+    expect(component.error()).toContain('Excel');
 
-    const oversizedInput = document.createElement('input');
-    oversizedInput.type = 'file';
-    Object.defineProperty(oversizedInput, 'files', { value: [new File([new Uint8Array(5 * 1024 * 1024 + 1)], 'users.csv', { type: 'text/csv' })] });
-    component.selectFile({ target: oversizedInput } as unknown as Event);
+    await pick(new File([new Uint8Array(5 * 1024 * 1024 + 1)], 'users.xlsx'));
     expect(component.selectedFile()).toBeNull();
+
+    await pick(new File([rowsToXlsx([['Email', 'FirstName'], ['a@example.com', 'Ayşe']])], 'users.xlsx'));
+    const converted = component.selectedFile()!;
+    expect(converted.name.endsWith('.csv')).toBe(true);
+    expect(await blobText(converted)).toContain('a@example.com,Ayşe');
   });
 
   it('keeps the server result after refreshing the visible users following role assignment', async () => {
