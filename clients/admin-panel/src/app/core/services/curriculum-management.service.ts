@@ -54,6 +54,24 @@ export interface CurriculumEstimateRequest {
 }
 export interface CurriculumEstimates { outcomeId: string; estimates: CurriculumEstimate[]; changeSet?: number | null }
 
+// ---- A4 (09.12.2026): change history, bulk import, Koçluk usage
+export interface CurriculumChangeSetSummary {
+  sequence: number; publishedAt: string; publishedBy: string | null; summary: string; kind: string;
+  upserts: Record<string, number>; deletes: Record<string, number>;
+}
+export interface CurriculumChangeSetPage { items: CurriculumChangeSetSummary[]; total: number; page: number; pageSize: number }
+export interface CurriculumChangeSetRow { list: string; action: 'Upsert' | 'Delete'; key: string; name: string | null; isActive: boolean | null }
+export interface CurriculumChangeSetDetail { summary: CurriculumChangeSetSummary; rows: CurriculumChangeSetRow[]; truncated: boolean }
+export interface CurriculumImportCount { new: number; changed: number; unchanged: number }
+export interface CurriculumImportPreview {
+  fingerprint: string; source: string; lessons: CurriculumImportCount; units: CurriculumImportCount; topics: CurriculumImportCount;
+  issues: { path: string; message: string }[]; changes: { kind: string; path: string; action: 'New' | 'Changed'; before: string | null; after: string | null }[];
+  totalChanges: number; canApply: boolean;
+}
+export interface CurriculumImportResult { applied: CurriculumImportPreview; changeSet: number | null }
+/** Koçluk's count of the students' own records that name a curriculum id (no student is named). */
+export interface CurriculumUsage { id: string; students: number; tasks: number; openTasks: number }
+
 export function curriculumParams(values: object): HttpParams {
   let result = new HttpParams();
   for (const [key, value] of Object.entries(values)) if (value !== undefined && value !== null && value !== '') result = result.set(key, String(value));
@@ -132,6 +150,21 @@ export class CurriculumManagementService {
   }
   setEstimatePublished(outcomeId: string, estimateId: string, isPublished: boolean, reason: string) {
     return this.http.put<CurriculumEstimates>(`${this.root}/outcomes/${outcomeId}/estimates/${estimateId}/publication`, { isPublished, reason });
+  }
+
+  // ---- change history and bulk import (A4, 09.12.2026)
+  changeSets(query: { search?: string; list?: string; page?: number; pageSize?: number }) {
+    return this.http.get<CurriculumChangeSetPage>(`${this.root}/change-sets`, { params: curriculumParams(query) });
+  }
+  changeSet(sequence: number) { return this.http.get<CurriculumChangeSetDetail>(`${this.root}/change-sets/${sequence}`); }
+  importTemplate() { return this.http.get<unknown>(`${this.root}/imports/template`); }
+  previewImport(pkg: unknown) { return this.http.post<CurriculumImportPreview>(`${this.root}/imports/preview`, pkg); }
+  applyImport(pkg: unknown, fingerprint: string, reason: string) {
+    return this.http.post<CurriculumImportResult>(`${this.root}/imports/apply`, { package: pkg, fingerprint, reason });
+  }
+  /** Koçluk's student data that uses these records (the curriculum service does not know the students). */
+  usage(ids: string[]) {
+    return this.http.post<{ success: boolean; data: CurriculumUsage[] }>(`${environment.apiUrl}/coaching-admin/curriculum-usage`, { ids }).pipe(map(r => Array.isArray(r?.data) ? r.data : []));
   }
 
   // ---- topic minutes and yield weight, quality report (A4a)

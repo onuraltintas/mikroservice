@@ -10,6 +10,8 @@ import { KM7A_REAL, KM7A_STUBS } from './coaching-km7a-embeds.testing';
 // bulk status, link approval, quality view, YKS scope and outcome source editors, topic shares, Turkish labels).
 // ADR-003 A4b: every request goes to the curriculum service (api/curriculum/v1/management); nothing is deleted there.
 describe('Müfredat Yönetimi (KM7)', () => {
+  /** A4: an opened record asks Koçluk how many students use it (not what these tests look at). */
+  const flushUsage = (http: HttpTestingController) => http.match(r => r.url.endsWith('/coaching-admin/curriculum-usage')).forEach(r => r.flush({ success: true, data: [] }));
   const root = '/curriculum/v1/management';
   const page = (items: unknown[], total = items.length) => ({ items, total, page: 1, pageSize: 25 });
   const exams = [{ id: 'e-ayt', code: 'AYT', name: 'Alan Yeterlilik Testleri', isActive: true }, { id: 'e-ags', code: 'AGS', name: 'Akademi Giriş Sınavı', isActive: true },
@@ -80,7 +82,7 @@ describe('Müfredat Yönetimi (KM7)', () => {
     const list = http.expectOne(r => r.url.endsWith('/children') && r.params.get('kind') === 'topics');
     expect(list.request.params.get('search')).toBe('türev'); expect(list.request.params.get('examCode')).toBe('AYT');
     expect(list.request.params.get('lessonId')).toBe('lesson-mat'); expect(list.request.params.get('active')).toBe('false');
-    list.flush(page([row('a')])); fixture.detectChanges(); http.verify();
+    list.flush(page([row('a')])); fixture.detectChanges(); flushUsage(http); http.verify();
   });
 
   it('shows minutes, weight, state, outcome and pending counts on each row', async () => {
@@ -106,7 +108,7 @@ describe('Müfredat Yönetimi (KM7)', () => {
     req.flush({ changed: 1, skipped: [{ id: 'b', otherId: null, reason: 'Konu bu arada değişti; yeniden açın.' }], changeSet: 7 });
     http.expectOne(r => r.url.endsWith('/children')).flush(page([row('a', { estimatedMinutes: 140 }), row('b')]));
     expect(c.message()).toContain('1 konu güncellendi'); expect(c.error()).toContain('1 konu başka bir işlemde değişmiş');
-    http.verify();
+    flushUsage(http); http.verify();
   });
 
   it('activates the selected rows with their descendants after one confirmation and lists skipped rows in Turkish', async () => {
@@ -120,14 +122,14 @@ describe('Müfredat Yönetimi (KM7)', () => {
     req.flush({ changed: 1, skipped: [{ id: 'b', otherId: null, reason: 'Önce üst kaydı etkinleştirin.' }], changeSet: 8 });
     http.expectOne(r => r.url.endsWith('/children')).flush(page([row('a'), row('b', { isActive: false })])); fixture.detectChanges();
     expect(text(el)).toContain('1 kayıt güncellendi'); expect(text(el)).toContain('Önce üst kaydı etkinleştirin.');
-    expect(c.selectedIds().size).toBe(0); http.verify();
+    expect(c.selectedIds().size).toBe(0); flushUsage(http); http.verify();
   });
 
   it('does not send a bulk action when the confirmation is declined or the reason is short', async () => {
     const env = setup(); const { c, http } = env; await topicsTab(env, [row('a')]);
     c.toggleRow(c.listing().rows[0]); c.bulkReason = 'kısa'; await c.bulkSetActive(false); expect(confirm).not.toHaveBeenCalled();
     confirm.mockResolvedValueOnce(false); c.bulkReason = 'Konu birleştirilecek'; await c.bulkSetActive(false);
-    http.expectNone(r => r.url.endsWith('/bulk/status')); http.verify();
+    http.expectNone(r => r.url.endsWith('/bulk/status')); flushUsage(http); http.verify();
   });
 
   it('approves all links of a topic from the topic form', async () => {

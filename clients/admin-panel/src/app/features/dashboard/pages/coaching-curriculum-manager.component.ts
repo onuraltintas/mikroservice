@@ -7,7 +7,7 @@ import { RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Observable, Subscription, catchError, concatMap, finalize, forkJoin, mergeMap, from, map, of, switchMap, throwError, toArray } from 'rxjs';
 import { ToasterService } from '../../../core/services/toaster.service';
-import { CurriculumManagementService, CurriculumNodeView, curriculumParams } from '../../../core/services/curriculum-management.service';
+import { CurriculumUsage, CurriculumManagementService, CurriculumNodeView, curriculumParams } from '../../../core/services/curriculum-management.service';
 import { BULK_LIMIT, BulkKind, BulkResult, CoachingCurriculumManagerService, MappingDecision, PATCH_LIMIT, QualityIssue, QualityReport, Skipped, TopicPatch, chunk } from './coaching-curriculum-manager.service';
 import { CONFIDENCE_LABELS, MAPPING_STATUS_LABELS, METHOD_LABELS, QUALITY_ISSUE_LABELS, SOURCE_KIND_LABELS, YIELD_LABELS, examLabel, label } from './coaching-curriculum-labels';
 import { examDisplayName, groupExamsForSelect } from './coaching-exam-groups';
@@ -68,6 +68,8 @@ export class CoachingCurriculumManagerComponent implements OnInit {
   readonly parentOptions = signal<Node[]>([]); readonly parentLoading = signal(false); readonly parentTotal = signal(0);
   readonly curricula = signal<{id:string;name:string;versionLabel:string;isPublished:boolean}[]>([]);
   readonly pendingLinks = signal<number | null>(null);
+  /** A4 (09.12.2026): how many students' own data in Koçluk uses the selected record (null: not asked or not applicable). */
+  readonly usage = signal<CurriculumUsage | null>(null); readonly usageFailed = signal(false);
   readonly topicOutcomes = signal<Node[]>([]); readonly topicOutcomesLoading = signal(false);
   // KM7 bulk selection, inline edits and their results.
   readonly selectedIds = signal<Set<string>>(new Set()); readonly inlineEdits = signal<Record<string, InlineEdit>>({});
@@ -329,6 +331,7 @@ export class CoachingCurriculumManagerComponent implements OnInit {
     this.initialDuration = JSON.stringify(this.durationFields()); if (unsaved) Object.assign(this,unsaved);
     if (n.kind === 'outcomes') this.loadShareTopics(n,sameOutcome); else { this.shares=[]; this.shareTopics.set([]); }
     if (!(n.kind === 'topics' && sameTopic)) this.topicOutcomes.set([]);
+    this.loadUsage(n);
     if (n.kind === 'lessons') { this.loadExams(); this.loadCurricula(); }
     if (n.kind === 'programs') this.loadExams();
   }
@@ -397,6 +400,20 @@ export class CoachingCurriculumManagerComponent implements OnInit {
       .subscribe({next:r => this.officialTopics.set(r.data.items.map(x => ({id:x.id,name:x.name,lessonPeriods:x.lessonPeriods ?? 0}))),error:e => this.fail(e)});
   }
   // ---- topic–outcome links (KM7) ----
+  /** Koçluk's students' records that name this record: shown beside "Pasife al" so nobody deactivates a topic in use blindly. */
+  private loadUsage(n: Node) {
+    this.usage.set(null); this.usageFailed.set(false);
+    if (!['lessons','topics','outcomes'].includes(n.kind)) return;
+    this.cm.usage([n.id]).pipe(takeUntilDestroyed(this.destroy)).subscribe({
+      next: rows => { if (this.selected()?.id === n.id) this.usage.set(rows[0] ?? null); },
+      error: () => { if (this.selected()?.id === n.id) this.usageFailed.set(true); }
+    });
+  }
+  usageText(u: CurriculumUsage) {
+    if (!u.students && !u.tasks) return 'Koçluk\'ta hiçbir öğrencinin çalışmasında kullanılmıyor.';
+    const tasks = u.tasks ? `, ${u.tasks} çalışma görevinde (${u.openTasks} tamamlanmamış)` : '';
+    return `Koçluk'ta ${u.students} öğrencinin çalışmasında kullanılıyor${tasks}. Pasife alınırsa yeni planlara girmez; mevcut planlar değişmez.`;
+  }
   pendingMappings() { return (this.selected()?.mappings ?? []).filter(m => this.mappingStatus(m) === 'pending'); }
   private reviewKeys(items: { topicId: string; outcomeId: string }[],decision: MappingDecision,done: (r: BulkResult) => string) {
     const reason=this.form.reason.trim(); const n=this.selected(); if (!n || !items.length) return;

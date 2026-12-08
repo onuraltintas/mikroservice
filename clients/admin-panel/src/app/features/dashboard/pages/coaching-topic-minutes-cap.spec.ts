@@ -45,7 +45,7 @@ describe('Konu süresi sınırı 4320 dakika', () => {
     c.form.estimatedMinutes = 4321; c.form.reason = 'KM3 süreleri'; c.save();
     http.expectNone(r => r.method === 'PUT'); expect(c.error()).toContain('4320');
     c.form.estimatedMinutes = 3960; c.save();
-    expect(http.expectOne(r => r.method === 'PUT').request.body.estimatedMinutes).toBe(3960); http.verify();
+    expect(http.expectOne(r => r.method === 'PUT').request.body.estimatedMinutes).toBe(3960); http.match(r => r.url.endsWith('/coaching-admin/curriculum-usage')).forEach(r => r.flush({ success: true, data: [] })); http.verify();
   });
 
   it('an outcome duration version may total 4320 minutes but not more', () => {
