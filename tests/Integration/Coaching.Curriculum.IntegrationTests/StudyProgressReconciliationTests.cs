@@ -17,7 +17,7 @@ public sealed class StudyProgressReconciliationTests
     private static CoachingManualStudyPlanService Manual(CurriculumManagementTests.Fixture f)
     {
         var access=new CoachingAccessPolicy(f.User);
-        return new(f.Db,access,new CoachingAutomaticStudyPlanPreviewService(f.Db,access),new CurriculumManagementTests.NoopPublisher());
+        return new(f.Db,access,new CoachingAutomaticStudyPlanPreviewService(f.Db,access),new CurriculumManagementTests.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(f.Db));
     }
     private static async Task<(StudyPlanRevision Old,StudyPlanTask Source,ManualStudyPlanView Active,Guid Copy)> Seed(CurriculumManagementTests.Fixture f)
     {

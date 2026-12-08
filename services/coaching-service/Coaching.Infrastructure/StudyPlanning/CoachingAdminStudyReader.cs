@@ -1,3 +1,4 @@
+using EduPlatform.Shared.Curriculum;
 using Coaching.Application.Authorization;
 using Coaching.Application.StudyPlanning;
 using Coaching.Domain.Entities;
@@ -12,7 +13,8 @@ public sealed record AdminStudyPlanSummary(Guid Id, Guid PlanId, int RevisionNum
 public sealed record AdminStudyPlanPage(IReadOnlyList<AdminStudyPlanSummary> Items, int TotalCount, int PageNumber, int PageSize);
 
 // New student-owned planning data is global-admin read-only; it is not institution-owned content.
-public sealed class CoachingAdminStudyReader(CoachingDbContext db, ICoachingAdminScopeAuthorization scope)
+public sealed class CoachingAdminStudyReader(CoachingDbContext db, ICoachingAdminScopeAuthorization scope,
+    ICurriculumClient? curriculum = null)
 {
     private async Task RequireAsync(Guid student, CancellationToken ct)
     {
@@ -74,6 +76,6 @@ public sealed class CoachingAdminStudyReader(CoachingDbContext db, ICoachingAdmi
     public async Task<StudentStudyReport> ReportAsync(Guid student, DateOnly from, DateOnly to, CancellationToken ct)
     {
         await RequireAsync(student, ct);
-        return await CoachingStudentStudyReportService.ReadAsync(db, student, from, to, ct);
+        return await CoachingStudentStudyReportService.ReadAsync(db, curriculum, student, from, to, ct);
     }
 }

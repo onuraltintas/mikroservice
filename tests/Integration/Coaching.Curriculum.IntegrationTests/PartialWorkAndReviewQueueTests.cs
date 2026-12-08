@@ -61,7 +61,7 @@ public sealed class PartialWorkAndReviewQueueTests
         var plan=await pg.Db.StudyPlanRevisions.SingleAsync();var old=await pg.Db.StudyPlanTasks.SingleAsync();
         var task=StudyPlanTask.Create(plan,Week,"Kısmi",60);pg.Db.Add(task);await pg.Db.SaveChangesAsync();
         f.User.UserId=plan.StudentId;f.User.Roles=["Student"];
-        var access=new CoachingAccessPolicy(f.User);var service=new CoachingManualStudyPlanService(pg.Db,access,new CoachingAutomaticStudyPlanPreviewService(pg.Db,access),new CurriculumManagementTests.NoopPublisher());
+        var access=new CoachingAccessPolicy(f.User);var service=new CoachingManualStudyPlanService(pg.Db,access,new CoachingAutomaticStudyPlanPreviewService(pg.Db,access),new CurriculumManagementTests.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(pg.Db));
         var initialVersion=plan.Version;
         var view=await service.RecordRealizationAsync(plan.Id,task.Id,new(initialVersion,15,5,false),false);
         Assert.Equal(15,view.Tasks.Single(x=>x.Id==task.Id).ActualMinutes);
@@ -147,7 +147,7 @@ public sealed class PartialWorkAndReviewQueueTests
         pg.Db.AddRange(plan,task);await pg.Db.SaveChangesAsync();var version=plan.Version;
         var failure=new Failure();await using var db=new CoachingDbContext(new DbContextOptionsBuilder<CoachingDbContext>()
             .UseNpgsql(pg.Db.Database.GetConnectionString()).AddInterceptors(failure).Options);
-        var access=new CoachingAccessPolicy(user);var manual=new CoachingManualStudyPlanService(db,access,new CoachingAutomaticStudyPlanPreviewService(db,access),new CurriculumManagementTests.NoopPublisher());
+        var access=new CoachingAccessPolicy(user);var manual=new CoachingManualStudyPlanService(db,access,new CoachingAutomaticStudyPlanPreviewService(db,access),new CurriculumManagementTests.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(db));
         failure.Enabled=true;await Assert.ThrowsAsync<InvalidOperationException>(()=>manual.RecordRealizationAsync(plan.Id,task.Id,new(version,15,4,false),false));
         Assert.Null((await db.StudyPlanTasks.AsNoTracking().SingleAsync()).ActualMinutes);Assert.Equal(version,(await db.StudyPlanRevisions.AsNoTracking().SingleAsync()).Version);
         failure.Enabled=false;await manual.RecordRealizationAsync(plan.Id,task.Id,new(version,15,4,false),false);

@@ -124,7 +124,7 @@ public sealed class PlanAccuracyTests
         await Manual(f, pg.Db).PublishAsync(next.Id, next.Version); pg.Db.ChangeTracker.Clear();
         Assert.NotNull((await pg.Db.StudyPlanRevisions.SingleAsync(x => x.Id == old.Id)).ArchivedAt);
 
-        var reports = new CoachingStudentStudyReportService(pg.Db, new CoachingAccessPolicy(f.User));
+        var reports = new CoachingStudentStudyReportService(pg.Db, new CoachingAccessPolicy(f.User), CurriculumMirror.ExamsOf(pg.Db));
         var ahead = await reports.GetAsync(future, future);
         Assert.Equal(2, ahead.ScheduledTasks); Assert.Equal(80, ahead.PlannedMinutes);
         Assert.Equal(1, (await reports.GetAsync(past, past)).ScheduledTasks);
@@ -173,7 +173,7 @@ public sealed class PlanAccuracyTests
     private static CoachingManualStudyPlanService Manual(CurriculumManagementTests.Fixture f, CoachingDbContext? db = null)
     {
         var access = new CoachingAccessPolicy(f.User); var context = db ?? f.Db;
-        return new(context, access, new CoachingAutomaticStudyPlanPreviewService(context, access), new CurriculumManagementTests.NoopPublisher());
+        return new(context, access, new CoachingAutomaticStudyPlanPreviewService(context, access), new CurriculumManagementTests.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(context));
     }
 
     private static async Task<AutomaticStudyPreviewRequest> Input(CurriculumManagementTests.Fixture f, StudyCatalogTopic topic, int? minutes = null)

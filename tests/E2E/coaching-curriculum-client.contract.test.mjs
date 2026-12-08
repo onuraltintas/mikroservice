@@ -105,3 +105,20 @@ test('B3.4a: the study settings read programmes, lessons and topics from the cur
   assert.match(read('services/curriculum-service/Curriculum.API/CurriculumEndpoints.cs'), /service\.MapGet\("\/curriculum-versions"/);
   assert.match(read('shared/EduPlatform.Shared.Curriculum/CurriculumModels.cs'), /string\? SourceId = null\)/);
 });
+
+test('B3.4b: topic search, practice exams, resources, reports, manual plans, practice advice and the data export read the curriculum service', () => {
+  for (const path of [
+    'services/coaching-service/Coaching.Infrastructure/StudyPlanning/CoachingTopicSearchService.cs',
+    'services/coaching-service/Coaching.Infrastructure/StudyPlanning/CoachingStudentExamService.cs',
+    'services/coaching-service/Coaching.Infrastructure/StudyPlanning/CoachingStudentResourceService.cs',
+    'services/coaching-service/Coaching.Infrastructure/StudyPlanning/CoachingStudentStudyReportService.cs',
+    'services/coaching-service/Coaching.Infrastructure/StudyPlanning/CoachingManualStudyPlanService.cs',
+    'services/coaching-service/Coaching.Infrastructure/StudyPlanning/CoachingPracticeAdaptationService.cs',
+    'services/coaching-service/Coaching.Infrastructure/Repositories/CoachingDataExportRepository.cs']) {
+    const source = read(path);
+    // Outcomes are B3.4c's.\n    assert.doesNotMatch(source, /StudyCatalog(Lessons|Topics|Units|Exam)\b|CatalogUnitOrder/, path);
+    assert.match(source, /ICurriculumClient/, path);
+  }
+  // A missing curriculum service leaves only the topic names out of the personal data export.
+  assert.match(read('services/coaching-service/Coaching.Infrastructure/Repositories/CoachingDataExportRepository.cs'), /catch \(CurriculumUnavailableException\)/);
+});

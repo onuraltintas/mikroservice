@@ -1,3 +1,4 @@
+using EduPlatform.Shared.Curriculum;
 using Coaching.Application.Authorization;
 using Coaching.Application.StudyPlanning;
 using Coaching.Domain.Entities;
@@ -7,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Coaching.Infrastructure.StudyPlanning;
 
-public sealed class CoachingStudentExamService(CoachingDbContext db, ICoachingAccessPolicy access) : IStudentExamService
+public sealed class CoachingStudentExamService(CoachingDbContext db, ICoachingAccessPolicy access, ICurriculumClient curriculum) : IStudentExamService
 {
     private const string CreateIdempotencyScope = "coaching.student-exams.create";
 
@@ -140,17 +141,13 @@ public sealed class CoachingStudentExamService(CoachingDbContext db, ICoachingAc
             check.SetPracticeExam(request.PracticeExam, request.ExamType);
         }
         var lessonIds = request.Lessons.Select(x => x.LessonId).Distinct().ToArray();
-        var activeLessons = await db.StudyCatalogLessons.AsNoTracking().Where(x => x.IsActive && Enumerable.Contains(lessonIds, x.Id))
-            .Select(x => new { x.Id, x.Name }).ToListAsync(ct);
+        // ADR-003 B3.4b: lessons and topics are the curriculum service's; a topic is an active leaf of its lesson's tree.
+        var catalog = new CoachingStudyCatalog(curriculum);
+        var activeLessons = await catalog.ActiveLessonsAsync(lessonIds, ct);
         if (activeLessons.Count != lessonIds.Length) throw new ArgumentException("Seçilen ders kullanılamıyor.");
         var topicIds = request.Lessons.Where(x => x.TopicId.HasValue).Select(x => x.TopicId!.Value).ToArray();
-        var topics = await (from t in db.StudyCatalogTopics.AsNoTracking()
-            join u in db.StudyCatalogUnits on t.UnitId equals u.Id
-            where Enumerable.Contains(topicIds, t.Id) && t.IsActive && u.IsActive && t.LessonId == u.LessonId
-                && !db.StudyCatalogTopics.Any(child => child.ParentId == t.Id)
-                && (t.ParentId == null || db.StudyCatalogTopics.Any(p => p.Id == t.ParentId
-                    && p.IsActive && p.LessonId == t.LessonId && p.UnitId == t.UnitId))
-            select new { t.Id, t.LessonId, t.Name }).ToListAsync(ct);
+        var topics = (await catalog.TopicsAsync(topicIds.Length == 0 ? [] : activeLessons, null, ct)).Where(x => topicIds.Contains(x.Id))
+            .Select(x => new { x.Id, x.LessonId, x.Topic.Name }).ToList();
         if (request.Lessons.Any(x => x.TopicId.HasValue && !topics.Any(t => t.Id == x.TopicId && t.LessonId == x.LessonId)))
             throw new ArgumentException("Seçilen konu derse ait değil veya kullanılamıyor.");
         return request.Lessons.Select(x => x with { LessonName = activeLessons.Single(l => l.Id == x.LessonId).Name,

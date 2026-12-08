@@ -129,7 +129,7 @@ public sealed class DynamicCurriculumTests
         unit=await f.Service.SetActiveAsync("units",unit.Id,new(unit.Fingerprint,"Üniteyi etkinleştir",true),default);
         var topic=await f.Service.SaveAsync("topics",null,new("Sayı problemleri","Konu ekle",ParentId:unit.Id,EstimatedMinutes:45),default);
         await f.Service.SetActiveAsync("topics",topic.Id,new(topic.Fingerprint,"Konuyu etkinleştir",true),default);
-        Assert.Equal(topic.Id,Assert.Single((await new CoachingTopicSearchService(f.Db).SearchAsync("problemleri",12,"ALES",1,20)).Items).Id);
+        Assert.Equal(topic.Id,Assert.Single((await new CoachingTopicSearchService(CurriculumMirror.ExamsOf(f.Db)).SearchAsync("problemleri",12,"ALES",1,20)).Items).Id);
         var program=await f.Service.SaveAsync("programs",null,Request(new {Name="Matematik",Reason="Kaynak program ekle",Code="ales-mat",ExamCode="ALES",AcademicYearStart=2026,AcademicYearEnd=2026,SourceUrl="https://meb.gov.tr/program",DocumentSha256=new string('a',64),ScopeEvidenceUrl="https://meb.gov.tr/kapsam"}),default);
         Assert.Equal("ALES",program.ExamCode);Assert.Null(program.GradeNumber);
         Assert.Equal(program.Id,Assert.Single((await f.Service.ChildrenAsync("programs",null,null,1,default,true)).Items).Id);
@@ -137,7 +137,7 @@ public sealed class DynamicCurriculumTests
         Assert.Equal(source.Id,Assert.Single((await f.Service.ChildrenAsync("programTopics",program.Id,null,1,default,true)).Items).Id);
         await Assert.ThrowsAsync<NotSupportedException>(()=>f.Db.GetService<IMigrator>().MigrateAsync("20261016195911_DynamicCurriculumExams"));
         Assert.True(await f.Db.Set<OfficialCurriculumEdition>().AnyAsync(x=>x.Id==program.Id&&x.GradeNumber==null));
-        await Assert.ThrowsAsync<ArgumentException>(()=>new CoachingTopicSearchService(f.Db).SearchAsync(null,null,"UNKNOWN",1,20));
+        await Assert.ThrowsAsync<ArgumentException>(()=>new CoachingTopicSearchService(new Shared.Curriculum.Testing.InMemoryCurriculumClient()).SearchAsync(null,null,"UNKNOWN",1,20));
         var invalid=StudyCatalogLesson.Create("test","bad-exam","Bilinmeyen",null,"BAD");f.Db.Add(invalid);
         await Assert.ThrowsAsync<DbUpdateException>(()=>f.Db.SaveChangesAsync());
     }

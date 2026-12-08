@@ -49,7 +49,7 @@ public sealed class CurriculumPostgresTests
         await f.Service.SaveAsync("outcomes",doc.Id,new("Yeni metin","Metni düzelt",Fingerprint:doc.Fingerprint,Code:"M.8.1.1.1"),default);
         var task = await f.Db.StudyPlanTasks.SingleAsync(); f.Data.User.UserId = task.StudentId; f.Data.User.Roles = ["Student"];
         var access = new CoachingAccessPolicy(f.Data.User);
-        var plans = new CoachingManualStudyPlanService(f.Db,access,new CoachingAutomaticStudyPlanPreviewService(f.Db,access),new CurriculumManagementTests.NoopPublisher());
+        var plans = new CoachingManualStudyPlanService(f.Db,access,new CoachingAutomaticStudyPlanPreviewService(f.Db,access),new CurriculumManagementTests.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(f.Db));
         var plan = (await plans.GetAsync(task.RevisionId))!;
         Assert.Equal("İlk kazanım metni",Assert.Single(plan.Tasks.Single().Outcomes!).Name);
         Assert.Equal(30,plan.Tasks.Single().Outcomes![0].AllocatedMinutes);
@@ -126,7 +126,7 @@ public sealed class CurriculumPostgresTests
         var target=StudyCatalogUnit.Create("test","target",topic.LessonId,"Yeni ünite",2);target.SetActive(true);f.Db.Add(target);await f.Db.SaveChangesAsync();
         var doc=await f.Service.GetAsync("topics",topic.Id,default);await f.Service.MoveAsync("topics",topic.Id,new(target.Id,doc.Fingerprint,"Konuyu taşı"),default);
         f.Data.User.UserId=plan.StudentId;f.Data.User.Roles=["Student"];var access=new CoachingAccessPolicy(f.Data.User);
-        var service=new CoachingManualStudyPlanService(f.Db,access,new CoachingAutomaticStudyPlanPreviewService(f.Db,access),new CurriculumManagementTests.NoopPublisher());
+        var service=new CoachingManualStudyPlanService(f.Db,access,new CoachingAutomaticStudyPlanPreviewService(f.Db,access),new CurriculumManagementTests.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(f.Db));
         var current=(await service.GetAsync(plan.Id))!;Assert.Equal(2,current.Tasks.Count);
         var completed=await service.CompleteTaskAsync(plan.Id,pending.Id,current.Version,18,6);
         var work=completed.Tasks.Single(x=>x.Id==pending.Id);Assert.True(work.IsCompleted);Assert.Equal(18,work.ActualMinutes);Assert.Equal(6,work.ActualQuestions);

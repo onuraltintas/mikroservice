@@ -117,10 +117,21 @@ public sealed class CoachingStudyCatalog(ICurriculumClient curriculum)
     /// F2 #28, G5 (#42): curriculum order: units by rank (then name), topics by their place, a sub-topic in its upper topic's place
     /// first; a missing order comes last.
     /// </summary>
-    public static IOrderedEnumerable<StudyTopic> InCurriculumOrder(IEnumerable<StudyTopic> topics) => topics
-        .OrderBy(x => x.Rank.Unranked).ThenBy(x => x.Rank.Rank ?? int.MaxValue).ThenBy(x => x.Rank.Name, TurkishOrder).ThenBy(x => x.Unit.Id)
+    public static IOrderedEnumerable<StudyTopic> InCurriculumOrder(IEnumerable<StudyTopic> topics) => ThenInCurriculumOrder(topics.OrderBy(_ => 0));
+
+    /// <summary><see cref="InCurriculumOrder"/> after an order already given (e.g. by lesson name).</summary>
+    public static IOrderedEnumerable<StudyTopic> ThenInCurriculumOrder(IOrderedEnumerable<StudyTopic> topics) => topics
+        .ThenBy(x => x.Rank.Unranked).ThenBy(x => x.Rank.Rank ?? int.MaxValue).ThenBy(x => x.Rank.Name, TurkishOrder).ThenBy(x => x.Unit.Id)
         .ThenBy(x => (x.Parent ?? x.Topic).DisplayOrder ?? int.MaxValue).ThenBy(x => (x.Parent ?? x.Topic).Id)
         .ThenBy(x => x.Topic.DisplayOrder ?? int.MaxValue).ThenBy(x => x.Topic.Id);
+
+    /// <summary>The names of these topics (a topic the curriculum service no longer has is left out).</summary>
+    public static async Task<Dictionary<Guid, string>> TopicNamesAsync(ICurriculumClient curriculum, IReadOnlyCollection<Guid> ids, CancellationToken ct) =>
+        ids.Count == 0 ? new Dictionary<Guid, string>() : (await curriculum.ResolveAsync(ids.Distinct(), ct)).Values.Where(x => x.Kind == "topic").ToDictionary(x => x.Id, x => x.Name);
+
+    /// <summary>The active lessons with these ids.</summary>
+    public async Task<IReadOnlyList<CurriculumLesson>> ActiveLessonsAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct) =>
+        (await AllLessonsAsync(ct)).Where(x => x.IsActive && ids.Contains(x.Id)).ToArray();
 
     /// <summary>The published programme valid for the academic year that has lessons of the purpose; the newest one.</summary>
     public async Task<CurriculumVersionInfo?> VersionAsync(StudentLearningContext c, CancellationToken ct)

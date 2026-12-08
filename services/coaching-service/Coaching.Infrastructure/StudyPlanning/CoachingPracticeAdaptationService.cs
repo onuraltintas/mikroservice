@@ -1,3 +1,4 @@
+using EduPlatform.Shared.Curriculum;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -11,7 +12,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Coaching.Infrastructure.StudyPlanning;
 
 public sealed class CoachingPracticeAdaptationService(CoachingDbContext db, ICoachingAccessPolicy access,
-    CoachingStudyPlanAccess staff, TimeProvider clock)
+    CoachingStudyPlanAccess staff, TimeProvider clock, ICurriculumClient curriculum)
 {
     private static string Hash(object value) => Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value)));
     private static BusinessRuleException Conflict() => new("StudyPlanning.Conflict", "Denemeler, konular veya plan değişti. Yeniden önizleyin.");
@@ -116,8 +117,11 @@ public sealed class CoachingPracticeAdaptationService(CoachingDbContext db, ICoa
         var exams = await Evidence(student, ct); var catalog = await Catalog(ct);
         var taskTopics = tasks.Where(x => x.TopicId.HasValue).Select(x => x.TopicId!.Value).ToArray();
         var taskLessons = tasks.Where(x => x.WeeklyLessonId.HasValue).Select(x => x.WeeklyLessonId!.Value).ToArray();
-        var planScopes = await db.StudyCatalogLessons.AsNoTracking().Where(l => Enumerable.Contains(taskLessons, l.Id)
-            || db.StudyCatalogTopics.Any(t => t.LessonId == l.Id && Enumerable.Contains(taskTopics, t.Id))).Select(l => l.ExamCode).Distinct().ToArrayAsync(ct);
+        // ADR-003 B3.4b: the plan's lessons, and the lessons of its topics, from the curriculum service.
+        var topicLessons = taskTopics.Length == 0 ? [] : (await curriculum.ResolveAsync(taskTopics, ct)).Values
+            .Where(x => x.Kind == "topic" && x.LessonId != null).Select(x => x.LessonId!.Value).ToArray();
+        var planScopes = (await curriculum.ListLessonsAsync(null, null, ct)).Where(l => taskLessons.Contains(l.Id) || topicLessons.Contains(l.Id))
+            .Select(l => l.ExamCode).Distinct().ToArray();
         if (request.ExamCode != "LGS" && planScopes.Contains("LGS")
             || request.ExamCode == "LGS" && planScopes.Any(x => x is "TYT" or "AYT" or "YDT"))
             throw new ArgumentException("Deneme kapsamı aktif planın sınav ailesiyle eşleşmiyor; uygun planı etkinleştirin.");
@@ -219,18 +223,19 @@ public sealed class CoachingPracticeAdaptationService(CoachingDbContext db, ICoa
     }
 
     private sealed record CatalogTopic(Guid Id, Guid LessonId, string LessonName, string? ExamCode, string Name);
-    private async Task<CatalogTopic[]> Catalog(CancellationToken ct) => await (from t in db.StudyCatalogTopics.AsNoTracking()
-        join u in db.StudyCatalogUnits on t.UnitId equals u.Id join l in db.StudyCatalogLessons on t.LessonId equals l.Id
-        join r in Catalogs.CatalogUnitOrder.Ranks(db) on u.Id equals r.UnitId // G5 (#42): units in curriculum order
-        where t.IsActive && u.IsActive && l.IsActive && u.LessonId == l.Id
-            && db.Set<StudyCatalogExam>().Any(e => e.Code == l.ExamCode && e.IsActive)
-            && !db.StudyCatalogTopics.Any(c => c.ParentId == t.Id)
-            && (t.ParentId == null || db.StudyCatalogTopics.Any(p => p.Id == t.ParentId && p.IsActive && p.UnitId == t.UnitId && p.LessonId == l.Id))
-        // Review L5: as in the catalog and the yearly plan, a sub-topic takes its parent's place before its own rank.
-        orderby l.Name, r.Unranked, r.Rank, r.Name, u.Id,
-            t.ParentId == null ? t.DisplayOrder : db.StudyCatalogTopics.Where(p => p.Id == t.ParentId).Select(p => p.DisplayOrder).First(),
-            t.ParentId ?? t.Id, t.DisplayOrder, t.Id
-        select new CatalogTopic(t.Id, l.Id, l.Name, l.ExamCode, t.Name)).ToArrayAsync(ct);
+    /// <summary>
+    /// The topics advice can name: active leaf topics of active lessons of active exams. ADR-003 B3.4b: from the curriculum service;
+    /// by lesson name, then in curriculum order (G5 #42; review L5: a sub-topic takes its parent's place before its own rank).
+    /// </summary>
+    private async Task<CatalogTopic[]> Catalog(CancellationToken ct)
+    {
+        var exams = (await curriculum.ListExamsAsync(ct)).Where(x => x.IsActive).Select(x => x.Code).ToHashSet(StringComparer.Ordinal);
+        var catalog = new CoachingStudyCatalog(curriculum);
+        var lessons = (await catalog.AllLessonsAsync(ct)).Where(x => x.IsActive && x.ExamCode != null && exams.Contains(x.ExamCode)).ToArray();
+        var topics = await catalog.TopicsAsync(lessons, null, ct);
+        return CoachingStudyCatalog.ThenInCurriculumOrder(topics.OrderBy(x => x.Lesson.Name, CoachingStudyCatalog.TurkishOrder))
+            .Select(x => new CatalogTopic(x.Id, x.LessonId, x.Lesson.Name, x.Lesson.ExamCode, x.Topic.Name)).ToArray();
+    }
 
     // Exact official subject aliases only. Unknown/custom names are deliberately not guessed.
     internal static bool Fits(string exam, string section, string? catalogExam, string lesson)

@@ -242,7 +242,7 @@ public sealed class TopicMinutesCapTests
         var input = new AutomaticStudyPreviewRequest(Monday, 14, hours.Version, [new(topic.Id, null, [new(outcome.Id, version.Id)])]);
         var preview = await previews.PreviewAsync(input);
         Assert.Equal(new[] { 840, 1440, 120, 600 }, preview.Schedule.Tasks.Select(x => x.PlannedMinutes));
-        var service = new CoachingManualStudyPlanService(f.Db, access, previews, new CurriculumManagementTests.NoopPublisher());
+        var service = new CoachingManualStudyPlanService(f.Db, access, previews, new CurriculumManagementTests.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(f.Db));
         var draft = await service.CreateAutomaticDraftAsync(new("Analiz", input, preview.ActiveRevisionId, preview.ActiveRevisionVersion, preview.EvidenceFingerprint));
         Assert.Equal(4, draft.Tasks.Count); Assert.Equal(3000, draft.Tasks.Sum(x => x.PlannedMinutes));
         Assert.All(draft.Tasks, x => Assert.True(x.PlannedMinutes <= StudyLimits.MaxDayMinutes));

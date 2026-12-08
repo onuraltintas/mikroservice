@@ -48,7 +48,7 @@ public sealed class PracticeExamPostgresTests
         Assert.Equal(legacyBefore, JsonSerializer.Serialize(new { savedLegacy.Id, savedLegacy.Version, savedResult.Score, savedResult.SubjectScoresJson }));
         Assert.Null(savedResult.GetPracticeExam()); Assert.Equal(goal.Id, (await f.Db.AcademicGoals.SingleAsync()).Id);
 
-        var service = new CoachingStudentExamService(f.Db, access);
+        var service = new CoachingStudentExamService(f.Db, access, CurriculumMirror.ExamsOf(f.Db));
         foreach (var profile in PracticeExamRules.Profiles)
         {
             var practice = PracticeExamTests.Blank(profile);

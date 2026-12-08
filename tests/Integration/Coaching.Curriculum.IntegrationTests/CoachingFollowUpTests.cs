@@ -26,7 +26,7 @@ public sealed class CoachingFollowUpTests
   var history=JsonSerializer.Serialize(await f.Db.StudyPlanTasks.AsNoTracking().Where(x=>x.IsCompleted).ToArrayAsync());
   var outcomes=JsonSerializer.Serialize(await f.Db.Set<StudyPlanTaskOutcome>().AsNoTracking().ToArrayAsync());
   var policy=new CoachingAccessPolicy(f.User);var publisher=new Recorder();var directory=new OwnedCoachingDirectory(f.Db,accounts,f.User);
-  var service=new CoachingManualStudyPlanService(f.Db,policy,new CoachingAutomaticStudyPlanPreviewService(f.Db,policy),publisher,new(policy,directory,new DenyAdmin()));
+  var service=new CoachingManualStudyPlanService(f.Db,policy,new CoachingAutomaticStudyPlanPreviewService(f.Db,policy),publisher,new(policy,directory,new DenyAdmin()), curriculum: CurriculumMirror.ExamsOf(f.Db));
   var current=(await service.GetForStudentAsync(student,plan.Id))!;
   var moved=await service.MoveForStudentAsync(student,plan.Id,new(current.Version,[task.Id],new(2027,1,6),1110));
   var notification=Assert.Single(publisher.Messages.OfType<StudyPlanUpdatedEvent>());Assert.Equal(student,notification.StudentId);Assert.Equal(plan.Id,notification.RevisionId);Assert.Contains("Matematik",notification.ChangeDescription);Assert.Contains("06.01.2027",notification.ChangeDescription);Assert.Contains("18:30",notification.ChangeDescription);

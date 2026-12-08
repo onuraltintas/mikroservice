@@ -51,12 +51,12 @@ public sealed class ActualWorkDatesTests
         var reviews=await WeeklyReviewPostgresTests.Setup(pg,student,Guid.NewGuid());f.User.UserId=student;f.User.Roles=["Student"];
         await StudentPlanningTestSupport.AllowOwnPlanningAsync(f.Db,student);
         var task=StudyPlanTask.Create(plan,First,"Tarihli iş",60);f.Db.Add(task);await f.Db.SaveChangesAsync();
-        var access=new CoachingAccessPolicy(f.User);var manual=new CoachingManualStudyPlanService(f.Db,access,new CoachingAutomaticStudyPlanPreviewService(f.Db,access),new CurriculumManagementTests.NoopPublisher());
+        var access=new CoachingAccessPolicy(f.User);var manual=new CoachingManualStudyPlanService(f.Db,access,new CoachingAutomaticStudyPlanPreviewService(f.Db,access),new CurriculumManagementTests.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(f.Db));
         var saved=await manual.RecordRealizationAsync(plan.Id,task.Id,new(plan.Version,20,8,false,RemainingMinutes:40,WorkedOn:First),false);
         var reflection=await reviews.SaveReflectionAsync(First,new(null,"İlk hafta çalıştım","","Devam edeceğim",4),default);var snapshot=JsonSerializer.Serialize(reflection.Results);
         saved=await manual.RescheduleTaskAsync(plan.Id,task.Id,saved.Version,new(2026,10,26));
         saved=await manual.RecordRealizationAsync(plan.Id,task.Id,new(saved.Version,35,12,false,RemainingMinutes:25,WorkedOn:Second),false);
-        var reports=new CoachingStudentStudyReportService(f.Db,access);
+        var reports=new CoachingStudentStudyReportService(f.Db,access, CurriculumMirror.ExamsOf(f.Db));
         var first=await reports.GetAsync(First,First.AddDays(6));Assert.Equal(20,first.ActualMinutes);Assert.Equal(0,first.ScheduledTasks);
         var second=await reports.GetAsync(Second,Second.AddDays(6));Assert.Equal(15,second.ActualMinutes);Assert.Equal(4,second.ActualQuestions);
         var weekly=await reviews.GetAsync(null,First,1,default);Assert.Equal(20,weekly.Summary.ActualMinutes);Assert.Equal(20,Assert.Single(weekly.Results!.Studies).ActualMinutes);
@@ -80,7 +80,7 @@ public sealed class ActualWorkDatesTests
         var before=await Old();await pg.Db.Database.MigrateAsync();Assert.Equal(before,await Old());Assert.False(pg.Db.Database.HasPendingModelChanges());
         var task=await pg.Db.StudyPlanTasks.SingleAsync();Assert.Null(task.ActualWorkJson);Assert.Equal(task.PlannedDate,task.WorkFromDate);Assert.True(Assert.Single(task.WorkDays).IsLegacyDate);
         var student=task.StudentId;var access=new CoachingAccessPolicy(pg.Data.User);pg.Data.User.UserId=student;pg.Data.User.Roles=["Student"];
-        var report=await new CoachingStudentStudyReportService(pg.Db,access).GetAsync(new(2026,10,19),new(2026,10,25));Assert.Equal(25,report.LegacyDateActualMinutes);
+        var report=await new CoachingStudentStudyReportService(pg.Db,access, CurriculumMirror.ExamsOf(pg.Db)).GetAsync(new(2026,10,19),new(2026,10,25));Assert.Equal(25,report.LegacyDateActualMinutes);
         task.RecordRealization(25,8,true,student,"Fiili çalışma günü belirtildi",workedOn:Second,reassignFromDate:task.PlannedDate);await pg.Db.SaveChangesAsync();
         Assert.False(Assert.Single(task.WorkDays).IsLegacyDate);Assert.Equal(Second,task.WorkFromDate);
         await Assert.ThrowsAsync<Npgsql.PostgresException>(()=>pg.Db.GetService<IMigrator>().MigrateAsync("20261024220155_StudyContinuationScope"));
