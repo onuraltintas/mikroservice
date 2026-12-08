@@ -38,3 +38,20 @@ test('study data belongs to the curriculum: topic minutes, yield weight and exam
   assert.match(contracts, /bool Copy = false/, 'The admin chooses an in-place move or a copy.');
   assert.match(read('.github/workflows/ci.yml'), /node --test tests\/E2E\/curriculum-management\.contract\.test\.mjs/);
 });
+
+test('duration estimates, bulk topic study fields and the quality report are managed here (ADR-003 A4a)', () => {
+  const endpoints = read('services/curriculum-service/Curriculum.API/CurriculumEndpoints.cs');
+  for (const route of ['MapGet("/outcomes/{id:guid}/estimates"', 'MapPost("/outcomes/{id:guid}/estimates"',
+    'MapPut("/outcomes/{id:guid}/estimates/{estimateId:guid}/publication"', 'MapPost("/topics/study"', 'MapGet("/quality"',
+    'MapGet("/quality/export.csv"'])
+    assert.ok(endpoints.includes(route), route);
+  const tools = read('services/curriculum-service/Curriculum.Infrastructure/CurriculumToolsService.cs');
+  assert.doesNotMatch(tools, /DurationEstimates\.Remove|TopicOutcomeShares\.Remove/, 'Estimates are withdrawn, never deleted.');
+  assert.match(tools, /OutcomeScopeBudget\.Validate\(/, 'A split covers the approved topics exactly.');
+  assert.match(tools, /changes\.Upsert\("durationEstimates"/);
+  assert.match(tools, /changes\.Upsert\("topicOutcomeShares"/);
+  assert.match(tools, /Konu bu arada değişti/, 'A topic changed meanwhile is skipped, not overwritten.');
+  const domain = read('services/curriculum-service/Curriculum.Domain/CurriculumStudyData.cs');
+  assert.match(domain, /public void Publish\(\)/);
+  assert.match(domain, /public static class OutcomeScopeBudget/);
+});

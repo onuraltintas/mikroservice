@@ -515,6 +515,209 @@ public sealed class CurriculumToolsService(CurriculumDbContext db, CurriculumCha
         return new(x.Id, x.Code, x.Name, x.VersionLabel, x.ValidFromYear, x.ValidToYear, x.Source, x.SourceUrl, x.IsPublished, lessons, fingerprint);
     }
 
+    // ---------------------------------------------------------------- ADR-003 A4a: duration estimates (from Koçluk's outcome catalog)
+
+    public async Task<CurriculumEstimatesView> EstimatesAsync(Guid outcomeId, CancellationToken ct)
+    {
+        if (!await db.Outcomes.AnyAsync(x => x.Id == outcomeId, ct)) throw new KeyNotFoundException("Kazanım bulunamadı.");
+        var estimates = await db.DurationEstimates.AsNoTracking().Where(x => x.OutcomeId == outcomeId).OrderByDescending(x => x.Number).ToListAsync(ct);
+        var ids = estimates.Select(x => x.Id).ToArray();
+        var shares = await db.TopicOutcomeShares.AsNoTracking().Where(x => ids.Contains(x.EstimateId)).ToListAsync(ct);
+        var paths = await TopicPathsAsync(shares.Select(x => x.TopicId), ct);
+        return new CurriculumEstimatesView(outcomeId, estimates.Select(e => new CurriculumEstimateView(e.Id, e.Number, e.LearningMinutes, e.PracticeMinutes,
+            e.CheckMinutes, e.Method, e.Confidence, e.Evidence, e.ReviewedAt, e.IsPublished,
+            shares.Where(x => x.EstimateId == e.Id).OrderBy(x => paths.GetValueOrDefault(x.TopicId).Path, StringComparer.Create(CultureInfo.GetCultureInfo("tr-TR"), false))
+                .Select(x => new CurriculumEstimateShareView(x.TopicId, paths.GetValueOrDefault(x.TopicId).Path ?? "", x.LearningMinutes, x.PracticeMinutes,
+                    x.CheckMinutes, x.ScopeDescription)).ToArray())).ToArray());
+    }
+
+    public async Task<CurriculumEstimatesView> CreateEstimateAsync(Guid outcomeId, CurriculumEstimateRequest r, Guid user, CancellationToken ct)
+    {
+        var evidence = (r?.Evidence ?? "").Trim();
+        if (evidence.Length is < 5 or > 2000) throw Invalid("5–2000 karakterlik süre kanıtı girin.");
+        if (r!.TopicShares is { } inputs && (inputs.Count is < 1 or > 100 || inputs.Any(x => x is null)))
+            throw Invalid("1–100 konu payı girin.");
+        var result = await WriteAsync(r.Reason, user, "Süre tahmini", async changes =>
+        {
+            if (!await db.Outcomes.AnyAsync(x => x.Id == outcomeId, ct)) throw new KeyNotFoundException("Kazanım bulunamadı.");
+            var number = (await db.DurationEstimates.Where(x => x.OutcomeId == outcomeId).MaxAsync(x => (int?)x.Number, ct) ?? 0) + 1;
+            var estimate = OutcomeDurationEstimate.Create(Guid.NewGuid(), outcomeId, number, r.LearningMinutes, r.PracticeMinutes, r.CheckMinutes,
+                OutcomeDurationEstimate.ReviewedStudy, r.Confidence ?? "", evidence, user, clock.GetUtcNow().UtcDateTime, isPublished: false);
+            IReadOnlyList<TopicOutcomeShare> shares = [];
+            if (r.TopicShares is { } given)
+                shares = given.Select(x => TopicOutcomeShare.Create(x.TopicId, outcomeId, estimate.Id, x.LearningMinutes, x.PracticeMinutes,
+                    x.CheckMinutes, x.ScopeDescription ?? "")).ToArray();
+            else
+            {
+                // The latest published estimate's split, rescaled to the new minutes.
+                var latest = await db.DurationEstimates.AsNoTracking().Where(x => x.OutcomeId == outcomeId && x.IsPublished)
+                    .OrderByDescending(x => x.Number).FirstOrDefaultAsync(ct);
+                var previous = latest is null ? [] : await db.TopicOutcomeShares.AsNoTracking().Where(x => x.EstimateId == latest.Id).ToListAsync(ct);
+                if (previous.Count > 0) shares = OutcomeScopeBudget.Rebase(estimate, previous);
+            }
+            if (shares.Count > 0 || r.TopicShares is not null) OutcomeScopeBudget.Validate(estimate, shares, await ApprovedTopicsAsync(outcomeId, ct));
+            db.DurationEstimates.Add(estimate);
+            db.TopicOutcomeShares.AddRange(shares);
+            await db.SaveChangesAsync(ct);
+            changes.Upsert("durationEstimates", new { estimate.Id });
+            foreach (var share in shares) changes.Upsert("topicOutcomeShares", new { share.TopicId, share.OutcomeId, share.EstimateId });
+            return (1, (IReadOnlyList<CurriculumSkip>)[]);
+        }, ct);
+        return await EstimatesAsync(outcomeId, ct) with { ChangeSet = result.ChangeSet };
+    }
+
+    public async Task<CurriculumEstimatesView> SetEstimatePublicationAsync(Guid outcomeId, Guid estimateId, CurriculumEstimatePublicationRequest r,
+        Guid user, CancellationToken ct)
+    {
+        var result = await WriteAsync(r?.Reason, user, r!.IsPublished ? "Süre yayımlama" : "Süre yayından kaldırma", async changes =>
+        {
+            var estimate = await db.DurationEstimates.FirstOrDefaultAsync(x => x.Id == estimateId && x.OutcomeId == outcomeId, ct)
+                ?? throw new KeyNotFoundException("Süre sürümü bu kazanıma ait değil.");
+            if (estimate.IsPublished == r.IsPublished) return (0, (IReadOnlyList<CurriculumSkip>)[]);
+            if (r.IsPublished)
+            {
+                var approved = await ApprovedTopicsAsync(outcomeId, ct);
+                if (approved.Count == 0) throw Invalid("Yayın için en az bir konu eşleştirmesi onaylanmalıdır.");
+                var shares = await db.TopicOutcomeShares.AsNoTracking().Where(x => x.EstimateId == estimate.Id).ToListAsync(ct);
+                if (shares.Count > 0) OutcomeScopeBudget.Validate(estimate, shares, approved);
+                else if (await db.TopicOutcomeShares.AnyAsync(x => x.OutcomeId == outcomeId, ct))
+                    throw Invalid("Bu kazanım için konu kapsamı süre payları gereklidir.");
+                // The same outcome code of another programme of the same exam, subject and years must not be published too.
+                var outcome = await db.Outcomes.AsNoTracking().FirstAsync(x => x.Id == outcomeId, ct);
+                var edition = await db.OfficialEditions.AsNoTracking().FirstAsync(x => x.Id == outcome.EditionId, ct);
+                var overlap = await (from o in db.Outcomes join e in db.OfficialEditions on o.EditionId equals e.Id
+                    join d in db.DurationEstimates on o.Id equals d.OutcomeId
+                    where o.Code == outcome.Code && e.Id != edition.Id && e.ExamCode == edition.ExamCode && e.SubjectName == edition.SubjectName
+                        && e.AcademicYearStart <= edition.AcademicYearEnd && e.AcademicYearEnd >= edition.AcademicYearStart && d.IsPublished
+                    select d.Id).AnyAsync(ct);
+                if (overlap) throw Invalid("Aynı eğitim yılında başka program sürümünün kazanımı yayında; program kapsamlarını ayırın.");
+                estimate.Publish();
+            }
+            else estimate.Withdraw();
+            changes.Upsert("durationEstimates", new { estimate.Id });
+            return (1, (IReadOnlyList<CurriculumSkip>)[]);
+        }, ct);
+        return await EstimatesAsync(outcomeId, ct) with { ChangeSet = result.ChangeSet };
+    }
+
+    /// <summary>The active topics with an approved link to the outcome (a split covers exactly these).</summary>
+    private async Task<HashSet<Guid>> ApprovedTopicsAsync(Guid outcomeId, CancellationToken ct) =>
+        (await (from link in db.TopicOutcomes join topic in db.Topics on link.TopicId equals topic.Id
+            where link.OutcomeId == outcomeId && link.IsApproved && topic.IsActive select link.TopicId).ToListAsync(ct)).ToHashSet();
+
+    // ---------------------------------------------------------------- topic study fields
+
+    public async Task<CurriculumBatchResult> PatchTopicsAsync(CurriculumTopicPatchRequest r, Guid user, CancellationToken ct)
+    {
+        if (r?.Items is null || r.Items.Count is < 1 or > 200 || r.Items.Any(x => x is null || x.Id == Guid.Empty)
+            || r.Items.Select(x => x.Id).Distinct().Count() != r.Items.Count)
+            throw Invalid("1–200 farklı konu seçin.");
+        if (r.Items.Any(x => x.EstimatedMinutes is < 1 or > CurriculumTopic.MaxTopicMinutes || x.YieldWeight is < 1 or > 5
+                || (x.EstimatedMinutes is null && x.YieldWeight is null)))
+            throw Invalid($"Konu süresi 1–{CurriculumTopic.MaxTopicMinutes} dakika, sınav ağırlığı 1–5 aralığında olmalıdır.");
+        return await WriteAsync(r.Reason, user, "Konu süresi ve ağırlığı", async changes =>
+        {
+            var skipped = new List<CurriculumSkip>(); var changed = 0;
+            var ids = r.Items.Select(x => x.Id).ToArray();
+            var topics = await db.Topics.Where(x => ids.Contains(x.Id)).ToDictionaryAsync(x => x.Id, ct);
+            foreach (var item in r.Items)
+            {
+                if (!topics.TryGetValue(item.Id, out var topic)) { skipped.Add(new(item.Id, null, "Konu bulunamadı.")); continue; }
+                if (topic.EstimatedMinutes != item.ExpectedMinutes || topic.YieldWeight != item.ExpectedYieldWeight)
+                { skipped.Add(new(item.Id, null, "Konu bu arada değişti; yeniden açın.")); continue; }
+                var minutes = item.EstimatedMinutes ?? topic.EstimatedMinutes; var weight = item.YieldWeight ?? topic.YieldWeight;
+                if (minutes == topic.EstimatedMinutes && weight == topic.YieldWeight) continue;
+                topic.SetStudy(minutes, weight);
+                changes.Upsert("topics", new { topic.Id });
+                changed++;
+            }
+            return (changed, (IReadOnlyList<CurriculumSkip>)skipped);
+        }, ct);
+    }
+
+    // ---------------------------------------------------------------- quality report (from Koçluk's catalog tools)
+
+    public static readonly string[] QualityIssues = ["noMinutes", "noOutcomes", "noYksScope", "inactiveParent", "pendingLinks"];
+
+    public static string IssueLabel(string issue) => issue switch
+    {
+        "noMinutes" => "Süresi yok", "noOutcomes" => "Kazanımı yok", "noYksScope" => "YKS kapsamı yok",
+        "inactiveParent" => "Üst kaydı pasif", "pendingLinks" => "Onay bekleyen bağlantı", _ => issue
+    };
+
+    public Task<CurriculumQualityReport> QualityAsync(string? examCode, Guid? lessonId, string? issue, int page, int pageSize, CancellationToken ct) =>
+        QualityAsync(examCode, lessonId, issue, page, pageSize, all: false, ct);
+
+    private async Task<CurriculumQualityReport> QualityAsync(string? examCode, Guid? lessonId, string? issue, int page, int pageSize, bool all,
+        CancellationToken ct)
+    {
+        if ((!string.IsNullOrEmpty(issue) && !QualityIssues.Contains(issue)) || page is < 1 or > 100000 || pageSize is < 1 or > 500
+            || lessonId == Guid.Empty || examCode?.Length > 20)
+            throw Invalid("Sorun türünü, filtreleri ve sayfayı kontrol edin.");
+        var exam = string.IsNullOrWhiteSpace(examCode) ? null : CurriculumExam.NormalizeCode(examCode);
+        var topics = from t in db.Topics.AsNoTracking() join l in db.Lessons on t.LessonId equals l.Id
+                     where (exam == null || l.ExamCode == exam) && (lessonId == null || l.Id == lessonId)
+                     select new { Topic = t, Lesson = l };
+        var leaves = topics.Where(x => !db.Topics.Any(c => c.ParentId == x.Topic.Id));
+        var links = db.TopicOutcomes.Where(m => !m.IsRejected);
+        var issues = new Dictionary<string, IQueryable<QualityRaw>>
+        {
+            ["noMinutes"] = leaves.Where(x => x.Topic.EstimatedMinutes == null).Select(x => new QualityRaw { TopicId = x.Topic.Id, LessonId = x.Lesson.Id }),
+            ["noOutcomes"] = leaves.Where(x => !links.Any(m => m.TopicId == x.Topic.Id)).Select(x => new QualityRaw { TopicId = x.Topic.Id, LessonId = x.Lesson.Id }),
+            ["noYksScope"] = leaves.Where(x => x.Lesson.ExamCode != null && YksExams.Contains(x.Lesson.ExamCode)
+                && !db.YksScopes.Any(s => s.TopicId == x.Topic.Id)).Select(x => new QualityRaw { TopicId = x.Topic.Id, LessonId = x.Lesson.Id }),
+            ["inactiveParent"] = topics.Where(x => x.Topic.IsActive && (!x.Lesson.IsActive || !db.Units.Any(u => u.Id == x.Topic.UnitId && u.IsActive)
+                || (x.Topic.ParentId != null && !db.Topics.Any(p => p.Id == x.Topic.ParentId && p.IsActive))))
+                .Select(x => new QualityRaw { TopicId = x.Topic.Id, LessonId = x.Lesson.Id }),
+            ["pendingLinks"] = topics.Where(x => links.Any(m => m.TopicId == x.Topic.Id && !m.IsApproved))
+                .Select(x => new QualityRaw { TopicId = x.Topic.Id, LessonId = x.Lesson.Id })
+        };
+        var counts = new Dictionary<string, int>(); var perLesson = new Dictionary<Guid, Dictionary<string, int>>();
+        foreach (var (name, query) in issues)
+        {
+            var grouped = await query.GroupBy(x => x.LessonId).Select(g => new { g.Key, Count = g.Count() }).ToArrayAsync(ct);
+            counts[name] = grouped.Sum(x => x.Count);
+            foreach (var g in grouped)
+                (perLesson.TryGetValue(g.Key, out var d) ? d : perLesson[g.Key] = QualityIssues.ToDictionary(x => x, _ => 0))[name] = g.Count;
+        }
+        var lessonIds = perLesson.Keys.ToArray();
+        var lessons = await db.Lessons.AsNoTracking().Where(x => lessonIds.Contains(x.Id)).ToArrayAsync(ct);
+        var tr = StringComparer.Create(CultureInfo.GetCultureInfo("tr-TR"), false);
+        var byLesson = lessons.OrderBy(x => x.ExamCode ?? "~").ThenBy(x => x.Name, tr)
+            .Select(x => new CurriculumQualityLesson(x.Id, x.Name, x.ExamCode, perLesson[x.Id])).ToArray();
+        IQueryable<QualityItemRaw>? items = null;
+        foreach (var (name, query) in issues.Where(x => string.IsNullOrEmpty(issue) || x.Key == issue))
+        {
+            var named = query.Select(x => new QualityItemRaw { TopicId = x.TopicId, Issue = name });
+            items = items is null ? named : items.Concat(named);
+        }
+        var total = await items!.CountAsync(ct);
+        var ordered = items!.OrderBy(x => x.Issue).ThenBy(x => x.TopicId);
+        var raw = all ? await ordered.Take(50000).ToArrayAsync(ct) : await ordered.Skip((page - 1) * pageSize).Take(pageSize).ToArrayAsync(ct);
+        var paths = await TopicPathsAsync(raw.Select(x => x.TopicId), ct);
+        var list = raw.Select(x => new CurriculumQualityItem(x.TopicId, paths.GetValueOrDefault(x.TopicId).Path ?? "", x.Issue))
+            .OrderBy(x => Array.IndexOf(QualityIssues, x.Issue)).ThenBy(x => x.TopicPath, tr).ToArray();
+        return new CurriculumQualityReport(counts, byLesson, list, total);
+    }
+
+    public async Task<byte[]> QualityCsvAsync(string? examCode, Guid? lessonId, string? issue, CancellationToken ct)
+    {
+        var report = await QualityAsync(examCode, lessonId, issue, 1, 500, all: true, ct);
+        var text = new System.Text.StringBuilder("Sorun;Konu yolu;Konu kimliği\n");
+        foreach (var item in report.Items) text.Append(Csv(IssueLabel(item.Issue))).Append(';').Append(Csv(item.TopicPath)).Append(';').Append(item.TopicId).Append('\n');
+        return System.Text.Encoding.UTF8.GetPreamble().Concat(System.Text.Encoding.UTF8.GetBytes(text.ToString())).ToArray();
+    }
+
+    // Formula-looking cells are prefixed so spreadsheets do not run them.
+    private static string Csv(string value)
+    {
+        if (value.Length > 0 && "=+-@".Contains(value[0])) value = "'" + value;
+        return value.Contains(';') || value.Contains('"') || value.Contains('\n') ? "\"" + value.Replace("\"", "\"\"") + "\"" : value;
+    }
+
+    private sealed class QualityRaw { public Guid TopicId { get; init; } public Guid LessonId { get; init; } }
+    private sealed class QualityItemRaw { public Guid TopicId { get; init; } public string Issue { get; init; } = ""; }
+
     // ---------------------------------------------------------------- shared
 
     private async Task<Dictionary<Guid, (string Path, bool IsActive)>> TopicPathsAsync(IEnumerable<Guid> topicIds, CancellationToken ct)

@@ -153,8 +153,43 @@ public sealed record CurriculumVersionCreateRequest(string Code, string Name, st
 public sealed record CurriculumVersionPublishRequest(string Fingerprint, bool IsPublished, string Reason);
 
 /// <summary>"Müfredat Yönetimi" tools moved from Koçluk (CoachingCatalogAdminToolsService), curriculum data only.</summary>
+// ---------------------------------------------------------------- ADR-003 A4a: duration estimates, topic study fields, quality
+
+/// <param name="TopicShares">The estimate's split over the outcome's approved topics; null takes the latest published split, rescaled.</param>
+public sealed record CurriculumEstimateRequest(int LearningMinutes, int PracticeMinutes, int CheckMinutes, string? Confidence, string? Evidence,
+    string? Reason, IReadOnlyList<CurriculumEstimateShareInput>? TopicShares = null);
+public sealed record CurriculumEstimateShareInput(Guid TopicId, int LearningMinutes, int PracticeMinutes, int CheckMinutes, string? ScopeDescription);
+public sealed record CurriculumEstimatePublicationRequest(bool IsPublished, string? Reason);
+public sealed record CurriculumEstimateShareView(Guid TopicId, string TopicPath, int LearningMinutes, int PracticeMinutes, int CheckMinutes,
+    string ScopeDescription);
+public sealed record CurriculumEstimateView(Guid Id, int Number, int LearningMinutes, int PracticeMinutes, int CheckMinutes, string Method,
+    string Confidence, string Evidence, DateTime? ReviewedAt, bool IsPublished, IReadOnlyList<CurriculumEstimateShareView> Shares);
+public sealed record CurriculumEstimatesView(Guid OutcomeId, IReadOnlyList<CurriculumEstimateView> Estimates, long? ChangeSet = null);
+
+/// <param name="ExpectedMinutes">What the screen showed (the edit is skipped as a conflict when the topic changed meanwhile).</param>
+public sealed record CurriculumTopicPatchItem(Guid Id, int? ExpectedMinutes, int ExpectedYieldWeight, int? EstimatedMinutes, int? YieldWeight);
+public sealed record CurriculumTopicPatchRequest(IReadOnlyList<CurriculumTopicPatchItem>? Items, string? Reason);
+
+public sealed record CurriculumQualityLesson(Guid LessonId, string LessonName, string? ExamCode, IReadOnlyDictionary<string, int> Counts);
+public sealed record CurriculumQualityItem(Guid TopicId, string TopicPath, string Issue);
+public sealed record CurriculumQualityReport(IReadOnlyDictionary<string, int> Counts, IReadOnlyList<CurriculumQualityLesson> Lessons,
+    IReadOnlyList<CurriculumQualityItem> Items, int TotalCount);
+
 public interface ICurriculumTools
 {
+    /// <summary>An outcome's duration estimates, newest first, with their topic shares.</summary>
+    Task<CurriculumEstimatesView> EstimatesAsync(Guid outcomeId, CancellationToken cancellationToken);
+    /// <summary>A new reviewed estimate (not published); numbers follow the outcome's last one.</summary>
+    Task<CurriculumEstimatesView> CreateEstimateAsync(Guid outcomeId, CurriculumEstimateRequest request, Guid user, CancellationToken cancellationToken);
+    /// <summary>Publishes or withdraws an estimate; estimates are never deleted (plans keep the ids they used).</summary>
+    Task<CurriculumEstimatesView> SetEstimatePublicationAsync(Guid outcomeId, Guid estimateId, CurriculumEstimatePublicationRequest request, Guid user,
+        CancellationToken cancellationToken);
+    /// <summary>Minutes and yield weight of up to 200 topics; a topic changed meanwhile is skipped.</summary>
+    Task<CurriculumBatchResult> PatchTopicsAsync(CurriculumTopicPatchRequest request, Guid user, CancellationToken cancellationToken);
+    Task<CurriculumQualityReport> QualityAsync(string? examCode, Guid? lessonId, string? issue, int page, int pageSize, CancellationToken cancellationToken);
+    /// <summary>The whole report as a CSV for spreadsheets (UTF-8 with BOM, semicolons).</summary>
+    Task<byte[]> QualityCsvAsync(string? examCode, Guid? lessonId, string? issue, CancellationToken cancellationToken);
+
     Task<CurriculumLinkPage> LinksAsync(CurriculumLinkQuery query, CancellationToken cancellationToken);
     Task<IReadOnlyList<string>> LinkSourcesAsync(CancellationToken cancellationToken);
     Task<CurriculumBatchResult> ReviewLinksAsync(CurriculumLinkReviewRequest request, Guid user, CancellationToken cancellationToken);
