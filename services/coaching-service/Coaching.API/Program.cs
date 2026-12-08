@@ -29,6 +29,14 @@ if (File.Exists(envPath))
 var builder = WebApplication.CreateBuilder(args);
 var migrationOnly = args.Any(argument =>
     string.Equals(argument, "--migrate-only", StringComparison.OrdinalIgnoreCase));
+// ADR-003 A5 (09.12.2026): a release can be rolled back to a named migration with the new image (Down moves Koçluk's
+// old curriculum and target tables back from coaching_curriculum_backup), before the previous image is started.
+var migrateToIndex = Array.FindIndex(args, argument => string.Equals(argument, "--migrate-to", StringComparison.OrdinalIgnoreCase));
+var migrateTo = migrateToIndex >= 0
+    ? (migrateToIndex + 1 < args.Length && !args[migrateToIndex + 1].StartsWith("--", StringComparison.Ordinal)
+        ? args[migrateToIndex + 1] : throw new ArgumentException("--migrate-to needs a migration name, e.g. 20261208100000_GoalTargetsWithoutCatalogLinks."))
+    : null;
+migrationOnly |= migrateTo is not null;
 var profileImportOnly = args.Any(argument => string.Equals(argument, "--import-identity-profiles", StringComparison.OrdinalIgnoreCase));
 
 // Production deployments run migrations in a dedicated one-shot container.
@@ -62,7 +70,15 @@ if (migrationOnly || profileImportOnly)
     await using var migrationApp = builder.Build();
     await using var migrationScope = migrationApp.Services.CreateAsyncScope();
     var migrationDb = migrationScope.ServiceProvider.GetRequiredService<CoachingDbContext>();
-    if (migrationOnly) await migrationDb.Database.MigrateAsync();
+    if (migrateTo is not null)
+    {
+        var migrator = Microsoft.EntityFrameworkCore.Infrastructure.AccessorExtensions.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrator>(migrationDb);
+        if (!migrationDb.Database.GetMigrations().Contains(migrateTo, StringComparer.Ordinal))
+            throw new ArgumentException($"Unknown migration {migrateTo}.");
+        await migrator.MigrateAsync(migrateTo);
+        Console.WriteLine($"Koçluk database migrated to {migrateTo}.");
+    }
+    else if (migrationOnly) await migrationDb.Database.MigrateAsync();
     else
     {
         var snapshot = await migrationScope.ServiceProvider.GetRequiredService<Coaching.Infrastructure.ExternalServices.CoachingAccountDirectoryClient>()

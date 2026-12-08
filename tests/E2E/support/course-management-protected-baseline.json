@@ -864,7 +864,7 @@
     "services/coaching-service/Coaching.API/Controllers/WeeklyReviewController.cs": "09e925c6942b80f7456470aa09695a27ff2f0606fac168c217ac026f0a04c691",
     "services/coaching-service/Coaching.API/Controllers/WeeklyStudyDraftController.cs": "4dbd33b06d596cd7df7a3cd7f34eca4d698e59dcce00d4527a2a2bdf627583f9",
     "services/coaching-service/Coaching.API/GlobalUsings.cs": "381faff2e96189816f9b8706a24eaaca9b74067419c4578c170d3de93c54932d",
-    "services/coaching-service/Coaching.API/Program.cs": "4ac410eb23f04d71228e44497e348b6b8f7cfc034c1625babeb3f8533972d112",
+    "services/coaching-service/Coaching.API/Program.cs": "a3b08161aafa0a8dcb1884372b0f0a5101000f4189b2db1f55a2017b3cffbc72",
     "services/coaching-service/Coaching.API/Properties/launchSettings.json": "d169612494e5199119dbcbdbcd100fb989805e8cb4f3d27b5b3c0130920f4c4c",
     "services/coaching-service/Coaching.API/Security/CoachingNewsletterRecaptcha.cs": "1fc8d0807b04816f0d2f2ed949f5bc8ef4492780221d5f4de39ed93b8d469b71",
     "services/coaching-service/Coaching.API/Security/CoachingProfileExceptionFilter.cs": "80b93e1eea7a057f4cfe4b27d633302828c728728a5fb2a267ed1a0d899cf019",

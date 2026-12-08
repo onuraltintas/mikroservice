@@ -46,12 +46,22 @@ test('the schema keeps Koçluk ids: the seeded exams use Koçluk\'s seed ids and
   assert.doesNotMatch(model, /DeleteBehavior\.Cascade/, 'Nothing in the tree is deleted by cascade.');
 });
 
-test('the curriculum service runs only through its development overlay until the cut-over', () => {
+test('the curriculum service runs in production through its own overlay (ADR-003 A5)', () => {
   for (const file of ['docker-compose.yml', 'docker-compose.production.yml', 'docker-compose.staging.yml'])
-    assert.doesNotMatch(read(file), /curriculum-service|Curriculum__Enabled/, `${file}: the curriculum service stays in its own overlay.`);
-  assert.doesNotMatch(read('infrastructure/scripts/pull-release-images.sh'), /curriculum-service/);
-  assert.doesNotMatch(read('.github/workflows/production-images.yml'), /curriculum-service/);
-
+    assert.doesNotMatch(read(file), /curriculum-service|Curriculum__Enabled/, `${file}: the curriculum service has its own overlays.`);
+  const production = read('docker-compose.curriculum.production.yml');
+  assert.match(production, /curriculum-migrations:[\s\S]*?command: \["--migrate-only"\]/);
+  assert.match(production, /CURRICULUM_CONNECTION_STRING: \$\{CURRICULUM_CONNECTION_STRING:\?/);
+  assert.match(production, /INTERNAL_SERVICE_API_KEY: \$\{INTERNAL_SERVICE_API_KEY:\?/);
+  assert.match(production, /coaching-service:\n    environment:\n      Services__CurriculumService: http:\/\/curriculum-service:8080\n      # [^\n]*\n      Curriculum__Client__RefreshCache: "true"/);
+  assert.match(production, /curriculum-service:\n        condition: service_healthy/, 'Koçluk starts after the curriculum service is ready.');
+  assert.match(production, /Curriculum__Enabled: "true"/);
+  assert.doesNotMatch(production, /ports:/, 'Not published on the host.');
+  const pull = read('infrastructure/scripts/pull-release-images.sh');
+  assert.match(pull, /services="identity-service curriculum-service coaching-service/);
+  assert.match(pull, /-f docker-compose\.production\.yml -f docker-compose\.curriculum\.production\.yml/);
+  assert.match(pull, /CURRICULUM_CONNECTION_STRING=' \.env \|\| \{/);
+  assert.match(read('.github/workflows/production-images.yml'), /name: curriculum-service, context: \., dockerfile: services\/curriculum-service\/Dockerfile/);
   const overlay = read('docker-compose.curriculum.yml');
   assert.match(overlay, /curriculum-migrations:[\s\S]*?command: \["--migrate-only"\]/);
   assert.match(overlay, /curriculum-service:[\s\S]*?curriculum-migrations:\s*\n\s+condition: service_completed_successfully/);

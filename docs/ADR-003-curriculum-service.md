@@ -345,6 +345,19 @@ varlıklarına çevrildi.
 önbellek ve önbelleği tazeleme bütün servislerde aynı. Yer denetimi önbellekten cevaplanmaz. İstemcinin "ulaşılamıyor" hatası
 içerik servisinin kendi "biraz sonra yeniden deneyin" cevabına çevrilir.
 
+### A5: müfredat servisi üretimde (9 Aralık 2026)
+
+- `docker-compose.curriculum.production.yml`: `curriculum-migrations`, `curriculum-service` (paylaşılan PostgreSQL'de ayrı
+  veritabanı ve rol, `CURRICULUM_CONNECTION_STRING`; dışarı port açılmaz, sağlık denetimi `/health/ready`), Koçluk'a
+  `Services__CurriculumService` ve `Curriculum__Client__RefreshCache=true` (Koçluk müfredat servisi sağlıklı olmadan
+  başlamaz), gateway'de `Curriculum__Enabled`.
+- `pull-release-images.sh` overlay'i ve imajı her zaman ekler; `CURRICULUM_CONNECTION_STRING` yoksa durur. İmaj iş akışı
+  `curriculum-service` imajını üretir.
+- Koçluk'ta `--migrate-to <geçiş>`: yayın yeni imajla adı verilen geçişe geri alınabilir (geri dönüş talimatı).
+- Yayın sırası ve geri dönüş: `docs/CURRICULUM_CUTOVER_RUNBOOK.md` bölüm 0.
+- Müfredat servisine ulaşılamazsa ve önbellek boşsa servisler 503 ve `Curriculum.Unavailable` döner
+  (`CurriculumExceptionHandler`); ortak istemci gerçek servise karşı `CurriculumClientWireTests` ile sınanır.
+
 ### Koçluk envanteri (7 Aralık 2026)
 - Koçluk'taki müfredat tabloları: `study_catalog_exams`, `study_catalog_lessons`, `study_catalog_units`,
   `study_catalog_topics`, `official_curriculum_editions`, `official_curriculum_topics`, `study_catalog_outcomes`,

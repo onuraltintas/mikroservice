@@ -29,11 +29,11 @@ function workflowImages() {
 }
 
 test('the image workflow builds every production image from the compose Dockerfile and context', () => {
-  const compose = composeBuilds('docker-compose.yml', 'docker-compose.production.yml', 'docker-compose.billing.production.yml',
+  const compose = composeBuilds('docker-compose.yml', 'docker-compose.production.yml', 'docker-compose.curriculum.production.yml', 'docker-compose.billing.production.yml',
     'docker-compose.course-management.production.yml', 'docker-compose.payment.production.yml', 'docker-compose.site-management.production.yml');
   const images = workflowImages();
   assert.deepEqual(images.map(image => image.name).sort(), [
-    'admin-panel', 'api-gateway', 'billing-service', 'coaching-service', 'course-management-service', 'identity-service',
+    'admin-panel', 'api-gateway', 'billing-service', 'coaching-service', 'course-management-service', 'curriculum-service', 'identity-service',
     'maxkampus', 'notification-service', 'payment-service', 'site-management-service', 'site-management-web', 'site-service', 'speed-reading-frontend',
     'speed-reading-service', 'staff-portal']);
   for (const image of images) {

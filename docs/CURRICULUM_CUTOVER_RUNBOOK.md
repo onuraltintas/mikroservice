@@ -1,24 +1,62 @@
-# Müfredat kesme talimatı (ADR-003, adım 4d)
+# Müfredat servisinin üretime alınması ve Koçluk'un geçişi (ADR-003 A5, 09.12.2026)
 
-> **ADR-003 B4a (8 Aralık 2026) sonrası güncelleme.** Koçluk artık müfredatın kopyasını okumuyor (B3) ve Koçluk'taki
-> gölge karşılaştırma, değişiklik akışı ve müfredat yönetim uçları kaldırıldı (B4a). Aşağıdaki 2–4. bölümler
-> (gölge kip, akışın başlatılması, geri dönüş) yalnız B4a'dan **önceki** sürümlerde uygulanabilir; sıralama şöyledir:
->
-> 1. İlk aktarım (bölüm 1) ve müfredat servisinin üretimde çalışması.
-> 2. B4a'dan önceki sürümde gölge karşılaştırması `Match` (bölüm 2), sonra B3'ün (Koçluk okumaları müfredat servisinden)
->    ve panelin (A4b) yayına alınması.
-> 3. B3 canlıda sorunsuz çalıştıktan sonra B4a yayına alınır. Bundan sonra müfredat yalnız müfredat servisinde değişir;
->    içerik paketleri yalnız müfredat veritabanına uygulanır (bölüm 5, Koçluk parçası yoktur) ve Koçluk'ta karşılaştırma
->    ya da akış ayarı (`CURRICULUM_SHADOW_ENABLED`, `CURRICULUM_SYNC_ENABLED`) yoktur.
-> 4. B4c: Koçluk'un geçişi eski katalog tablolarını `coaching_curriculum_backup` şemasına taşır (silmez). Şemanın silinmesi
->    bölüm 7'deki elle yapılan adımdır.
+Bu talimat ADR-003'ün bütün parçalarını (müfredat servisi, Koçluk'un müfredatı ortak istemciden okuması, Koçluk'taki eski
+tabloların yedek şemaya taşınması, panelin Müfredat bölümü, içerik servisinin ortak istemcisi) **tek yayında** üretime alır.
+Gölge kip ve değişiklik akışı kodu B4a'da kaldırıldı; aşağıdaki 2–4. bölümler yalnız tarihî kayıttır.
 
-Kazanım ağacının yönetimi Koçluk'tan müfredat servisine (curriculum-service) geçer. Koçluk'taki katalog tabloları
-yerinde kalır ve bundan sonra müfredat servisinin değişiklik paketleriyle güncellenen salt okunur bir kopya olur.
-Konu süresi, verim ağırlığı, sınav oturumları, süre tahminleri ve hedef okullar Koçluk'ta düzenlenmeye devam eder.
+Her adım **ayrı onayla** uygulanır. Kayıt içerikleri (ad, metin, kimlik) yazdırılmaz; yalnız sayı ve durum bildirilir.
+Beklenmeyen bir sonuçta durulur ve "Geri dönüş" uygulanır.
 
-Bu talimat her adımda **ayrı onayla** uygulanır. Kayıt içerikleri (ad, metin, kimlik) yazdırılmaz; yalnız sayı ve durum
-bildirilir. Beklenmeyen bir sonuçta durulur ve geri dönüş adımı uygulanır.
+## 0. Yayın sırası
+
+**Neden sıra önemli:** yeni Koçluk müfredatı yalnız müfredat servisinden okur ve geçişleri eski katalog tablolarını
+`coaching_curriculum_backup` şemasına taşır. Aktarım paketleri ise Koçluk'un `coaching` şemasından okur. Bu yüzden müfredat
+servisi ve aktarımlar **Koçluk'tan önce**, eski Koçluk çalışırken yapılır.
+
+1. **Yedek.** Koçluk veritabanının yedeği alınır ve geri yüklemesi denenir (`docs/DB_BACKUP_RUNBOOK.md`).
+2. **Veritabanı ve rol.** Paylaşılan PostgreSQL'de ayrı veritabanı ve en az yetkili rol:
+   ```sql
+   CREATE ROLE curriculum LOGIN PASSWORD '<parola>';
+   CREATE DATABASE curriculum OWNER curriculum;
+   ```
+   `.env`: `CURRICULUM_CONNECTION_STRING=Host=postgres;Port=5432;Database=curriculum;Username=curriculum;Password=<parola>`.
+   `INTERNAL_SERVICE_API_KEY`, `JWT_*` zaten tanımlıdır (diğer servislerle aynı değerler).
+3. **İmajlar.** `infrastructure/scripts/pull-release-images.sh <etiket>`. Betik `CURRICULUM_CONNECTION_STRING` yoksa durur;
+   `curriculum-service` imajını ve `docker-compose.curriculum.production.yml` overlay'ini her zaman ekler.
+4. **Yalnız müfredat servisi** (eski Koçluk çalışmaya devam eder):
+   ```sh
+   RELEASE_TAG=<etiket> docker compose --env-file .env -p eduivme-production <overlay'ler> up -d curriculum-migrations curriculum-service
+   ```
+   `curriculum-migrations` başarıyla biter; `curriculum-service` sağlıklı (`/health/ready` 200) olur. Şema `curriculum`,
+   sınavlar ve sınav biçimleri tohum olarak gelir.
+5. **Aktarımlar** (Koçluk'tan salt okunur dışa aktarım, müfredat veritabanına tek işlemde içe aktarım):
+   - `content-packs/curriculum-import/v1/README.md` adımları. Beklenen: her tablo `N exported, N matching`; ikinci
+     çalıştırma `nothing changed`.
+   - `content-packs/target-import/v1/README.md` adımları (okullar, programlar, puan modelleri).
+6. **Geri kalan yayın.** Her zamanki yayın komutu (bütün servisler). `coaching-migrations` şunları uygular:
+   öğrenci verisinin müfredat bağlarının kaldırılması, eski katalog, hedef ve puan modeli tablolarının (20 tablo)
+   `coaching_curriculum_backup` şemasına taşınması. Koçluk `curriculum-service` sağlıklı olmadan başlamaz.
+7. **Doğrulama** (yalnız sayı ve durum):
+   - Gateway: `GET /api/curriculum/v1/management/children?kind=exams` (SystemAdmin) 200.
+   - Bir öğrenci hesabıyla: öğrenme kurulumu dersleri, haftalık plan, kazanım listesi, hedef arama, puan tahmini açılır.
+   - Koçluk günlüklerinde `Curriculum.Unavailable` (503) yok.
+   - `SELECT count(*) FROM information_schema.tables WHERE table_schema = 'coaching_curriculum_backup'` → 20.
+8. **Gözlem.** En az bir hafta; sonra bölüm 7 (yedek şemanın kaldırılması).
+
+### Geri dönüş
+
+- 6. adımdan **önce**: müfredat servisi durdurulur; Koçluk hiç değişmemiştir.
+- 6. adımdan **sonra**: önce **yeni** Koçluk imajıyla geçişler önceki yayının son geçişine geri alınır
+  (`docker compose … run --rm coaching-migrations --migrate-to 20261208100000_GoalTargetsWithoutCatalogLinks` gibi;
+  hedef, önceki yayındaki son geçiştir. Tablolar yedek şemadan geri taşınır; bunu Down geçişleri yapar), sonra önceki yayın etiketine dönülür. Veri kaybı yoktur. Emin olunamazsa 1. adımdaki yedekten dönülür.
+
+### Bilinen davranış
+
+- Müfredat servisi kısa süre kapalı kalırsa Koçluk son bilinen cevapları (24 saate kadar) kullanır. Hiç cevap yoksa
+  öğrenciye 503 ve "Müfredat servisine şu an ulaşılamıyor. Biraz sonra yeniden deneyin." döner.
+- Paneldeki müfredat düzenlemeleri Koçluk'a birkaç saniye içinde yansır (`Curriculum__Client__RefreshCache=true`).
+
+## Tarihî: kesme planının ilk hâli (07.12.2026)
 
 ## Parçalar
 
@@ -30,7 +68,7 @@ bildirilir. Beklenmeyen bir sonuçta durulur ve geri dönüş adımı uygulanır
 | Sahiplik | Koçluk | Akış açık ve başlatılmışken Koçluk'un müfredat yazan uçları 409 döner; panel müfredat servisine yazar. |
 | Paket kaydedici | Müfredat DB, `curriculum.record_change_set(...)` | SQL ile müfredat veritabanını değiştiren içerik paketleri değişikliklerini bununla paket olarak kaydeder. |
 
-## 0. Ön koşullar
+### Ön koşullar (tarihî)
 
 - [ ] #277, #278, #279, #280, #282 ve kesme PR'ı (iskeletler, ilk aktarım, gölge kip, değişiklik akışı, yönetim uçları, 409 ve panel) birleşti ve yayında.
 - [ ] Müfredat servisi üretimde çalışıyor. **Bugün yalnız geliştirme overlay'inde (`docker-compose.curriculum.yml`)
