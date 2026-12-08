@@ -87,11 +87,8 @@ public sealed class CoachingManualStudyPlanService(CoachingDbContext db, ICoachi
             task.CorrectPlanning(task.Title,task.PlannedDate,first);
             if(questions!=task.PlannedQuestions)task.CorrectPlannedQuestions(questions);
             db.StudyPlanTasks.Add(second);
-            var stored=await db.Set<StudyPlanTaskOutcome>().Where(x=>x.TaskId==task.Id).ToArrayAsync(ct);
-            // Outcomes in their programme order (the lesson's bundle), as before.
-            var order=task.WeeklyLessonId is {} lessonId&&stored.Length>0&&await Curriculum.GetLessonBundleAsync(lessonId,ct) is {} bundle
-                ?bundle.Outcomes.ToDictionary(x=>x.Id,x=>x.DisplayOrder):new Dictionary<Guid,int>();
-            var links=stored.OrderBy(x=>order.TryGetValue(x.OutcomeId,out var rank)?rank:int.MaxValue).ThenBy(x=>x.OutcomeId).ToArray();
+            var links=await (from link in db.Set<StudyPlanTaskOutcome>() join outcome in db.Set<StudyCatalogOutcome>() on link.OutcomeId equals outcome.Id
+                where link.TaskId==task.Id orderby outcome.DisplayOrder,link.OutcomeId select link).ToArrayAsync(ct);
             var linked=links.Sum(x=>x.AllocatedMinutes);
             // The boundary is at the first half's share of the linked minutes (the same minute when the links fill the task).
             var boundary=(int)Math.Round(linked*(double)first/total,MidpointRounding.AwayFromZero);var used=0;

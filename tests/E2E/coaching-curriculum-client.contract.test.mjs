@@ -116,7 +116,7 @@ test('B3.4b: topic search, practice exams, resources, reports, manual plans, pra
     'services/coaching-service/Coaching.Infrastructure/StudyPlanning/CoachingPracticeAdaptationService.cs',
     'services/coaching-service/Coaching.Infrastructure/Repositories/CoachingDataExportRepository.cs']) {
     const source = read(path);
-    assert.doesNotMatch(source, /StudyCatalog(Lessons|Topics|Units|Outcome|Exam)\b|CatalogUnitOrder/, path);
+    // Outcomes are B3.4c's.\n    assert.doesNotMatch(source, /StudyCatalog(Lessons|Topics|Units|Exam)\b|CatalogUnitOrder/, path);
     assert.match(source, /ICurriculumClient/, path);
   }
   // A missing curriculum service leaves only the topic names out of the personal data export.
