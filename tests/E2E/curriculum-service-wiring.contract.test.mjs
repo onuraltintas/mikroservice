@@ -27,8 +27,10 @@ test('the tree is for the system admin and the internal routes need the service 
   assert.match(endpoints, /MapGroup\(Prefix\)\.RequireAuthorization\(CurriculumPolicies\.Admin\)/);
   const internal = (endpoints.match(/Map(Get|Post)\(\$"\{InternalPrefix\}\//g) ?? []).length;
   assert.equal(internal, 4, 'The change-set feed and the snapshot (ADR-003, step 3); resolve and placement check (07.12.2026: others ask, they don\'t copy).');
-  assert.equal((endpoints.match(/AllowAnonymous\(\)/g) ?? []).length, internal, 'Only the internal routes skip the user check.');
-  assert.equal((endpoints.match(/!InternalServiceAuthentication\.IsValid\(request, configuration\)/g) ?? []).length, internal,
+  assert.match(endpoints, /MapGroup\(InternalPrefix\)\.AllowAnonymous\(\)\.AddEndpointFilter\(ServiceKeyOnly\)/,
+    'The service read routes (exams, lessons, lesson bundle, sequence) sit in one group behind the service key.');
+  assert.equal((endpoints.match(/AllowAnonymous\(\)/g) ?? []).length, internal + 1, 'Only the internal routes skip the user check.');
+  assert.equal((endpoints.match(/!?InternalServiceAuthentication\.IsValid\(/g) ?? []).length, internal + 1,
     'Every internal route asks for the service key.');
   assert.match(endpoints, /InternalPrefix = "\/internal\/curriculum\/v1"/);
   assert.match(endpoints, /!InternalServiceAuthentication\.IsValid\(request, configuration\)\s*\?\s*Results\.Unauthorized\(\)/);
@@ -66,4 +68,14 @@ test('CI builds, tests and checks the migrations of the curriculum service', () 
   assert.match(ci, /--project services\/curriculum-service\/Curriculum\.Infrastructure\/Curriculum\.Infrastructure\.csproj/);
   assert.match(ci, /dockerfile: services\/curriculum-service\/Dockerfile/);
   assert.match(ci, /node --test tests\/E2E\/curriculum-service-wiring\.contract\.test\.mjs/);
+});
+
+test('the shared curriculum client sends the header curriculum-service checks and only reads', () => {
+  const client = read('shared/EduPlatform.Shared.Curriculum/CurriculumClient.cs');
+  const security = read('shared/EduPlatform.Shared.Security/Services/InternalServiceAuthentication.cs');
+  const header = security.match(/HeaderName = "([^"]+)"/)[1];
+  assert.match(client, new RegExp(`ServiceKeyHeader = "${header}"`), 'Same service-key header as InternalServiceAuthentication.');
+  assert.doesNotMatch(client, /HttpMethod\.(Put|Patch|Delete)/, 'The client never writes: curriculum-service is managed only through its own admin routes.');
+  const project = read('shared/EduPlatform.Shared.Curriculum/EduPlatform.Shared.Curriculum.csproj');
+  assert.doesNotMatch(project, /PackageReference/, 'Only the shared framework, so every service can take it.');
 });

@@ -206,4 +206,52 @@ public sealed class CurriculumReader(CurriculumDbContext db) : ICurriculumReader
 
         return new PlacementResponse(issues.All(issue => !issue.Blocking), issues, nodes);
     }
+
+    public async Task<long> CurrentSequenceAsync(CancellationToken cancellationToken) =>
+        await db.ChangeSets.AsNoTracking().MaxAsync(set => (long?)set.Sequence, cancellationToken) ?? 0;
+
+    public async Task<LessonBundle?> GetLessonBundleAsync(Guid lessonId, CancellationToken cancellationToken)
+    {
+        // One consistent, read-only view: the tree, the links and the sequence belong to the same moment.
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken);
+        await db.Database.ExecuteSqlRawAsync("SET TRANSACTION READ ONLY", cancellationToken);
+        var lesson = await db.Lessons.AsNoTracking().Where(item => item.Id == lessonId)
+            .Select(item => new LessonResponse(item.Id, item.Name, item.GradeNumber, item.ExamCode, item.CurriculumVersionId, item.IsActive))
+            .FirstOrDefaultAsync(cancellationToken);
+        if (lesson is null) return null;
+
+        var units = await db.Units.AsNoTracking().Where(unit => unit.LessonId == lessonId)
+            .OrderBy(unit => unit.DisplayOrder ?? int.MaxValue).ThenBy(unit => unit.Name)
+            .Select(unit => new BundleUnit(unit.Id, unit.Name, unit.DisplayOrder, unit.IsActive)).ToListAsync(cancellationToken);
+        var topics = await db.Topics.AsNoTracking().Where(topic => topic.LessonId == lessonId)
+            .OrderBy(topic => topic.DisplayOrder ?? int.MaxValue).ThenBy(topic => topic.Name)
+            .Select(topic => new BundleTopic(topic.Id, topic.UnitId, topic.ParentId, topic.Name, topic.DisplayOrder, topic.IsActive))
+            .ToListAsync(cancellationToken);
+        var topicIds = topics.Select(topic => topic.Id).ToArray();
+        var editionIds = await db.EditionLessonBindings.AsNoTracking().Where(binding => binding.LessonId == lessonId)
+            .Select(binding => binding.EditionId).ToListAsync(cancellationToken);
+        var editions = await db.OfficialEditions.AsNoTracking().Where(edition => editionIds.Contains(edition.Id))
+            .OrderBy(edition => edition.Code)
+            .Select(edition => new BundleEdition(edition.Id, edition.Code, edition.ExamCode, edition.GradeNumber, edition.SubjectName,
+                edition.AcademicYearStart, edition.AcademicYearEnd))
+            .ToListAsync(cancellationToken);
+        var links = await db.TopicOutcomes.AsNoTracking().Where(link => link.IsApproved && topicIds.Contains(link.TopicId))
+            .OrderBy(link => link.TopicId).ThenBy(link => link.OutcomeId)
+            .Select(link => new BundleLink(link.TopicId, link.OutcomeId)).ToListAsync(cancellationToken);
+        var linkedOutcomes = links.Select(link => link.OutcomeId).Distinct().ToArray();
+        var outcomes = await db.Outcomes.AsNoTracking()
+            .Where(outcome => editionIds.Contains(outcome.EditionId) || linkedOutcomes.Contains(outcome.Id))
+            .OrderBy(outcome => outcome.DisplayOrder).ThenBy(outcome => outcome.Code)
+            .Select(outcome => new BundleOutcome(outcome.Id, outcome.EditionId, outcome.OfficialTopicId, outcome.ParentOutcomeId,
+                outcome.Code, outcome.Name, outcome.DisplayOrder, outcome.IsArchived))
+            .ToListAsync(cancellationToken);
+        var scopes = (await db.YksScopes.AsNoTracking().Where(scope => topicIds.Contains(scope.TopicId)).ToListAsync(cancellationToken))
+            .OrderBy(scope => scope.TopicId).ThenBy(scope => scope.TestCode, StringComparer.Ordinal)
+            .Select(scope => new BundleYksScope(scope.TopicId, scope.ExamCode, scope.ScoreType, scope.TestCode, scope.ForeignLanguage,
+                scope.ExcludedOutcomeIds))
+            .ToArray();
+        var sequence = await db.ChangeSets.AsNoTracking().MaxAsync(set => (long?)set.Sequence, cancellationToken) ?? 0;
+        await transaction.CommitAsync(cancellationToken);
+        return new LessonBundle(lesson, units, topics, editions, outcomes, links, scopes, sequence);
+    }
 }

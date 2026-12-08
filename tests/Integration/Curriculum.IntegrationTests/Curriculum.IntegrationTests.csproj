@@ -27,6 +27,7 @@
     <ProjectReference Include="../../../services/curriculum-service/Curriculum.API/Curriculum.API.csproj" />
     <ProjectReference Include="../../../services/curriculum-service/Curriculum.Infrastructure/Curriculum.Infrastructure.csproj" />
     <ProjectReference Include="../../Shared.IntegrationTests/Shared.IntegrationTests.csproj" />
+    <ProjectReference Include="../../../shared/EduPlatform.Shared.Curriculum/EduPlatform.Shared.Curriculum.csproj" />
   </ItemGroup>
 
 </Project>

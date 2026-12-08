@@ -286,5 +286,32 @@ public sealed class CurriculumApiTests : IAsyncLifetime
         Assert.Equal("Curriculum.UnitNotFound", Assert.Single(unknownUnit.GetProperty("issues").EnumerateArray()).GetProperty("code").GetString());
     }
 
+    [Fact]
+    public async Task Services_read_a_lesson_s_whole_bundle_with_the_service_key_only()
+    {
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _factory.CreateClient().GetAsync($"/internal/curriculum/v1/lessons/{Lesson}/bundle")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Client("SystemAdmin").GetAsync("/internal/curriculum/v1/exams")).StatusCode);
+
+        var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Internal-Service-Key", ServiceKey);
+        using var bundle = JsonDocument.Parse(await client.GetStringAsync($"/internal/curriculum/v1/lessons/{Lesson}/bundle"));
+        var root = bundle.RootElement;
+        Assert.Equal("TYT Matematik", root.GetProperty("lesson").GetProperty("name").GetString());
+        Assert.Single(root.GetProperty("units").EnumerateArray());
+        Assert.Equal(2, root.GetProperty("topics").GetArrayLength());
+        Assert.Single(root.GetProperty("editions").EnumerateArray());
+        Assert.Equal(2, root.GetProperty("outcomes").GetArrayLength());
+        var link = Assert.Single(root.GetProperty("links").EnumerateArray());
+        Assert.Equal((Study, Approved), (link.GetProperty("topicId").GetGuid(), link.GetProperty("outcomeId").GetGuid()));
+        Assert.Single(root.GetProperty("yksScopes").EnumerateArray());
+        Assert.Equal(2, root.GetProperty("sequence").GetInt64());
+
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/internal/curriculum/v1/lessons/{Guid.NewGuid()}/bundle")).StatusCode);
+        using var lessons = JsonDocument.Parse(await client.GetStringAsync("/internal/curriculum/v1/lessons?exam=tyt"));
+        Assert.Single(lessons.RootElement.EnumerateArray());
+        using var sequence = JsonDocument.Parse(await client.GetStringAsync("/internal/curriculum/v1/sequence"));
+        Assert.Equal(2, sequence.RootElement.GetProperty("sequence").GetInt64());
+    }
+
     private static StringContent Json(object value) => new(JsonSerializer.Serialize(value), Encoding.UTF8, "application/json");
 }

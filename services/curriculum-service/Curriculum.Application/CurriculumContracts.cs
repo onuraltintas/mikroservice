@@ -16,6 +16,36 @@ public sealed record OutcomeResponse(Guid Id, string Code, string Name, Guid? Pa
 /// <summary>One publication of the tree, as read copies receive it (ADR-003, decision 5).</summary>
 public sealed record ChangeSetResponse(long Sequence, DateTime PublishedAt, string Summary, string Payload);
 
+/// <summary>
+/// Everything a consumer needs about one lesson, in one answer: its tree, the outcomes of its programmes, the approved
+/// topic–outcome links, YKS scopes and programme bindings. Koçluk plans with it; <see cref="Sequence"/> is the last
+/// change set, so a consumer's cache can tell whether it is current (ADR-003, 07.12.2026: no copies, ask and cache).
+/// </summary>
+public sealed record LessonBundle(
+    LessonResponse Lesson,
+    IReadOnlyList<BundleUnit> Units,
+    IReadOnlyList<BundleTopic> Topics,
+    IReadOnlyList<BundleEdition> Editions,
+    IReadOnlyList<BundleOutcome> Outcomes,
+    IReadOnlyList<BundleLink> Links,
+    IReadOnlyList<BundleYksScope> YksScopes,
+    long Sequence);
+
+public sealed record BundleUnit(Guid Id, string Name, int? DisplayOrder, bool IsActive);
+
+public sealed record BundleTopic(Guid Id, Guid UnitId, Guid? ParentId, string Name, int? DisplayOrder, bool IsActive);
+
+public sealed record BundleEdition(Guid Id, string Code, string ExamCode, int? GradeNumber, string SubjectName, int AcademicYearStart, int AcademicYearEnd);
+
+public sealed record BundleOutcome(Guid Id, Guid EditionId, Guid OfficialTopicId, Guid? ParentOutcomeId, string Code, string Name,
+    int DisplayOrder, bool IsArchived);
+
+/// <summary>An approved topic–outcome link (pending and rejected links are not given to consumers).</summary>
+public sealed record BundleLink(Guid TopicId, Guid OutcomeId);
+
+public sealed record BundleYksScope(Guid TopicId, string ExamCode, string ScoreType, string TestCode, string? ForeignLanguage,
+    IReadOnlyList<Guid> ExcludedOutcomeIds);
+
 /// <summary>A curriculum node as other services see it: its kind, code, name, whether it is in use and where it sits.</summary>
 /// <param name="Kind">lesson, unit, topic or outcome.</param>
 /// <param name="Path">Human-readable place, e.g. "TYT Matematik › Sayılar › Temel Kavramlar".</param>
@@ -37,6 +67,12 @@ public sealed record PlacementResponse(bool Valid, IReadOnlyList<PlacementIssue>
 public interface ICurriculumReader
 {
     public const int MaxResolve = 500;
+
+    /// <summary>The lesson's bundle; null when there is no such lesson.</summary>
+    Task<LessonBundle?> GetLessonBundleAsync(Guid lessonId, CancellationToken cancellationToken);
+
+    /// <summary>The last change-set sequence (0 before the first one).</summary>
+    Task<long> CurrentSequenceAsync(CancellationToken cancellationToken);
 
     /// <summary>The nodes with these ids; ids that are not a lesson, unit, topic or outcome are left out.</summary>
     Task<IReadOnlyList<ResolvedNode>> ResolveAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
