@@ -95,6 +95,7 @@ jobs:
           node --test tests/E2E/billing-service-wiring.contract.test.mjs
           node --test tests/E2E/content-service-wiring.contract.test.mjs
           node --test tests/E2E/curriculum-service-wiring.contract.test.mjs
+          node --test content-packs/curriculum-import/v1/pack.test.mjs
           node --test tests/E2E/site-takip-wiring.contract.test.mjs
           node --test tests/E2E/site-takip-phone-links.contract.test.mjs
           node --test tests/E2E/site-takip-content.contract.test.mjs
