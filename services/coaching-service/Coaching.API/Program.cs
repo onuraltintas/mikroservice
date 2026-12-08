@@ -1,3 +1,4 @@
+using EduPlatform.Shared.Curriculum;
 using Coaching.Application;
 using Coaching.API.Security;
 using Coaching.Infrastructure;
@@ -217,6 +218,8 @@ builder.Services.AddMassTransit(x =>
     });
 });
 
+// ADR-003: the curriculum service away → 503, its refusals keep their status (before the global handler: order matters).
+builder.Services.AddCurriculumExceptionHandler();
 // Add Global Exception Handler
 builder.Services.AddGlobalExceptionHandler();
 
