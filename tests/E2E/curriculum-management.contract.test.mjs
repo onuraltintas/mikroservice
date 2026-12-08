@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 
 // ADR-003, step 4b: "Müfredat Yönetimi" in the curriculum service. The behaviour is tested against PostgreSQL in
 // tests/Integration/Curriculum.IntegrationTests/CurriculumManagementTests.cs; this guards the decisions of 07.12.2026.
@@ -54,4 +54,24 @@ test('duration estimates, bulk topic study fields and the quality report are man
   const domain = read('services/curriculum-service/Curriculum.Domain/CurriculumStudyData.cs');
   assert.match(domain, /public void Publish\(\)/);
   assert.match(domain, /public static class OutcomeScopeBudget/);
+});
+
+test('the admin panel manages the curriculum and the LGS schools only in the curriculum service (ADR-003 A4b)', () => {
+  const panel = 'clients/admin-panel/src/app';
+  const files = ['core/services/curriculum-management.service.ts', 'core/services/coaching-catalog-admin.service.ts', 'core/services/coaching-catalog.service.ts',
+    'features/dashboard/pages/coaching-curriculum-manager.component.ts', 'features/dashboard/pages/coaching-curriculum-manager.service.ts',
+    'features/dashboard/pages/coaching-curriculum.component.ts', 'features/dashboard/pages/coaching-outcome-approvals.ts',
+    'features/dashboard/pages/coaching-yks-scope-editor.ts', 'features/dashboard/pages/coaching-catalog.ts'];
+  for (const file of files) {
+    const code = read(`${panel}/${file}`);
+    assert.doesNotMatch(code, /coaching-admin\/(curriculum-management|curriculum-sync|outcomes|curricula|catalog)/, `${file} still calls Koçluk's curriculum routes.`);
+    assert.doesNotMatch(code, /CoachingCurriculumOwnerService/, `${file} still switches between Koçluk and the curriculum service.`);
+  }
+  assert.match(read(`${panel}/core/services/curriculum-management.service.ts`), /\/curriculum\/v1\/management/);
+  assert.match(read(`${panel}/core/services/coaching-catalog.service.ts`), /\/curriculum\/v1\/management\/targets\/schools/);
+  for (const gone of ['core/services/coaching-curriculum-owner.service.ts', 'features/dashboard/pages/coaching-outcomes.component.ts',
+    'features/dashboard/pages/coaching-catalog-import.ts'])
+    assert.equal(existsSync(new URL(`../../${panel}/${gone}`, import.meta.url)), false, `${gone} is removed.`);
+  const manager = read(`${panel}/features/dashboard/pages/coaching-curriculum-manager.component.ts`);
+  assert.doesNotMatch(manager, /http\.delete|remove\(\)|deleteEstimate/, 'Nodes, links and estimates are never deleted.');
 });

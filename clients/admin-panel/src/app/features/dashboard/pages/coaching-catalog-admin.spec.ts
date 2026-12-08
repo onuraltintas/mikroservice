@@ -2,10 +2,8 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { of } from 'rxjs';
 import { vi } from 'vitest';
 import { AuthService } from '../../../core/auth/auth.service';
-import { CoachingCatalogService } from '../../../core/services/coaching-catalog.service';
 import { ToasterService } from '../../../core/services/toaster.service';
 import { CoachingExamSessionsEditorComponent, examSessionErrors } from './coaching-exam-sessions-editor';
 import { examDisplayName, groupExamsForSelect, scoreTypeLabel, sourceLabel } from './coaching-exam-groups';
@@ -16,6 +14,11 @@ import { CoachingTargetProgramsComponent } from './coaching-target-programs';
 import { CoachingYksScopeEditorComponent } from './coaching-yks-scope-editor';
 
 const api = (path: string) => (req: { url: string }) => req.url.endsWith(path);
+// ADR-003 A4b: the link queue, YKS scopes and outcome sources are the curriculum service's.
+const cm = (path: string) => api('/curriculum/v1/management' + path);
+const children = (kind: string) => (r: { url: string; params: { get(name: string): string | null } }) =>
+  r.url.endsWith('/curriculum/v1/management/children') && r.params.get('kind') === kind;
+const nodes = (items: unknown[]) => ({ items, total: items.length, page: 1, pageSize: 200 });
 const flushAll = () => new Promise(resolve => setTimeout(resolve, 0));
 
 function setup(confirm = true) {
@@ -23,8 +26,7 @@ function setup(confirm = true) {
   TestBed.configureTestingModule({
     providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
       { provide: ToasterService, useValue: toaster },
-      { provide: AuthService, useValue: { hasPermission: () => true, userProfile: () => ({ roles: ['SystemAdmin'] }) } },
-      { provide: CoachingCatalogService, useValue: { exams: () => of([{ code: 'TYT', name: 'TYT' }, { code: 'OABT_MAT', name: 'Matematik (ÖABT)' }, { code: 'YDS', name: 'YDS' }]) } }]
+      { provide: AuthService, useValue: { hasPermission: () => true, userProfile: () => ({ roles: ['SystemAdmin'] }) } }]
   });
   return { http: TestBed.inject(HttpTestingController), toaster };
 }
@@ -44,18 +46,20 @@ describe('CoachingOutcomeApprovalsComponent', () => {
   it('filters the queue, selects every matching link and decides in batches with one reason after a confirmation', async () => {
     const { http, toaster } = setup();
     const fixture = TestBed.createComponent(CoachingOutcomeApprovalsComponent); fixture.detectChanges();
-    http.expectOne(api('/outcomes/mappings/sources')).flush({ data: ['coaching-catalog-km2'] });
-    http.expectOne(r => r.url.endsWith('/curriculum-management/children') && r.params.get('kind') === 'lessons').flush({ data: { items: [{ id: 'l1', name: 'Tarih (AYT)', examCode: 'AYT' }] } });
+    http.expectOne(children('exams')).flush(nodes([{ id: 'e1', code: 'TYT', name: 'TYT', isActive: true }, { id: 'e2', code: 'OABT_MAT', name: 'Matematik (ÖABT)', isActive: true },
+      { id: 'e3', code: 'YDS', name: 'YDS', isActive: true }]));
+    http.expectOne(cm('/links/sources')).flush(['coaching-catalog-km2']);
+    http.expectOne(children('lessons')).flush(nodes([{ id: 'l1', name: 'Tarih (AYT)', examCode: 'AYT' }]));
     const row = { topicId: 't1', outcomeId: 'o1', topicPath: 'Tarih (AYT) › Ünite › Konu', lessonName: 'Tarih (AYT)', examCode: 'AYT', outcomeCode: 'T.1', outcomeText: 'Kazanım', evidence: 'Kanıt', source: 'coaching-catalog-km2', status: 'pending', reviewedAt: null };
-    http.expectOne(r => r.url.endsWith('/outcomes/mappings') && r.params.get('status') === 'pending' && r.params.get('page') === '1').flush({ data: { items: [row], totalCount: 2 } });
+    http.expectOne(r => cm('/links')(r) && r.params.get('status') === 'pending' && r.params.get('page') === '1').flush({ items: [row], totalCount: 2 });
     await flushAll(); fixture.detectChanges();
     const text = fixture.nativeElement.textContent as string;
     expect(text).toContain('Tarih (AYT) › Ünite › Konu'); expect(text).toContain('Onay bekliyor');
     expect(fixture.componentInstance.examGroups().map(g => g.label)).toEqual(['Sınavlar', 'ÖABT']);
 
     const all = fixture.componentInstance.selectAllMatching();
-    http.expectOne(r => r.url.endsWith('/outcomes/mappings') && r.params.get('pageSize') === '500')
-      .flush({ data: { items: [row, { ...row, topicId: 't2' }], totalCount: 2 } });
+    http.expectOne(r => cm('/links')(r) && r.params.get('pageSize') === '500')
+      .flush({ items: [row, { ...row, topicId: 't2' }], totalCount: 2 });
     await all;
     expect(fixture.componentInstance.selectedCount()).toBe(2);
     expect(fixture.componentInstance.canDecide()).toBe(false);
@@ -63,11 +67,11 @@ describe('CoachingOutcomeApprovalsComponent', () => {
     const decided = fixture.componentInstance.decide('approve');
     await flushAll();
     expect(toaster.confirm).toHaveBeenCalledWith(expect.stringContaining('2 bağlantı onaylanacak'), expect.anything());
-    const post = http.expectOne(api('/outcomes/mappings/bulk'));
+    const post = http.expectOne(cm('/links/review'));
     expect(post.request.body).toEqual({ items: [{ topicId: 't1', outcomeId: 'o1' }, { topicId: 't2', outcomeId: 'o1' }], decision: 'approve', reason: 'ÖSYM kılavuzuyla karşılaştırıldı' });
-    post.flush({ data: { changed: 1, skipped: [{ topicId: 't2', outcomeId: 'o1', reason: 'Bağlantı zaten onaylı.' }] } });
+    post.flush({ changed: 1, skipped: [{ id: 't2', otherId: 'o1', reason: 'Bağlantı zaten onaylı.' }], changeSet: 4 });
     await flushAll();
-    http.expectOne(r => r.url.endsWith('/outcomes/mappings') && r.params.get('page') === '1').flush({ data: { items: [], totalCount: 0 } });
+    http.expectOne(r => cm('/links')(r) && r.params.get('page') === '1').flush({ items: [], totalCount: 0 });
     await decided; fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('1 bağlantı onaylandı');
     expect(fixture.nativeElement.textContent).toContain('Bağlantı zaten onaylı. (1)');
@@ -81,7 +85,7 @@ describe('CoachingOutcomeApprovalsComponent', () => {
     fixture.componentInstance.selected.set(new Map([['t:o', { topicId: 't', outcomeId: 'o' }]])); fixture.componentInstance.reason = 'Yeterli gerekçe';
     await fixture.componentInstance.decide('reject');
     expect(toaster.confirm).toHaveBeenCalled();
-    http.expectNone(api('/outcomes/mappings/bulk'));
+    http.expectNone(cm('/links/review'));
   });
 });
 
@@ -90,10 +94,10 @@ describe('CoachingYksScopeEditorComponent', () => {
     const { http, toaster } = setup();
     const fixture = TestBed.createComponent(CoachingYksScopeEditorComponent);
     fixture.componentRef.setInput('topicId', 'topic-1'); fixture.detectChanges();
-    http.expectOne(api('/catalog/yks-test-codes')).flush({ data: [{ code: 'TYT.MAT', examCode: 'TYT', label: 'TYT Temel Matematik' }, { code: 'AYT.MAT', examCode: 'AYT', label: 'AYT Matematik' }] });
-    http.expectOne(api('/catalog/topics/topic-1/yks-scopes')).flush({ data: [{ scoreType: 'SAY', testCode: 'AYT.MAT', examCode: 'AYT', foreignLanguage: null, excludedOutcomeIds: [] }] });
+    http.expectOne(cm('/yks-test-codes')).flush([{ code: 'TYT.MAT', examCode: 'TYT', label: 'TYT Temel Matematik' }, { code: 'AYT.MAT', examCode: 'AYT', label: 'AYT Matematik' }]);
+    http.expectOne(cm('/topics/topic-1/yks-scopes')).flush({ scopes: [{ scoreType: 'SAY', testCode: 'AYT.MAT', examCode: 'AYT', foreignLanguage: null, excludedOutcomeIds: [] }] });
     await flushAll();
-    http.expectOne(r => r.url.endsWith('/curriculum-management/children') && r.params.get('parentId') === 'topic-1').flush({ data: { items: [] } });
+    http.expectOne(r => children('outcomes')(r) && r.params.get('parentId') === 'topic-1').flush(nodes([]));
     await flushAll(); fixture.detectChanges();
     const editor = fixture.componentInstance;
     expect(editor.scoreTypes('AYT')).toEqual(['SAY', 'EA', 'SOZ']);
@@ -102,9 +106,9 @@ describe('CoachingYksScopeEditorComponent', () => {
     editor.remove(0); editor.add(); editor.reason = 'TYT kapsamına taşındı';
     const done = editor.save(); await flushAll();
     expect(toaster.confirm).toHaveBeenCalledWith(expect.stringContaining('1 YKS kapsamı kaldırılacak'), expect.anything());
-    const put = http.expectOne(api('/catalog/topics/topic-1/yks-scopes'));
+    const put = http.expectOne(cm('/topics/topic-1/yks-scopes'));
     expect(put.request.body.scopes).toEqual([{ examCode: 'TYT', scoreType: 'TYT', testCode: 'TYT.MAT', foreignLanguage: null, excludedOutcomeIds: [] }]);
-    put.flush({ data: put.request.body.scopes }); await done;
+    put.flush({ scopes: put.request.body.scopes, changeSet: 5 }); await done;
     expect(saved).toHaveBeenCalled();
   });
 });
@@ -117,16 +121,16 @@ describe('CoachingOutcomeSourceEditorComponent', () => {
     const { http } = setup();
     const fixture = TestBed.createComponent(CoachingOutcomeSourceEditorComponent);
     fixture.componentRef.setInput('outcomeId', 'o-1'); fixture.detectChanges();
-    http.expectOne(api('/outcomes/o-1/source')).flush({ data: { outcomeId: 'o-1', sourceKind: 'Official', sourceUrl: null, sourceIds: [{ source: 'meb-2024', sourceId: 'M.1' }] } });
+    http.expectOne(cm('/outcomes/o-1/source')).flush({ outcomeId: 'o-1', sourceKind: 'Official', sourceUrl: null, sourceIds: [{ source: 'meb-2024', sourceId: 'M.1' }] });
     await flushAll(); fixture.detectChanges();
     const editor = fixture.componentInstance;
     editor.url = 'http://güvensiz'; editor.reason = 'Resmî adres eklendi';
     expect(editor.canSave()).toBe(false);
     editor.url = 'https://mufredat.meb.gov.tr/a.pdf';
     const done = editor.save();
-    const put = http.expectOne(api('/outcomes/o-1/source'));
+    const put = http.expectOne(cm('/outcomes/o-1/source'));
     expect(put.request.body).toEqual({ sourceUrl: 'https://mufredat.meb.gov.tr/a.pdf', sourceIds: [{ source: 'meb-2024', sourceId: 'M.1' }], reason: 'Resmî adres eklendi' });
-    put.flush({ data: { outcomeId: 'o-1', sourceKind: 'Official', sourceUrl: 'https://mufredat.meb.gov.tr/a.pdf', sourceIds: [] } }); await done;
+    put.flush({ outcomeId: 'o-1', sourceKind: 'Official', sourceUrl: 'https://mufredat.meb.gov.tr/a.pdf', sourceIds: [], changeSet: 6 }); await done;
     expect(editor.message()).toBe('Kaynak kaydedildi.');
   });
 });

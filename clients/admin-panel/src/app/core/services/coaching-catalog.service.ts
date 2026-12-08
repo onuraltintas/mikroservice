@@ -1,9 +1,9 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { map } from 'rxjs';
+import { Observable, map } from 'rxjs';
 import { environment } from '../../../environments/environment';
 
-export type CoachingCatalogKind = 'lessons' | 'units' | 'topics' | 'schools';
+export type CoachingCatalogKind = 'schools';
 export interface CoachingCatalogRow {
   curriculumVersionId?: string | null;
   id: string;
@@ -50,72 +50,43 @@ export interface CoachingCatalogFilter {
 
 export type CoachingCatalogSaveRequest = Partial<Pick<CoachingCatalogRow, 'gradeNumber' | 'examCode' | 'lessonId' | 'unitId' | 'parentId' | 'displayOrder' | 'estimatedMinutes' | 'minimumScore' | 'scoreYear' | 'provinceId' | 'districtId'>> & { name: string; reason: string; fingerprint?: string };
 export interface CoachingCatalogEditDocument { fingerprint: string; data: CoachingCatalogRow; }
-export interface CoachingCatalogImportRequest { source: string; files: Record<string, string>; fingerprint?: string; reason?: string; }
-export interface CoachingCatalogImportReview { fingerprint: string; counts: Record<string, number>; newRecords: number; }
 
-export interface CoachingCatalogUsage {
-  id: string;
-  name: string;
-  fingerprint: string;
-  canDelete: boolean;
-  catalogReferences: number;
-  planReferences: number;
-  goalReferences: number;
-  examReferences: number;
+/** The curriculum service's school (ADR-003 B2 target catalog). */
+interface TargetSchool {
+  id: string; source: string; sourceId: string; name: string; city: string; district: string; provinceId: string | null; districtId: string | null;
+  minimumScore: number | null; scoreYear: number | null; isActive: boolean;
 }
+const row = (x: TargetSchool): CoachingCatalogRow => ({ id: x.id, name: x.name, source: x.source, sourceId: x.sourceId, isActive: x.isActive,
+  minimumScore: x.minimumScore, scoreYear: x.scoreYear, city: x.city, district: x.district, provinceId: x.provinceId, districtId: x.districtId });
+const edit = (x: { fingerprint: string; data: TargetSchool }): CoachingCatalogEditDocument => ({ fingerprint: x.fingerprint, data: row(x.data) });
 
+/**
+ * "Hedef kataloğu > LGS okulları" (ADR-003 A4b): schools are the curriculum service's target catalog. They are switched off,
+ * never deleted: students' goals in Koçluk keep their ids. Only the kind "schools" is served here.
+ */
 @Injectable({ providedIn: 'root' })
 export class CoachingCatalogService {
   private readonly http = inject(HttpClient);
-  exams() {
-    return this.http.get<{data:{code:string;name:string;isActive:boolean}[]}>(`${environment.apiUrl}/coaching/catalog/exams`).pipe(map(response => response.data));
-  }
-  previewImport(request: CoachingCatalogImportRequest) {
-    return this.http.post<{ data: CoachingCatalogImportReview }>(`${environment.apiUrl}/coaching-admin/catalog-imports/preview`, request).pipe(map(response => response.data));
-  }
-  approveImport(request: CoachingCatalogImportRequest) {
-    return this.http.post<{ data: { changed: number } }>(`${environment.apiUrl}/coaching-admin/catalog-imports/approve`, request).pipe(map(response => response.data));
-  }
-  publishImport(request: CoachingCatalogImportRequest) {
-    return this.http.post<{ data: { changed: number } }>(`${environment.apiUrl}/coaching-admin/catalog-imports/publish`, request).pipe(map(response => response.data));
-  }
+  private readonly schools = `${environment.apiUrl}/curriculum/v1/management/targets/schools`;
 
-  get(kind: CoachingCatalogKind, id: string) {
-    return this.http.get<{ data: CoachingCatalogEditDocument }>(`${environment.apiUrl}/coaching-admin/catalog/${kind}/${encodeURIComponent(id)}`)
-      .pipe(map(response => response.data));
+  get(_kind: 'schools', id: string) {
+    return this.http.get<{ fingerprint: string; data: TargetSchool }>(`${this.schools}/${encodeURIComponent(id)}`).pipe(map(edit));
   }
-
-  create(kind: CoachingCatalogKind, request: CoachingCatalogSaveRequest) {
-    return this.http.post<{ data: CoachingCatalogEditDocument }>(`${environment.apiUrl}/coaching-admin/catalog/${kind}`, request)
-      .pipe(map(response => response.data));
+  create(_kind: 'schools', request: CoachingCatalogSaveRequest) {
+    return this.http.post<{ fingerprint: string; data: TargetSchool }>(this.schools, request).pipe(map(edit));
   }
-
-  update(kind: CoachingCatalogKind, id: string, request: CoachingCatalogSaveRequest) {
-    return this.http.put<{ data: CoachingCatalogEditDocument }>(`${environment.apiUrl}/coaching-admin/catalog/${kind}/${encodeURIComponent(id)}`, request)
-      .pipe(map(response => response.data));
+  update(_kind: 'schools', id: string, request: CoachingCatalogSaveRequest) {
+    return this.http.put<{ fingerprint: string; data: TargetSchool }>(`${this.schools}/${encodeURIComponent(id)}`, request).pipe(map(edit));
   }
-
-  setActive(kind: CoachingCatalogKind, id: string, request: { fingerprint: string; isActive: boolean; reason: string }) {
-    return this.http.patch<{ data: CoachingCatalogEditDocument }>(`${environment.apiUrl}/coaching-admin/catalog/${kind}/${encodeURIComponent(id)}/status`, request)
-      .pipe(map(response => response.data));
+  setActive(_kind: 'schools', id: string, request: { fingerprint: string; isActive: boolean; reason: string }) {
+    return this.http.patch<{ fingerprint: string; data: TargetSchool }>(`${this.schools}/${encodeURIComponent(id)}/status`, request).pipe(map(edit));
   }
-
-  usage(kind: CoachingCatalogKind, id: string) {
-    return this.http.get<{ data: CoachingCatalogUsage }>(`${environment.apiUrl}/coaching-admin/catalog/${kind}/${encodeURIComponent(id)}/usage`)
-      .pipe(map(response => response.data));
-  }
-
-  delete(kind: CoachingCatalogKind, id: string, request: { fingerprint: string; reason: string; confirmId: string }) {
-    return this.http.delete<{ success: boolean }>(`${environment.apiUrl}/coaching-admin/catalog/${kind}/${encodeURIComponent(id)}`, { body: request });
-  }
-
-  list(kind: CoachingCatalogKind, filter: CoachingCatalogFilter) {
+  list(_kind: 'schools', filter: CoachingCatalogFilter): Observable<CoachingCatalogPage> {
+    const values = { search: filter.search, active: filter.isActive, provinceId: filter.provinceId, districtId: filter.districtId,
+      page: filter.pageNumber, pageSize: filter.pageSize };
     let params = new HttpParams();
-    for (const [key, value] of Object.entries(filter)) {
-      if (value !== undefined && value !== '') params = params.set(key, String(value));
-    }
-    return this.http.get<{ success: boolean; data: CoachingCatalogPage }>(
-      `${environment.apiUrl}/coaching-admin/catalog/${kind}`, { params }
-    ).pipe(map(response => response.data));
+    for (const [key, value] of Object.entries(values)) if (value !== undefined && value !== null && value !== '') params = params.set(key, String(value));
+    return this.http.get<{ items: TargetSchool[]; total: number; page: number; pageSize: number }>(this.schools, { params })
+      .pipe(map(r => ({ items: r.items.map(row), totalCount: r.total, pageNumber: r.page, pageSize: r.pageSize })));
   }
 }

@@ -1,10 +1,8 @@
-import { HttpClient } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { environment } from '../../../../environments/environment';
-import { CoachingCatalogService } from '../../../core/services/coaching-catalog.service';
+import { CurriculumManagementService, curriculumParams } from '../../../core/services/curriculum-management.service';
 import {
   CoachingCatalogAdminService, LinkDecision, LinkStatus, MappingKey, MappingRow, MappingSkip, adminErrorMessage
 } from '../../../core/services/coaching-catalog-admin.service';
@@ -122,8 +120,7 @@ const decisionText: Record<LinkDecision, { verb: string; done: string }> = {
 })
 export class CoachingOutcomeApprovalsComponent implements OnInit {
   private readonly admin = inject(CoachingCatalogAdminService);
-  private readonly catalog = inject(CoachingCatalogService);
-  private readonly http = inject(HttpClient);
+  private readonly curriculum = inject(CurriculumManagementService);
   private readonly toaster = inject(ToasterService);
 
   readonly pageSize = 50;
@@ -152,7 +149,7 @@ export class CoachingOutcomeApprovalsComponent implements OnInit {
   });
 
   ngOnInit(): void {
-    this.catalog.exams().subscribe({ next: exams => this.exams.set(exams), error: () => this.exams.set([]) });
+    this.curriculum.exams().subscribe({ next: exams => this.exams.set(exams), error: () => this.exams.set([]) });
     this.admin.mappingSources().subscribe({ next: sources => this.sources.set(sources), error: () => this.sources.set([]) });
     void this.loadLessons();
     void this.search(1);
@@ -243,10 +240,8 @@ export class CoachingOutcomeApprovalsComponent implements OnInit {
 
   private async loadLessons(): Promise<void> {
     try {
-      const params: Record<string, string> = { kind: 'lessons', all: 'true', pageSize: '200' };
-      if (this.examCode) params['examCode'] = this.examCode;
-      const page = await firstValueFrom(this.http.get<{ data: { items: LessonOption[] } }>(`${environment.apiUrl}/coaching-admin/curriculum-management/children`, { params }));
-      this.lessons.set(page.data.items);
+      const page = await firstValueFrom(this.curriculum.children(curriculumParams({ kind: 'lessons', all: true, page: 1, pageSize: 200, examCode: this.examCode })));
+      this.lessons.set(page.items.map(x => ({ id: x.id, name: x.name, examCode: x.examCode ?? null })));
     } catch { this.lessons.set([]); }
   }
 }

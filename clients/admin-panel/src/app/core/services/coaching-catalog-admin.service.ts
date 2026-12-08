@@ -1,10 +1,10 @@
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
-import { CoachingCurriculumOwnerService } from './coaching-curriculum-owner.service';
+import { CurriculumManagementService } from './curriculum-management.service';
 import { environment } from '../../../environments/environment';
 
-/** KM7 (01.11.2026): typed client for the catalog administration API (api/coaching-admin). */
+/** KM7 (01.11.2026): typed client for the catalog administration; since ADR-003 A4b every call goes to the curriculum service. */
 export type LinkStatus = 'pending' | 'approved' | 'rejected';
 export type LinkDecision = 'approve' | 'unapprove' | 'reject';
 export interface BulkSkip { id: string; kind: string; reason: string }
@@ -43,39 +43,35 @@ export interface Page<T> { items: T[]; totalCount: number; pageNumber: number; p
 @Injectable({ providedIn: 'root' })
 export class CoachingCatalogAdminService {
   private readonly http = inject(HttpClient);
-  private readonly base = `${environment.apiUrl}/coaching-admin`;
-  /** ADR-003, step 4c: curriculum writes go to the curriculum service once it owns the curriculum. */
-  private readonly owner = inject(CoachingCurriculumOwnerService);
+  /** ADR-003 A4b: the curriculum is read and written only in the curriculum service. */
+  private readonly curriculum = inject(CurriculumManagementService);
 
   bulkStatus(body: { kind: string; ids: string[]; active: boolean; includeDescendants: boolean; reason: string }): Observable<{ changed: number; skipped: BulkSkip[] }> {
-    if (this.owner.owned()) return this.owner.bulkStatus(body);
-    return this.http.post<{ data: { changed: number; skipped: BulkSkip[] } }>(`${this.base}/curriculum-management/bulk/status`, body).pipe(map(r => r.data));
+    return this.curriculum.bulkStatus(body).pipe(map(r => ({ changed: r.changed, skipped: r.skipped.map(s => ({ id: s.id, kind: body.kind, reason: s.reason })) })));
   }
-  mappings(filter: MappingFilter) {
-    return this.http.get<{ data: MappingPage }>(`${this.base}/outcomes/mappings`, { params: params(filter) }).pipe(map(r => r.data));
+  mappings(filter: MappingFilter): Observable<MappingPage> {
+    return this.curriculum.links(filter).pipe(map(r => ({ items: r.items.map(x => ({ ...x, status: x.status as LinkStatus })), totalCount: r.totalCount })));
   }
-  mappingSources() { return this.http.get<{ data: string[] }>(`${this.base}/outcomes/mappings/sources`).pipe(map(r => r.data)); }
+  mappingSources() { return this.curriculum.linkSources(); }
   reviewMappings(items: MappingKey[], decision: LinkDecision, reason: string): Observable<{ changed: number; skipped: MappingSkip[] }> {
-    if (this.owner.owned()) return this.owner.reviewLinks(items, decision, reason);
-    return this.http.post<{ data: { changed: number; skipped: MappingSkip[] } }>(`${this.base}/outcomes/mappings/bulk`, { items, decision, reason }).pipe(map(r => r.data));
+    return this.curriculum.reviewLinks(items, decision, reason).pipe(map(r => ({
+      changed: r.changed, skipped: r.skipped.map(s => ({ topicId: s.id, outcomeId: s.otherId ?? '', reason: s.reason }))
+    })));
   }
-  /** Once the curriculum service owns the curriculum a link is rejected instead (links are never deleted there). */
+  /** Links are never deleted: "remove" rejects the link (kept for the history, never used in planning). */
   deleteMapping(topicId: string, outcomeId: string, reason: string): Observable<{ deleted: boolean }> {
-    if (this.owner.owned()) return this.owner.reviewLinks([{ topicId, outcomeId }], 'reject', reason).pipe(map(() => ({ deleted: true })));
-    return this.http.delete<{ data: { deleted: boolean } }>(`${this.base}/outcomes/mappings/${topicId}/${outcomeId}`, { body: { reason } }).pipe(map(r => r.data));
+    return this.reviewMappings([{ topicId, outcomeId }], 'reject', reason).pipe(map(r => ({ deleted: r.changed > 0 })));
   }
-  outcomeTopics(outcomeId: string) { return this.http.get<{ data: OutcomeTopic[] }>(`${this.base}/outcomes/${outcomeId}/topics`).pipe(map(r => r.data)); }
-  outcomeSource(outcomeId: string) { return this.http.get<{ data: OutcomeSource }>(`${this.base}/outcomes/${outcomeId}/source`).pipe(map(r => r.data)); }
+  outcomeTopics(outcomeId: string): Observable<OutcomeTopic[]> {
+    return this.curriculum.outcomeTopics(outcomeId).pipe(map(rows => rows.map(x => ({ ...x, status: x.status as LinkStatus }))));
+  }
+  outcomeSource(outcomeId: string): Observable<OutcomeSource> { return this.curriculum.outcomeSource(outcomeId); }
   saveOutcomeSource(outcomeId: string, body: { sourceUrl: string | null; sourceIds: OutcomeSourceId[]; reason: string }): Observable<OutcomeSource> {
-    if (this.owner.owned()) return this.owner.saveOutcomeSource(outcomeId, body);
-    return this.http.put<{ data: OutcomeSource }>(`${this.base}/outcomes/${outcomeId}/source`, body).pipe(map(r => r.data));
+    return this.curriculum.saveOutcomeSource(outcomeId, body);
   }
-  yksTestCodes() { return this.http.get<{ data: YksTestCode[] }>(`${this.base}/catalog/yks-test-codes`).pipe(map(r => r.data)); }
-  yksScopes(topicId: string) { return this.http.get<{ data: YksScope[] }>(`${this.base}/catalog/topics/${topicId}/yks-scopes`).pipe(map(r => r.data)); }
-  saveYksScopes(topicId: string, scopes: YksScope[], reason: string): Observable<YksScope[]> {
-    if (this.owner.owned()) return this.owner.saveYksScopes(topicId, scopes, reason);
-    return this.http.put<{ data: YksScope[] }>(`${this.base}/catalog/topics/${topicId}/yks-scopes`, { scopes, reason }).pipe(map(r => r.data));
-  }
+  yksTestCodes(): Observable<YksTestCode[]> { return this.curriculum.yksTestCodes(); }
+  yksScopes(topicId: string): Observable<YksScope[]> { return this.curriculum.yksScopes(topicId); }
+  saveYksScopes(topicId: string, scopes: YksScope[], reason: string): Observable<YksScope[]> { return this.curriculum.saveYksScopes(topicId, scopes, reason); }
   // ADR-003 B3.2b: university programmes are managed in the curriculum service ("Müfredat > Hedefler ve puan modelleri").
   // Programmes are switched off, never deleted: students' goals keep their ids.
   private readonly targets = `${environment.apiUrl}/curriculum/v1/management/targets/programs`;

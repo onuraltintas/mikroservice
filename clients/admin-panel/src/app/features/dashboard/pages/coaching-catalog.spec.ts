@@ -13,11 +13,7 @@ import { LocationService } from '../../../core/services/location.service';
 // KM7 (01.11.2026): the Katalog page keeps only the target catalog (LGS schools, university programs).
 describe('CoachingCatalogComponent (target catalog)', () => {
   function create(roles = ['SystemAdmin']) {
-    const service = { exams: vi.fn(() => of([])),
-      list: vi.fn(() => of<CoachingCatalogPage>({ items: [], totalCount: 0, pageNumber: 1, pageSize: 25 })),
-      usage: vi.fn(() => of({ id: 'record', name: 'Ankara Fen Lisesi', fingerprint: 'fingerprint', canDelete: true, catalogReferences: 0, planReferences: 0, goalReferences: 0, examReferences: 0 })),
-      delete: vi.fn(() => of({ success: true }))
-    };
+    const service = { list: vi.fn(() => of<CoachingCatalogPage>({ items: [], totalCount: 0, pageNumber: 1, pageSize: 25 })) };
     const toaster = { confirm: vi.fn(async (_message: string, _options?: unknown) => true), success: vi.fn(), error: vi.fn() };
     TestBed.configureTestingModule({
       imports: [CoachingCatalogComponent],
@@ -82,27 +78,16 @@ describe('CoachingCatalogComponent (target catalog)', () => {
     first.next({ items: [{ id: 'old', name: 'Eski', source: 'mebi-lgs', sourceId: '1', isActive: false }], totalCount: 1, pageNumber: 1, pageSize: 25 });
     expect(component.items()).toEqual([]);
   });
-  it('rejects an invalid score year before sending a request', () => {
-    const { component, service } = create();
-    component.scoreYear = 2025.5; component.load();
-    expect(service.list).not.toHaveBeenCalled(); expect(component.error()).toContain('Puan yılı');
-  });
   it('shows source codes as Turkish labels', () => {
     const { fixture, component } = create(); fixture.detectChanges();
     component.items.set([{ id: 'record', name: 'Ankara Fen Lisesi', source: 'mebi-lgs', sourceId: '06-123', isActive: true }]); fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('MEBİ LGS okul verisi'); expect(fixture.nativeElement.textContent).not.toContain('mebi-lgs');
   });
-  it('requires a reason and explicit confirmation before permanent deletion', async () => {
-    const { component, service, toaster } = create();
-    component.inspectUsage('record'); await component.deleteSelected(); expect(service.delete).not.toHaveBeenCalled();
-    component.deleteReason = 'Kullanılmayan kopya'; component.deleteConfirmation = 'SİL'; await component.deleteSelected();
-    expect(toaster.confirm.mock.calls[0][0]).toContain('LGS okulu');
-    expect(service.delete).toHaveBeenCalledWith('schools', 'record', { fingerprint: 'fingerprint', reason: 'Kullanılmayan kopya', confirmId: 'record' });
-  });
-  it('never offers deletion for a used record', async () => {
-    const { component, service, toaster } = create();
-    service.usage.mockReturnValue(of({ id: 'record', name: 'Okul', fingerprint: 'fingerprint', canDelete: false, catalogReferences: 0, planReferences: 0, goalReferences: 1, examReferences: 0 }));
-    component.inspectUsage('record'); component.deleteReason = 'Kullanılmayan kopya'; component.deleteConfirmation = 'SİL'; await component.deleteSelected();
-    expect(service.delete).not.toHaveBeenCalled(); expect(toaster.confirm).not.toHaveBeenCalled();
+  it('offers no usage inspection or permanent deletion: schools are switched off, never deleted (ADR-003 A4b)', () => {
+    const { fixture, component } = create(); fixture.detectChanges();
+    component.items.set([{ id: 'record', name: 'Ankara Fen Lisesi', source: 'mebi-lgs', sourceId: '06-123', isActive: true }]); fixture.detectChanges();
+    const text = (fixture.nativeElement as HTMLElement).textContent!;
+    expect(text).not.toContain('Kullanımı incele'); expect(text).not.toContain('Kalıcı sil'); expect(text).toContain('pasife alın');
+    expect(fixture.nativeElement.querySelector('#catalog-year')).toBeNull();
   });
 });

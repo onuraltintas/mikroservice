@@ -5,19 +5,16 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Observable, Subscription, catchError, concatMap, finalize, mergeMap, from, map, of, switchMap, throwError, toArray } from 'rxjs';
-import { environment } from '../../../../environments/environment';
+import { Observable, Subscription, catchError, concatMap, finalize, forkJoin, mergeMap, from, map, of, switchMap, throwError, toArray } from 'rxjs';
 import { ToasterService } from '../../../core/services/toaster.service';
-import { CoachingCurriculumOwnerService } from '../../../core/services/coaching-curriculum-owner.service';
+import { CurriculumManagementService, CurriculumNodeView, curriculumParams } from '../../../core/services/curriculum-management.service';
 import { BULK_LIMIT, BulkKind, BulkResult, CoachingCurriculumManagerService, MappingDecision, PATCH_LIMIT, QualityIssue, QualityReport, Skipped, TopicPatch, chunk } from './coaching-curriculum-manager.service';
 import { CONFIDENCE_LABELS, MAPPING_STATUS_LABELS, METHOD_LABELS, QUALITY_ISSUE_LABELS, SOURCE_KIND_LABELS, YIELD_LABELS, examLabel, label } from './coaching-curriculum-labels';
 import { examDisplayName, groupExamsForSelect } from './coaching-exam-groups';
 import { CoachingExamSessionsEditorComponent } from './coaching-exam-sessions-editor';
 import { CoachingOutcomeSourceEditorComponent } from './coaching-outcome-source-editor';
 import { CoachingYksScopeEditorComponent } from './coaching-yks-scope-editor';
-import { CoachingCatalogImportComponent } from './coaching-catalog-import';
 import { CoachingCurriculumComponent } from './coaching-curriculum.component';
-import { CoachingOutcomesComponent } from './coaching-outcomes.component';
 import { MAX_TOPIC_MINUTES } from '../../../shared/coaching-study-limits';
 
 type Kind = 'exams' | 'programs' | 'programTopics' | 'lessons' | 'units' | 'topics' | 'outcomes';
@@ -26,8 +23,8 @@ interface Mapping { topicId: string; path: string; isApproved: boolean; evidence
 /** KM1 (01.11.2026): a dated session of an exam (YDS 2027/1, e-YDS …) with its optional application window. */
 interface ExamSession { id: string; date: string; label: string; applicationStart: string | null; applicationEnd: string | null }
 interface SessionDraft { id: string | null; date: string; label: string; applicationStart: string; applicationEnd: string }
-interface Node { kind: Kind; id: string; name: string; parentId: string | null; parentKind: Kind | null; isActive: boolean; path: string; fingerprint: string; canDelete: boolean; blockers: string[];
-  examDate?: string | null; sessions?: ExamSession[]; code?: string; gradeNumber?: number | null; examCode?: string | null; displayOrder?: number | null; estimatedMinutes?: number | null; yieldWeight?: number | null; officialTopicId?: string; sourcePage?: number | null; sourceKind?: string; notes?: string; estimates: Estimate[]; mappings: Mapping[]; usedEstimateIds?: string[]; topicOutcomeCount?: number;
+interface Node { kind: Kind; id: string; name: string; parentId: string | null; parentKind: Kind | null; isActive: boolean; path: string; fingerprint: string;
+  examDate?: string | null; sessions?: ExamSession[]; code?: string; gradeNumber?: number | null; examCode?: string | null; displayOrder?: number | null; estimatedMinutes?: number | null; yieldWeight?: number | null; officialTopicId?: string; sourcePage?: number | null; sourceKind?: string; notes?: string; estimates: Estimate[]; mappings: Mapping[]; topicOutcomeCount?: number;
   academicYearStart?: number; academicYearEnd?: number; sourceUrl?: string; documentSha256?: string; scopeEvidenceUrl?: string; outcomeCount?: number; lessonPeriods?: number | null; curriculumVersionId?: string | null;
   /** KM7: list rows carry the record version for inline bulk edits and the link counts. */
   version?: string | number; pendingLinkCount?: number }
@@ -46,15 +43,13 @@ const KIND_WORDS: Record<string, string> = { exams: 'sınav türü', lessons: 'd
 
 @Component({ selector: 'app-coaching-curriculum-manager', standalone: true,
   imports: [CommonModule, FormsModule, RouterLink, CoachingExamSessionsEditorComponent, CoachingYksScopeEditorComponent, CoachingOutcomeSourceEditorComponent,
-    CoachingCatalogImportComponent, CoachingCurriculumComponent, CoachingOutcomesComponent],
+    CoachingCurriculumComponent],
   templateUrl: './coaching-curriculum-manager.component.html', styleUrl: './coaching-curriculum-manager.component.scss' })
 export class CoachingCurriculumManagerComponent implements OnInit {
   private readonly http = inject(HttpClient); private readonly destroy = inject(DestroyRef);
   private readonly api = inject(CoachingCurriculumManagerService);
-  /** ADR-003, step 4c: once the curriculum service owns the curriculum, curriculum fields are written there. */
-  readonly owner = inject(CoachingCurriculumOwnerService); private readonly toaster = inject(ToasterService); private readonly cdr = inject(ChangeDetectorRef);
-  private readonly base = `${environment.apiUrl}/coaching-admin/curriculum-management`;
-  private readonly outcomeBase = `${environment.apiUrl}/coaching-admin/outcomes`;
+  /** ADR-003 A4b: the curriculum is read and written only in the curriculum service. */
+  private readonly cm = inject(CurriculumManagementService); private readonly toaster = inject(ToasterService); private readonly cdr = inject(ChangeDetectorRef);
   private detailRequest?: Subscription; private destinationRequest?: Subscription; private listRequest?: Subscription; private lessonRequest?: Subscription; private qualityRequest?: Subscription;
   private initial = ''; private initialDuration = ''; private editionRequest?: Subscription;
   readonly maxTopicMinutes = MAX_TOPIC_MINUTES;
@@ -65,7 +60,7 @@ export class CoachingCurriculumManagerComponent implements OnInit {
   readonly editions = signal<Edition[]>([]); readonly officialTopics = signal<{ id: string; name: string; lessonPeriods: number }[]>([]);
   readonly labels: Record<Kind,string> = { exams:'Sınav türü',programs:'Kaynak program',programTopics:'Program konu grubu',lessons: 'Ders', units: 'Ünite', topics: 'Konu', outcomes: 'Kazanım' };
   readonly tabs = [{id:'exams',label:'Sınav türleri'},{id:'lessons',label:'Dersler'},{id:'units',label:'Üniteler'},{id:'topics',label:'Konular'},{id:'subtopics',label:'Alt konular'},{id:'outcomes',label:'Kazanımlar'},
-    {id:'quality',label:'Kalite'},{id:'programs',label:'Kaynak programlar'},{id:'programTopics',label:'Program konu grupları'},{id:'imports',label:'Aktarım ve sürümler'}];
+    {id:'quality',label:'Kalite'},{id:'programs',label:'Kaynak programlar'},{id:'programTopics',label:'Program konu grupları'},{id:'imports',label:'Program sürümleri'}];
   readonly hierarchyLevels = [{id:'exams',label:'Sınav türü'},{id:'lessons',label:'Ders'},{id:'units',label:'Ünite'},{id:'topics',label:'Konu'},{id:'subtopics',label:'Alt konu'},{id:'outcomes',label:'Kazanım'}];
   readonly exams = signal<ExamRow[]>([]);
   readonly examGroups = computed(() => groupExamsForSelect(this.exams()));
@@ -91,12 +86,11 @@ export class CoachingCurriculumManagerComponent implements OnInit {
   private parentRequest?: Subscription;
   form: Form = this.empty(); kind: Kind = 'exams'; rootSearch = ''; rootScope: Kind = 'exams';
   destinationKind: Kind = 'exams'; destinationSearch = ''; destinationPage = 1; destinationId = ''; sourceTopicId = '';
-  moveConfirmed = false; deleteConfirmation = ''; statusConfirmed = false;
+  moveConfirmed = false; statusConfirmed = false;
   estimateConfirmation = ''; readonly sessionsValid = signal(true);
   editionId = ''; learningMinutes = 0; practiceMinutes = 0; checkMinutes = 0; confidence = 'Low'; durationEvidence = ''; publishDuration = false;
 
   ngOnInit() {
-    this.owner.load().pipe(takeUntilDestroyed(this.destroy)).subscribe();
     this.loadRoot(); this.loadExams(); this.refreshPending();
     this.destroy.onDestroy(() => { for (const s of [this.detailRequest,this.destinationRequest,this.editionRequest,this.parentRequest,this.listRequest,this.lessonRequest,this.qualityRequest]) s?.unsubscribe(); });
   }
@@ -137,7 +131,7 @@ export class CoachingCurriculumManagerComponent implements OnInit {
     if (this.tab === 'topics' || this.tab === 'subtopics') params=params.set('level',this.tab === 'topics' ? 'root' : 'sub');
     if (this.tab === 'exams') params=params.set('pageSize',200);
     params=this.filterParams(params);
-    this.listRequest=this.http.get<{data:Page}>(`${this.base}/children`,{params}).pipe(takeUntilDestroyed(this.destroy)).subscribe({next:r => {
+    this.listRequest=this.page(params).pipe(takeUntilDestroyed(this.destroy)).subscribe({next:r => {
       // The exam list is loaded whole (pageSize 200); its state filter also applies here in case the API ignores it.
       const items=this.tab === 'exams' && this.filters.active ? r.data.items.filter(x => String(x.isActive) === this.filters.active) : r.data.items;
       const total=this.tab === 'exams' && this.filters.active ? items.length : r.data.totalCount;
@@ -160,7 +154,7 @@ export class CoachingCurriculumManagerComponent implements OnInit {
     this.filters.lessonId=''; this.lessonOptions.set([]); this.lessonRequest?.unsubscribe();
     if (this.filters.examCode) {
       const params=new HttpParams().set('kind','lessons').set('all','true').set('page',1).set('pageSize',200).set('examCode',this.filters.examCode);
-      this.lessonRequest=this.http.get<{data:Page}>(`${this.base}/children`,{params}).pipe(takeUntilDestroyed(this.destroy)).subscribe({next:r => this.lessonOptions.set(r.data.items.filter(x => !x.examCode || x.examCode === this.filters.examCode)),error:e => this.fail(e)});
+      this.lessonRequest=this.page(params).pipe(takeUntilDestroyed(this.destroy)).subscribe({next:r => this.lessonOptions.set(r.data.items.filter(x => !x.examCode || x.examCode === this.filters.examCode)),error:e => this.fail(e)});
     }
     this.applyFilters();
   }
@@ -198,7 +192,7 @@ export class CoachingCurriculumManagerComponent implements OnInit {
   hierarchyHelp() {
     const index = this.hierarchyLevelIndex();
     if (this.tab === 'quality') return 'Süresi, kazanımı veya YKS kapsamı eksik konuları ders bazında görün; satırdan kaydı açın.';
-    if (this.tab === 'imports') return 'Toplu katalog aktarımı, ders programı sürümleri ve kazanım paketleri.';
+    if (this.tab === 'imports') return 'Ders programı sürümleri: derslerin bağlı olduğu program ve geçerlilik yılları.';
     if (index < 0) return 'Kaynak programlar ve program konu grupları resmi kaynak eşleştirmelerini yönetir.';
     return index === 0 ? 'Önce sınav türünü seçin; dersler doğrudan sınava bağlanır.'
       : `${this.hierarchyLevels[index].label} kayıtları ${this.hierarchyLevels[index - 1].label.toLocaleLowerCase('tr')} altında düzenlenir. Seçili kaydın tam yolu düzenleme panelinde gösterilir.`;
@@ -218,7 +212,7 @@ export class CoachingCurriculumManagerComponent implements OnInit {
     // KM7: the exam and lesson filters narrow the parent options too (AYT Matematik's units instead of 25 of 825 units).
     if (kind !== 'exams' && this.filters.examCode) params=params.set('examCode',this.filters.examCode);
     if ((kind === 'units' || kind === 'topics') && this.filters.lessonId) params=params.set('lessonId',this.filters.lessonId);
-    this.parentRequest=this.http.get<{data:Page}>(`${this.base}/children`,{params}).pipe(takeUntilDestroyed(this.destroy)).subscribe({next:r => {
+    this.parentRequest=this.page(params).pipe(takeUntilDestroyed(this.destroy)).subscribe({next:r => {
       this.parentOptions.set(r.data.items); this.parentTotal.set(r.data.totalCount); this.parentLoading.set(false);
     },error:e => { this.parentLoading.set(false); this.fail(e); }});
   }
@@ -235,13 +229,13 @@ export class CoachingCurriculumManagerComponent implements OnInit {
     this.selected.set(parent ?? null); this.loadCreationParent(parent);
   }
   private loadExams() {
-    this.http.get<{data:ExamRow[]}>(`${environment.apiUrl}/coaching/catalog/exams`).pipe(takeUntilDestroyed(this.destroy)).subscribe({next:r => this.exams.set(r.data),error:e => this.fail(e)});
+    this.cm.exams().pipe(takeUntilDestroyed(this.destroy)).subscribe({next:rows => this.exams.set(rows),error:e => this.fail(e)});
   }
   private refreshPending() {
     this.api.pendingCount().pipe(takeUntilDestroyed(this.destroy)).subscribe({next:count => this.pendingLinks.set(count),error:() => this.pendingLinks.set(null)});
   }
   private loadCurricula() {
-    this.http.get<{data:{id:string;name:string;versionLabel:string;isPublished:boolean}[]}>(`${environment.apiUrl}/coaching-admin/curricula`).pipe(takeUntilDestroyed(this.destroy)).subscribe({next:r => this.curricula.set(r.data),error:e => this.fail(e)});
+    this.cm.versions().pipe(takeUntilDestroyed(this.destroy)).subscribe({next:rows => this.curricula.set(rows),error:e => this.fail(e)});
   }
   // ---- selection & bulk (KM7) ----
   isChecked(n: Node) { return this.selectedIds().has(n.id); }
@@ -271,7 +265,7 @@ export class CoachingCurriculumManagerComponent implements OnInit {
     if (this.busy() || !this.isTopicTab() || reason.length < 5 || reason.length > 500) return;
     if (!await this.toaster.confirm(`${ids.length} konunun bekleyen kazanım bağlantıları onaylansın mı?`,{title:'Bağlantıları onayla',confirmText:'Onayla',cancelText:'Vazgeç'}) || this.destroy.destroyed) return;
     this.busy.set(true); this.error.set(''); this.bulkSkipped.set([]); this.bulkMessage.set('');
-    const outcomesOf=(topicId: string) => this.http.get<{data:Page}>(`${this.base}/children`,{params:new HttpParams().set('kind','outcomes').set('parentId',topicId).set('page',1).set('pageSize',200)})
+    const outcomesOf=(topicId: string) => this.page(new HttpParams().set('kind','outcomes').set('parentId',topicId).set('page',1).set('pageSize',200))
       .pipe(map(r => r.data.items.map(o => ({topicId,outcomeId:o.id}))));
     from(ids).pipe(mergeMap(outcomesOf,6),toArray(),map(rows => rows.flat()),switchMap(keys => keys.length ? from(chunk(keys,BULK_LIMIT)).pipe(concatMap(part => this.api.reviewMappings(part,'approve',reason)),toArray()) : of([] as BulkResult[])),
       takeUntilDestroyed(this.destroy),finalize(() => this.busy.set(false))).subscribe({next:results => {
@@ -300,7 +294,7 @@ export class CoachingCurriculumManagerComponent implements OnInit {
     const edits=this.inlineEdits(); const reason=this.inlineReason.trim(); const rows=this.listing().rows;
     if (!this.inlineCount() || this.busy() || reason.length < 5 || reason.length > 500) return;
     if (this.inlineInvalid()) { this.error.set(`Konu süresi 1–${MAX_TOPIC_MINUTES} dakika arasında tam sayı, sıklık 1–5 olmalıdır.`); return; }
-    const items: TopicPatch[]=rows.filter(x => edits[x.id]).map(x => ({id:x.id,version:x.version ?? x.fingerprint,estimatedMinutes:edits[x.id].estimatedMinutes,yieldWeight:edits[x.id].yieldWeight}));
+    const items: TopicPatch[]=rows.filter(x => edits[x.id]).map(x => ({id:x.id,expectedMinutes:x.estimatedMinutes ?? null,expectedYieldWeight:x.yieldWeight ?? 3,estimatedMinutes:edits[x.id].estimatedMinutes,yieldWeight:edits[x.id].yieldWeight}));
     if (!await this.toaster.confirm(`${items.length} konunun süre ve sıklık değeri kaydedilsin mi?`,{title:'Toplu düzenleme',confirmText:'Kaydet',cancelText:'Vazgeç'}) || this.destroy.destroyed) return;
     this.busy.set(true); this.error.set(''); this.message.set('');
     from(chunk(items,PATCH_LIMIT)).pipe(concatMap(part => this.api.patchTopics(part,reason)),toArray(),takeUntilDestroyed(this.destroy),finalize(() => this.busy.set(false))).subscribe({next:results => {
@@ -315,7 +309,7 @@ export class CoachingCurriculumManagerComponent implements OnInit {
   discard() { const n = this.pending(); this.pending.set(null); if (n) this.open(n); }
   private open(n: Node) {
     this.detailRequest?.unsubscribe(); this.error.set(''); this.message.set(''); this.editing.set(false); this.detailLoading.set(true);
-    this.detailRequest = this.http.get<{data:Node}>(`${this.base}/${n.kind}/${n.id}`).pipe(takeUntilDestroyed(this.destroy)).subscribe({
+    this.detailRequest = this.nodeOf(n.kind,n.id).pipe(takeUntilDestroyed(this.destroy)).subscribe({
       next:r => { this.apply(r.data); this.detailLoading.set(false); },error:e => { this.detailLoading.set(false); this.fail(e); }
     });
   }
@@ -327,7 +321,7 @@ export class CoachingCurriculumManagerComponent implements OnInit {
     this.form = { ...this.empty(),name:n.name,parentId:n.parentId,gradeNumber:n.gradeNumber ?? null,examCode:n.examCode ?? null,displayOrder:n.displayOrder ?? null,estimatedMinutes:n.estimatedMinutes ?? null,yieldWeight:n.yieldWeight ?? 3,
       sessions:(n.sessions ?? []).map(s => ({id:s.id,date:s.date,label:s.label,applicationStart:s.applicationStart ?? '',applicationEnd:s.applicationEnd ?? ''})),code:n.code ?? '',officialTopicId:n.officialTopicId ?? null,sourcePage:n.sourceKind === 'ExamSkill' ? null : n.sourcePage ?? 1,notes:n.notes ?? '',
       academicYearStart:n.academicYearStart ?? new Date().getFullYear(),academicYearEnd:n.academicYearEnd ?? new Date().getFullYear(),sourceUrl:n.sourceUrl ?? '',documentSha256:n.documentSha256 ?? '',scopeEvidenceUrl:n.scopeEvidenceUrl ?? '',outcomeCount:n.outcomeCount ?? 1,lessonPeriods:n.lessonPeriods ?? null,curriculumVersionId:n.curriculumVersionId ?? null };
-    this.initial = JSON.stringify(this.form); this.moveConfirmed = false; this.statusConfirmed = false; this.deleteConfirmation = ''; this.estimateConfirmation = ''; this.destinationId = ''; this.destinations.set([]); this.sessionsValid.set(true);
+    this.initial = JSON.stringify(this.form); this.moveConfirmed = false; this.statusConfirmed = false; this.estimateConfirmation = ''; this.destinationId = ''; this.destinations.set([]); this.sessionsValid.set(true);
     this.sourceTopicId = n.mappings?.[0]?.topicId ?? ''; this.destinationKind = n.kind === 'lessons' ? 'exams' : n.kind === 'units' ? 'lessons' : n.kind === 'outcomes' ? 'topics' : 'units';
     const estimate = n.estimates?.find(x => x.isPublished) ?? n.estimates?.[0];
     this.learningMinutes = estimate?.learningMinutes ?? 0; this.practiceMinutes = estimate?.practiceMinutes ?? 0; this.checkMinutes = estimate?.checkMinutes ?? 0;
@@ -351,7 +345,7 @@ export class CoachingCurriculumManagerComponent implements OnInit {
     this.detailRequest?.unsubscribe(); this.detailLoading.set(false);
     if (this.kind !== 'topics' || parent?.kind !== 'topics') return;
     this.detailLoading.set(true);
-    this.detailRequest=this.http.get<{data:Node}>(`${this.base}/topics/${parent.id}`).pipe(takeUntilDestroyed(this.destroy)).subscribe({next:r => { this.selected.set(r.data); this.detailLoading.set(false); },error:e => { this.detailLoading.set(false); this.fail(e); }});
+    this.detailRequest=this.nodeOf('topics',parent.id).pipe(takeUntilDestroyed(this.destroy)).subscribe({next:r => { this.selected.set(r.data); this.detailLoading.set(false); },error:e => { this.detailLoading.set(false); this.fail(e); }});
   }
   cancel() { this.detailRequest?.unsubscribe(); this.detailLoading.set(false); this.editing.set(false); this.creating.set(false); this.error.set(''); this.pending.set(null); this.pendingTab=''; }
   save() {
@@ -365,19 +359,13 @@ export class CoachingCurriculumManagerComponent implements OnInit {
       && (!Number.isInteger(r.estimatedMinutes) || r.estimatedMinutes < 1 || r.estimatedMinutes > MAX_TOPIC_MINUTES)) {
       this.error.set(`Konu çalışma süresi 1–${MAX_TOPIC_MINUTES} dakika olmalıdır.`); return;
     }
-    if (this.owner.owned()) { this.write(this.saveToCurriculum(r,n),'Kayıt kaydedildi.',true); return; }
-    let request=this.creating() ? this.http.post<{data:Node}>(`${this.base}/${this.kind}`,r) : this.http.put<{data:Node}>(`${this.base}/${this.kind}/${n!.id}`,r);
-    if (this.creating() && this.activateAfterCreate && ['lessons','units','topics'].includes(this.kind)) request=request.pipe(switchMap(created =>
-      this.http.put<{data:Node}>(`${this.base}/${created.data.kind}/${created.data.id}/status`,{fingerprint:created.data.fingerprint,reason:r.reason,isActive:true}).pipe(catchError(() => {
-        this.apply(created.data); return throwError(() => ({error:{message:'Kayıt oluşturuldu; etkinleştirilemedi. Üst kaydın aktifliğini kontrol edip bu kaydı etkinleştirin.'}}));
-      }))));
-    this.write(request,'Kayıt kaydedildi.',true);
+    this.write(this.saveToCurriculum(r,n),'Kayıt kaydedildi.',true);
   }
   searchDestinations(page = 1) {
     this.destinationRequest?.unsubscribe(); this.destinationPage = page; this.destinationId = ''; this.moveConfirmed = false; this.destinationLoading.set(true);
     let params = this.params(this.destinationKind,null,page,this.destinationSearch).set('all','true');
     if (this.destinationKind !== 'exams' && this.filters.examCode) params=params.set('examCode',this.filters.examCode);
-    this.destinationRequest = this.http.get<{data:Page}>(`${this.base}/children`,{params}).pipe(takeUntilDestroyed(this.destroy)).subscribe({ next:r => {
+    this.destinationRequest = this.page(params).pipe(takeUntilDestroyed(this.destroy)).subscribe({ next:r => {
       this.destinations.set(r.data.items.filter(x => x.id !== this.selected()?.id)); this.destinationTotal.set(r.data.totalCount); this.destinationLoading.set(false);
     },error:e => { this.destinationLoading.set(false); this.fail(e); } });
   }
@@ -386,48 +374,34 @@ export class CoachingCurriculumManagerComponent implements OnInit {
     const n = this.selected(); if (this.creating() || this.busy() || !n || !this.destinationId || !this.moveConfirmed || this.form.reason.trim().length < 5 || this.dirtyFields() || this.durationDirty()) return;
     const target = this.destinations().find(x => x.id === this.destinationId);
     if (!await this.toaster.confirm(`“${n.name}” ${target ? `“${target.path || target.name}” altına` : 'seçilen konuma'} taşınsın mı?`,{title:'Taşıma',confirmText:'Taşı',cancelText:'Vazgeç'}) || this.destroy.destroyed) return;
-    if (this.owner.owned()) {
-      const copy=this.moveCopy && ['units','topics'].includes(n.kind);
-      this.write(this.owner.applied(this.owner.move(n.kind,n.id,{destinationId:this.destinationId,reason:this.form.reason.trim(),sourceTopicId:this.sourceTopicId || null,copy}))
-        .pipe(switchMap(moved => this.coachingNode(n.kind,moved.id))),
-        moved => moved.data.id === n.id ? 'Taşıma tamamlandı: aynı kayıt yeni konuma taşındı.' : 'Yeni konumda kopyası oluşturuldu; eski kayıt pasife alındı ve eski planlar korundu.');
-      return;
-    }
-    this.write(this.http.post<{data:Node}>(`${this.base}/${n.kind}/${n.id}/move`,{destinationId:this.destinationId,fingerprint:n.fingerprint,reason:this.form.reason.trim(),sourceTopicId:this.sourceTopicId || null}),
-      moved => moved.data.id === n.id ? 'Taşıma tamamlandı: aynı kayıt yeni konuma taşındı.' : 'Kayıt plan veya öğrenci kayıtlarında kullanımda olduğu için yeni konumda kopyası oluşturuldu; eski kayıt pasife alındı ve eski planlar korundu.');
+    const copy=this.moveCopy && ['units','topics'].includes(n.kind);
+    this.write(this.cm.move(n.kind,n.id,{destinationId:this.destinationId,fingerprint:n.fingerprint,reason:this.form.reason.trim(),sourceTopicId:this.sourceTopicId || null,copy})
+      .pipe(switchMap(moved => this.nodeOf(n.kind,moved.id))),
+      moved => moved.data.id === n.id ? 'Taşıma tamamlandı: aynı kayıt yeni konuma taşındı.' : 'Yeni konumda kopyası oluşturuldu; eski kayıt pasife alındı ve eski planlar korundu.');
   }
   async setActive() {
     const n = this.selected(); if (!n || this.busy() || this.dirtyFields() || this.durationDirty() || !this.statusConfirmed || this.form.reason.trim().length < 5) return;
     if (!await this.toaster.confirm(`“${n.name}” ${n.isActive ? 'pasife alınsın' : 'etkinleştirilsin'} mi?`,{title:'Kullanım durumu',confirmText:n.isActive ? 'Pasife al' : 'Etkinleştir',cancelText:'Vazgeç'}) || this.destroy.destroyed) return;
-    if (this.owner.owned()) {
-      this.write(this.owner.applied(this.owner.status(n.kind,n.id,!n.isActive,this.form.reason.trim())).pipe(switchMap(() => this.coachingNode(n.kind,n.id))),'Kullanım durumu güncellendi.');
-      return;
-    }
-    this.write(this.http.put<{data:Node}>(`${this.base}/${n.kind}/${n.id}/status`,{fingerprint:n.fingerprint,reason:this.form.reason.trim(),isActive:!n.isActive}),'Kullanım durumu güncellendi.');
+    this.write(this.cm.status(n.kind,n.id,n.fingerprint,!n.isActive,this.form.reason.trim()).pipe(switchMap(() => this.nodeOf(n.kind,n.id))),'Kullanım durumu güncellendi.');
   }
   dirtyFields() { const current = JSON.parse(this.initial || '{}') as Partial<Form>; return JSON.stringify({...this.form,reason:current.reason}) !== this.initial; }
-  async remove() {
-    const n = this.selected(); if (this.owner.owned() || !n?.canDelete || this.creating() || this.busy() || this.deleteConfirmation !== 'SİL' || this.form.reason.trim().length < 5) return;
-    if (!await this.toaster.confirm(`“${n.name}” kalıcı olarak silinsin mi? Bu işlem geri alınamaz.`,{title:'Kalıcı silme',confirmText:'Kalıcı sil',cancelText:'Vazgeç'}) || this.destroy.destroyed) return;
-    this.busy.set(true); this.error.set('');
-    this.http.delete(`${this.base}/${n.kind}/${n.id}`,{body:{fingerprint:n.fingerprint,reason:this.form.reason.trim(),confirmId:n.id}}).pipe(takeUntilDestroyed(this.destroy),finalize(() => this.busy.set(false))).subscribe({
-      next:() => { this.editing.set(false); this.selected.set(null); this.message.set('Kullanılmayan kayıt silindi.'); this.refreshList(); },error:e => this.fail(e)
-    });
-  }
+  /** Outcomes are created under an official programme ("Kaynak program") and one of its topic groups. */
   loadEditions() {
-    this.http.get<{data:Edition[]}>(this.outcomeBase).pipe(takeUntilDestroyed(this.destroy)).subscribe({next:r => this.editions.set(r.data),error:e => this.fail(e)});
+    this.page(curriculumParams({kind:'programs',all:true,page:1,pageSize:200})).pipe(takeUntilDestroyed(this.destroy)).subscribe({next:r => this.editions.set(r.data.items.map(x =>
+      ({id:x.id,code:x.code ?? '',subjectName:x.name,academicYearStart:x.academicYearStart ?? 0,academicYearEnd:x.academicYearEnd ?? 0}))),error:e => this.fail(e)});
   }
   selectEdition() {
     this.editionRequest?.unsubscribe(); this.officialTopics.set([]); this.form.officialTopicId = null;
     if (!this.editionId) return;
-    this.editionRequest = this.http.get<{data:{officialTopics:{id:string;name:string;lessonPeriods:number}[]}}>(`${this.outcomeBase}/${this.editionId}`).pipe(takeUntilDestroyed(this.destroy)).subscribe({next:r => this.officialTopics.set(r.data.officialTopics),error:e => this.fail(e)});
+    this.editionRequest = this.page(curriculumParams({kind:'programTopics',parentId:this.editionId,page:1,pageSize:200})).pipe(takeUntilDestroyed(this.destroy))
+      .subscribe({next:r => this.officialTopics.set(r.data.items.map(x => ({id:x.id,name:x.name,lessonPeriods:x.lessonPeriods ?? 0}))),error:e => this.fail(e)});
   }
   // ---- topic–outcome links (KM7) ----
   pendingMappings() { return (this.selected()?.mappings ?? []).filter(m => this.mappingStatus(m) === 'pending'); }
   private reviewKeys(items: { topicId: string; outcomeId: string }[],decision: MappingDecision,done: (r: BulkResult) => string) {
     const reason=this.form.reason.trim(); const n=this.selected(); if (!n || !items.length) return;
     this.write(from(chunk(items,BULK_LIMIT)).pipe(concatMap(part => this.api.reviewMappings(part,decision,reason)),toArray(),map(results => this.merge(results)),
-      switchMap(total => { this.bulkSkipped.set(total.skipped); return this.http.get<{data:Node}>(`${this.base}/${n.kind}/${n.id}`).pipe(map(r => ({...r,total}))); })),
+      switchMap(total => { this.bulkSkipped.set(total.skipped); return this.nodeOf(n.kind,n.id).pipe(map(r => ({...r,total}))); })),
       res => done(res.total),true,true);
   }
   private reasonReady() {
@@ -448,21 +422,16 @@ export class CoachingCurriculumManagerComponent implements OnInit {
     }
     this.reviewKeys([{topicId:m.topicId,outcomeId:n.id}],decision,r => r.changed ? (decision === 'approve' ? 'Bağlantı onaylandı.' : decision === 'reject' ? 'Bağlantı reddedildi.' : 'Bağlantının onayı kaldırıldı.') : 'Bağlantı değişmedi.');
   }
-  async removeMapping(m: Mapping) {
-    const n=this.selected(); if (!n || !this.reasonReady()) return;
-    if (!await this.toaster.confirm(`“${m.path}” ile bu kazanım arasındaki bağlantı kaldırılsın mı? Planlarda veya yayınlanmış süre paylarında kullanılan bağlantı kaldırılamaz.`,{title:'Bağlantıyı kaldır',confirmText:'Kaldır',cancelText:'Vazgeç'}) || this.destroy.destroyed) return;
-    this.write(this.api.deleteMapping({topicId:m.topicId,outcomeId:n.id},this.form.reason.trim()).pipe(switchMap(() => this.http.get<{data:Node}>(`${this.base}/${n.kind}/${n.id}`))),'Bağlantı kaldırıldı.',true,true);
-  }
   /** KM7: approve every link of the open topic in one request ("Bağlantıları onayla" from a topic). */
   async approveTopicLinks() {
     const n=this.selected(); if (!n || n.kind !== 'topics' || !this.reasonReady()) return;
     if (!await this.toaster.confirm(`“${n.name}” konusunun bekleyen kazanım bağlantıları onaylansın mı?`,{title:'Bağlantıları onayla',confirmText:'Onayla',cancelText:'Vazgeç'}) || this.destroy.destroyed) return;
     const reason=this.form.reason.trim();
     const params=new HttpParams().set('kind','outcomes').set('parentId',n.id).set('page',1).set('pageSize',200);
-    this.write(this.http.get<{data:Page}>(`${this.base}/children`,{params}).pipe(map(r => r.data.items.map(o => ({topicId:n.id,outcomeId:o.id}))),
+    this.write(this.page(params).pipe(map(r => r.data.items.map(o => ({topicId:n.id,outcomeId:o.id}))),
       switchMap(keys => keys.length ? from(chunk(keys,BULK_LIMIT)).pipe(concatMap(part => this.api.reviewMappings(part,'approve',reason)),toArray()) : of([] as BulkResult[])),
       map(results => this.merge(results)),
-      switchMap(total => { this.bulkSkipped.set(total.skipped); return this.http.get<{data:Node}>(`${this.base}/topics/${n.id}`).pipe(map(r => ({...r,total}))); })),
+      switchMap(total => { this.bulkSkipped.set(total.skipped); return this.nodeOf('topics',n.id).pipe(map(r => ({...r,total}))); })),
       res => res.total.changed || res.total.skipped.length ? `${res.total.changed} bağlantı onaylandı.` : 'Bu konuya bağlı kazanım yok.',false,true);
   }
   /** KM7: the outcomes linked to the open topic, loaded on demand. */
@@ -470,19 +439,13 @@ export class CoachingCurriculumManagerComponent implements OnInit {
     const n=this.selected(); if (!n || n.kind !== 'topics') return;
     this.topicOutcomesLoading.set(true);
     const params=new HttpParams().set('kind','outcomes').set('parentId',n.id).set('page',1).set('pageSize',200);
-    this.http.get<{data:Page}>(`${this.base}/children`,{params}).pipe(takeUntilDestroyed(this.destroy),finalize(() => this.topicOutcomesLoading.set(false)))
+    this.page(params).pipe(takeUntilDestroyed(this.destroy),finalize(() => this.topicOutcomesLoading.set(false)))
       .subscribe({next:r => { if (this.selected()?.id === n.id) this.topicOutcomes.set(r.data.items); },error:e => this.fail(e)});
   }
   async rejectTopicLink(o: Node) {
     const n=this.selected(); if (!n || n.kind !== 'topics' || !this.reasonReady()) return;
     if (!await this.toaster.confirm(`“${o.name}” bağlantısı reddedilsin mi? Kayıt geçmiş için saklanır; planlamada kullanılmaz ve konunun silinmesini engellemez.`,{title:'Bağlantıyı reddet',confirmText:'Reddet',cancelText:'Vazgeç'}) || this.destroy.destroyed) return;
     this.reviewKeys([{topicId:n.id,outcomeId:o.id}],'reject',r => { if (r.changed) this.topicOutcomes.update(rows => rows.filter(x => x.id !== o.id)); return r.changed ? 'Bağlantı reddedildi.' : 'Bağlantı değişmedi.'; });
-  }
-  async removeTopicLink(o: Node) {
-    const n=this.selected(); if (!n || n.kind !== 'topics' || !this.reasonReady()) return;
-    if (!await this.toaster.confirm(`“${o.code ? o.code + ' ' : ''}${o.name}” kazanımının bu konuyla bağlantısı kaldırılsın mı? Planlarda veya yayınlanmış süre paylarında kullanılan bağlantı kaldırılamaz.`,{title:'Bağlantıyı kaldır',confirmText:'Kaldır',cancelText:'Vazgeç'}) || this.destroy.destroyed) return;
-    this.write(this.api.deleteMapping({topicId:n.id,outcomeId:o.id},this.form.reason.trim()).pipe(switchMap(() => this.http.get<{data:Node}>(`${this.base}/topics/${n.id}`))),
-      () => { this.topicOutcomes.update(rows => rows.filter(x => x.id !== o.id)); return 'Bağlantı kaldırıldı.'; },false,true);
   }
   // ---- duration estimate with topic shares (KM7) ----
   approvedTopicIds() { return (this.selected()?.mappings ?? []).filter(m => this.mappingStatus(m) === 'approved').map(m => m.topicId); }
@@ -525,12 +488,14 @@ export class CoachingCurriculumManagerComponent implements OnInit {
     if (!this.sharesValid()) { this.error.set('Konu payları her süre bileşeninin toplamına eşit olmalı ve her konuya en az 1 dakika ayrılmalıdır.'); return; }
     const topicShares = this.needsShares() ? this.shares.map(s => ({topicId:s.topicId,learningMinutes:s.learningMinutes,practiceMinutes:s.practiceMinutes,checkMinutes:s.checkMinutes,scopeDescription:s.scopeDescription.trim()})) : undefined;
     let created = false;
-    const request = this.http.post<{data:Estimate}>(`${this.outcomeBase}/${n.id}/estimates`,{learningMinutes:this.learningMinutes,practiceMinutes:this.practiceMinutes,checkMinutes:this.checkMinutes,
-      confidence:this.confidence,evidence:this.durationEvidence.trim(),reason:this.form.reason.trim(),...(topicShares ? {topicShares} : {})}).pipe(switchMap(r => {
+    const reason=this.form.reason.trim();
+    const request = this.cm.createEstimate(n.id,{learningMinutes:this.learningMinutes,practiceMinutes:this.practiceMinutes,checkMinutes:this.checkMinutes,
+      confidence:this.confidence,evidence:this.durationEvidence.trim(),reason,...(topicShares ? {topicShares} : {})}).pipe(switchMap(r => {
         created = true;
-        return this.publishDuration
-          ? this.http.put(`${this.outcomeBase}/estimates/${r.data.id}/publication`,{reason:this.form.reason.trim()}).pipe(switchMap(() => this.http.get<{data:Node}>(`${this.base}/outcomes/${n.id}`)))
-          : this.http.get<{data:Node}>(`${this.base}/outcomes/${n.id}`);
+        const newest = [...r.estimates].sort((a,b) => b.number - a.number)[0];
+        return this.publishDuration && newest
+          ? this.cm.setEstimatePublished(n.id,newest.id,true,reason).pipe(switchMap(() => this.nodeOf('outcomes',n.id)))
+          : this.nodeOf('outcomes',n.id);
       }),catchError(e => {
         if (created) return throwError(() => ({error:{message:'Süre sürümü oluşturuldu; sonraki işlem tamamlanamadı. Kaydı yeniden açıp süre geçmişini kontrol edin; yeniden sürüm oluşturmayın.'}}));
         return throwError(() => e);
@@ -540,19 +505,13 @@ export class CoachingCurriculumManagerComponent implements OnInit {
   publish(estimate: Estimate) {
     const n = this.selected(); if (!n || this.busy() || this.form.reason.trim().length < 5) return;
     if (this.dirtyFields()) { this.error.set('Önce kazanım metni ve alan değişikliklerini kaydedin.'); return; }
-    this.write(this.http.put(`${this.outcomeBase}/estimates/${estimate.id}/publication`,{reason:this.form.reason.trim()}).pipe(switchMap(() => this.http.get<{data:Node}>(`${this.base}/outcomes/${n.id}`))),'Süre sürümü yayınlandı.',true);
+    this.write(this.cm.setEstimatePublished(n.id,estimate.id,true,this.form.reason.trim()).pipe(switchMap(() => this.nodeOf('outcomes',n.id))),'Süre sürümü yayınlandı.',true);
   }
   async withdrawEstimate(e: Estimate) {
     const n = this.selected(); if (!n || this.busy() || this.estimateConfirmation !== e.id || this.form.reason.trim().length < 5) return;
     if (this.dirtyFields()) { this.error.set('Önce kazanım metni ve alan değişikliklerini kaydedin.'); return; }
     if (!await this.toaster.confirm(`Sürüm ${e.number} yayından kaldırılsın mı? Eski planların süreleri korunur.`,{title:'Yayından kaldır',confirmText:'Yayından kaldır',cancelText:'Vazgeç'}) || this.destroy.destroyed) return;
-    this.write(this.http.put<{data:Node}>(`${this.base}/outcomes/${n.id}/estimates/${e.id}/publication`,{fingerprint:n.fingerprint,reason:this.form.reason.trim(),isActive:false}),'Süre sürümü yayından kaldırıldı. Eski planların süreleri korundu.',true);
-  }
-  async deleteEstimate(e: Estimate) {
-    const n = this.selected(); if (!n || this.busy() || n.usedEstimateIds?.includes(e.id) || this.estimateConfirmation !== e.id || this.deleteConfirmation !== 'SİL' || this.form.reason.trim().length < 5) return;
-    if (this.dirtyFields()) { this.error.set('Önce kazanım metni ve alan değişikliklerini kaydedin.'); return; }
-    if (!await this.toaster.confirm(`Sürüm ${e.number} kalıcı olarak silinsin mi? Bu işlem geri alınamaz.`,{title:'Kalıcı silme',confirmText:'Kalıcı sil',cancelText:'Vazgeç'}) || this.destroy.destroyed) return;
-    this.write(this.http.delete<{data:Node}>(`${this.base}/outcomes/${n.id}/estimates/${e.id}`,{body:{fingerprint:n.fingerprint,reason:this.form.reason.trim(),confirmId:e.id}}),'Kullanılmamış süre sürümü silindi.',true);
+    this.write(this.cm.setEstimatePublished(n.id,e.id,false,this.form.reason.trim()).pipe(switchMap(() => this.nodeOf('outcomes',n.id))),'Süre sürümü yayından kaldırıldı. Eski planların süreleri korundu.',true);
   }
   total(estimate: Estimate) { return estimate.learningMinutes + estimate.practiceMinutes + estimate.checkMinutes; }
   /** Reloads the open record after an embedded editor (YKS scope, outcome source) saved. */
@@ -572,27 +531,36 @@ export class CoachingCurriculumManagerComponent implements OnInit {
     this.api.qualityCsv({examCode:this.filters.examCode || undefined,lessonId:this.filters.lessonId || undefined,issue:this.filters.issue || undefined}).pipe(takeUntilDestroyed(this.destroy)).subscribe({next:blob => { void saveCsvAsXlsx(blob,'mufredat-kalite.xlsx','Kalite'); },error:e => this.fail(e)});
   }
   // ---- shared ----
-  /** Koçluk's view of a node (its copy, with Koçluk's own fields). */
-  private coachingNode(kind: string,id: string) { return this.http.get<{data:Node}>(`${this.base}/${kind}/${id}`); }
+  /** A page of the curriculum service's tree in the editor's shape. */
+  private page(params: HttpParams): Observable<{data:Page}> {
+    return this.cm.children(params).pipe(map(r => ({data:{items:r.items.map(toNode),totalCount:r.total,pageNumber:r.page,pageSize:r.pageSize}})));
+  }
+  /** A node with an exam's sittings or an outcome's duration estimates. */
+  private nodeOf(kind: string,id: string): Observable<{data:Node}> {
+    const node=this.cm.node(kind,id).pipe(map(toNode));
+    if (kind !== 'topics') return node.pipe(map(data => ({data})));
+    // A topic shows how many outcomes are linked to it (moving them to a new sub-topic needs the admin's consent).
+    return forkJoin({data:node,outcomes:this.cm.children(curriculumParams({kind:'outcomes',parentId:id,page:1,pageSize:1}))})
+      .pipe(map(x => ({data:{...x.data,topicOutcomeCount:x.outcomes.total}})));
+  }
   /**
-   * 4c: the curriculum fields go to the curriculum service (with the fingerprint it shows), the waiting change sets are applied,
-   * then Koçluk's own fields of the same form are saved in Koçluk: topic minutes and yield weight, exam sessions.
+   * One form, one request: the curriculum service saves a topic's minutes and yield weight with the node. An exam's sittings are
+   * replaced after the exam itself; a new lesson, unit or topic is activated when the admin asked for it.
    */
   private saveToCurriculum(r: Omit<Form,'sessions'> & {sessions?: unknown[]; fingerprint?: string},n: Node | null): Observable<{data:Node}> {
-    const {estimatedMinutes,yieldWeight,sessions,fingerprint,...fields}=r; void fingerprint;
+    const {sessions,fingerprint,estimatedMinutes,yieldWeight,...rest}=r;
     const kind=this.kind; const reason=r.reason;
-    let write=this.creating() ? this.owner.save(kind,null,fields) : this.owner.edit(kind,n!.id,fields);
+    const fields=kind === 'topics' ? {...rest,estimatedMinutes,yieldWeight} : rest;
+    let write: Observable<CurriculumNodeView>=this.creating() ? this.cm.save(kind,null,fields) : this.cm.save(kind,n!.id,{...fields,fingerprint});
     if (this.creating() && this.activateAfterCreate && ['lessons','units','topics'].includes(kind))
-      write=write.pipe(switchMap(created => this.owner.status(kind,created.id,true,reason).pipe(catchError(() =>
-        throwError(() => ({error:{message:'Kayıt oluşturuldu; etkinleştirilemedi. Üst kaydın aktifliğini kontrol edip bu kaydı etkinleştirin.'}}))))));
-    return this.owner.applied(write).pipe(switchMap(saved => this.coachingNode(kind,saved.id)),switchMap(current => {
-      const node=current.data;
-      if (kind === 'topics' && (node.estimatedMinutes ?? null) !== (estimatedMinutes ?? null) || kind === 'topics' && node.yieldWeight !== yieldWeight)
-        return this.api.patchTopics([{id:node.id,version:node.version ?? '',estimatedMinutes,yieldWeight}],reason).pipe(switchMap(() => this.coachingNode(kind,node.id)));
-      if (kind === 'exams' && sessions)
-        return this.http.put<{data:Node}>(`${this.base}/exams/${node.id}/sessions`,{sessions,fingerprint:node.fingerprint,reason});
-      return of(current);
-    }));
+      // A failed activation opens the created (passive) record, so a retry edits it instead of creating a duplicate.
+      write=write.pipe(switchMap(created => this.cm.activate(created,reason).pipe(catchError(() => {
+        this.apply(toNode(created));
+        return throwError(() => ({error:{message:'Kayıt oluşturuldu; etkinleştirilemedi. Üst kaydın aktifliğini kontrol edip bu kaydı etkinleştirin.'}}));
+      }))));
+    if (kind === 'exams' && sessions)
+      write=write.pipe(switchMap(saved => this.cm.saveSessions(saved.id,sessions,reason).pipe(map(() => saved))));
+    return write.pipe(switchMap(saved => this.nodeOf(kind,saved.id)));
   }
   private write<T extends {data:Node}>(request: Observable<T>,message: string | ((r: T) => string),preserveDuration = false,linksChanged = false) {
     this.busy.set(true); this.error.set(''); this.message.set('');
@@ -605,5 +573,19 @@ export class CoachingCurriculumManagerComponent implements OnInit {
     if (this.kind === 'exams') this.loadExams();
   }
   private params(kind: Kind,parent: string | null,page: number,search: string) { let p = new HttpParams().set('kind',kind).set('page',page); if (parent) p = p.set('parentId',parent); if (search.trim()) p = p.set('search',search.trim()); return p; }
-  private fail(e: {error?:{message?:unknown}}) { this.error.set(typeof e?.error?.message === 'string' ? e.error.message : 'İşlem tamamlanamadı. Girdiğiniz bilgiler korundu. Yeniden deneyin.'); }
+  /** The service's message: a rule (message) or a conflict / missing record (problem detail). */
+  private fail(e: {error?:{message?:unknown;detail?:unknown}}) {
+    const text=typeof e?.error?.message === 'string' ? e.error.message : typeof e?.error?.detail === 'string' ? e.error.detail : null;
+    this.error.set(text ?? 'İşlem tamamlanamadı. Girdiğiniz bilgiler korundu. Yeniden deneyin.');
+  }
+}
+
+/** The curriculum service's node in the editor's shape (nodes are deactivated there, never deleted). */
+function toNode(n: CurriculumNodeView): Node {
+  return {...n,parentId:n.parentId ?? null,parentKind:n.parentKind ?? null,code:n.code ?? undefined,examCode:n.examCode ?? null,officialTopicId:n.officialTopicId ?? undefined,
+    sourceKind:n.sourceKind ?? undefined,notes:n.notes ?? undefined,sourceUrl:n.sourceUrl ?? undefined,documentSha256:n.documentSha256 ?? undefined,
+    scopeEvidenceUrl:n.scopeEvidenceUrl ?? undefined,academicYearStart:n.academicYearStart ?? undefined,academicYearEnd:n.academicYearEnd ?? undefined,
+    outcomeCount:n.outcomeCount ?? undefined,version:n.fingerprint,
+    estimates:(n.estimates ?? []).map(e => ({...e})),sessions:n.sessions,
+    mappings:(n.mappings ?? []).map(m => ({topicId:m.topicId,path:m.path,evidence:m.evidence,status:m.status,isApproved:m.status === 'approved'}))} as Node;
 }
