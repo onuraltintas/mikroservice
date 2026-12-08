@@ -24,7 +24,25 @@ public sealed class TestCatalog
         Db = db;
         Client = new InMemoryCurriculumClient();
         Client.BeforeRead = Refresh;
-        if (db is not null) Attached.AddOrUpdate(db, this);
+        if (db is null) return;
+        Attached.AddOrUpdate(db, this);
+        // The curriculum service's seeded exams (B4c: a Postgres test no longer finds them in Koçluk's tables).
+        // A test that adds its own exam with one of these codes replaces the seeded one.
+        foreach (var code in new[] { "LGS", "TYT", "AYT", "YDT", "TDP" })
+        {
+            var exam = StudyCatalogExam.Create(code, code); seeded.Add(exam); items.Add(exam);
+        }
+    }
+
+    private readonly List<StudyCatalogExam> seeded = [];
+
+    private void Put(object item)
+    {
+        if (item is StudyCatalogExam exam && seeded.Find(x => x.Code == exam.Code) is { } replaced && !ReferenceEquals(replaced, exam))
+        {
+            seeded.Remove(replaced); items.Remove(replaced);
+        }
+        items.Add(item);
     }
 
     /// <summary>The in-memory curriculum service; every list read sees the catalog as it is now.</summary>
@@ -36,11 +54,11 @@ public sealed class TestCatalog
     /// <summary>The catalog attached to <paramref name="db"/>, created on first use.</summary>
     public static TestCatalog For(CoachingDbContext db) => Attached.TryGetValue(db, out var catalog) ? catalog : new TestCatalog(db);
 
-    public T Add<T>(T item) where T : class { items.Add(item); return item; }
+    public T Add<T>(T item) where T : class { Put(item); return item; }
 
-    public void AddRange(params object[] values) => items.AddRange(values);
+    public void AddRange(params object[] values) { foreach (var value in values) Put(value); }
 
-    public void AddRange(IEnumerable<object> values) => items.AddRange(values);
+    public void AddRange(IEnumerable<object> values) { foreach (var value in values) Put(value); }
 
     public bool Remove(object item) => items.Remove(item);
 
