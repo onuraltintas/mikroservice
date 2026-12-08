@@ -75,7 +75,7 @@ public sealed class CoachingStaffStudyPlanTests(PostgresFixture postgres)
             var scope = new CoachingStudyPlanAccess(policy, identity, membership);
             var publisher = new RecordingStudyPublisher();
             var plans = new CoachingManualStudyPlanService(db, policy,
-                new CoachingAutomaticStudyPlanPreviewService(db, policy), publisher, scope);
+                new CoachingAutomaticStudyPlanPreviewService(db, policy), publisher, scope, curriculum: Coaching.Curriculum.IntegrationTests.CurriculumMirror.ExamsOf(db));
             // Effort is reported on the day the student worked (today in Turkey), so the plan
             // week starts today instead of on a fixed date that has since passed.
             var day = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Europe/Istanbul")));
@@ -106,7 +106,7 @@ public sealed class CoachingStaffStudyPlanTests(PostgresFixture postgres)
             var foreign = StudyPlanRevision.Create(Guid.NewGuid(), Guid.NewGuid(), 1, "Other student's private plan");
             db.StudyPlanRevisions.Add(foreign); await db.SaveChangesAsync(); db.ChangeTracker.Clear();
             Assert.Null(await plans.GetForStudentAsync(student, foreign.Id));
-            var reportService = new CoachingStudentStudyReportService(db, policy, scope);
+            var reportService = new CoachingStudentStudyReportService(db, policy, Coaching.Curriculum.IntegrationTests.CurriculumMirror.ExamsOf(db), scope);
             var report = await reportService.GetForStudentAsync(student, day, day.AddDays(6));
             Assert.Equal(1, report.CompletedTasks);
             Assert.Equal(40, report.ActualMinutes);

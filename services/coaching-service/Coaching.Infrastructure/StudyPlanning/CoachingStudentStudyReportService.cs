@@ -1,3 +1,4 @@
+using EduPlatform.Shared.Curriculum;
 using Coaching.Application.Authorization;
 using Coaching.Application.StudyPlanning;
 using Coaching.Domain.Entities;
@@ -9,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Coaching.Infrastructure.StudyPlanning;
 
 public sealed class CoachingStudentStudyReportService(CoachingDbContext db, ICoachingAccessPolicy access,
-    CoachingStudyPlanAccess? staffAccess = null) : IStudentStudyReportService
+    ICurriculumClient curriculum, CoachingStudyPlanAccess? staffAccess = null) : IStudentStudyReportService
 {
     public async Task<StudentStudyReport> GetForStudentAsync(Guid studentId, DateOnly fromDate, DateOnly toDate,
         CancellationToken cancellationToken = default)
@@ -67,8 +68,7 @@ public sealed class CoachingStudentStudyReportService(CoachingDbContext db, ICoa
         var rows = await CoachingStudyWorkReports.ReadAsync(db,student,fromDate,toDate,cancellationToken);
         var report = CoachingStudyWorkReports.Calculate(fromDate,toDate,rows);
         var topicIds = report.Topics.Where(x => x.TopicId.HasValue).Select(x => x.TopicId!.Value).ToArray();
-        var names = await db.StudyCatalogTopics.AsNoTracking().Where(x => Enumerable.Contains(topicIds, x.Id))
-            .ToDictionaryAsync(x => x.Id, x => x.Name, cancellationToken);
+        var names = await CoachingStudyCatalog.TopicNamesAsync(curriculum, topicIds, cancellationToken); // ADR-003 B3.4b
         var start = fromDate.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
         var end = toDate.ToDateTime(TimeOnly.MaxValue, DateTimeKind.Utc);
         var exams = await db.ExamResults.AsNoTracking()

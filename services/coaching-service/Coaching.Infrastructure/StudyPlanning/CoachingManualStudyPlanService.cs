@@ -1,3 +1,4 @@
+using EduPlatform.Shared.Curriculum;
 using Coaching.Application.Authorization;
 using Coaching.Application.Interfaces;
 using EduPlatform.Shared.Contracts.Events.Coaching;
@@ -13,8 +14,11 @@ namespace Coaching.Infrastructure.StudyPlanning;
 
 public sealed class CoachingManualStudyPlanService(CoachingDbContext db, ICoachingAccessPolicy access,
     IAutomaticStudyPlanPreviewService previews, ICoachingEventPublisher events,
-    CoachingStudyPlanAccess? staffAccess = null) : IManualStudyPlanService, IAutomaticStudyPlanDraftService
+    CoachingStudyPlanAccess? staffAccess = null, ICurriculumClient? curriculum = null) : IManualStudyPlanService, IAutomaticStudyPlanDraftService
 {
+    // ADR-003 B3.4b: lessons, topics and outcomes are the curriculum service's.
+    private ICurriculumClient Curriculum => curriculum ?? throw new InvalidOperationException("The curriculum client is not registered.");
+
     public Task<StudyPlanPage> ListAsync(int pageNumber, int pageSize, StudyPlanStatus? status, CancellationToken ct = default)
         => ListCoreAsync(pageNumber, pageSize, status, ct);
     public Task<StudyPlanPage> ListForStudentAsync(Guid student, int pageNumber, int pageSize, StudyPlanStatus? status, CancellationToken ct = default)
@@ -83,8 +87,11 @@ public sealed class CoachingManualStudyPlanService(CoachingDbContext db, ICoachi
             task.CorrectPlanning(task.Title,task.PlannedDate,first);
             if(questions!=task.PlannedQuestions)task.CorrectPlannedQuestions(questions);
             db.StudyPlanTasks.Add(second);
-            var links=await (from link in db.Set<StudyPlanTaskOutcome>() join outcome in db.Set<StudyCatalogOutcome>() on link.OutcomeId equals outcome.Id
-                where link.TaskId==task.Id orderby outcome.DisplayOrder,link.OutcomeId select link).ToArrayAsync(ct);
+            var stored=await db.Set<StudyPlanTaskOutcome>().Where(x=>x.TaskId==task.Id).ToArrayAsync(ct);
+            // Outcomes in their programme order (the lesson's bundle), as before.
+            var order=task.WeeklyLessonId is {} lessonId&&stored.Length>0&&await Curriculum.GetLessonBundleAsync(lessonId,ct) is {} bundle
+                ?bundle.Outcomes.ToDictionary(x=>x.Id,x=>x.DisplayOrder):new Dictionary<Guid,int>();
+            var links=stored.OrderBy(x=>order.TryGetValue(x.OutcomeId,out var rank)?rank:int.MaxValue).ThenBy(x=>x.OutcomeId).ToArray();
             var linked=links.Sum(x=>x.AllocatedMinutes);
             // The boundary is at the first half's share of the linked minutes (the same minute when the links fill the task).
             var boundary=(int)Math.Round(linked*(double)first/total,MidpointRounding.AwayFromZero);var used=0;
@@ -117,10 +124,10 @@ public sealed class CoachingManualStudyPlanService(CoachingDbContext db, ICoachi
             if(task is not null&&task.PlannedMinutes!=request.PlannedMinutes&&await db.Set<StudyPlanTaskOutcome>().AnyAsync(x=>x.TaskId==task.Id,ct))
                 throw Conflict("Kazanıma bağlı çalışmanın süresi korunur. Ek çalışma için yeni kart ekleyin.");
             if(task is not null&&request.LessonId!=task.WeeklyLessonId)throw Conflict("Mevcut çalışmanın ders ve kazanım bağlantıları değiştirilemez.");
-            StudyCatalogLesson? lesson=null;
+            CurriculumLesson? lesson=null;
             if(task is null){
                 if(!request.LessonId.HasValue||request.LessonId==Guid.Empty)throw new ArgumentException("Ders seçin.");
-                lesson=await db.StudyCatalogLessons.SingleOrDefaultAsync(x=>x.Id==request.LessonId&&x.IsActive,ct)
+                lesson=(await new CoachingStudyCatalog(Curriculum).ActiveLessonsAsync([request.LessonId.Value],ct)).SingleOrDefault()
                     ??throw new ArgumentException("Ders kullanılamıyor.");
                 if(await db.StudyPlanTasks.CountAsync(x=>x.RevisionId==id,ct)>=10000)throw Conflict("Planın çalışma sınırına ulaşıldı.");
             }
@@ -129,7 +136,7 @@ public sealed class CoachingManualStudyPlanService(CoachingDbContext db, ICoachi
                 throw Conflict("Bu saat başka bir çalışmayla çakışıyor. Boş bir saat seçin.");
             if(await others.SumAsync(x=>x.PlannedMinutes,ct)+request.PlannedMinutes>1440)throw Conflict("Bir güne 24 saatten fazla çalışma eklenemez.");
             // KocApp uyumu (22.11.2026): from the curriculum, a topic of the chosen lesson.
-            if(request.TopicId is {} topicId&&(task is not null||!await db.StudyCatalogTopics.AnyAsync(x=>x.Id==topicId&&x.LessonId==lesson!.Id&&x.IsActive,ct)))
+            if(request.TopicId is {} topicId&&(task is not null||!(await Curriculum.ResolveAsync([topicId],ct)).Values.Any(x=>x.Kind=="topic"&&x.LessonId==lesson!.Id&&x.IsActive)))
                 throw new ArgumentException(task is null?"Konu bu dersin konularından olmalı.":"Mevcut çalışmanın konusu değiştirilemez.");
             StudentResource? resource=null;
             if(request.ResourceId is {} resourceId)
@@ -280,8 +287,7 @@ public sealed class CoachingManualStudyPlanService(CoachingDbContext db, ICoachi
             if (await db.StudyPlanRevisions.AnyAsync(x => x.StudentId == student && x.Status == StudyPlanStatus.Draft, cancellationToken))
                 throw Conflict("Önce mevcut taslağınızı düzenleyin veya yayımlayın.");
             var ids = preview.Schedule.Tasks.Select(x => x.TopicId).Distinct().ToArray();
-            var names = await db.StudyCatalogTopics.AsNoTracking().Where(x => Enumerable.Contains(ids, x.Id))
-                .ToDictionaryAsync(x => x.Id, x => x.Name, cancellationToken);
+            var names = await CoachingStudyCatalog.TopicNamesAsync(Curriculum, ids, cancellationToken);
             var tasks = preview.Schedule.Tasks.Select(x => StudyPlanTask.Create(revision, x.PlannedDate,
                 names[x.TopicId], x.PlannedMinutes, x.TopicId)).ToList();
             // KocApp plan, phase 2: a topic with a part in one of the student's resources gets its next free part.
@@ -583,7 +589,7 @@ public sealed class CoachingManualStudyPlanService(CoachingDbContext db, ICoachi
         if (tasks.GroupBy(x => x.PlannedDate).Any(day => day.Sum(x => x.PlannedMinutes) > 1440))
             throw new ArgumentException("Bir güne 24 saatten fazla çalışma eklenemez.");
         var topics = tasks.Where(x => x.TopicId.HasValue).Select(x => x.TopicId!.Value).Distinct().ToArray();
-        if (topics.Length > 0 && await db.StudyCatalogTopics.CountAsync(x => Enumerable.Contains(topics, x.Id) && x.IsActive, cancellationToken) != topics.Length)
+        if (topics.Length > 0 && (await Curriculum.ResolveAsync(topics, cancellationToken)).Values.Count(x => x.Kind == "topic" && x.IsActive) != topics.Length)
             throw new ArgumentException("Seçilen konulardan biri kullanılamıyor.");
         return tasks;
     }

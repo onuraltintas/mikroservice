@@ -28,7 +28,7 @@ public sealed class CoachingStudentExamServiceTests(PostgresFixture postgres)
         try
         {
             var actor = new Actor(); var access = new CoachingAccessPolicy(actor);
-            var studyReports = new CoachingStudentStudyReportService(db, access);
+            var studyReports = new CoachingStudentStudyReportService(db, access, Coaching.Curriculum.IntegrationTests.CurriculumMirror.ExamsOf(db));
             Assert.Null((await studyReports.GetAsync(new(2026, 10, 1), new(2026, 10, 2))).CompletionPercentage);
             var ownPlan = StudyPlanRevision.Create(actor.UserId!.Value, Guid.NewGuid(), 1, "Own plan");
             ownPlan.Activate();
@@ -49,8 +49,8 @@ public sealed class CoachingStudentExamServiceTests(PostgresFixture postgres)
             db.Entry(unit).Property(x => x.IsActive).CurrentValue = true;
             db.Entry(topic).Property(x => x.IsActive).CurrentValue = true;
             await db.SaveChangesAsync(); db.ChangeTracker.Clear();
-            var service = new CoachingStudentExamService(db, access);
-            var topicPage = await new CoachingTopicSearchService(db).SearchAsync(null, null, null, 1, 20);
+            var service = new CoachingStudentExamService(db, access, Coaching.Curriculum.IntegrationTests.CurriculumMirror.ExamsOf(db));
+            var topicPage = await new CoachingTopicSearchService(Coaching.Curriculum.IntegrationTests.CurriculumMirror.ExamsOf(db)).SearchAsync(null, null, null, 1, 20);
             Assert.Equal(lesson.Id, topicPage.Items.Single().LessonId);
             var request = new StudentExamInput("My mock", ExamType.Mock, new(2026, 10, 1), 80, 100, 8, 1, 1,
                 [new(lesson.Id, topic.Id, 10, 8, 1, 1)]);
@@ -70,7 +70,7 @@ public sealed class CoachingStudentExamServiceTests(PostgresFixture postgres)
             await Assert.ThrowsAsync<ArgumentException>(() => service.CreateAsync(request with {
                 Lessons = [new(lesson.Id, Guid.NewGuid(), 10, 8, 1, 1)] }));
             var otherActor = new Actor();
-            var otherService = new CoachingStudentExamService(db, new CoachingAccessPolicy(otherActor));
+            var otherService = new CoachingStudentExamService(db, new CoachingAccessPolicy(otherActor), Coaching.Curriculum.IntegrationTests.CurriculumMirror.ExamsOf(db));
             Assert.Null(await otherService.GetAsync(created.Id));
             await Assert.ThrowsAsync<KeyNotFoundException>(() => otherService.ReplaceAsync(created.Id, new(request, replaced.Version)));
             var teacher = Exam.Create(Guid.NewGuid(), "Teacher result", ExamType.Mock, DateTime.UtcNow, 100);
@@ -113,7 +113,7 @@ public sealed class CoachingStudentExamServiceTests(PostgresFixture postgres)
         await db.Database.EnsureDeletedAsync(); await db.Database.EnsureCreatedAsync();
         try
         {
-            var actor = new Actor(); var service = new CoachingStudentExamService(db, new CoachingAccessPolicy(actor));
+            var actor = new Actor(); var service = new CoachingStudentExamService(db, new CoachingAccessPolicy(actor), Coaching.Curriculum.IntegrationTests.CurriculumMirror.ExamsOf(db));
             var request = new StudentExamInput("Deneme", ExamType.Mock, new(2026, 10, 1), 80, 100, 8, 1, 1, []);
 
             var first = await service.CreateAsync(request, "student-exam-key-0001");
@@ -142,7 +142,7 @@ public sealed class CoachingStudentExamServiceTests(PostgresFixture postgres)
         try
         {
             var actor = new Actor(); var access = new CoachingAccessPolicy(actor);
-            var service = new CoachingStudentExamService(db, access);
+            var service = new CoachingStudentExamService(db, access, Coaching.Curriculum.IntegrationTests.CurriculumMirror.ExamsOf(db));
 
             var created = await service.CreateAsync(new StudentExamInput("Evde çözdüm", ExamType.Mock, new(2026, 10, 1), null, 100, 8, 1, 1, []));
             Assert.Null(created.Score);
@@ -151,7 +151,7 @@ public sealed class CoachingStudentExamServiceTests(PostgresFixture postgres)
             Assert.True(row.HasNoScore); Assert.Equal(0m, row.Score); Assert.Null(row.DeclaredScore);
             Assert.Null((await service.ListAsync(1, 10)).Items.Single().Score);
             // No score to average: the study report has no exam group for it.
-            var report = await new CoachingStudentStudyReportService(db, access).GetAsync(new(2026, 10, 1), new(2026, 10, 2));
+            var report = await new CoachingStudentStudyReportService(db, access, Coaching.Curriculum.IntegrationTests.CurriculumMirror.ExamsOf(db)).GetAsync(new(2026, 10, 1), new(2026, 10, 2));
             Assert.Empty(report.ExamGroups);
 
             // A score added later is a score; taking it away again is not a zero.
@@ -175,7 +175,7 @@ public sealed class CoachingStudentExamServiceTests(PostgresFixture postgres)
         await db.Database.EnsureDeletedAsync(); await db.Database.EnsureCreatedAsync();
         try
         {
-            var actor = new Actor(); var service = new CoachingStudentExamService(db, new CoachingAccessPolicy(actor));
+            var actor = new Actor(); var service = new CoachingStudentExamService(db, new CoachingAccessPolicy(actor), Coaching.Curriculum.IntegrationTests.CurriculumMirror.ExamsOf(db));
             var profile = PracticeExamRules.Profiles.Single(x => x.Code == "LGS");
             var sections = profile.Sections.Select(x => new PracticeSectionAnswers(x.Code, 0, 0, x.QuestionCount)).ToArray();
             var total = sections.Sum(x => x.Empty);

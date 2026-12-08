@@ -240,6 +240,10 @@ CI'da).
      puan türü kapsamı, YÖKDİL alanı, yaprak konular, ünite sırası). Öğrenme kurulumunun kaydı, kataloğu ve görünümü ile
      profil değişince program seçimi buradan. Ad sıralaması Türkçe alfabe (önce veritabanının harmanlaması belirliyordu).
      Testler Koçluk'un katalog kopyasını `CurriculumMirror` ile istemciye yansıtır.
+   - **B3.4b (yapıldı):** konu arama, öğrenci denemeleri, kaynaklar, çalışma raporu, elle plan, deneme sonrası öneri ve
+     kişisel veri dışa aktarma dersleri, konuları ve kazanım sırasını müfredat servisinden okur (konu adları `resolve` ile).
+     Bu özelliklerin işi ve öğrenci verisi Koçluk'ta kalır. Dışa aktarma, müfredat servisi cevap vermezse konu adları
+     olmadan çıkar.
 6. **B3.5:** Koçluk'ta müfredat tablolarına giden yabancı anahtarlar kalkar (kimlikler kalır).
 
 **Sıra koşulu:** B3.2 ve sonrası üretime alınmadan önce müfredat servisi üretimde çalışıyor ve iki aktarma paketi

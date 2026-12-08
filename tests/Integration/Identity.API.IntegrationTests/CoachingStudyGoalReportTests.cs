@@ -31,7 +31,7 @@ public sealed class CoachingStudyGoalReportTests
         exam.AddResult(ExamResult.Create(exam.Id, actor.UserId.Value, 320));
         db.AddRange(goal, teacherGoal, institutionGoal, otherGoal, exam);
         await db.SaveChangesAsync();
-        var report = await new CoachingStudentStudyReportService(db, new CoachingAccessPolicy(actor))
+        var report = await new CoachingStudentStudyReportService(db, new CoachingAccessPolicy(actor), Coaching.Curriculum.IntegrationTests.CurriculumMirror.ExamsOf(db))
             .GetAsync(new(2026, 10, 1), new(2026, 10, 2));
 
         Assert.Equal(3, report.Goals.Count);
@@ -50,7 +50,7 @@ public sealed class CoachingStudyGoalReportTests
         Assert.Equal("CurrentGoalsWithRecordedProgress", report.GoalReason);
         Assert.DoesNotContain(report.Goals, x => x.GoalId == otherGoal.Id);
         Assert.Equal(30, (await db.AcademicGoals.SingleAsync(x => x.Id == goal.Id)).CurrentProgress);
-        var emptyPeriod = await new CoachingStudentStudyReportService(db, new CoachingAccessPolicy(actor))
+        var emptyPeriod = await new CoachingStudentStudyReportService(db, new CoachingAccessPolicy(actor), Coaching.Curriculum.IntegrationTests.CurriculumMirror.ExamsOf(db))
             .GetAsync(new(2026, 9, 1), new(2026, 9, 2));
         Assert.Equal("NoMatchingResults", emptyPeriod.Goals.Single(x => x.GoalId == goal.Id).ScoreAssessment.Reason);
     }
@@ -62,7 +62,7 @@ public sealed class CoachingStudyGoalReportTests
         db.AddRange(Enumerable.Range(0, 1001).Select(x => AcademicGoal.Create(actor.UserId!.Value, $"Goal {x}", GoalCategory.Other)));
         await db.SaveChangesAsync();
         var exception = await Assert.ThrowsAsync<BusinessRuleException>(() =>
-            new CoachingStudentStudyReportService(db, new CoachingAccessPolicy(actor)).GetAsync(new(2026, 10, 1), new(2026, 10, 2)));
+            new CoachingStudentStudyReportService(db, new CoachingAccessPolicy(actor), Coaching.Curriculum.IntegrationTests.CurriculumMirror.ExamsOf(db)).GetAsync(new(2026, 10, 1), new(2026, 10, 2)));
         Assert.Equal("StudyPlanning.GoalReportLimit", exception.Code);
     }
 
@@ -71,7 +71,7 @@ public sealed class CoachingStudyGoalReportTests
     {
         await using var db = Database(); var actor = new Actor { Roles = ["Teacher"] };
         await Assert.ThrowsAsync<BusinessRuleException>(() =>
-            new CoachingStudentStudyReportService(db, new CoachingAccessPolicy(actor)).GetAsync(new(2026, 10, 1), new(2026, 10, 2)));
+            new CoachingStudentStudyReportService(db, new CoachingAccessPolicy(actor), Coaching.Curriculum.IntegrationTests.CurriculumMirror.ExamsOf(db)).GetAsync(new(2026, 10, 1), new(2026, 10, 2)));
     }
 
     private static CoachingDbContext Database() => new(new DbContextOptionsBuilder<CoachingDbContext>()

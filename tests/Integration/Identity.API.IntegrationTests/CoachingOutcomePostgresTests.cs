@@ -108,7 +108,7 @@ public sealed class CoachingOutcomePostgresTests
             db.Add(hours); await db.SaveChangesAsync();
             var access = new CoachingAccessPolicy(f.Inner.Actor);
             var previews = new CoachingAutomaticStudyPlanPreviewService(db, access);
-            var plans = new CoachingManualStudyPlanService(db, access, previews, new NoopCoachingEventPublisher());
+            var plans = new CoachingManualStudyPlanService(db, access, previews, new NoopCoachingEventPublisher(), curriculum: Coaching.Curriculum.IntegrationTests.CurriculumMirror.ExamsOf(db));
             var r = new AutomaticStudyPreviewRequest(new(2026, 10, 19), 7, hours.Version, [new(topic.Id, null, [new(outcome.Id, estimate.Id)])]);
             var preview = await previews.PreviewAsync(r);
             var plan = await plans.CreateAutomaticDraftAsync(new("Kazanım pilotu", r, preview.ActiveRevisionId, preview.ActiveRevisionVersion));

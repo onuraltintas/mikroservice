@@ -76,7 +76,7 @@ public sealed class TeacherCalendarTests
         var done=StudyPlanTask.Create(original,new(2027,1,4),"Tamamlanan",30);done.Complete(12,0);
         f.Db.AddRange(past,today,future,done);await f.Db.SaveChangesAsync();f.Db.ChangeTracker.Clear();
         var directory=new OwnedCoachingDirectory(f.Db,accounts,f.User);var scope=new CoachingStudyPlanAccess(new CoachingAccessPolicy(f.User),directory,new DenyAdmin());
-        var plans=new CoachingManualStudyPlanService(f.Db,new CoachingAccessPolicy(f.User),new CoachingAutomaticStudyPlanPreviewService(f.Db,new CoachingAccessPolicy(f.User)),new CurriculumManagementTests.NoopPublisher(),scope);
+        var plans=new CoachingManualStudyPlanService(f.Db,new CoachingAccessPolicy(f.User),new CoachingAutomaticStudyPlanPreviewService(f.Db,new CoachingAccessPolicy(f.User)),new CurriculumManagementTests.NoopPublisher(),scope, curriculum: CurriculumMirror.ExamsOf(f.Db));
         var api=new CoachingTeacherStudyController(f.Db,directory,f.User,new FixedClock());
         var result=Assert.IsType<OkObjectResult>(await api.Overview(new(2027,1,4),new(2027,1,6),1,25,null,default));
         var data=Assert.IsType<TeacherStudyOverview>(result.Value);var row=Assert.Single(data.Items);

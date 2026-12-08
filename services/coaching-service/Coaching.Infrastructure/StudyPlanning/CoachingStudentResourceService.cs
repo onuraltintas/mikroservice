@@ -1,3 +1,4 @@
+using EduPlatform.Shared.Curriculum;
 using Coaching.Application.Authorization;
 using Coaching.Application.Interfaces;
 using Coaching.Application.StudyPlanning;
@@ -14,7 +15,7 @@ namespace Coaching.Infrastructure.StudyPlanning;
 /// resource was added plus the ranges of completed study tasks; "planned" counts the ranges of the active plan's open tasks.
 /// </summary>
 public sealed class CoachingStudentResourceService(CoachingDbContext db, ICoachingAccessPolicy access, CoachingStudyPlanAccess staff,
-    TimeProvider clock)
+    TimeProvider clock, ICurriculumClient curriculum)
 {
     public const int MaxResourcesPerStudent = 100;
 
@@ -134,8 +135,8 @@ public sealed class CoachingStudentResourceService(CoachingDbContext db, ICoachi
             .Select(x => new TaskRange(x.ResourceId!.Value, x.ResourceFrom, x.ResourceTo, x.IsCompleted, x.SkippedAt != null, x.RevisionId == active))
             .ToArrayAsync(ct);
         var topicIds = resources.SelectMany(x => x.Sections).Where(x => x.TopicId.HasValue).Select(x => x.TopicId!.Value).Distinct().ToArray();
-        var topics = topicIds.Length == 0 ? new Dictionary<Guid, string>()
-            : await db.StudyCatalogTopics.AsNoTracking().Where(x => Enumerable.Contains(topicIds, x.Id)).ToDictionaryAsync(x => x.Id, x => x.Name, ct);
+        // ADR-003 B3.4b: the topic names are the curriculum service's.
+        var topics = await CoachingStudyCatalog.TopicNamesAsync(curriculum, topicIds, ct);
         return resources.Select(resource => View(resource, ranges.Where(x => x.ResourceId == resource.Id).ToArray(), topics)).ToArray();
     }
 
@@ -207,8 +208,8 @@ public sealed class CoachingStudentResourceService(CoachingDbContext db, ICoachi
     private async Task RequireTopicsAsync(StudentResourceInput input, CancellationToken ct)
     {
         var topics = (input.Sections ?? []).Where(x => x?.TopicId is not null).Select(x => x.TopicId!.Value).Distinct().ToArray();
-        if (topics.Length > 0 && await db.StudyCatalogTopics.CountAsync(x => Enumerable.Contains(topics, x.Id) && x.IsActive
-                && (input.LessonId == null || x.LessonId == input.LessonId), ct) != topics.Length)
+        if (topics.Length > 0 && (await curriculum.ResolveAsync(topics, ct)).Values.Count(x => x.Kind == "topic" && x.IsActive
+                && (input.LessonId == null || x.LessonId == input.LessonId)) != topics.Length)
             throw new ArgumentException(input.LessonId is null ? "Bölümlerde seçilen konulardan biri kullanılamıyor."
                 : "Bölümlerin konuları kaynağın dersinden olmalı.");
     }
@@ -219,7 +220,7 @@ public sealed class CoachingStudentResourceService(CoachingDbContext db, ICoachi
         var lessonName = input.LessonName; var exam = input.ExamCode;
         if (input.LessonId is { } lessonId)
         {
-            var lesson = await db.StudyCatalogLessons.AsNoTracking().SingleOrDefaultAsync(x => x.Id == lessonId && x.IsActive, ct)
+            var lesson = (await new CoachingStudyCatalog(curriculum).ActiveLessonsAsync([lessonId], ct)).SingleOrDefault()
                 ?? throw new ArgumentException("Seçilen ders kullanılamıyor.");
             lessonName = lesson.Name.Length > 100 ? lesson.Name[..100] : lesson.Name;
             exam = string.IsNullOrWhiteSpace(exam) ? lesson.ExamCode : exam;

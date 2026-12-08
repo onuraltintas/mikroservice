@@ -1,3 +1,4 @@
+using EduPlatform.Shared.Curriculum;
 using Coaching.Application.Interfaces;
 using Coaching.Application.Queries.ExportCoachingData;
 using Coaching.Domain.Enums;
@@ -8,7 +9,7 @@ using System.Data;
 
 namespace Coaching.Infrastructure.Repositories;
 
-public sealed class CoachingDataExportRepository(CoachingDbContext context)
+public sealed class CoachingDataExportRepository(CoachingDbContext context, ICurriculumClient? curriculum = null)
     : ICoachingDataExportRepository
 {
     public async Task<CoachingDataExportDto> ExportStudentDataAsync(
@@ -213,8 +214,16 @@ public sealed class CoachingDataExportRepository(CoachingDbContext context)
         var ranges = tasks.Where(x => x.ResourceId.HasValue).Select(x => new Coaching.Infrastructure.StudyPlanning.CoachingStudentResourceService.TaskRange(
             x.ResourceId!.Value, x.ResourceFrom, x.ResourceTo, x.IsCompleted, x.SkippedAt != null, x.RevisionId == active)).ToArray();
         var topicIds = resources.SelectMany(x => x.Sections).Where(x => x.TopicId.HasValue).Select(x => x.TopicId!.Value).Distinct().ToArray();
-        var topics = await db.StudyCatalogTopics.AsNoTracking().Where(x => Enumerable.Contains(topicIds, x.Id)).ToDictionaryAsync(x => x.Id, x => x.Name, cancellationToken);
+        // ADR-003 B3.4b: topic names are the curriculum service's; the export goes out without them when it cannot answer.
+        var topics = await TopicNamesAsync(topicIds, cancellationToken);
         return resources.Select(resource => Coaching.Infrastructure.StudyPlanning.CoachingStudentResourceService.View(resource,
             ranges.Where(x => x.ResourceId == resource.Id).ToArray(), topics)).ToArray();
+    }
+
+    private async Task<IReadOnlyDictionary<Guid, string>> TopicNamesAsync(Guid[] ids, CancellationToken cancellationToken)
+    {
+        if (curriculum is null || ids.Length == 0) return new Dictionary<Guid, string>();
+        try { return await Coaching.Infrastructure.StudyPlanning.CoachingStudyCatalog.TopicNamesAsync(curriculum, ids, cancellationToken); }
+        catch (CurriculumUnavailableException) { return new Dictionary<Guid, string>(); }
     }
 }

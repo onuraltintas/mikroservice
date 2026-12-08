@@ -154,7 +154,7 @@ public sealed class CalendarTaskSplitTests
         f.Db.AddRange(CoachingTeacherProfile.Create(teacher),CoachingStudentProfile.Create(student),CoachingTeacherStudentAssignment.Create(teacher,student,null,null,teacher));
         var task=StudyPlanTask.Create(plan,new(2027,1,5),"Matematik",60);task.Schedule(task.PlannedDate,1080);f.Db.Add(task);await f.Db.SaveChangesAsync();
         var policy=new CoachingAccessPolicy(f.User);var publisher=new Recorder();var directory=new OwnedCoachingDirectory(f.Db,new Accounts(teacher),f.User);
-        var service=new CoachingManualStudyPlanService(f.Db,policy,new CoachingAutomaticStudyPlanPreviewService(f.Db,policy),publisher,new(policy,directory,new DenyAdmin()));
+        var service=new CoachingManualStudyPlanService(f.Db,policy,new CoachingAutomaticStudyPlanPreviewService(f.Db,policy),publisher,new(policy,directory,new DenyAdmin()), curriculum: CurriculumMirror.ExamsOf(f.Db));
         var current=(await service.GetForStudentAsync(student,plan.Id))!;
         var split=await service.SplitCalendarForStudentAsync(student,plan.Id,task.Id,current.Version);
         Assert.Equal(2,split.Tasks.Count(x=>x.PlannedDate==new DateOnly(2027,1,5)));

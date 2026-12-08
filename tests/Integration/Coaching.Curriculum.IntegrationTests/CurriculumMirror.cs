@@ -34,7 +34,7 @@ public static class CurriculumMirror
     public static InMemoryCurriculumClient SyncCatalogFrom(this InMemoryCurriculumClient curriculum, CoachingDbContext db)
     {
         curriculum.SyncExamsFrom(db);
-        curriculum.Versions.Clear(); curriculum.Lessons.Clear(); curriculum.Bundles.Clear();
+        curriculum.Versions.Clear(); curriculum.Lessons.Clear(); curriculum.Bundles.Clear(); curriculum.Nodes.Clear();
         curriculum.Versions.AddRange(db.CurriculumVersions.AsNoTracking().ToList().Select(x => new CurriculumVersionInfo(x.Id, x.Code, x.Name,
             x.VersionLabel, x.ValidFromYear, x.ValidToYear, x.Source, x.SourceUrl, x.IsPublished)));
         var units = db.StudyCatalogUnits.AsNoTracking().ToList().ToLookup(x => x.LessonId);
@@ -45,6 +45,13 @@ public static class CurriculumMirror
             var lesson = new CurriculumLesson(x.Id, x.Name, x.GradeNumber, x.ExamCode, x.CurriculumVersionId, x.IsActive, x.SourceId);
             curriculum.Lessons.Add(lesson);
             var own = topics[x.Id].ToArray();
+            // Nodes by id (the curriculum service's resolve): the lesson, its units and topics.
+            curriculum.Nodes.Add(new CurriculumNode(x.Id, "lesson", null, x.Name, x.IsActive, x.Name, x.Id, x.GradeNumber, x.ExamCode, null));
+            var unitNames = units[x.Id].ToDictionary(u => u.Id, u => u.Name);
+            curriculum.Nodes.AddRange(units[x.Id].Select(u => new CurriculumNode(u.Id, "unit", null, u.Name, u.IsActive, $"{x.Name} / {u.Name}", x.Id,
+                x.GradeNumber, x.ExamCode, null)));
+            curriculum.Nodes.AddRange(own.Select(t => new CurriculumNode(t.Id, "topic", null, t.Name, t.IsActive,
+                $"{x.Name} / {unitNames.GetValueOrDefault(t.UnitId)} / {t.Name}", x.Id, x.GradeNumber, x.ExamCode, null)));
             curriculum.Bundles[x.Id] = new CurriculumLessonBundle(lesson,
                 units[x.Id].Select(u => new CurriculumBundleUnit(u.Id, u.Name, u.DisplayOrder, u.IsActive)).ToArray(),
                 own.Select(t => new CurriculumBundleTopic(t.Id, t.UnitId, t.ParentId, t.Name, t.DisplayOrder, t.IsActive, t.EstimatedMinutes, t.YieldWeight)).ToArray(),

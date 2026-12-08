@@ -28,7 +28,7 @@ public sealed class PlanUpdateOutboxTests
   var fault=new Failure();var services=new ServiceCollection();services.AddLogging();services.AddDbContext<CoachingDbContext>(o=>o.UseNpgsql(f.Db.Database.GetConnectionString()).AddInterceptors(fault));
   services.AddMassTransit(x=>{x.AddEntityFrameworkOutbox<CoachingDbContext>(o=>{o.UsePostgres();o.UseBusOutbox();});x.UsingInMemory((ctx,cfg)=>cfg.ConfigureEndpoints(ctx));});
   await using var provider=services.BuildServiceProvider();await using var scope=provider.CreateAsyncScope();var db=scope.ServiceProvider.GetRequiredService<CoachingDbContext>();var policy=new CoachingAccessPolicy(f.User);
-  var service=new CoachingManualStudyPlanService(db,policy,new CoachingAutomaticStudyPlanPreviewService(db,policy),new MassTransitCoachingEventPublisher(scope.ServiceProvider.GetRequiredService<IPublishEndpoint>()),new(policy,new OwnedCoachingDirectory(db,new Accounts(teacher),f.User),new DenyAdmin()));
+  var service=new CoachingManualStudyPlanService(db,policy,new CoachingAutomaticStudyPlanPreviewService(db,policy),new MassTransitCoachingEventPublisher(scope.ServiceProvider.GetRequiredService<IPublishEndpoint>()),new(policy,new OwnedCoachingDirectory(db,new Accounts(teacher),f.User),new DenyAdmin()), curriculum: CurriculumMirror.ExamsOf(db));
   var assessor=new CoachingErasureAssessmentService(db,TimeProvider.System);var request=new PersonalDataErasureAssessmentRequestedV1(Guid.NewGuid(),Guid.NewGuid(),plan.StudentId,DateTime.UtcNow,true,PersonalDataScope.Coaching);
   var before=await assessor.AssessAsync(request,default);
   var moved=await service.MoveForStudentAsync(plan.StudentId,plan.Id,new(plan.Version,[work.Id],new(2027,1,6),1080));

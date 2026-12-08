@@ -93,7 +93,7 @@ public sealed class StudentResourceTests
         var task = await db.StudyPlanTasks.SingleAsync(); var student = task.StudentId;
         pg.Data.User.UserId = student; pg.Data.User.Roles = ["Student"];
         var access = new CoachingAccessPolicy(pg.Data.User);
-        var service = new CoachingStudentResourceService(db, access, new CoachingStudyPlanAccess(access, new Identity(student), pg.Data.Scope), TimeProvider.System);
+        var service = new CoachingStudentResourceService(db, access, new CoachingStudyPlanAccess(access, new Identity(student), pg.Data.Scope), TimeProvider.System, CurriculumMirror.ExamsOf(db));
 
         Assert.Equal(student, service.RequireStudent());
         var created = await service.CreateAsync(student, new StudentResourceInput("TEST Matematik Soru Bankası", "TEST Yayınları", "Matematik",
@@ -128,7 +128,7 @@ public sealed class StudentResourceTests
         pg.Data.User.UserId = teacher; pg.Data.User.Roles = ["Teacher"];
         var teacherAccess = new CoachingAccessPolicy(pg.Data.User);
         var teacherService = new CoachingStudentResourceService(db, teacherAccess,
-            new CoachingStudyPlanAccess(teacherAccess, new Identity(student, other), pg.Data.Scope), TimeProvider.System);
+            new CoachingStudyPlanAccess(teacherAccess, new Identity(student, other), pg.Data.Scope), TimeProvider.System, CurriculumMirror.ExamsOf(db));
         Assert.Equal(student, await teacherService.RequireTeacherWriteAsync(student, default));
         Assert.Equal(new StudentResourceCopyResult(1, 0), await teacherService.CopyAsync(student, resource.Id, new([other, student]), default));
         Assert.Equal(new StudentResourceCopyResult(0, 1), await teacherService.CopyAsync(student, resource.Id, new([other]), default));

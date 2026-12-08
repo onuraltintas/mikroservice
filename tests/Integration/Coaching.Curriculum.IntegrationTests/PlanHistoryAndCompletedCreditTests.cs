@@ -89,11 +89,11 @@ public sealed class PlanHistoryAndCompletedCreditTests
         await using var pg=await CurriculumPostgresTests.Pg.Create();var f=pg.Data;await f.Seed();
         var old=await pg.Db.StudyPlanRevisions.SingleAsync();var task=await pg.Db.StudyPlanTasks.SingleAsync();
         for(var i=0;i<9;i++)pg.Db.Add(StudyPlanTask.Create(old,task.PlannedDate,"Pending "+i,30));await pg.Db.SaveChangesAsync();
-        var access=new CoachingAccessPolicy(f.User);var reports=new CoachingStudentStudyReportService(pg.Db,access);
+        var access=new CoachingAccessPolicy(f.User);var reports=new CoachingStudentStudyReportService(pg.Db,access, CurriculumMirror.ExamsOf(pg.Db));
         var reviews=await WeeklyReviewPostgresTests.Setup(pg,old.StudentId,Guid.NewGuid());f.User.UserId=old.StudentId;f.User.Roles=["Student"];
         var before=await reports.GetAsync(task.PlannedDate,task.PlannedDate);var weeklyBefore=(await reviews.GetAsync(null,task.PlannedDate,1,default)).Summary;
         var evidence=await Evidence(f);var plan=StudyPlanRevision.Create(old.StudentId,Guid.NewGuid(),1,"Next");pg.Db.Add(plan);pg.Db.Add(StudyPlanTask.Create(plan,Input.StartDate,"New",30));await pg.Db.SaveChangesAsync();
-        var manual=new CoachingManualStudyPlanService(pg.Db,access,new CoachingAutomaticStudyPlanPreviewService(pg.Db,access),new CurriculumManagementTests.NoopPublisher());
+        var manual=new CoachingManualStudyPlanService(pg.Db,access,new CoachingAutomaticStudyPlanPreviewService(pg.Db,access),new CurriculumManagementTests.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(pg.Db));
         await StudentPlanningTestSupport.AllowOwnPlanningAsync(pg.Db,old.StudentId);
         await manual.PublishAsync(plan.Id,plan.Version);pg.Db.ChangeTracker.Clear();
         var after=await reports.GetAsync(task.PlannedDate,task.PlannedDate);Assert.Equal(before.ScheduledTasks,after.ScheduledTasks);Assert.Equal(10,after.ScheduledTasks);Assert.Equal(10m,after.CompletionPercentage);

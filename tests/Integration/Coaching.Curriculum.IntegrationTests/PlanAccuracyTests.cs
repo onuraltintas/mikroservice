@@ -124,7 +124,7 @@ public sealed class PlanAccuracyTests
         await Manual(f, pg.Db).PublishAsync(next.Id, next.Version); pg.Db.ChangeTracker.Clear();
         Assert.NotNull((await pg.Db.StudyPlanRevisions.SingleAsync(x => x.Id == old.Id)).ArchivedAt);
 
-        var reports = new CoachingStudentStudyReportService(pg.Db, new CoachingAccessPolicy(f.User));
+        var reports = new CoachingStudentStudyReportService(pg.Db, new CoachingAccessPolicy(f.User), CurriculumMirror.ExamsOf(pg.Db));
         var ahead = await reports.GetAsync(future, future);
         Assert.Equal(2, ahead.ScheduledTasks); Assert.Equal(80, ahead.PlannedMinutes);
         Assert.Equal(1, (await reports.GetAsync(past, past)).ScheduledTasks);

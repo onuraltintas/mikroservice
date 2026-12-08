@@ -144,7 +144,7 @@ public sealed class StudyContinuationTests
         services.AddMassTransit(x=>{x.AddEntityFrameworkOutbox<CoachingDbContext>(o=>{o.UsePostgres();o.UseBusOutbox();});x.UsingInMemory((ctx,cfg)=>cfg.ConfigureEndpoints(ctx));});
         await using var provider=services.BuildServiceProvider();await using var scope=provider.CreateAsyncScope();var db=scope.ServiceProvider.GetRequiredService<CoachingDbContext>();
         var policy=new CoachingAccessPolicy(f.User);var publisher=new MassTransitCoachingEventPublisher(scope.ServiceProvider.GetRequiredService<IPublishEndpoint>());
-        var manual=new CoachingManualStudyPlanService(db,policy,new CoachingAutomaticStudyPlanPreviewService(db,policy),publisher);
+        var manual=new CoachingManualStudyPlanService(db,policy,new CoachingAutomaticStudyPlanPreviewService(db,policy),publisher, curriculum: CurriculumMirror.ExamsOf(db));
         failure.Enabled=true;await Assert.ThrowsAsync<InvalidOperationException>(()=>manual.PublishAsync(draft.Id,draft.Version));
         Assert.Equal(original.Id,(await db.StudyPlanRevisions.AsNoTracking().SingleAsync(x=>x.IsActive)).Id);
         var saved=await db.Set<WeeklyDecision>().AsNoTracking().SingleAsync();Assert.Equal(task.Id,saved.StudyTaskId);Assert.Equal(before,saved.History.Count);

@@ -27,7 +27,7 @@ public sealed class CoachingTopicSearchTests(PostgresFixture postgres)
             foreach (var entry in db.ChangeTracker.Entries()) entry.Property("IsActive").CurrentValue = true;
             await db.SaveChangesAsync();
             db.ChangeTracker.Clear();
-            var service = new CoachingTopicSearchService(db);
+            var service = new CoachingTopicSearchService(Coaching.Curriculum.IntegrationTests.CurriculumMirror.ExamsOf(db));
             var found = await service.SearchAsync("%", 8, "LGS", 1, 20);
             var item = Assert.Single(found.Items);
             Assert.Equal(child.Id, item.Id);
