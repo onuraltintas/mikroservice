@@ -129,7 +129,8 @@ public sealed class ContentItems(ContentDbContext db, TimeProvider clock, ICurri
                 case ContentItemAction.Submit:
                     // A place that went passive since it was chosen keeps the question out of review.
                     var placement = await PlacementIssuesAsync(item.Classification, cancellationToken);
-                    placement = [.. placement, .. await AssetIssuesAsync(item, cancellationToken), .. await StimulusIssuesAsync(item, cancellationToken)];
+                    placement = [.. placement, .. await AssetIssuesAsync(item, cancellationToken), .. await StimulusIssuesAsync(item, cancellationToken),
+                        .. await FormItemIssuesAsync(item, cancellationToken)];
                     if (placement.Count > 0)
                     {
                         var all = item.ReviewIssues().Concat(placement).ToArray();
@@ -287,6 +288,24 @@ public sealed class ContentItems(ContentDbContext db, TimeProvider clock, ICurri
             return [new BodyIssue(BodyIssueLevel.Completeness, "$.stimulus", "Question.StimulusNotPublished",
                 "Bağlı ortak metnin bu sürümü yayında değil; yayımlanmış sürümüne yeniden bağlayın.")];
         return [];
+    }
+
+    /// <summary>ADR-002 F2: every question a test points at must be a published question version (contentId@version).</summary>
+    private async Task<IReadOnlyList<BodyIssue>> FormItemIssuesAsync(ContentItem item, CancellationToken cancellationToken)
+    {
+        if (item.Type != ContentType.AssessmentForm || item.OpenVersion is not { } open) return [];
+        var refs = AssessmentBody.Items(System.Text.Json.Nodes.JsonNode.Parse(open.Body));
+        if (refs.Count == 0) return [];
+        var ids = refs.Select(r => r.ContentId).Distinct().ToArray();
+        var published = (await (from version in db.Versions
+                                join question in db.Items on version.ContentItemId equals question.Id
+                                where ids.Contains(version.ContentItemId) && question.Type == ContentType.Question
+                                      && version.Status == ContentStatus.Published && !question.IsRetired
+                                select new { version.ContentItemId, version.VersionNo }).ToListAsync(cancellationToken))
+            .Select(row => (row.ContentItemId, row.VersionNo)).ToHashSet();
+        return refs.Where(r => !published.Contains(r))
+            .Select(r => new BodyIssue(BodyIssueLevel.Completeness, "$.sections", "Assessment.ItemNotPublished",
+                $"Testteki {r.ContentId} sorusunun {r.VersionNo}. sürümü yayında değil; yayımlanmış sürümüyle değiştirin.")).ToArray();
     }
 
     private static string BodyText(JsonElement body) =>

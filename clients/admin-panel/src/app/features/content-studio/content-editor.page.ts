@@ -9,6 +9,7 @@ import { RichTextComponent, RichViewComponent, slotsOf } from './rich-text';
 import { INTERACTIONS, Interaction, InteractionEditorComponent, newInteraction, slotKind } from './interaction-editor';
 import { ClassificationPickerComponent } from './classification-picker';
 import { QuestionPreviewComponent } from './question-preview';
+import { AssessmentEditorComponent } from './assessment-editor';
 import { STUDIO_STYLES, problemIssues, problemText } from './studio-ui';
 
 type Part = { id: string; points: number; prompt?: JsonDoc; interaction: Interaction };
@@ -23,7 +24,7 @@ type Tab = 'question' | 'classification' | 'details' | 'history';
  */
 @Component({
   selector: 'app-content-editor', standalone: true,
-  imports: [FormsModule, RouterLink, DatePipe, RichTextComponent, RichViewComponent, InteractionEditorComponent, ClassificationPickerComponent, QuestionPreviewComponent],
+  imports: [FormsModule, RouterLink, DatePipe, RichTextComponent, RichViewComponent, InteractionEditorComponent, ClassificationPickerComponent, QuestionPreviewComponent, AssessmentEditorComponent],
   template: `<section class="studio" aria-labelledby="editor-title">
     @if (item(); as it) {
       <header class="row">
@@ -99,6 +100,8 @@ type Tab = 'question' | 'classification' | 'details' | 'history';
                   <app-rich-text label="Çözüm" [value]="q.solution" [resolve]="resolver" [imagePicker]="picker" (changed)="patch({ solution: $event })" /></div>
                 <div class="card"><h3>İpucu <small>(isteğe bağlı)</small></h3>
                   <app-rich-text label="İpucu" [compact]="true" [value]="q.hint" [resolve]="resolver" (changed)="patch({ hint: $event })" /></div>
+              } @else if (it.type === 'AssessmentForm' && body()) {
+                <app-assessment-editor [value]="$any(body())" [libraryId]="it.libraryId" [resolve]="resolver" [knownTitles]="formTitles()" (changed)="edit($any($event))" />
               } @else if (it.type === 'Stimulus' && body()) {
                 <div class="card"><h3>Ortak metin</h3>
                   <app-rich-text label="Ortak metin" [value]="$any(body()!['content'])" [resolve]="resolver" [imagePicker]="picker" (changed)="patch({ content: $event })" />
@@ -113,7 +116,12 @@ type Tab = 'question' | 'classification' | 'details' | 'history';
               <aside class="card preview" aria-label="Önizleme">
                 <div class="row"><h3>Öğrenci önizlemesi</h3><span class="spacer"></span>
                   <label class="check"><input type="checkbox" [checked]="previewAnswers()" (change)="previewAnswers.set($any($event.target).checked)">Yanıtları göster</label></div>
-                @if (it.type === 'Stimulus') { <app-rich-view [doc]="$any(body())?.['content']" [resolve]="resolver" [class.numbered]="!!$any(body())?.['lineNumbers']" /> }
+                @if (it.type === 'AssessmentForm') {
+                  <p>{{ formSummary() }}</p>
+                  <p class="muted">Kitapçık kaydedilmiş sürümden basılır; önce kaydedin.</p>
+                  <div class="row"><a class="button" [routerLink]="['/dashboard/icerik', it.id, 'yazdir']">Kitapçığı yazdır / PDF</a>
+                    <a class="button" [routerLink]="['/dashboard/icerik', it.id, 'yazdir']" [queryParams]="{ anahtar: 1 }">Cevap anahtarıyla</a></div>
+                } @else if (it.type === 'Stimulus') { <app-rich-view [doc]="$any(body())?.['content']" [resolve]="resolver" [class.numbered]="!!$any(body())?.['lineNumbers']" /> }
                 @else {
                   @if (stimulusDoc(); as sd) { <div class="stimulus"><app-rich-view [doc]="sd" [resolve]="resolver" /></div> }
                   <app-question-preview [value]="body()" [answers]="previewAnswers()" [resolve]="resolver" />
@@ -219,6 +227,12 @@ export class ContentEditorPage implements OnInit {
   readonly stimulusTitle = signal<string | null>(null);
   readonly stimulusDoc = signal<unknown>(null);
   readonly parameterNames = computed(() => (this.question()?.parameters ?? []).map(p => p.name).filter(Boolean));
+  readonly formTitles = signal<Record<string, string>>({});
+  readonly formSummary = computed(() => {
+    const b = this.body() as { sections?: { items?: unknown[] }[]; timeLimitMinutes?: number } | null;
+    const sections = b?.sections ?? []; const count = sections.reduce((n, s) => n + (s.items?.length ?? 0), 0);
+    return `${sections.length} bölüm, ${count} soru${b?.timeLimitMinutes ? ', ' + b.timeLimitMinutes + ' dakika' : ''}.`;
+  });
   stimulusSearch = '';
   private stimulusLoaded = '';
   readonly rawJson = computed(() => JSON.stringify(this.body(), null, 2));
@@ -305,6 +319,13 @@ export class ContentEditorPage implements OnInit {
     });
   }
 
+  /** The titles of the questions in the saved form, for the editor's list. */
+  private loadFormTitles(id: string) {
+    this.studio.booklet(id, false).pipe(takeUntilDestroyed(this.destroy)).subscribe({
+      next: b => this.formTitles.set(Object.fromEntries(b.items.map(i => [i.contentId, i.title]))), error: () => undefined
+    });
+  }
+
   setParameter(index: number, change: Partial<Parameter>) {
     this.patch({ parameters: (this.question()?.parameters ?? []).map((p, i) => i === index ? { ...p, ...change } : p) });
   }
@@ -331,7 +352,7 @@ export class ContentEditorPage implements OnInit {
 
   setRaw(text: string) { try { const parsed = JSON.parse(text); if (parsed && typeof parsed === 'object') this.edit(parsed); } catch { /* keep typing */ } }
 
-  private edit(body: Record<string, unknown>) {
+  edit(body: Record<string, unknown>) {
     this.body.set(body); this.dirty.set(true); this.message.set('');
     const it = this.item(); if (it) this.studio.drafts.write(it.id, it.revision, body);
   }
@@ -382,6 +403,7 @@ export class ContentEditorPage implements OnInit {
   }
 
   private apply(item: ContentItem) {
+    if (item.type === 'AssessmentForm') this.loadFormTitles(item.id);
     this.item.set(item); this.body.set(item.working.body); this.dirty.set(false); this.loadStimulus();
     this.classification.set(item.classification.classification); this.classificationDirty.set(false);
     this.details = { title: item.title, sourceKind: item.sourceKind, sourceUrl: item.sourceUrl, license: item.license };

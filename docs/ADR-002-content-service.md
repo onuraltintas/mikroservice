@@ -94,3 +94,16 @@ her yerde ayrı ayrı çözülüyor.
 - `GET /items/{id}/preview` sürümü öğrencinin göreceği hâliyle verir: her bölümün yanıt alanları (`correct`, `accepted`,
   `answer`, …) ve çözüm çıkarılır (ADR-002 kural 7). `withAnswers=true` yazara yanıtlarla gösterir.
 
+
+## F2 notları (09.12.2026)
+
+- **Test gövdesi `assessment/1`** (`AssessmentForm`): tür (test, deneme), isteğe bağlı şablon, yönerge, süre, ayarlar (yanlış cezası,
+  soru/şık karıştırma, sonuç gösterimi) ve bölümler; her bölümde soru başvuruları `contentId@versionNo`. Aynı soru bir testte iki kez
+  olamaz; en çok 20 bölüm, 300 soru. Test incelemeye ancak her başvuru yayımlanmış ve emekli olmamış bir soru sürümüyse gider.
+- **Şablonlar** (`/templates`): sınav, süre, yanlış cezası, bölüm başına ders ve soru sayısı. Ayar sayılır, sürümlenmez; yalnız içerik
+  yöneticisi (SystemAdmin) yazar. Panelde LGS sözel/sayısal, TYT ve AYT için hazır dağılımlar var; dersler müfredattan seçilir.
+- **Havuzdan test kurma** (`POST /assemblies/pick`): dersin (isteğe bağlı konu, kazanım, sınıf, zorluk dağılımı) yayımlanmış sorularından
+  rastgele; aynı tohumla aynı seçim; testteki sorular tekrar seçilmez; eksik ve ortak metne bağlı sorular bildirilir.
+- **PDF çıktısı**: `GET /items/{id}/booklet?withAnswers=` bir testi bütün sorularıyla (cevapsız ya da cevaplı) verir; panel A4 kitapçığı
+  (kapak, bölümler, iki sütun, isteğe bağlı cevap anahtarı) tarayıcının yazdırma penceresiyle PDF'e çevirir. Formüller ekrandaki KaTeX
+  çizimiyle basılır. Sunucu tarafında PDF üretimi gerekirse sonra eklenir.

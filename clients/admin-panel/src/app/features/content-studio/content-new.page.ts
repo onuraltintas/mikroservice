@@ -5,6 +5,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { BodyIssue, Classification, ContentLibrary, ContentStudioService, emptyClassification } from './content-studio.service';
 import { ClassificationPickerComponent } from './classification-picker';
 import { INTERACTIONS, newInteraction } from './interaction-editor';
+import { newFormBody } from './assessment-editor';
 import { STUDIO_STYLES, problemIssues, problemText } from './studio-ui';
 
 /** A new, empty shared text (stimulus/1): read by several questions, with optional line numbers. */
@@ -22,15 +23,16 @@ export function newQuestionBody(type: string) {
 @Component({
   selector: 'app-content-new', standalone: true, imports: [FormsModule, RouterLink, ClassificationPickerComponent],
   template: `<section class="studio" aria-labelledby="new-title">
-    <div class="row"><h2 id="new-title">{{ stimulus ? 'Yeni ortak metin' : 'Yeni soru' }}</h2><span class="spacer"></span><a class="button" routerLink="/dashboard/icerik">Listeye dön</a></div>
-    <p class="muted">@if (stimulus) { Ortak metin (bağlam), birden çok sorunun birlikte okuduğu metin, tablo ya da görseldir. Yayımlandıktan sonra sorulara bağlanır. }
+    <div class="row"><h2 id="new-title">{{ form ? 'Yeni test ya da deneme' : stimulus ? 'Yeni ortak metin' : 'Yeni soru' }}</h2><span class="spacer"></span><a class="button" routerLink="/dashboard/icerik">Listeye dön</a></div>
+    <p class="muted">@if (form) { Test ya da deneme, yayımlanmış sorulardan kurulur: bölümleri bir şablondan alabilir, soruları tek tek ya da havuzdan seçebilirsiniz. }
+      @if (stimulus) { Ortak metin (bağlam), birden çok sorunun birlikte okuduğu metin, tablo ya da görseldir. Yayımlandıktan sonra sorulara bağlanır. }
       Önce müfredattaki yerini seçin; içeriği bir sonraki adımda yazacaksınız. Ders zorunludur, gerisini sonra da tamamlayabilirsiniz.</p>
     <form class="studio" (ngSubmit)="create()">
       <div class="card row">
         <label>Kütüphane<select name="library" required [(ngModel)]="libraryId"><option [ngValue]="null">Seçin</option>
           @for (l of libraries(); track l.id) { <option [ngValue]="l.id">{{ l.name }}</option> }</select></label>
         <label class="grow">Başlık (yalnız listede görünür)<input name="title" required maxlength="200" [(ngModel)]="title"></label>
-        @if (!stimulus) { <label>Yanıt türü<select name="type" [(ngModel)]="type">
+        @if (!stimulus && !form) { <label>Yanıt türü<select name="type" [(ngModel)]="type">
           @for (g of groups; track g) { <optgroup [label]="g">@for (i of byGroup(g); track i.type) { <option [value]="i.type">{{ i.label }}</option> }</optgroup> }
         </select></label> }
       </div>
@@ -56,7 +58,9 @@ export class ContentNewPage implements OnInit {
   libraryId: string | null = null;
   title = '';
   type = 'single';
-  readonly stimulus = inject(ActivatedRoute).snapshot.queryParamMap.get('tur') === 'ortak-metin';
+  private readonly kind = inject(ActivatedRoute).snapshot.queryParamMap.get('tur');
+  readonly stimulus = this.kind === 'ortak-metin';
+  readonly form = this.kind === 'test';
 
   ngOnInit() {
     this.studio.libraries().pipe(takeUntilDestroyed(this.destroy)).subscribe({
@@ -70,8 +74,8 @@ export class ContentNewPage implements OnInit {
   create() {
     if (!this.libraryId || !this.title.trim()) return;
     this.busy.set(true); this.error.set(''); this.issues.set([]);
-    this.studio.create({ libraryId: this.libraryId, type: this.stimulus ? 'Stimulus' : 'Question', title: this.title.trim(), schemaVersion: 1,
-      body: this.stimulus ? newStimulusBody() : newQuestionBody(this.type),
+    this.studio.create({ libraryId: this.libraryId, type: this.form ? 'AssessmentForm' : this.stimulus ? 'Stimulus' : 'Question', title: this.title.trim(), schemaVersion: 1,
+      body: this.form ? newFormBody() : this.stimulus ? newStimulusBody() : newQuestionBody(this.type),
       classification: this.classification() }).pipe(takeUntilDestroyed(this.destroy)).subscribe({
       next: item => this.router.navigate(['/dashboard/icerik', item.id]),
       error: e => { this.error.set(problemText(e)); this.issues.set(problemIssues(e)); this.busy.set(false); }
