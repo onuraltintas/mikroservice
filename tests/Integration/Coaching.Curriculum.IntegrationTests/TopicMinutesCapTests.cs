@@ -145,86 +145,18 @@ public sealed class TopicMinutesCapTests
     private static Task<string> Constraint(Microsoft.EntityFrameworkCore.DbContext db, string name)
         => db.Database.SqlQueryRaw<string>($"SELECT pg_get_constraintdef(oid) AS \"Value\" FROM pg_constraint WHERE conname = '{name}'").SingleAsync();
 
+    // ADR-003 B4c: the 4320-minute limits of topics, estimates and topic shares are the curriculum service's rules now (its own
+    // tests); Koçluk's old catalog tables left the coaching schema. A study task still fits in one day.
     [CoachingPostgres.LocalPostgresFact]
-    public async Task DatabaseAcceptsTopicAndOutcomeTotalsUpTo4320ButKeepsTasksWithinOneDay()
+    public async Task DatabaseKeepsTasksAndTheirOutcomeMinutesWithinOneDay()
     {
-        await using var pg = await CoachingPostgres.Pg.Create(); var f = pg.Data; await f.Seed(catalogInDatabase: true);
-        var outcome = f.Db.Catalog<StudyCatalogOutcome>().Single(); var topic = f.Db.Catalog<StudyCatalogTopic>().Single();
-        var estimate = f.Db.Catalog<OutcomeDurationEstimate>().Single();
-        Assert.Contains("4320", await Constraint(f.Db, "ck_outcome_minutes"));
-        Assert.Contains("4320", await Constraint(f.Db, "ck_topic_outcome_share_minutes"));
+        await using var pg = await CoachingPostgres.Pg.Create(); var f = pg.Data; await f.Seed();
         Assert.Contains("1440", await Constraint(f.Db, "ck_study_task_minutes"));
         Assert.Contains("1440", await Constraint(f.Db, "ck_task_outcome_minutes"));
-        var big = Guid.NewGuid();
-        await f.Db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO coaching.outcome_duration_estimates ("Id","OutcomeId","Number","LearningMinutes","PracticeMinutes","CheckMinutes","Method","Confidence","Evidence","ReviewedBy","ReviewedAt","IsPublished")
-            VALUES ({big},{outcome.Id},2,2600,1300,420,'ReviewedStudy','Low','4320',{Guid.NewGuid()},now(),true);
-            INSERT INTO coaching.study_catalog_topic_outcome_shares ("TopicId","OutcomeId","EstimateId","LearningMinutes","PracticeMinutes","CheckMinutes","ScopeDescription")
-            VALUES ({topic.Id},{outcome.Id},{big},2600,1300,420,'Kapsam');
-            """);
-        await Assert.ThrowsAsync<Npgsql.PostgresException>(() => f.Db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO coaching.outcome_duration_estimates ("Id","OutcomeId","Number","LearningMinutes","PracticeMinutes","CheckMinutes","Method","Confidence","Evidence","ReviewedBy","ReviewedAt","IsPublished")
-            VALUES ({Guid.NewGuid()},{outcome.Id},3,2600,1300,421,'ReviewedStudy','Low','4321',{Guid.NewGuid()},now(),false)
-            """));
         await Assert.ThrowsAsync<Npgsql.PostgresException>(() => f.Db.Database.ExecuteSqlInterpolatedAsync(
             $"UPDATE coaching.study_plan_tasks SET \"PlannedMinutes\" = 1441"));
         await Assert.ThrowsAsync<Npgsql.PostgresException>(() => f.Db.Database.ExecuteSqlInterpolatedAsync(
             $"UPDATE coaching.study_plan_task_outcomes SET \"AllocatedMinutes\" = 1441"));
-        Assert.Equal(1, await Count(f.Db, $"SELECT count(*)::int AS \"Value\" FROM coaching.outcome_duration_estimates WHERE \"Id\" = '{big}'"));
-        _ = estimate;
-    }
-
-    [CoachingPostgres.LocalPostgresFact]
-    public async Task MigrationDownRestores1440OnlyWhenNoRowNeedsMore_AndOtherwiseChangesNothing()
-    {
-        await using var pg = await CoachingPostgres.Pg.Create(); var f = pg.Data; await f.Seed(catalogInDatabase: true);
-        var outcome = f.Db.Catalog<StudyCatalogOutcome>().Single(); var topic = f.Db.Catalog<StudyCatalogTopic>().Single();
-        var migrator = f.Db.GetService<IMigrator>(); var big = Guid.NewGuid();
-        await f.Db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO coaching.outcome_duration_estimates ("Id","OutcomeId","Number","LearningMinutes","PracticeMinutes","CheckMinutes","Method","Confidence","Evidence","ReviewedBy","ReviewedAt","IsPublished")
-            VALUES ({big},{outcome.Id},2,2000,1000,300,'ReviewedStudy','Low','3300',{Guid.NewGuid()},now(),true);
-            INSERT INTO coaching.study_catalog_topic_outcome_shares ("TopicId","OutcomeId","EstimateId","LearningMinutes","PracticeMinutes","CheckMinutes","ScopeDescription")
-            VALUES ({topic.Id},{outcome.Id},{big},2000,1000,300,'Kapsam');
-            """);
-        // Refused: an estimate and a share need more than 1440 minutes. Nothing changes.
-        var error = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => migrator.MigrateAsync(Previous));
-        Assert.Contains("1440", error.MessageText);
-        Assert.Contains("4320", await Constraint(f.Db, "ck_outcome_minutes"));
-        Assert.Contains("4320", await Constraint(f.Db, "ck_topic_outcome_share_minutes"));
-        // The cap migration was not rolled back. EF runs each Down in its own transaction, so later
-        // migrations (e.g. 20261112090000_ScoreModelsAllExams) may already have been reverted; Up re-applies them.
-        Assert.Contains(Current, await f.Db.Database.GetAppliedMigrationsAsync());
-        await f.Db.Database.MigrateAsync();
-        Assert.Equal(f.Db.Database.GetMigrations().Last(), (await f.Db.Database.GetAppliedMigrationsAsync()).Last());
-        Assert.Equal(1, await Count(f.Db, $"SELECT count(*)::int AS \"Value\" FROM coaching.study_catalog_topic_outcome_shares WHERE \"EstimateId\" = '{big}'"));
-
-        // Only the share is large: still refused.
-        await f.Db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE coaching.study_catalog_topic_outcome_shares SET "LearningMinutes" = 2000, "PracticeMinutes" = 0, "CheckMinutes" = 0 WHERE "EstimateId" = {big};
-            UPDATE coaching.outcome_duration_estimates SET "LearningMinutes" = 2000, "PracticeMinutes" = 0, "CheckMinutes" = 0 WHERE "Id" = {big};
-            """);
-        await Assert.ThrowsAsync<Npgsql.PostgresException>(() => migrator.MigrateAsync(Previous));
-
-        // A topic planned with more than 1440 minutes (the KM3 minutes pack) also keeps the old release out.
-        await f.Db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE coaching.study_catalog_topic_outcome_shares SET "LearningMinutes" = 600 WHERE "EstimateId" = {big};
-            UPDATE coaching.outcome_duration_estimates SET "LearningMinutes" = 600 WHERE "Id" = {big};
-            UPDATE coaching.study_catalog_topics SET "EstimatedMinutes" = 3890 WHERE "Id" = {topic.Id};
-            """);
-        Assert.Contains("1 topic", (await Assert.ThrowsAsync<Npgsql.PostgresException>(() => migrator.MigrateAsync(Previous))).MessageText);
-        Assert.Contains("4320", await Constraint(f.Db, "ck_outcome_minutes"));
-        await f.Db.Database.ExecuteSqlInterpolatedAsync($"UPDATE coaching.study_catalog_topics SET \"EstimatedMinutes\" = 60 WHERE \"Id\" = {topic.Id}");
-
-        // Without such rows Down restores the 1440 limit, and Up raises it again.
-        await migrator.MigrateAsync(Previous);
-        Assert.Contains("1440", await Constraint(f.Db, "ck_outcome_minutes"));
-        Assert.Contains("1440", await Constraint(f.Db, "ck_topic_outcome_share_minutes"));
-        Assert.DoesNotContain("4320", await Constraint(f.Db, "ck_outcome_minutes"));
-        await Assert.ThrowsAsync<Npgsql.PostgresException>(() => f.Db.Database.ExecuteSqlInterpolatedAsync(
-            $"UPDATE coaching.outcome_duration_estimates SET \"LearningMinutes\" = 1441 WHERE \"Id\" = {big}"));
-        await f.Db.Database.MigrateAsync();
-        Assert.Contains("4320", await Constraint(f.Db, "ck_outcome_minutes"));
-        Assert.Contains("4320", await Constraint(f.Db, "ck_topic_outcome_share_minutes"));
     }
 
     [CoachingPostgres.LocalPostgresFact]

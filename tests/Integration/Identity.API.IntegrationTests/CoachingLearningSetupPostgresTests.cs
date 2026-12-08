@@ -1,3 +1,4 @@
+using Coaching.Curriculum.IntegrationTests;
 using Coaching.Application.Authorization;
 using Coaching.Application.StudyPlanning;
 using Coaching.Domain.Entities;
@@ -41,7 +42,7 @@ public sealed class CoachingLearningSetupPostgresTests
             var unit = StudyCatalogUnit.Create("test", "unit", lesson.Id, "Sayılar", 1); unit.SetActive(true);
             var topic = StudyCatalogTopic.Create("test", "topic", lesson.Id, unit.Id, "Sayılar", null, 1, 30); topic.SetActive(true);
             var hours = StudyAvailability.Create(student, "Europe/Istanbul"); hours.ReplaceWindows([new(DayOfWeek.Monday, 1020, 1080)]);
-            db.AddRange(curriculum, lesson, unit, topic, hours); await db.SaveChangesAsync();
+            TestCatalog.For(db).AddRange(curriculum, lesson, unit, topic); db.AddRange(hours); await db.SaveChangesAsync();
             var actor = new CoachingOwnedProfilePersistenceTests.Actor { UserId = student, Roles = ["Student"] };
             var accounts = new CoachingOwnedProfilePersistenceTests.FakeAccounts();
             accounts.Users[student] = new(student, "Test", "Student", "test@example.test", true, true, ["Student"], null);
@@ -55,32 +56,32 @@ public sealed class CoachingLearningSetupPostgresTests
             var otherUnit = StudyCatalogUnit.Create("test", "unit-2", other.Id, "Cebir", 1); otherUnit.SetActive(true);
             var parentA = StudyCatalogTopic.Create("test", "a", other.Id, otherUnit.Id, "A", null, 1, null); parentA.SetActive(true);
             var parentB = StudyCatalogTopic.Create("test", "b", other.Id, otherUnit.Id, "B", null, 2, null); parentB.SetActive(true);
-            db.AddRange(other, otherUnit, parentA, parentB); await db.SaveChangesAsync();
+            TestCatalog.For(db).AddRange(other, otherUnit, parentA, parentB); await db.SaveChangesAsync();
             foreach (var (name, parent, rank) in new[] { ("B2", parentB, 2), ("A2", parentA, 2), ("B1", parentB, 1), ("A1", parentA, 1) })
-            { var child = StudyCatalogTopic.Create("test", name, other.Id, otherUnit.Id, name, parent.Id, rank, 20); child.SetActive(true); db.Add(child); }
+            { var child = StudyCatalogTopic.Create("test", name, other.Id, otherUnit.Id, name, parent.Id, rank, 20); child.SetActive(true); TestCatalog.For(db).Add(child); }
             await db.SaveChangesAsync(); db.ChangeTracker.Clear();
             Assert.Equal(new[] { "A1", "A2", "B1", "B2" }, (await service.GetCatalogAsync(other.Id, 1, default)).Topics.Items.Select(x => x.Name).ToArray());
             // G5 (#42): units without their own rank (the approved catalog's) follow their first upper topic's rank.
             var third = StudyCatalogLesson.Create("test", "math-3", "Matematik 3", 8, "LGS"); third.AssignCurriculum(curriculum.Id); third.SetActive(true);
-            db.Add(third);
+            TestCatalog.For(db).Add(third);
             foreach (var (name, rank) in new[] { ("Veri", 16), ("Uzay Geometri", 26), ("Kümeler", 7) })
             {
                 var rankless = StudyCatalogUnit.Create("test", "u-" + name, third.Id, name, null); rankless.SetActive(true);
                 var upper = StudyCatalogTopic.Create("test", "p-" + name, third.Id, rankless.Id, name, null, rank, null); upper.SetActive(true);
                 var leaf = StudyCatalogTopic.Create("test", "t-" + name, third.Id, rankless.Id, name + " 1", upper.Id, 1, 20); leaf.SetActive(true);
-                db.AddRange(rankless, upper, leaf);
+                TestCatalog.For(db).AddRange(rankless, upper, leaf);
             }
             await db.SaveChangesAsync(); db.ChangeTracker.Clear();
             Assert.Equal(new[] { "Kümeler", "Veri", "Uzay Geometri" }, (await service.GetCatalogAsync(third.Id, 1, default)).Topics.Items.Select(x => x.UnitName).ToArray());
             await using var second = new CoachingDbContext(options);
-            var resumedService = new CoachingLearningSetupService(second, new CoachingAccessPolicy(actor), accounts, curriculum: Coaching.Curriculum.IntegrationTests.CurriculumMirror.ExamsOf(second));
+            var resumedService = new CoachingLearningSetupService(second, new CoachingAccessPolicy(actor), accounts, curriculum: Coaching.Curriculum.IntegrationTests.CurriculumMirror.ExamsOf(db));
             var resumed = await resumedService.GetAsync(default); Assert.True(resumed.IsReady);
             var updated = await resumedService.SaveAsync(new(resumed.Context!.Version, 2026, LearningPurpose.Lgs, 2027, null, null,
                 [new(lesson.Id, 2, null)], [new(topic.Id, DeclaredTopicStatus.Studied)], true), default);
             Assert.True(updated.Context!.Version > resumed.Context.Version);
             second.ChangeTracker.Clear();
             Assert.Equal(2, (await second.StudentCoursePreferences.SingleAsync()).Priority);
-            var preview = await new CoachingAutomaticStudyPlanPreviewService(second, new CoachingAccessPolicy(actor), resumedService, curriculum: Coaching.Curriculum.IntegrationTests.CurriculumMirror.ExamsOf(second))
+            var preview = await new CoachingAutomaticStudyPlanPreviewService(second, new CoachingAccessPolicy(actor), resumedService, curriculum: Coaching.Curriculum.IntegrationTests.CurriculumMirror.ExamsOf(db))
                 .PreviewAsync(new(new(2026, 10, 19), 7, hours.Version, [new(topic.Id, 30)], updated.Context.Version));
             Assert.Equal(30, preview.Schedule.ScheduledMinutes);
             var preserved = await second.StudyPlanTasks.SingleAsync(); Assert.Equal(task.Id, preserved.Id); Assert.Equal(25, preserved.ActualMinutes);

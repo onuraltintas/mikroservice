@@ -53,6 +53,9 @@ public sealed class ExamSessionsPostgresTests
         return notices;
     }
 
+    /// <summary>The last migration with Koçluk's catalog tables in the coaching schema (ADR-003 B4c moves them out).</summary>
+    private const string LastWithCatalog = "20261208110000_StudentDataWithoutCatalogLinks";
+
     private static Task<string> Sessions(CoachingPostgres.Pg pg) => Scalar(pg, """
         SELECT coalesce(string_agg(e."Code" || ':' || s."Label" || ':' || s."Date"::text || ':' || coalesce(s."ApplicationStart"::text, '-')
             || ':' || coalesce(s."ApplicationEnd"::text, '-'), ',' ORDER BY e."Code", s."Date"), '')
@@ -93,14 +96,16 @@ public sealed class ExamSessionsPostgresTests
             SELECT string_agg("Code" || ':' || "ExamDate"::text, ',' ORDER BY "Code") FROM coaching.study_catalog_exams WHERE "ExamDate" IS NOT NULL
             """));
         Assert.Equal("", await Scalar(pg, "SELECT coalesce(to_regclass('coaching.study_catalog_exam_sessions')::text, '')"));
-        await pg.Db.Database.MigrateAsync();
+        // ADR-003 B4c moves the catalog tables out of the coaching schema; up to the migration before that they stay.
+        await migrator.MigrateAsync(LastWithCatalog);
         Assert.Equal("LGS:2027:2027-06-20:-:-,TYT:2026:2026-06-21:-:-", await Sessions(pg));
     }
 
     [CoachingPostgres.LocalPostgresFact]
     public async Task CalendarPackAddsThe2027SessionsOnceAndLoadsNewExamsPassive()
     {
-        await using var pg = await CoachingPostgres.Pg.Create();
+        // The pack (KM1) ran while the catalog tables were in the coaching schema (before ADR-003 B4c).
+        await using var pg = await CoachingPostgres.Pg.Create(LastWithCatalog);
         var apply = await File.ReadAllTextAsync(Path.Combine(Pack, "apply.sql"));
         var verify = await File.ReadAllTextAsync(Path.Combine(Pack, "verify.sql"));
         var first = await Run(pg, apply);

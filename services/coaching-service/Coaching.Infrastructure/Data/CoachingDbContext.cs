@@ -22,7 +22,6 @@ public class CoachingDbContext : DbContext
     }
 
     // DbSets
-    public DbSet<CurriculumVersion> CurriculumVersions => Set<CurriculumVersion>();
     public DbSet<StudentLearningContext> StudentLearningContexts => Set<StudentLearningContext>();
     public DbSet<StudentCoursePreference> StudentCoursePreferences => Set<StudentCoursePreference>();
     public DbSet<StudentTopicState> StudentTopicStates => Set<StudentTopicState>();
@@ -30,9 +29,6 @@ public class CoachingDbContext : DbContext
     public DbSet<CoachingTeacherProfile> CoachingTeacherProfiles => Set<CoachingTeacherProfile>();
     public DbSet<CoachingInstitutionMembership> CoachingInstitutionMemberships => Set<CoachingInstitutionMembership>();
     public DbSet<CoachingTeacherStudentAssignment> CoachingTeacherStudentAssignments => Set<CoachingTeacherStudentAssignment>();
-    public DbSet<StudyCatalogLesson> StudyCatalogLessons => Set<StudyCatalogLesson>();
-    public DbSet<StudyCatalogUnit> StudyCatalogUnits => Set<StudyCatalogUnit>();
-    public DbSet<StudyCatalogTopic> StudyCatalogTopics => Set<StudyCatalogTopic>();
     public DbSet<TargetCatalogEntry> TargetCatalog => Set<TargetCatalogEntry>();
     public DbSet<TargetUniversityProgram> TargetUniversityPrograms => Set<TargetUniversityProgram>();
     public DbSet<TargetSchool> TargetSchools => Set<TargetSchool>();
@@ -41,9 +37,7 @@ public class CoachingDbContext : DbContext
     public DbSet<StudyAvailability> StudyAvailability => Set<StudyAvailability>();
     public DbSet<CoachingReminderReceipt> CoachingReminderReceipts => Set<CoachingReminderReceipt>();
     /// <summary>ADR-003, step 3: the results of shadow-mode comparisons with the curriculum service.</summary>
-    public DbSet<CurriculumShadowRun> CurriculumShadowRuns => Set<CurriculumShadowRun>();
     /// <summary>ADR-003, step 4a: Koçluk's place in the curriculum service's change feed.</summary>
-    public DbSet<CurriculumSyncEntry> CurriculumSyncEntries => Set<CurriculumSyncEntry>();
     public DbSet<CoachingFeeAgreement> CoachingFeeAgreements => Set<CoachingFeeAgreement>();
     public DbSet<CoachingFeeInstallment> CoachingFeeInstallments => Set<CoachingFeeInstallment>();
     public DbSet<CoachingFeePayment> CoachingFeePayments => Set<CoachingFeePayment>();

@@ -10,7 +10,8 @@
 > 3. B3 canlıda sorunsuz çalıştıktan sonra B4a yayına alınır. Bundan sonra müfredat yalnız müfredat servisinde değişir;
 >    içerik paketleri yalnız müfredat veritabanına uygulanır (bölüm 5, Koçluk parçası yoktur) ve Koçluk'ta karşılaştırma
 >    ya da akış ayarı (`CURRICULUM_SHADOW_ENABLED`, `CURRICULUM_SYNC_ENABLED`) yoktur.
-> 4. Koçluk'taki eski katalog tabloları B4c'de yedek şemaya kopyalanıp kaldırılır.
+> 4. B4c: Koçluk'un geçişi eski katalog tablolarını `coaching_curriculum_backup` şemasına taşır (silmez). Şemanın silinmesi
+>    bölüm 7'deki elle yapılan adımdır.
 
 Kazanım ağacının yönetimi Koçluk'tan müfredat servisine (curriculum-service) geçer. Koçluk'taki katalog tabloları
 yerinde kalır ve bundan sonra müfredat servisinin değişiklik paketleriyle güncellenen salt okunur bir kopya olur.
@@ -113,3 +114,28 @@ COMMIT;
 
 Koçluk'un eski müfredat yazma kodu (yönetim servisleri, içe aktarıcılar) bir sürüm boyunca kapalı tutulur, sonra
 kaldırılır. Koçluk'taki kopyanın tamamen kaldırılması ayrı ve isteğe bağlı bir karardır (karar kaydı, 07.12.2026).
+
+## 7. B4c sonrası: yedek şemanın kaldırılması (elle, ayrı onayla)
+
+Koçluk'un `20261209090000_CurriculumCopyToBackupSchema` geçişi 17 eski katalog tablosunu `coaching_curriculum_backup` şemasına
+taşır. Şema şu koşullar sağlanmadan silinmez:
+
+1. B4c sürümü en az bir tam hafta üretimde sorunsuz çalıştı (öğrenci planları, kazanım listesi, deneme sonuçları).
+2. Müfredat servisinin üretim yedeği alındı ve geri yüklemesi denendi.
+3. Koçluk veritabanının yedeği alındı.
+
+Sayım (yalnız sayı yazdırılır):
+
+```sql
+SELECT table_name FROM information_schema.tables WHERE table_schema = 'coaching_curriculum_backup' ORDER BY 1;
+```
+
+17 tablo görünmelidir. Sonra, Koçluk veritabanında:
+
+```sql
+DROP SCHEMA coaching_curriculum_backup CASCADE;
+```
+
+Bundan sonra Koçluk geçişleri `20261208110000_StudentDataWithoutCatalogLinks` sürümünün altına geri alınamaz (tablolar yoktur);
+geri dönüş veritabanı yedeğinden yapılır.
+

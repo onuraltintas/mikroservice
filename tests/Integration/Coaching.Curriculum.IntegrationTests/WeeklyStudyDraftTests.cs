@@ -60,7 +60,7 @@ public sealed class WeeklyStudyDraftTests
         var draft=await svc.SaveAsync(new(null,"Europe/Istanbul",[Slot(lesson,1080,30),Slot(lesson,1110,30)]),default);
         await using(var second=new Coaching.Infrastructure.Data.CoachingDbContext(f.Options))
         {
-            var writer=new CoachingWeeklyStudyDraftService(second,new CoachingAccessPolicy(f.Data.User),new Catalog(second));
+            var writer=new CoachingWeeklyStudyDraftService(second,new CoachingAccessPolicy(f.Data.User),new Catalog(f.Db));
             await writer.SaveAsync(new(draft.Version,"Europe/Istanbul",[Slot(lesson,1200,60)]),default);
         }
         await Assert.ThrowsAsync<BusinessRuleException>(()=>svc.SaveAsync(new(draft.Version,"Europe/Istanbul",[]),default));

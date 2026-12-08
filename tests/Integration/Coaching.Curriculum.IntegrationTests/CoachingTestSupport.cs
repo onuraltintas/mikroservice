@@ -29,16 +29,13 @@ public static class CoachingFixtures
         {
             Db = database ?? new(new DbContextOptionsBuilder<CoachingDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).ConfigureWarnings(x => x.Ignore(InMemoryEventId.TransactionIgnoredWarning)).Options);
             Catalog = new TestCatalog(Db);
-            if (database == null)
-                foreach (var code in new[] { "LGS", "TYT", "AYT", "YDT", "TDP" }) Catalog.Add(StudyCatalogExam.Create(code,code));
         }
         /// <summary>ADR-003 B4b: the curriculum of the test (never saved into Koçluk's database); Koçluk reads it through the client.</summary>
         public TestCatalog Catalog { get; }
         /// <summary>The in-memory curriculum service reading <see cref="Catalog"/>.</summary>
         public Shared.Curriculum.Testing.InMemoryCurriculumClient Curriculum => Catalog.Client;
         public Scope Scope { get; } = new(); public Actor User { get; } = new();
-        /// <param name="catalogInDatabase">Also writes the catalog into Koçluk's old tables (tests of those tables' own rules; B4c removes them).</param>
-        public async Task<StudyCatalogTopic> Seed(bool legacyPlanSchema = false, bool catalogInDatabase = false)
+        public async Task<StudyCatalogTopic> Seed(bool legacyPlanSchema = false)
         {
             var lesson = StudyCatalogLesson.Create("approved-catalog", "math", "Matematik", 8, "LGS"); lesson.SetActive(true);
             var unit = StudyCatalogUnit.Create("test", "unit", lesson.Id, "Sayılar", 1); unit.SetActive(true);
@@ -51,22 +48,13 @@ public static class CoachingFixtures
             var plan = StudyPlanRevision.Create(Guid.NewGuid(), Guid.NewGuid(), 1, "Eski plan"); plan.Activate();
             var task = StudyPlanTask.Create(plan, new(2026,10,19), "Çarpanlar", 30, topic.Id); task.Complete(25,8,new(2026,10,19));
             var link = StudyPlanTaskOutcome.Create(task.Id, outcome.Id, estimate.Id, 30, "StudentOverride");
-            // Historical migration tests keep the catalog in the tables that existed then.
-            if (legacyPlanSchema || catalogInDatabase) Db.AddRange(lesson,unit,topic,edition,official,outcome,estimate,mapping);
-            else Catalog.AddRange(lesson,unit,topic,edition,official,outcome,estimate,mapping);
+            // The curriculum is the test catalog's; Koçluk reads it through the client.
+            Catalog.AddRange(lesson,unit,topic,edition,official,outcome,estimate,mapping);
             if (legacyPlanSchema)
             {
-                // Historical migration tests must insert the historical shape, rather than
-                // ask the current model to write columns introduced by later migrations.
-                // Catalog rows go through the model, so a later catalog column (O7 YieldWeight) exists only while they are written.
-                var addedYield = !await Db.Database.SqlQueryRaw<bool>("SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='coaching' AND table_name='study_catalog_topics' AND column_name='YieldWeight') AS \"Value\"").SingleAsync();
-                if (addedYield) await Db.Database.ExecuteSqlRawAsync("ALTER TABLE coaching.study_catalog_topics ADD COLUMN \"YieldWeight\" integer NOT NULL DEFAULT 3");
-                // KM7: the same for the rejected state of topic–outcome links.
-                var addedRejected = !await Db.Database.SqlQueryRaw<bool>("SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='coaching' AND table_name='study_catalog_topic_outcomes' AND column_name='IsRejected') AS \"Value\"").SingleAsync();
-                if (addedRejected) await Db.Database.ExecuteSqlRawAsync("ALTER TABLE coaching.study_catalog_topic_outcomes ADD COLUMN \"IsRejected\" boolean NOT NULL DEFAULT false");
-                await Db.SaveChangesAsync();
-                if (addedYield) await Db.Database.ExecuteSqlRawAsync("ALTER TABLE coaching.study_catalog_topics DROP COLUMN \"YieldWeight\"");
-                if (addedRejected) await Db.Database.ExecuteSqlRawAsync("ALTER TABLE coaching.study_catalog_topic_outcomes DROP COLUMN \"IsRejected\"");
+                // Historical migration tests insert the historical shape: the catalog rows also go into the old tables of that schema
+                // version (their foreign keys), with the columns those tables had then.
+                await LegacyRows.CatalogAsync(Db, lesson, unit, topic, edition, official, outcome, estimate, mapping);
                 await Db.Database.ExecuteSqlInterpolatedAsync($"""
                     INSERT INTO coaching.study_plan_revisions ("Id","StudentId","PlanId","RevisionNumber","Title","Status","IsActive","Version","CreatedAt")
                     VALUES ({plan.Id},{plan.StudentId},{plan.PlanId},1,{plan.Title},1,true,0,{plan.CreatedAt})

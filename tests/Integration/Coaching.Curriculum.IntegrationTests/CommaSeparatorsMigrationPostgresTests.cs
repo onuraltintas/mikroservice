@@ -9,6 +9,8 @@ namespace Coaching.Curriculum.IntegrationTests;
 /// <summary>22.11.2026: texts written with " · " get the new separators; a goal the student named herself keeps its title.</summary>
 public sealed class CommaSeparatorsMigrationPostgresTests
 {
+    private const string Backup = Coaching.Infrastructure.Data.Migrations.CurriculumCopyToBackupSchema.BackupSchema;
+
     [CoachingPostgres.LocalPostgresFact]
     public async Task Generated_texts_get_the_new_separators_and_nothing_else_changes()
     {
@@ -21,7 +23,10 @@ public sealed class CommaSeparatorsMigrationPostgresTests
         var programGoal = AcademicGoal.Create(plan.StudentId, "Ankara Üniversitesi · Hukuk", GoalCategory.ExamPreparation); programGoal.SetCatalogTarget(program.Id, null);
         var ownGoal = AcademicGoal.Create(plan.StudentId, "Benim · hedefim", GoalCategory.ExamPreparation);
         var exam = StudyCatalogExam.Create("OABT_TEST", "ÖABT · TEST Kimya / Kimya Teknolojisi");
-        f.Db.AddRange(review, own, program, programGoal, ownGoal, exam); await f.Db.SaveChangesAsync(); f.Db.ChangeTracker.Clear();
+        f.Db.AddRange(review, own, program, programGoal, ownGoal); await f.Db.SaveChangesAsync(); f.Db.ChangeTracker.Clear();
+        // ADR-003 B4c moved Koçluk's exam table out of the coaching schema; it is back where it was when this migration ran.
+        await f.Db.Database.ExecuteSqlRawAsync($"ALTER TABLE {Backup}.study_catalog_exams SET SCHEMA coaching");
+        await LegacyRows.CatalogAsync(f.Db, exam);
 
         var sql = Assert.Single(new CommaSeparators().UpOperations.OfType<SqlOperation>()).Sql;
         await f.Db.Database.ExecuteSqlRawAsync(sql);
@@ -34,7 +39,8 @@ public sealed class CommaSeparatorsMigrationPostgresTests
         var goals = await f.Db.AcademicGoals.AsNoTracking().ToDictionaryAsync(x => x.Id);
         Assert.Equal("Ankara Üniversitesi, Hukuk", goals[programGoal.Id].Title);
         Assert.Equal("Benim · hedefim", goals[ownGoal.Id].Title);
-        Assert.Equal("ÖABT, TEST Kimya / Kimya Teknolojisi", (await f.Db.Set<StudyCatalogExam>().AsNoTracking().SingleAsync(x => x.Code == "OABT_TEST")).Name);
+        Assert.Equal("ÖABT, TEST Kimya / Kimya Teknolojisi", await f.Db.Database
+            .SqlQuery<string>($"SELECT \"Name\" AS \"Value\" FROM coaching.study_catalog_exams WHERE \"Code\" = 'OABT_TEST'").SingleAsync());
         Assert.Empty(new CommaSeparators().DownOperations);
     }
 }

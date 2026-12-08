@@ -1,6 +1,8 @@
 using Coaching.Domain.Entities;
 using Coaching.Domain.Profiles;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Npgsql;
 
 namespace Coaching.Curriculum.IntegrationTests;
@@ -67,11 +69,13 @@ public sealed class SchoolLessonsRemovalPostgresTests
     public async Task RemovesUnusedSchoolLessonsDeactivatesUsedOnesAndRestores()
     {
         await using var pg = await CoachingPostgres.Pg.Create();
+        // ADR-003 B4c moved Koçluk's catalog tables out of the coaching schema; the pack ran (KM8) while they were there.
+        await pg.Db.GetService<IMigrator>().MigrateAsync("20261208110000_StudentDataWithoutCatalogLinks");
         var list = File.ReadAllLines(Path.Combine(Pack, "lessons.csv")).Skip(1).Select(x => (Id: Guid.Parse(x[..36]), Name: x[37..])).ToArray();
         Assert.Equal(141, list.Length);
         // The 141 exam-less lessons, each with one unit and a parent + child topic; one TYT lesson that must stay.
         var catalog = CurriculumVersion.Create("school-2026", "Okul programı", "v1", 2026, 2026, "Test kaynağı", null);
-        pg.Db.Add(catalog);
+        await LegacyRows.CatalogAsync(pg.Db, catalog);
         var topics = new Dictionary<Guid, (Guid Unit, Guid Parent, Guid Child)>();
         foreach (var (lesson, index) in list.Select((x, i) => (x, i)))
         {
@@ -82,13 +86,12 @@ public sealed class SchoolLessonsRemovalPostgresTests
             var unit = StudyCatalogUnit.Create("approved-catalog", $"unit-{index}", lesson.Id, "Ünite", 1); unit.SetActive(true);
             var parent = StudyCatalogTopic.Create("approved-catalog", $"upper:{index}", lesson.Id, unit.Id, "Üst konu", null, 1); parent.SetActive(true);
             var child = StudyCatalogTopic.Create("approved-catalog", $"topic:{index}", lesson.Id, unit.Id, "Konu", parent.Id, 1, 30); child.SetActive(true);
-            pg.Db.AddRange(unit, parent, child); topics[lesson.Id] = (unit.Id, parent.Id, child.Id);
+            await LegacyRows.CatalogAsync(pg.Db, unit, parent, child); topics[lesson.Id] = (unit.Id, parent.Id, child.Id);
         }
         var keep = StudyCatalogLesson.Create("approved-catalog", "tyt-mat", "TYT Matematik", null, "TYT"); keep.SetActive(true);
         var keepUnit = StudyCatalogUnit.Create("approved-catalog", "tyt-unit", keep.Id, "Sayılar", 1); keepUnit.SetActive(true);
         var keepTopic = StudyCatalogTopic.Create("approved-catalog", "tyt-topic", keep.Id, keepUnit.Id, "Temel kavramlar", null, 1, 60); keepTopic.SetActive(true);
-        pg.Db.AddRange(keep, keepUnit, keepTopic);
-        await pg.Db.SaveChangesAsync();
+        await LegacyRows.CatalogAsync(pg.Db, keep, keepUnit, keepTopic);
 
         // Student data on four of them: a course preference, a declared topic state, plan tasks (topic and weekly lesson) and a weekly draft.
         var student = Guid.NewGuid();
