@@ -269,7 +269,7 @@ public sealed class CoachingProfileConsistencyTests
         s.F.Accounts.Institutions.Add(institution);
         s.F.Accounts.Admins[admin] = new(false, institution);
         s.F.Db.Add(CoachingInstitutionMembership.Create(institution, s.Student, CoachingMemberRole.Student, admin)); await s.F.Db.SaveChangesAsync();
-        await s.F.Store.UpdateInstitutionStudentAsync(admin, institution, s.Student, 12, null, default);
+        await s.Store.UpdateInstitutionStudentAsync(admin, institution, s.Student, 12, null, default);
         (await s.F.Db.StudentLearningContexts.AsNoTracking().SingleAsync()).GradeLevel.Should().Be(12);
     }
 
@@ -542,17 +542,17 @@ public sealed class CoachingProfileConsistencyTests
         s.F.Accounts.Admins[admin] = new(false, institution);
         s.F.Db.Add(CoachingInstitutionMembership.Create(institution, s.Student, CoachingMemberRole.Student, admin)); await s.F.Db.SaveChangesAsync();
 
-        await s.F.Store.UpdateInstitutionStudentAsync(admin, institution, s.Student, CoachingEducationStatus.HighSchoolGraduate, null, null, default);
+        await s.Store.UpdateInstitutionStudentAsync(admin, institution, s.Student, CoachingEducationStatus.HighSchoolGraduate, null, null, default);
         s.F.Db.ChangeTracker.Clear();
         var profile = await s.F.Db.CoachingStudentProfiles.AsNoTracking().SingleAsync();
         (profile.EducationStatus, profile.GradeLevel, profile.SchoolName, profile.DiplomaGrade)
             .Should().Be((CoachingEducationStatus.HighSchoolGraduate, (int?)null, (string?)null, (decimal?)90m));
         (await s.F.Db.StudentLearningContexts.AsNoTracking().SingleAsync()).EducationStatus.Should().Be(CoachingEducationStatus.HighSchoolGraduate);
         // A student status still needs its grade; a non-student status takes none.
-        await Assert.ThrowsAsync<ArgumentException>(() => s.F.Store.UpdateInstitutionStudentAsync(admin, institution, s.Student, CoachingEducationStatus.Student, null, null, default));
-        await Assert.ThrowsAsync<ArgumentException>(() => s.F.Store.UpdateInstitutionStudentAsync(admin, institution, s.Student, CoachingEducationStatus.UniversityStudent, 10, null, default));
-        await Assert.ThrowsAsync<ArgumentException>(() => s.F.Store.UpdateInstitutionStudentAsync(admin, institution, s.Student, CoachingEducationStatus.Student, 4, null, default));
-        await s.F.Store.UpdateInstitutionStudentAsync(admin, institution, s.Student, CoachingEducationStatus.Student, 9, null, default);
+        await Assert.ThrowsAsync<ArgumentException>(() => s.Store.UpdateInstitutionStudentAsync(admin, institution, s.Student, CoachingEducationStatus.Student, null, null, default));
+        await Assert.ThrowsAsync<ArgumentException>(() => s.Store.UpdateInstitutionStudentAsync(admin, institution, s.Student, CoachingEducationStatus.UniversityStudent, 10, null, default));
+        await Assert.ThrowsAsync<ArgumentException>(() => s.Store.UpdateInstitutionStudentAsync(admin, institution, s.Student, CoachingEducationStatus.Student, 4, null, default));
+        await s.Store.UpdateInstitutionStudentAsync(admin, institution, s.Student, CoachingEducationStatus.Student, 9, null, default);
         s.F.Db.ChangeTracker.Clear();
         (await s.F.Db.CoachingStudentProfiles.AsNoTracking().SingleAsync()).GradeLevel.Should().Be(9);
     }
