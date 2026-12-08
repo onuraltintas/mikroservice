@@ -231,6 +231,20 @@ export class SidebarComponent {
             icon: '<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" /></svg>'
           },
           {
+            label: 'Toplu müfredat aktarımı',
+            route: '/dashboard/coaching/curriculum-import',
+            permission: ADMIN_PERMISSIONS.coachingContentManage,
+            role: 'SystemAdmin',
+            icon: '<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5m-13.5-9L12 3m0 0 4.5 4.5M12 3v13.5" /></svg>'
+          },
+          {
+            label: 'Müfredat değişiklik geçmişi',
+            route: '/dashboard/coaching/curriculum-history',
+            permission: ADMIN_PERMISSIONS.coachingContentManage,
+            role: 'SystemAdmin',
+            icon: '<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" /></svg>'
+          },
+          {
             label: 'Puan tahmini verileri',
             route: '/dashboard/coaching/score-models',
             permission: ADMIN_PERMISSIONS.coachingContentManage,
@@ -524,6 +538,8 @@ export class SidebarComponent {
       '/dashboard/coaching/score-models': ADMIN_PERMISSIONS.coachingContentManage,
       '/dashboard/coaching/outcome-approvals': ADMIN_PERMISSIONS.coachingContentManage,
       '/dashboard/coaching/curriculum': ADMIN_PERMISSIONS.coachingContentManage,
+      '/dashboard/coaching/curriculum-import': ADMIN_PERMISSIONS.coachingContentManage,
+      '/dashboard/coaching/curriculum-history': ADMIN_PERMISSIONS.coachingContentManage,
       '/dashboard/coaching/finance': ADMIN_PERMISSIONS.coachingView,
       '/dashboard/speed-reading': ADMIN_PERMISSIONS.speedReadingView,
       '/dashboard/speed-reading/analytics': ADMIN_PERMISSIONS.speedReadingPlatformAnalytics,

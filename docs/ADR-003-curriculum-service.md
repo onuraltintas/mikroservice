@@ -358,6 +358,19 @@ içerik servisinin kendi "biraz sonra yeniden deneyin" cevabına çevrilir.
 - Müfredat servisine ulaşılamazsa ve önbellek boşsa servisler 503 ve `Curriculum.Unavailable` döner
   (`CurriculumExceptionHandler`); ortak istemci gerçek servise karşı `CurriculumClientWireTests` ile sınanır.
 
+### A4 tamamlandı: toplu aktarım, değişiklik geçmişi, kullanım bilgisi (9 Aralık 2026)
+
+- **Toplu aktarım** (`/management/imports/preview`, `/apply`, `/template`; panelde "Toplu müfredat aktarımı"):
+  `curriculum-tree/v1` JSON'u ders, ünite, konu ve alt konuları (konu süresi ve verimiyle) (kaynak, kaynak kimliği) ile
+  eşler. Önce önizlenir; önizlemenin parmak izi ve gerekçeyle, ağaç düzenlemeleriyle aynı kilitte tek işlem ve tek
+  değişiklik paketi olarak uygulanır. Yeni kayıtlar pasif gelir; aktarım kayıt taşımaz, pasife almaz, silmez. Kazanımlar
+  resmî programlarıyla (içerik paketleri, kazanım düzenleyicisi) gelir.
+- **Değişiklik geçmişi** (`/management/change-sets`, `/change-sets/{sıra}`; panelde "Müfredat değişiklik geçmişi"):
+  her düzenleme, aktarım ve paket; liste ve metinle süzülür, satırlarıyla açılır (en çok 500).
+- **Kullanım bilgisi**: Koçluk `POST /api/coaching-admin/curriculum-usage` (SystemAdmin) bir kaydı kullanan öğrenci ve
+  görev sayısını verir (öğrenci adı yok). Müfredat Yönetimi seçili ders, konu ve kazanımda "Kullanım durumu" yanında
+  gösterir.
+
 ### Koçluk envanteri (7 Aralık 2026)
 - Koçluk'taki müfredat tabloları: `study_catalog_exams`, `study_catalog_lessons`, `study_catalog_units`,
   `study_catalog_topics`, `official_curriculum_editions`, `official_curriculum_topics`, `study_catalog_outcomes`,

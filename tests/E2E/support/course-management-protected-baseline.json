@@ -1320,7 +1320,7 @@
     "services/coaching-service/Coaching.Infrastructure/Data/Migrations/20261125090000_PlanEndingReminder.Designer.cs": "f9795e8cff80444e92eda821be832d683752a679c99fd8dfff597fef4f6dc04a",
     "services/coaching-service/Coaching.Infrastructure/Data/Migrations/20261125090000_PlanEndingReminder.cs": "e034e7e8cd30211b2ee146ffc3b71be760789213920fa5fbdba838d4b6db641f",
     "services/coaching-service/Coaching.Infrastructure/Data/Migrations/CoachingDbContextModelSnapshot.cs": "ff9c4b53234a14157f3bd5717b77b852b0314dadb93f1716364fa05384c047cc",
-    "services/coaching-service/Coaching.Infrastructure/DependencyInjection.cs": "fb5775e4147fc9fc3e053f89a854af5c1be95ebc660c2911547db68590c1e347",
+    "services/coaching-service/Coaching.Infrastructure/DependencyInjection.cs": "cbbb981f07f2958e1c2c3ccb18600e89aa0bb586a830ea4c6a1cb8b4442ce1f8",
     "services/coaching-service/Coaching.Infrastructure/ExternalServices/CoachingAccountDirectoryClient.cs": "f9d226b4bf1a55d5e12a301e3d69d625bdc99775ec62c627ff0aaa4e8d82f278",
     "services/coaching-service/Coaching.Infrastructure/ExternalServices/CoachingBillingAccessClient.cs": "0baa4674dbcd8a51a04fce2790890f9ae8b97ae45a3e06258bf6f308b0c41161",
     "services/coaching-service/Coaching.Infrastructure/ExternalServices/CoachingBillingSeatsClient.cs": "5816ee6ef65ecbb44f2d221b4138b1059bb5a729d71a1301cc2a4e588af39d6c",
@@ -1888,7 +1888,9 @@
     "services/coaching-service/Coaching.Infrastructure/Data/Migrations/20261209090000_CurriculumCopyToBackupSchema.Designer.cs": "006b1365d4d5f18e3decf1469ce8e2a0ab74b7b8ce073cb0fc76b1d670ee5569",
     "services/coaching-service/Coaching.Infrastructure/Data/Migrations/20261209090000_CurriculumCopyToBackupSchema.cs": "0f708a6d45dc61bea137327bd21bdc0477e39e33b9c440caf60f58491a7b754f",
     "services/coaching-service/Coaching.Infrastructure/Data/Migrations/20261209100000_TargetCatalogToBackupSchema.Designer.cs": "947d0acf6615efe6912d24f905f12525be14e37757dec0e52bc0a4a0fd4c863b",
-    "services/coaching-service/Coaching.Infrastructure/Data/Migrations/20261209100000_TargetCatalogToBackupSchema.cs": "bdbefd0b95f94ba5cf988840d081511c9158c126d7b7823bb0104096f04bc106"
+    "services/coaching-service/Coaching.Infrastructure/Data/Migrations/20261209100000_TargetCatalogToBackupSchema.cs": "bdbefd0b95f94ba5cf988840d081511c9158c126d7b7823bb0104096f04bc106",
+    "services/coaching-service/Coaching.API/Controllers/CoachingCurriculumUsageController.cs": "dbc58a398cd2bf2364d5b698e4e36e78cdf0fa597c4acd6bf860ce932b4f87f7",
+    "services/coaching-service/Coaching.Infrastructure/StudyPlanning/CoachingCurriculumUsageReader.cs": "74b39fd9599ad6ec4cb1fe68f03f94863c9938f6d33773326f52bceff649502f"
   },
   "routes": {
     "identity-platform-legal-pages-admin-route": {

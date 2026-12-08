@@ -105,6 +105,19 @@ export const DASHBOARD_ROUTES: Routes = [
         loadComponent: () => import('../site-management/site-management-admin.component').then(m => m.SiteManagementAdminComponent)
     },
     {
+        // ADR-003 A4 (09.12.2026): the curriculum's change history and bulk import of the lesson–unit–topic tree.
+        path: 'coaching/curriculum-history',
+        canActivate: [permissionGuard],
+        data: { permission: ADMIN_PERMISSIONS.coachingContentManage, role: 'SystemAdmin' },
+        loadComponent: () => import('./pages/coaching-curriculum-history').then(m => m.CoachingCurriculumHistoryComponent)
+    },
+    {
+        path: 'coaching/curriculum-import',
+        canActivate: [permissionGuard],
+        data: { permission: ADMIN_PERMISSIONS.coachingContentManage, role: 'SystemAdmin' },
+        loadComponent: () => import('./pages/coaching-curriculum-import').then(m => m.CoachingCurriculumImportComponent)
+    },
+    {
         path: 'coaching/curriculum',
         canActivate: [permissionGuard],
         data: { permission: ADMIN_PERMISSIONS.coachingContentManage, role: 'SystemAdmin' },
