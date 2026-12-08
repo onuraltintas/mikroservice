@@ -58,6 +58,23 @@ public sealed class InMemoryCurriculumClient : ICurriculumClient
             .Where(x => (examCode == null || string.Equals(x.ExamCode, examCode, StringComparison.OrdinalIgnoreCase)) && (grade == null || x.GradeNumber == grade))
             .OrderBy(x => x.Name).ToArray());
 
+    /// <summary>Outcomes and estimates from the bundles (an estimate has shares when any bundle splits it).</summary>
+    public Task<CurriculumOutcomeDetails> ResolveOutcomesAsync(IEnumerable<Guid> outcomeIds, IEnumerable<Guid> estimateIds, CancellationToken cancellationToken)
+    {
+        var outcomes = outcomeIds.ToHashSet(); var estimates = estimateIds.ToHashSet();
+        return Read(() =>
+        {
+            var bundles = Bundles.Values.ToArray();
+            var shared = bundles.SelectMany(x => x.Shares).Select(x => x.EstimateId).ToHashSet();
+            return new CurriculumOutcomeDetails(
+                bundles.SelectMany(x => x.Outcomes).Where(x => outcomes.Contains(x.Id)).DistinctBy(x => x.Id)
+                    .OrderBy(x => x.DisplayOrder).ThenBy(x => x.Code, StringComparer.Ordinal)
+                    .Select(x => new CurriculumResolvedOutcome(x.Id, x.Code, x.Name, x.DisplayOrder, x.IsArchived)).ToArray(),
+                bundles.SelectMany(x => x.Estimates).Where(x => estimates.Contains(x.Id)).DistinctBy(x => x.Id)
+                    .Select(x => new CurriculumResolvedEstimate(x.Id, x.OutcomeId, x.Number, x.TotalMinutes, x.IsPublished, shared.Contains(x.Id))).ToArray());
+        });
+    }
+
     public Task<IReadOnlyList<CurriculumVersionInfo>> ListCurriculumVersionsAsync(CancellationToken cancellationToken) =>
         Read<IReadOnlyList<CurriculumVersionInfo>>(() => Versions.OrderByDescending(x => x.ValidFromYear).ThenBy(x => x.Code, StringComparer.Ordinal).ToArray());
 

@@ -31,6 +31,8 @@ public interface ICurriculumClient
     /// <summary>The lesson's bundle; null when curriculum-service has no such lesson.</summary>
     Task<CurriculumLessonBundle?> GetLessonBundleAsync(Guid lessonId, CancellationToken cancellationToken);
     Task<IReadOnlyDictionary<Guid, CurriculumNode>> ResolveAsync(IEnumerable<Guid> ids, CancellationToken cancellationToken);
+    /// <summary>ADR-003 B3.4: outcomes and duration estimates by id; unknown ids are left out.</summary>
+    Task<CurriculumOutcomeDetails> ResolveOutcomesAsync(IEnumerable<Guid> outcomeIds, IEnumerable<Guid> estimateIds, CancellationToken cancellationToken);
     Task<CurriculumPlacementCheck> CheckPlacementAsync(CurriculumPlacement placement, CancellationToken cancellationToken);
     Task<long> CurrentSequenceAsync(CancellationToken cancellationToken);
 
@@ -104,6 +106,23 @@ public sealed class CurriculumClient(
     public async Task<IReadOnlyList<CurriculumExamSession>> ListExamSessionsAsync(CancellationToken cancellationToken) =>
         await CachedAsync<IReadOnlyList<CurriculumExamSession>>("exam-sessions",
             async () => await GetAsync<CurriculumExamSession[]>("exam-sessions", cancellationToken), cancellationToken) ?? [];
+
+    public async Task<CurriculumOutcomeDetails> ResolveOutcomesAsync(IEnumerable<Guid> outcomeIds, IEnumerable<Guid> estimateIds,
+        CancellationToken cancellationToken)
+    {
+        var outcomes = new List<CurriculumResolvedOutcome>(); var estimates = new List<CurriculumResolvedEstimate>();
+        var outcomeChunks = outcomeIds.Distinct().Chunk(500).ToArray(); var estimateChunks = estimateIds.Distinct().Chunk(500).ToArray();
+        for (var i = 0; i < Math.Max(outcomeChunks.Length, estimateChunks.Length); i++)
+        {
+            var part = await PostAsync<CurriculumOutcomeDetails>("outcomes/resolve", new
+            {
+                outcomeIds = i < outcomeChunks.Length ? outcomeChunks[i] : Array.Empty<Guid>(),
+                estimateIds = i < estimateChunks.Length ? estimateChunks[i] : Array.Empty<Guid>()
+            }, cancellationToken);
+            outcomes.AddRange(part.Outcomes); estimates.AddRange(part.Estimates);
+        }
+        return new CurriculumOutcomeDetails(outcomes, estimates);
+    }
 
     public async Task<IReadOnlyList<CurriculumVersionInfo>> ListCurriculumVersionsAsync(CancellationToken cancellationToken) =>
         await CachedAsync<IReadOnlyList<CurriculumVersionInfo>>("curriculum-versions",

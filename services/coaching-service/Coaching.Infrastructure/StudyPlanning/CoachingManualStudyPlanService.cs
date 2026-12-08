@@ -381,7 +381,7 @@ public sealed class CoachingManualStudyPlanService(CoachingDbContext db, ICoachi
                 var evidence=revision.AutomaticOutcomeEvidence;
                 var outcomeIds=evidence?.OutcomeIds??await (from task in db.StudyPlanTasks join link in db.Set<StudyPlanTaskOutcome>() on task.Id equals link.TaskId
                     where task.RevisionId==id&&task.StudentId==student select link.OutcomeId).Distinct().ToArrayAsync(cancellationToken);
-                var credits=await CoachingCompletedOutcomeCredits.ReadAsync(db,student,outcomeIds,cancellationToken);
+                var credits=await CoachingCompletedOutcomeCredits.ReadAsync(db,Curriculum,student,outcomeIds,cancellationToken);
                 if(evidence is null?credits.Length>0:evidence.Fingerprint!=CoachingCompletedOutcomeCredits.Fingerprint(credits))
                     throw Conflict("Tamamlanan kazanım kayıtları değişti veya eski taslakta kazanım kanıtı yok. Taslağı güncel önizlemeden yeniden hazırlayın.");
             }
@@ -617,7 +617,8 @@ public sealed class CoachingManualStudyPlanService(CoachingDbContext db, ICoachi
                     CoachingStudyProgressReconciliation.RequiresExplicitScope(active.Task))};
             }).ToList();
         }
-        var outcomes = await StudyPlanOutcomeReader.ReadAsync(db, tasks.Select(x => x.Id).ToArray(), cancellationToken);
+        // ADR-003 B3.4c: a plan stays readable while the curriculum service is down (the links keep their snapshots).
+        var outcomes = await StudyPlanOutcomeReader.ReadAsync(db, curriculum, tasks.Select(x => x.Id).ToArray(), cancellationToken, keepAll: true);
         return new(revision.Id, revision.Version, revision.Title, revision.Status, tasks.Select(x => x with { Outcomes = outcomes[x.Id].ToArray() }).ToArray(),revision.WeeklySource);
     }
 

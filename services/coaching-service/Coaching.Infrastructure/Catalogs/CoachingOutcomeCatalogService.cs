@@ -1,3 +1,4 @@
+using EduPlatform.Shared.Curriculum;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -171,6 +172,30 @@ public sealed class CoachingOutcomeCatalogService(CoachingDbContext db, ICoachin
     public static async Task<int> AcademicYearAsync(CoachingDbContext db, Guid student, CancellationToken ct)
         => await db.StudentLearningContexts.Where(x => x.StudentUserId == student).Select(x => (int?)x.AcademicYearStart).SingleOrDefaultAsync(ct)
             ?? (DateTime.UtcNow.Month >= 9 ? DateTime.UtcNow.Year : DateTime.UtcNow.Year - 1);
+
+    /// <summary>
+    /// ADR-003 B3.4c: a topic's published outcomes for the year, from the curriculum service (the student's outcome list and the
+    /// automatic plan). The rules are the ones of the database version below (Koçluk's admin screens keep it until B4): an active
+    /// leaf topic of an active lesson, approved links, the latest published estimate, a split estimate only with the topic's share.
+    /// </summary>
+    public static async Task<IReadOnlyList<PublishedStudyOutcome>> ReadPublishedAsync(ICurriculumClient curriculum, Guid topicId, int academicYear,
+        CancellationToken ct, StudentLearningContext? context = null)
+    {
+        if (academicYear is < 2000 or > 2200) throw new ArgumentException("Geçerli eğitim yılı seçin.");
+        var node = (await curriculum.ResolveAsync([topicId], ct)).GetValueOrDefault(topicId);
+        if (node is not { Kind: "topic", LessonId: { } lessonId }) return [];
+        var catalog = new Coaching.Infrastructure.StudyPlanning.CoachingStudyCatalog(curriculum);
+        var lessons = await catalog.ActiveLessonsAsync([lessonId], ct);
+        var topic = (await catalog.TopicsAsync(lessons, null, ct)).Where(x => x.Id == topicId).ToArray();
+        return (await catalog.OutcomeRowsAsync(topic, context, academicYear, ct))
+            .Where(x => x.Estimate is not null && (x.Share is not null || !x.RequiresShare))
+            .OrderBy(x => x.Outcome.DisplayOrder)
+            .Select(x => new PublishedStudyOutcome(x.Outcome.Id, x.Outcome.Code, x.Outcome.Name, x.Estimate!.Id, x.Estimate.Number,
+                x.Share?.LearningMinutes ?? x.Estimate.LearningMinutes, x.Share?.PracticeMinutes ?? x.Estimate.PracticeMinutes,
+                x.Share?.CheckMinutes ?? x.Estimate.CheckMinutes, x.Share?.TotalMinutes ?? x.Estimate.TotalMinutes,
+                x.Edition.Code, x.Outcome.LessonPeriods, x.Share is not null, x.Share?.ScopeDescription, x.Outcome.SourceKind))
+            .ToArray();
+    }
 
     public static async Task<IReadOnlyList<PublishedStudyOutcome>> ReadPublishedAsync(CoachingDbContext db, Guid topicId, int academicYear, CancellationToken ct,StudentLearningContext? context=null)
     {

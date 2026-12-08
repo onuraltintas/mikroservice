@@ -244,6 +244,12 @@ CI'da).
      kişisel veri dışa aktarma dersleri, konuları ve kazanım sırasını müfredat servisinden okur (konu adları `resolve` ile).
      Bu özelliklerin işi ve öğrenci verisi Koçluk'ta kalır. Dışa aktarma, müfredat servisi cevap vermezse konu adları
      olmadan çıkar.
+   - **B3.4c (yapıldı):** haftalık plan, otomatik plan önizleme ve öğrencinin kazanım listesi kazanımları, programları, süre
+     tahminlerini ve konu paylarını ders paketlerinden okur (`CoachingStudyCatalog.OutcomeRowsAsync`: yıl, ders programı,
+     YKS kapsamı ve dışlanan kazanımlar, son yayımlanmış tahmin, pay kuralı). Paket artık bağlı kazanımların programlarını
+     (`IsBound`) ve tahminlerinin bütün paylarını da verir; kazanımda kaynak türü ve ders saati var. Kaydedilmiş bağlantılar
+     için yeni `outcomes/resolve`. Plan görünümü ve kişisel veri dışa aktarma müfredat servisi cevap vermezse bağlantıları
+     anlık kopyalarıyla gösterir. Koçluk'un `YksCatalogEligibility` ve `CatalogUnitOrder` yardımcıları kalktı.
 6. **B3.5:** Koçluk'ta müfredat tablolarına giden yabancı anahtarlar kalkar (kimlikler kalır).
 
 **Sıra koşulu:** B3.2 ve sonrası üretime alınmadan önce müfredat servisi üretimde çalışıyor ve iki aktarma paketi

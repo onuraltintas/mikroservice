@@ -51,7 +51,7 @@ public sealed class ActualWorkDatesTests
         var reviews=await WeeklyReviewPostgresTests.Setup(pg,student,Guid.NewGuid());f.User.UserId=student;f.User.Roles=["Student"];
         await StudentPlanningTestSupport.AllowOwnPlanningAsync(f.Db,student);
         var task=StudyPlanTask.Create(plan,First,"Tarihli iş",60);f.Db.Add(task);await f.Db.SaveChangesAsync();
-        var access=new CoachingAccessPolicy(f.User);var manual=new CoachingManualStudyPlanService(f.Db,access,new CoachingAutomaticStudyPlanPreviewService(f.Db,access),new CurriculumManagementTests.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(f.Db));
+        var access=new CoachingAccessPolicy(f.User);var manual=new CoachingManualStudyPlanService(f.Db,access,new CoachingAutomaticStudyPlanPreviewService(f.Db,access, curriculum: CurriculumMirror.ExamsOf(f.Db)),new CurriculumManagementTests.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(f.Db));
         var saved=await manual.RecordRealizationAsync(plan.Id,task.Id,new(plan.Version,20,8,false,RemainingMinutes:40,WorkedOn:First),false);
         var reflection=await reviews.SaveReflectionAsync(First,new(null,"İlk hafta çalıştım","","Devam edeceğim",4),default);var snapshot=JsonSerializer.Serialize(reflection.Results);
         saved=await manual.RescheduleTaskAsync(plan.Id,task.Id,saved.Version,new(2026,10,26));

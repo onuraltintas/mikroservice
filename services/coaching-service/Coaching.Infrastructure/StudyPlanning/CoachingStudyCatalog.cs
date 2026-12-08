@@ -125,6 +125,71 @@ public sealed class CoachingStudyCatalog(ICurriculumClient curriculum)
         .ThenBy(x => (x.Parent ?? x.Topic).DisplayOrder ?? int.MaxValue).ThenBy(x => (x.Parent ?? x.Topic).Id)
         .ThenBy(x => x.Topic.DisplayOrder ?? int.MaxValue).ThenBy(x => x.Topic.Id);
 
+    /// <summary>
+    /// An approved topic–outcome link with the outcome's programme, its latest published estimate (if any) and the topic's share of
+    /// it (if any). <see cref="RequiresShare"/>: the estimate is split over topics, so a topic without its share cannot use it.
+    /// </summary>
+    public sealed record OutcomeRow(Guid TopicId, CurriculumBundleOutcome Outcome, CurriculumBundleEdition Edition, CurriculumBundleEstimate? Estimate,
+        CurriculumBundleShare? Share, bool RequiresShare);
+
+    /// <summary>
+    /// The outcomes of these topics for the academic year, as the plan and the student's outcome list read them: approved links to
+    /// outcomes not archived, whose programme covers the year and is the lesson's (bound to it, or same exam, subject and grade);
+    /// for YKS only in the score type's scope and not excluded from it.
+    /// </summary>
+    public async Task<IReadOnlyList<OutcomeRow>> OutcomeRowsAsync(IEnumerable<StudyTopic> topics, StudentLearningContext? c, int year, CancellationToken ct)
+    {
+        var rows = new List<OutcomeRow>();
+        foreach (var group in topics.GroupBy(x => x.LessonId))
+        {
+            var bundle = await BundleAsync(group.Key, ct);
+            if (bundle is null) continue;
+            var lesson = group.First().Lesson;
+            var wanted = group.Select(x => x.Id).ToHashSet();
+            var outcomes = bundle.Outcomes.DistinctBy(x => x.Id).ToDictionary(x => x.Id);
+            var editions = bundle.Editions.DistinctBy(x => x.Id).ToDictionary(x => x.Id);
+            var latest = bundle.Estimates.Where(x => x.IsPublished).GroupBy(x => x.OutcomeId).ToDictionary(x => x.Key, x => x.MaxBy(e => e.Number)!);
+            var split = bundle.Shares.Select(x => x.EstimateId).ToHashSet();
+            foreach (var link in bundle.Links.Where(x => wanted.Contains(x.TopicId)))
+            {
+                if (!outcomes.TryGetValue(link.OutcomeId, out var outcome) || outcome.IsArchived
+                    || !editions.TryGetValue(outcome.EditionId, out var edition) || edition.AcademicYearStart > year || edition.AcademicYearEnd < year)
+                    continue;
+                if (c?.Purpose == LearningPurpose.Yks && !bundle.YksScopes.Any(s => s.TopicId == link.TopicId && s.ScoreType == c.PrimaryScoreType
+                        && (s.ExamCode != "YDT" || s.ForeignLanguage == c.ForeignLanguage) && !s.ExcludedOutcomeIds.Contains(outcome.Id)))
+                    continue;
+                if (!edition.IsBound && !(edition.ExamCode == lesson.ExamCode && edition.SubjectName == lesson.Name
+                        && (edition.GradeNumber == null || lesson.GradeNumber == null || edition.GradeNumber == lesson.GradeNumber)))
+                    continue;
+                var estimate = latest.GetValueOrDefault(outcome.Id);
+                var share = estimate is null ? null
+                    : bundle.Shares.FirstOrDefault(x => x.TopicId == link.TopicId && x.OutcomeId == outcome.Id && x.EstimateId == estimate.Id);
+                rows.Add(new(link.TopicId, outcome, edition, estimate, share, estimate is not null && split.Contains(estimate.Id)));
+            }
+        }
+        return rows;
+    }
+
+    /// <summary>The yield weights of these topics (in these lessons).</summary>
+    public async Task<Dictionary<Guid, int>> YieldWeightsAsync(IEnumerable<Guid> lessonIds, IReadOnlyCollection<Guid> topicIds, CancellationToken ct)
+    {
+        var weights = new Dictionary<Guid, int>();
+        foreach (var lessonId in lessonIds.Distinct())
+            if (await BundleAsync(lessonId, ct) is { } bundle)
+                foreach (var topic in bundle.Topics.Where(x => topicIds.Contains(x.Id))) weights[topic.Id] = topic.YieldWeight;
+        return weights;
+    }
+
+    /// <summary>The estimates among these that are split over topics (from these lessons' bundles).</summary>
+    public async Task<HashSet<Guid>> SplitEstimatesAsync(IEnumerable<Guid> lessonIds, IReadOnlyCollection<Guid> estimateIds, CancellationToken ct)
+    {
+        var split = new HashSet<Guid>();
+        foreach (var lessonId in lessonIds.Distinct())
+            if (await BundleAsync(lessonId, ct) is { } bundle)
+                split.UnionWith(bundle.Shares.Select(x => x.EstimateId).Where(estimateIds.Contains));
+        return split;
+    }
+
     /// <summary>The names of these topics (a topic the curriculum service no longer has is left out).</summary>
     public static async Task<Dictionary<Guid, string>> TopicNamesAsync(ICurriculumClient curriculum, IReadOnlyCollection<Guid> ids, CancellationToken ct) =>
         ids.Count == 0 ? new Dictionary<Guid, string>() : (await curriculum.ResolveAsync(ids.Distinct(), ct)).Values.Where(x => x.Kind == "topic").ToDictionary(x => x.Id, x => x.Name);

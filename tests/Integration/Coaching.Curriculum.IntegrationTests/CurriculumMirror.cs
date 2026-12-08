@@ -29,7 +29,7 @@ public static class CurriculumMirror
 
     /// <summary>
     /// ADR-003 B3.4 (transition): the programmes, lessons and their bundles (units, topics, YKS scopes) of Koçluk's catalog copy,
-    /// with the exams and sessions. Outcomes, links and estimates follow with the planning step that reads them.
+    /// with the exams and sessions, and (B3.4c) their approved links, outcomes, programmes, estimates and topic shares.
     /// </summary>
     public static InMemoryCurriculumClient SyncCatalogFrom(this InMemoryCurriculumClient curriculum, CoachingDbContext db)
     {
@@ -40,6 +40,16 @@ public static class CurriculumMirror
         var units = db.StudyCatalogUnits.AsNoTracking().ToList().ToLookup(x => x.LessonId);
         var topics = db.StudyCatalogTopics.AsNoTracking().ToList().ToLookup(x => x.LessonId);
         var scopes = db.Set<StudyCatalogYksScope>().AsNoTracking().ToList().ToLookup(x => x.TopicId);
+        // B3.4: approved links, outcomes, programmes (bound to the lesson or of a linked outcome), estimates and topic shares.
+        var links = db.Set<StudyCatalogTopicOutcome>().AsNoTracking().Where(x => x.IsApproved).ToList().ToLookup(x => x.TopicId);
+        var outcomes = db.Set<StudyCatalogOutcome>().AsNoTracking().ToList();
+        var outcomesById = outcomes.ToDictionary(x => x.Id);
+        var outcomesByEdition = outcomes.ToLookup(x => x.EditionId);
+        var editions = db.Set<OfficialCurriculumEdition>().AsNoTracking().ToList().ToDictionary(x => x.Id);
+        var bindings = db.Set<OfficialCurriculumLessonBinding>().AsNoTracking().ToList().ToLookup(x => x.LessonId, x => x.EditionId);
+        var estimates = db.Set<OutcomeDurationEstimate>().AsNoTracking().ToList().ToLookup(x => x.OutcomeId);
+        var shares = db.Set<StudyCatalogTopicOutcomeShare>().AsNoTracking().ToList();
+        var periods = db.Set<OfficialCurriculumTopic>().AsNoTracking().ToList().ToDictionary(x => x.Id, x => x.LessonPeriods);
         foreach (var x in db.StudyCatalogLessons.AsNoTracking().ToList())
         {
             var lesson = new CurriculumLesson(x.Id, x.Name, x.GradeNumber, x.ExamCode, x.CurriculumVersionId, x.IsActive, x.SourceId);
@@ -52,13 +62,29 @@ public static class CurriculumMirror
                 x.GradeNumber, x.ExamCode, null)));
             curriculum.Nodes.AddRange(own.Select(t => new CurriculumNode(t.Id, "topic", null, t.Name, t.IsActive,
                 $"{x.Name} / {unitNames.GetValueOrDefault(t.UnitId)} / {t.Name}", x.Id, x.GradeNumber, x.ExamCode, null)));
+            var ownLinks = own.SelectMany(t => links[t.Id]).Where(l => outcomesById.ContainsKey(l.OutcomeId)).ToArray();
+            var bound = bindings[x.Id].ToHashSet();
+            var bundleOutcomes = bound.SelectMany(e => outcomesByEdition[e]).Concat(ownLinks.Select(l => outcomesById[l.OutcomeId]))
+                .DistinctBy(o => o.Id).ToArray();
+            var bundleEstimates = bundleOutcomes.SelectMany(o => estimates[o.Id]).ToArray();
+            var estimateIds = bundleEstimates.Select(e => e.Id).ToHashSet();
+            var topicIds = own.Select(t => t.Id).ToHashSet();
             curriculum.Bundles[x.Id] = new CurriculumLessonBundle(lesson,
                 units[x.Id].Select(u => new CurriculumBundleUnit(u.Id, u.Name, u.DisplayOrder, u.IsActive)).ToArray(),
                 own.Select(t => new CurriculumBundleTopic(t.Id, t.UnitId, t.ParentId, t.Name, t.DisplayOrder, t.IsActive, t.EstimatedMinutes, t.YieldWeight)).ToArray(),
-                [], [], [],
+                bound.Concat(bundleOutcomes.Select(o => o.EditionId)).Distinct().Where(editions.ContainsKey).Select(e => editions[e])
+                    .Select(e => new CurriculumBundleEdition(e.Id, e.Code, e.ExamCode, e.GradeNumber, e.SubjectName, e.AcademicYearStart, e.AcademicYearEnd,
+                        bound.Contains(e.Id))).ToArray(),
+                bundleOutcomes.Select(o => new CurriculumBundleOutcome(o.Id, o.EditionId, o.OfficialTopicId, null, o.Code, o.Name, o.DisplayOrder, o.IsArchived,
+                    o.SourceKind, periods.GetValueOrDefault(o.OfficialTopicId))).ToArray(),
+                ownLinks.Select(l => new CurriculumBundleLink(l.TopicId, l.OutcomeId)).ToArray(),
                 own.SelectMany(t => scopes[t.Id]).Select(c => new CurriculumBundleYksScope(c.TopicId, c.ExamCode, c.ScoreType, c.TestCode, c.ForeignLanguage,
                     c.ExcludedOutcomeIds)).ToArray(),
-                [], [], 0);
+                bundleEstimates.Select(e => new CurriculumBundleEstimate(e.Id, e.OutcomeId, e.Number, e.LearningMinutes, e.PracticeMinutes, e.CheckMinutes,
+                    e.Method, e.Confidence, e.IsPublished)).ToArray(),
+                shares.Where(h => topicIds.Contains(h.TopicId) || estimateIds.Contains(h.EstimateId)).Select(h => new CurriculumBundleShare(h.TopicId, h.OutcomeId,
+                    h.EstimateId, h.LearningMinutes, h.PracticeMinutes, h.CheckMinutes, h.ScopeDescription)).ToArray(),
+                0);
         }
         return curriculum;
     }

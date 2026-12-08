@@ -143,6 +143,10 @@ public static class CurriculumEndpoints
             reader.ListLessonsAsync(exam, grade, cancellationToken));
         service.MapGet("/lessons/{id:guid}/bundle", async (Guid id, ICurriculumReader reader, CancellationToken cancellationToken) =>
             await reader.GetLessonBundleAsync(id, cancellationToken) is { } bundle ? Results.Ok(bundle) : Results.NotFound());
+        service.MapPost("/outcomes/resolve", async (OutcomeResolveRequest request, ICurriculumReader reader, CancellationToken cancellationToken) =>
+            (request.OutcomeIds?.Count ?? 0) > ICurriculumReader.MaxResolve || (request.EstimateIds?.Count ?? 0) > ICurriculumReader.MaxResolve
+                ? Results.BadRequest()
+                : Results.Ok(await reader.ResolveOutcomesAsync(request, cancellationToken)));
         service.MapGet("/curriculum-versions", (ICurriculumReader reader, CancellationToken cancellationToken) => reader.ListVersionsAsync(cancellationToken));
         service.MapGet("/exam-sessions", (ICurriculumReader reader, CancellationToken cancellationToken) => reader.ListExamSessionsAsync(cancellationToken));
         // Targets and placement (ADR-003 B2): exam formats, score types, the target catalog, score models and scores.

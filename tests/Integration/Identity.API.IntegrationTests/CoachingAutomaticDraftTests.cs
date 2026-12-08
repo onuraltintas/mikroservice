@@ -33,7 +33,7 @@ public sealed class CoachingAutomaticDraftTests(PostgresFixture postgres)
             db.Entry(unit).Property(x => x.IsActive).CurrentValue = true;
             db.Entry(topic).Property(x => x.IsActive).CurrentValue = true;
             await db.SaveChangesAsync(); db.ChangeTracker.Clear();
-            var plans = new CoachingManualStudyPlanService(db, access, new CoachingAutomaticStudyPlanPreviewService(db, access), new RecordingStudyPublisher(), curriculum: Coaching.Curriculum.IntegrationTests.CurriculumMirror.ExamsOf(db));
+            var plans = new CoachingManualStudyPlanService(db, access, new CoachingAutomaticStudyPlanPreviewService(db, access, curriculum: Coaching.Curriculum.IntegrationTests.CurriculumMirror.ExamsOf(db)), new RecordingStudyPublisher(), curriculum: Coaching.Curriculum.IntegrationTests.CurriculumMirror.ExamsOf(db));
             var date = new DateOnly(2026, 10, 5);
             var first = await plans.CreateDraftAsync(new("Current", [new(date, "Pinned", 15, null, true, "Kitap", 20), new(date, "Completed", 15, null, false)]));
             var active = await plans.PublishAsync(first.Id, first.Version);
@@ -83,7 +83,7 @@ public sealed class CoachingAutomaticDraftTests(PostgresFixture postgres)
             // the 500-task limit rather than failing earlier on unavailable capacity.
             var ampleHours=await db.StudyAvailability.SingleAsync();
             ampleHours.ReplaceWindows([new(DayOfWeek.Monday,0,1440)]);await db.SaveChangesAsync();
-            await Assert.ThrowsAsync<ArgumentException>(() => new CoachingAutomaticStudyPlanPreviewService(db, access)
+            await Assert.ThrowsAsync<ArgumentException>(() => new CoachingAutomaticStudyPlanPreviewService(db, access, curriculum: Coaching.Curriculum.IntegrationTests.CurriculumMirror.ExamsOf(db))
                 .PreviewAsync(new(date, 1, ampleHours.Version, selections)));
         }
         finally { await db.Database.EnsureDeletedAsync(); }

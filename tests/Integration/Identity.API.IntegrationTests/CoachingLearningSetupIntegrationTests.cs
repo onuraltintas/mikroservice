@@ -15,7 +15,7 @@ public sealed class CoachingLearningSetupIntegrationTests
     {
         await using var f = await CoachingLearningSetupTests.Fixture.Create();
         await f.Grade(8);
-        var service = new CoachingAutomaticStudyPlanPreviewService(f.Db, new CoachingAccessPolicy(f.Actor), f.Service);
+        var service = new CoachingAutomaticStudyPlanPreviewService(f.Db, new CoachingAccessPolicy(f.Actor), f.Service, curriculum: Coaching.Curriculum.IntegrationTests.CurriculumMirror.ExamsOf(f.Db));
         var request = new AutomaticStudyPreviewRequest(new(2026, 10, 19), 7, 0, [new(Guid.NewGuid(), 30)], 0);
         var error = await Assert.ThrowsAsync<BusinessRuleException>(() => service.PreviewAsync(request));
         Assert.Equal("StudyPlanning.Conflict", error.Code);

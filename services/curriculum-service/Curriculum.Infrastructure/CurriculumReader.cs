@@ -13,6 +13,23 @@ public sealed class CurriculumReader(CurriculumDbContext db) : ICurriculumReader
             .Select(exam => new ExamResponse(exam.Id, exam.Code, exam.Name, exam.DisplayOrder, exam.IsActive))
             .ToListAsync(cancellationToken);
 
+    public async Task<OutcomeResolveResponse> ResolveOutcomesAsync(OutcomeResolveRequest request, CancellationToken cancellationToken)
+    {
+        var outcomeIds = (request.OutcomeIds ?? []).Distinct().Take(ICurriculumReader.MaxResolve).ToArray();
+        var estimateIds = (request.EstimateIds ?? []).Distinct().Take(ICurriculumReader.MaxResolve).ToArray();
+        IReadOnlyList<ResolvedOutcome> outcomes = outcomeIds.Length == 0 ? [] : await db.Outcomes.AsNoTracking().Where(outcome => outcomeIds.Contains(outcome.Id))
+            .OrderBy(outcome => outcome.DisplayOrder).ThenBy(outcome => outcome.Code)
+            .Select(outcome => new ResolvedOutcome(outcome.Id, outcome.Code, outcome.Name, outcome.DisplayOrder, outcome.IsArchived))
+            .ToListAsync(cancellationToken);
+        IReadOnlyList<ResolvedEstimate> estimates = estimateIds.Length == 0 ? [] : await db.DurationEstimates.AsNoTracking().Where(estimate => estimateIds.Contains(estimate.Id))
+            .OrderBy(estimate => estimate.OutcomeId).ThenBy(estimate => estimate.Number)
+            .Select(estimate => new ResolvedEstimate(estimate.Id, estimate.OutcomeId, estimate.Number,
+                estimate.LearningMinutes + estimate.PracticeMinutes + estimate.CheckMinutes, estimate.IsPublished,
+                db.TopicOutcomeShares.Any(share => share.EstimateId == estimate.Id)))
+            .ToListAsync(cancellationToken);
+        return new OutcomeResolveResponse(outcomes, estimates);
+    }
+
     public async Task<IReadOnlyList<CurriculumVersionResponse>> ListVersionsAsync(CancellationToken cancellationToken) =>
         await db.Versions.AsNoTracking().OrderByDescending(version => version.ValidFromYear).ThenBy(version => version.Code)
             .Select(version => new CurriculumVersionResponse(version.Id, version.Code, version.Name, version.VersionLabel, version.ValidFromYear,
@@ -244,11 +261,6 @@ public sealed class CurriculumReader(CurriculumDbContext db) : ICurriculumReader
         var topicIds = topics.Select(topic => topic.Id).ToArray();
         var editionIds = await db.EditionLessonBindings.AsNoTracking().Where(binding => binding.LessonId == lessonId)
             .Select(binding => binding.EditionId).ToListAsync(cancellationToken);
-        var editions = await db.OfficialEditions.AsNoTracking().Where(edition => editionIds.Contains(edition.Id))
-            .OrderBy(edition => edition.Code)
-            .Select(edition => new BundleEdition(edition.Id, edition.Code, edition.ExamCode, edition.GradeNumber, edition.SubjectName,
-                edition.AcademicYearStart, edition.AcademicYearEnd))
-            .ToListAsync(cancellationToken);
         var links = await db.TopicOutcomes.AsNoTracking().Where(link => link.IsApproved && topicIds.Contains(link.TopicId))
             .OrderBy(link => link.TopicId).ThenBy(link => link.OutcomeId)
             .Select(link => new BundleLink(link.TopicId, link.OutcomeId)).ToListAsync(cancellationToken);
@@ -257,8 +269,16 @@ public sealed class CurriculumReader(CurriculumDbContext db) : ICurriculumReader
             .Where(outcome => editionIds.Contains(outcome.EditionId) || linkedOutcomes.Contains(outcome.Id))
             .OrderBy(outcome => outcome.DisplayOrder).ThenBy(outcome => outcome.Code)
             .Select(outcome => new BundleOutcome(outcome.Id, outcome.EditionId, outcome.OfficialTopicId, outcome.ParentOutcomeId,
-                outcome.Code, outcome.Name, outcome.DisplayOrder, outcome.IsArchived))
+                outcome.Code, outcome.Name, outcome.DisplayOrder, outcome.IsArchived, outcome.SourceKind,
+                db.OfficialTopics.Where(topic => topic.Id == outcome.OfficialTopicId).Select(topic => topic.LessonPeriods).FirstOrDefault()))
             .ToListAsync(cancellationToken);
+        // The bound programmes and the programmes of linked outcomes (ADR-003 B3.4: Koçluk checks a linked outcome's programme).
+        var allEditionIds = editionIds.Concat(outcomes.Select(outcome => outcome.EditionId)).Distinct().ToArray();
+        var editions = (await db.OfficialEditions.AsNoTracking().Where(edition => allEditionIds.Contains(edition.Id))
+            .OrderBy(edition => edition.Code).ToListAsync(cancellationToken))
+            .Select(edition => new BundleEdition(edition.Id, edition.Code, edition.ExamCode, edition.GradeNumber, edition.SubjectName,
+                edition.AcademicYearStart, edition.AcademicYearEnd, editionIds.Contains(edition.Id)))
+            .ToList();
         var scopes = (await db.YksScopes.AsNoTracking().Where(scope => topicIds.Contains(scope.TopicId)).ToListAsync(cancellationToken))
             .OrderBy(scope => scope.TopicId).ThenBy(scope => scope.TestCode, StringComparer.Ordinal)
             .Select(scope => new BundleYksScope(scope.TopicId, scope.ExamCode, scope.ScoreType, scope.TestCode, scope.ForeignLanguage,
@@ -270,7 +290,8 @@ public sealed class CurriculumReader(CurriculumDbContext db) : ICurriculumReader
             .Select(estimate => new BundleEstimate(estimate.Id, estimate.OutcomeId, estimate.Number, estimate.LearningMinutes, estimate.PracticeMinutes,
                 estimate.CheckMinutes, estimate.Method, estimate.Confidence, estimate.IsPublished))
             .ToListAsync(cancellationToken);
-        var shares = await db.TopicOutcomeShares.AsNoTracking().Where(share => topicIds.Contains(share.TopicId))
+        var estimateIds = estimates.Select(estimate => estimate.Id).ToArray();
+        var shares = await db.TopicOutcomeShares.AsNoTracking().Where(share => topicIds.Contains(share.TopicId) || estimateIds.Contains(share.EstimateId))
             .OrderBy(share => share.TopicId).ThenBy(share => share.OutcomeId).ThenBy(share => share.EstimateId)
             .Select(share => new BundleShare(share.TopicId, share.OutcomeId, share.EstimateId, share.LearningMinutes, share.PracticeMinutes,
                 share.CheckMinutes, share.ScopeDescription))

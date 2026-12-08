@@ -75,7 +75,7 @@ public sealed class CoachingStaffStudyPlanTests(PostgresFixture postgres)
             var scope = new CoachingStudyPlanAccess(policy, identity, membership);
             var publisher = new RecordingStudyPublisher();
             var plans = new CoachingManualStudyPlanService(db, policy,
-                new CoachingAutomaticStudyPlanPreviewService(db, policy), publisher, scope, curriculum: Coaching.Curriculum.IntegrationTests.CurriculumMirror.ExamsOf(db));
+                new CoachingAutomaticStudyPlanPreviewService(db, policy, curriculum: Coaching.Curriculum.IntegrationTests.CurriculumMirror.ExamsOf(db)), publisher, scope, curriculum: Coaching.Curriculum.IntegrationTests.CurriculumMirror.ExamsOf(db));
             // Effort is reported on the day the student worked (today in Turkey), so the plan
             // week starts today instead of on a fixed date that has since passed.
             var day = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Europe/Istanbul")));

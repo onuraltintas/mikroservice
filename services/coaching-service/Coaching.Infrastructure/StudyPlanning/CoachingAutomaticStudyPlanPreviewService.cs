@@ -1,3 +1,4 @@
+using EduPlatform.Shared.Curriculum;
 using Coaching.Application.Authorization;
 using Coaching.Application.StudyPlanning;
 using Coaching.Domain.Entities;
@@ -9,9 +10,12 @@ using Coaching.Infrastructure.Catalogs;
 namespace Coaching.Infrastructure.StudyPlanning;
 
 public sealed class CoachingAutomaticStudyPlanPreviewService(CoachingDbContext db, ICoachingAccessPolicy access, ILearningSetupService? setup = null,
-    TimeProvider? clock = null)
+    TimeProvider? clock = null, ICurriculumClient? curriculum = null)
     : IAutomaticStudyPlanPreviewService
 {
+    // ADR-003 B3.4c: topics, outcomes and estimates are the curriculum service's.
+    private ICurriculumClient Curriculum => curriculum ?? throw new InvalidOperationException("The curriculum client is not registered.");
+
     public static void Validate(AutomaticStudyPreviewRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -45,8 +49,8 @@ public sealed class CoachingAutomaticStudyPlanPreviewService(CoachingDbContext d
                 throw new BusinessRuleException("StudyPlanning.Conflict", "Eğitim kurulumu eksik veya değişmiş. Kurulum bilgilerini yeniden yükleyin.");
             var lessons = learning.Context.CoursePreferences.Select(x => x.LessonId).ToArray();
             var selectedTopics = request.Topics.Select(x => x.TopicId).ToArray();
-            if (await db.StudyCatalogTopics.CountAsync(x => Enumerable.Contains(selectedTopics, x.Id)
-                && Enumerable.Contains(lessons, x.LessonId), cancellationToken) != selectedTopics.Length)
+            if ((await Curriculum.ResolveAsync(selectedTopics, cancellationToken)).Values
+                .Count(x => x.Kind == "topic" && x.LessonId is { } lesson && lessons.Contains(lesson)) != selectedTopics.Length)
                 throw new ArgumentException("Yalnız kurulumda seçtiğiniz derslerin konularını kullanabilirsiniz.");
         }
         var availability = await db.StudyAvailability.AsNoTracking()
@@ -63,15 +67,12 @@ public sealed class CoachingAutomaticStudyPlanPreviewService(CoachingDbContext d
                 throw new StudyPlanValidationException(FormattableString.Invariant($"Plan geçmiş bir günden başlayamaz. Başlangıç olarak bugünü ({today:dd.MM.yyyy}) veya sonraki bir günü seçin."));
         }
         var ids = request.Topics.Select(x => x.TopicId).ToArray();
-        var catalog = await (from topic in db.StudyCatalogTopics.AsNoTracking()
-                             join unit in db.StudyCatalogUnits on topic.UnitId equals unit.Id
-                             join lesson in db.StudyCatalogLessons on topic.LessonId equals lesson.Id
-                             where Enumerable.Contains(ids, topic.Id) && topic.IsActive && unit.IsActive
-                                 && lesson.IsActive && unit.LessonId == lesson.Id
-                                 && !db.StudyCatalogTopics.Any(child => child.ParentId == topic.Id)
-                                 && (topic.ParentId == null || db.StudyCatalogTopics.Any(parent => parent.Id == topic.ParentId
-                                     && parent.IsActive && parent.UnitId == topic.UnitId && parent.LessonId == topic.LessonId))
-                             select topic).ToDictionaryAsync(x => x.Id, cancellationToken);
+        // Active leaf topics of active lessons (in active units, under an active upper topic).
+        var studyCatalog = new CoachingStudyCatalog(Curriculum);
+        var topicLessons = (await Curriculum.ResolveAsync(ids, cancellationToken)).Values.Where(x => x.Kind == "topic" && x.LessonId != null)
+            .Select(x => x.LessonId!.Value).Distinct().ToArray();
+        var catalog = (await studyCatalog.TopicsAsync(await studyCatalog.ActiveLessonsAsync(topicLessons, cancellationToken), null, cancellationToken))
+            .Where(x => ids.Contains(x.Id)).ToDictionary(x => x.Id);
         if (catalog.Count != ids.Length)
             throw new ArgumentException("Seçilen konulardan biri artık kullanılamıyor.");
         var selectedOutcomes = new List<ResolvedStudyOutcome>();
@@ -80,7 +81,7 @@ public sealed class CoachingAutomaticStudyPlanPreviewService(CoachingDbContext d
         var learningContext=await db.StudentLearningContexts.AsNoTracking().SingleOrDefaultAsync(x=>x.StudentUserId==studentId,cancellationToken);
         foreach (var selection in request.Topics.Where(x => x.Outcomes is not null))
         {
-            var published = await CoachingOutcomeCatalogService.ReadPublishedAsync(db, selection.TopicId, academicYear, cancellationToken,learningContext);
+            var published = await CoachingOutcomeCatalogService.ReadPublishedAsync(Curriculum, selection.TopicId, academicYear, cancellationToken, learningContext);
             foreach (var chosen in selection.Outcomes!)
             {
                 var outcome = published.SingleOrDefault(x => x.OutcomeId == chosen.OutcomeId && x.EstimateId == chosen.EstimateId)
@@ -94,7 +95,7 @@ public sealed class CoachingAutomaticStudyPlanPreviewService(CoachingDbContext d
         foreach (var selection in request.Topics)
         {
             var minutes = selection.Outcomes is not null ? resolved.Where(x => x.TopicId == selection.TopicId).Sum(x => x.Minutes)
-                : selection.RequiredMinutes ?? catalog[selection.TopicId].EstimatedMinutes
+                : selection.RequiredMinutes ?? catalog[selection.TopicId].Topic.EstimatedMinutes
                     ?? throw new ArgumentException("Süresi tanımlanmamış konu için çalışma süresi belirtin.");
             // A topic may need several days; the scheduler splits it into tasks of at most one day each.
             if (minutes > StudyLimits.MaxTopicMinutes)
@@ -112,12 +113,12 @@ public sealed class CoachingAutomaticStudyPlanPreviewService(CoachingDbContext d
             .Concat(completed.Select(x=>new ProtectedStudyTask(x.Id,x.PlannedDate,x.Title,x.PlannedMinutes,x.IsPinned,true))).ToArray();
         var sourceIds=sources.Select(x=>x.Id).ToArray();
         var links=await db.Set<StudyPlanTaskOutcome>().AsNoTracking().Where(x=>Enumerable.Contains(sourceIds,x.TaskId)).ToArrayAsync(cancellationToken);
-        var credits=await CoachingCompletedOutcomeCredits.ReadAsync(db,studentId,resolved.Select(x=>x.OutcomeId).Distinct().ToArray(),cancellationToken);
+        var credits=await CoachingCompletedOutcomeCredits.ReadAsync(db,Curriculum,studentId,resolved.Select(x=>x.OutcomeId).Distinct().ToArray(),cancellationToken);
         var uncompleted=CoachingCompletedOutcomeCredits.Subtract(resolved,credits);
         var completedMinutes=resolved.Sum(x=>x.Minutes)-uncompleted.Sum(x=>x.Minutes);
         var pendingVersions=links.Select(x=>x.EstimateId).Distinct().ToArray();
-        var scoped=(await db.Set<StudyCatalogTopicOutcomeShare>().AsNoTracking().Where(x=>Enumerable.Contains(pendingVersions,x.EstimateId))
-            .Select(x=>x.EstimateId).Distinct().ToArrayAsync(cancellationToken)).ToHashSet();
+        var scoped=pendingVersions.Length==0?new HashSet<Guid>()
+            :(await Curriculum.ResolveOutcomesAsync([],pendingVersions,cancellationToken)).Estimates.Where(x=>x.HasShares).Select(x=>x.Id).ToHashSet();
         var carriedResolved=CoachingCompletedOutcomeCredits.Subtract(uncompleted,links.Select(link=>new CoachingCompletedOutcomeCredits.Evidence(
             sources.Single(x=>x.Id==link.TaskId),link,scoped.Contains(link.EstimateId))));
         var rootIds=sources.Select(x=>x.OriginalTaskId ?? x.Id).ToArray();

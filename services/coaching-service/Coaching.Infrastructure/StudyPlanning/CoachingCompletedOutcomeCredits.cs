@@ -1,3 +1,4 @@
+using EduPlatform.Shared.Curriculum;
 using Coaching.Application.StudyPlanning;
 using Coaching.Domain.Entities;
 using Coaching.Infrastructure.Data;
@@ -10,7 +11,7 @@ namespace Coaching.Infrastructure.StudyPlanning;
 internal static class CoachingCompletedOutcomeCredits
 {
     internal sealed record Evidence(StudyPlanTask Task,StudyPlanTaskOutcome Link,bool IsTopicShare);
-    internal static async Task<Evidence[]> ReadAsync(CoachingDbContext db,Guid student,Guid[] outcomes,CancellationToken ct)
+    internal static async Task<Evidence[]> ReadAsync(CoachingDbContext db,ICurriculumClient curriculum,Guid student,Guid[] outcomes,CancellationToken ct)
     {
         var rows=await (from task in db.StudyPlanTasks.AsNoTracking()
             join plan in db.StudyPlanRevisions.AsNoTracking() on task.RevisionId equals plan.Id
@@ -19,8 +20,9 @@ internal static class CoachingCompletedOutcomeCredits
                 && Enumerable.Contains(outcomes,link.OutcomeId)
             orderby task.CompletedAt,task.CompletionSourceTaskId!=null,task.Id,link.OutcomeId select new {Task=task,Link=link}).ToArrayAsync(ct);
         var versions=rows.Select(x=>x.Link.EstimateId).Distinct().ToArray();
-        var scoped=(await db.Set<StudyCatalogTopicOutcomeShare>().AsNoTracking().Where(x=>Enumerable.Contains(versions,x.EstimateId))
-            .Select(x=>x.EstimateId).Distinct().ToArrayAsync(ct)).ToHashSet();
+        // ADR-003 B3.4c: whether an estimate is split over topics is the curriculum service's.
+        var scoped=versions.Length==0?new HashSet<Guid>()
+            :(await curriculum.ResolveOutcomesAsync([],versions,ct)).Estimates.Where(x=>x.HasShares).Select(x=>x.Id).ToHashSet();
         return rows.DistinctBy(x=>(x.Task.OriginalTaskId??x.Task.Id,x.Link.OutcomeId))
             .Select(x=>new Evidence(x.Task,x.Link,scoped.Contains(x.Link.EstimateId))).ToArray();
     }
