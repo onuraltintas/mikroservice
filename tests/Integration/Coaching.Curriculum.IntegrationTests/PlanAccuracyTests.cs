@@ -76,10 +76,10 @@ public sealed class PlanAccuracyTests
     {
         await using var f = new CurriculumManagementTests.Fixture(); var topic = await f.Seed(); var input = await Input(f, topic);
         var access = new CoachingAccessPolicy(f.User);
-        var late = new CoachingAutomaticStudyPlanPreviewService(f.Db, access, clock: new Clock(new(2026, 10, 26, 21, 30, 0, TimeSpan.Zero)));
+        var late = new CoachingAutomaticStudyPlanPreviewService(f.Db, access, clock: new Clock(new(2026, 10, 26, 21, 30, 0, TimeSpan.Zero)), curriculum: CurriculumMirror.ExamsOf(f.Db));
         var error = await Assert.ThrowsAsync<StudyPlanValidationException>(() => late.PreviewAsync(input));
         Assert.Contains("27.10.2026", error.Message);
-        var sameDay = new CoachingAutomaticStudyPlanPreviewService(f.Db, access, clock: new Clock(new(2026, 10, 26, 8, 0, 0, TimeSpan.Zero)));
+        var sameDay = new CoachingAutomaticStudyPlanPreviewService(f.Db, access, clock: new Clock(new(2026, 10, 26, 8, 0, 0, TimeSpan.Zero)), curriculum: CurriculumMirror.ExamsOf(f.Db));
         Assert.NotEmpty((await sameDay.PreviewAsync(input)).Schedule.Tasks);
     }
 
@@ -173,7 +173,7 @@ public sealed class PlanAccuracyTests
     private static CoachingManualStudyPlanService Manual(CurriculumManagementTests.Fixture f, CoachingDbContext? db = null)
     {
         var access = new CoachingAccessPolicy(f.User); var context = db ?? f.Db;
-        return new(context, access, new CoachingAutomaticStudyPlanPreviewService(context, access), new CurriculumManagementTests.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(context));
+        return new(context, access, new CoachingAutomaticStudyPlanPreviewService(context, access, curriculum: CurriculumMirror.ExamsOf(context)), new CurriculumManagementTests.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(context));
     }
 
     private static async Task<AutomaticStudyPreviewRequest> Input(CurriculumManagementTests.Fixture f, StudyCatalogTopic topic, int? minutes = null)
@@ -185,7 +185,7 @@ public sealed class PlanAccuracyTests
     }
 
     private static Task<AutomaticStudyPreview> Preview(CurriculumManagementTests.Fixture f, AutomaticStudyPreviewRequest input)
-        => new CoachingAutomaticStudyPlanPreviewService(f.Db, new CoachingAccessPolicy(f.User)).PreviewAsync(input);
+        => new CoachingAutomaticStudyPlanPreviewService(f.Db, new CoachingAccessPolicy(f.User), curriculum: CurriculumMirror.ExamsOf(f.Db)).PreviewAsync(input);
 
     private sealed class Clock(DateTimeOffset now) : TimeProvider { public override DateTimeOffset GetUtcNow() => now; }
 }

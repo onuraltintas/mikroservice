@@ -101,7 +101,7 @@ public sealed class CoachingDataExportRepository(CoachingDbContext context, ICur
             .OrderBy(x => x.CreatedAt).ThenBy(x => x.Id).ToListAsync(cancellationToken);
         var taskRows = await context.StudyPlanTasks.AsNoTracking().Where(x => x.StudentId == studentId)
             .OrderBy(x => x.PlannedDate).ThenBy(x => x.Id).ToListAsync(cancellationToken);
-        var outcomeRows = await Coaching.Infrastructure.StudyPlanning.StudyPlanOutcomeReader.ReadAsync(context, taskRows.Select(x => x.Id).ToArray(), cancellationToken);
+        var outcomeRows = await Coaching.Infrastructure.StudyPlanning.StudyPlanOutcomeReader.ReadAsync(context, curriculum, taskRows.Select(x => x.Id).ToArray(), cancellationToken, keepAll: true);
         var plans = planRows.Select(x => new CoachingDataStudyPlanDto(x.Id, x.PlanId, x.RevisionNumber, x.Version,
             x.Title, x.Status.ToString(), x.AutomaticAvailabilityVersion, x.AutomaticSourceRevisionId, x.AutomaticSourceRevisionVersion,
             taskRows.Where(t => t.RevisionId == x.Id).Select(t => new Coaching.Application.StudyPlanning.ManualStudyTaskView(

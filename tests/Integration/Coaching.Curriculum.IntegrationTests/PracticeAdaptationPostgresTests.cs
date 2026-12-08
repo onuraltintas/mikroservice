@@ -244,7 +244,7 @@ public sealed class PracticeAdaptationPostgresTests
             await f.Db.SaveChangesAsync(); f.Db.ChangeTracker.Clear();
             var access = new CoachingAccessPolicy(f.Pg.Data.User); var staff = new CoachingStudyPlanAccess(access, new Identity(f.Student), f.Pg.Data.Scope);
             f.Service = new(f.Db,access,staff,new Clock(),CurriculumMirror.ExamsOf(f.Db));
-            f.Plans = new(f.Db,access,new CoachingAutomaticStudyPlanPreviewService(f.Db,access),f.Events,staff,CurriculumMirror.ExamsOf(f.Db));
+            f.Plans = new(f.Db,access,new CoachingAutomaticStudyPlanPreviewService(f.Db,access, curriculum: CurriculumMirror.ExamsOf(f.Db)),f.Events,staff,CurriculumMirror.ExamsOf(f.Db));
             return f;
         }
         public PracticeAdjustmentRequest Request() => new("LGS","StudentReported",new(2026,11,3),false,[new(Topic.Id,60)]);

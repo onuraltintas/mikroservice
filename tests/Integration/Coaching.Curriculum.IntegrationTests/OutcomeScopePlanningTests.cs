@@ -50,12 +50,12 @@ public sealed class OutcomeScopePlanningTests
         var firstShare=StudyCatalogTopicOutcomeShare.Create(topic.Id,estimate,10,10,0,"Birinci bölüm kapsamı");
         var secondShare=StudyCatalogTopicOutcomeShare.Create(second.Id,estimate,10,20,10,"İkinci bölüm kapsamı");
         f.Db.AddRange(second,mapping,estimate,firstShare,secondShare);await f.Db.SaveChangesAsync();
-        var firstRead=Assert.Single(await CoachingOutcomeCatalogService.ReadPublishedAsync(f.Db,topic.Id,2026,default));
+        var firstRead=Assert.Single(await CoachingOutcomeCatalogService.ReadPublishedAsync(CurriculumMirror.ExamsOf(f.Db),topic.Id,2026,default));
         Assert.Equal(20,firstRead.TotalMinutes);Assert.True(firstRead.IsTopicShare);
-        Assert.Equal(40,Assert.Single(await CoachingOutcomeCatalogService.ReadPublishedAsync(f.Db,second.Id,2026,default)).TotalMinutes);
+        Assert.Equal(40,Assert.Single(await CoachingOutcomeCatalogService.ReadPublishedAsync(CurriculumMirror.ExamsOf(f.Db),second.Id,2026,default)).TotalMinutes);
         var availability=StudyAvailability.Create(f.User.UserId!.Value,"Europe/Istanbul");
         availability.ReplaceWindows([new(DayOfWeek.Monday,1080,1200)]);f.Db.Add(availability);await f.Db.SaveChangesAsync();
-        var automatic=new CoachingAutomaticStudyPlanPreviewService(f.Db,new CoachingAccessPolicy(f.User));
+        var automatic=new CoachingAutomaticStudyPlanPreviewService(f.Db,new CoachingAccessPolicy(f.User), curriculum: CurriculumMirror.ExamsOf(f.Db));
         var automaticPreview=await automatic.PreviewAsync(new(new(2027,5,24),7,availability.Version,
             [new(topic.Id,null,[new(outcome.Id,estimate.Id)]),new(second.Id,null,[new(outcome.Id,estimate.Id)])]));
         Assert.Equal(30,automaticPreview.CompletedOutcomeMinutes);Assert.Equal(30,automaticPreview.Schedule.ScheduledMinutes);

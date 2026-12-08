@@ -21,7 +21,7 @@ public sealed class CoachingOutcomePlanningTests
         var student = Guid.NewGuid(); f.Inner.Actor.UserId = student; f.Inner.Actor.Roles = ["Student"];
         var hours = StudyAvailability.Create(student, "Europe/Istanbul"); hours.ReplaceWindows([new(DayOfWeek.Monday, 1020, 1140)]);
         f.Db.Add(hours); await f.Db.SaveChangesAsync();
-        var preview = new CoachingAutomaticStudyPlanPreviewService(f.Db, new CoachingAccessPolicy(f.Inner.Actor));
+        var preview = new CoachingAutomaticStudyPlanPreviewService(f.Db, new CoachingAccessPolicy(f.Inner.Actor), curriculum: Coaching.Curriculum.IntegrationTests.CurriculumMirror.ExamsOf(f.Db));
         var r = new AutomaticStudyPreviewRequest(new(2026, 10, 19), 7, hours.Version,
             [new(f.Topic.Id, null, [new(outcome.Id, estimate.Id)])]);
         var result = await preview.PreviewAsync(r);

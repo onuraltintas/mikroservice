@@ -118,7 +118,7 @@ public sealed class CoachingPracticeAdaptationService(CoachingDbContext db, ICoa
         var taskTopics = tasks.Where(x => x.TopicId.HasValue).Select(x => x.TopicId!.Value).ToArray();
         var taskLessons = tasks.Where(x => x.WeeklyLessonId.HasValue).Select(x => x.WeeklyLessonId!.Value).ToArray();
         // ADR-003 B3.4b: the plan's lessons, and the lessons of its topics, from the curriculum service.
-        var topicLessons = taskTopics.Length == 0 ? [] : (await curriculum.ResolveAsync(taskTopics, ct)).Values
+        Guid[] topicLessons = taskTopics.Length == 0 ? [] : (await curriculum.ResolveAsync(taskTopics, ct)).Values
             .Where(x => x.Kind == "topic" && x.LessonId != null).Select(x => x.LessonId!.Value).ToArray();
         var planScopes = (await curriculum.ListLessonsAsync(null, null, ct)).Where(l => taskLessons.Contains(l.Id) || topicLessons.Contains(l.Id))
             .Select(l => l.ExamCode).Distinct().ToArray();

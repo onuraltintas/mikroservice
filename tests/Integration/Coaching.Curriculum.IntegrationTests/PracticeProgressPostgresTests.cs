@@ -83,7 +83,7 @@ public sealed class PracticeProgressPostgresTests
         var savedGoal = await targets.GetAsync(goal.Id);
         await targets.ReplaceNetAsync(goal.Id,new(savedGoal!.Version,"LGS",80));
         await Assert.ThrowsAsync<BusinessRuleException>(()=>targets.ReplaceNetAsync(goal.Id,new(savedGoal.Version,"LGS",85)));
-        var plans = new CoachingManualStudyPlanService(db,access,new CoachingAutomaticStudyPlanPreviewService(db,access),new CurriculumManagementTests.NoopPublisher(),staff, curriculum: CurriculumMirror.ExamsOf(db));
+        var plans = new CoachingManualStudyPlanService(db,access,new CoachingAutomaticStudyPlanPreviewService(db,access, curriculum: CurriculumMirror.ExamsOf(db)),new CurriculumManagementTests.NoopPublisher(),staff, curriculum: CurriculumMirror.ExamsOf(db));
         await plans.MoveTasksAsync(plan.Id,new(proposal.ExpectedVersion,proposal.TaskIds,proposal.PlannedDate,proposal.StartMinute));
         await Assert.ThrowsAsync<BusinessRuleException>(()=>plans.MoveTasksAsync(plan.Id,new(proposal.ExpectedVersion,proposal.TaskIds,proposal.PlannedDate,proposal.StartMinute)));
         Assert.Equal(doneBefore,JsonSerializer.Serialize(await db.StudyPlanTasks.AsNoTracking().SingleAsync(x=>x.Id==done.Id)));

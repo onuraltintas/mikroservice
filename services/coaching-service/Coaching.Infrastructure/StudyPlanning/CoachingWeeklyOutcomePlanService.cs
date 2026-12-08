@@ -11,7 +11,11 @@ using Microsoft.EntityFrameworkCore;
 namespace Coaching.Infrastructure.StudyPlanning;
 
 public sealed class CoachingWeeklyOutcomePlanService(CoachingDbContext db,ICoachingAccessPolicy access,ILearningSetupService setup,TimeProvider clock,ICurriculumClient curriculum,CoachingStudyPlanAccess? staffAccess=null):IWeeklyOutcomePlanService
-{
+{    // ADR-003 B3.4c: topics, outcomes, estimates and shares are the curriculum service's (a fresh view at each use: the client
+    // caches; methods with a local `curriculum` use these names).
+    private ICurriculumClient Client => curriculum;
+    private CoachingStudyCatalog Catalog => new(curriculum);
+
     private Guid Student()=>access.CurrentUserId is {} id&&access.IsCurrentStudent(id)?id:throw new BusinessRuleException("Authorization.Forbidden","Yalnız kendi öğrenci hesabınızla kullanabilirsiniz.");
     private async Task<WeeklyStudyDraft> Draft(Guid student,CancellationToken ct)=>await db.Set<WeeklyStudyDraft>().AsNoTracking().SingleOrDefaultAsync(x=>x.StudentId==student,ct)
         ??throw new KeyNotFoundException("Önce haftalık ders taslağınızı kaydedin.");
@@ -172,7 +176,7 @@ public sealed class CoachingWeeklyOutcomePlanService(CoachingDbContext db,ICoach
         if(v2&&request.PrioritizeWhenShort&&schedule.Lessons.Where(x=>x.RemainingMinutes>0).Select(x=>x.LessonId).ToArray() is {Length:>0} shortLessons)
         {
             var planned=work.SelectMany(x=>x.Outcomes).Select(x=>x.TopicId).Distinct().ToArray();
-            yieldWeights=await db.StudyCatalogTopics.AsNoTracking().Where(x=>Enumerable.Contains(planned,x.Id)).ToDictionaryAsync(x=>x.Id,x=>x.YieldWeight,ct);
+            yieldWeights=await Catalog.YieldWeightsAsync(work.Select(x=>x.LessonId),planned,ct);
             work=WeeklyPlanEngine.PrioritizeByYield(work,shortLessons,yieldWeights,examErrorTopics,focusTopics).ToList();
             schedule=WeeklyOutcomeScheduler.Build(request.StartDate,request.EndDate,draft.Slots,work,request.ReuseFreedSlots,blocked,rules);
         }
@@ -216,16 +220,17 @@ public sealed class CoachingWeeklyOutcomePlanService(CoachingDbContext db,ICoach
     {
         if(wanted is null||wanted.Count==0)return [];
         var ids=wanted.ToArray();
-        var leaves=from t in YksCatalogEligibility.Topics(db,context).AsNoTracking() join u in db.StudyCatalogUnits on t.UnitId equals u.Id
-            where Enumerable.Contains(lessonIds,t.LessonId)&&t.IsActive&&u.IsActive&&u.LessonId==t.LessonId
-                &&!db.StudyCatalogTopics.Any(c=>c.ParentId==t.Id)
-                &&(t.ParentId==null||db.StudyCatalogTopics.Any(p=>p.Id==t.ParentId&&p.IsActive))
-            select t;
-        var chosenLeaves=await leaves.Where(x=>Enumerable.Contains(ids,x.Id)).Select(x=>x.Id).ToArrayAsync(ct);
-        var children=await leaves.Where(x=>x.ParentId!=null&&Enumerable.Contains(ids,x.ParentId.Value)).Select(x=>new{x.Id,Parent=x.ParentId!.Value}).ToArrayAsync(ct);
-        var parents=await (from t in db.StudyCatalogTopics.AsNoTracking() join u in db.StudyCatalogUnits on t.UnitId equals u.Id
-            where Enumerable.Contains(ids,t.Id)&&Enumerable.Contains(lessonIds,t.LessonId)&&t.IsActive&&u.IsActive&&u.LessonId==t.LessonId
-            select t.Id).ToArrayAsync(ct);
+        var lessons=(await Catalog.AllLessonsAsync(ct)).Where(x=>lessonIds.Contains(x.Id)).ToArray();
+        var leaves=await Catalog.TopicsAsync(lessons,context,ct);
+        var chosenLeaves=leaves.Where(x=>ids.Contains(x.Id)).Select(x=>x.Id).ToArray();
+        var children=leaves.Where(x=>x.Topic.ParentId!=null&&ids.Contains(x.Topic.ParentId.Value)).Select(x=>new{x.Id,Parent=x.Topic.ParentId!.Value}).ToArray();
+        var parents=new List<Guid>();
+        foreach(var lesson in lessons)
+            if(await Catalog.BundleAsync(lesson.Id,ct) is {} bundle)
+            {
+                var activeUnits=bundle.Units.Where(u=>u.IsActive).Select(u=>u.Id).ToHashSet();
+                parents.AddRange(bundle.Topics.Where(t=>ids.Contains(t.Id)&&t.IsActive&&activeUnits.Contains(t.UnitId)).Select(t=>t.Id));
+            }
         var validParents=parents.Where(x=>children.Any(c=>c.Parent==x)).ToHashSet();
         if(ids.Any(x=>!chosenLeaves.Contains(x)&&!validParents.Contains(x)))throw new ArgumentException(staffView
             ?"Öne alınacak konular öğrencinin haftalık düzenindeki derslerden olmalı.":"Öne almak istediğin konular haftalık düzenindeki derslerden olmalı.");
@@ -256,49 +261,27 @@ public sealed class CoachingWeeklyOutcomePlanService(CoachingDbContext db,ICoach
         bool v2,IEnumerable<Guid> pinnedEstimates,CancellationToken ct,IReadOnlySet<Guid>? focusTopics=null,string focusReason=WeeklyPlanEngine.FocusReason)
     {
         var year=context?.AcademicYearStart??(clock.GetUtcNow().Month>=9?clock.GetUtcNow().Year:clock.GetUtcNow().Year-1);
-        var catalogTopics=await (from t in YksCatalogEligibility.Topics(db,context).AsNoTracking() join u in db.StudyCatalogUnits on t.UnitId equals u.Id
-            join r in Catalogs.CatalogUnitOrder.Ranks(db) on u.Id equals r.UnitId // G5 (#42): units in curriculum order
-            where Enumerable.Contains(lessonIds,t.LessonId)&&t.IsActive&&u.IsActive&&u.LessonId==t.LessonId
-                &&!db.StudyCatalogTopics.Any(c=>c.ParentId==t.Id)
-                &&(t.ParentId==null||db.StudyCatalogTopics.Any(p=>p.Id==t.ParentId&&p.IsActive))
-            orderby r.Unranked,r.Rank,r.Name,u.Id,t.ParentId==null?t.DisplayOrder:db.StudyCatalogTopics.Where(p=>p.Id==t.ParentId).Select(p=>p.DisplayOrder).First(),t.DisplayOrder,t.Id
-            select new {Topic=t}).ToArrayAsync(ct);
+        // G5 (#42): units in curriculum order.
+        var catalogTopics=CoachingStudyCatalog.InCurriculumOrder(parentFirst:false,topics:await Catalog.TopicsAsync(
+            (await Catalog.AllLessonsAsync(ct)).Where(x=>lessonIds.Contains(x.Id)).ToArray(),context,ct)).ToArray();
         var topicStates=context is null?new Dictionary<Guid,DeclaredTopicStatus>():await db.Set<StudentTopicState>().AsNoTracking()
             .Where(x=>x.ContextId==context.Id).ToDictionaryAsync(x=>x.TopicId,x=>x.DeclaredStatus,ct);
         var completedTopicIds=topicStates.Where(x=>x.Value==DeclaredTopicStatus.Studied).Select(x=>x.Key).ToArray();
         // Version 1 drops topics the student declared studied; version 2 keeps them as a short refresh (WeeklyPlanEngine.Shape).
-        var topics=v2?catalogTopics:catalogTopics.Where(x=>!completedTopicIds.Contains(x.Topic.Id)).ToArray();
-        var topicIds=topics.Select(x=>x.Topic.Id).ToArray();
-        var rows=await (from m in db.Set<StudyCatalogTopicOutcome>().AsNoTracking()
-            join t in db.StudyCatalogTopics on m.TopicId equals t.Id
-            join l in db.StudyCatalogLessons on t.LessonId equals l.Id
-            join o in db.Set<StudyCatalogOutcome>() on m.OutcomeId equals o.Id
-            join edition in db.Set<OfficialCurriculumEdition>() on o.EditionId equals edition.Id
-            join e in db.Set<OutcomeDurationEstimate>().Where(e=>e.IsPublished&&!db.Set<OutcomeDurationEstimate>().Any(n=>n.OutcomeId==e.OutcomeId&&n.IsPublished&&n.Number>e.Number)) on o.Id equals e.OutcomeId into estimates
-            from estimate in estimates.DefaultIfEmpty()
-            join portion in db.Set<StudyCatalogTopicOutcomeShare>()
-                on new { TopicId=t.Id,OutcomeId=o.Id,EstimateId=estimate==null?Guid.Empty:estimate.Id }
-                equals new { portion.TopicId,portion.OutcomeId,portion.EstimateId } into portions
-            from share in portions.DefaultIfEmpty()
-            where Enumerable.Contains(topicIds,m.TopicId)&&m.IsApproved&&!o.IsArchived&&edition.AcademicYearStart<=year&&edition.AcademicYearEnd>=year
-                &&(context==null||context.Purpose!=LearningPurpose.Yks||db.Set<StudyCatalogYksScope>().Any(s=>s.TopicId==t.Id&&s.ScoreType==context.PrimaryScoreType
-                    &&(s.ExamCode!="YDT"||s.ForeignLanguage==context.ForeignLanguage)&&!Enumerable.Contains(s.ExcludedOutcomeIds,o.Id)))
-                &&((edition.ExamCode==l.ExamCode&&edition.SubjectName==l.Name&&(edition.GradeNumber==null||l.GradeNumber==null||edition.GradeNumber==l.GradeNumber))
-                    ||db.Set<OfficialCurriculumLessonBinding>().Any(b=>b.EditionId==edition.Id&&b.LessonId==l.Id))
-            select new {TopicId=t.Id,Outcome=o,Estimate=estimate,Share=share,
-                RequiresShare=estimate!=null&&db.Set<StudyCatalogTopicOutcomeShare>().Any(s=>s.EstimateId==estimate.Id)}).ToArrayAsync(ct);
+        var topics=v2?catalogTopics:catalogTopics.Where(x=>!completedTopicIds.Contains(x.Id)).ToArray();
+        var rows=await Catalog.OutcomeRowsAsync(topics,context,year,ct);
         var issues=new List<WeeklyLessonIssue>();var work=new List<WeeklyLessonWork>();var seen=new HashSet<(Guid Outcome,Guid Topic)>();
         foreach(var lessonId in lessonIds)
         {
-            var lesson=choices[lessonId];var lessonTopics=topics.Where(x=>x.Topic.LessonId==lessonId).ToArray();var outcomes=new List<WeeklyOutcomeWork>();
+            var lesson=choices[lessonId];var lessonTopics=topics.Where(x=>x.LessonId==lessonId).ToArray();var outcomes=new List<WeeklyOutcomeWork>();
             if(lessonTopics.Length==0)
             {
-                if(catalogTopics.Any(x=>x.Topic.LessonId==lessonId))continue;
+                if(catalogTopics.Any(x=>x.LessonId==lessonId))continue;
                 issues.Add(new(lessonId,lesson.Name,"Aktif konu ve kazanım bulunamadı."));
             }
             foreach(var topic in lessonTopics)
             {
-                var mapped=rows.Where(x=>x.TopicId==topic.Topic.Id).OrderBy(x=>x.Outcome.DisplayOrder).ThenBy(x=>x.Outcome.Code,StringComparer.Ordinal).ThenBy(x=>x.Outcome.Id).ToArray();
+                var mapped=rows.Where(x=>x.TopicId==topic.Id).OrderBy(x=>x.Outcome.DisplayOrder).ThenBy(x=>x.Outcome.Code,StringComparer.Ordinal).ThenBy(x=>x.Outcome.Id).ToArray();
                 if(mapped.Length==0)issues.Add(new(lessonId,lesson.Name,topic.Topic.Name+": onaylı kazanım eşleştirmesi yok."));
                 foreach(var row in mapped)
                 {
@@ -321,10 +304,9 @@ public sealed class CoachingWeeklyOutcomePlanService(CoachingDbContext db,ICoach
         var examErrorTopics=v2?await ExamErrorTopicsAsync(student,ct):new HashSet<Guid>();
         if(v2)work=WeeklyPlanEngine.Shape(work,topicStates,preferences,examErrorTopics,focusTopics,focusReason).ToList();
         var relevantOutcomeIds=work.SelectMany(x=>x.Outcomes).Select(x=>x.OutcomeId).Distinct().ToArray();
-        var completedLinks=await CoachingCompletedOutcomeCredits.ReadAsync(db,student,relevantOutcomeIds,ct);
+        var completedLinks=await CoachingCompletedOutcomeCredits.ReadAsync(db,Client,student,relevantOutcomeIds,ct);
         var evidenceVersions=completedLinks.Select(x=>x.Link.EstimateId).Concat(pinnedEstimates).Distinct().ToArray();
-        var scopedVersions=(await db.Set<StudyCatalogTopicOutcomeShare>().Where(x=>Enumerable.Contains(evidenceVersions,x.EstimateId))
-            .Select(x=>x.EstimateId).Distinct().ToArrayAsync(ct)).ToHashSet();
+        var scopedVersions=(await Client.ResolveOutcomesAsync([],evidenceVersions,ct)).Estimates.Where(x=>x.HasShares).Select(x=>x.Id).ToHashSet();
         var curriculum=new CurriculumWork(work.ToArray(),scopedVersions,topicStates,preferences,examErrorTopics,issues,completedLinks);
         // A carried task has one logical identity even when it exists in several revisions.
         foreach(var evidence in completedLinks.DistinctBy(x=>(x.Task.OriginalTaskId??x.Task.Id,x.Link.OutcomeId)))

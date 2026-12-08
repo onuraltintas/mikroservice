@@ -20,7 +20,7 @@ public sealed class StudyContinuationTests
 {
     private static readonly WeeklyOutcomePlanRequest Input=new(new(2027,5,24),new(2027,6,14),0,false);
     private static CoachingManualStudyPlanService Manual(CurriculumManagementTests.Fixture f) {
-        var policy=new CoachingAccessPolicy(f.User);return new(f.Db,policy,new CoachingAutomaticStudyPlanPreviewService(f.Db,policy),new CurriculumManagementTests.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(f.Db));
+        var policy=new CoachingAccessPolicy(f.User);return new(f.Db,policy,new CoachingAutomaticStudyPlanPreviewService(f.Db,policy, curriculum: CurriculumMirror.ExamsOf(f.Db)),new CurriculumManagementTests.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(f.Db));
     }
     [CurriculumPostgresTests.LocalPostgresFact]
     public async Task PartialScopeAndOpenDecisionSurviveRepeatedAnnualRenewalsAndOnlyCompletionGrantsCurriculumCredit()
@@ -84,7 +84,7 @@ public sealed class StudyContinuationTests
         var source=StudyPlanTask.Create(active,new(2026,10,19),"Kısmi konu",60,topic.Id);source.RecordRealization(20,8,false,student,remainingMinutes:40);source.Schedule(source.PlannedDate,1080);
         var availability=StudyAvailability.Create(student,"Europe/Istanbul");availability.ReplacePreferences("Europe/Istanbul",[new(DayOfWeek.Monday,1080,1200)]);
         f.Db.AddRange(source,availability,StudyPlanTaskOutcome.Create(source.Id,outcome.Id,estimate.Id,60,"Catalog"));await f.Db.SaveChangesAsync();
-        var policy=new CoachingAccessPolicy(f.User);var previews=new CoachingAutomaticStudyPlanPreviewService(f.Db,policy);
+        var policy=new CoachingAccessPolicy(f.User);var previews=new CoachingAutomaticStudyPlanPreviewService(f.Db,policy, curriculum: CurriculumMirror.ExamsOf(f.Db));
         var input=new AutomaticStudyPreviewRequest(new(2026,10,26),1,availability.Version,[new(topic.Id,null,[new(outcome.Id,estimate.Id,null)])]);
         var preview=await previews.PreviewAsync(input);Assert.Empty(preview.Schedule.Tasks);Assert.Equal(40,preview.ProtectedTasks.Single().PlannedMinutes);
         var manual=Manual(f);var draft=await manual.CreateAutomaticDraftAsync(new("Otomatik devam",input,preview.ActiveRevisionId,preview.ActiveRevisionVersion));
@@ -106,7 +106,7 @@ public sealed class StudyContinuationTests
         var availability=StudyAvailability.Create(student,"Europe/Istanbul");availability.ReplacePreferences("Europe/Istanbul",[new(DayOfWeek.Monday,1080,1200)]);
         f.Db.Add(availability);await f.Db.SaveChangesAsync();var topic=await f.Db.StudyCatalogTopics.SingleAsync();
         var automatic=new AutomaticStudyPreviewRequest(Input.StartDate,1,availability.Version,[new(topic.Id,30)]);
-        var policy=new CoachingAccessPolicy(f.User);var autoPreview=await new CoachingAutomaticStudyPlanPreviewService(f.Db,policy).PreviewAsync(automatic);
+        var policy=new CoachingAccessPolicy(f.User);var autoPreview=await new CoachingAutomaticStudyPlanPreviewService(f.Db,policy, curriculum: CurriculumMirror.ExamsOf(f.Db)).PreviewAsync(automatic);
         var auto=await manual.CreateAutomaticDraftAsync(new("Otomatik plan",automatic,autoPreview.ActiveRevisionId,autoPreview.ActiveRevisionVersion));
         var second=Assert.Single(auto.Tasks.Where(x=>x.PredecessorTaskId==first.Id));Check(second);Assert.Equal(source.Id,second.OriginalTaskId);
         await manual.PublishAsync(auto.Id,auto.Version);
@@ -144,7 +144,7 @@ public sealed class StudyContinuationTests
         services.AddMassTransit(x=>{x.AddEntityFrameworkOutbox<CoachingDbContext>(o=>{o.UsePostgres();o.UseBusOutbox();});x.UsingInMemory((ctx,cfg)=>cfg.ConfigureEndpoints(ctx));});
         await using var provider=services.BuildServiceProvider();await using var scope=provider.CreateAsyncScope();var db=scope.ServiceProvider.GetRequiredService<CoachingDbContext>();
         var policy=new CoachingAccessPolicy(f.User);var publisher=new MassTransitCoachingEventPublisher(scope.ServiceProvider.GetRequiredService<IPublishEndpoint>());
-        var manual=new CoachingManualStudyPlanService(db,policy,new CoachingAutomaticStudyPlanPreviewService(db,policy),publisher, curriculum: CurriculumMirror.ExamsOf(db));
+        var manual=new CoachingManualStudyPlanService(db,policy,new CoachingAutomaticStudyPlanPreviewService(db,policy, curriculum: CurriculumMirror.ExamsOf(db)),publisher, curriculum: CurriculumMirror.ExamsOf(db));
         failure.Enabled=true;await Assert.ThrowsAsync<InvalidOperationException>(()=>manual.PublishAsync(draft.Id,draft.Version));
         Assert.Equal(original.Id,(await db.StudyPlanRevisions.AsNoTracking().SingleAsync(x=>x.IsActive)).Id);
         var saved=await db.Set<WeeklyDecision>().AsNoTracking().SingleAsync();Assert.Equal(task.Id,saved.StudyTaskId);Assert.Equal(before,saved.History.Count);

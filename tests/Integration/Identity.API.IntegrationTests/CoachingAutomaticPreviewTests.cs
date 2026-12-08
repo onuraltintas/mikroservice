@@ -42,7 +42,7 @@ public sealed class CoachingAutomaticPreviewTests(PostgresFixture postgres)
             db.Entry(topic).Property(x => x.IsActive).CurrentValue = true;
             await db.SaveChangesAsync();
             db.ChangeTracker.Clear();
-            var service = new CoachingAutomaticStudyPlanPreviewService(db, new CoachingAccessPolicy(actor));
+            var service = new CoachingAutomaticStudyPlanPreviewService(db, new CoachingAccessPolicy(actor), curriculum: Coaching.Curriculum.IntegrationTests.CurriculumMirror.ExamsOf(db));
             var request = new AutomaticStudyPreviewRequest(date, 1, hours.Version, [new(topic.Id, null)]);
             var preview = await service.PreviewAsync(request);
             Assert.Equal(2, preview.ProtectedTasks.Count);

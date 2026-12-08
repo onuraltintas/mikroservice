@@ -29,6 +29,9 @@ public sealed class InMemoryCurriculumClient : ICurriculumClient
     public List<CurriculumExam> Exams { get; } = [];
     public List<CurriculumLesson> Lessons { get; } = [];
     public List<CurriculumVersionInfo> Versions { get; } = [];
+    /// <summary>Outcomes and estimates the service knows beyond the bundles (any outcome resolves by id, linked or not).</summary>
+    public List<CurriculumResolvedOutcome> Outcomes { get; } = [];
+    public List<CurriculumResolvedEstimate> Estimates { get; } = [];
     public List<CurriculumExamSession> ExamSessions { get; } = [];
     public Dictionary<Guid, CurriculumLessonBundle> Bundles { get; } = [];
     public List<CurriculumNode> Nodes { get; } = [];
@@ -57,6 +60,24 @@ public sealed class InMemoryCurriculumClient : ICurriculumClient
         Read<IReadOnlyList<CurriculumLesson>>(() => Lessons
             .Where(x => (examCode == null || string.Equals(x.ExamCode, examCode, StringComparison.OrdinalIgnoreCase)) && (grade == null || x.GradeNumber == grade))
             .OrderBy(x => x.Name).ToArray());
+
+    /// <summary>Outcomes and estimates from the bundles (an estimate has shares when any bundle splits it).</summary>
+    public Task<CurriculumOutcomeDetails> ResolveOutcomesAsync(IEnumerable<Guid> outcomeIds, IEnumerable<Guid> estimateIds, CancellationToken cancellationToken)
+    {
+        var outcomes = outcomeIds.ToHashSet(); var estimates = estimateIds.ToHashSet();
+        return Read(() =>
+        {
+            var bundles = Bundles.Values.ToArray();
+            var shared = bundles.SelectMany(x => x.Shares).Select(x => x.EstimateId).ToHashSet();
+            return new CurriculumOutcomeDetails(
+                bundles.SelectMany(x => x.Outcomes).Select(x => new CurriculumResolvedOutcome(x.Id, x.Code, x.Name, x.DisplayOrder, x.IsArchived))
+                    .Concat(Outcomes).Where(x => outcomes.Contains(x.Id)).DistinctBy(x => x.Id)
+                    .OrderBy(x => x.DisplayOrder).ThenBy(x => x.Code, StringComparer.Ordinal).ToArray(),
+                bundles.SelectMany(x => x.Estimates).Select(x => new CurriculumResolvedEstimate(x.Id, x.OutcomeId, x.Number, x.TotalMinutes, x.IsPublished,
+                        shared.Contains(x.Id)))
+                    .Concat(Estimates).Where(x => estimates.Contains(x.Id)).DistinctBy(x => x.Id).ToArray());
+        });
+    }
 
     public Task<IReadOnlyList<CurriculumVersionInfo>> ListCurriculumVersionsAsync(CancellationToken cancellationToken) =>
         Read<IReadOnlyList<CurriculumVersionInfo>>(() => Versions.OrderByDescending(x => x.ValidFromYear).ThenBy(x => x.Code, StringComparer.Ordinal).ToArray());

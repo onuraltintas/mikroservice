@@ -96,7 +96,7 @@ public sealed class CoachingExamOnlyPurposeTests
         await f.Db.SaveChangesAsync(); f.Db.ChangeTracker.Clear();
         var weekly = new CoachingWeeklyStudyDraftService(f.Db, new CoachingAccessPolicy(f.Actor), f.Service);
         Assert.Empty((await weekly.GetAsync(default)).Lessons);
-        var preview = new CoachingAutomaticStudyPlanPreviewService(f.Db, new CoachingAccessPolicy(f.Actor), f.Service);
+        var preview = new CoachingAutomaticStudyPlanPreviewService(f.Db, new CoachingAccessPolicy(f.Actor), f.Service, curriculum: Coaching.Curriculum.IntegrationTests.CurriculumMirror.ExamsOf(f.Db));
         await Assert.ThrowsAnyAsync<Exception>(() => preview.PreviewAsync(new(new(2026, 10, 19), 7, 0, [new(Guid.NewGuid(), 30)], 1)));
         Assert.Empty(f.Db.StudyPlanRevisions);
     }

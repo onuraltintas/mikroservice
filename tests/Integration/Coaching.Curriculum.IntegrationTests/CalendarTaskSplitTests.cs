@@ -21,7 +21,7 @@ public sealed class CalendarTaskSplitTests
     private static CoachingManualStudyPlanService Student(CurriculumManagementTests.Fixture f,Guid student)
     {
         f.User.UserId=student;f.User.Roles=["Student"];var policy=new CoachingAccessPolicy(f.User);
-        return new(f.Db,policy,new CoachingAutomaticStudyPlanPreviewService(f.Db,policy),new CurriculumManagementTests.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(f.Db));
+        return new(f.Db,policy,new CoachingAutomaticStudyPlanPreviewService(f.Db,policy, curriculum: CurriculumMirror.ExamsOf(f.Db)),new CurriculumManagementTests.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(f.Db));
     }
 
     private static async Task<(StudyCatalogOutcome Second,OutcomeDurationEstimate Estimate)> SecondOutcome(CurriculumManagementTests.Fixture f)
@@ -83,7 +83,7 @@ public sealed class CalendarTaskSplitTests
         var hours=StudyAvailability.Create(revision.StudentId,"Europe/Istanbul");hours.ReplacePreferences("Europe/Istanbul",[new(DayOfWeek.Monday,600,900)]);f.Db.Add(hours);
         await f.Db.SaveChangesAsync();f.Db.ChangeTracker.Clear();
         var input=new AutomaticStudyPreviewRequest(new(2026,10,26),1,hours.Version,[new(topic.Id,null,[new(seeded.OutcomeId,estimate.Id)])]);
-        var preview=new CoachingAutomaticStudyPlanPreviewService(f.Db,new CoachingAccessPolicy(f.User));
+        var preview=new CoachingAutomaticStudyPlanPreviewService(f.Db,new CoachingAccessPolicy(f.User), curriculum: CurriculumMirror.ExamsOf(f.Db));
         Assert.Equal(0,(await preview.PreviewAsync(input)).CompletedOutcomeMinutes);
         var split=await service.SplitCalendarTaskAsync(revision.Id,task.Id,revision.Version);
         var other=split.Tasks.Single(x=>x.PlannedDate==new DateOnly(2026,10,20)&&x.Id!=task.Id);
@@ -154,7 +154,7 @@ public sealed class CalendarTaskSplitTests
         f.Db.AddRange(CoachingTeacherProfile.Create(teacher),CoachingStudentProfile.Create(student),CoachingTeacherStudentAssignment.Create(teacher,student,null,null,teacher));
         var task=StudyPlanTask.Create(plan,new(2027,1,5),"Matematik",60);task.Schedule(task.PlannedDate,1080);f.Db.Add(task);await f.Db.SaveChangesAsync();
         var policy=new CoachingAccessPolicy(f.User);var publisher=new Recorder();var directory=new OwnedCoachingDirectory(f.Db,new Accounts(teacher),f.User);
-        var service=new CoachingManualStudyPlanService(f.Db,policy,new CoachingAutomaticStudyPlanPreviewService(f.Db,policy),publisher,new(policy,directory,new DenyAdmin()), curriculum: CurriculumMirror.ExamsOf(f.Db));
+        var service=new CoachingManualStudyPlanService(f.Db,policy,new CoachingAutomaticStudyPlanPreviewService(f.Db,policy, curriculum: CurriculumMirror.ExamsOf(f.Db)),publisher,new(policy,directory,new DenyAdmin()), curriculum: CurriculumMirror.ExamsOf(f.Db));
         var current=(await service.GetForStudentAsync(student,plan.Id))!;
         var split=await service.SplitCalendarForStudentAsync(student,plan.Id,task.Id,current.Version);
         Assert.Equal(2,split.Tasks.Count(x=>x.PlannedDate==new DateOnly(2027,1,5)));

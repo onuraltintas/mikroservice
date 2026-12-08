@@ -122,3 +122,26 @@ test('B3.4b: topic search, practice exams, resources, reports, manual plans, pra
   // A missing curriculum service leaves only the topic names out of the personal data export.
   assert.match(read('services/coaching-service/Coaching.Infrastructure/Repositories/CoachingDataExportRepository.cs'), /catch \(CurriculumUnavailableException\)/);
 });
+
+test('B3.4c: the weekly plan, the automatic plan and the student outcome list read outcomes, estimates and shares from the curriculum service', () => {
+  for (const path of [
+    'services/coaching-service/Coaching.Infrastructure/StudyPlanning/CoachingWeeklyOutcomePlanService.cs',
+    'services/coaching-service/Coaching.Infrastructure/StudyPlanning/CoachingAutomaticStudyPlanPreviewService.cs',
+    'services/coaching-service/Coaching.Infrastructure/StudyPlanning/CoachingCompletedOutcomeCredits.cs',
+    'services/coaching-service/Coaching.Infrastructure/StudyPlanning/StudyPlanOutcomeReader.cs',
+    'services/coaching-service/Coaching.Infrastructure/StudyPlanning/CoachingManualStudyPlanService.cs',
+    'services/coaching-service/Coaching.API/Controllers/StudyOutcomeCatalogController.cs'])
+    assert.doesNotMatch(read(path), /StudyCatalog(Lessons|Topics|Units|Outcome|TopicOutcome|YksScope)|OutcomeDurationEstimate|YksCatalogEligibility|CatalogUnitOrder/, path);
+  const catalog = read('services/coaching-service/Coaching.Infrastructure/StudyPlanning/CoachingStudyCatalog.cs');
+  // The plan's old rules: the programme covers the year and is the lesson's; the YKS scope may exclude an outcome; latest published estimate.
+  assert.match(catalog, /edition\.AcademicYearStart > year \|\| edition\.AcademicYearEnd < year/);
+  assert.match(catalog, /!s\.ExcludedOutcomeIds\.Contains\(outcome\.Id\)/);
+  assert.match(catalog, /MaxBy\(e => e\.Number\)/);
+  // The curriculum service gives the programmes of linked outcomes and every share of the bundle's estimates.
+  const reader = read('services/curriculum-service/Curriculum.Infrastructure/CurriculumReader.cs');
+  assert.match(reader, /editionIds\.Contains\(edition\.Id\)\)\)/);
+  assert.match(reader, /topicIds\.Contains\(share\.TopicId\) \|\| estimateIds\.Contains\(share\.EstimateId\)/);
+  assert.match(read('services/curriculum-service/Curriculum.API/CurriculumEndpoints.cs'), /service\.MapPost\("\/outcomes\/resolve"/);
+  // Plans and the personal export stay readable while the curriculum service is down.
+  assert.match(read('services/coaching-service/Coaching.Infrastructure/StudyPlanning/CoachingManualStudyPlanService.cs'), /keepAll: true/);
+});

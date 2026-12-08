@@ -55,7 +55,7 @@ public sealed class YksFullImportPostgresTests
             foreach(var lesson in catalog.Lessons)
             {
                 var page=await setup.GetCatalogAsync(lesson.Id,1,default);Assert.NotEmpty(page.Topics.Items);
-                var published=await CoachingOutcomeCatalogService.ReadPublishedAsync(f.Db,page.Topics.Items[0].Id,2026,default,context);Assert.NotEmpty(published);
+                var published=await CoachingOutcomeCatalogService.ReadPublishedAsync(CurriculumMirror.ExamsOf(f.Db),page.Topics.Items[0].Id,2026,default,context);Assert.NotEmpty(published);
             }
         }
         context.SetScope(2026,LearningPurpose.Yks,2027,"SOZ",null);await f.Db.SaveChangesAsync();

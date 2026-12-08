@@ -292,7 +292,7 @@ public sealed class CoachingProfileConsistencyTests
         var setup = await s.Settings.GetAsync(default);
         (setup.PurposeNotForEducation, setup.IsReady).Should().Be((true, false));
         setup.AllowedPurposes.Should().NotContain(LearningPurpose.Lgs);
-        var preview = new CoachingAutomaticStudyPlanPreviewService(s.F.Db, new CoachingAccessPolicy(s.F.Actor), s.Settings);
+        var preview = new CoachingAutomaticStudyPlanPreviewService(s.F.Db, new CoachingAccessPolicy(s.F.Actor), s.Settings, curriculum: Coaching.Curriculum.IntegrationTests.CurriculumMirror.ExamsOf(s.F.Db));
         var error = await Assert.ThrowsAsync<BusinessRuleException>(() => preview.PreviewAsync(
             new AutomaticStudyPreviewRequest(new(2026, 10, 19), 7, 0, [new(Guid.NewGuid(), 30)], context.Version)));
         error.Message.Should().Contain("Seçili sınavın eğitim durumuna ya da sınıfına uymuyor");
@@ -494,7 +494,7 @@ public sealed class CoachingProfileConsistencyTests
         setup.AllowedPurposes.Should().Equal(LearningPurpose.Ags, LearningPurpose.Yds, LearningPurpose.Yokdil);
         (await s.Onboarding.GetAsync(default)).Status.Should().Be("Completed");
         (await s.F.Db.CoachingStudentProfiles.AsNoTracking().SingleAsync()).DiplomaGrade.Should().Be(82.5m);
-        var preview = new CoachingAutomaticStudyPlanPreviewService(s.F.Db, new CoachingAccessPolicy(s.F.Actor), s.Settings);
+        var preview = new CoachingAutomaticStudyPlanPreviewService(s.F.Db, new CoachingAccessPolicy(s.F.Actor), s.Settings, curriculum: Coaching.Curriculum.IntegrationTests.CurriculumMirror.ExamsOf(s.F.Db));
         var error = await Assert.ThrowsAsync<BusinessRuleException>(() => preview.PreviewAsync(
             new AutomaticStudyPreviewRequest(new(2026, 10, 19), 7, 0, [new(Guid.NewGuid(), 30)], setup.Context.Version)));
         error.Message.Should().Be(LearningPurposes.SavedPurposeNotForEducationNotice);

@@ -107,7 +107,7 @@ public sealed class CoachingOutcomePostgresTests
             var hours = StudyAvailability.Create(student, "Europe/Istanbul"); hours.ReplaceWindows([new(DayOfWeek.Monday, 1020, 1140)]);
             db.Add(hours); await db.SaveChangesAsync();
             var access = new CoachingAccessPolicy(f.Inner.Actor);
-            var previews = new CoachingAutomaticStudyPlanPreviewService(db, access);
+            var previews = new CoachingAutomaticStudyPlanPreviewService(db, access, curriculum: Coaching.Curriculum.IntegrationTests.CurriculumMirror.ExamsOf(db));
             var plans = new CoachingManualStudyPlanService(db, access, previews, new NoopCoachingEventPublisher(), curriculum: Coaching.Curriculum.IntegrationTests.CurriculumMirror.ExamsOf(db));
             var r = new AutomaticStudyPreviewRequest(new(2026, 10, 19), 7, hours.Version, [new(topic.Id, null, [new(outcome.Id, estimate.Id)])]);
             var preview = await previews.PreviewAsync(r);

@@ -48,7 +48,7 @@ public sealed record BundleTopic(Guid Id, Guid UnitId, Guid? ParentId, string Na
 public sealed record BundleEstimate(Guid Id, Guid OutcomeId, int Number, int LearningMinutes, int PracticeMinutes, int CheckMinutes, string Method,
     string Confidence, bool IsPublished);
 
-/// <summary>The part of an estimate that falls on one of the bundle's topics.</summary>
+/// <summary>The part of an estimate that falls on a topic: every share of the bundle's topics and of its outcomes' estimates.</summary>
 public sealed record BundleShare(Guid TopicId, Guid OutcomeId, Guid EstimateId, int LearningMinutes, int PracticeMinutes, int CheckMinutes,
     string ScopeDescription);
 
@@ -56,10 +56,22 @@ public sealed record BundleShare(Guid TopicId, Guid OutcomeId, Guid EstimateId, 
 public sealed record ExamSessionResponse(Guid Id, Guid ExamId, string ExamCode, DateOnly Date, string Label, DateOnly? ApplicationStart,
     DateOnly? ApplicationEnd);
 
-public sealed record BundleEdition(Guid Id, string Code, string ExamCode, int? GradeNumber, string SubjectName, int AcademicYearStart, int AcademicYearEnd);
+/// <param name="IsBound">True: the programme is bound to the lesson; false: the edition of a linked outcome only (ADR-003 B3.4: consumers
+/// check whether such an outcome's programme fits the lesson and the academic year).</param>
+public sealed record BundleEdition(Guid Id, string Code, string ExamCode, int? GradeNumber, string SubjectName, int AcademicYearStart, int AcademicYearEnd,
+    bool IsBound);
 
+/// <summary>ADR-003 B3.4: outcomes and duration estimates by id (a plan's saved links name them).</summary>
+public sealed record OutcomeResolveRequest(IReadOnlyList<Guid>? OutcomeIds, IReadOnlyList<Guid>? EstimateIds);
+public sealed record ResolvedOutcome(Guid Id, string Code, string Name, int DisplayOrder, bool IsArchived);
+/// <param name="HasShares">The estimate is split over topics (a topic's part is its own; otherwise the estimate is global).</param>
+public sealed record ResolvedEstimate(Guid Id, Guid OutcomeId, int Number, int TotalMinutes, bool IsPublished, bool HasShares);
+public sealed record OutcomeResolveResponse(IReadOnlyList<ResolvedOutcome> Outcomes, IReadOnlyList<ResolvedEstimate> Estimates);
+
+/// <param name="SourceKind">Official or a supplement (ADR-003 B3.4: the student's outcome list shows it).</param>
+/// <param name="LessonPeriods">The official topic's lesson periods (shown with the outcome).</param>
 public sealed record BundleOutcome(Guid Id, Guid EditionId, Guid OfficialTopicId, Guid? ParentOutcomeId, string Code, string Name,
-    int DisplayOrder, bool IsArchived);
+    int DisplayOrder, bool IsArchived, string SourceKind, int? LessonPeriods);
 
 /// <summary>An approved topic–outcome link (pending and rejected links are not given to consumers).</summary>
 public sealed record BundleLink(Guid TopicId, Guid OutcomeId);
@@ -112,6 +124,8 @@ public interface ICurriculumReader
     Task<IReadOnlyList<ExamResponse>> ListExamsAsync(CancellationToken cancellationToken);
     Task<IReadOnlyList<LessonResponse>> ListLessonsAsync(string? examCode, int? gradeNumber, CancellationToken cancellationToken);
     Task<IReadOnlyList<CurriculumVersionResponse>> ListVersionsAsync(CancellationToken cancellationToken);
+    /// <summary>At most <see cref="MaxResolve"/> of each; unknown ids are left out.</summary>
+    Task<OutcomeResolveResponse> ResolveOutcomesAsync(OutcomeResolveRequest request, CancellationToken cancellationToken);
     Task<LessonTreeResponse?> GetLessonTreeAsync(Guid lessonId, CancellationToken cancellationToken);
     /// <summary>The outcomes linked to a topic by an approved link; null when the topic does not exist.</summary>
     Task<IReadOnlyList<OutcomeResponse>?> ListTopicOutcomesAsync(Guid topicId, CancellationToken cancellationToken);

@@ -36,7 +36,7 @@ public sealed class CalendarMoveTests
         var original=await f.Db.Set<StudyPlanTaskOutcome>().SingleAsync();
         var link=StudyPlanTaskOutcome.Create(a.Id,original.OutcomeId,original.EstimateId,15,"Catalog");link.CaptureText("TEST.1","Korunan kazanım");
         f.Db.AddRange(a,b,other,link);await f.Db.SaveChangesAsync();f.Db.ChangeTracker.Clear();
-        var policy=new CoachingAccessPolicy(f.User);var service=new CoachingManualStudyPlanService(f.Db,policy,new CoachingAutomaticStudyPlanPreviewService(f.Db,policy),new CurriculumManagementTests.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(f.Db));
+        var policy=new CoachingAccessPolicy(f.User);var service=new CoachingManualStudyPlanService(f.Db,policy,new CoachingAutomaticStudyPlanPreviewService(f.Db,policy, curriculum: CurriculumMirror.ExamsOf(f.Db)),new CurriculumManagementTests.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(f.Db));
         var plan=(await service.GetAsync(revision.Id))!;
         await Assert.ThrowsAsync<ArgumentNullException>(()=>service.MoveTasksAsync(plan.Id,null!));
         await Assert.ThrowsAsync<BusinessRuleException>(()=>service.MoveTasksAsync(plan.Id,new(plan.Version,[],new(2027,1,5),600)));
@@ -67,7 +67,7 @@ public sealed class CalendarMoveTests
     {
         await using var pg=await CurriculumPostgresTests.Pg.Create();var f=pg.Data;await f.Seed();
         f.User.UserId=(await f.Db.StudyPlanRevisions.SingleAsync()).StudentId;f.User.Roles=["Student"];
-        var policy=new CoachingAccessPolicy(f.User);var service=new CoachingManualStudyPlanService(f.Db,policy,new CoachingAutomaticStudyPlanPreviewService(f.Db,policy),new CurriculumManagementTests.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(f.Db));
+        var policy=new CoachingAccessPolicy(f.User);var service=new CoachingManualStudyPlanService(f.Db,policy,new CoachingAutomaticStudyPlanPreviewService(f.Db,policy, curriculum: CurriculumMirror.ExamsOf(f.Db)),new CurriculumManagementTests.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(f.Db));
         var a=new ManualStudyTaskInput(new(2027,1,4),"Matematik",30,null,false,PlannedStartMinute:1080);
         await Assert.ThrowsAsync<BusinessRuleException>(()=>service.CreateDraftAsync(new("Çakışan",[a,a with {Title="Türkçe"}])));
         var plan=await service.CreateDraftAsync(new("Öğretmenin hazırlayabileceği saatli plan",[a,a with {Title="Türkçe",PlannedStartMinute=1110}]));

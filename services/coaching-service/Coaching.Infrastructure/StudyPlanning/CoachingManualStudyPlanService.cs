@@ -87,8 +87,11 @@ public sealed class CoachingManualStudyPlanService(CoachingDbContext db, ICoachi
             task.CorrectPlanning(task.Title,task.PlannedDate,first);
             if(questions!=task.PlannedQuestions)task.CorrectPlannedQuestions(questions);
             db.StudyPlanTasks.Add(second);
-            var links=await (from link in db.Set<StudyPlanTaskOutcome>() join outcome in db.Set<StudyCatalogOutcome>() on link.OutcomeId equals outcome.Id
-                where link.TaskId==task.Id orderby outcome.DisplayOrder,link.OutcomeId select link).ToArrayAsync(ct);
+            var stored=await db.Set<StudyPlanTaskOutcome>().Where(x=>x.TaskId==task.Id).ToArrayAsync(ct);
+            // Outcomes in their programme order, as before (ADR-003 B3.4c: from the curriculum service; one it no longer has is left out).
+            var order=stored.Length==0?new Dictionary<Guid,int>()
+                :(await Curriculum.ResolveOutcomesAsync(stored.Select(x=>x.OutcomeId),[],ct)).Outcomes.ToDictionary(x=>x.Id,x=>x.DisplayOrder);
+            var links=stored.Where(x=>order.ContainsKey(x.OutcomeId)).OrderBy(x=>order[x.OutcomeId]).ThenBy(x=>x.OutcomeId).ToArray();
             var linked=links.Sum(x=>x.AllocatedMinutes);
             // The boundary is at the first half's share of the linked minutes (the same minute when the links fill the task).
             var boundary=(int)Math.Round(linked*(double)first/total,MidpointRounding.AwayFromZero);var used=0;
@@ -378,7 +381,7 @@ public sealed class CoachingManualStudyPlanService(CoachingDbContext db, ICoachi
                 var evidence=revision.AutomaticOutcomeEvidence;
                 var outcomeIds=evidence?.OutcomeIds??await (from task in db.StudyPlanTasks join link in db.Set<StudyPlanTaskOutcome>() on task.Id equals link.TaskId
                     where task.RevisionId==id&&task.StudentId==student select link.OutcomeId).Distinct().ToArrayAsync(cancellationToken);
-                var credits=await CoachingCompletedOutcomeCredits.ReadAsync(db,student,outcomeIds,cancellationToken);
+                var credits=await CoachingCompletedOutcomeCredits.ReadAsync(db,Curriculum,student,outcomeIds,cancellationToken);
                 if(evidence is null?credits.Length>0:evidence.Fingerprint!=CoachingCompletedOutcomeCredits.Fingerprint(credits))
                     throw Conflict("Tamamlanan kazanım kayıtları değişti veya eski taslakta kazanım kanıtı yok. Taslağı güncel önizlemeden yeniden hazırlayın.");
             }
@@ -614,7 +617,8 @@ public sealed class CoachingManualStudyPlanService(CoachingDbContext db, ICoachi
                     CoachingStudyProgressReconciliation.RequiresExplicitScope(active.Task))};
             }).ToList();
         }
-        var outcomes = await StudyPlanOutcomeReader.ReadAsync(db, tasks.Select(x => x.Id).ToArray(), cancellationToken);
+        // ADR-003 B3.4c: a plan stays readable while the curriculum service is down (the links keep their snapshots).
+        var outcomes = await StudyPlanOutcomeReader.ReadAsync(db, curriculum, tasks.Select(x => x.Id).ToArray(), cancellationToken, keepAll: true);
         return new(revision.Id, revision.Version, revision.Title, revision.Status, tasks.Select(x => x with { Outcomes = outcomes[x.Id].ToArray() }).ToArray(),revision.WeeklySource);
     }
 

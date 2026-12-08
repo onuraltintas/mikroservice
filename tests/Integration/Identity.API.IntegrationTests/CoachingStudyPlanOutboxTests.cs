@@ -39,7 +39,7 @@ public sealed class CoachingStudyPlanOutboxTests(PostgresFixture postgres)
         try
         {
             var access = new CoachingAccessPolicy(new Actor());
-            var service = new CoachingManualStudyPlanService(db, access, new CoachingAutomaticStudyPlanPreviewService(db, access),
+            var service = new CoachingManualStudyPlanService(db, access, new CoachingAutomaticStudyPlanPreviewService(db, access, curriculum: Coaching.Curriculum.IntegrationTests.CurriculumMirror.ExamsOf(db)),
                 new MassTransitCoachingEventPublisher(scope.ServiceProvider.GetRequiredService<IPublishEndpoint>()), curriculum: Coaching.Curriculum.IntegrationTests.CurriculumMirror.ExamsOf(db));
             var draft = await service.CreateDraftAsync(new("Test plan", [new(new(2026, 10, 2), "Read", 30, null, false)]));
             Assert.Equal(0, await db.Set<OutboxMessage>().CountAsync());
@@ -61,7 +61,7 @@ public sealed class CoachingStudyPlanOutboxTests(PostgresFixture postgres)
             await service.PublishAsync(next.Id, next.Version);
             Assert.Equal(2, await db.Set<OutboxMessage>().CountAsync());
             var otherAccess = new CoachingAccessPolicy(new Actor());
-            var otherService = new CoachingManualStudyPlanService(db, otherAccess, new CoachingAutomaticStudyPlanPreviewService(db, otherAccess),
+            var otherService = new CoachingManualStudyPlanService(db, otherAccess, new CoachingAutomaticStudyPlanPreviewService(db, otherAccess, curriculum: Coaching.Curriculum.IntegrationTests.CurriculumMirror.ExamsOf(db)),
                 new MassTransitCoachingEventPublisher(scope.ServiceProvider.GetRequiredService<IPublishEndpoint>()), curriculum: Coaching.Curriculum.IntegrationTests.CurriculumMirror.ExamsOf(db));
             var otherDraft = await otherService.CreateDraftAsync(new("Other plan", [new(new(2026, 10, 3), "Read", 30, null, false)]));
             await otherService.PublishAsync(otherDraft.Id, otherDraft.Version);

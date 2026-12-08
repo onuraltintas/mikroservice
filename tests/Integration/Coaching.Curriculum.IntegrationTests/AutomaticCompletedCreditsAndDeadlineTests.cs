@@ -13,7 +13,7 @@ namespace Coaching.Curriculum.IntegrationTests;
 public sealed class AutomaticCompletedCreditsAndDeadlineTests
 {
     private static CoachingManualStudyPlanService Manual(CurriculumManagementTests.Fixture f)
-    {var access=new CoachingAccessPolicy(f.User);return new(f.Db,access,new CoachingAutomaticStudyPlanPreviewService(f.Db,access),new CurriculumManagementTests.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(f.Db));}
+    {var access=new CoachingAccessPolicy(f.User);return new(f.Db,access,new CoachingAutomaticStudyPlanPreviewService(f.Db,access, curriculum: CurriculumMirror.ExamsOf(f.Db)),new CurriculumManagementTests.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(f.Db));}
     private static async Task<AutomaticStudyPreviewRequest> Input(CurriculumManagementTests.Fixture f)
     {
         var plan=await f.Db.StudyPlanRevisions.FirstAsync();f.User.UserId=plan.StudentId;f.User.Roles=["Student"];
@@ -22,7 +22,7 @@ public sealed class AutomaticCompletedCreditsAndDeadlineTests
         return new(new(2026,10,26),1,hours.Version,[new(topic.Id,null,[new(outcome.Id,estimate.Id)])]);
     }
     private static Task<AutomaticStudyPreview> Preview(CurriculumManagementTests.Fixture f,AutomaticStudyPreviewRequest input)
-        =>new CoachingAutomaticStudyPlanPreviewService(f.Db,new CoachingAccessPolicy(f.User)).PreviewAsync(input);
+        =>new CoachingAutomaticStudyPlanPreviewService(f.Db,new CoachingAccessPolicy(f.User), curriculum: CurriculumMirror.ExamsOf(f.Db)).PreviewAsync(input);
 
     [Theory]
     [InlineData(false)]

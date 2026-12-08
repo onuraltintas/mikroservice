@@ -80,7 +80,7 @@ public sealed class CoachingLearningSetupPostgresTests
             Assert.True(updated.Context!.Version > resumed.Context.Version);
             second.ChangeTracker.Clear();
             Assert.Equal(2, (await second.StudentCoursePreferences.SingleAsync()).Priority);
-            var preview = await new CoachingAutomaticStudyPlanPreviewService(second, new CoachingAccessPolicy(actor), resumedService)
+            var preview = await new CoachingAutomaticStudyPlanPreviewService(second, new CoachingAccessPolicy(actor), resumedService, curriculum: Coaching.Curriculum.IntegrationTests.CurriculumMirror.ExamsOf(second))
                 .PreviewAsync(new(new(2026, 10, 19), 7, hours.Version, [new(topic.Id, 30)], updated.Context.Version));
             Assert.Equal(30, preview.Schedule.ScheduledMinutes);
             var preserved = await second.StudyPlanTasks.SingleAsync(); Assert.Equal(task.Id, preserved.Id); Assert.Equal(25, preserved.ActualMinutes);

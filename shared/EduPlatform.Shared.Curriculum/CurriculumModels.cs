@@ -57,11 +57,22 @@ public sealed record CurriculumBundleShare(Guid TopicId, Guid OutcomeId, Guid Es
 public sealed record CurriculumExamSession(Guid Id, Guid ExamId, string ExamCode, DateOnly Date, string Label, DateOnly? ApplicationStart,
     DateOnly? ApplicationEnd);
 
+/// <param name="IsBound">True: the programme is bound to the lesson; false: only the programme of a linked outcome.</param>
 public sealed record CurriculumBundleEdition(Guid Id, string Code, string ExamCode, int? GradeNumber, string SubjectName,
-    int AcademicYearStart, int AcademicYearEnd);
+    int AcademicYearStart, int AcademicYearEnd, bool IsBound = true);
 
+/// <summary>ADR-003 B3.4: an outcome by id (a plan's saved link names it).</summary>
+public sealed record CurriculumResolvedOutcome(Guid Id, string Code, string Name, int DisplayOrder, bool IsArchived);
+
+/// <param name="HasShares">The estimate is split over topics (a topic's part is its own; otherwise the estimate is global).</param>
+public sealed record CurriculumResolvedEstimate(Guid Id, Guid OutcomeId, int Number, int TotalMinutes, bool IsPublished, bool HasShares);
+
+public sealed record CurriculumOutcomeDetails(IReadOnlyList<CurriculumResolvedOutcome> Outcomes, IReadOnlyList<CurriculumResolvedEstimate> Estimates);
+
+/// <param name="SourceKind">Official or a supplement.</param>
+/// <param name="LessonPeriods">The official topic's lesson periods.</param>
 public sealed record CurriculumBundleOutcome(Guid Id, Guid EditionId, Guid OfficialTopicId, Guid? ParentOutcomeId, string Code, string Name,
-    int DisplayOrder, bool IsArchived);
+    int DisplayOrder, bool IsArchived, string SourceKind = "Official", int? LessonPeriods = null);
 
 /// <summary>An approved topic–outcome link.</summary>
 public sealed record CurriculumBundleLink(Guid TopicId, Guid OutcomeId);

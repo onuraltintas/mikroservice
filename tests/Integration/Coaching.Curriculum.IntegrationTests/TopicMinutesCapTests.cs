@@ -238,7 +238,7 @@ public sealed class TopicMinutesCapTests
         var student = Guid.NewGuid(); f.User.UserId = student; f.User.Roles = ["Student"];
         var hours = StudyAvailability.Create(student, "Europe/Istanbul"); hours.ReplacePreferences("Europe/Istanbul", Hours); f.Db.Add(hours);
         await f.Db.SaveChangesAsync();
-        var access = new CoachingAccessPolicy(f.User); var previews = new CoachingAutomaticStudyPlanPreviewService(f.Db, access);
+        var access = new CoachingAccessPolicy(f.User); var previews = new CoachingAutomaticStudyPlanPreviewService(f.Db, access, curriculum: CurriculumMirror.ExamsOf(f.Db));
         var input = new AutomaticStudyPreviewRequest(Monday, 14, hours.Version, [new(topic.Id, null, [new(outcome.Id, version.Id)])]);
         var preview = await previews.PreviewAsync(input);
         Assert.Equal(new[] { 840, 1440, 120, 600 }, preview.Schedule.Tasks.Select(x => x.PlannedMinutes));
