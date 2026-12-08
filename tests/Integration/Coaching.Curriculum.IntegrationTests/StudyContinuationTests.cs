@@ -20,7 +20,7 @@ public sealed class StudyContinuationTests
 {
     private static readonly WeeklyOutcomePlanRequest Input=new(new(2027,5,24),new(2027,6,14),0,false);
     private static CoachingManualStudyPlanService Manual(CurriculumManagementTests.Fixture f) {
-        var policy=new CoachingAccessPolicy(f.User);return new(f.Db,policy,new CoachingAutomaticStudyPlanPreviewService(f.Db,policy),new CurriculumManagementTests.NoopPublisher());
+        var policy=new CoachingAccessPolicy(f.User);return new(f.Db,policy,new CoachingAutomaticStudyPlanPreviewService(f.Db,policy),new CurriculumManagementTests.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(f.Db));
     }
     [CurriculumPostgresTests.LocalPostgresFact]
     public async Task PartialScopeAndOpenDecisionSurviveRepeatedAnnualRenewalsAndOnlyCompletionGrantsCurriculumCredit()

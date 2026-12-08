@@ -173,7 +173,7 @@ public sealed class PlanAccuracyTests
     private static CoachingManualStudyPlanService Manual(CurriculumManagementTests.Fixture f, CoachingDbContext? db = null)
     {
         var access = new CoachingAccessPolicy(f.User); var context = db ?? f.Db;
-        return new(context, access, new CoachingAutomaticStudyPlanPreviewService(context, access), new CurriculumManagementTests.NoopPublisher());
+        return new(context, access, new CoachingAutomaticStudyPlanPreviewService(context, access), new CurriculumManagementTests.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(context));
     }
 
     private static async Task<AutomaticStudyPreviewRequest> Input(CurriculumManagementTests.Fixture f, StudyCatalogTopic topic, int? minutes = null)

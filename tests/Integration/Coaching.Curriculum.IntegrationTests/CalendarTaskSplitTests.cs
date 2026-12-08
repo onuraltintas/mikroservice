@@ -21,7 +21,7 @@ public sealed class CalendarTaskSplitTests
     private static CoachingManualStudyPlanService Student(CurriculumManagementTests.Fixture f,Guid student)
     {
         f.User.UserId=student;f.User.Roles=["Student"];var policy=new CoachingAccessPolicy(f.User);
-        return new(f.Db,policy,new CoachingAutomaticStudyPlanPreviewService(f.Db,policy),new CurriculumManagementTests.NoopPublisher());
+        return new(f.Db,policy,new CoachingAutomaticStudyPlanPreviewService(f.Db,policy),new CurriculumManagementTests.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(f.Db));
     }
 
     private static async Task<(StudyCatalogOutcome Second,OutcomeDurationEstimate Estimate)> SecondOutcome(CurriculumManagementTests.Fixture f)
