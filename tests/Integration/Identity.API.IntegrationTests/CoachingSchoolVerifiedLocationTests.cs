@@ -35,7 +35,7 @@ public sealed class CoachingSchoolVerifiedLocationTests
     public void InvalidIdentifiersCannotPartiallyChangeLocation(string province, string district)
     {
         var school = School();
-        Assert.Throws<ArgumentException>(() => school.SetVerifiedLocation(province, district));
+        Assert.Throws<EduPlatform.Shared.Kernel.Exceptions.BusinessRuleException>(() => school.SetVerifiedLocation(province, district));
         Assert.Null(school.ProvinceId);
         Assert.Null(school.DistrictId);
     }

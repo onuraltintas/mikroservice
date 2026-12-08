@@ -39,14 +39,14 @@ public sealed class CoachingTargetCatalogTests
     [Theory]
     [InlineData(-1)]
     [InlineData(501)]
-    public void School_RejectsInvalidScore(int score) => Assert.Throws<ArgumentOutOfRangeException>(
+    public void School_RejectsInvalidScore(int score) => Assert.Throws<EduPlatform.Shared.Kernel.Exceptions.BusinessRuleException>(
         () => TargetSchool.Create("catalog", "s1", "School", "City", "District", score));
 
     [Fact]
     public void Program_RejectsMissingIdentityAndUnknownProgramType()
     {
-        Assert.Throws<ArgumentException>(() => TargetUniversityProgram.Create("", "University", "Program", null, "Bachelor", "SAY"));
-        Assert.Throws<ArgumentException>(() => TargetUniversityProgram.Create("code", " ", "Program", null, "Bachelor", "SAY"));
-        Assert.Throws<ArgumentException>(() => TargetUniversityProgram.Create("code", "University", "Program", null, "Certificate", "SAY"));
+        Assert.Throws<EduPlatform.Shared.Kernel.Exceptions.BusinessRuleException>(() => TargetUniversityProgram.Create("", "University", "Program", null, "Bachelor", "SAY"));
+        Assert.Throws<EduPlatform.Shared.Kernel.Exceptions.BusinessRuleException>(() => TargetUniversityProgram.Create("code", " ", "Program", null, "Bachelor", "SAY"));
+        Assert.Throws<EduPlatform.Shared.Kernel.Exceptions.BusinessRuleException>(() => TargetUniversityProgram.Create("code", "University", "Program", null, "Certificate", "SAY"));
     }
 }
