@@ -13,6 +13,7 @@ public sealed class ContentItemTests
 {
     private static readonly DateTime Now = new(2026, 12, 7, 10, 0, 0, DateTimeKind.Utc);
     private static readonly Guid Author = Guid.NewGuid();
+    private static readonly Guid Reviewer = Guid.NewGuid();
 
     private static ContentItem NewQuestion(string body = """{"stem":"2+2=?","choices":["3","4"]}""") =>
         ContentItem.Create(Guid.NewGuid(), ContentType.Document, "Toplama", 1, body, Author, Now);
@@ -20,8 +21,8 @@ public sealed class ContentItemTests
     private static ContentItem Published()
     {
         var item = NewQuestion();
-        item.SubmitForReview(Now);
-        item.Approve(Now);
+        item.SubmitForReview(Author, Now);
+        item.Approve(Reviewer, false, null, Now);
         item.Publish(Author, Now);
         return item;
     }
@@ -68,19 +69,19 @@ public sealed class ContentItemTests
         var item = NewQuestion();
         Assert.Throws<BusinessRuleException>(() => item.Publish(Author, Now));
 
-        item.SubmitForReview(Now);
-        Assert.Throws<BusinessRuleException>(() => item.EditDraft(1, """{"stem":"y"}""", Now));
-        item.RequestChanges(Now);
-        item.EditDraft(1, """{"stem":"y"}""", Now);
-        item.SubmitForReview(Now);
-        item.Approve(Now);
+        item.SubmitForReview(Author, Now);
+        Assert.Throws<BusinessRuleException>(() => item.EditDraft(1, """{"stem":"y"}""", Author, Now));
+        item.RequestChanges(Reviewer, "Kökü netleştirin.", Now);
+        item.EditDraft(1, """{"stem":"y"}""", Author, Now);
+        item.SubmitForReview(Author, Now);
+        item.Approve(Reviewer, false, null, Now);
         var published = item.Publish(Author, Now);
 
         Assert.Equal(ContentStatus.Published, published.Status);
         Assert.Equal(1, item.PublishedVersionNo);
         Assert.Equal(Author, published.PublishedBy);
         Assert.Null(item.OpenVersion);
-        Assert.Throws<BusinessRuleException>(() => item.EditDraft(1, """{"stem":"z"}""", Now));
+        Assert.Throws<BusinessRuleException>(() => item.EditDraft(1, """{"stem":"z"}""", Author, Now));
     }
 
     [Fact]
@@ -94,10 +95,10 @@ public sealed class ContentItemTests
         Assert.Equal(first.Body, draft.Body);
         Assert.Throws<BusinessRuleException>(() => item.StartNewDraft(Author, Now));
 
-        item.EditDraft(1, """{"stem":"2+2=?","choices":["4","5"]}""", Now);
+        item.EditDraft(1, """{"stem":"2+2=?","choices":["4","5"]}""", Author, Now);
         Assert.Equal(1, item.PublishedVersionNo);
-        item.SubmitForReview(Now);
-        item.Approve(Now);
+        item.SubmitForReview(Author, Now);
+        item.Approve(Reviewer, false, null, Now);
         item.Publish(Author, Now);
 
         Assert.Equal(2, item.PublishedVersionNo);
@@ -149,5 +150,40 @@ public sealed class ContentItemTests
             ContentItem.Create(Guid.NewGuid(), ContentType.Document, "  ", 1, "{}", Author, Now));
         Assert.Throws<BusinessRuleException>(() =>
             ContentItem.Create(Guid.NewGuid(), ContentType.Document, "x", 0, "{}", Author, Now));
+    }
+
+    // ADR-002 F1: review roles. Whoever wrote, last edited or sent a version cannot approve it.
+    [Fact]
+    public void The_author_cannot_approve_their_own_version_but_a_colleague_can_and_is_recorded()
+    {
+        var item = NewQuestion();
+        item.SubmitForReview(Author, Now);
+        var own = Assert.Throws<BusinessRuleException>(() => item.Approve(Author, false, null, Now));
+        Assert.Equal("Content.SelfReview", own.Code);
+        item.Approve(Reviewer, false, "Uygun.", Now);
+        var version = item.OpenVersion!;
+        Assert.Equal((ContentStatus.Approved, (Guid?)Author, (Guid?)Reviewer, "Uygun."), (version.Status, version.SubmittedBy, version.ReviewedBy, version.ReviewNote));
+    }
+
+    [Fact]
+    public void A_colleague_who_edited_the_draft_cannot_approve_it_either_and_a_one_person_team_can_allow_it()
+    {
+        var item = NewQuestion();
+        item.EditDraft(1, """{"stem":"3+3=?"}""", Reviewer, Now);
+        item.SubmitForReview(Author, Now);
+        Assert.Equal("Content.SelfReview", Assert.Throws<BusinessRuleException>(() => item.Approve(Reviewer, false, null, Now)).Code);
+        item.Approve(Author, allowSelfApproval: true, null, Now);
+        Assert.Equal(ContentStatus.Approved, item.OpenVersion!.Status);
+    }
+
+    [Fact]
+    public void Sending_back_needs_a_reason_and_keeps_it_on_the_version()
+    {
+        var item = NewQuestion();
+        Assert.Equal("Content.NotInReview", Assert.Throws<BusinessRuleException>(() => item.Approve(Reviewer, false, null, Now)).Code);
+        item.SubmitForReview(Author, Now);
+        Assert.Throws<BusinessRuleException>(() => item.RequestChanges(Reviewer, " ", Now));
+        item.RequestChanges(Reviewer, "Seçenekler dengesiz.", Now);
+        Assert.Equal((ContentStatus.Draft, "Seçenekler dengesiz."), (item.OpenVersion!.Status, item.OpenVersion.ReviewNote));
     }
 }

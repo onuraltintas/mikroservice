@@ -85,6 +85,13 @@ public static class Permissions
         public const string View = PlatformPermissions.Privacy.View;
         public const string Manage = PlatformPermissions.Privacy.Manage;
     }
+
+    public static class Content
+    {
+        public const string Author = PlatformPermissions.Content.Author;
+        public const string Review = PlatformPermissions.Content.Review;
+        public const string Publish = PlatformPermissions.Content.Publish;
+    }
     
     // Helper to get all permissions
     public static List<string> GetAll()

@@ -68,7 +68,7 @@ public sealed class QuestionItemTests
         Assert.Contains("Classification.PrimaryOutcomeMissing", codes);
         Assert.Contains("Classification.DifficultyMissing", codes);
 
-        var error = Assert.Throws<ContentBodyRejectedException>(() => item.SubmitForReview(Now));
+        var error = Assert.Throws<ContentBodyRejectedException>(() => item.SubmitForReview(Author, Now));
         Assert.Equal("Content.NotReadyForReview", error.Code);
         Assert.Equal(ContentStatus.Draft, item.Versions[0].Status);
     }
@@ -77,11 +77,11 @@ public sealed class QuestionItemTests
     public void A_finished_and_placed_question_goes_to_review()
     {
         var item = Question(Unfinished, Lesson());
-        item.EditDraft(QuestionBody.SchemaVersion, Finished, Now);
+        item.EditDraft(QuestionBody.SchemaVersion, Finished, Author, Now);
         item.Classify(Placed(), Now);
 
         Assert.Empty(item.ReviewIssues());
-        item.SubmitForReview(Now);
+        item.SubmitForReview(Author, Now);
         Assert.Equal(ContentStatus.InReview, item.Versions[0].Status);
     }
 

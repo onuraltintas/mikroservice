@@ -59,3 +59,15 @@ her yerde ayrı ayrı çözülüyor.
 - F0'da yetki `SystemAdmin` rolüdür. İçerik yazarı ve inceleyici izinleri F1'de Identity'ye eklenir.
 - Servis canlıya bütün aşamalar bittiğinde tek yayında çıkar; o zamana kadar üretim compose'unda yoktur
   ve gateway onu yönlendirmez.
+
+## F1 ilerleme: içerik rolleri ve inceleme (9 Aralık 2026)
+
+- Yetkiler (`PlatformPermissions.Content`): `Permissions.Content.Author` (oluşturma, taslak, sınıflandırma, incelemeye
+  gönderme, yeni taslak), `Permissions.Content.Review` (onaylama, gerekçeyle geri gönderme), `Permissions.Content.Publish`
+  (yayımlama, emekliye ayırma). Sistem yöneticisinde hepsi vardır; kütüphane açmak yalnız sistem yöneticisinindir. Panelde
+  rol yönetiminden "İçerik yazarı / inceleyici / yayımcı" rolleri bu yetkilerle kurulur. `GET /api/content/v1/me` kişinin
+  yetkilerini verir.
+- Sürüm, son düzenleyeni, gönderen ve inceleyeni, tarihleri ve inceleme notunu saklar. Sürümü yazan, son düzenleyen ya
+  da incelemeye gönderen kişi onu onaylayamaz (`Content.SelfReview`); tek kişilik ekip `Content:Review:AllowSelfApproval`
+  ile buna izin verebilir. Geri gönderme gerekçe ister (5–2000 karakter).
+

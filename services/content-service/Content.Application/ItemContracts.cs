@@ -35,11 +35,18 @@ public sealed record ContentVersionInfo(
     DateTime CreatedAt,
     DateTime? UpdatedAt,
     DateTime? PublishedAt,
-    Guid? PublishedBy)
+    Guid? PublishedBy,
+    Guid? LastEditedBy = null,
+    Guid? SubmittedBy = null,
+    DateTime? SubmittedAt = null,
+    Guid? ReviewedBy = null,
+    DateTime? ReviewedAt = null,
+    string? ReviewNote = null)
 {
     public static ContentVersionInfo From(ContentVersion version) => new(version.VersionNo, version.SchemaVersion,
         version.Status, version.ContentHash, version.CreatedBy, version.CreatedAt, version.UpdatedAt, version.PublishedAt,
-        version.PublishedBy);
+        version.PublishedBy, version.LastEditedBy, version.SubmittedBy, version.SubmittedAt, version.ReviewedBy, version.ReviewedAt,
+        version.ReviewNote);
 }
 
 /// <summary>A version with its body, as stored (a JSON object).</summary>
@@ -100,7 +107,8 @@ public sealed record EditDraftRequest(int Revision, int SchemaVersion, JsonEleme
 
 public sealed record EditItemDetailsRequest(int Revision, string? Title, ContentSourceKind SourceKind, string? SourceUrl, string? License);
 
-public sealed record ContentItemActionRequest(int Revision);
+/// <param name="Note">The reviewer's note: required when sending back, optional on approval.</param>
+public sealed record ContentItemActionRequest(int Revision, string? Note = null);
 
 public enum ContentItemAction
 {
@@ -133,8 +141,14 @@ public interface IContentItems
     Task<ContentItemResponse?> GetAsync(Guid id, CancellationToken cancellationToken);
     Task<ContentVersionResponse?> GetVersionAsync(Guid id, int versionNo, CancellationToken cancellationToken);
     Task<ContentItemResponse> CreateAsync(CreateContentItemRequest request, Guid by, CancellationToken cancellationToken);
-    Task<ContentItemResponse> EditDraftAsync(Guid id, EditDraftRequest request, CancellationToken cancellationToken);
+    Task<ContentItemResponse> EditDraftAsync(Guid id, EditDraftRequest request, Guid by, CancellationToken cancellationToken);
     Task<ContentItemResponse> EditDetailsAsync(Guid id, EditItemDetailsRequest request, CancellationToken cancellationToken);
     Task<ContentItemResponse> ClassifyAsync(Guid id, ClassifyItemRequest request, CancellationToken cancellationToken);
     Task<ContentItemResponse> ActAsync(Guid id, ContentItemAction action, ContentItemActionRequest request, Guid by, CancellationToken cancellationToken);
 }
+
+/// <summary>
+/// ADR-002 F1: whether whoever wrote or sent a version may also approve it. Off by default ("yazar kendi içeriğini
+/// onaylayamaz"); a one-person team turns it on with Content:Review:AllowSelfApproval.
+/// </summary>
+public sealed record ContentReviewOptions(bool AllowSelfApproval);

@@ -7,10 +7,45 @@ namespace Content.API;
 
 public static class ContentPolicies
 {
-    /// <summary>
-    /// F0: the system admin. Author and reviewer permissions come with F1, when the editors arrive (ADR-002).
-    /// </summary>
+    /// <summary>The system admin: libraries.</summary>
     public const string Admin = "ContentAdmin";
+    /// <summary>ADR-002 F1: anyone with a content permission (or the system admin) reads the studio; each write checks its own.</summary>
+    public const string Studio = "ContentStudio";
+}
+
+/// <summary>
+/// ADR-002 F1 (09.12.2026): who may do what in the content studio. Authors create and edit drafts and send them to review;
+/// reviewers approve or send back (never their own work, see <see cref="ContentItem.Approve"/>); publishers publish and
+/// retire. The system admin may do everything.
+/// </summary>
+public static class ContentAccess
+{
+    public const string Author = "Permissions.Content.Author";
+    public const string Review = "Permissions.Content.Review";
+    public const string Publish = "Permissions.Content.Publish";
+
+    public static bool HasUser(ClaimsPrincipal user) => Guid.TryParse(user.FindFirstValue("sub"), out var id) && id != Guid.Empty;
+
+    public static bool Has(ClaimsPrincipal user, string permission) =>
+        user.IsInRole("SystemAdmin") || user.HasClaim("permission", permission);
+
+    public static bool InStudio(ClaimsPrincipal user) => Has(user, Author) || Has(user, Review) || Has(user, Publish);
+
+    public static string For(ContentItemAction action) => action switch
+    {
+        ContentItemAction.Submit or ContentItemAction.NewDraft => Author,
+        ContentItemAction.RequestChanges or ContentItemAction.Approve => Review,
+        _ => Publish
+    };
+
+    /// <summary>403 with the Turkish reason when the user lacks the permission.</summary>
+    public static IResult? Refuse(ClaimsPrincipal user, string permission) => Has(user, permission) ? null
+        : Results.Json(new { success = false, code = "Content.Forbidden", message = permission switch
+        {
+            Author => "Bu işlem için içerik yazarı yetkisi gerekir.",
+            Review => "Bu işlem için içerik inceleyici yetkisi gerekir.",
+            _ => "Bu işlem için içerik yayımlama yetkisi gerekir."
+        } }, statusCode: StatusCodes.Status403Forbidden);
 }
 
 /// <summary>The admin section "İçerik" (content studio): what the service knows, and the libraries.</summary>
@@ -21,12 +56,18 @@ public static class ContentEndpoints
     public static void MapContentEndpoints(this WebApplication app)
     {
         var admin = app.MapGroup(Prefix).RequireAuthorization(ContentPolicies.Admin).AddEndpointFilter(BodyIssuesFilter);
+        var studio = app.MapGroup(Prefix).RequireAuthorization(ContentPolicies.Studio).AddEndpointFilter(BodyIssuesFilter);
 
-        admin.MapGet("/capabilities", () => Results.Ok(CapabilitiesResponse.Current));
+        studio.MapGet("/capabilities", () => Results.Ok(CapabilitiesResponse.Current));
+        studio.MapGet("/me", (ClaimsPrincipal user) => Results.Ok(new
+        {
+            canAuthor = ContentAccess.Has(user, ContentAccess.Author), canReview = ContentAccess.Has(user, ContentAccess.Review),
+            canPublish = ContentAccess.Has(user, ContentAccess.Publish), canManageLibraries = user.IsInRole("SystemAdmin")
+        }));
 
-        admin.MapGet("/libraries", (IContentLibraries libraries, CancellationToken cancellationToken) =>
+        studio.MapGet("/libraries", (IContentLibraries libraries, CancellationToken cancellationToken) =>
             libraries.ListAsync(cancellationToken));
-        admin.MapGet("/libraries/{id:guid}", async (Guid id, IContentLibraries libraries, CancellationToken cancellationToken) =>
+        studio.MapGet("/libraries/{id:guid}", async (Guid id, IContentLibraries libraries, CancellationToken cancellationToken) =>
             await libraries.GetAsync(id, cancellationToken) is { } library ? Results.Ok(library) : Results.NotFound());
         admin.MapPost("/libraries", async (CreateLibraryRequest request, IContentLibraries libraries, CancellationToken cancellationToken) =>
         {
@@ -35,34 +76,35 @@ public static class ContentEndpoints
         });
 
         // F1: content items and their numbered versions. Every change sends the revision the editor saw.
-        admin.MapGet("/items", (Guid? libraryId, ContentType? type, ContentStatus? status, string? search, Guid? lessonId, Guid? topicId,
+        studio.MapGet("/items", (Guid? libraryId, ContentType? type, ContentStatus? status, string? search, Guid? lessonId, Guid? topicId,
                 Guid? outcomeId, int? grade, int? difficulty, int? page, int? pageSize, IContentItems items, CancellationToken cancellationToken) =>
             items.ListAsync(new ContentItemQuery(libraryId, type, status, search, lessonId, topicId, outcomeId, grade, difficulty, page ?? 1,
                 pageSize ?? 50), cancellationToken));
-        admin.MapGet("/items/{id:guid}", async (Guid id, IContentItems items, CancellationToken cancellationToken) =>
+        studio.MapGet("/items/{id:guid}", async (Guid id, IContentItems items, CancellationToken cancellationToken) =>
             await items.GetAsync(id, cancellationToken) is { } item ? Results.Ok(item) : Results.NotFound());
-        admin.MapGet("/items/{id:guid}/versions/{versionNo:int}", async (Guid id, int versionNo, IContentItems items,
+        studio.MapGet("/items/{id:guid}/versions/{versionNo:int}", async (Guid id, int versionNo, IContentItems items,
                 CancellationToken cancellationToken) =>
             await items.GetVersionAsync(id, versionNo, cancellationToken) is { } version ? Results.Ok(version) : Results.NotFound());
-        admin.MapPost("/items", async (CreateContentItemRequest request, ClaimsPrincipal user, IContentItems items,
+        studio.MapPost("/items", async (CreateContentItemRequest request, ClaimsPrincipal user, IContentItems items,
             CancellationToken cancellationToken) =>
         {
+            if (ContentAccess.Refuse(user, ContentAccess.Author) is { } refused) return refused;
             var item = await items.CreateAsync(request, UserId(user), cancellationToken);
             return Results.Created($"{Prefix}/items/{item.Id}", item);
         });
-        admin.MapPut("/items/{id:guid}/draft", (Guid id, EditDraftRequest request, IContentItems items, CancellationToken cancellationToken) =>
-            items.EditDraftAsync(id, request, cancellationToken));
-        admin.MapPut("/items/{id:guid}/details", (Guid id, EditItemDetailsRequest request, IContentItems items,
+        studio.MapPut("/items/{id:guid}/draft", async (Guid id, EditDraftRequest request, ClaimsPrincipal user, IContentItems items,
                 CancellationToken cancellationToken) =>
-            items.EditDetailsAsync(id, request, cancellationToken));
-        admin.MapPut("/items/{id:guid}/classification", (Guid id, ClassifyItemRequest request, IContentItems items,
+            ContentAccess.Refuse(user, ContentAccess.Author) ?? Results.Ok(await items.EditDraftAsync(id, request, UserId(user), cancellationToken)));
+        studio.MapPut("/items/{id:guid}/details", async (Guid id, EditItemDetailsRequest request, ClaimsPrincipal user, IContentItems items,
                 CancellationToken cancellationToken) =>
-            items.ClassifyAsync(id, request, cancellationToken));
-        admin.MapPost("/items/{id:guid}/actions/{action}", async (Guid id, string action, ContentItemActionRequest request,
+            ContentAccess.Refuse(user, ContentAccess.Author) ?? Results.Ok(await items.EditDetailsAsync(id, request, cancellationToken)));
+        studio.MapPut("/items/{id:guid}/classification", async (Guid id, ClassifyItemRequest request, ClaimsPrincipal user, IContentItems items,
+                CancellationToken cancellationToken) =>
+            ContentAccess.Refuse(user, ContentAccess.Author) ?? Results.Ok(await items.ClassifyAsync(id, request, cancellationToken)));
+        studio.MapPost("/items/{id:guid}/actions/{action}", async (Guid id, string action, ContentItemActionRequest request,
             ClaimsPrincipal user, IContentItems items, CancellationToken cancellationToken) =>
-            Actions.TryGetValue(action, out var known)
-                ? Results.Ok(await items.ActAsync(id, known, request, UserId(user), cancellationToken))
-                : Results.NotFound());
+            !Actions.TryGetValue(action, out var known) ? Results.NotFound()
+                : ContentAccess.Refuse(user, ContentAccess.For(known)) ?? Results.Ok(await items.ActAsync(id, known, request, UserId(user), cancellationToken)));
     }
 
     /// <summary>The action names in the URL, kebab-case.</summary>

@@ -12,8 +12,10 @@ namespace Content.Infrastructure;
 /// Content items. The curriculum place of a question is stored as ids only and checked with curriculum-service on every
 /// change of place and before review; names and paths are asked when shown (ADR-003 amendment, 07.12.2026).
 /// </summary>
-public sealed class ContentItems(ContentDbContext db, TimeProvider clock, ICurriculumDirectory curriculum) : IContentItems
+public sealed class ContentItems(ContentDbContext db, TimeProvider clock, ICurriculumDirectory curriculum, ContentReviewOptions? review = null) : IContentItems
 {
+    private bool AllowSelfApproval => review?.AllowSelfApproval ?? false;
+
     public const int MaxPageSize = 200;
 
     public async Task<ContentItemPage> ListAsync(ContentItemQuery query, CancellationToken cancellationToken)
@@ -85,10 +87,10 @@ public sealed class ContentItems(ContentDbContext db, TimeProvider clock, ICurri
         return await RespondAsync(item, cancellationToken);
     }
 
-    public Task<ContentItemResponse> EditDraftAsync(Guid id, EditDraftRequest request, CancellationToken cancellationToken) =>
+    public Task<ContentItemResponse> EditDraftAsync(Guid id, EditDraftRequest request, Guid by, CancellationToken cancellationToken) =>
         ChangeAsync(id, request.Revision, (item, now) =>
         {
-            item.EditDraft(request.SchemaVersion, BodyText(request.Body), now);
+            item.EditDraft(request.SchemaVersion, BodyText(request.Body), by, now);
             return Task.CompletedTask;
         }, cancellationToken);
 
@@ -123,10 +125,10 @@ public sealed class ContentItems(ContentDbContext db, TimeProvider clock, ICurri
                         throw new ContentBodyRejectedException("Content.NotReadyForReview",
                             $"İncelemeye gönderilmeden önce {all.Length} eksik tamamlanmalı.", all);
                     }
-                    item.SubmitForReview(now);
+                    item.SubmitForReview(by, now);
                     break;
-                case ContentItemAction.RequestChanges: item.RequestChanges(now); break;
-                case ContentItemAction.Approve: item.Approve(now); break;
+                case ContentItemAction.RequestChanges: item.RequestChanges(by, request.Note, now); break;
+                case ContentItemAction.Approve: item.Approve(by, AllowSelfApproval, request.Note, now); break;
                 case ContentItemAction.Publish: item.Publish(by, now); break;
                 case ContentItemAction.NewDraft: item.StartNewDraft(by, now); break;
                 case ContentItemAction.Retire: item.Retire(now); break;

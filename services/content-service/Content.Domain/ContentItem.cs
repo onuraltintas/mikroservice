@@ -156,14 +156,14 @@ public sealed class ContentItem
     }
 
     /// <summary>Replaces the body of the open draft version.</summary>
-    public void EditDraft(int schemaVersion, string body, DateTime now)
+    public void EditDraft(int schemaVersion, string body, Guid by, DateTime now)
     {
         var open = OpenVersion;
         if (open is null || open.Status != ContentStatus.Draft)
             throw new BusinessRuleException("Content.NoDraft", "Düzenlenecek taslak sürüm yok; önce yeni bir taslak açın.");
         var canonical = ContentVersion.Canonicalize(body);
         RejectBrokenStructure(Type, schemaVersion, canonical);
-        open.ReplaceBody(schemaVersion, canonical, now);
+        open.ReplaceBody(schemaVersion, canonical, by, now);
         Touch(now);
     }
 
@@ -180,7 +180,7 @@ public sealed class ContentItem
         return draft;
     }
 
-    public void SubmitForReview(DateTime now)
+    public void SubmitForReview(Guid by, DateTime now)
     {
         if (OpenVersion is { Status: ContentStatus.Draft })
         {
@@ -190,11 +190,41 @@ public sealed class ContentItem
                     $"İncelemeye gönderilmeden önce {issues.Count} eksik tamamlanmalı.", issues);
         }
         MoveOpen(ContentStatus.InReview, now);
+        OpenVersion!.MarkSubmitted(by, now);
     }
 
-    public void RequestChanges(DateTime now) => MoveOpen(ContentStatus.Draft, now);
+    /// <summary>Sends the version back to its author with the reviewer's note (kept on the version).</summary>
+    public void RequestChanges(Guid by, string? note, DateTime now)
+    {
+        var text = (note ?? "").Trim();
+        if (text.Length is < 5 or > ContentVersion.MaxReviewNoteLength)
+            throw new BusinessRuleException("Content.ReviewNoteRequired", $"Geri göndermenin nedenini 5–{ContentVersion.MaxReviewNoteLength} karakterle yazın.");
+        EnsureReviewer(by, allowSelfReview: true);
+        MoveOpen(ContentStatus.Draft, now);
+        OpenVersion!.MarkReviewed(by, text, now);
+    }
 
-    public void Approve(DateTime now) => MoveOpen(ContentStatus.Approved, now);
+    /// <summary>
+    /// ADR-002 F1 (07.12.2026, "yazar kendi içeriğini onaylayamaz"): whoever wrote, last edited or sent the version cannot
+    /// approve it. A one-person team can allow it (Content:Review:AllowSelfApproval); the approval is still recorded.
+    /// </summary>
+    public void Approve(Guid by, bool allowSelfApproval, string? note, DateTime now)
+    {
+        EnsureReviewer(by, allowSelfApproval);
+        MoveOpen(ContentStatus.Approved, now);
+        var text = (note ?? "").Trim();
+        OpenVersion!.MarkReviewed(by, text.Length == 0 ? null : text.Length <= ContentVersion.MaxReviewNoteLength ? text
+            : throw new BusinessRuleException("Content.ReviewNoteTooLong", $"Not en çok {ContentVersion.MaxReviewNoteLength} karakter olabilir."), now);
+    }
+
+    private void EnsureReviewer(Guid by, bool allowSelfReview)
+    {
+        var open = OpenVersion;
+        if (open is null || open.Status != ContentStatus.InReview)
+            throw new BusinessRuleException("Content.NotInReview", "İncelemede bekleyen sürüm yok.");
+        if (!allowSelfReview && (by == open.CreatedBy || by == open.LastEditedBy || by == open.SubmittedBy))
+            throw new BusinessRuleException("Content.SelfReview", "Yazdığınız ya da düzenlediğiniz sürümü onaylayamazsınız; başka bir inceleyici onaylamalı.");
+    }
 
     /// <summary>
     /// Publishes the approved version. Its body is frozen; earlier published versions stay as they were so that
@@ -293,6 +323,15 @@ public sealed class ContentVersion
     public DateTime? UpdatedAt { get; private set; }
     public DateTime? PublishedAt { get; private set; }
     public Guid? PublishedBy { get; private set; }
+    /// <summary>ADR-002 F1: who last changed the body (the author unless a colleague edited it).</summary>
+    public Guid? LastEditedBy { get; private set; }
+    public Guid? SubmittedBy { get; private set; }
+    public DateTime? SubmittedAt { get; private set; }
+    public Guid? ReviewedBy { get; private set; }
+    public DateTime? ReviewedAt { get; private set; }
+    /// <summary>The reviewer's note: why it went back, or a remark on approval.</summary>
+    public string? ReviewNote { get; private set; }
+    public const int MaxReviewNoteLength = 2000;
 
     internal static ContentVersion Draft(Guid itemId, int versionNo, int schemaVersion, string body, Guid by, DateTime now)
     {
@@ -304,10 +343,21 @@ public sealed class ContentVersion
         return version;
     }
 
-    internal void ReplaceBody(int schemaVersion, string body, DateTime now)
+    internal void ReplaceBody(int schemaVersion, string body, Guid by, DateTime now)
     {
         SetBody(schemaVersion, body);
+        LastEditedBy = by;
         UpdatedAt = now;
+    }
+
+    internal void MarkSubmitted(Guid by, DateTime now)
+    {
+        SubmittedBy = by; SubmittedAt = now;
+    }
+
+    internal void MarkReviewed(Guid by, string? note, DateTime now)
+    {
+        ReviewedBy = by; ReviewedAt = now; ReviewNote = note;
     }
 
     internal void MoveTo(ContentStatus to, DateTime now)
