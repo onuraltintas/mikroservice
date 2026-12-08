@@ -59,6 +59,16 @@ Bağlantılar `Restrict` silme kuralıyla korunur; öğrencinin seçtiği bir ko
    ebeveynler önce gelecek biçimde sıralanmış düğüm listesi taşır. Tüketici paketi tek işlemde uygular,
    son uyguladığı sıra numarasını saklar, eskiyi atlar; arada boşluk görürse eksik paketleri
    `GET /internal/curriculum/v1/change-sets?after={n}` ile ister.
+
+   **Değişiklik (07.12.2026, adım 4a):** İlk sürümde olay yok; okuma kopyası paketleri
+   `GET /internal/curriculum/v1/change-sets?after={n}` ile 30 saniyede bir çeker. Müfredat nadiren değişir;
+   sıra numarasıyla çekmek boşluk ve mesaj sırası sorunlarını kendiliğinden çözer ve curriculum-service'e
+   MassTransit gerekmez. Paketlerin sıra numaraları sırayla görünür olsun diye curriculum-service her paketi
+   `change_sets` kilidi altında, düzenlemeyle aynı işlemde yazar. Gecikme sorun olursa yalnız
+   "yeni paket var" bildirimi taşıyan olay sonra eklenebilir. Paket biçimi `curriculum-change/v1`:
+   `{"format","kind":"changes","upserts":{liste:[satır]},"deletes":{liste:[anahtar]}}`; satırlar anlık
+   görüntüdekiyle aynı biçimdedir, silme yalnız bağlantı listelerinde (kaynak, konu–kazanım, YKS kapsamı,
+   baskı–ders) vardır.
 6. Yönetim panelindeki "Müfredat Yönetimi" ekranı (onay kuyruğu, kalite sekmesi, toplu işler, denetim
    kaydı) curriculum-service'e bağlanır. Koçluk'a özgü alanların ekranları Koçluk'ta kalır.
 
@@ -87,7 +97,15 @@ Bağlantılar `Restrict` silme kuralıyla korunur; öğrencinin seçtiği bir ko
    `tools/curriculum/curriculum_shadow_gen.py` ile aktarım paketinin tablo listesinden üretilir. Kesmeden önce
    fark sıfır olmalıdır. Bu adımda curriculum-service'e yalnız aktarım yazdığı için paket yayımlayan aktarıcı
    ve paketleri uygulayan tüketici kesme adımında gelir.
-4. **Kesme:** "Müfredat Yönetimi" curriculum-service'e geçer; Koçluk'un curriculum'a ait alanları
+4. **Kesme:** dört parça. **4a değişiklik akışı:** curriculum-service düzenlemeleri
+   `CurriculumChangeRecorder` ile paket olarak kaydeder; Koçluk `CurriculumSyncProcessor` ile paketleri sırayla
+   tek işlemde uygular (yalnız curriculum'a ait sütunlar; konu süresi ve verim ağırlığı Koçluk'ta kalır), yerini
+   `coaching.curriculum_sync_log` tablosunda tutar. Uygulama `Curriculum:Sync:Enabled` ile açılır ve yönetici
+   `POST /api/coaching-admin/curriculum-sync/start` ile başlatır; başlangıç için son bir saat içindeki en son gölge
+   çalıştırması o sıra numarasında farksız eşleşmiş olmalıdır. Uygulanamayan ilk pakette (ör. yeni bir aktarım)
+   durur. **4b:** yönetim uçları curriculum-service'e taşınır. **4c:** yönetim paneli yeni uçlara bağlanır ve
+   aşağıdaki 409 kuralı devreye girer. **4d:** üretimde kesme.
+   "Müfredat Yönetimi" curriculum-service'e geçer; Koçluk'un curriculum'a ait alanları
    değiştiren yönetim uçları `409` ile "bu kayıt artık Müfredat servisinde düzenleniyor" der; tüketici
    uygulama kipine geçer. Kesme öncesi Koçluk veritabanı yedeklenir; geri dönüş, yönetim uçlarını
    yeniden açıp tüketiciyi gölge kipe almaktır.

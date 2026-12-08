@@ -2847,6 +2847,41 @@ namespace Coaching.Infrastructure.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Coaching.Domain.Entities.CurriculumSyncEntry", b =>
+                {
+                    b.Property<long>("Sequence")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("Deleted")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<DateTime>("RecordedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("RecordedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Summary")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<int>("Upserted")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Sequence");
+
+                    b.ToTable("curriculum_sync_log", "coaching", t =>
+                        {
+                            t.HasCheckConstraint("ck_curriculum_sync_entry", "\"Kind\" IN ('Start', 'Applied') AND \"Sequence\" >= 0 AND \"Upserted\" >= 0 AND \"Deleted\" >= 0");
+                        });
+                });
+
             modelBuilder.Entity("Coaching.Domain.Entities.CurriculumVersion", b =>
                 {
                     b.Property<Guid>("Id")

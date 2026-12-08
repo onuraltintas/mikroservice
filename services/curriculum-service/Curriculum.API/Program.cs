@@ -29,6 +29,7 @@ if (migrationOnly)
 }
 
 builder.Services.AddScoped<ICurriculumReader, CurriculumReader>();
+builder.Services.AddScoped<CurriculumChangeRecorder>();
 // Read copies ask for missed change sets with the shared service key; there is no fallback value.
 InternalServiceAuthentication.ValidateConfiguration(builder.Configuration);
 builder.Services.AddEduPlatformOpenTelemetry(builder.Configuration, builder.Environment, "EduPlatform.Curriculum");
