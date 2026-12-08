@@ -14,7 +14,7 @@ assert.equal(before.split(old).length,2);assert.ok(replacement);writeFileSync(de
 for(const test of ['coaching-goal-category.spec.ts','coaching-portal.service.spec.ts'])cpSync(resolve(root,'clients/admin-panel/src/app/core/services',test),join(tree,'admin-panel/src/app/core/services',test));
 writeFileSync(join(tree,'admin-panel/tsconfig.goal-category.spec.json'),JSON.stringify({extends:'./tsconfig.json',compilerOptions:{outDir:'./out-tsc/spec',types:['vitest/globals','node']},include:[],files:['src/app/core/services/coaching-goal-category.spec.ts','src/app/core/services/coaching-portal.service.spec.ts']}));
 symlinkSync(resolve(root,'clients/admin-panel/node_modules'),join(tree,'admin-panel/node_modules'),'junction');
-let deploy=readFileSync(resolve(root,'tools/target-catalog/deploy-target-release.sh'),'utf8');
+let deploy=readFileSync(resolve(root,'tools/archive/target-catalog-2026-10/deploy-target-release.sh'),'utf8');
 deploy=deploy.replaceAll('coaching-targets-20261019','coaching-targets-20261019-r2')
  .replace('services=(coaching-service admin-panel staff-portal)','services=(admin-panel)')
  .replace('expected="eduivme/$service:coaching-wizard-coverage-20261019"','expected="eduivme/$service:coaching-targets-20261019"')

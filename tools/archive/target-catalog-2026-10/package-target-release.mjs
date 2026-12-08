@@ -11,7 +11,7 @@ cpSync(join(release,'admin-tree/clients/admin-panel/dist/admin-panel'),join(pack
 cpSync(join(release,'staff-tree/clients/admin-panel/dist/staff-portal/browser'),join(pack,'payload/staff'),{recursive:true});
 for(const name of ['coaching-service','admin-panel','staff-portal'])cpSync(resolve(root,'artifacts/coaching-yks-20261019-r3/package',name+'.Dockerfile'),join(pack,name+'.Dockerfile'));
 cpSync(join(release,'source-provenance.json'),join(pack,'source-provenance.json'));
-writeFileSync(join(pack,'deploy.sh'),readFileSync(resolve(root,'tools/target-catalog/deploy-target-release.sh'),'utf8').replaceAll('\r\n','\n'));
+writeFileSync(join(pack,'deploy.sh'),readFileSync(resolve(root,'tools/archive/target-catalog-2026-10/deploy-target-release.sh'),'utf8').replaceAll('\r\n','\n'));
 const files=dir=>readdirSync(dir).flatMap(n=>statSync(join(dir,n)).isDirectory()?files(join(dir,n)):[join(dir,n)]);
 assert.ok(files(pack).every(f=>!relative(pack,f).split(/[\\/]/).some(n=>n==='.env'||n.startsWith('.env.'))));
 const sha=f=>createHash('sha256').update(readFileSync(f)).digest('hex');
