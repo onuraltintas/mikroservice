@@ -6,6 +6,9 @@ import { CoachingCurriculumManagerComponent } from './coaching-curriculum-manage
 import { CoachingOutcomesComponent } from './coaching-outcomes.component';
 import { KM7A_REAL, KM7A_STUBS } from './coaching-km7a-embeds.testing';
 import { MAX_DAY_MINUTES, MAX_TOPIC_MINUTES } from '../../../shared/coaching-study-limits';
+import { signal } from '@angular/core';
+import { of } from 'rxjs';
+import { CoachingCurriculumOwnerService } from '../../../core/services/coaching-curriculum-owner.service';
 
 // User decision (01.11.2026, "sınırı yükselt"): a topic or an outcome may need up to 4320 minutes (72 saat). A study
 // task still fits in one day (1440), so the planner places a large topic on several days.
@@ -15,7 +18,8 @@ describe('Konu süresi sınırı 4320 dakika', () => {
   });
 
   function manager() {
-    TestBed.configureTestingModule({ imports: [CoachingCurriculumManagerComponent], providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])] });
+    TestBed.configureTestingModule({ imports: [CoachingCurriculumManagerComponent], providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
+      { provide: CoachingCurriculumOwnerService, useValue: { owned: signal(false), load: () => of(false) } }] });
     TestBed.overrideComponent(CoachingCurriculumManagerComponent, { remove: { imports: KM7A_REAL }, add: { imports: KM7A_STUBS } });
     const fixture = TestBed.createComponent(CoachingCurriculumManagerComponent); fixture.detectChanges();
     const http = TestBed.inject(HttpTestingController);

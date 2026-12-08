@@ -21,6 +21,8 @@ public sealed record CurriculumSaveRequest(string Name, string Reason, string? F
     string? ScopeEvidenceUrl = null, int? OutcomeCount = null, int? LessonPeriods = null, Guid? CurriculumVersionId = null, int? YieldWeight = null,
     // KM1 (01.11.2026): an exam's sessions replace its single date. Null keeps them; a list (even empty) replaces them.
     IReadOnlyList<StudyCatalogExamSessionInput>? Sessions = null);
+/// <summary>ADR-003, step 4c: an exam's sessions are Koçluk's; they stay editable here after the curriculum moves.</summary>
+public sealed record CurriculumExamSessionsRequest(IReadOnlyList<StudyCatalogExamSessionInput> Sessions, string Fingerprint, string Reason);
 public sealed record CurriculumMoveRequest(Guid? DestinationId, string Fingerprint, string Reason, Guid? SourceTopicId = null);
 public sealed record CurriculumDeleteRequest(string Fingerprint, string Reason, Guid ConfirmId);
 public sealed record CurriculumStatusRequest(string Fingerprint, string Reason, bool IsActive);
@@ -229,6 +231,16 @@ public sealed class CoachingCurriculumManagementService(CoachingDbContext db, IC
                     var outcome = Add(StudyCatalogOutcome.Create(official.EditionId,official.Id,r.Code!,r.Name,r.Notes ?? "",r.SourcePage ?? 1,r.DisplayOrder ?? 1));
                     db.Add(StudyCatalogTopicOutcome.Create(topic.Id,outcome.Id,r.Reason)); return outcome;
             }
+        },ct);
+
+    /// <summary>ADR-003, step 4c: replaces an exam's sessions only (Koçluk's data), with the same rules as an exam edit.</summary>
+    public Task<CurriculumNode> ReplaceExamSessionsAsync(Guid id, CurriculumExamSessionsRequest r, CancellationToken ct)
+        => Write("exams",id,r.Fingerprint,r.Reason,"CurriculumExamSessions",async () =>
+        {
+            if (r.Sessions is null) throw new ArgumentException("Sınav oturumlarını gönderin.");
+            var exam = (StudyCatalogExam)await Load("exams",id,ct);
+            await ReplaceSessionsAsync(exam,r.Sessions,ct);
+            return exam;
         },ct);
 
     public Task<CurriculumNode> MoveAsync(string kind, Guid id, CurriculumMoveRequest r, CancellationToken ct)

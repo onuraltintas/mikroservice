@@ -406,6 +406,66 @@ public sealed class CurriculumToolsService(CurriculumDbContext db, CurriculumCha
         await db.SaveChangesAsync(ct);
     }
 
+    // ---------------------------------------------------------------- curriculum versions (Koçluk's CoachingCurriculumService)
+
+    public async Task<IReadOnlyList<CurriculumVersionView>> VersionsAsync(CancellationToken ct)
+    {
+        var versions = await db.Versions.AsNoTracking().OrderByDescending(x => x.ValidFromYear).ThenBy(x => x.Code).ToArrayAsync(ct);
+        var counts = await db.Lessons.Where(x => x.CurriculumVersionId != null).GroupBy(x => x.CurriculumVersionId!.Value)
+            .Select(x => new { x.Key, Count = x.Count() }).ToDictionaryAsync(x => x.Key, x => x.Count, ct);
+        return versions.Select(x => View(x, counts.GetValueOrDefault(x.Id))).ToArray();
+    }
+
+    public async Task<CurriculumVersionView> CreateVersionAsync(CurriculumVersionCreateRequest r, Guid user, CancellationToken ct)
+    {
+        var version = CurriculumVersion.Create(Guid.NewGuid(), r.Code, r.Name, r.VersionLabel, r.ValidFromYear, r.ValidToYear, r.Source, r.SourceUrl, false);
+        if (r.LessonIds is null || r.LessonIds.Count is < 1 or > 500 || r.LessonIds.Distinct().Count() != r.LessonIds.Count)
+            throw Invalid("1-500 farklı ders seçin.");
+        var result = await WriteAsync(r.Reason, user, "Ders programı ekleme", async changes =>
+        {
+            if (await db.Versions.AnyAsync(x => x.Code == version.Code, ct)) throw Invalid("Program kodu zaten var.");
+            var ids = r.LessonIds.ToArray();
+            var lessons = await db.Lessons.Where(x => ids.Contains(x.Id)).ToArrayAsync(ct);
+            if (lessons.Length != ids.Length || lessons.Any(x => x.CurriculumVersionId.HasValue))
+                throw Invalid("Yalnız henüz program sürümüne bağlanmamış dersler seçilebilir. Yeni sürüm için yeni ders kayıtları kullanın.");
+            db.Versions.Add(version);
+            changes.Upsert("versions", new { version.Id });
+            foreach (var lesson in lessons)
+            {
+                lesson.AssignVersion(version.Id);
+                changes.Upsert("lessons", new { lesson.Id });
+            }
+            return (1 + lessons.Length, Array.Empty<CurriculumSkip>());
+        }, ct);
+        return View(version, r.LessonIds.Count) with { ChangeSet = result.ChangeSet };
+    }
+
+    public async Task<CurriculumVersionView> PublishVersionAsync(Guid id, CurriculumVersionPublishRequest r, Guid user, CancellationToken ct)
+    {
+        CurriculumVersion? version = null;
+        var lessonCount = 0;
+        var result = await WriteAsync(r.Reason, user, r.IsPublished ? "Ders programı yayını" : "Ders programı yayından kaldırma", async changes =>
+        {
+            version = await db.Versions.SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new KeyNotFoundException("Program sürümü bulunamadı.");
+            lessonCount = await db.Lessons.CountAsync(x => x.CurriculumVersionId == id, ct);
+            if (View(version, lessonCount).Fingerprint != r.Fingerprint) throw new CurriculumConflictException("Curriculum.Stale", "Program sürümü başka bir işlemde değişti. Yeniden yükleyin.");
+            if (r.IsPublished && !await db.Lessons.AnyAsync(x => x.CurriculumVersionId == id && x.IsActive, ct))
+                throw Invalid("Yayınlamak için en az bir aktif ders gereklidir.");
+            if (version.IsPublished == r.IsPublished) return (0, Array.Empty<CurriculumSkip>());
+            version.SetPublished(r.IsPublished);
+            changes.Upsert("versions", new { version.Id });
+            return (1, Array.Empty<CurriculumSkip>());
+        }, ct);
+        return View(version!, lessonCount) with { ChangeSet = result.ChangeSet };
+    }
+
+    private static CurriculumVersionView View(CurriculumVersion x, int lessons)
+    {
+        var fingerprint = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(
+            System.Text.Json.JsonSerializer.Serialize(new { x, lessons }))))[..32];
+        return new(x.Id, x.Code, x.Name, x.VersionLabel, x.ValidFromYear, x.ValidToYear, x.Source, x.SourceUrl, x.IsPublished, lessons, fingerprint);
+    }
+
     // ---------------------------------------------------------------- shared
 
     private async Task<Dictionary<Guid, (string Path, bool IsActive)>> TopicPathsAsync(IEnumerable<Guid> topicIds, CancellationToken ct)

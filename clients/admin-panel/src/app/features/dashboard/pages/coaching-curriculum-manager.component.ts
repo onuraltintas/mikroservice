@@ -8,6 +8,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Observable, Subscription, catchError, concatMap, finalize, mergeMap, from, map, of, switchMap, throwError, toArray } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import { ToasterService } from '../../../core/services/toaster.service';
+import { CoachingCurriculumOwnerService } from '../../../core/services/coaching-curriculum-owner.service';
 import { BULK_LIMIT, BulkKind, BulkResult, CoachingCurriculumManagerService, MappingDecision, PATCH_LIMIT, QualityIssue, QualityReport, Skipped, TopicPatch, chunk } from './coaching-curriculum-manager.service';
 import { CONFIDENCE_LABELS, MAPPING_STATUS_LABELS, METHOD_LABELS, QUALITY_ISSUE_LABELS, SOURCE_KIND_LABELS, YIELD_LABELS, examLabel, label } from './coaching-curriculum-labels';
 import { examDisplayName, groupExamsForSelect } from './coaching-exam-groups';
@@ -49,7 +50,9 @@ const KIND_WORDS: Record<string, string> = { exams: 'sınav türü', lessons: 'd
   templateUrl: './coaching-curriculum-manager.component.html', styleUrl: './coaching-curriculum-manager.component.scss' })
 export class CoachingCurriculumManagerComponent implements OnInit {
   private readonly http = inject(HttpClient); private readonly destroy = inject(DestroyRef);
-  private readonly api = inject(CoachingCurriculumManagerService); private readonly toaster = inject(ToasterService); private readonly cdr = inject(ChangeDetectorRef);
+  private readonly api = inject(CoachingCurriculumManagerService);
+  /** ADR-003, step 4c: once the curriculum service owns the curriculum, curriculum fields are written there. */
+  readonly owner = inject(CoachingCurriculumOwnerService); private readonly toaster = inject(ToasterService); private readonly cdr = inject(ChangeDetectorRef);
   private readonly base = `${environment.apiUrl}/coaching-admin/curriculum-management`;
   private readonly outcomeBase = `${environment.apiUrl}/coaching-admin/outcomes`;
   private detailRequest?: Subscription; private destinationRequest?: Subscription; private listRequest?: Subscription; private lessonRequest?: Subscription; private qualityRequest?: Subscription;
@@ -82,6 +85,8 @@ export class CoachingCurriculumManagerComponent implements OnInit {
   includeDescendants = true; bulkReason = ''; inlineReason = '';
   shares: Share[] = []; readonly shareTopics = signal<{ topicId: string; topicPath: string }[]>([]);
   tab = 'exams'; pendingTab = ''; filterId = ''; parentSearch = ''; parentPage = 1; activateAfterCreate = true;
+  /** 4c: a unit or topic move keeps its ids (false) or leaves a passive copy behind (true); the admin chooses. */
+  moveCopy = false;
   private filterNode: Node | null = null;
   private parentRequest?: Subscription;
   form: Form = this.empty(); kind: Kind = 'exams'; rootSearch = ''; rootScope: Kind = 'exams';
@@ -91,6 +96,7 @@ export class CoachingCurriculumManagerComponent implements OnInit {
   editionId = ''; learningMinutes = 0; practiceMinutes = 0; checkMinutes = 0; confidence = 'Low'; durationEvidence = ''; publishDuration = false;
 
   ngOnInit() {
+    this.owner.load().pipe(takeUntilDestroyed(this.destroy)).subscribe();
     this.loadRoot(); this.loadExams(); this.refreshPending();
     this.destroy.onDestroy(() => { for (const s of [this.detailRequest,this.destinationRequest,this.editionRequest,this.parentRequest,this.listRequest,this.lessonRequest,this.qualityRequest]) s?.unsubscribe(); });
   }
@@ -359,6 +365,7 @@ export class CoachingCurriculumManagerComponent implements OnInit {
       && (!Number.isInteger(r.estimatedMinutes) || r.estimatedMinutes < 1 || r.estimatedMinutes > MAX_TOPIC_MINUTES)) {
       this.error.set(`Konu çalışma süresi 1–${MAX_TOPIC_MINUTES} dakika olmalıdır.`); return;
     }
+    if (this.owner.owned()) { this.write(this.saveToCurriculum(r,n),'Kayıt kaydedildi.',true); return; }
     let request=this.creating() ? this.http.post<{data:Node}>(`${this.base}/${this.kind}`,r) : this.http.put<{data:Node}>(`${this.base}/${this.kind}/${n!.id}`,r);
     if (this.creating() && this.activateAfterCreate && ['lessons','units','topics'].includes(this.kind)) request=request.pipe(switchMap(created =>
       this.http.put<{data:Node}>(`${this.base}/${created.data.kind}/${created.data.id}/status`,{fingerprint:created.data.fingerprint,reason:r.reason,isActive:true}).pipe(catchError(() => {
@@ -379,17 +386,28 @@ export class CoachingCurriculumManagerComponent implements OnInit {
     const n = this.selected(); if (this.creating() || this.busy() || !n || !this.destinationId || !this.moveConfirmed || this.form.reason.trim().length < 5 || this.dirtyFields() || this.durationDirty()) return;
     const target = this.destinations().find(x => x.id === this.destinationId);
     if (!await this.toaster.confirm(`“${n.name}” ${target ? `“${target.path || target.name}” altına` : 'seçilen konuma'} taşınsın mı?`,{title:'Taşıma',confirmText:'Taşı',cancelText:'Vazgeç'}) || this.destroy.destroyed) return;
+    if (this.owner.owned()) {
+      const copy=this.moveCopy && ['units','topics'].includes(n.kind);
+      this.write(this.owner.applied(this.owner.move(n.kind,n.id,{destinationId:this.destinationId,reason:this.form.reason.trim(),sourceTopicId:this.sourceTopicId || null,copy}))
+        .pipe(switchMap(moved => this.coachingNode(n.kind,moved.id))),
+        moved => moved.data.id === n.id ? 'Taşıma tamamlandı: aynı kayıt yeni konuma taşındı.' : 'Yeni konumda kopyası oluşturuldu; eski kayıt pasife alındı ve eski planlar korundu.');
+      return;
+    }
     this.write(this.http.post<{data:Node}>(`${this.base}/${n.kind}/${n.id}/move`,{destinationId:this.destinationId,fingerprint:n.fingerprint,reason:this.form.reason.trim(),sourceTopicId:this.sourceTopicId || null}),
       moved => moved.data.id === n.id ? 'Taşıma tamamlandı: aynı kayıt yeni konuma taşındı.' : 'Kayıt plan veya öğrenci kayıtlarında kullanımda olduğu için yeni konumda kopyası oluşturuldu; eski kayıt pasife alındı ve eski planlar korundu.');
   }
   async setActive() {
     const n = this.selected(); if (!n || this.busy() || this.dirtyFields() || this.durationDirty() || !this.statusConfirmed || this.form.reason.trim().length < 5) return;
     if (!await this.toaster.confirm(`“${n.name}” ${n.isActive ? 'pasife alınsın' : 'etkinleştirilsin'} mi?`,{title:'Kullanım durumu',confirmText:n.isActive ? 'Pasife al' : 'Etkinleştir',cancelText:'Vazgeç'}) || this.destroy.destroyed) return;
+    if (this.owner.owned()) {
+      this.write(this.owner.applied(this.owner.status(n.kind,n.id,!n.isActive,this.form.reason.trim())).pipe(switchMap(() => this.coachingNode(n.kind,n.id))),'Kullanım durumu güncellendi.');
+      return;
+    }
     this.write(this.http.put<{data:Node}>(`${this.base}/${n.kind}/${n.id}/status`,{fingerprint:n.fingerprint,reason:this.form.reason.trim(),isActive:!n.isActive}),'Kullanım durumu güncellendi.');
   }
   dirtyFields() { const current = JSON.parse(this.initial || '{}') as Partial<Form>; return JSON.stringify({...this.form,reason:current.reason}) !== this.initial; }
   async remove() {
-    const n = this.selected(); if (!n?.canDelete || this.creating() || this.busy() || this.deleteConfirmation !== 'SİL' || this.form.reason.trim().length < 5) return;
+    const n = this.selected(); if (this.owner.owned() || !n?.canDelete || this.creating() || this.busy() || this.deleteConfirmation !== 'SİL' || this.form.reason.trim().length < 5) return;
     if (!await this.toaster.confirm(`“${n.name}” kalıcı olarak silinsin mi? Bu işlem geri alınamaz.`,{title:'Kalıcı silme',confirmText:'Kalıcı sil',cancelText:'Vazgeç'}) || this.destroy.destroyed) return;
     this.busy.set(true); this.error.set('');
     this.http.delete(`${this.base}/${n.kind}/${n.id}`,{body:{fingerprint:n.fingerprint,reason:this.form.reason.trim(),confirmId:n.id}}).pipe(takeUntilDestroyed(this.destroy),finalize(() => this.busy.set(false))).subscribe({
@@ -554,6 +572,28 @@ export class CoachingCurriculumManagerComponent implements OnInit {
     this.api.qualityCsv({examCode:this.filters.examCode || undefined,lessonId:this.filters.lessonId || undefined,issue:this.filters.issue || undefined}).pipe(takeUntilDestroyed(this.destroy)).subscribe({next:blob => { void saveCsvAsXlsx(blob,'mufredat-kalite.xlsx','Kalite'); },error:e => this.fail(e)});
   }
   // ---- shared ----
+  /** Koçluk's view of a node (its copy, with Koçluk's own fields). */
+  private coachingNode(kind: string,id: string) { return this.http.get<{data:Node}>(`${this.base}/${kind}/${id}`); }
+  /**
+   * 4c: the curriculum fields go to the curriculum service (with the fingerprint it shows), the waiting change sets are applied,
+   * then Koçluk's own fields of the same form are saved in Koçluk: topic minutes and yield weight, exam sessions.
+   */
+  private saveToCurriculum(r: Omit<Form,'sessions'> & {sessions?: unknown[]; fingerprint?: string},n: Node | null): Observable<{data:Node}> {
+    const {estimatedMinutes,yieldWeight,sessions,fingerprint,...fields}=r; void fingerprint;
+    const kind=this.kind; const reason=r.reason;
+    let write=this.creating() ? this.owner.save(kind,null,fields) : this.owner.edit(kind,n!.id,fields);
+    if (this.creating() && this.activateAfterCreate && ['lessons','units','topics'].includes(kind))
+      write=write.pipe(switchMap(created => this.owner.status(kind,created.id,true,reason).pipe(catchError(() =>
+        throwError(() => ({error:{message:'Kayıt oluşturuldu; etkinleştirilemedi. Üst kaydın aktifliğini kontrol edip bu kaydı etkinleştirin.'}}))))));
+    return this.owner.applied(write).pipe(switchMap(saved => this.coachingNode(kind,saved.id)),switchMap(current => {
+      const node=current.data;
+      if (kind === 'topics' && (node.estimatedMinutes ?? null) !== (estimatedMinutes ?? null) || kind === 'topics' && node.yieldWeight !== yieldWeight)
+        return this.api.patchTopics([{id:node.id,version:node.version ?? '',estimatedMinutes,yieldWeight}],reason).pipe(switchMap(() => this.coachingNode(kind,node.id)));
+      if (kind === 'exams' && sessions)
+        return this.http.put<{data:Node}>(`${this.base}/exams/${node.id}/sessions`,{sessions,fingerprint:node.fingerprint,reason});
+      return of(current);
+    }));
+  }
   private write<T extends {data:Node}>(request: Observable<T>,message: string | ((r: T) => string),preserveDuration = false,linksChanged = false) {
     this.busy.set(true); this.error.set(''); this.message.set('');
     request.pipe(takeUntilDestroyed(this.destroy),finalize(() => this.busy.set(false))).subscribe({next:r => {

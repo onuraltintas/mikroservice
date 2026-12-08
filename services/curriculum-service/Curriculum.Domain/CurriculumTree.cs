@@ -67,6 +67,8 @@ public sealed class CurriculumVersion
             IsPublished = isPublished
         };
     }
+
+    public void SetPublished(bool published) => IsPublished = published;
 }
 
 public sealed class CurriculumLesson

@@ -6,6 +6,7 @@ using EduPlatform.Shared.Security.Authorization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Npgsql;
+using Coaching.API.Security;
 
 namespace Coaching.API.Controllers;
 
@@ -21,16 +22,19 @@ public sealed class CoachingCatalogManagementAdminController(ICoachingCatalogMan
     public Task<IActionResult> Get(string kind, Guid id, CancellationToken ct)
         => Execute(kind, parsed => service.GetAsync(parsed, id, ct), ct);
 
+    [CurriculumOwnedWrite("schools")]
     [HttpPost("{kind}")]
     [HasPermission(PlatformPermissions.Coaching.ContentManage)]
     public Task<IActionResult> Create(string kind, [FromBody] CatalogSaveRequest request, CancellationToken ct)
         => Execute(kind, parsed => service.CreateAsync(parsed, request, ct), ct, true);
 
+    [CurriculumOwnedWrite("schools")]
     [HttpPut("{kind}/{id:guid}")]
     [HasPermission(PlatformPermissions.Coaching.ContentManage)]
     public Task<IActionResult> Update(string kind, Guid id, [FromBody] CatalogSaveRequest request, CancellationToken ct)
         => Execute(kind, parsed => service.UpdateAsync(parsed, id, request, ct), ct);
 
+    [CurriculumOwnedWrite("schools")]
     [HttpPatch("{kind}/{id:guid}/status")]
     [HasPermission(PlatformPermissions.Coaching.ContentManage)]
     public Task<IActionResult> SetActive(string kind, Guid id, [FromBody] CatalogStatusRequest request, CancellationToken ct)

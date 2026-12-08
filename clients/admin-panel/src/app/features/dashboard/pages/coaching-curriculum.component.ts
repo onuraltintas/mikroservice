@@ -6,6 +6,7 @@ import { finalize, forkJoin } from 'rxjs';
 import { CoachingCatalogService, CoachingCatalogRow } from '../../../core/services/coaching-catalog.service';
 import { CurriculumVersion } from '../../../core/services/coaching-learning-setup.service';
 import { environment } from '../../../../environments/environment';
+import { CoachingCurriculumOwnerService } from '../../../core/services/coaching-curriculum-owner.service';
 
 import { CoachingLabelPipe } from '../../coaching-portal/coaching-labels';
 @Component({ selector: 'app-coaching-curriculum', standalone: true, imports: [CoachingLabelPipe, FormsModule],
@@ -38,6 +39,8 @@ import { CoachingLabelPipe } from '../../coaching-portal/coaching-labels';
 export class CoachingCurriculumComponent implements OnInit {
   private readonly http = inject(HttpClient); private readonly catalogs = inject(CoachingCatalogService); private readonly destroyRef = inject(DestroyRef);
   private readonly url = `${environment.apiUrl}/coaching-admin/curricula`;
+  /** ADR-003, step 4c: versions are written to the curriculum service once it owns the curriculum (reads stay on Koçluk's copy). */
+  private readonly owner = inject(CoachingCurriculumOwnerService);
   readonly versions = signal<CurriculumVersion[]>([]); readonly lessons = signal<CoachingCatalogRow[]>([]);
   readonly loading = signal(false); readonly saving = signal(false); readonly ready = signal(false); readonly error = signal<string | null>(null);
   code = ''; name = ''; versionLabel = ''; source = ''; sourceUrl = ''; reason = ''; search = ''; selected: string[] = [];
@@ -63,11 +66,15 @@ export class CoachingCurriculumComponent implements OnInit {
   toggle(id: string) { this.selected = this.selected.includes(id) ? this.selected.filter(x => x !== id) : [...this.selected, id]; }
   create() {
     if (this.saving() || this.loading() || !this.ready() || !this.selected.length || this.reason.trim().length < 5) return;
+    const body = { code: this.code.trim(), name: this.name.trim(), versionLabel: this.versionLabel.trim(),
+      validFromYear: this.validFromYear, validToYear: this.validToYear, source: this.source.trim(), sourceUrl: this.sourceUrl.trim() || null, lessonIds: this.selected, reason: this.reason.trim() };
+    if (this.owner.owned()) { this.write(this.owner.createVersion(body)); return; }
     this.write(this.http.post(this.url, { code: this.code.trim(), name: this.name.trim(), versionLabel: this.versionLabel.trim(),
       validFromYear: this.validFromYear, validToYear: this.validToYear, source: this.source.trim(), sourceUrl: this.sourceUrl.trim() || null, lessonIds: this.selected, reason: this.reason.trim() }));
   }
   publish(version: CurriculumVersion) {
     if (this.saving() || this.loading() || this.reason.trim().length < 5) return;
+    if (this.owner.owned()) { this.write(this.owner.publishVersion(version.id, !version.isPublished, this.reason.trim())); return; }
     this.write(this.http.put(`${this.url}/${encodeURIComponent(version.id)}/publication`, { expectedVersion: version.version, isPublished: !version.isPublished, reason: this.reason.trim() }));
   }
   private write(request: import('rxjs').Observable<unknown>) {

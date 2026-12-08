@@ -11,6 +11,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Npgsql;
+using Coaching.API.Security;
 
 namespace Coaching.API.Controllers;
 
@@ -27,9 +28,11 @@ public sealed class CoachingCatalogImportAdminController(CoachingDbContext db, I
     [HttpPost("preview"), HasPermission(PlatformPermissions.Coaching.ContentManage)]
     public Task<IActionResult> Preview(CatalogImportRequest request, CancellationToken ct) => Execute(request, null, ct);
 
+    [CurriculumOwnedWrite()]
     [HttpPost("approve"), HasPermission(PlatformPermissions.Coaching.ContentManage)]
     public Task<IActionResult> Import(CatalogImportRequest request, CancellationToken ct) => Execute(request, false, ct);
 
+    [CurriculumOwnedWrite()]
     [HttpPost("publish"), HasPermission(PlatformPermissions.Coaching.ContentManage)]
     public Task<IActionResult> Publish(CatalogImportRequest request, CancellationToken ct) => Execute(request, true, ct);
 

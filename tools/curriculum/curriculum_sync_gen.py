@@ -6,6 +6,9 @@ Two files, run from the repository root:
   services/curriculum-service/Curriculum.Infrastructure/CurriculumChangeSql.cs
       per list, the rows with the given keys (@keys, a JSON array of key objects) in the snapshot shape; the curriculum
       service records them in a change set (curriculum-change/v1) in the same transaction as the edit.
+  services/curriculum-service/Curriculum.Infrastructure/CurriculumChangeFunctionSql.cs
+      the same recording as a PostgreSQL function, curriculum.record_change_set(summary, published_by, upserts, deletes),
+      for content packs that edit the curriculum database directly (step 4d); they call it in their own transaction.
   services/coaching-service/Coaching.Infrastructure/Catalogs/CurriculumApplySql.cs
       per list, the upsert of the rows of a change set (@rows) into Koçluk's copy, writing only the curriculum-owned
       columns, and for link lists the delete by key.
@@ -86,6 +89,99 @@ public static class CurriculumChangeSql
     [
 {chr(10).join(entries)}
     ];
+}}
+''')
+
+# ---------------- curriculum: record_change_set() for content packs ----------------
+names = [key for key, *_ in T]
+deletable = [key for key, *_ in T if key in DELETABLE]
+blocks = []
+for key, src, dst, cols, keys in T:
+    sel = ", ".join(expr(c, t) for c, t in cols)
+    keydef = ", ".join(f"{q(k)} text" for k in keys)
+    match = " AND ".join(f"x.{q(k)}::text = k.{q(k)}" for k in keys)
+    order = ", ".join("y." + q(k) for k in keys)
+    distinct = ", ".join("k." + q(k) for k in keys)
+
+    def rows(source):
+        return (f"SELECT coalesce(jsonb_agg(to_jsonb(y) ORDER BY {order}), '[]'::jsonb) FROM (SELECT DISTINCT {sel}\n"
+                f"      FROM curriculum.{dst} x JOIN jsonb_to_recordset({source}) AS k({keydef}) ON {match}) y")
+
+    def count(source):
+        return f"SELECT count(*) FROM (SELECT DISTINCT {distinct} FROM jsonb_to_recordset({source}) AS k({keydef})) d"
+
+    up = f"p_upserts -> '{key}'"
+    blocks.append(f"""  IF p_upserts ? '{key}' THEN
+    v_rows := ({rows(up)});
+    IF jsonb_array_length(v_rows) <> ({count(up)}) THEN
+      RAISE EXCEPTION 'record_change_set: {key}: % of the recorded rows do not exist', ({count(up)}) - jsonb_array_length(v_rows);
+    END IF;
+    v_upserts := v_upserts || jsonb_build_object('{key}', v_rows);
+  END IF;""")
+    if key in DELETABLE:
+        down = f"p_deletes -> '{key}'"
+        keep = ", ".join(f"'{k}', k.{q(k)}" for k in keys)
+        blocks.append(f"""  IF p_deletes ? '{key}' THEN
+    IF jsonb_array_length(({rows(down)})) > 0 THEN
+      RAISE EXCEPTION 'record_change_set: {key}: a row recorded as deleted still exists';
+    END IF;
+    v_deletes := v_deletes || jsonb_build_object('{key}', (SELECT jsonb_agg(DISTINCT jsonb_build_object({keep})) FROM jsonb_to_recordset({down}) AS k({keydef})));
+  END IF;""")
+
+in_list = lambda xs: ", ".join(f"'{x}'" for x in xs)
+function_sql = f"""CREATE OR REPLACE FUNCTION curriculum.record_change_set(p_summary text, p_published_by uuid, p_upserts jsonb, p_deletes jsonb DEFAULT '{{}}'::jsonb)
+RETURNS bigint LANGUAGE plpgsql AS $record_change_set$
+DECLARE
+  v_upserts jsonb := '{{}}'::jsonb;
+  v_deletes jsonb := '{{}}'::jsonb;
+  v_rows jsonb;
+  v_sequence bigint;
+BEGIN
+  p_upserts := coalesce(p_upserts, '{{}}'::jsonb);
+  p_deletes := coalesce(p_deletes, '{{}}'::jsonb);
+  IF jsonb_typeof(p_upserts) <> 'object' OR jsonb_typeof(p_deletes) <> 'object' THEN
+    RAISE EXCEPTION 'record_change_set: upserts and deletes are objects of lists';
+  END IF;
+  IF coalesce(length(trim(p_summary)), 0) NOT BETWEEN 1 AND 500 THEN
+    RAISE EXCEPTION 'record_change_set: the summary is 1-500 characters';
+  END IF;
+  IF EXISTS (SELECT 1 FROM jsonb_object_keys(p_upserts) k WHERE k NOT IN ({in_list(names)})) THEN
+    RAISE EXCEPTION 'record_change_set: unknown list in upserts';
+  END IF;
+  IF EXISTS (SELECT 1 FROM jsonb_object_keys(p_deletes) k WHERE k NOT IN ({in_list(deletable)})) THEN
+    RAISE EXCEPTION 'record_change_set: only {", ".join(deletable)} rows are deleted; nodes are deactivated, topic-outcome links rejected';
+  END IF;
+  -- Change sets are written one at a time, so their sequence numbers become visible in order.
+  LOCK TABLE curriculum.change_sets IN SHARE ROW EXCLUSIVE MODE;
+{chr(10).join(blocks)}
+  IF v_upserts = '{{}}'::jsonb AND v_deletes = '{{}}'::jsonb THEN
+    RETURN NULL;
+  END IF;
+  INSERT INTO curriculum.change_sets ("PublishedAt", "PublishedBy", "Summary", "Payload")
+  VALUES (now(), p_published_by, trim(p_summary),
+    jsonb_build_object('format', 'curriculum-change/v1', 'kind', 'changes', 'upserts', v_upserts, 'deletes', v_deletes))
+  RETURNING "Sequence" INTO v_sequence;
+  RETURN v_sequence;
+END
+$record_change_set$"""
+
+write("services/curriculum-service/Curriculum.Infrastructure/CurriculumChangeFunctionSql.cs", f'''{HEADER}
+#nullable enable
+namespace Curriculum.Infrastructure;
+
+/// <summary>
+/// curriculum.record_change_set(summary, published_by, upserts, deletes): what <see cref="CurriculumChangeRecorder"/> does, for
+/// content packs that edit the curriculum database with SQL (ADR-003, step 4d). A pack calls it in its own transaction, after
+/// its rows are written, with the keys it touched, for example upserts = {{"topics":[{{"Id":"…"}}]}}. Migration
+/// 20261207160000_ChangeSetFunction creates it; a later change of the table list needs a new migration running <see cref="Create"/>.
+/// </summary>
+public static class CurriculumChangeFunctionSql
+{{
+    public const string Create = """
+{function_sql}
+""";
+
+    public const string Drop = "DROP FUNCTION IF EXISTS curriculum.record_change_set(text, uuid, jsonb, jsonb)";
 }}
 ''')
 

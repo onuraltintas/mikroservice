@@ -17,3 +17,14 @@ public sealed record CurriculumSyncEntryResponse(long Sequence, string Kind, Dat
 public sealed record CurriculumSyncStatus(bool Enabled, long? AppliedSequence, IReadOnlyList<CurriculumSyncEntryResponse> Recent);
 
 public sealed record CurriculumSyncApplyResult(int Applied, long? AppliedSequence);
+
+/// <summary>
+/// ADR-003, step 4c: who edits the curriculum now. While the change feed is applied (Curriculum:Sync:Enabled and an admin has
+/// started it), the curriculum service does, and Koçluk's curriculum write endpoints answer 409. Turning the feed off (the
+/// rollback) gives the editing back to Koçluk. Koçluk's own fields (topic minutes, yield weight, exam sessions, duration
+/// estimates) are edited in Koçluk either way.
+/// </summary>
+public interface ICurriculumOwnership
+{
+    Task<bool> CurriculumServiceOwnsAsync(CancellationToken cancellationToken);
+}

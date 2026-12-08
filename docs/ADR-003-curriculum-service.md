@@ -110,8 +110,14 @@ Bağlantılar `Restrict` silme kuralıyla korunur; öğrencinin seçtiği bir ko
    Koçluk kopyasında silinemez, akış dururdu); kaynak kimliği, YKS kapsamı ve baskı–ders bağlantısı silinebilir; ünite ve konu taşımada yönetici yerinde taşıma ile "kopyala, eskisini
    pasife al" arasında seçer, çünkü curriculum-service Koçluk'un öğrenci kayıtlarına bakmaz. Her düzenleme parmak izi
    denetimiyle tek işlemde yapılır ve gerekçesiyle bir değişiklik paketi olarak kaydedilir (paket özeti denetim izidir).
-   Toplu işler, eşleştirme onayı, kaynak kimlikleri, YKS kapsamı ve içe aktarıcılar 4b'nin ikinci parçasıdır. **4c:** yönetim paneli yeni uçlara bağlanır ve
-   aşağıdaki 409 kuralı devreye girer. **4d:** üretimde kesme.
+   Bağlantı inceleme kuyruğu, kaynak kimlikleri, YKS kapsamı ve toplu durum 4b'nin ikinci parçasıdır. **4c:** yönetim paneli yeni uçlara bağlanır ve
+   aşağıdaki 409 kuralı devreye girer: uygulama kipi açık ve başlatılmışken (`Curriculum:Sync:Enabled` + başlangıç kaydı)
+   Koçluk'un müfredat yazan uçları `[CurriculumOwnedWrite]` ile 409 `Curriculum.MovedToCurriculumService` döner. Açık kalanlar
+   Koçluk'un verisi: konu süresi/verim (`PATCH curriculum-management/topics/bulk`), sınav oturumları
+   (`PUT curriculum-management/exams/{id}/sessions`), süre tahminleri, hedef okullar. Ders programı sürümleri de
+   curriculum-service'e geçti (`/management/versions`). Koçluk'un eski içe aktarıcıları (katalog dosyaları, kazanım paketi)
+   uygulama kipinde 409 döner; yeni müfredat paketleri curriculum-service'e değişiklik paketi yazarak yüklenir.
+   **4d:** üretimde kesme.
    "Müfredat Yönetimi" curriculum-service'e geçer; Koçluk'un curriculum'a ait alanları
    değiştiren yönetim uçları `409` ile "bu kayıt artık Müfredat servisinde düzenleniyor" der; tüketici
    uygulama kipine geçer. Kesme öncesi Koçluk veritabanı yedeklenir; geri dönüş, yönetim uçlarını

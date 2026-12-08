@@ -240,6 +240,7 @@ public static class DependencyInjection
             services.AddHostedService<Coaching.Infrastructure.Catalogs.CurriculumShadowWorker>();
         // ADR-003, step 4a (change feed): Koçluk applies the curriculum service's change sets to its copy, once started.
         services.AddScoped<Coaching.Infrastructure.Catalogs.CurriculumSyncProcessor>();
+        services.AddScoped<Coaching.Application.CatalogAdministration.ICurriculumOwnership, Coaching.Infrastructure.Catalogs.CurriculumOwnership>();
         services.AddHttpClient<Coaching.Application.CatalogAdministration.ICurriculumChangeFeed, Coaching.Infrastructure.ExternalServices.CurriculumChangeFeedClient>(client =>
         {
             client.Timeout = TimeSpan.FromSeconds(30);
