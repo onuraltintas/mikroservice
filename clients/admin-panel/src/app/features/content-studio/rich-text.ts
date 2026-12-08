@@ -39,6 +39,32 @@ const PremiseList = Node.create({
   }
 });
 
+/** A gap in the text (attrs.id): the part's interaction says what goes in it. */
+const Gap = Node.create({
+  name: 'gap', group: 'inline', inline: true, atom: true,
+  addAttributes: () => ({ id: { default: null } }),
+  parseHTML: () => [{ tag: 'span[data-gap]', getAttrs: el => ({ id: (el as HTMLElement).dataset['gap'] }) }],
+  renderHTML: ({ HTMLAttributes }) => ['span', { 'data-gap': HTMLAttributes['id'], class: 'gap-chip', 'aria-label': `Boşluk ${HTMLAttributes['id']}` }, `[${HTMLAttributes['id']}]`]
+});
+
+/** A word or sentence the student can mark (attrs.id, attrs.text). */
+const Hottext = Node.create({
+  name: 'hottext', group: 'inline', inline: true, atom: true,
+  addAttributes: () => ({ id: { default: null }, text: { default: '' } }),
+  parseHTML: () => [{ tag: 'span[data-hottext]', getAttrs: el => ({ id: (el as HTMLElement).dataset['hottext'], text: el.textContent ?? '' }) }],
+  renderHTML: ({ HTMLAttributes }) => ['span', { 'data-hottext': HTMLAttributes['id'], class: 'hottext-chip', title: `İşaretlenebilir: ${HTMLAttributes['id']}` }, HTMLAttributes['text']]
+});
+
+/** The gap and hottext ids of a document, in reading order. */
+export function slotsOf(node: unknown, kind: 'gap' | 'hottext', into: { id: string; text?: string }[] = []) {
+  if (node && typeof node === 'object') {
+    const n = node as { type?: string; attrs?: Record<string, unknown>; content?: unknown[] };
+    if (n.type === kind && typeof n.attrs?.['id'] === 'string') into.push({ id: n.attrs['id'] as string, text: n.attrs['text'] as string | undefined });
+    for (const child of n.content ?? []) slotsOf(child, kind, into);
+  }
+  return into;
+}
+
 /** An uploaded image (attrs.assetId, alt, width %): the bytes are the content service's, shown through the resolver. */
 export function assetImage(resolve: AssetResolver) {
   return Node.create({
@@ -61,7 +87,7 @@ export function assetImage(resolve: AssetResolver) {
 export function richTextExtensions(resolve: AssetResolver) {
   return [
     StarterKit.configure({ code: false, codeBlock: false, strike: false, link: false, heading: { levels: [3, 4] } }),
-    Subscript, Superscript, Highlight, TableKit.configure({ table: { resizable: false } }), PremiseList, assetImage(resolve),
+    Subscript, Superscript, Highlight, TableKit.configure({ table: { resizable: false } }), PremiseList, Gap, Hottext, assetImage(resolve),
     Mathematics.configure({ katexOptions: { throwOnError: false } })
   ];
 }
@@ -89,6 +115,8 @@ export function richTextExtensions(resolve: AssetResolver) {
       <button type="button" (click)="math(false)" aria-label="Satır içi formül" title="Formül (LaTeX; kimya için \\ce{})">∑</button>
       @if (!compact()) { <button type="button" (click)="math(true)" aria-label="Formül bloğu" title="Formül bloğu">∑▭</button> }
       @if (imagePicker()) { <button type="button" (click)="image()" aria-label="Görsel ekle" title="Görsel">🖼</button> }
+      @if (slotTools() === 'gap') { <button type="button" class="slot" (click)="gap()" title="İmlecin olduğu yere boşluk koyar">Boşluk ekle</button> }
+      @if (slotTools() === 'hottext') { <button type="button" class="slot" (click)="hottext()" title="Seçili sözcüğü ya da cümleyi öğrencinin işaretleyebileceği yer yapar">Seçimi işaretlenebilir yap</button> }
     </div>
     <div #host class="rt-body" [attr.aria-label]="label()"></div>
   </div>`,
@@ -99,6 +127,9 @@ export function richTextExtensions(resolve: AssetResolver) {
     .rt-body .ProseMirror{min-height:5rem;padding:.6rem .75rem;outline:none}.rt.compact .rt-body .ProseMirror{min-height:2.4rem}
     .rt-body .ProseMirror:focus-visible{box-shadow:inset 0 0 0 2px var(--ui-brand)}
     .rt-body table{border-collapse:collapse}.rt-body td,.rt-body th{border:1px solid var(--ui-brand-soft);padding:.25rem .5rem;min-width:3rem}
+    .rt-bar button.slot{border:1px solid var(--ui-brand);padding:0 .5rem}
+    .gap-chip{display:inline-block;min-width:3rem;border-bottom:2px solid var(--ui-brand);text-align:center;font-size:.85rem;color:var(--ui-brand);margin:0 .15rem}
+    .hottext-chip{background:var(--ui-brand-soft);border-radius:.25rem;padding:0 .15rem}
     .premise-list{list-style:upper-roman}.studio-image img{max-width:100%;display:block}.studio-image figcaption{font-size:.8rem;color:var(--ui-text-muted)}`]
 })
 export class RichTextComponent implements OnDestroy {
@@ -108,6 +139,8 @@ export class RichTextComponent implements OnDestroy {
   readonly resolve = input<AssetResolver>(() => Promise.reject());
   /** Opens the asset picker; resolves with the chosen asset id and alternative text, or null. */
   readonly imagePicker = input<(() => Promise<{ assetId: string; alt: string } | null>) | null>(null);
+  /** Shows the button that puts gaps in the text, or the one that marks hottext, when the answer type uses them. */
+  readonly slotTools = input<'gap' | 'hottext' | null>(null);
   readonly changed = output<JsonDoc>();
   private readonly host = viewChild.required<ElementRef<HTMLElement>>('host');
   private editor?: Editor;
@@ -154,6 +187,24 @@ export class RichTextComponent implements OnDestroy {
     if (picked) this.editor?.chain().focus().insertContent({ type: 'image', attrs: { assetId: picked.assetId, alt: picked.alt, width: 100 } }).run();
   }
 
+  /** The next free id of a kind (g1, g2… or h1, h2…). */
+  private nextId(kind: 'gap' | 'hottext') {
+    const used = new Set(slotsOf(this.editor?.getJSON(), kind).map(x => x.id));
+    let n = 1; const prefix = kind === 'gap' ? 'g' : 'h';
+    while (used.has(prefix + n)) n++;
+    return prefix + n;
+  }
+
+  gap() { this.editor?.chain().focus().insertContent({ type: 'gap', attrs: { id: this.nextId('gap') } }).run(); }
+
+  hottext() {
+    const editor = this.editor; if (!editor) return;
+    const { from, to } = editor.state.selection;
+    const text = editor.state.doc.textBetween(from, to, ' ').trim();
+    if (!text) { window.alert('Önce işaretlenebilir olacak sözcüğü ya da cümleyi seçin.'); return; }
+    editor.chain().focus().insertContentAt({ from, to }, { type: 'hottext', attrs: { id: this.nextId('hottext'), text } }).run();
+  }
+
   ngOnDestroy() { this.editor?.destroy(); }
 }
 
@@ -165,7 +216,8 @@ export class RichTextComponent implements OnDestroy {
   selector: 'app-rich-view', standalone: true, encapsulation: ViewEncapsulation.None,
   template: `<div class="rv" [innerHTML]="html()"></div>`,
   styles: [`.rv .premise-list{list-style:upper-roman}.rv img{max-width:100%}.rv table{border-collapse:collapse}.rv td,.rv th{border:1px solid var(--ui-brand-soft);padding:.25rem .5rem}
-    .rv .gap{display:inline-block;min-width:4rem;border-bottom:2px solid var(--ui-brand);margin:0 .2rem}`]
+    .rv .gap{display:inline-block;min-width:4rem;border-bottom:2px solid var(--ui-brand);margin:0 .2rem}
+    .rv .hottext{border-bottom:1px dotted var(--ui-brand);cursor:pointer}`]
 })
 export class RichViewComponent {
   private readonly sanitizer = inject(DomSanitizer);
@@ -216,8 +268,8 @@ export function renderDoc(node: unknown): string {
     case 'inlineMath': return tex(n.attrs?.['latex'], false);
     case 'blockMath': return `<div class="math-block">${tex(n.attrs?.['latex'], true)}</div>`;
     case 'image': return `<figure><img data-asset-id="${escape(n.attrs?.['assetId'])}" alt="${escape(n.attrs?.['alt'])}" style="width:${Number(n.attrs?.['width'] ?? 100)}%"></figure>`;
-    case 'gap': return `<span class="gap" aria-label="Boşluk ${escape(n.attrs?.['id'])}"></span>`;
-    case 'hottext': return `<span class="hottext">${escape(n.attrs?.['text'])}</span>`;
+    case 'gap': return `<span class="gap" data-gap="${escape(n.attrs?.['id'])}" aria-label="Boşluk ${escape(n.attrs?.['id'])}"></span>`;
+    case 'hottext': return `<span class="hottext" data-hottext="${escape(n.attrs?.['id'])}">${escape(n.attrs?.['text'])}</span>`;
     case 'graph': return `<figure class="graph">[Grafik: ${escape(n.attrs?.['alt'])}]</figure>`;
     case 'molecule': return `<figure class="molecule">[Molekül: ${escape(n.attrs?.['alt'])}]</figure>`;
     case 'audio': return `<p>[Ses: ${escape(n.attrs?.['alt'] ?? '')}]</p>`;
