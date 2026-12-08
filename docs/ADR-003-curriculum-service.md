@@ -78,8 +78,15 @@ Bağlantılar `Restrict` silme kuralıyla korunur; öğrencinin seçtiği bir ko
 2. **İlk aktarım:** Koçluk kataloğunun salt okunur dışa aktarımı (aynı kimlikler) curriculum
    veritabanına içerik paketi olarak yüklenir. Servisler birbirinin veritabanına bağlanmaz; aktarım
    bir işletim adımıdır ve iki kez çalıştırılınca 0 değişiklik verir.
-3. **Gölge kip:** Koçluk tüketicisi gelen paketleri uygulamaz, yalnız kendi tablolarıyla karşılaştırıp
-   farkları sayar ve günlüğe yazar. Her sınav için fark sıfır olmalıdır.
+3. **Gölge kip:** Koçluk hiçbir şey yazmaz; curriculum-service'in tam anlık görüntüsünü
+   (`GET /internal/curriculum/v1/snapshot`, aktarım biçimi + son paket sırası, servis anahtarıyla) kendi katalog
+   tablolarıyla satır satır karşılaştırır, yalnız Koçluk'ta da olan sütunlarda farkları sayar ve sonucu
+   `coaching.curriculum_shadow_runs` tablosuna yazar (90 gün tutulur). Varsayılan kapalıdır
+   (`Curriculum:Shadow:Enabled`, aralık `Curriculum:Shadow:IntervalMinutes`, varsayılan 60); yönetici
+   `POST /api/coaching-admin/curriculum-shadow/runs` ile elle de çalıştırabilir. Sorgular
+   `tools/curriculum/curriculum_shadow_gen.py` ile aktarım paketinin tablo listesinden üretilir. Kesmeden önce
+   fark sıfır olmalıdır. Bu adımda curriculum-service'e yalnız aktarım yazdığı için paket yayımlayan aktarıcı
+   ve paketleri uygulayan tüketici kesme adımında gelir.
 4. **Kesme:** "Müfredat Yönetimi" curriculum-service'e geçer; Koçluk'un curriculum'a ait alanları
    değiştiren yönetim uçları `409` ile "bu kayıt artık Müfredat servisinde düzenleniyor" der; tüketici
    uygulama kipine geçer. Kesme öncesi Koçluk veritabanı yedeklenir; geri dönüş, yönetim uçlarını

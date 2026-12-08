@@ -25,4 +25,10 @@ public interface ICurriculumReader
     Task<IReadOnlyList<OutcomeResponse>?> ListTopicOutcomesAsync(Guid topicId, CancellationToken cancellationToken);
     /// <summary>Change sets after <paramref name="afterSequence"/>, oldest first, at most <paramref name="limit"/>.</summary>
     Task<IReadOnlyList<ChangeSetResponse>> ListChangeSetsAsync(long afterSequence, int limit, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The whole curriculum as one JSON document in the curriculum-import/v1 format, with the last change-set sequence, read in
+    /// one read-only snapshot. Read copies compare against it in shadow mode (ADR-003, step 3).
+    /// </summary>
+    Task<string> GetSnapshotJsonAsync(CancellationToken cancellationToken);
 }

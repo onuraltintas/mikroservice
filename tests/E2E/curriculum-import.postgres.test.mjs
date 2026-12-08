@@ -138,3 +138,58 @@ test('standard input must be one curriculum-import/v1 export', { skip }, () => {
   const other = psql(['-q', '-f', join(work, 'import.sql')], '{"format":"something-else"}\n');
   assert.notEqual(other.status, 0);
 });
+
+// ADR-003, step 3 (shadow mode): the curriculum service's snapshot and Koçluk's copy are read by the generated queries
+// (tools/curriculum/curriculum_shadow_gen.py) and compared row by row the way CurriculumShadowComparer does.
+const generatedQuery = path => file(path).split('"""\n')[1].split('\n""";')[0];
+const snapshotQuery = () => generatedQuery('services/curriculum-service/Curriculum.Infrastructure/CurriculumSnapshotSql.cs');
+const copyQuery = () => generatedQuery('services/coaching-service/Coaching.Infrastructure/Catalogs/CurriculumShadowSql.cs');
+const shape = () => [...file('services/coaching-service/Coaching.Application/CatalogAdministration/CurriculumShadowShape.cs')
+  .matchAll(/new\("(\w+)", "\w+", \[([^\]]*)\], \[([^\]]*)\]\)/g)]
+  .map(([, name, keys, columns]) => ({ name, keys: JSON.parse(`[${keys}]`), columns: JSON.parse(`[${columns}]`) }));
+const readAs = (sql, timeZone) => {
+  const result = spawnSync('psql', [databaseUrl(), '-X', '-qAt', '-v', 'ON_ERROR_STOP=1'], { input: `${sql};`, encoding: 'utf8',
+    env: { ...process.env, PGOPTIONS: `-c default_transaction_read_only=on -c TimeZone=${timeZone}` }, maxBuffer: 64 * 1024 * 1024 });
+  assert.equal(result.status, 0, result.stderr);
+  return JSON.parse(result.stdout);
+};
+const compare = (curriculum, coaching) => {
+  const differences = [];
+  for (const { name, keys, columns } of shape()) {
+    const index = rows => new Map(rows.map(row => [keys.map(key => row[key]).join('/'), row]));
+    const ours = index(coaching[name]), theirs = index(curriculum[name]);
+    for (const [key, row] of theirs) {
+      if (!ours.has(key)) { differences.push(`${name} ${key} only in curriculum`); continue; }
+      const changed = columns.filter(column => JSON.stringify(row[column] ?? null) !== JSON.stringify(ours.get(key)[column] ?? null));
+      if (changed.length) differences.push(`${name} ${key} ${changed.join(',')}`);
+    }
+    for (const key of ours.keys()) if (!theirs.has(key)) differences.push(`${name} ${key} only in Koçluk`);
+  }
+  return differences;
+};
+
+test('shadow mode: after the import the snapshot and Koçluk\'s copy agree row by row, in any session time zone', { skip }, () => {
+  run(`DELETE FROM curriculum.lessons WHERE "Id" = '${id(20)}'; DELETE FROM coaching.study_catalog_lessons WHERE "Id" = '${id(21)}';`);
+  exportCatalog();
+  assert.equal(importCatalog().status, 0);
+  const snapshot = readAs(snapshotQuery(), 'Asia/Tokyo');
+  const copy = readAs(copyQuery(), 'UTC');
+  assert.equal(snapshot.sequence, 3);
+  assert.equal(copy.sequence, undefined);
+  assert.ok(copy.outcomes.every(row => !('ParentOutcomeId' in row)) && snapshot.outcomes.every(row => 'ParentOutcomeId' in row));
+  assert.equal(snapshot.topicOutcomes.find(row => row.IsApproved).ReviewedAt, '2026-11-01T07:00:00.000000Z');
+  assert.deepEqual(compare(snapshot, copy), [`outcomeSources ${id(12)} only in curriculum`],
+    'The import never deletes: a removal is a difference until curriculum-service decides it.');
+  run(`DELETE FROM curriculum.outcome_sources WHERE "Id" = '${id(12)}';`);
+  assert.deepEqual(compare(readAs(snapshotQuery(), 'UTC'), readAs(copyQuery(), 'Europe/Istanbul')), []);
+});
+
+test('shadow mode: a change made in Koçluk after the import shows as a difference and nothing is written', { skip }, () => {
+  const before = run('SELECT md5(string_agg(t::text, \'|\' ORDER BY t::text)) FROM curriculum.topics t');
+  run(`UPDATE coaching.study_catalog_topics SET "Name" = 'Rakamlar', "EstimatedMinutes" = 45 WHERE "Id" = '${id(7)}';
+       UPDATE coaching.study_catalog_topic_outcomes SET "ReviewedAt" = "ReviewedAt" + interval '1 second' WHERE "OutcomeId" = '${id(10)}';`);
+  assert.deepEqual(compare(readAs(snapshotQuery(), 'UTC'), readAs(copyQuery(), 'UTC')),
+    [`topics ${id(7)} Name`, `topicOutcomes ${id(7)}/${id(10)} ReviewedAt`], 'Koçluk-only columns (EstimatedMinutes) are not compared.');
+  assert.equal(run('SELECT md5(string_agg(t::text, \'|\' ORDER BY t::text)) FROM curriculum.topics t'), before);
+  for (const sql of [snapshotQuery(), copyQuery()]) assert.doesNotMatch(sql, /\b(INSERT|UPDATE|DELETE|TRUNCATE|DROP|ALTER)\b/i);
+});

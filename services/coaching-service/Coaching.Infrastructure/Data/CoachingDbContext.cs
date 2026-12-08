@@ -40,6 +40,8 @@ public class CoachingDbContext : DbContext
     public DbSet<StudyPlanTask> StudyPlanTasks => Set<StudyPlanTask>();
     public DbSet<StudyAvailability> StudyAvailability => Set<StudyAvailability>();
     public DbSet<CoachingReminderReceipt> CoachingReminderReceipts => Set<CoachingReminderReceipt>();
+    /// <summary>ADR-003, step 3: the results of shadow-mode comparisons with the curriculum service.</summary>
+    public DbSet<CurriculumShadowRun> CurriculumShadowRuns => Set<CurriculumShadowRun>();
     public DbSet<CoachingFeeAgreement> CoachingFeeAgreements => Set<CoachingFeeAgreement>();
     public DbSet<CoachingFeeInstallment> CoachingFeeInstallments => Set<CoachingFeeInstallment>();
     public DbSet<CoachingFeePayment> CoachingFeePayments => Set<CoachingFeePayment>();

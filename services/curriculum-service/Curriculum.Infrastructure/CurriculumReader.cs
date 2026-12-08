@@ -1,3 +1,4 @@
+using System.Data;
 using Curriculum.Application;
 using Microsoft.EntityFrameworkCore;
 
@@ -67,4 +68,14 @@ public sealed class CurriculumReader(CurriculumDbContext db) : ICurriculumReader
             .Take(Math.Clamp(limit, 1, MaxChangeSets))
             .Select(set => new ChangeSetResponse(set.Sequence, set.PublishedAt, set.Summary, set.Payload))
             .ToListAsync(cancellationToken);
+
+    public async Task<string> GetSnapshotJsonAsync(CancellationToken cancellationToken)
+    {
+        // One consistent, read-only view: the lists and the sequence belong to the same moment.
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken);
+        await db.Database.ExecuteSqlRawAsync("SET TRANSACTION READ ONLY", cancellationToken);
+        var snapshot = await db.Database.SqlQueryRaw<string>(CurriculumSnapshotSql.Query).SingleAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return snapshot;
+    }
 }
