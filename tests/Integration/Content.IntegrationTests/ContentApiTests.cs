@@ -5,7 +5,11 @@ using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
+using Content.Application;
+using Content.Domain;
 using Content.Infrastructure;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -21,6 +25,7 @@ public sealed class ContentApiTests : IAsyncLifetime
     private const string Issuer = "eduplatform.identity";
     private const string Audience = "eduplatform.api";
     private readonly PostgresFixture _postgres = new();
+    private readonly FakeCurriculum _curriculum = new();
     private WebApplicationFactory<Program> _factory = null!;
 
     public async Task InitializeAsync()
@@ -37,6 +42,8 @@ public sealed class ContentApiTests : IAsyncLifetime
             builder.UseSetting("JWT_AUDIENCE", Audience);
             builder.UseSetting("JWT_KEY_ID", "tests");
             builder.UseSetting("AllowedHosts", "*");
+            builder.UseSetting("INTERNAL_SERVICE_API_KEY", "content-tests-internal-service-key-0123456789");
+            builder.ConfigureTestServices(services => services.AddSingleton<ICurriculumDirectory>(_curriculum));
         });
     }
 
@@ -117,5 +124,301 @@ public sealed class ContentApiTests : IAsyncLifetime
 
         var list = await admin.GetStringAsync("/api/content/v1/libraries");
         Assert.Contains("\"code\":\"lgs-matematik\"", list);
+    }
+
+    private static async Task<JsonElement> Json(HttpResponseMessage response, HttpStatusCode expected)
+    {
+        var text = await response.Content.ReadAsStringAsync();
+        Assert.True(response.StatusCode == expected, $"{(int)response.StatusCode}: {text}");
+        using var document = JsonDocument.Parse(text);
+        return document.RootElement.Clone();
+    }
+
+    [Fact]
+    public async Task A_question_goes_from_draft_to_published_and_a_correction_becomes_version_two()
+    {
+        var admin = Client("SystemAdmin");
+        var created = await Json(await admin.PostAsJsonAsync("/api/content/v1/items", new
+        {
+            libraryId = ContentSeed.EduivmeLibraryId,
+            type = "Question",
+            title = "Kesirlerde toplama",
+            schemaVersion = 1,
+            body = QuestionJson("3/4", "2/6"),
+            classification = Placed()
+        }), HttpStatusCode.Created);
+        var id = created.GetProperty("id").GetGuid();
+        Assert.Equal("Draft", created.GetProperty("working").GetProperty("version").GetProperty("status").GetString());
+        Assert.Equal("eduivme özgün", created.GetProperty("license").GetString());
+        var revision = created.GetProperty("revision").GetInt32();
+
+        var edited = await Json(await admin.PutAsJsonAsync($"/api/content/v1/items/{id}/draft", new
+        {
+            revision, schemaVersion = 1, body = QuestionJson("3/4", "2/6", "1/8")
+        }), HttpStatusCode.OK);
+        Assert.Equal(3, Choices(edited.GetProperty("working").GetProperty("body")));
+        Assert.Equal(0, edited.GetProperty("reviewIssues").GetArrayLength());
+        Assert.Equal("Matematik", edited.GetProperty("classification").GetProperty("lesson").GetProperty("name").GetString());
+        Assert.Equal("M.6.1.3.2", edited.GetProperty("classification").GetProperty("outcomes")[0].GetProperty("node").GetProperty("code").GetString());
+        revision = edited.GetProperty("revision").GetInt32();
+
+        var stale = await admin.PutAsJsonAsync($"/api/content/v1/items/{id}/draft", new { revision = revision - 1, schemaVersion = 1, body = QuestionJson("x", "y") });
+        Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+
+        foreach (var action in new[] { "submit", "approve", "publish" })
+            revision = (await Json(await admin.PostAsJsonAsync($"/api/content/v1/items/{id}/actions/{action}", new { revision }), HttpStatusCode.OK))
+                .GetProperty("revision").GetInt32();
+
+        var draft = await Json(await admin.PostAsJsonAsync($"/api/content/v1/items/{id}/actions/new-draft", new { revision }), HttpStatusCode.OK);
+        Assert.Equal(1, draft.GetProperty("publishedVersionNo").GetInt32());
+        Assert.Equal(2, draft.GetProperty("working").GetProperty("version").GetProperty("versionNo").GetInt32());
+        Assert.Equal(2, draft.GetProperty("versions").GetArrayLength());
+
+        var first = await Json(await admin.GetAsync($"/api/content/v1/items/{id}/versions/1"), HttpStatusCode.OK);
+        Assert.Equal("Published", first.GetProperty("version").GetProperty("status").GetString());
+        Assert.Equal(3, Choices(first.GetProperty("body")));
+
+        var list = await Json(await admin.GetAsync($"/api/content/v1/items?type=Question&status=Draft&search=kesir&lessonId={LessonId}&grade=6"), HttpStatusCode.OK);
+        var row = Assert.Single(list.GetProperty("items").EnumerateArray());
+        Assert.Equal(2, row.GetProperty("latestVersionNo").GetInt32());
+        Assert.Equal("M.6.1.3.2", row.GetProperty("primaryOutcomeCode").GetString());
+        Assert.Equal("Matematik › Kesirlerle işlemler › Kesirlerle toplama", row.GetProperty("topicPath").GetString());
+
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.PostAsJsonAsync($"/api/content/v1/items/{id}/actions/explode", new { revision })).StatusCode);
+        var notOwner = await Client("Teacher").GetAsync($"/api/content/v1/items/{id}");
+        Assert.Equal(HttpStatusCode.Forbidden, notOwner.StatusCode);
+    }
+
+    [Fact]
+    public async Task Broken_bodies_and_external_content_without_a_license_come_back_as_400s()
+    {
+        var admin = Client("SystemAdmin");
+        var array = await admin.PostAsJsonAsync("/api/content/v1/items", new
+        {
+            libraryId = ContentSeed.EduivmeLibraryId, type = "Question", title = "Dizi", schemaVersion = 1, body = new[] { 1, 2 }
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, array.StatusCode);
+        Assert.Contains("Content.BodyInvalid", await array.Content.ReadAsStringAsync());
+
+        var missingLibrary = await admin.PostAsJsonAsync("/api/content/v1/items", new
+        {
+            libraryId = Guid.NewGuid(), type = "Question", title = "x", schemaVersion = 1, body = QuestionJson("a", "b"), classification = Placed()
+        });
+        Assert.Contains("Content.LibraryNotFound", await missingLibrary.Content.ReadAsStringAsync());
+
+        var created = await Json(await admin.PostAsJsonAsync("/api/content/v1/items", new
+        {
+            libraryId = ContentSeed.EduivmeLibraryId, type = "Stimulus", title = "Okuma metni", schemaVersion = 1,
+            body = new { content = Doc("Bir varmış bir yokmuş.") }, classification = new { lessonId = FakeCurriculum.Lesson }
+        }), HttpStatusCode.Created);
+        var id = created.GetProperty("id").GetGuid();
+        var noLicense = await admin.PutAsJsonAsync($"/api/content/v1/items/{id}/details", new
+        {
+            revision = created.GetProperty("revision").GetInt32(), title = "Okuma metni", sourceKind = "External",
+            sourceUrl = "https://ogmmateryal.eba.gov.tr/metin", license = ""
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, noLicense.StatusCode);
+        Assert.Contains("Content.LicenseRequired", await noLicense.Content.ReadAsStringAsync());
+
+        var withLicense = await Json(await admin.PutAsJsonAsync($"/api/content/v1/items/{id}/details", new
+        {
+            revision = created.GetProperty("revision").GetInt32(), title = "Okuma metni (MEB)", sourceKind = "External",
+            sourceUrl = "https://ogmmateryal.eba.gov.tr/metin", license = "CC BY-NC 4.0"
+        }), HttpStatusCode.OK);
+        Assert.Equal("External", withLicense.GetProperty("sourceKind").GetString());
+        Assert.Equal("Okuma metni (MEB)", withLicense.GetProperty("title").GetString());
+    }
+
+    [Fact]
+    public async Task The_database_allows_only_one_open_version_per_item()
+    {
+        var admin = Client("SystemAdmin");
+        var created = await Json(await admin.PostAsJsonAsync("/api/content/v1/items", new
+        {
+            libraryId = ContentSeed.EduivmeLibraryId, type = "Question", title = "Tek açık sürüm", schemaVersion = 1, body = QuestionJson("a", "b"),
+            classification = Placed()
+        }), HttpStatusCode.Created);
+        var id = created.GetProperty("id").GetGuid();
+
+        await using var db = new ContentDbContext(new DbContextOptionsBuilder<ContentDbContext>().UseContentDatabase(_postgres.ConnectionString).Options);
+        var error = await Assert.ThrowsAnyAsync<Exception>(() => db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO content.versions ("Id", "ContentItemId", "VersionNo", "SchemaVersion", "Body", "ContentHash", "Status", "CreatedBy", "CreatedAt")
+            VALUES ({Guid.NewGuid()}, {id}, 2, 1, CAST({"{}"} AS jsonb), {new string('0', 64)}, 'Draft', {Guid.NewGuid()}, now())
+            """));
+        Assert.Contains("ux_versions_one_open", error.ToString());
+    }
+
+    private static readonly Guid LessonId = FakeCurriculum.Lesson;
+
+    private static object Doc(string text) => new { type = "doc", content = new[] { new { type = "paragraph", content = new[] { new { type = "text", text } } } } };
+
+    private static object QuestionJson(params string[] choices) => new
+    {
+        stem = Doc("1/2 + 1/4 = ?"),
+        parts = new[]
+        {
+            new
+            {
+                id = "a", points = 1,
+                interaction = new { type = "single", correct = "c0", choices = choices.Select((text, i) => new { id = $"c{i}", content = Doc(text) }).ToArray() }
+            }
+        }
+    };
+
+    private static object Placed(Guid? outcome = null, Guid? topic = null) => new
+    {
+        examCodes = new[] { "LGS" }, grade = 6,
+        lessonId = FakeCurriculum.Lesson, unitId = FakeCurriculum.Unit, topicId = topic ?? FakeCurriculum.Topic,
+        outcomes = new[] { new { nodeId = outcome ?? FakeCurriculum.Outcome, role = "Primary" } },
+        difficulty = 2, bloom = "Apply", purpose = "Practice"
+    };
+
+    private static int Choices(JsonElement body) =>
+        body.GetProperty("parts")[0].GetProperty("interaction").GetProperty("choices").GetArrayLength();
+
+    [Fact]
+    public async Task A_question_needs_a_lesson_a_body_that_fits_the_schema_and_nothing_missing_before_review()
+    {
+        var admin = Client("SystemAdmin");
+
+        var noLesson = await admin.PostAsJsonAsync("/api/content/v1/items", new
+        {
+            libraryId = ContentSeed.EduivmeLibraryId, type = "Question", title = "x", schemaVersion = 1, body = QuestionJson("a", "b")
+        });
+        Assert.Contains("Content.LessonRequired", await noLesson.Content.ReadAsStringAsync());
+
+        var broken = await admin.PostAsJsonAsync("/api/content/v1/items", new
+        {
+            libraryId = ContentSeed.EduivmeLibraryId, type = "Question", title = "x", schemaVersion = 1,
+            body = new { stem = new { type = "doc", content = new[] { new { type = "iframe" } } }, parts = Array.Empty<object>() },
+            classification = Placed()
+        });
+        var rejected = await Json(broken, HttpStatusCode.BadRequest);
+        Assert.Equal("Content.BodyStructure", rejected.GetProperty("code").GetString());
+        var issue = Assert.Single(rejected.GetProperty("issues").EnumerateArray());
+        Assert.Equal("$.stem.content[0]", issue.GetProperty("path").GetString());
+
+        var draft = await Json(await admin.PostAsJsonAsync("/api/content/v1/items", new
+        {
+            libraryId = ContentSeed.EduivmeLibraryId, type = "Question", title = "Yarım soru", schemaVersion = 1,
+            body = new { stem = Doc("Soru"), parts = new[] { new { id = "a", points = 1, interaction = new { type = "single", choices = Array.Empty<object>() } } } },
+            classification = new { lessonId = FakeCurriculum.Lesson }
+        }), HttpStatusCode.Created);
+        var codes = draft.GetProperty("reviewIssues").EnumerateArray().Select(item => item.GetProperty("code").GetString()).ToArray();
+        Assert.Contains("Question.CorrectMissing", codes);
+        Assert.Contains("Classification.PrimaryOutcomeMissing", codes);
+
+        var id = draft.GetProperty("id").GetGuid();
+        var submit = await admin.PostAsJsonAsync($"/api/content/v1/items/{id}/actions/submit", new { revision = draft.GetProperty("revision").GetInt32() });
+        var notReady = await Json(submit, HttpStatusCode.BadRequest);
+        Assert.Equal("Content.NotReadyForReview", notReady.GetProperty("code").GetString());
+
+        var classified = await Json(await admin.PutAsJsonAsync($"/api/content/v1/items/{id}/classification", new
+        {
+            revision = draft.GetProperty("revision").GetInt32(), classification = Placed()
+        }), HttpStatusCode.OK);
+        Assert.Equal(6, classified.GetProperty("classification").GetProperty("classification").GetProperty("grade").GetInt32());
+        Assert.DoesNotContain(classified.GetProperty("reviewIssues").EnumerateArray(),
+            item => item.GetProperty("code").GetString()!.StartsWith("Classification.", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task The_place_is_checked_with_curriculum_service_and_a_passive_outcome_keeps_the_question_out_of_review()
+    {
+        var admin = Client("SystemAdmin");
+
+        var wrong = await Json(await admin.PostAsJsonAsync("/api/content/v1/items", new
+        {
+            libraryId = ContentSeed.EduivmeLibraryId, type = "Question", title = "Yanlış yer", schemaVersion = 1, body = QuestionJson("a", "b"),
+            classification = Placed(topic: FakeCurriculum.OtherLessonTopic)
+        }), HttpStatusCode.BadRequest);
+        Assert.Equal("Content.PlacementInvalid", wrong.GetProperty("code").GetString());
+        Assert.Equal("classification.topic", Assert.Single(wrong.GetProperty("issues").EnumerateArray()).GetProperty("path").GetString());
+
+        var created = await Json(await admin.PostAsJsonAsync("/api/content/v1/items", new
+        {
+            libraryId = ContentSeed.EduivmeLibraryId, type = "Question", title = "Arşivlenmiş kazanım", schemaVersion = 1, body = QuestionJson("a", "b"),
+            classification = Placed(outcome: FakeCurriculum.ArchivedOutcome)
+        }), HttpStatusCode.Created);
+        Assert.Contains(created.GetProperty("reviewIssues").EnumerateArray(), issue => issue.GetProperty("code").GetString() == "Curriculum.OutcomeArchived");
+        var id = created.GetProperty("id").GetGuid();
+        var submit = await Json(await admin.PostAsJsonAsync($"/api/content/v1/items/{id}/actions/submit",
+            new { revision = created.GetProperty("revision").GetInt32() }), HttpStatusCode.BadRequest);
+        Assert.Equal("Content.NotReadyForReview", submit.GetProperty("code").GetString());
+
+        var listed = await Json(await admin.GetAsync($"/api/content/v1/items?outcomeId={FakeCurriculum.ArchivedOutcome}"), HttpStatusCode.OK);
+        Assert.Equal(id, Assert.Single(listed.GetProperty("items").EnumerateArray()).GetProperty("id").GetGuid());
+    }
+
+    [Fact]
+    public async Task When_curriculum_service_is_away_the_place_waits_but_the_item_still_opens()
+    {
+        var admin = Client("SystemAdmin");
+        var created = await Json(await admin.PostAsJsonAsync("/api/content/v1/items", new
+        {
+            libraryId = ContentSeed.EduivmeLibraryId, type = "Question", title = "Bekleyen yer", schemaVersion = 1, body = QuestionJson("a", "b"),
+            classification = Placed()
+        }), HttpStatusCode.Created);
+        var id = created.GetProperty("id").GetGuid();
+
+        _curriculum.Away = true;
+        try
+        {
+            var classify = await admin.PutAsJsonAsync($"/api/content/v1/items/{id}/classification",
+                new { revision = created.GetProperty("revision").GetInt32(), classification = Placed() });
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, classify.StatusCode);
+            Assert.Contains("Curriculum.Unavailable", await classify.Content.ReadAsStringAsync());
+
+            var opened = await Json(await admin.GetAsync($"/api/content/v1/items/{id}"), HttpStatusCode.OK);
+            Assert.True(opened.GetProperty("classification").GetProperty("curriculumUnavailable").GetBoolean());
+            Assert.Equal(FakeCurriculum.Topic, opened.GetProperty("classification").GetProperty("classification").GetProperty("topicId").GetGuid());
+        }
+        finally
+        {
+            _curriculum.Away = false;
+        }
+    }
+
+    /// <summary>curriculum-service as the content service sees it: a small tree with one archived outcome.</summary>
+    private sealed class FakeCurriculum : ICurriculumDirectory
+    {
+        public static readonly Guid Lesson = Guid.Parse("7a0c0000-0000-4000-8000-000000000001");
+        public static readonly Guid Unit = Guid.Parse("7a0c0000-0000-4000-8000-000000000002");
+        public static readonly Guid Topic = Guid.Parse("7a0c0000-0000-4000-8000-000000000003");
+        public static readonly Guid Outcome = Guid.Parse("7a0c0000-0000-4000-8000-000000000004");
+        public static readonly Guid ArchivedOutcome = Guid.Parse("7a0c0000-0000-4000-8000-000000000005");
+        public static readonly Guid OtherLessonTopic = Guid.Parse("7a0c0000-0000-4000-8000-000000000006");
+
+        public volatile bool Away;
+
+        private static readonly Dictionary<Guid, CurriculumNode> Nodes = new()
+        {
+            [Lesson] = new(Lesson, "lesson", null, "Matematik", true, "Matematik", Lesson, 6, "LGS", null),
+            [Unit] = new(Unit, "unit", null, "Kesirlerle işlemler", true, "Matematik › Kesirlerle işlemler", Lesson, 6, "LGS", null),
+            [Topic] = new(Topic, "topic", null, "Kesirlerle toplama", true, "Matematik › Kesirlerle işlemler › Kesirlerle toplama", Lesson, 6, "LGS", null),
+            [Outcome] = new(Outcome, "outcome", "M.6.1.3.2", "Kesirlerle toplama yapar.", true, "M.6.1.3.2", null, null, null, null),
+            [ArchivedOutcome] = new(ArchivedOutcome, "outcome", "M.6.1.3.9", "Eski kazanım.", false, "M.6.1.3.9", null, null, null, null),
+            [OtherLessonTopic] = new(OtherLessonTopic, "topic", null, "Cümlenin öğeleri", true, "Türkçe › Cümle › Cümlenin öğeleri", Guid.NewGuid(), 8, "LGS", null)
+        };
+
+        public Task<IReadOnlyDictionary<Guid, CurriculumNode>> ResolveAsync(IEnumerable<Guid> ids, CancellationToken cancellationToken)
+        {
+            if (Away) throw new CurriculumUnavailableException();
+            IReadOnlyDictionary<Guid, CurriculumNode> found = ids.Distinct().Where(Nodes.ContainsKey).ToDictionary(id => id, id => Nodes[id]);
+            return Task.FromResult(found);
+        }
+
+        public Task<PlacementCheck> CheckAsync(ContentClassification classification, CancellationToken cancellationToken)
+        {
+            if (Away) throw new CurriculumUnavailableException();
+            var issues = new List<PlacementIssue>();
+            if (classification.TopicId is { } topic && (!Nodes.TryGetValue(topic, out var node) || node.LessonId != classification.LessonId))
+                issues.Add(new PlacementIssue("topic", "Curriculum.TopicNotInLesson", "Konu seçilen derste değil.", true));
+            for (var i = 0; i < classification.Outcomes.Count; i++)
+                if (Nodes.TryGetValue(classification.Outcomes[i].NodeId, out var outcome) && !outcome.IsActive)
+                    issues.Add(new PlacementIssue($"outcomes[{i}]", "Curriculum.OutcomeArchived", $"{outcome.Code} kazanımı arşivlenmiş.", false));
+            var nodes = classification.NodeIds.Where(Nodes.ContainsKey).Select(id => Nodes[id]).ToArray();
+            return Task.FromResult(new PlacementCheck(issues.All(issue => !issue.Blocking), issues, nodes));
+        }
     }
 }
