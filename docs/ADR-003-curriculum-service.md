@@ -315,6 +315,13 @@ YKS kapsamları, müfredat sürümleri) ile `curriculum_shadow_runs` ve `curricu
 sınav sonucu tetikleyicileri bir önceki geçişte (`StudentDataWithoutCatalogLinks`) kaldırılmıştı. Yedek şemanın silinmesi otomatik
 değildir: geçişten sonra müfredat servisinin üretimdeki verisi doğrulanınca elle yapılır (runbook bölüm 7).
 
+### C: içerik servisi ortak istemciyi kullanır (8 Aralık 2026)
+
+İçerik servisinin kendi HTTP istemcisi (`CurriculumDirectoryClient`) kaldırıldı. `ICurriculumDirectory` artık ortak istemcinin
+(`ICurriculumClient.ResolveAsync`, `CheckPlacementAsync`) ince bir uyarlayıcısı. Zaman aşımı, yeniden deneme, devre kesici,
+önbellek ve önbelleği tazeleme bütün servislerde aynı. Yer denetimi önbellekten cevaplanmaz. İstemcinin "ulaşılamıyor" hatası
+içerik servisinin kendi "biraz sonra yeniden deneyin" cevabına çevrilir.
+
 ### Koçluk envanteri (7 Aralık 2026)
 - Koçluk'taki müfredat tabloları: `study_catalog_exams`, `study_catalog_lessons`, `study_catalog_units`,
   `study_catalog_topics`, `official_curriculum_editions`, `official_curriculum_topics`, `study_catalog_outcomes`,
