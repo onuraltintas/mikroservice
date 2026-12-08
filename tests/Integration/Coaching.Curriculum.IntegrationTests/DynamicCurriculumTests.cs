@@ -137,7 +137,7 @@ public sealed class DynamicCurriculumTests
         Assert.Equal(source.Id,Assert.Single((await f.Service.ChildrenAsync("programTopics",program.Id,null,1,default,true)).Items).Id);
         await Assert.ThrowsAsync<NotSupportedException>(()=>f.Db.GetService<IMigrator>().MigrateAsync("20261016195911_DynamicCurriculumExams"));
         Assert.True(await f.Db.Set<OfficialCurriculumEdition>().AnyAsync(x=>x.Id==program.Id&&x.GradeNumber==null));
-        await Assert.ThrowsAsync<ArgumentException>(()=>new CoachingTopicSearchService(CurriculumMirror.ExamsOf(f.Db)).SearchAsync(null,null,"UNKNOWN",1,20));
+        await Assert.ThrowsAsync<ArgumentException>(()=>new CoachingTopicSearchService(new Shared.Curriculum.Testing.InMemoryCurriculumClient()).SearchAsync(null,null,"UNKNOWN",1,20));
         var invalid=StudyCatalogLesson.Create("test","bad-exam","Bilinmeyen",null,"BAD");f.Db.Add(invalid);
         await Assert.ThrowsAsync<DbUpdateException>(()=>f.Db.SaveChangesAsync());
     }

@@ -13,7 +13,7 @@ namespace Coaching.Curriculum.IntegrationTests;
 public sealed class AutomaticCompletedCreditsAndDeadlineTests
 {
     private static CoachingManualStudyPlanService Manual(CurriculumManagementTests.Fixture f)
-    {var access=new CoachingAccessPolicy(f.User);return new(f.Db,access,new CoachingAutomaticStudyPlanPreviewService(f.Db,access, curriculum: CurriculumMirror.ExamsOf(f.Db)),new CurriculumManagementTests.NoopPublisher());}
+    {var access=new CoachingAccessPolicy(f.User);return new(f.Db,access,new CoachingAutomaticStudyPlanPreviewService(f.Db,access, curriculum: CurriculumMirror.ExamsOf(f.Db)),new CurriculumManagementTests.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(f.Db));}
     private static async Task<AutomaticStudyPreviewRequest> Input(CurriculumManagementTests.Fixture f)
     {
         var plan=await f.Db.StudyPlanRevisions.FirstAsync();f.User.UserId=plan.StudentId;f.User.Roles=["Student"];
