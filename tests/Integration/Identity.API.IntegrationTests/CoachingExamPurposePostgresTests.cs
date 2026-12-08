@@ -50,7 +50,7 @@ public sealed class CoachingExamPurposePostgresTests
             var english = Lesson("yds-en", "YDS İngilizce", "YDS"); var general = Lesson("ags-gy", "Sözel Yetenek", "AGS");
             var field = Lesson("oabt-ozel", "Özel Eğitim Alan Bilgisi", "OABT_OZEL"); var lgs = Lesson("lgs-mat", "Matematik", "LGS");
             var otherField = Lesson("oabt-tur", "Türkçe Alan Bilgisi", "OABT_TUR");
-            db.AddRange(english, general, field, otherField, lgs); await db.SaveChangesAsync();
+            TestCatalog.For(db).AddRange(english, general, field, otherField, lgs); await db.SaveChangesAsync();
             foreach (var lesson in new[] { english, general, field, otherField, lgs })
             {
                 var unit = StudyCatalogUnit.Create("test", lesson.SourceId + "-u", lesson.Id, "Ünite", 1); unit.SetActive(true);

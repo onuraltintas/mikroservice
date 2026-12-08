@@ -25,7 +25,7 @@ public sealed class CoachingTopicSearchTests(PostgresFixture postgres)
             var child = StudyCatalogTopic.Create("test", "c", lesson.Id, unit.Id, "100% Numbers", parent.Id, 1);
             var other = StudyCatalogTopic.Create("test", "o", lesson.Id, unit.Id, "Other", null, 2, 30);
             TestCatalog.For(db).AddRange(lesson, unit, parent, child, other);
-            foreach (var entry in db.ChangeTracker.Entries()) entry.Property("IsActive").CurrentValue = true;
+            foreach (var record in TestCatalog.For(db).All<object>()) record.GetType().GetProperty("IsActive")!.SetValue(record, true);
             await db.SaveChangesAsync();
             db.ChangeTracker.Clear();
             var service = new CoachingTopicSearchService(Coaching.Curriculum.IntegrationTests.CurriculumMirror.ExamsOf(db));
