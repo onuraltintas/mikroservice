@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using Content.API;
 using Content.Application;
 using Content.Infrastructure;
+using EduPlatform.Shared.Curriculum;
 using EduPlatform.Shared.Infrastructure.Extensions;
 using EduPlatform.Shared.Infrastructure.Observability;
 using EduPlatform.Shared.Security.Extensions;
@@ -33,12 +34,10 @@ builder.Services.AddScoped<IContentLibraries, ContentLibraries>();
 builder.Services.AddScoped<IContentItems, ContentItems>();
 // The curriculum lives in curriculum-service only; this service asks it (ADR-003 amendment, 07.12.2026).
 InternalServiceAuthentication.ValidateConfiguration(builder.Configuration);
+// ADR-003 C: only through the shared client (timeout, retry, circuit breaker, cache; Services:CurriculumService).
 builder.Services.AddMemoryCache(options => options.SizeLimit = 20_000);
-builder.Services.AddHttpClient<ICurriculumDirectory, CurriculumDirectoryClient>(client =>
-{
-    client.BaseAddress = new Uri(builder.Configuration["Services:CurriculumService"] ?? "http://curriculum-service:8080/");
-    client.Timeout = TimeSpan.FromSeconds(5);
-});
+builder.Services.AddCurriculumClient(builder.Configuration);
+builder.Services.AddScoped<ICurriculumDirectory, CurriculumDirectory>();
 builder.Services.AddEduPlatformOpenTelemetry(builder.Configuration, builder.Environment, "EduPlatform.Content");
 
 builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));

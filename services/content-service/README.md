@@ -14,6 +14,13 @@ aşamalar: [ADR-002](../../docs/ADR-002-content-service.md). Kazanım ağacı ay
 - Yetki: `SystemAdmin`. Yazar ve inceleyici izinleri F1'de.
 - Sağlık: `/health/live`, `/health/ready` (veritabanı).
 
+## Müfredat
+
+Müfredat yalnız müfredat servisindedir; içerik servisi soru ve içeriklerin yerini kimlikle saklar. Ad, yol ve yer denetimini
+ortak istemciden (`shared/EduPlatform.Shared.Curriculum`) ister. İstemci zaman aşımını, kısa yeniden denemeyi, devre kesiciyi
+ve bellek önbelleğini üstlenir. Müfredat servisine kısa süre ulaşılamazsa son bilinen adlar gösterilir; yer denetimi o sırada
+yapılamaz ve "biraz sonra yeniden deneyin" cevabı döner. Ayar: `Services:CurriculumService` ve `INTERNAL_SERVICE_API_KEY`.
+
 ## Yerelde çalıştırma
 
 Servis bütün aşamalar bitene kadar üretimde çalışmaz; yalnız geliştirme overlay'iyle açılır:

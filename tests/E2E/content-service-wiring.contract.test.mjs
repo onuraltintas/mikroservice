@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 
 // İçerik servisi (ADR-002, 07.12.2026) is built in stages F0–F5 and goes live in one release at the end.
 // Until then it must stay out of every environment that does not use its development overlay.
@@ -52,4 +52,17 @@ test('CI builds, tests and checks the migrations of the content service', () => 
   assert.match(ci, /--project services\/content-service\/Content\.Infrastructure\/Content\.Infrastructure\.csproj/);
   assert.match(ci, /dockerfile: services\/content-service\/Dockerfile/);
   assert.match(ci, /node --test tests\/E2E\/content-service-wiring\.contract\.test\.mjs/);
+});
+
+// ADR-003 C (08.12.2026): the content service reads the curriculum only through the shared client, like every service.
+test('the content service asks the curriculum only through the shared client', () => {
+  const api = 'services/content-service/Content.API/';
+  assert.equal(existsSync(new URL(`../../${api}CurriculumDirectoryClient.cs`, import.meta.url)), false, 'No own HTTP client to curriculum-service.');
+  const program = readFileSync(new URL(`../../${api}Program.cs`, import.meta.url), 'utf8');
+  assert.match(program, /AddCurriculumClient\(builder\.Configuration\)/);
+  assert.match(program, /AddScoped<ICurriculumDirectory, CurriculumDirectory>\(\)/);
+  assert.doesNotMatch(program, /internal\/curriculum\/v1/);
+  assert.match(readFileSync(new URL(`../../${api}Content.API.csproj`, import.meta.url), 'utf8'), /EduPlatform\.Shared\.Curriculum\.csproj/);
+  for (const file of ['CurriculumDirectory.cs', 'ContentEndpoints.cs'])
+    assert.doesNotMatch(readFileSync(new URL(`../../${api}${file}`, import.meta.url), 'utf8'), /HttpClient|internal\/curriculum/, file);
 });

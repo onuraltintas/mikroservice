@@ -12,6 +12,7 @@
     <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore" />
     <ProjectReference Include="../Content.Infrastructure/Content.Infrastructure.csproj" />
     <ProjectReference Include="../../../shared/EduPlatform.Shared.Contracts/EduPlatform.Shared.Contracts.csproj" />
+    <ProjectReference Include="../../../shared/EduPlatform.Shared.Curriculum/EduPlatform.Shared.Curriculum.csproj" />
     <ProjectReference Include="../../../shared/EduPlatform.Shared.Infrastructure/EduPlatform.Shared.Infrastructure.csproj" />
     <ProjectReference Include="../../../shared/EduPlatform.Shared.Security/EduPlatform.Shared.Security.csproj" />
   </ItemGroup>
