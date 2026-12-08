@@ -32,6 +32,15 @@ if (migrationOnly)
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<IContentLibraries, ContentLibraries>();
 builder.Services.AddScoped<IContentItems, ContentItems>();
+// ADR-002 F1: uploaded files. Production stores them in MinIO (Content:Assets:Provider=S3); development and tests in a folder.
+var assetOptions = builder.Configuration.GetSection(AssetStorageOptions.Section).Get<AssetStorageOptions>() ?? new AssetStorageOptions();
+builder.Services.AddSingleton(assetOptions);
+if (string.Equals(assetOptions.Provider, "S3", StringComparison.OrdinalIgnoreCase))
+    builder.Services.AddHttpClient<IAssetStorage, S3AssetStorage>(client => client.Timeout = TimeSpan.FromMinutes(5));
+else
+    builder.Services.AddSingleton<IAssetStorage, FileAssetStorage>();
+builder.Services.AddScoped<IContentAssets, ContentAssets>();
+builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(options => options.MultipartBodyLengthLimit = ContentEndpoints.MaxUploadBytes);
 // The curriculum lives in curriculum-service only; this service asks it (ADR-003 amendment, 07.12.2026).
 InternalServiceAuthentication.ValidateConfiguration(builder.Configuration);
 // ADR-003 C: only through the shared client (timeout, retry, circuit breaker, cache; Services:CurriculumService).

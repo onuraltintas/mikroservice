@@ -71,3 +71,14 @@ her yerde ayrı ayrı çözülüyor.
   da incelemeye gönderen kişi onu onaylayamaz (`Content.SelfReview`); tek kişilik ekip `Content:Review:AllowSelfApproval`
   ile buna izin verebilir. Geri gönderme gerekçe ister (5–2000 karakter).
 
+## F1 ilerleme: dosyalar (9 Aralık 2026)
+
+- `POST /api/content/v1/assets` (yazar): türü dosyanın ilk baytlarından belirlenir (PNG, JPEG, GIF, WebP, MP3, PDF; SVG
+  reddedilir), sınırlar görsel 10 MB, ses 200 MB, PDF 50 MB. Bayt nesne deposunda SHA-256 adıyla durur
+  (`ab/abcdef…`); aynı dosya bir kütüphanede bir kez saklanır. Varlık değişmez; düzeltilmiş görsel yeni varlıktır.
+- `GET /assets`, `/assets/{id}`, `/assets/{id}/file` (stüdyo): dosya `immutable`, `nosniff` ve korumalı
+  (sandbox CSP) döner.
+- Depo: üretimde MinIO (`Content:Assets:Provider=S3`, AWS imza sürüm 4, yol biçimi; kova ilk kullanımda açılır),
+  geliştirmede overlay'deki `content-minio`, testlerde klasör. MinIO istemcisi CI'da gerçek MinIO kapsayıcısıyla sınanır.
+- İncelemeye gönderirken gövdenin işaret ettiği her `assetId` aynı kütüphanede yüklü olmalıdır (`Content.AssetMissing`).
+

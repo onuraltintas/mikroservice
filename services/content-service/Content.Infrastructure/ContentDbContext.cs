@@ -18,6 +18,7 @@ public sealed class ContentDbContext(DbContextOptions<ContentDbContext> options)
     public DbSet<ContentLibrary> Libraries => Set<ContentLibrary>();
     public DbSet<ContentItem> Items => Set<ContentItem>();
     public DbSet<ContentVersion> Versions => Set<ContentVersion>();
+    public DbSet<ContentAsset> Assets => Set<ContentAsset>();
 
     /// <summary>The statuses of a version that is still open for editing or review; one per item at most.</summary>
     public const string OpenVersionFilter = "\"Status\" IN ('Draft', 'InReview', 'Approved')";
@@ -90,6 +91,20 @@ public sealed class ContentDbContext(DbContextOptions<ContentDbContext> options)
             entity.HasIndex(version => new { version.ContentItemId, version.VersionNo }).IsUnique();
             entity.HasIndex(version => version.ContentItemId, "ux_versions_one_open").IsUnique().HasFilter(OpenVersionFilter);
             entity.HasIndex(version => version.ContentHash);
+        });
+
+        modelBuilder.Entity<ContentAsset>(entity =>
+        {
+            entity.ToTable("assets", table => table.HasCheckConstraint("ck_asset_size", "\"SizeBytes\" > 0"));
+            entity.HasKey(asset => asset.Id);
+            entity.Property(asset => asset.Id).ValueGeneratedNever();
+            entity.Property(asset => asset.Sha256).HasMaxLength(64).IsFixedLength().IsRequired();
+            entity.Property(asset => asset.MediaType).HasMaxLength(100).IsRequired();
+            entity.Property(asset => asset.OriginalName).HasMaxLength(ContentAsset.MaxNameLength).IsRequired();
+            entity.Ignore(asset => asset.StorageKey);
+            entity.HasIndex(asset => new { asset.LibraryId, asset.Sha256 }).IsUnique();
+            entity.HasIndex(asset => new { asset.LibraryId, asset.CreatedAt });
+            entity.HasOne<ContentLibrary>().WithMany().HasForeignKey(asset => asset.LibraryId).OnDelete(DeleteBehavior.Restrict);
         });
     }
 }

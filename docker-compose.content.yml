@@ -20,6 +20,24 @@ services:
       retries: 10
     networks: [edu-network]
 
+  # ADR-002 F1: uploaded files (images, audio, PDF) in S3-compatible object storage, as in production.
+  content-minio:
+    image: minio/minio:latest
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: content
+      MINIO_ROOT_PASSWORD: ${CONTENT_MINIO_PASSWORD:?Set a separate content object storage password}
+    ports:
+      - "127.0.0.1:${CONTENT_MINIO_CONSOLE_PORT:-9011}:9001"
+    volumes:
+      - content_assets:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [edu-network]
+
   content-migrations:
     build:
       context: .
@@ -51,11 +69,18 @@ services:
       # The curriculum lives in curriculum-service only; the content service asks it (ADR-003 amendment, 07.12.2026).
       Services__CurriculumService: http://curriculum-service:8080/
       INTERNAL_SERVICE_API_KEY: ${INTERNAL_SERVICE_API_KEY:?Set the shared internal service key}
+      Content__Assets__Provider: S3
+      Content__Assets__Endpoint: http://content-minio:9000
+      Content__Assets__Bucket: content-assets
+      Content__Assets__AccessKey: content
+      Content__Assets__SecretKey: ${CONTENT_MINIO_PASSWORD:?Set a separate content object storage password}
     ports:
       - "127.0.0.1:${CONTENT_PORT:-5012}:8080"
     depends_on:
       content-migrations:
         condition: service_completed_successfully
+      content-minio:
+        condition: service_healthy
     networks: [edu-network]
 
   api-gateway:
@@ -65,3 +90,4 @@ services:
 
 volumes:
   content_data:
+  content_assets:
