@@ -1,4 +1,6 @@
 using Coaching.Domain.Entities;
+using TargetSchool = Curriculum.Domain.TargetSchool;
+using TargetUniversityProgram = Curriculum.Domain.TargetUniversityProgram;
 
 namespace Identity.API.IntegrationTests;
 
@@ -42,14 +44,14 @@ public sealed class CoachingCatalogEditingTests
     {
         var school = TargetSchool.Create("approved", "s", "School", "Ankara", "Çankaya", 400);
         school.SetVerifiedLocation("06", "123");
-        Assert.Throws<ArgumentOutOfRangeException>(() => school.Edit("New", 501, 2025));
+        Assert.Throws<EduPlatform.Shared.Kernel.Exceptions.BusinessRuleException>(() => school.Edit("New", 501, 2025));
         Assert.Equal("School", school.Name);
         school.Edit("New school", 450, 2025);
         school.SetActive(true);
         Assert.Equal("123", school.DistrictId);
         Assert.True(school.IsActive);
         var program = TargetUniversityProgram.Create("u", "University", "Program", null, "Bachelor", "SAY");
-        Assert.Throws<ArgumentException>(() => program.UpdateOfficial("", "New", "u", null, "Bachelor", "SAY"));
+        Assert.Throws<EduPlatform.Shared.Kernel.Exceptions.BusinessRuleException>(() => program.UpdateOfficial("", "New", "u", null, "Bachelor", "SAY"));
         Assert.Equal("Program", program.Name);
         program.UpdateOfficial("New university", "New program", "123", null, "Bachelor", "EA");
         program.SetActive(true);

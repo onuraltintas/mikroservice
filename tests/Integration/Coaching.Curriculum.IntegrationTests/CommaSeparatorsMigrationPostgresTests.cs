@@ -19,11 +19,11 @@ public sealed class CommaSeparatorsMigrationPostgresTests
         var review = StudyPlanTask.Create(plan, new(2026, 10, 20), "Tekrar · Çarpanlar", 10, topic.Id);
         review.SetPlanDecision("Spaced", "Öne almak istediğin konu · Bu dersi zor bulduğun için süre artırıldı");
         var own = StudyPlanTask.Create(plan, new(2026, 10, 21), "Benim · notum", 30);
-        var program = TargetUniversityProgram.Create("p-test", "Ankara Üniversitesi", "Hukuk", null, "Bachelor", "EA"); program.SetActive(true);
-        var programGoal = AcademicGoal.Create(plan.StudentId, "Ankara Üniversitesi · Hukuk", GoalCategory.ExamPreparation); programGoal.SetCatalogTarget(program.Id, null);
+        // The goal names a university program of the curriculum service by id (ADR-003: no catalog copy in Koçluk).
+        var programGoal = AcademicGoal.Create(plan.StudentId, "Ankara Üniversitesi · Hukuk", GoalCategory.ExamPreparation); programGoal.SetCatalogTarget(Guid.NewGuid(), null);
         var ownGoal = AcademicGoal.Create(plan.StudentId, "Benim · hedefim", GoalCategory.ExamPreparation);
         var exam = StudyCatalogExam.Create("OABT_TEST", "ÖABT · TEST Kimya / Kimya Teknolojisi");
-        f.Db.AddRange(review, own, program, programGoal, ownGoal); await f.Db.SaveChangesAsync(); f.Db.ChangeTracker.Clear();
+        f.Db.AddRange(review, own, programGoal, ownGoal); await f.Db.SaveChangesAsync(); f.Db.ChangeTracker.Clear();
         // ADR-003 B4c moved Koçluk's exam table out of the coaching schema; it is back where it was when this migration ran.
         await f.Db.Database.ExecuteSqlRawAsync($"ALTER TABLE {Backup}.study_catalog_exams SET SCHEMA coaching");
         await LegacyRows.CatalogAsync(f.Db, exam);

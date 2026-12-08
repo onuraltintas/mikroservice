@@ -1,9 +1,9 @@
-using Coaching.Domain.Entities;
-using Coaching.Infrastructure.Data;
-using Microsoft.EntityFrameworkCore;
+using TargetSchool = Curriculum.Domain.TargetSchool;
+using TargetUniversityProgram = Curriculum.Domain.TargetUniversityProgram;
 
 namespace Identity.API.IntegrationTests;
 
+/// <summary>ADR-003 B4c-2: the target catalog is the curriculum service's; its entity keeps the rules Koçluk once had.</summary>
 public sealed class CoachingTargetCatalogTests
 {
     [Theory]
@@ -39,32 +39,14 @@ public sealed class CoachingTargetCatalogTests
     [Theory]
     [InlineData(-1)]
     [InlineData(501)]
-    public void School_RejectsInvalidScore(int score) => Assert.Throws<ArgumentOutOfRangeException>(
+    public void School_RejectsInvalidScore(int score) => Assert.Throws<EduPlatform.Shared.Kernel.Exceptions.BusinessRuleException>(
         () => TargetSchool.Create("catalog", "s1", "School", "City", "District", score));
 
     [Fact]
     public void Program_RejectsMissingIdentityAndUnknownProgramType()
     {
-        Assert.Throws<ArgumentException>(() => TargetUniversityProgram.Create("", "University", "Program", null, "Bachelor", "SAY"));
-        Assert.Throws<ArgumentException>(() => TargetUniversityProgram.Create("code", " ", "Program", null, "Bachelor", "SAY"));
-        Assert.Throws<ArgumentException>(() => TargetUniversityProgram.Create("code", "University", "Program", null, "Certificate", "SAY"));
-    }
-
-    [Fact]
-    public void Catalogs_UseCoachingSchemaAndUniqueActiveProgramCode()
-    {
-        using var db = new CoachingDbContext(new DbContextOptionsBuilder<CoachingDbContext>()
-            .UseNpgsql("Host=localhost;Database=unused;Username=unused;Password=unused").Options);
-        foreach (var type in new[] { typeof(TargetUniversityProgram), typeof(TargetSchool) })
-        {
-            var entity = db.Model.FindEntityType(type)!;
-            Assert.Equal("coaching", entity.GetSchema());
-            if (type == typeof(TargetUniversityProgram))
-                Assert.Contains(entity.GetIndexes(), index => index.IsUnique && index.Properties.Select(x => x.Name).SequenceEqual(new[] { "ProgramCode" })
-                    && index.GetFilter() == "\"ProgramCode\" IS NOT NULL AND \"IsActive\" = TRUE");
-            else
-                Assert.Contains(entity.GetIndexes(), index => index.IsUnique && index.Properties.Select(x => x.Name)
-                    .SequenceEqual(new[] { "Source", "SourceId" }));
-        }
+        Assert.Throws<EduPlatform.Shared.Kernel.Exceptions.BusinessRuleException>(() => TargetUniversityProgram.Create("", "University", "Program", null, "Bachelor", "SAY"));
+        Assert.Throws<EduPlatform.Shared.Kernel.Exceptions.BusinessRuleException>(() => TargetUniversityProgram.Create("code", " ", "Program", null, "Bachelor", "SAY"));
+        Assert.Throws<EduPlatform.Shared.Kernel.Exceptions.BusinessRuleException>(() => TargetUniversityProgram.Create("code", "University", "Program", null, "Certificate", "SAY"));
     }
 }

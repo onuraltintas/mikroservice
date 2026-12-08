@@ -117,10 +117,12 @@ kaldırılır. Koçluk'taki kopyanın tamamen kaldırılması ayrı ve isteğe b
 
 ## 7. B4c sonrası: yedek şemanın kaldırılması (elle, ayrı onayla)
 
-Koçluk'un `20261209090000_CurriculumCopyToBackupSchema` geçişi 17 eski katalog tablosunu `coaching_curriculum_backup` şemasına
-taşır. Şema şu koşullar sağlanmadan silinmez:
+Koçluk'un `20261209090000_CurriculumCopyToBackupSchema` geçişi 17 eski katalog tablosunu, `20261209100000_TargetCatalogToBackupSchema`
+geçişi (B4c-2) de eski hedef kataloğunu ve puan modellerini (`target_catalog`, `score_models`, `score_model_versions`)
+`coaching_curriculum_backup` şemasına taşır. Hedef aktarımı (`content-packs/target-import/v1`) ve müfredat aktarımı Koçluk'un
+`coaching` şemasından okur; ikisi de bu sürümden **önce** çalıştırılmış olmalıdır. Şema şu koşullar sağlanmadan silinmez:
 
-1. B4c sürümü en az bir tam hafta üretimde sorunsuz çalıştı (öğrenci planları, kazanım listesi, deneme sonuçları).
+1. B4c sürümü en az bir tam hafta üretimde sorunsuz çalıştı (öğrenci planları, kazanım listesi, deneme sonuçları, hedef seçimi ve puan tahmini).
 2. Müfredat servisinin üretim yedeği alındı ve geri yüklemesi denendi.
 3. Koçluk veritabanının yedeği alındı.
 
@@ -130,7 +132,7 @@ Sayım (yalnız sayı yazdırılır):
 SELECT table_name FROM information_schema.tables WHERE table_schema = 'coaching_curriculum_backup' ORDER BY 1;
 ```
 
-17 tablo görünmelidir. Sonra, Koçluk veritabanında:
+20 tablo görünmelidir. Sonra, Koçluk veritabanında:
 
 ```sql
 DROP SCHEMA coaching_curriculum_backup CASCADE;

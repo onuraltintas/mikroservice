@@ -14,6 +14,6 @@ public sealed class CoachingCatalogDesignContextTests
         Assert.Equal("127.0.0.1", connection.Host);
         Assert.Equal(1, connection.Port);
         Assert.Equal("coaching_design_only", connection.Database);
-        Assert.NotNull(db.Model.FindEntityType(typeof(Coaching.Domain.Entities.TargetSchool)));
+        Assert.NotNull(db.Model.FindEntityType(typeof(Coaching.Domain.Entities.AcademicGoal)));
     }
 }

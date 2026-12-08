@@ -8,25 +8,8 @@ namespace Coaching.Curriculum.IntegrationTests;
 
 public sealed class UnifiedTargetCatalogTests
 {
-    [Fact]
-    public void BothCatalogTypesMapToOnePhysicalTable()
-    {
-        using var db = new Coaching.Infrastructure.Data.CoachingDbContext(
-            new DbContextOptionsBuilder<Coaching.Infrastructure.Data.CoachingDbContext>().UseNpgsql("Host=localhost;Database=unused").Options);
-        Assert.Equal("target_catalog", db.Model.FindEntityType(typeof(TargetSchool))!.GetTableName());
-        Assert.Equal("target_catalog", db.Model.FindEntityType(typeof(TargetUniversityProgram))!.GetTableName());
-        Assert.DoesNotContain(db.Model.GetEntityTypes(), x => x.GetTableName() is "target_schools" or "target_university_programs" or "target_admission_batches" or "target_admission_records");
-    }
-
-    [Fact]
-    public void CatalogAndPlacementYearsStayIndependentAndMissingValuesRemainNull()
-    {
-        var p = TargetUniversityProgram.Create("code", "University", "Program", null, "Bachelor", "DIL");
-        p.UpdateDetails(Row(), 2026, null, null, "https://ogmmateryal.eba.gov.tr/mebi");
-        Assert.Equal("YDT", p.ScoreType); Assert.Equal(2026, p.CatalogYear);
-        Assert.Null(p.ScoreYear); Assert.Null(p.PlacementStage); Assert.Null(p.Quota);
-        Assert.Throws<ArgumentException>(() => p.UpdateDetails(Row() with { Percentile = 101 }, 2026, null, null, "https://meb.gov.tr"));
-    }
+    /// <summary>The last migration with Koçluk's target catalog in the coaching schema (ADR-003 B4c-2 moved it to the backup schema).</summary>
+    private const string LastWithTargets = "20261209090000_CurriculumCopyToBackupSchema";
 
     [CoachingPostgres.LocalPostgresFact]
     public async Task MigrationCopiesBothCatalogsAndPlacementDetailsWithoutChangingGoalIdentityOrVersion()
@@ -51,15 +34,15 @@ public sealed class UnifiedTargetCatalogTests
             VALUES({goal.Id},{goal.StudentId},{goal.Title},'ExamPreparation',0,FALSE,{schoolId},now(),0);
             """);
         var version = 0; DateTime? updated = null;
-        await db.GetService<IMigrator>().MigrateAsync(); db.ChangeTracker.Clear();
-        var school = await db.TargetSchools.SingleAsync(); var program = await db.TargetUniversityPrograms.SingleAsync();
-        Assert.Equal(schoolId, school.Id); Assert.Equal(programId, program.Id);
-        Assert.Equal(450, school.MinimumScore); Assert.Null(school.ScoreYear);
-        Assert.Equal(30, program.Quota); Assert.Equal(400, program.MinimumScore); Assert.Equal(12345, program.Rank);
-        Assert.Equal(2026, program.ScoreYear); Assert.Equal("Main", program.PlacementStage);
+        await db.GetService<IMigrator>().MigrateAsync(LastWithTargets); db.ChangeTracker.Clear();
+        // Koçluk's model no longer maps the catalog: its rows are read with SQL at this schema version.
+        Assert.Equal("School|450|", await db.Database.SqlQuery<string>(
+            $"SELECT concat_ws('|', \"CatalogType\", \"MinimumScore\"::int::text, coalesce(\"PlacementYear\"::text, '')) AS \"Value\" FROM coaching.target_catalog WHERE \"Id\" = {schoolId}").SingleAsync());
+        Assert.Equal("UniversityProgram|30|400|12345|2026|Main", await db.Database.SqlQuery<string>(
+            $"SELECT concat_ws('|', \"CatalogType\", \"Quota\", \"MinimumScore\"::int, \"Rank\", \"PlacementYear\", \"PlacementStage\") AS \"Value\" FROM coaching.target_catalog WHERE \"Id\" = {programId}").SingleAsync());
         var savedGoal = await db.AcademicGoals.SingleAsync();
         Assert.Equal(schoolId, savedGoal.TargetSchoolId); Assert.Equal(version, savedGoal.Version); Assert.Equal(updated, savedGoal.UpdatedAt);
-        Assert.Equal(2, await db.TargetCatalog.CountAsync());
+        Assert.Equal(2, await Count(db, "coaching"));
         await Assert.ThrowsAsync<Npgsql.PostgresException>(() => db.Database.ExecuteSqlInterpolatedAsync(
             $"UPDATE coaching.target_catalog SET \"ScoreType\"='LGS' WHERE \"Id\"={programId}"));
         await Assert.ThrowsAsync<Npgsql.PostgresException>(() => db.Database.ExecuteSqlInterpolatedAsync(
@@ -68,8 +51,16 @@ public sealed class UnifiedTargetCatalogTests
             $"UPDATE coaching.target_catalog SET \"ProvinceId\"='06' WHERE \"Id\"={schoolId}"));
         var oldTables = await db.Database.SqlQueryRaw<int>("SELECT count(*)::int AS \"Value\" FROM information_schema.tables WHERE table_schema='coaching' AND table_name IN ('target_schools','target_university_programs','target_admission_batches','target_admission_records')").SingleAsync();
         Assert.Equal(0, oldTables);
-        await db.GetService<IMigrator>().MigrateAsync(); Assert.Equal(2, await db.TargetCatalog.CountAsync());
+        // B4c-2: the catalog moves whole to the backup schema; the goal keeps its target id.
+        await db.GetService<IMigrator>().MigrateAsync();
+        Assert.Equal(2, await Count(db, "coaching_curriculum_backup"));
+        Assert.Equal(schoolId, (await db.AcademicGoals.AsNoTracking().SingleAsync()).TargetSchoolId);
+        await db.GetService<IMigrator>().MigrateAsync(LastWithTargets);
+        Assert.Equal(2, await Count(db, "coaching"));
     }
+
+    private static Task<int> Count(DbContext db, string schema) =>
+        db.Database.SqlQueryRaw<int>($"SELECT count(*)::int AS \"Value\" FROM {schema}.target_catalog").SingleAsync();
 
     [CoachingPostgres.LocalPostgresFact]
     public async Task SharedCatalogPreservesTargetOwnershipAndRejectsSelectingWrongCatalogKind()
@@ -94,6 +85,4 @@ public sealed class UnifiedTargetCatalogTests
         Assert.Equal(program.Id, changed.TargetUniversityProgramId); Assert.Null(changed.TargetSchoolId);
         await Assert.ThrowsAsync<EduPlatform.Shared.Kernel.Exceptions.BusinessRuleException>(() => service.ReplaceAsync(teacherGoal.Id, new(teacherGoal.Version, program.Id, null)));
     }
-
-    private static TargetAdmissionData Row() => new("code", "University", "Program", "YDT", null,null,null,"Bachelor",null,null,null,null,null,null,null,null,null,null);
 }
