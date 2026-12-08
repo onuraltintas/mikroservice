@@ -119,10 +119,9 @@ public sealed class CoachingOutcomePostgresTests
             var preserved = await db.StudyPlanTasks.SingleAsync(x => x.Id == oldWork.Id);
             Assert.Equal(25, preserved.ActualMinutes); Assert.Equal(8, preserved.ActualQuestions);
             Assert.Equal(StudyPlanStatus.Active, (await db.StudyPlanRevisions.SingleAsync(x => x.Id == oldPlan.Id)).Status);
-            await Assert.ThrowsAsync<DbUpdateException>(async () =>
-            {
-                db.Add(StudyPlanTaskOutcome.Create(plan.Tasks[0].Id, Guid.NewGuid(), estimate.Id, 5, "Catalog")); await db.SaveChangesAsync();
-            });
+            // ADR-003 B3.5: the outcome and estimate ids are the curriculum service's; the database no longer checks them against
+            // Koçluk's old copy (the services do, with the curriculum service).
+            db.Add(StudyPlanTaskOutcome.Create(plan.Tasks[0].Id, Guid.NewGuid(), estimate.Id, 5, "Catalog")); await db.SaveChangesAsync();
             db.ChangeTracker.Clear();
             await db.StudyPlanTasks.Where(x => x.RevisionId == plan.Id).ExecuteDeleteAsync();
             Assert.Empty(await db.Set<StudyPlanTaskOutcome>().ToArrayAsync());
