@@ -29,8 +29,8 @@ public static class CoachingFixtures
         {
             Db = database ?? new(new DbContextOptionsBuilder<CoachingDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).ConfigureWarnings(x => x.Ignore(InMemoryEventId.TransactionIgnoredWarning)).Options);
             Catalog = new TestCatalog(Db);
-            if (database == null)
-                foreach (var code in new[] { "LGS", "TYT", "AYT", "YDT", "TDP" }) Catalog.Add(StudyCatalogExam.Create(code,code));
+            // The curriculum service's seeded exams (B4c: a Postgres test no longer finds them in Koçluk's tables).
+            foreach (var code in new[] { "LGS", "TYT", "AYT", "YDT", "TDP" }) Catalog.Add(StudyCatalogExam.Create(code,code));
         }
         /// <summary>ADR-003 B4b: the curriculum of the test (never saved into Koçluk's database); Koçluk reads it through the client.</summary>
         public TestCatalog Catalog { get; }

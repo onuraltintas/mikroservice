@@ -99,7 +99,7 @@ public sealed class CoachingManualStudyPlanTests(PostgresFixture postgres)
                 await using var separate = new CoachingDbContext(options);
                 try
                 {
-                    await new CoachingManualStudyPlanService(separate, new CoachingAccessPolicy(actor), new CoachingAutomaticStudyPlanPreviewService(separate, new CoachingAccessPolicy(actor), curriculum: Coaching.Curriculum.IntegrationTests.CurriculumMirror.ExamsOf(separate)), new RecordingStudyPublisher(), curriculum: Coaching.Curriculum.IntegrationTests.CurriculumMirror.ExamsOf(separate)).PublishAsync(next.Id, next.Version);
+                    await new CoachingManualStudyPlanService(separate, new CoachingAccessPolicy(actor), new CoachingAutomaticStudyPlanPreviewService(separate, new CoachingAccessPolicy(actor), curriculum: Coaching.Curriculum.IntegrationTests.CurriculumMirror.ExamsOf(db)), new RecordingStudyPublisher(), curriculum: Coaching.Curriculum.IntegrationTests.CurriculumMirror.ExamsOf(db)).PublishAsync(next.Id, next.Version);
                     return true;
                 }
                 catch (BusinessRuleException ex) when (ex.Code == "StudyPlanning.Conflict") { return false; }
