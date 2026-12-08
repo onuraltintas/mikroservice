@@ -40,8 +40,9 @@ test('the schema keeps Koçluk ids: the seeded exams use Koçluk\'s seed ids and
   const model = read('services/curriculum-service/Curriculum.Infrastructure/CurriculumModel.cs');
   for (const [index, code] of ['LGS', 'TYT', 'AYT', 'YDT', 'TDP'].entries())
     assert.match(model, new RegExp(`f0ca1000-0000-4000-8000-${String(index + 1).padStart(12, '0')}"\\), Code = "${code}"`));
-  const coaching = read('services/coaching-service/Coaching.Infrastructure/Data/Configurations/StudyCatalogConfigurations.cs');
-  assert.match(coaching, /f0ca1000-0000-4000-8000-\{i\+1:000000000000\}/, 'Koçluk seeds the same ids.');
+  // ADR-003 B4c: Koçluk no longer maps the catalog; the ids it seeded live on in its migration history.
+  const coaching = read('services/coaching-service/Coaching.Infrastructure/Data/Migrations/20261016195911_DynamicCurriculumExams.cs');
+  assert.match(coaching, /f0ca1000-0000-4000-8000-000000000001/, 'Koçluk seeded the same ids.');
   assert.doesNotMatch(model, /DeleteBehavior\.Cascade/, 'Nothing in the tree is deleted by cascade.');
 });
 

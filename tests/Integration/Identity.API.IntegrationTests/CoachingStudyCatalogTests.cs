@@ -44,16 +44,13 @@ public sealed class CoachingStudyCatalogTests
     }
 
     [Fact]
-    public void Model_UsesCoachingSchemaAndRestrictsCrossLessonTopicReferences()
+    public void ModelHasNoCatalogTables_AndTheMigrationsKeepTheirHistory()
     {
         using var db = new CoachingDbContext(new DbContextOptionsBuilder<CoachingDbContext>()
             .UseNpgsql("Host=localhost;Database=unused;Username=unused;Password=unused").Options);
-        var topic = db.Model.FindEntityType(typeof(StudyCatalogTopic))!;
-        Assert.Equal("coaching", topic.GetSchema());
-        Assert.Contains(topic.GetForeignKeys(), key => key.Properties.Select(p => p.Name)
-            .SequenceEqual(new[] { "UnitId", "LessonId" }));
-        Assert.Contains(topic.GetForeignKeys(), key => key.Properties.Select(p => p.Name)
-            .SequenceEqual(new[] { "ParentId", "UnitId", "LessonId" }));
+        // ADR-003 B4c: the curriculum is the curriculum service's; Koçluk's model has no catalog tables any more. Their history
+        // stays in the migrations, and the last one moves them to a backup schema.
+        Assert.Null(db.Model.FindEntityType(typeof(StudyCatalogTopic)));
         var script = db.GetService<IMigrator>().GenerateScript("20260930193749_AddCoachingBankTransferRequestReferenceIndex");
         Assert.Contains("CREATE TABLE coaching.study_catalog_lessons", script);
         Assert.Contains("CREATE TABLE coaching.study_catalog_units", script);
@@ -62,5 +59,6 @@ public sealed class CoachingStudyCatalogTests
         Assert.DoesNotContain("INSERT INTO coaching.study_catalog_units", script);
         Assert.DoesNotContain("INSERT INTO coaching.study_catalog_topics", script);
         Assert.Contains("INSERT INTO coaching.study_catalog_exams", script);
+        Assert.Contains("ALTER TABLE coaching.study_catalog_topics SET SCHEMA coaching_curriculum_backup;", script);
     }
 }

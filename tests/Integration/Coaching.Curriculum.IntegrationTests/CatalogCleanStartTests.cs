@@ -25,6 +25,7 @@ public sealed class CatalogCleanStartTests
     {
         await using var f=new CoachingFixtures.Fixture();
         Assert.DoesNotContain(f.Db.Model.GetEntityTypes(),x=>x.GetTableName()=="study_catalog_lesson_groups");
-        Assert.Null(f.Db.Model.FindEntityType(typeof(StudyCatalogLesson))!.FindProperty("GroupId"));
+        // ADR-003 B4c: Koçluk's model has no curriculum tables at all; lessons are the curriculum service's.
+        Assert.Null(f.Db.Model.FindEntityType(typeof(StudyCatalogLesson)));
     }
 }

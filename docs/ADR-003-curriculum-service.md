@@ -295,13 +295,25 @@ ve `tools/Coaching.Catalog` aracı, gölge karşılaştırma ve değişiklik ak�
 `curriculum-sync` uçları), 409 koruması (`CurriculumOwnedWrite`) ve okul yönetimi uçları. Gateway'deki katalog/kazanım aktarım rotaları
 kaldırıldı. Öğrencinin kazanım listesi ve otomatik plan `StudyOutcomeReader` ile müfredat servisinden okur.
 
-Kalanlar (B4b/B4c): Koçluk'un eski katalog tabloları ve varlıkları (testler hâlâ `CurriculumMirror` ile bu tablolardan test
+Kalanlar (B4b/B4c, aşağıda tamamlandı): Koçluk'un eski katalog tabloları ve varlıkları (testler hâlâ `CurriculumMirror` ile bu tablolardan test
 istemcisini dolduruyor), `curriculum_shadow_runs` ve `curriculum_sync_log` tabloları. Deneme bölüm kuralları
 (`PracticeExamRules`) kod içi sabit profillerdir, Koçluk tablosu okumaz; müfredat servisinin `exam-formats` okumasıyla aynı
 kalması B4b'de bir sözleşme testiyle denetlenir.
 
 Yönetimle ilgili Koçluk testleri silindi; aynı kurallar müfredat servisinin testlerindedir. Öğrenci tarafındaki kazanım planlama
 testleri (`CoachingOutcomePlanningTests`) verilerini doğrudan geçiş tablolarına yazacak biçimde yeniden yazıldı.
+
+### B4b–B4c: Koçluk'un katalog tabloları modelden çıktı (8 Aralık 2026)
+
+B4b: Koçluk testleri müfredatı veritabanından değil, bellekteki test kataloğundan (`TestCatalog`) okur; kayıtlar
+`CurriculumMirror.Project` ile test istemcisine aktarılır. Eski şemayı sınayan geçiş testleri tablolara yazmaya devam eder.
+
+B4c: Koçluk'un modelinden müfredat varlıkları (ders, ünite, konu, sınav ve oturumları, kazanımlar, resmî program, süre tahminleri,
+YKS kapsamları, müfredat sürümleri) ile `curriculum_shadow_runs` ve `curriculum_sync_log` çıkarıldı. Geçiş
+`20261209090000_CurriculumCopyToBackupSchema` bu 17 tabloyu silmez; olduğu gibi `coaching_curriculum_backup` şemasına taşır
+(`ALTER TABLE … SET SCHEMA`). Geri alma tabloları `coaching` şemasına geri taşır. Öğrenci verilerinin bu tablolara bağları ve
+sınav sonucu tetikleyicileri bir önceki geçişte (`StudentDataWithoutCatalogLinks`) kaldırılmıştı. Yedek şemanın silinmesi otomatik
+değildir: geçişten sonra müfredat servisinin üretimdeki verisi doğrulanınca elle yapılır (runbook bölüm 7).
 
 ### Koçluk envanteri (7 Aralık 2026)
 - Koçluk'taki müfredat tabloları: `study_catalog_exams`, `study_catalog_lessons`, `study_catalog_units`,

@@ -1,3 +1,5 @@
+// ADR-003 B4c: Koçluk's old curriculum copy, kept only for the tests. The curriculum service owns the curriculum; tests build
+// theirs with these familiar types in a TestCatalog (and, for migrations of old schemas, in the old tables via LegacyRows).
 namespace Coaching.Domain.Entities;
 
 /// <summary>A session of an exam in an admin's edit: an existing session keeps its id, a new one has none.</summary>

@@ -5,16 +5,6 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Coaching.Infrastructure.Data.Configurations;
 
-public sealed class CurriculumVersionConfiguration : IEntityTypeConfiguration<CurriculumVersion>
-{
-    public void Configure(EntityTypeBuilder<CurriculumVersion> b)
-    {
-        b.ToTable("curriculum_versions", t => t.HasCheckConstraint("ck_curriculum_years", "\"ValidFromYear\" BETWEEN 2000 AND 2200 AND \"ValidToYear\" BETWEEN \"ValidFromYear\" AND 2200"));
-        b.HasKey(x => x.Id); b.HasIndex(x => x.Code).IsUnique(); b.Property(x => x.Version).IsConcurrencyToken();
-        b.Property(x => x.Code).HasMaxLength(100); b.Property(x => x.Name).HasMaxLength(300);
-        b.Property(x => x.VersionLabel).HasMaxLength(100); b.Property(x => x.Source).HasMaxLength(300); b.Property(x => x.SourceUrl).HasMaxLength(1000);
-    }
-}
 public sealed class StudentLearningContextConfiguration : IEntityTypeConfiguration<StudentLearningContext>
 {
     public void Configure(EntityTypeBuilder<StudentLearningContext> b)

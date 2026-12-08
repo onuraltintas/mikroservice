@@ -30,3 +30,18 @@ test('the student side reads published outcomes through the shared client', () =
   assert.match(read(controllers + 'StudyOutcomeCatalogController.cs'), /StudyOutcomeReader\.ReadPublishedAsync\(curriculum,/);
   assert.match(read('.github/workflows/ci.yml'), /node --test tests\/E2E\/curriculum-cutover\.contract\.test\.mjs/);
 });
+
+// ADR-003 B4c (08.12.2026): Koçluk's model has no catalog tables. The migration moves them whole to a backup schema
+// (nothing is deleted); dropping that schema is a manual step after the cut-over is verified.
+test('Koçluk\'s catalog tables leave its model and are kept in a backup schema', () => {
+  const infra = 'services/coaching-service/Coaching.Infrastructure/Data/';
+  const context = read(infra + 'CoachingDbContext.cs');
+  assert.doesNotMatch(context, /DbSet<(StudyCatalog\w*|OfficialCurriculum\w*|OutcomeDurationEstimate|CurriculumVersion|CurriculumShadowRun|CurriculumSyncEntry)>/);
+  assert.doesNotMatch(read(infra + 'Migrations/CoachingDbContextModelSnapshot.cs'), /"coaching\.study_catalog_|ToTable\("study_catalog_/);
+  const migration = read(infra + 'Migrations/20261209090000_CurriculumCopyToBackupSchema.cs');
+  assert.match(migration, /BackupSchema = "coaching_curriculum_backup"/);
+  assert.match(migration, /SET SCHEMA/);
+  assert.doesNotMatch(migration, /DROP TABLE|DropTable\(/, 'The tables are moved, not dropped.');
+  for (const file of ['StudyCatalog.cs', 'StudyCatalogOutcome.cs', 'CurriculumShadowRun.cs', 'CurriculumSyncEntry.cs'])
+    assert.equal(existsSync(new URL(`../../services/coaching-service/Coaching.Domain/Entities/${file}`, import.meta.url)), false, file);
+});
