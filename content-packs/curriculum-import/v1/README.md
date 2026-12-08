@@ -18,8 +18,12 @@ Gerçek PostgreSQL üzerinde prova: `tests/E2E/curriculum-import.postgres.test.m
 - **Aktarılır:** sınavlar, müfredat sürümleri, ders, ünite, konu, resmî program baskıları ve konuları,
   kazanımlar ve kaynak kimlikleri, konu–kazanım bağlantıları (onay durumu ve inceleyeniyle), YKS kapsamı,
   program–ders bağları.
-- **Koçluk'ta kalır:** konu süresi (`EstimatedMinutes`), verim ağırlığı (`YieldWeight`), kazanım süre
-  tahminleri ve süre payları, sınav oturumları ve tarihleri, hedef kataloğu, puan modelleri.
+- **Çalışma verisi de aktarılır** (ADR-003 B1, 07.12.2026: müfredatı anlatan çalışma verisi müfredat servisinindir):
+  konu süresi (`EstimatedMinutes`) ve verim ağırlığı (`YieldWeight`), kazanım süre tahminleri ve konu–kazanım süre payları,
+  sınav oturumları ve tarihleri. Hedef kataloğu ve puan modelleri ayrı pakettedir: `content-packs/target-import/v1`.
+- **Koçluk'ta kalır:** yalnız öğrenci verisi (plan, görev, öğrenci bağlamı, seçilen hedefin kimliği).
+- **Sıra:** bu paket ve `target-import/v1`, Koçluk'un B4c ve B4c-2 geçişlerinden **önce** çalışır (o geçişler kaynak
+  tabloları `coaching_curriculum_backup` şemasına taşır).
 
 ## Sonuç ve hata
 
