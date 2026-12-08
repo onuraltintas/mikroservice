@@ -1,4 +1,5 @@
-using Coaching.Domain.Entities;
+using TargetSchool = Curriculum.Domain.TargetSchool;
+using TargetUniversityProgram = Curriculum.Domain.TargetUniversityProgram;
 using Coaching.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -40,13 +41,11 @@ public sealed class CoachingSchoolVerifiedLocationTests
     }
 
     [Fact]
-    public void IdentifiersHaveBoundedStorageWithoutCrossServiceForeignKeys()
+    public void KoclukKeepsNoSchoolCatalog()
     {
+        // ADR-003 B4c-2: schools are the curriculum service's (these rules are its entity's); Koçluk stores only the chosen id.
         using var db = new CoachingDbContext(new DbContextOptionsBuilder<CoachingDbContext>()
             .UseNpgsql("Host=localhost;Database=unused;Username=unused;Password=unused").Options);
-        var entity = db.Model.FindEntityType(typeof(TargetSchool))!;
-        Assert.Equal(20, entity.FindProperty(nameof(TargetSchool.ProvinceId))!.GetMaxLength());
-        Assert.Equal(20, entity.FindProperty(nameof(TargetSchool.DistrictId))!.GetMaxLength());
-        Assert.Empty(entity.GetForeignKeys());
+        Assert.DoesNotContain(db.Model.GetEntityTypes(), x => x.GetTableName() is "target_catalog" or "score_models" or "score_model_versions");
     }
 }

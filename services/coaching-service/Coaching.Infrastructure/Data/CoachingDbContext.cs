@@ -29,9 +29,6 @@ public class CoachingDbContext : DbContext
     public DbSet<CoachingTeacherProfile> CoachingTeacherProfiles => Set<CoachingTeacherProfile>();
     public DbSet<CoachingInstitutionMembership> CoachingInstitutionMemberships => Set<CoachingInstitutionMembership>();
     public DbSet<CoachingTeacherStudentAssignment> CoachingTeacherStudentAssignments => Set<CoachingTeacherStudentAssignment>();
-    public DbSet<TargetCatalogEntry> TargetCatalog => Set<TargetCatalogEntry>();
-    public DbSet<TargetUniversityProgram> TargetUniversityPrograms => Set<TargetUniversityProgram>();
-    public DbSet<TargetSchool> TargetSchools => Set<TargetSchool>();
     public DbSet<StudyPlanRevision> StudyPlanRevisions => Set<StudyPlanRevision>();
     public DbSet<StudyPlanTask> StudyPlanTasks => Set<StudyPlanTask>();
     public DbSet<StudyAvailability> StudyAvailability => Set<StudyAvailability>();

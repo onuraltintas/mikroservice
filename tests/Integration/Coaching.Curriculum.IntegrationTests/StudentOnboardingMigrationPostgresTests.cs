@@ -61,9 +61,8 @@ public sealed class StudentOnboardingMigrationPostgresTests
         await f.Db.Database.MigrateAsync();
         Assert.Contains("0 student profile(s) with first-login wizard answers and 1 goal(s)", refused.ToString());
         // The goal page's catalog target clears the wizard's target scores, so they no longer block the rollback.
-        var school = Coaching.Domain.Entities.TargetSchool.Create("meb", "pc-1", "Ankara Fen Lisesi", "ANKARA", "ÇANKAYA", 480, 2025);
-        f.Db.Add(school); await f.Db.SaveChangesAsync();
-        var tracked = await f.Db.AcademicGoals.SingleAsync(); tracked.SetCatalogTarget(null, school.Id); await f.Db.SaveChangesAsync(); f.Db.ChangeTracker.Clear();
+        // The school is the curriculum service's; the goal keeps its id (ADR-003).
+        var tracked = await f.Db.AcademicGoals.SingleAsync(); tracked.SetCatalogTarget(null, Guid.NewGuid()); await f.Db.SaveChangesAsync(); f.Db.ChangeTracker.Clear();
         // score_targets is a JSON array of at most two targets.
         await Assert.ThrowsAnyAsync<Exception>(() => f.Db.Database.ExecuteSqlRawAsync("""UPDATE coaching.academic_goals SET score_targets = '[{},{},{}]'::jsonb"""));
         await Assert.ThrowsAnyAsync<Exception>(() => f.Db.Database.ExecuteSqlRawAsync("""UPDATE coaching.academic_goals SET score_targets = '{}'::jsonb"""));

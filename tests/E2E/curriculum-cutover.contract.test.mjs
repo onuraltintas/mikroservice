@@ -45,3 +45,19 @@ test('Koçluk\'s catalog tables leave its model and are kept in a backup schema'
   for (const file of ['StudyCatalog.cs', 'StudyCatalogOutcome.cs', 'CurriculumShadowRun.cs', 'CurriculumSyncEntry.cs'])
     assert.equal(existsSync(new URL(`../../services/coaching-service/Coaching.Domain/Entities/${file}`, import.meta.url)), false, file);
 });
+
+// ADR-003 B4c-2 (08.12.2026): the target catalog and score models are the curriculum service's (B2); Koçluk keeps only the
+// chosen target's id. Its old tables move whole to the same backup schema.
+test('Koçluk\'s target catalog and score models leave its model and are kept in the backup schema', () => {
+  const infra = 'services/coaching-service/Coaching.Infrastructure/';
+  assert.doesNotMatch(read(infra + 'Data/CoachingDbContext.cs'), /DbSet<Target(CatalogEntry|School|UniversityProgram)>/);
+  assert.doesNotMatch(read(infra + 'Data/Migrations/CoachingDbContextModelSnapshot.cs'), /ToTable\("(target_catalog|score_models|score_model_versions)"/);
+  for (const file of ['Coaching.Domain/Entities/TargetCatalog.cs', 'Coaching.Domain/Entities/TargetAdmissions.cs',
+    'Coaching.Infrastructure/Data/Configurations/TargetCatalogConfigurations.cs', 'Coaching.Infrastructure/Configurations/CoachingScoreModelConfiguration.cs'])
+    assert.equal(existsSync(new URL(`../../services/coaching-service/${file}`, import.meta.url)), false, file);
+  assert.doesNotMatch(read('services/coaching-service/Coaching.Domain/Entities/CoachingScoreModel.cs'), /class CoachingScoreModel/);
+  const migration = read(infra + 'Data/Migrations/20261209100000_TargetCatalogToBackupSchema.cs');
+  assert.match(migration, /"score_model_versions", "score_models", "target_catalog"/);
+  assert.match(migration, /SET SCHEMA \{CurriculumCopyToBackupSchema\.BackupSchema\}/);
+  assert.doesNotMatch(migration, /DROP TABLE|DropTable\(|DROP SCHEMA/, 'Moved, not dropped.');
+});

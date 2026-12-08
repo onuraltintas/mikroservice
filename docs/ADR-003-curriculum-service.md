@@ -315,6 +315,17 @@ YKS kapsamları, müfredat sürümleri) ile `curriculum_shadow_runs` ve `curricu
 sınav sonucu tetikleyicileri bir önceki geçişte (`StudentDataWithoutCatalogLinks`) kaldırılmıştı. Yedek şemanın silinmesi otomatik
 değildir: geçişten sonra müfredat servisinin üretimdeki verisi doğrulanınca elle yapılır (runbook bölüm 7).
 
+### B4c-2: Koçluk'un hedef kataloğu ve puan modelleri modelden çıktı (8 Aralık 2026)
+
+LGS okulları, üniversite programları ve puan modelleri B2'den beri müfredat servisinin hedef ve yerleştirme modülündedir. B3'ten
+beri Koçluk onları ortak istemciyle okur. Koçluk'ta yalnız öğrencinin seçtiği hedefin kimliği kalır (`academic_goals`,
+`student_primary_goals`, profil); bu kimliklerin yabancı anahtarları `GoalTargetsWithoutCatalogLinks` geçişinde kaldırılmıştı.
+Koçluk modelinden `TargetCatalogEntry`, `TargetSchool`, `TargetUniversityProgram`, `CoachingScoreModel` ve
+`CoachingScoreModelVersion` çıkarıldı. Puan kuralları (`ScoreModelRules`, `MinRawScoreRules`) kod içi kurallar olarak kaldı.
+`20261209100000_TargetCatalogToBackupSchema` geçişi `target_catalog`, `score_models` ve `score_model_versions` tablolarını
+B4c'deki gibi silmeden `coaching_curriculum_backup` şemasına taşır. Okul ve program varlık testleri müfredat servisinin
+varlıklarına çevrildi.
+
 ### C: içerik servisi ortak istemciyi kullanır (8 Aralık 2026)
 
 İçerik servisinin kendi HTTP istemcisi (`CurriculumDirectoryClient`) kaldırıldı. `ICurriculumDirectory` artık ortak istemcinin
