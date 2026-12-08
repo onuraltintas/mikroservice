@@ -64,6 +64,22 @@ public static class CurriculumEndpoints
             tools.ExamSessionsAsync(id, cancellationToken));
         management.MapPut("/exams/{id:guid}/sessions", (Guid id, CurriculumExamSessionsRequest request, ClaimsPrincipal user, ICurriculumTools tools,
             CancellationToken cancellationToken) => tools.SaveExamSessionsAsync(id, request, UserId(user), cancellationToken));
+        // ADR-003 A4a: duration estimates, topic minutes and yield weights, and the quality report, moved from Koçluk.
+        management.MapGet("/outcomes/{id:guid}/estimates", (Guid id, ICurriculumTools tools, CancellationToken cancellationToken) =>
+            tools.EstimatesAsync(id, cancellationToken));
+        management.MapPost("/outcomes/{id:guid}/estimates", (Guid id, CurriculumEstimateRequest request, ClaimsPrincipal user, ICurriculumTools tools,
+            CancellationToken cancellationToken) => tools.CreateEstimateAsync(id, request, UserId(user), cancellationToken));
+        management.MapPut("/outcomes/{id:guid}/estimates/{estimateId:guid}/publication", (Guid id, Guid estimateId,
+            CurriculumEstimatePublicationRequest request, ClaimsPrincipal user, ICurriculumTools tools, CancellationToken cancellationToken) =>
+            tools.SetEstimatePublicationAsync(id, estimateId, request, UserId(user), cancellationToken));
+        management.MapPost("/topics/study", (CurriculumTopicPatchRequest request, ClaimsPrincipal user, ICurriculumTools tools,
+            CancellationToken cancellationToken) => tools.PatchTopicsAsync(request, UserId(user), cancellationToken));
+        management.MapGet("/quality", ([FromQuery] string? examCode, [FromQuery] Guid? lessonId, [FromQuery] string? issue, [FromQuery] int? page,
+            [FromQuery] int? pageSize, ICurriculumTools tools, CancellationToken cancellationToken) =>
+            tools.QualityAsync(examCode, lessonId, issue, page ?? 1, pageSize ?? 50, cancellationToken));
+        management.MapGet("/quality/export.csv", async ([FromQuery] string? examCode, [FromQuery] Guid? lessonId, [FromQuery] string? issue,
+            ICurriculumTools tools, CancellationToken cancellationToken) =>
+            Results.File(await tools.QualityCsvAsync(examCode, lessonId, issue, cancellationToken), "text/csv; charset=utf-8", "mufredat-kalite.csv"));
         // "Hedefler ve puan modelleri" (ADR-003 B2): the target catalog and the yearly score models, moved from Koçluk.
         management.MapGet("/targets/programs", ([AsParameters] TargetProgramQuery query, ITargetReader targets, CancellationToken cancellationToken) =>
             targets.ProgramsAsync(query, cancellationToken));

@@ -260,6 +260,20 @@ CI'da).
 **Sıra koşulu:** B3.2 ve sonrası üretime alınmadan önce müfredat servisi üretimde çalışıyor ve iki aktarma paketi
 (`curriculum-import/v1`, `target-import/v1`) uygulanmış olmalı (A5). Aksi halde Koçluk okuyacak veri bulamaz.
 
+### A4a: eksik yönetim uçları müfredat servisinde (8 Aralık 2026)
+
+Panelin yalnız Koçluk üzerinden yapabildiği işler müfredat servisine taşındı; kurallar Koçluk'takilerle aynıdır:
+
+- **Süre tahminleri:** `GET/POST /management/outcomes/{id}/estimates`, `PUT …/estimates/{estimateId}/publication`. Yeni tahmin incelenmiş
+  (`ReviewedStudy`) ve yayında değil olarak açılır; konu payı verilmezse son yayımlanan payların yeni dakikalara göre ölçeklenmiş hali alınır.
+  Paylar onaylı etkin konuları tam kapsar ve her bileşenin toplamını tutar (`OutcomeScopeBudget`). Yayın için onaylı bağlantı gerekir; aynı sınav,
+  ders ve örtüşen yıllardaki başka bir program sürümünde aynı kodlu kazanım yayındaysa reddedilir. Tahmin silinmez, yayından kaldırılır.
+- **Konu süresi ve ağırlığı toplu:** `POST /management/topics/study` (1–200 konu). Her satır açıldığı andaki değerleri taşır; bu arada değişen konu atlanır.
+- **Kalite raporu:** `GET /management/quality` ve `GET /management/quality/export.csv` (süresi yok, kazanımı yok, YKS kapsamı yok, üst kaydı pasif,
+  onay bekleyen bağlantı).
+
+Her yazma tek değişiklik kümesidir (`durationEstimates`, `topicOutcomeShares`, `topics`). A4b'de panel bu uçlara geçer; Koçluk'taki karşılıkları B4a'da silinir.
+
 ### Koçluk envanteri (7 Aralık 2026)
 - Koçluk'taki müfredat tabloları: `study_catalog_exams`, `study_catalog_lessons`, `study_catalog_units`,
   `study_catalog_topics`, `official_curriculum_editions`, `official_curriculum_topics`, `study_catalog_outcomes`,

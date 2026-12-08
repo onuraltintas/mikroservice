@@ -415,5 +415,66 @@ public sealed class CurriculumManagementTests : IAsyncLifetime
             Assert.Equal("Rakamlar", row.GetProperty("Name").GetString());
         }
     }
-}
 
+    [Fact]
+    public async Task Estimates_topic_study_fields_and_the_quality_report_are_managed_here()
+    {
+        // ADR-003 A4a: a reviewed estimate is created unpublished, split over the approved topics, then published or withdrawn.
+        var (created, estimates) = await Send(HttpMethod.Post, $"/outcomes/{Outcome}/estimates", new
+        {
+            learningMinutes = 40, practiceMinutes = 20, checkMinutes = 10, confidence = "High", evidence = "Sınıf içi gözlem",
+            reason = "İlk süre tahmini", topicShares = new[] { new { topicId = Study, learningMinutes = 40, practiceMinutes = 20, checkMinutes = 10, scopeDescription = "Tümü" } }
+        });
+        Assert.Equal(HttpStatusCode.OK, created);
+        var first = Assert.Single(estimates.GetProperty("estimates").EnumerateArray());
+        Assert.Equal((1, false, 1), (first.GetProperty("number").GetInt32(), first.GetProperty("isPublished").GetBoolean(),
+            first.GetProperty("shares").GetArrayLength()));
+        var payload = await Payload(estimates.GetProperty("changeSet").GetInt64());
+        Assert.Equal(new[] { first.GetProperty("id").GetString()! }, Ids(payload, "upserts", "durationEstimates"));
+        // A split must cover the approved topics exactly and add up to each component.
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Post, $"/outcomes/{Outcome}/estimates", new
+        {
+            learningMinutes = 40, practiceMinutes = 20, checkMinutes = 10, confidence = "High", evidence = "Sınıf içi gözlem", reason = "Eksik pay",
+            topicShares = new[] { new { topicId = Study, learningMinutes = 30, practiceMinutes = 20, checkMinutes = 10, scopeDescription = "" } }
+        })).Status);
+        var id = first.GetProperty("id").GetGuid();
+        var (published, afterPublish) = await Send(HttpMethod.Put, $"/outcomes/{Outcome}/estimates/{id}/publication", new { isPublished = true, reason = "İnceleme bitti" });
+        Assert.Equal(HttpStatusCode.OK, published);
+        Assert.True(afterPublish.GetProperty("estimates")[0].GetProperty("isPublished").GetBoolean());
+        // A new estimate without shares takes the published split, rescaled.
+        var (_, second) = await Send(HttpMethod.Post, $"/outcomes/{Outcome}/estimates", new
+            { learningMinutes = 80, practiceMinutes = 40, checkMinutes = 20, confidence = "Medium", evidence = "İkinci gözlem", reason = "Süre güncellendi" });
+        var newest = second.GetProperty("estimates")[0];
+        Assert.Equal((2, 80), (newest.GetProperty("number").GetInt32(), newest.GetProperty("shares")[0].GetProperty("learningMinutes").GetInt32()));
+        var (withdrawn, afterWithdraw) = await Send(HttpMethod.Put, $"/outcomes/{Outcome}/estimates/{id}/publication", new { isPublished = false, reason = "Yayından kaldırıldı" });
+        Assert.Equal(HttpStatusCode.OK, withdrawn);
+        Assert.All(afterWithdraw.GetProperty("estimates").EnumerateArray(), x => Assert.False(x.GetProperty("isPublished").GetBoolean()));
+
+        // Topic minutes and yield weight in bulk; a topic changed meanwhile is skipped.
+        var (patched, batch) = await Send(HttpMethod.Post, "/topics/study", new
+        {
+            items = new object[]
+            {
+                new { id = Study, expectedMinutes = (int?)null, expectedYieldWeight = 3, estimatedMinutes = (int?)45, yieldWeight = (int?)4 },
+                new { id = Other, expectedMinutes = (int?)99, expectedYieldWeight = 3, estimatedMinutes = (int?)30, yieldWeight = (int?)null }
+            },
+            reason = "Süreler girildi"
+        });
+        Assert.Equal(HttpStatusCode.OK, patched);
+        Assert.Equal(1, batch.GetProperty("changed").GetInt32());
+        Assert.Equal(Other, Assert.Single(batch.GetProperty("skipped").EnumerateArray()).GetProperty("id").GetGuid());
+        var topic = await Node("topics", Study);
+        Assert.Equal((45, 4), (topic.GetProperty("estimatedMinutes").GetInt32(), topic.GetProperty("yieldWeight").GetInt32()));
+
+        // The quality report: Other has no minutes and no outcome; the CSV names the issue.
+        var (reported, report) = await Send(HttpMethod.Get, $"/quality?lessonId={Lesson}");
+        Assert.Equal(HttpStatusCode.OK, reported);
+        Assert.Contains(report.GetProperty("items").EnumerateArray(), x => x.GetProperty("topicId").GetGuid() == Other
+            && x.GetProperty("issue").GetString() == "noMinutes");
+        Assert.True(report.GetProperty("counts").GetProperty("noOutcomes").GetInt32() >= 1);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Get, "/quality?issue=unknown")).Status);
+        using var csvRequest = new HttpRequestMessage(HttpMethod.Get, Root + $"/quality/export.csv?lessonId={Lesson}&issue=noMinutes");
+        using var csv = await Client().SendAsync(csvRequest);
+        Assert.Contains("Süresi yok;", await csv.Content.ReadAsStringAsync());
+    }
+}
