@@ -28,6 +28,16 @@
               {
                 "glob": "**/*",
                 "input": "public"
+              },
+              {
+                "glob": "katex.min.css",
+                "input": "node_modules/katex/dist",
+                "output": "vendor/katex"
+              },
+              {
+                "glob": "fonts/*.woff2",
+                "input": "node_modules/katex/dist",
+                "output": "vendor/katex"
               }
             ],
             "styles": [

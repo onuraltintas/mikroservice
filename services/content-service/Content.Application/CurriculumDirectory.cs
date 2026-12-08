@@ -22,6 +22,11 @@ public interface ICurriculumDirectory
 
     Task<PlacementCheck> CheckAsync(ContentClassification classification, CancellationToken cancellationToken);
 
+    /// <summary>ADR-002 F1 studio: the exams, the lessons of an exam or grade, and one lesson's tree for the place picker.</summary>
+    Task<IReadOnlyList<CurriculumExamOption>> ExamsAsync(CancellationToken cancellationToken);
+    Task<IReadOnlyList<CurriculumLessonOption>> LessonsAsync(string? examCode, int? grade, CancellationToken cancellationToken);
+    Task<CurriculumLessonTree?> LessonTreeAsync(Guid lessonId, CancellationToken cancellationToken);
+
     /// <summary>ADR-002 F1: a lesson's outcomes by code (Excel import names outcomes by their code); empty when the lesson is unknown.</summary>
     Task<IReadOnlyDictionary<string, Guid>> OutcomeCodesAsync(Guid lessonId, CancellationToken cancellationToken);
 }
@@ -49,3 +54,18 @@ public sealed record ClassificationView(
 }
 
 public sealed record OutcomeView(Guid Id, OutcomeRole Role, CurriculumNode? Node);
+
+public sealed record CurriculumExamOption(string Code, string Name);
+
+public sealed record CurriculumLessonOption(Guid Id, string Name, int? Grade, string? ExamCode);
+
+/// <param name="Topics">Topics and sub-topics (ParentId), active ones only, in curriculum order.</param>
+/// <param name="Outcomes">The lesson's outcomes with the topics they are linked to.</param>
+public sealed record CurriculumLessonTree(CurriculumLessonOption Lesson, IReadOnlyList<CurriculumTreeUnit> Units, IReadOnlyList<CurriculumTreeTopic> Topics,
+    IReadOnlyList<CurriculumTreeOutcome> Outcomes);
+
+public sealed record CurriculumTreeUnit(Guid Id, string Name, int? Order);
+
+public sealed record CurriculumTreeTopic(Guid Id, Guid UnitId, Guid? ParentId, string Name, int? Order);
+
+public sealed record CurriculumTreeOutcome(Guid Id, string Code, string Name, Guid? ParentOutcomeId, IReadOnlyList<Guid> TopicIds);
