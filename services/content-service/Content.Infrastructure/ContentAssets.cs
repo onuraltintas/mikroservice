@@ -60,11 +60,13 @@ public sealed class ContentAssets(ContentDbContext db, IAssetStorage storage, Ti
             }
             db.Assets.Add(asset);
             try { await db.SaveChangesAsync(ct); }
-            catch (DbUpdateException) when (await db.Assets.AsNoTracking().AnyAsync(x => x.LibraryId == libraryId && x.Sha256 == sha, ct))
+            catch (DbUpdateException)
             {
                 // The same file arrived twice at once: the other upload's row stands.
                 db.ChangeTracker.Clear();
-                return (AssetResponse.From(await db.Assets.AsNoTracking().SingleAsync(x => x.LibraryId == libraryId && x.Sha256 == sha, ct)), false);
+                var other = await db.Assets.AsNoTracking().FirstOrDefaultAsync(x => x.LibraryId == libraryId && x.Sha256 == sha, ct);
+                if (other is null) throw;
+                return (AssetResponse.From(other), false);
             }
             return (AssetResponse.From(asset), true);
         }
