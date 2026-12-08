@@ -45,7 +45,11 @@ public sealed record LearningExamOpenYear(string ExamCode, int Year);
 public sealed record LearningExamSessionView(Guid Id, string ExamCode, string ExamName, DateOnly Date, string Label,
     DateOnly? ApplicationStart, DateOnly? ApplicationEnd);
 public sealed record LearningLessonView(Guid Id, string Name, int? GradeNumber, string? ExamCode, int TopicCount, int MissingDurationCount);
-public sealed record LearningCatalogView(CurriculumVersion? Curriculum, IReadOnlyList<LearningLessonView> Lessons,
+/// <summary>ADR-003 B3.4: the curriculum programme the catalog comes from (the curriculum service's).</summary>
+public sealed record LearningCurriculumView(Guid Id, string Code, string Name, string VersionLabel, int ValidFromYear, int ValidToYear,
+    string Source, string? SourceUrl, bool IsPublished);
+
+public sealed record LearningCatalogView(LearningCurriculumView? Curriculum, IReadOnlyList<LearningLessonView> Lessons,
     TargetSearchPage<StudyTopicView> Topics, int MissingDurationCount, IReadOnlyList<string> Warnings);
 
 public interface ILearningSetupService

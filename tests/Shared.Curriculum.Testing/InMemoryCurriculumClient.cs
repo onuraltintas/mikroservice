@@ -28,6 +28,7 @@ public sealed class InMemoryCurriculumClient : ICurriculumClient
 
     public List<CurriculumExam> Exams { get; } = [];
     public List<CurriculumLesson> Lessons { get; } = [];
+    public List<CurriculumVersionInfo> Versions { get; } = [];
     public List<CurriculumExamSession> ExamSessions { get; } = [];
     public Dictionary<Guid, CurriculumLessonBundle> Bundles { get; } = [];
     public List<CurriculumNode> Nodes { get; } = [];
@@ -37,8 +38,8 @@ public sealed class InMemoryCurriculumClient : ICurriculumClient
     /// <summary>When set, every read throws it (the curriculum service is down).</summary>
     public Exception? Failure { get; set; }
 
-    /// <summary>Runs before every read of <see cref="Exams"/>, <see cref="Lessons"/>, <see cref="ExamSessions"/> and the other lists
-    /// (a consumer's test can refresh them from data it still keeps elsewhere during a move).</summary>
+    /// <summary>Runs before every read of <see cref="Exams"/>, <see cref="Lessons"/>, <see cref="ExamSessions"/> and the other lists,
+    /// not of a bundle (a consumer's test can refresh them from data it still keeps elsewhere during a move).</summary>
     public Action? BeforeRead { get; set; }
 
     /// <summary>The stored score models (read-only; add them with <see cref="UploadScoreModels"/> or <see cref="AddScoreModel"/>).</summary>
@@ -57,11 +58,14 @@ public sealed class InMemoryCurriculumClient : ICurriculumClient
             .Where(x => (examCode == null || string.Equals(x.ExamCode, examCode, StringComparison.OrdinalIgnoreCase)) && (grade == null || x.GradeNumber == grade))
             .OrderBy(x => x.Name).ToArray());
 
+    public Task<IReadOnlyList<CurriculumVersionInfo>> ListCurriculumVersionsAsync(CancellationToken cancellationToken) =>
+        Read<IReadOnlyList<CurriculumVersionInfo>>(() => Versions.OrderByDescending(x => x.ValidFromYear).ThenBy(x => x.Code, StringComparer.Ordinal).ToArray());
+
     public Task<IReadOnlyList<CurriculumExamSession>> ListExamSessionsAsync(CancellationToken cancellationToken) =>
         Read<IReadOnlyList<CurriculumExamSession>>(() => ExamSessions.OrderBy(x => x.ExamCode).ThenBy(x => x.Date).ToArray());
 
     public Task<CurriculumLessonBundle?> GetLessonBundleAsync(Guid lessonId, CancellationToken cancellationToken) =>
-        Read(() => Bundles.GetValueOrDefault(lessonId));
+        Read(() => Bundles.GetValueOrDefault(lessonId), refresh: false); // a bundle is read after the lesson list that refreshed it
 
     public Task<IReadOnlyDictionary<Guid, CurriculumNode>> ResolveAsync(IEnumerable<Guid> ids, CancellationToken cancellationToken)
     {
@@ -210,12 +214,12 @@ public sealed class InMemoryCurriculumClient : ICurriculumClient
 
     private sealed record OwnType(string? Type);
 
-    private async Task<T> Read<T>(Func<T> answer)
+    private async Task<T> Read<T>(Func<T> answer, bool refresh = true)
     {
         await Task.Yield();
         Calls++;
         if (Failure is not null) throw Failure;
-        BeforeRead?.Invoke();
+        if (refresh) BeforeRead?.Invoke();
         return answer();
     }
 

@@ -1016,7 +1016,7 @@
     "services/coaching-service/Coaching.Application/StudyPlanning/IAutomaticStudyPlanDraftService.cs": "679cc541094531d71deb054db02e7313a3afec115265dfd74b77a1c75236c589",
     "services/coaching-service/Coaching.Application/StudyPlanning/IAutomaticStudyPlanPreviewService.cs": "d059cba41a704934ff3861c230ca65664f3c2165e0251fda93228317be94c67f",
     "services/coaching-service/Coaching.Application/StudyPlanning/IGoalTargetService.cs": "1353c7753694a40af193f3ae19cbbc5a865d0af035bf86a9b14a7d23274277c3",
-    "services/coaching-service/Coaching.Application/StudyPlanning/ILearningSetupService.cs": "baea294525e66d8f7461c0d7bd5646ba7db8d05f3b033049f4ec67cd4981ceba",
+    "services/coaching-service/Coaching.Application/StudyPlanning/ILearningSetupService.cs": "d44bfc1f1c8b094515dc57ca26ec6afd37698e7d5b4a9b87bcc1767c8b5ff04a",
     "services/coaching-service/Coaching.Application/StudyPlanning/IManualStudyPlanService.cs": "a267c85945041f355dc80b437c9c27e53c320995993569ecc4e49c66cca5eb81",
     "services/coaching-service/Coaching.Application/StudyPlanning/IStudentExamService.cs": "1331e7c86f2de2a3601998cd64180f80b721b96217bee86d4215c1d74ddd3a8e",
     "services/coaching-service/Coaching.Application/StudyPlanning/IStudentStudyReportService.cs": "1495655d3706a70c9e63c16261957aaa2fb1f95af77415babf8a61dfd62a6caf",
@@ -1395,7 +1395,7 @@
     "services/coaching-service/Coaching.Infrastructure/Profiles/CoachingDecisionResponsibility.cs": "120a22fe6de29bc2e3c10f33a3c27f699c62dba8158578d73954d7f35bdab436",
     "services/coaching-service/Coaching.Infrastructure/Profiles/CoachingInvitationStore.cs": "0deb6a8d32ddad32481fa19dd158cb00b42f5be10de735a05caa9fbd41df2bd0",
     "services/coaching-service/Coaching.Infrastructure/Profiles/CoachingProfileImporter.cs": "6c83e9e9dbda3000d09a728824973ae614d7e28f0b38f4e5c5e543116d9b59f0",
-    "services/coaching-service/Coaching.Infrastructure/Profiles/CoachingProfileStore.cs": "b20f527e0ffeb4cc5a2d4b13fdca0571759ef113ff45e8228827e3d2d8b2a371",
+    "services/coaching-service/Coaching.Infrastructure/Profiles/CoachingProfileStore.cs": "69113e967bfe7914543b6658b3506fc52f174d2fc35903957e2ae2a40f77a6ec",
     "services/coaching-service/Coaching.Infrastructure/Profiles/CoachingStudentOnboardingService.cs": "7c9ecfafdc8539ac4c7d79dd9967dc759432cd8493f92158f66adec7f6558c1d",
     "services/coaching-service/Coaching.Infrastructure/Profiles/OwnedCoachingDirectory.cs": "3dae636bf8d538c40258998ed54228e477cc9b392f8ceca6d2d5abba73dd0174",
     "services/coaching-service/Coaching.Infrastructure/Reminders/CoachingReminderProcessor.cs": "8778b9aa8445fe81b0ac6368a943b3defae416ff6fbc7d2534a933b4b1464aa8",
@@ -1411,7 +1411,7 @@
     "services/coaching-service/Coaching.Infrastructure/StudyPlanning/CoachingCompletedOutcomeCredits.cs": "f3cb7936acb03bfdf3f628637f87ba5c6b46c28439add36596622186d5cd33f6",
     "services/coaching-service/Coaching.Infrastructure/StudyPlanning/CoachingExamSessions.cs": "09bca485c08c45d2be2ac9c8f033d19a5b6f4ba0fb0758e2e94b14fd75d08660",
     "services/coaching-service/Coaching.Infrastructure/StudyPlanning/CoachingGoalTargetService.cs": "19e822c6ab64ad7e873bd070d0a9efc37e203142c1e215a28ad44b1875c8a3fe",
-    "services/coaching-service/Coaching.Infrastructure/StudyPlanning/CoachingLearningSetupService.cs": "15a0367d5a02f93bac9b7feca7193c33a9e13d702b8a5fdbf7ceeaecaabe2767",
+    "services/coaching-service/Coaching.Infrastructure/StudyPlanning/CoachingLearningSetupService.cs": "8b53b0d8dead7bad21c23ffd043c1a6cd8f7fc37bf50e830cfeaa1224de58dc5",
     "services/coaching-service/Coaching.Infrastructure/StudyPlanning/CoachingManualStudyPlanService.cs": "ef2df4378bfd593f6a7ac95cfe71f8e9965c8dd936d58586e9c57f5fe120e34e",
     "services/coaching-service/Coaching.Infrastructure/StudyPlanning/CoachingMotivationService.cs": "9b097373dd4b95eee8a5b1dd6198da8ad0c813db8b1b29fc77259fce57d74a93",
     "services/coaching-service/Coaching.Infrastructure/StudyPlanning/CoachingPracticeAdaptationService.cs": "52822b1d242d592afc06029f26145c4afae97635c246fb03e869b4dee21f8bd1",
@@ -1941,7 +1941,8 @@
     "services/coaching-service/Coaching.API/Security/CurriculumOwnedWriteAttribute.cs": "44a41298d9780fda01f29a543c45b1c74cf1e50735dce634c687f980982749af",
     "services/coaching-service/Coaching.Infrastructure/Catalogs/CurriculumOwnership.cs": "78e750018aa2a9ff0fabad591c3da05c00a742d84b57a31b80a821d3f1d5ec28",
     "services/coaching-service/Coaching.Infrastructure/Data/Migrations/20261208100000_GoalTargetsWithoutCatalogLinks.Designer.cs": "8ec4078fa9315e0d4fc504a650caf847b1ff71112b612173dc4768a8c614a19f",
-    "services/coaching-service/Coaching.Infrastructure/Data/Migrations/20261208100000_GoalTargetsWithoutCatalogLinks.cs": "48ab99dad87b03f0aeda2c3420237d44dd2a029910befd42186b48fdbd05e9d5"
+    "services/coaching-service/Coaching.Infrastructure/Data/Migrations/20261208100000_GoalTargetsWithoutCatalogLinks.cs": "48ab99dad87b03f0aeda2c3420237d44dd2a029910befd42186b48fdbd05e9d5",
+    "services/coaching-service/Coaching.Infrastructure/StudyPlanning/CoachingStudyCatalog.cs": "c44c8836270ae0ec89d083bb31e9edaf49533b91c3247d6796683401e5e5deff"
   },
   "routes": {
     "identity-platform-legal-pages-admin-route": {

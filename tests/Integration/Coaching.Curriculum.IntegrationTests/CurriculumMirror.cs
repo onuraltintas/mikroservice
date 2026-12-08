@@ -27,11 +27,45 @@ public static class CurriculumMirror
         return curriculum;
     }
 
-    /// <summary>A client that reads Koçluk's exams and sessions as they are at each call (tests change them as they go).</summary>
+    /// <summary>
+    /// ADR-003 B3.4 (transition): the programmes, lessons and their bundles (units, topics, YKS scopes) of Koçluk's catalog copy,
+    /// with the exams and sessions. Outcomes, links and estimates follow with the planning step that reads them.
+    /// </summary>
+    public static InMemoryCurriculumClient SyncCatalogFrom(this InMemoryCurriculumClient curriculum, CoachingDbContext db)
+    {
+        curriculum.SyncExamsFrom(db);
+        curriculum.Versions.Clear(); curriculum.Lessons.Clear(); curriculum.Bundles.Clear();
+        curriculum.Versions.AddRange(db.CurriculumVersions.AsNoTracking().ToList().Select(x => new CurriculumVersionInfo(x.Id, x.Code, x.Name,
+            x.VersionLabel, x.ValidFromYear, x.ValidToYear, x.Source, x.SourceUrl, x.IsPublished)));
+        var units = db.StudyCatalogUnits.AsNoTracking().ToList().ToLookup(x => x.LessonId);
+        var topics = db.StudyCatalogTopics.AsNoTracking().ToList().ToLookup(x => x.LessonId);
+        var scopes = db.Set<StudyCatalogYksScope>().AsNoTracking().ToList().ToLookup(x => x.TopicId);
+        foreach (var x in db.StudyCatalogLessons.AsNoTracking().ToList())
+        {
+            var lesson = new CurriculumLesson(x.Id, x.Name, x.GradeNumber, x.ExamCode, x.CurriculumVersionId, x.IsActive, x.SourceId);
+            curriculum.Lessons.Add(lesson);
+            var own = topics[x.Id].ToArray();
+            curriculum.Bundles[x.Id] = new CurriculumLessonBundle(lesson,
+                units[x.Id].Select(u => new CurriculumBundleUnit(u.Id, u.Name, u.DisplayOrder, u.IsActive)).ToArray(),
+                own.Select(t => new CurriculumBundleTopic(t.Id, t.UnitId, t.ParentId, t.Name, t.DisplayOrder, t.IsActive, t.EstimatedMinutes, t.YieldWeight)).ToArray(),
+                [], [], [],
+                own.SelectMany(t => scopes[t.Id]).Select(c => new CurriculumBundleYksScope(c.TopicId, c.ExamCode, c.ScoreType, c.TestCode, c.ForeignLanguage,
+                    c.ExcludedOutcomeIds)).ToArray(),
+                [], [], 0);
+        }
+        return curriculum;
+    }
+
+    /// <summary>Makes <paramref name="curriculum"/> read Koçluk's exams, sessions and catalog as they are at each call.</summary>
+    public static InMemoryCurriculumClient Follow(InMemoryCurriculumClient curriculum, CoachingDbContext db)
+    {
+        curriculum.BeforeRead = () => curriculum.SyncCatalogFrom(db);
+        return curriculum;
+    }
+
+    /// <summary>A client that reads Koçluk's exams, sessions and catalog as they are at each call (tests change them as they go).</summary>
     public static InMemoryCurriculumClient ExamsOf(CoachingDbContext db)
     {
-        var curriculum = new InMemoryCurriculumClient();
-        curriculum.BeforeRead = () => curriculum.SyncExamsFrom(db);
-        return curriculum;
+        return Follow(new InMemoryCurriculumClient(), db);
     }
 }
