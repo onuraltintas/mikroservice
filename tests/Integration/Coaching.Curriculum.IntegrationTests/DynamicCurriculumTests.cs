@@ -62,7 +62,7 @@ public sealed class DynamicCurriculumTests
     {
         await using var f=new CurriculumManagementTests.Fixture();
         await f.Service.SaveAsync("exams",null,new("KPSS Genel Yetenek","Sınav türü ekle",Code:"KPSS",Sessions:[new(null,new(2027,6,20),"2027",null,null)]),default);
-        var result=Assert.IsType<OkObjectResult>(await new CoachingCatalogLookupsController(f.Db).Exams(default));
+        var result=Assert.IsType<OkObjectResult>(await new CoachingCatalogLookupsController(CurriculumMirror.ExamsOf(f.Db)).Exams(default));
         using var json=JsonDocument.Parse(JsonSerializer.Serialize(result.Value));
         var exam=Assert.Single(json.RootElement.GetProperty("data").EnumerateArray(),x=>x.GetProperty("Code").GetString()=="KPSS");
         Assert.Equal("2027-06-20",exam.GetProperty("ExamDate").GetString());

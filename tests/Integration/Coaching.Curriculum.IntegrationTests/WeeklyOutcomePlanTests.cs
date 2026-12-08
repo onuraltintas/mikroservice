@@ -103,7 +103,7 @@ public sealed class WeeklyOutcomePlanTests
     public async Task ThePlanWindowStartsTodayAndEndsBeforeTheExam()
     {
         await using var f=new CurriculumManagementTests.Fixture();await Seed(f);
-        var service=new CoachingWeeklyOutcomePlanService(f.Db,new CoachingAccessPolicy(f.User),new WeeklyStudyDraftTests.Catalog(f.Db),new FixedClock(new(2027,5,25,6,0,0,TimeSpan.Zero)));
+        var service=new CoachingWeeklyOutcomePlanService(f.Db,new CoachingAccessPolicy(f.User),new WeeklyStudyDraftTests.Catalog(f.Db),new FixedClock(new(2027,5,25,6,0,0,TimeSpan.Zero)),CurriculumMirror.ExamsOf(f.Db));
         var past=await Assert.ThrowsAsync<ArgumentException>(()=>service.PreviewAsync(Input,default));
         Assert.Contains("bugün",past.Message);
         var fromToday=Input with {StartDate=new(2027,5,25)};
@@ -119,7 +119,7 @@ public sealed class WeeklyOutcomePlanTests
     {
         await using var f=new CurriculumManagementTests.Fixture();await Seed(f);
         CoachingWeeklyOutcomePlanService At(int utcHour,int minute)=>new(f.Db,new CoachingAccessPolicy(f.User),new WeeklyStudyDraftTests.Catalog(f.Db),
-            new FixedClock(new(2027,5,24,utcHour,minute,0,TimeSpan.Zero)));
+            new FixedClock(new(2027,5,24,utcHour,minute,0,TimeSpan.Zero)),CurriculumMirror.ExamsOf(f.Db));
         // The only weekly lesson is Monday 18:00–18:30 (Europe/Istanbul); 24.05.2027 is a Monday.
         var noon=await At(9,0).PreviewAsync(Input,default);
         Assert.Contains(noon.Schedule.Tasks,x=>x.Date==new DateOnly(2027,5,24)&&x.StartMinute==1080);
@@ -162,7 +162,7 @@ public sealed class WeeklyOutcomePlanTests
         var lesson=await f.Db.StudyCatalogLessons.SingleAsync();var weekly=WeeklyStudyDraft.Create(f.User.UserId.Value);
         weekly.Replace("Europe/Istanbul",[new(Guid.NewGuid(),lesson.Id,lesson.Name,"LGS",DayOfWeek.Monday,1080,30)]);
         f.Db.Add(weekly);f.Db.Add(Coaching.Domain.Profiles.CoachingStudentProfile.Create(f.User.UserId.Value));f.Db.Add(StudentLearningContext.Create(f.User.UserId.Value,2026,LearningPurpose.Lgs,2027,null,null));await f.Db.SaveChangesAsync();
-        return new(f.Db,new CoachingAccessPolicy(f.User),new WeeklyStudyDraftTests.Catalog(f.Db),TimeProvider.System);
+        return new(f.Db,new CoachingAccessPolicy(f.User),new WeeklyStudyDraftTests.Catalog(f.Db),TimeProvider.System,CurriculumMirror.ExamsOf(f.Db));
     }
     // Paket H1 (P10, 08.11.2026): the preview names the weekly lessons that are no longer chosen, once each, in Turkish order.
     // Review of PR #129: a dedicated code with the lessons in the body; the teacher reads it in third person.
@@ -185,7 +185,7 @@ public sealed class WeeklyOutcomePlanTests
         Assert.Equal(WeeklyLessonsNotChosen.Code,Body(conflict.Value,"code"));Assert.Equal(lessons,Body(conflict.Value,"lessons"));
         // The teacher path: third person, the same code and lessons.
         var teacher=Guid.NewGuid();f.User.UserId=teacher;f.User.Roles=["Teacher"];var access=new CoachingAccessPolicy(f.User);
-        var staff=new CoachingWeeklyOutcomePlanService(f.Db,access,new WeeklyStudyDraftTests.Catalog(f.Db),TimeProvider.System,
+        var staff=new CoachingWeeklyOutcomePlanService(f.Db,access,new WeeklyStudyDraftTests.Catalog(f.Db),TimeProvider.System,CurriculumMirror.ExamsOf(f.Db),
             new CoachingStudyPlanAccess(access,new WeeklyStudyDraftTests.Teaching(student),f.Scope));
         var staffError=await Assert.ThrowsAsync<BusinessRuleException>(()=>staff.PreviewForStudentAsync(student,input,default));
         Assert.Equal("Öğrencinin haftalık düzeninde artık seçili olmayan dersler var: Çevre ve İnsan, Fizik (AYT), Kimya (AYT). Bu derslerin haftalık düzenden kaldırılması gerekiyor.",staffError.Message);

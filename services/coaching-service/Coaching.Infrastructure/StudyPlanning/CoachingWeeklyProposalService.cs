@@ -1,3 +1,4 @@
+using EduPlatform.Shared.Curriculum;
 using Coaching.Application.Authorization;
 using Coaching.Application.StudyPlanning;
 using Coaching.Domain;
@@ -14,10 +15,10 @@ namespace Coaching.Infrastructure.StudyPlanning;
 /// weekly need (the annual preview's numbers). It saves nothing; the student (or her teacher) applies it as a weekly draft.
 /// </summary>
 public sealed class CoachingWeeklyProposalService(CoachingDbContext db,ICoachingAccessPolicy access,ILearningSetupService setup,TimeProvider clock,
-    CoachingStudyPlanAccess? staffAccess=null):IWeeklyProposalService
+    ICurriculumClient curriculum,CoachingStudyPlanAccess? staffAccess=null):IWeeklyProposalService
 {
     private static readonly StringComparer TurkishOrder=StringComparer.Create(System.Globalization.CultureInfo.GetCultureInfo("tr-TR"),false);
-    private readonly CoachingWeeklyOutcomePlanService plans=new(db,access,setup,clock,staffAccess);
+    private readonly CoachingWeeklyOutcomePlanService plans=new(db,access,setup,clock,curriculum,staffAccess);
 
     public Task<WeeklyProposalView> ProposeAsync(WeeklyProposalRequest request,CancellationToken ct)=>Propose(Student(),request,false,ct);
     public async Task<WeeklyProposalView> ProposeForStudentAsync(Guid student,WeeklyProposalRequest request,CancellationToken ct)

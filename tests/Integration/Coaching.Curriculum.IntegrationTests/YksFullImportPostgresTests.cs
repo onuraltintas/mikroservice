@@ -47,7 +47,7 @@ public sealed class YksFullImportPostgresTests
         var context=StudentLearningContext.Create(student,2026,LearningPurpose.Yks,2027,"SAY",null);context.SetEducation(CoachingEducationStatus.Student,12,curriculum.Id);
         f.Db.AddRange(profile,context,CoachingTeacherProfile.Create(teacher),CoachingTeacherStudentAssignment.Create(teacher,student,null,null,teacher));await f.Db.SaveChangesAsync();
         f.User.Roles=["Student"];
-        var access=new CoachingAccessPolicy(f.User);var setup=new CoachingLearningSetupService(f.Db,access,accounts);
+        var access=new CoachingAccessPolicy(f.User);var exams=CurriculumMirror.ExamsOf(f.Db);var setup=new CoachingLearningSetupService(f.Db,access,accounts,curriculum:exams);
         foreach(var (score,language,count) in new[]{("TYT",(string?)null,9),("SAY",null,13),("EA",null,13),("SOZ",null,16),("DIL","English",10)})
         {
             context.SetScope(2026,LearningPurpose.Yks,2027,score,language);await f.Db.SaveChangesAsync();
@@ -63,7 +63,7 @@ public sealed class YksFullImportPostgresTests
         context.ReplaceSelections(soz.Lessons.Select(l=>StudentCoursePreference.Create(context.Id,l.Id,3,null)),[],true);
         var weekly=WeeklyStudyDraft.Create(student);weekly.Replace("Europe/Istanbul",Cards(soz.Lessons));f.Db.Add(weekly);await f.Db.SaveChangesAsync();
         var sozRequest=new WeeklyOutcomePlanRequest(new(2026,10,19),new(2027,6,1),weekly.Version,true);
-        var sozPreview=await new CoachingWeeklyOutcomePlanService(f.Db,access,setup,PlanClock).PreviewAsync(sozRequest,default);
+        var sozPreview=await new CoachingWeeklyOutcomePlanService(f.Db,access,setup,PlanClock,exams).PreviewAsync(sozRequest,default);
         var sozOutcome=await (from o in f.Db.Set<StudyCatalogOutcome>() join e in f.Db.Set<OfficialCurriculumEdition>() on o.EditionId equals e.Id where e.SubjectName.StartsWith("Coğrafya")&&o.Code=="11.2.8" select o.Id).SingleAsync();
         Assert.Contains(sozPreview.Schedule.Tasks,t=>t.Outcome.OutcomeId==sozOutcome);
         context.SetScope(2026,LearningPurpose.Yks,2027,"EA",null);await f.Db.SaveChangesAsync();
@@ -71,13 +71,13 @@ public sealed class YksFullImportPostgresTests
         context.ReplaceSelections(ea.Lessons.Select(l=>StudentCoursePreference.Create(context.Id,l.Id,3,null)),[],true);
         weekly.Replace("Europe/Istanbul",Cards(ea.Lessons));await f.Db.SaveChangesAsync();
         var request=new WeeklyOutcomePlanRequest(new(2026,10,19),new(2027,6,1),weekly.Version,true);
-        var studentService=new CoachingWeeklyOutcomePlanService(f.Db,access,setup,PlanClock);
+        var studentService=new CoachingWeeklyOutcomePlanService(f.Db,access,setup,PlanClock,exams);
         var preview=await studentService.PreviewAsync(request,default);Assert.Empty(preview.Issues);Assert.True(preview.CanCreate);
         Assert.All(preview.Schedule.Tasks,t=>Assert.InRange(t.Date,request.StartDate,request.EndDate));
         var teacherUser=new CurriculumManagementTests.Actor{UserId=teacher,Roles=["Teacher"]};var teacherPolicy=new CoachingAccessPolicy(teacherUser);
         var teacherAccess=new CoachingStudyPlanAccess(teacherPolicy,new OwnedCoachingDirectory(f.Db,accounts,teacherUser),f.Scope);
-        var teacherSetup=new CoachingLearningSetupService(f.Db,teacherPolicy,accounts,teacherAccess);
-        var teacherService=new CoachingWeeklyOutcomePlanService(f.Db,teacherPolicy,teacherSetup,PlanClock,teacherAccess);
+        var teacherSetup=new CoachingLearningSetupService(f.Db,teacherPolicy,accounts,teacherAccess,curriculum:exams);
+        var teacherService=new CoachingWeeklyOutcomePlanService(f.Db,teacherPolicy,teacherSetup,PlanClock,exams,teacherAccess);
         var teacherPreview=await teacherService.PreviewForStudentAsync(student,request,default);
         Assert.Equal(preview.Fingerprint,teacherPreview.Fingerprint);Assert.True(teacherPreview.CanCreate);
         var created=await teacherService.CreateForStudentAsync(student,new("Öğretmen EA planı",request,teacherPreview.Fingerprint),default);

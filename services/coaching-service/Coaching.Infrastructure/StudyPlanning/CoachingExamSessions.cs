@@ -1,4 +1,5 @@
 using Coaching.Domain.Entities;
+using EduPlatform.Shared.Curriculum;
 using Coaching.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -8,7 +9,7 @@ namespace Coaching.Infrastructure.StudyPlanning;
 /// KM1 (01.11.2026): the exam date a student works towards. In order: the student's own date (roadmap O7), the session they
 /// chose (YDS and YÖKDİL have several a year), the year they chose when the catalog has no session for it yet (G2 #40: an
 /// estimated date), else the nearest upcoming session of their plan's active exams. With one session per exam (LGS, YKS) this
-/// is the old single catalog date.
+/// is the old single catalog date. ADR-003 B3.3: the sessions are the curriculum service's.
 /// </summary>
 public static class CoachingExamSessions
 {
@@ -45,16 +46,28 @@ public static class CoachingExamSessions
         }
     }
 
-    /// <summary>G2 review (M1): <see cref="FirstOpenYear"/> of each exam, from its active sessions.</summary>
-    public static async Task<IReadOnlyDictionary<string, int>> FirstOpenYearsAsync(CoachingDbContext db, IReadOnlyCollection<string> examCodes, DateOnly today,
-        CancellationToken ct)
+    /// <summary>
+    /// ADR-003 B3.3: an exam session as Koçluk uses it: the session of an active exam of the curriculum service (the exam's
+    /// code and name with it). Sessions of switched-off exams are left out, as before.
+    /// </summary>
+    public sealed record Session(Guid Id, string ExamCode, string ExamName, DateOnly Date, string Label, DateOnly? ApplicationStart,
+        DateOnly? ApplicationEnd);
+
+    /// <summary>ADR-003 B3.3: the sessions of the active exams, read from the curriculum service (cached by the client).</summary>
+    public static async Task<IReadOnlyList<Session>> SessionsAsync(ICurriculumClient curriculum, CancellationToken ct)
     {
-        var codes = examCodes.ToArray();
-        var dates = await (from s in db.Set<StudyCatalogExamSession>().AsNoTracking()
-                           join e in db.Set<StudyCatalogExam>().AsNoTracking() on s.ExamId equals e.Id
-                           where e.IsActive && Enumerable.Contains(codes, e.Code)
-                           select new { e.Code, s.Date }).ToListAsync(ct);
-        return codes.Distinct().ToDictionary(x => x, x => FirstOpenYear(dates.Where(d => d.Code == x).Select(d => d.Date).ToArray(), today));
+        var exams = (await curriculum.ListExamsAsync(ct)).Where(x => x.IsActive).ToDictionary(x => x.Id);
+        return (await curriculum.ListExamSessionsAsync(ct)).Where(x => exams.ContainsKey(x.ExamId))
+            .Select(x => new Session(x.Id, exams[x.ExamId].Code, exams[x.ExamId].Name, x.Date, x.Label, x.ApplicationStart, x.ApplicationEnd))
+            .OrderBy(x => x.ExamCode, StringComparer.Ordinal).ThenBy(x => x.Date).ToArray();
+    }
+
+    /// <summary>G2 review (M1): <see cref="FirstOpenYear"/> of each exam, from its active sessions.</summary>
+    public static async Task<IReadOnlyDictionary<string, int>> FirstOpenYearsAsync(ICurriculumClient curriculum, IReadOnlyCollection<string> examCodes,
+        DateOnly today, CancellationToken ct)
+    {
+        var dates = await SessionsAsync(curriculum, ct);
+        return examCodes.Distinct().ToDictionary(x => x, x => FirstOpenYear(dates.Where(d => d.ExamCode == x).Select(d => d.Date).ToArray(), today));
     }
 
     /// <summary>
@@ -70,66 +83,56 @@ public static class CoachingExamSessions
     /// <paramref name="fallbackCodes"/>. A year-only target never falls back to an earlier year's session (a 2028 student is not
     /// counted down to the 2027 exam). <paramref name="includeOwnDate"/> false gives the date the student's own date replaces.
     /// </summary>
-    public static async Task<Target?> ForStudentAsync(CoachingDbContext db, Guid student, IReadOnlyCollection<string> fallbackCodes, DateOnly today,
-        CancellationToken ct, bool includeOwnDate = true)
+    public static async Task<Target?> ForStudentAsync(CoachingDbContext db, ICurriculumClient curriculum, Guid student,
+        IReadOnlyCollection<string> fallbackCodes, DateOnly today, CancellationToken ct, bool includeOwnDate = true)
     {
         var own = await db.StudentLearningContexts.AsNoTracking().Where(x => x.StudentUserId == student)
             .Select(x => new { x.TargetExamDate, x.TargetExamSessionId, x.TargetExamYear, x.Purpose }).SingleOrDefaultAsync(ct);
         if (includeOwnDate && own?.TargetExamDate is { } date && date > today) return new("Sınavın", date, "Student");
-        var chosen = await ChosenAsync(db, own?.TargetExamSessionId, today, ct);
+        var chosen = await ChosenAsync(curriculum, own?.TargetExamSessionId, today, ct);
         if (chosen is not null) return chosen;
         int? minYear = null;
         if (own is { TargetExamSessionId: null, TargetExamYear: { } year } && LearningPurposes.CatalogExamCode(own.Purpose) is { } code)
         {
-            var estimated = await ForYearAsync(db, code, year, today, ct);
+            var estimated = await ForYearAsync(curriculum, code, year, today, ct);
             if (estimated is not null) return estimated;
             minYear = year;
         }
-        return await NextCatalogAsync(db, fallbackCodes, today, ct, minYear);
+        return await NextCatalogAsync(curriculum, fallbackCodes, today, ct, minYear);
     }
 
-    public static async Task<Target?> ChosenAsync(CoachingDbContext db, Guid? sessionId, DateOnly today, CancellationToken ct)
+    public static async Task<Target?> ChosenAsync(ICurriculumClient curriculum, Guid? sessionId, DateOnly today, CancellationToken ct)
     {
         if (sessionId is not { } id) return null;
-        var chosen = await (from s in db.Set<StudyCatalogExamSession>().AsNoTracking()
-                            join e in db.Set<StudyCatalogExam>().AsNoTracking() on s.ExamId equals e.Id
-                            where s.Id == id && e.IsActive && s.Date > today
-                            select new { e.Name, s.Label, s.Date }).SingleOrDefaultAsync(ct);
-        return chosen is null ? null : new($"{chosen.Name}, {chosen.Label}", chosen.Date, "Session");
+        var chosen = (await SessionsAsync(curriculum, ct)).SingleOrDefault(x => x.Id == id && x.Date > today);
+        return chosen is null ? null : new($"{chosen.ExamName}, {chosen.Label}", chosen.Date, "Session");
     }
 
     /// <summary>
     /// G2 (#40): a year-only target. The first upcoming session of the exam in that year once the catalog has one; else the
     /// estimated date (<see cref="EstimatedDate"/>). Null when that date has passed.
     /// </summary>
-    public static async Task<Target?> ForYearAsync(CoachingDbContext db, string examCode, int year, DateOnly today, CancellationToken ct)
+    public static async Task<Target?> ForYearAsync(ICurriculumClient curriculum, string examCode, int year, DateOnly today, CancellationToken ct)
     {
         // G2 review (L5): only an active exam's sessions count, as everywhere else.
-        var sessions = await (from s in db.Set<StudyCatalogExamSession>().AsNoTracking()
-                              join e in db.Set<StudyCatalogExam>().AsNoTracking() on s.ExamId equals e.Id
-                              where e.Code == examCode && e.IsActive
-                              select new { e.Name, s.Date }).ToListAsync(ct);
+        var sessions = (await SessionsAsync(curriculum, ct)).Where(x => x.ExamCode == examCode).ToArray();
         var inYear = sessions.Where(x => x.Date.Year == year && x.Date > today).OrderBy(x => x.Date).FirstOrDefault();
-        if (inYear is not null) return new(inYear.Name, inYear.Date, "Catalog");
+        if (inYear is not null) return new(inYear.ExamName, inYear.Date, "Catalog");
         var reference = EstimateReference(sessions.Select(x => x.Date));
-        var name = sessions.FirstOrDefault()?.Name
-            ?? await db.Set<StudyCatalogExam>().AsNoTracking().Where(x => x.Code == examCode && x.IsActive).Select(x => x.Name).FirstOrDefaultAsync(ct)
+        var name = sessions.FirstOrDefault()?.ExamName
+            ?? (await curriculum.ListExamsAsync(ct)).Where(x => x.Code == examCode && x.IsActive).Select(x => x.Name).FirstOrDefault()
             ?? (examCode == "TYT" ? "YKS" : examCode);
         var estimate = EstimatedDate(reference, year);
         return estimate > today ? new(name, estimate, "Estimated") { Guessed = reference is null } : null;
     }
 
-    public static async Task<Target?> NextCatalogAsync(CoachingDbContext db, IReadOnlyCollection<string> examCodes, DateOnly today, CancellationToken ct,
-        int? minYear = null)
+    public static async Task<Target?> NextCatalogAsync(ICurriculumClient curriculum, IReadOnlyCollection<string> examCodes, DateOnly today,
+        CancellationToken ct, int? minYear = null)
     {
         if (examCodes.Count == 0) return null;
-        var codes = examCodes.ToArray();
         var after = minYear is { } year && year > today.Year ? new DateOnly(year, 1, 1).AddDays(-1) : today;
-        var next = await (from s in db.Set<StudyCatalogExamSession>().AsNoTracking()
-                          join e in db.Set<StudyCatalogExam>().AsNoTracking() on s.ExamId equals e.Id
-                          where Enumerable.Contains(codes, e.Code) && e.IsActive && s.Date > after
-                          orderby s.Date, e.Code
-                          select new { e.Name, s.Date }).FirstOrDefaultAsync(ct);
-        return next is null ? null : new(next.Name, next.Date, "Catalog");
+        var next = (await SessionsAsync(curriculum, ct)).Where(x => examCodes.Contains(x.ExamCode) && x.Date > after)
+            .OrderBy(x => x.Date).ThenBy(x => x.ExamCode, StringComparer.Ordinal).FirstOrDefault();
+        return next is null ? null : new(next.ExamName, next.Date, "Catalog");
     }
 }

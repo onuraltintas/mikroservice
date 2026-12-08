@@ -227,6 +227,12 @@ CI'da).
      düzenler; öğrenci tarafı bu kopyayı artık okumaz. Test istemcisi (`InMemoryCurriculumClient`) bellekte bir
      `CurriculumDbContext` üzerinde müfredat servisinin kendi okuyucularını çalıştırır.
 4. **B3.3 (sınav oturumları ve biçimleri):** öğrenci bağlamındaki oturum seçimi ve deneme bölümleri istemciden okunur.
+   - **B3.3 (yapıldı, oturumlar):** sınavlar ve oturumları (`exams`, `exam-sessions`) istemciden: hedef sınav tarihi
+     (`CoachingExamSessions`), öğrenme kurulumundaki oturum seçimi ve açık yıllar, sihirbazın oturum adımı, haftalık planın
+     sınav listesi ve bitişi, Bugün ekranı ve sınav arama listesi. Koçluk'un sınav tablosunu tohumlayan testler geçiş
+     süresince onu bellekteki müfredat istemcisine her okumada kopyalar (`CurriculumMirror`); B4'te tablo kalkınca
+     testler yalnız istemciyi tohumlar. Deneme bölümleri (`PracticeExamRules`) Koçluk'ta kod olarak duruyor; müfredat
+     servisindeki `ExamFormats` ile aynı. Koçluk'un kopyası B4'te `exam-formats` okumasına geçerek kalkar (açık iş).
 5. **B3.4 (çalışma planı):** konu, kazanım, süre tahmini ve paylar ders paketinden (`bundle`) okunur; haftalık plan,
    otomatik plan önizleme, elle plan, öğrenme kurulumu, alıştırma uyarlama, konu arama, öğrenci kaynakları ve raporlar.
 6. **B3.5:** Koçluk'ta müfredat tablolarına giden yabancı anahtarlar kalkar (kimlikler kalır).

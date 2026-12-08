@@ -61,7 +61,7 @@ public sealed class WeeklyOutcomePlanFingerprintTests
         await f.Db.SaveChangesAsync();
         var version = (await f.Db.Set<WeeklyStudyDraft>().AsNoTracking().SingleAsync()).Version;
         var service = new CoachingWeeklyOutcomePlanService(f.Db, new CoachingAccessPolicy(f.User), new WeeklyStudyDraftTests.Catalog(f.Db),
-            new FixedClock(new(2027, 5, 24, 6, 0, 0, TimeSpan.Zero)));
+            new FixedClock(new(2027, 5, 24, 6, 0, 0, TimeSpan.Zero)), CurriculumMirror.ExamsOf(f.Db));
 
         var one = await service.PreviewAsync(new(new(2027, 5, 24), new(2027, 6, 1), version, true), default);
         var two = await service.PreviewAsync(new(new(2027, 5, 24), new(2027, 6, 1), version, true, WeeklyPlanEngine.CurrentVersion), default);

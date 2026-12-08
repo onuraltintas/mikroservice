@@ -28,7 +28,7 @@ public sealed class StudentTodayPostgresTests
     {
         var clock = new Clock(now);
         return new StudentTodayController(pg.Db, new CoachingAccessPolicy(pg.Data.User),
-            new CoachingStudentTodayService(pg.Db, new CoachingMotivationService(pg.Db, new NoReaders(), clock), clock), clock);
+            new CoachingStudentTodayService(pg.Db, new CoachingMotivationService(pg.Db, new NoReaders(), clock), clock, CurriculumMirror.ExamsOf(pg.Db)), clock);
     }
 
     private static async Task<StudentTodayView> Read(StudentTodayController api) =>

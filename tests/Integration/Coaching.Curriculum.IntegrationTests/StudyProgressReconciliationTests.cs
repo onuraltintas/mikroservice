@@ -39,7 +39,7 @@ public sealed class StudyProgressReconciliationTests
         =>f.Db.StudyPlanRevisions.AsNoTracking().SingleAsync(x=>x.Id==id);
     private static string Effort(StudyPlanTask task)=>JsonSerializer.Serialize(new {task.ActualMinutes,task.ActualQuestions,task.ActualWorkJson,task.WorkFromDate,task.WorkToDate});
     private static async Task<WeeklyOutcomePlanPreview> Preview(CurriculumManagementTests.Fixture f)
-        =>await new CoachingWeeklyOutcomePlanService(f.Db,new CoachingAccessPolicy(f.User),new WeeklyStudyDraftTests.Catalog(f.Db),TimeProvider.System).PreviewAsync(Annual,default);
+        =>await new CoachingWeeklyOutcomePlanService(f.Db,new CoachingAccessPolicy(f.User),new WeeklyStudyDraftTests.Catalog(f.Db),TimeProvider.System,CurriculumMirror.ExamsOf(f.Db)).PreviewAsync(Annual,default);
 
     [CurriculumPostgresTests.LocalPostgresFact]
     public async Task RestoringAncestorAndThenDescendantPreservesLatestRemainingScopeAndEveryEffortLedger()

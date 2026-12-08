@@ -1,3 +1,4 @@
+using EduPlatform.Shared.Curriculum;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Coaching.Application.Authorization;
@@ -9,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Coaching.Infrastructure.StudyPlanning;
 
-public sealed class CoachingWeeklyOutcomePlanService(CoachingDbContext db,ICoachingAccessPolicy access,ILearningSetupService setup,TimeProvider clock,CoachingStudyPlanAccess? staffAccess=null):IWeeklyOutcomePlanService
+public sealed class CoachingWeeklyOutcomePlanService(CoachingDbContext db,ICoachingAccessPolicy access,ILearningSetupService setup,TimeProvider clock,ICurriculumClient curriculum,CoachingStudyPlanAccess? staffAccess=null):IWeeklyOutcomePlanService
 {
     private Guid Student()=>access.CurrentUserId is {} id&&access.IsCurrentStudent(id)?id:throw new BusinessRuleException("Authorization.Forbidden","Yalnız kendi öğrenci hesabınızla kullanabilirsiniz.");
     private async Task<WeeklyStudyDraft> Draft(Guid student,CancellationToken ct)=>await db.Set<WeeklyStudyDraft>().AsNoTracking().SingleOrDefaultAsync(x=>x.StudentId==student,ct)
@@ -26,9 +27,12 @@ public sealed class CoachingWeeklyOutcomePlanService(CoachingDbContext db,ICoach
     {
         var draft=await Draft(student,ct);var today=Today(draft.TimeZoneId);
         var codes=draft.Slots.Select(x=>x.ExamCode).Where(x=>x is not null).Distinct().ToArray();
-        var rows=await db.Set<StudyCatalogExam>().AsNoTracking().Include(x=>x.Sessions).Where(x=>Enumerable.Contains(codes,x.Code)&&x.IsActive).OrderBy(x=>x.Code).ToArrayAsync(ct);
-        // KM1: each exam shows its next session (else its latest one), as the single date used to.
-        var exams=rows.Select(x=>new WeeklyExamReference(x.Name,x.NextSessionDate(today))).ToArray();
+        // KM1: each exam shows its next session (else its latest one), as the single date used to. ADR-003 B3.3: the exams and
+        // their sessions are the curriculum service's.
+        var sessions=await CoachingExamSessions.SessionsAsync(curriculum,ct);
+        var exams=(await curriculum.ListExamsAsync(ct)).Where(x=>x.IsActive&&codes.Contains(x.Code)).OrderBy(x=>x.Code,StringComparer.Ordinal)
+            .Select(x=>{var dates=sessions.Where(s=>s.ExamCode==x.Code).Select(s=>s.Date).ToArray();
+                return new WeeklyExamReference(x.Name,dates.Where(d=>d>today).Select(d=>(DateOnly?)d).Min()??dates.Select(d=>(DateOnly?)d).Max());}).ToArray();
         var end=await EndAsync(student,codes.OfType<string>().ToArray(),today,ct);
         return new(today,end.End,draft.Version,draft.TimeZoneId,exams,end.ExamDate,end.Source,end.CatalogDate){CatalogExamDateEstimated=end.CatalogEstimated};
     }
@@ -38,10 +42,10 @@ public sealed class CoachingWeeklyOutcomePlanService(CoachingDbContext db,ICoach
     {
         // Roadmap O7: the plan ends the day before the exam: the student's own date, then (KM1) the session the student chose,
         // (G2 #40) the year they chose (an estimated date while the catalog has no session for it), else the admin's nearest session.
-        var fallback=await CoachingExamSessions.ForStudentAsync(db,student,codeList,today,ct,includeOwnDate:false);
-        var target=await CoachingExamSessions.ForStudentAsync(db,student,codeList,today,ct);
+        var fallback=await CoachingExamSessions.ForStudentAsync(db,curriculum,student,codeList,today,ct,includeOwnDate:false);
+        var target=await CoachingExamSessions.ForStudentAsync(db,curriculum,student,codeList,today,ct);
         // The date her own date replaces ("Resmî tarihe dön"): a chosen session keeps the nearest catalog date as before.
-        var catalog=fallback?.Source=="Session"?await CoachingExamSessions.NextCatalogAsync(db,codeList,today,ct):fallback;
+        var catalog=fallback?.Source=="Session"?await CoachingExamSessions.NextCatalogAsync(curriculum,codeList,today,ct):fallback;
         // G2 review (M2): an estimate with nothing in the catalog behind it is not used: the plan keeps the default 1 June end.
         if(target is {Guessed:true})target=null;
         if(catalog is {Guessed:true})catalog=null;

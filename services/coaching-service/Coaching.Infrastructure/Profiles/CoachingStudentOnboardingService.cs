@@ -214,7 +214,7 @@ public sealed class CoachingStudentOnboardingService(CoachingDbContext db, ICoac
         var year = AcademicYearStart();
         var examYear = request.TargetExamYear;
         if (request.TargetExamSessionId is { } sessionId)
-            examYear = await db.Set<StudyCatalogExamSession>().AsNoTracking().Where(x => x.Id == sessionId).Select(x => (int?)x.Date.Year).SingleOrDefaultAsync(ct)
+            examYear = (await curriculum.ListExamSessionsAsync(ct)).Where(x => x.Id == sessionId).Select(x => (int?)x.Date.Year).SingleOrDefault()
                 ?? throw new OnboardingFieldException("session", "Seçilen oturum artık sunulmuyor.");
         var sameScope = context is not null && context.Purpose == request.Purpose && context.PrimaryScoreType == scoreType && context.ForeignLanguage == language;
         var keepSelections = sameScope && context!.AcademicYearStart == year;

@@ -1,3 +1,4 @@
+using EduPlatform.Shared.Curriculum;
 using Coaching.Domain.Entities;
 using Coaching.Domain.Enums;
 using Coaching.Infrastructure.Data;
@@ -22,7 +23,8 @@ public sealed record StudentTodayFacts(DateOnly Today, string TimeZoneId, Studen
 /// (latest past practice exam of that type), whether last week's reflection is due, and the next session.
 /// Read-only; the caller has already checked that the current user is this student.
 /// </summary>
-public sealed class CoachingStudentTodayService(CoachingDbContext db, CoachingMotivationService motivation, TimeProvider clock)
+public sealed class CoachingStudentTodayService(CoachingDbContext db, CoachingMotivationService motivation, TimeProvider clock,
+    ICurriculumClient curriculum)
 {
     public async Task<StudentTodayFacts> ReadAsync(Guid student, CancellationToken ct)
     {
@@ -65,7 +67,7 @@ public sealed class CoachingStudentTodayService(CoachingDbContext db, CoachingMo
         // KM1: the own date, the session the student chose, (G2) the year they chose, else the nearest upcoming session of the plan's exams.
         var draft = await db.Set<WeeklyStudyDraft>().AsNoTracking().Where(x => x.StudentId == student).SingleOrDefaultAsync(ct);
         var codes = draft?.Slots.Select(x => x.ExamCode).OfType<string>().Distinct().ToArray() ?? [];
-        var target = await CoachingExamSessions.ForStudentAsync(db, student, codes, today, ct);
+        var target = await CoachingExamSessions.ForStudentAsync(db, curriculum, student, codes, today, ct);
         return target is null ? null : new(target.Name, target.Date, target.Date.DayNumber - today.DayNumber, target.Source);
     }
 
