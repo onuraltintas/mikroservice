@@ -26,6 +26,7 @@ public sealed class ContentApiTests : IAsyncLifetime
     private const string Audience = "eduplatform.api";
     private readonly PostgresFixture _postgres = new();
     private readonly FakeCurriculum _curriculum = new();
+    private readonly string _assetRoot = Path.Combine(Path.GetTempPath(), "content-assets-" + Guid.NewGuid().ToString("N"));
     private WebApplicationFactory<Program> _factory = null!;
 
     public async Task InitializeAsync()
@@ -43,6 +44,7 @@ public sealed class ContentApiTests : IAsyncLifetime
             builder.UseSetting("JWT_KEY_ID", "tests");
             builder.UseSetting("AllowedHosts", "*");
             builder.UseSetting("INTERNAL_SERVICE_API_KEY", "content-tests-internal-service-key-0123456789");
+            builder.UseSetting("Content:Assets:RootPath", _assetRoot);
             builder.ConfigureTestServices(services => services.AddSingleton<ICurriculumDirectory>(_curriculum));
         });
     }
@@ -170,6 +172,65 @@ public sealed class ContentApiTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, (await reviewer.PostAsJsonAsync($"/api/content/v1/items/{id}/actions/publish", new { revision })).StatusCode);
         var published = await Json(await publisher.PostAsJsonAsync($"/api/content/v1/items/{id}/actions/publish", new { revision }), HttpStatusCode.OK);
         Assert.Equal(1, published.GetProperty("publishedVersionNo").GetInt32());
+    }
+
+    /// <summary>A 2×3 PNG (signature, IHDR with width and height).</summary>
+    internal static byte[] Png(byte seed = 0) =>
+    [
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 2, 0, 0, 0, 3, 8, 2, 0, 0, 0, seed
+    ];
+
+    private static MultipartFormDataContent Upload(byte[] bytes, string name, Guid? library = null) => new()
+    {
+        { new ByteArrayContent(bytes), "file", name },
+        { new StringContent((library ?? ContentSeed.EduivmeLibraryId).ToString()), "libraryId" }
+    };
+
+    // ADR-002 F1: uploads. The type comes from the bytes, the same file is stored once, a body may only point at the library's files.
+    [Fact]
+    public async Task An_image_is_uploaded_once_served_back_and_a_question_cannot_go_to_review_with_a_file_that_is_not_there()
+    {
+        var author = Client("Staff", "Permissions.Content.Author");
+        var reader = Client("Staff", "Permissions.Content.Review");
+
+        var created = await author.PostAsync("/api/content/v1/assets", Upload(Png(), "şekil 1.png"));
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var asset = await Json(created, HttpStatusCode.Created);
+        Assert.Equal(("image/png", 2, 3, "şekil 1.png"), (asset.GetProperty("mediaType").GetString(), asset.GetProperty("width").GetInt32(),
+            asset.GetProperty("height").GetInt32(), asset.GetProperty("originalName").GetString()));
+        var id = asset.GetProperty("id").GetGuid();
+
+        var again = await author.PostAsync("/api/content/v1/assets", Upload(Png(), "başka ad.png"));
+        Assert.Equal(HttpStatusCode.OK, again.StatusCode);
+        Assert.Equal(id, (await Json(again, HttpStatusCode.OK)).GetProperty("id").GetGuid());
+
+        var file = await reader.GetAsync($"/api/content/v1/assets/{id}/file");
+        Assert.Equal(HttpStatusCode.OK, file.StatusCode);
+        Assert.Equal("image/png", file.Content.Headers.ContentType!.MediaType);
+        Assert.Equal(Png(), await file.Content.ReadAsByteArrayAsync());
+        Assert.Contains("immutable", file.Headers.CacheControl!.ToString());
+        Assert.Equal(1, (await Json(await reader.GetAsync("/api/content/v1/assets?mediaType=image/*"), HttpStatusCode.OK)).GetProperty("total").GetInt32());
+
+        var svg = await author.PostAsync("/api/content/v1/assets", Upload("<svg onload=\"x()\"/>"u8.ToArray(), "x.svg"));
+        Assert.Equal(HttpStatusCode.BadRequest, svg.StatusCode);
+        Assert.Contains("Content.AssetType", await svg.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.Forbidden, (await reader.PostAsync("/api/content/v1/assets", Upload(Png(1), "y.png"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await reader.GetAsync($"/api/content/v1/assets/{Guid.NewGuid()}/file")).StatusCode);
+
+        // A document pointing at a file that was never uploaded stays out of review.
+        var missing = Guid.NewGuid();
+        var doc = await Json(await author.PostAsJsonAsync("/api/content/v1/items", new
+        {
+            libraryId = ContentSeed.EduivmeLibraryId, type = "Document", title = "Şekilli not", schemaVersion = 1,
+            body = new { stem = "x", figure = new { attrs = new { assetId = missing.ToString() } }, ok = new { attrs = new { assetId = id.ToString() } } }
+        }), HttpStatusCode.Created);
+        var submit = await author.PostAsJsonAsync($"/api/content/v1/items/{doc.GetProperty("id").GetGuid()}/actions/submit",
+            new { revision = doc.GetProperty("revision").GetInt32() });
+        Assert.Equal(HttpStatusCode.BadRequest, submit.StatusCode);
+        var text = await submit.Content.ReadAsStringAsync();
+        Assert.Contains("Content.AssetMissing", text);
+        Assert.Contains(missing.ToString(), text);
+        Assert.DoesNotContain(id.ToString(), text);
     }
 
     private static async Task<JsonElement> Json(HttpResponseMessage response, HttpStatusCode expected)

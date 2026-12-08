@@ -23,6 +23,58 @@ namespace Content.Infrastructure.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Content.Domain.ContentAsset", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("Height")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("LibraryId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("MediaType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("OriginalName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Sha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character(64)")
+                        .IsFixedLength();
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<int?>("Width")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LibraryId", "CreatedAt");
+
+                    b.HasIndex("LibraryId", "Sha256")
+                        .IsUnique();
+
+                    b.ToTable("assets", "content", t =>
+                        {
+                            t.HasCheckConstraint("ck_asset_size", "\"SizeBytes\" > 0");
+                        });
+                });
+
             modelBuilder.Entity("Content.Domain.ContentItem", b =>
                 {
                     b.Property<Guid>("Id")
@@ -259,6 +311,15 @@ namespace Content.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("versions", "content");
+                });
+
+            modelBuilder.Entity("Content.Domain.ContentAsset", b =>
+                {
+                    b.HasOne("Content.Domain.ContentLibrary", null)
+                        .WithMany()
+                        .HasForeignKey("LibraryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Content.Domain.ContentItem", b =>

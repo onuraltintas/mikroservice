@@ -12,7 +12,8 @@ namespace Content.Infrastructure;
 /// Content items. The curriculum place of a question is stored as ids only and checked with curriculum-service on every
 /// change of place and before review; names and paths are asked when shown (ADR-003 amendment, 07.12.2026).
 /// </summary>
-public sealed class ContentItems(ContentDbContext db, TimeProvider clock, ICurriculumDirectory curriculum, ContentReviewOptions? review = null) : IContentItems
+public sealed class ContentItems(ContentDbContext db, TimeProvider clock, ICurriculumDirectory curriculum, ContentReviewOptions? review = null,
+    IContentAssets? assets = null) : IContentItems
 {
     private bool AllowSelfApproval => review?.AllowSelfApproval ?? false;
 
@@ -119,6 +120,7 @@ public sealed class ContentItems(ContentDbContext db, TimeProvider clock, ICurri
                 case ContentItemAction.Submit:
                     // A place that went passive since it was chosen keeps the question out of review.
                     var placement = await PlacementIssuesAsync(item.Classification, cancellationToken);
+                    placement = [.. placement, .. await AssetIssuesAsync(item, cancellationToken)];
                     if (placement.Count > 0)
                     {
                         var all = item.ReviewIssues().Concat(placement).ToArray();
@@ -222,6 +224,35 @@ public sealed class ContentItems(ContentDbContext db, TimeProvider clock, ICurri
     }
 
     private DateTime Now() => clock.GetUtcNow().UtcDateTime;
+
+    /// <summary>ADR-002 F1: every file a body points at (attrs.assetId) must be an upload of the item's library.</summary>
+    private async Task<IReadOnlyList<BodyIssue>> AssetIssuesAsync(ContentItem item, CancellationToken cancellationToken)
+    {
+        if (assets is null || item.OpenVersion is not { } open) return [];
+        var ids = new HashSet<Guid>();
+        using (var document = JsonDocument.Parse(open.Body)) Collect(document.RootElement);
+        var missing = await assets.MissingAsync(item.LibraryId, ids, cancellationToken);
+        return missing.Select(id => new BodyIssue(BodyIssueLevel.Completeness, "assets", "Content.AssetMissing",
+            $"Gövdedeki {id} dosyası bu kütüphanede yok; yeniden yükleyin.")).ToArray();
+
+        void Collect(JsonElement element)
+        {
+            switch (element.ValueKind)
+            {
+                case JsonValueKind.Object:
+                    foreach (var property in element.EnumerateObject())
+                    {
+                        if (property.NameEquals("assetId") && property.Value.ValueKind == JsonValueKind.String
+                            && Guid.TryParse(property.Value.GetString(), out var id) && id != Guid.Empty) ids.Add(id);
+                        else Collect(property.Value);
+                    }
+                    break;
+                case JsonValueKind.Array:
+                    foreach (var child in element.EnumerateArray()) Collect(child);
+                    break;
+            }
+        }
+    }
 
     private static string BodyText(JsonElement body) =>
         body.ValueKind == JsonValueKind.Object

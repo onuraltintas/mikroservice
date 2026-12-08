@@ -52,6 +52,8 @@ public static class ContentAccess
 public static class ContentEndpoints
 {
     public const string Prefix = "/api/content/v1";
+    /// <summary>The largest upload (audio, 200 MB) with room for the form around it.</summary>
+    public const long MaxUploadBytes = ContentAssetRules.AudioLimit + 1024 * 1024;
 
     public static void MapContentEndpoints(this WebApplication app)
     {
@@ -105,6 +107,34 @@ public static class ContentEndpoints
             ClaimsPrincipal user, IContentItems items, CancellationToken cancellationToken) =>
             !Actions.TryGetValue(action, out var known) ? Results.NotFound()
                 : ContentAccess.Refuse(user, ContentAccess.For(known)) ?? Results.Ok(await items.ActAsync(id, known, request, UserId(user), cancellationToken)));
+
+        // F1 (09.12.2026): uploaded files. The type comes from the bytes; the same file in a library is stored once.
+        studio.MapPost("/assets", async (HttpRequest request, ClaimsPrincipal user, IContentAssets assets, CancellationToken cancellationToken) =>
+        {
+            if (ContentAccess.Refuse(user, ContentAccess.Author) is { } refused) return refused;
+            if (request.HttpContext.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit)
+                limit.MaxRequestBodySize = MaxUploadBytes;
+            if (!request.HasFormContentType) return Results.BadRequest(new { success = false, code = "Content.AssetForm", message = "Dosyayı form olarak gönderin." });
+            var form = await request.ReadFormAsync(cancellationToken);
+            if (form.Files.GetFile("file") is not { } file || !Guid.TryParse(form["libraryId"], out var libraryId))
+                return Results.BadRequest(new { success = false, code = "Content.AssetForm", message = "Dosya ve kütüphane seçin." });
+            await using var stream = file.OpenReadStream();
+            var (asset, created) = await assets.UploadAsync(libraryId, file.FileName, stream, file.Length, UserId(user), cancellationToken);
+            return created ? Results.Created($"{Prefix}/assets/{asset.Id}", asset) : Results.Ok(asset);
+        });
+        studio.MapGet("/assets", (Guid? libraryId, string? mediaType, int? page, int? pageSize, IContentAssets assets, CancellationToken cancellationToken) =>
+            assets.ListAsync(libraryId, mediaType, page ?? 1, pageSize ?? 40, cancellationToken));
+        studio.MapGet("/assets/{id:guid}", async (Guid id, IContentAssets assets, CancellationToken cancellationToken) =>
+            await assets.GetAsync(id, cancellationToken) is { } asset ? Results.Ok(asset) : Results.NotFound());
+        studio.MapGet("/assets/{id:guid}/file", async (Guid id, HttpResponse response, IContentAssets assets, CancellationToken cancellationToken) =>
+        {
+            if (await assets.OpenAsync(id, cancellationToken) is not { } opened) return Results.NotFound();
+            // Immutable (a changed file is a new asset); never sniffed as something else; private to the studio.
+            response.Headers.CacheControl = "private, max-age=31536000, immutable";
+            response.Headers["X-Content-Type-Options"] = "nosniff";
+            response.Headers["Content-Security-Policy"] = "default-src 'none'; sandbox";
+            return Results.Stream(opened.Content, opened.Asset.MediaType, fileDownloadName: null, enableRangeProcessing: false);
+        });
     }
 
     /// <summary>The action names in the URL, kebab-case.</summary>
