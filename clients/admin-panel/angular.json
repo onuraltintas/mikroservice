@@ -43,6 +43,11 @@
                 "glob": "*.woff2",
                 "input": "node_modules/mathlive/fonts",
                 "output": "vendor/mathlive/fonts"
+              },
+              {
+                "glob": "index.css",
+                "input": "node_modules/ketcher-react/dist",
+                "output": "vendor/ketcher"
               }
             ],
             "styles": [
@@ -72,7 +77,37 @@
             "outputMode": "server",
             "ssr": {
               "entry": "src/server.ts"
-            }
+            },
+            "externalDependencies": [
+              "./node/self.js",
+              "./node/extend.js"
+            ],
+            "allowedCommonJsDependencies": [
+              "@babel/runtime",
+              "@mui/system",
+              "ajv",
+              "attr-accept",
+              "cfb",
+              "file-saver",
+              "font-face-observer",
+              "hoist-non-react-statics",
+              "jsonschema",
+              "lodash",
+              "lodash/fp",
+              "paper",
+              "prop-types",
+              "raphael",
+              "react",
+              "react-device-detect",
+              "react-dom",
+              "react-is",
+              "redux-logger",
+              "scheduler",
+              "subscription",
+              "svgpath",
+              "use-resize-observer",
+              "use-sync-external-store"
+            ]
           },
           "configurations": {
             "production": {
