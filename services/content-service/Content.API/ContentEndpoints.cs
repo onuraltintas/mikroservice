@@ -108,6 +108,33 @@ public static class ContentEndpoints
             !Actions.TryGetValue(action, out var known) ? Results.NotFound()
                 : ContentAccess.Refuse(user, ContentAccess.For(known)) ?? Results.Ok(await items.ActAsync(id, known, request, UserId(user), cancellationToken)));
 
+        // F1 (09.12.2026): preview as the student sees it (no answers), or with the answers for the author.
+        studio.MapGet("/items/{id:guid}/preview", async (Guid id, int? versionNo, bool? withAnswers, IContentItems items,
+                CancellationToken cancellationToken) =>
+            await items.PreviewAsync(id, versionNo, withAnswers ?? false, cancellationToken) is { } preview ? Results.Ok(preview) : Results.NotFound());
+
+        // F1 (09.12.2026): questions from a spreadsheet; the place is chosen once for the file. Preview first, then import all or nothing.
+        studio.MapGet("/imports/questions/template", (IQuestionImports imports) =>
+            Results.File(imports.Template(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "soru-sablonu.xlsx"));
+        studio.MapPost("/imports/questions/preview", async (HttpRequest request, ClaimsPrincipal user, IQuestionImports imports,
+            CancellationToken cancellationToken) =>
+        {
+            if (ContentAccess.Refuse(user, ContentAccess.Author) is { } refused) return refused;
+            var (placement, file, _) = await ImportFormAsync(request, cancellationToken);
+            if (placement is null || file is null) return ImportFormMissing();
+            await using var stream = file.OpenReadStream();
+            return Results.Ok(await imports.PreviewAsync(placement, stream, cancellationToken));
+        });
+        studio.MapPost("/imports/questions", async (HttpRequest request, ClaimsPrincipal user, IQuestionImports imports,
+            CancellationToken cancellationToken) =>
+        {
+            if (ContentAccess.Refuse(user, ContentAccess.Author) is { } refused) return refused;
+            var (placement, file, fingerprint) = await ImportFormAsync(request, cancellationToken);
+            if (placement is null || file is null || string.IsNullOrEmpty(fingerprint)) return ImportFormMissing();
+            await using var stream = file.OpenReadStream();
+            return Results.Ok(await imports.ImportAsync(placement, stream, fingerprint, UserId(user), cancellationToken));
+        });
+
         // F1 (09.12.2026): uploaded files. The type comes from the bytes; the same file in a library is stored once.
         studio.MapPost("/assets", async (HttpRequest request, ClaimsPrincipal user, IContentAssets assets, CancellationToken cancellationToken) =>
         {
@@ -135,6 +162,22 @@ public static class ContentEndpoints
             response.Headers["Content-Security-Policy"] = "default-src 'none'; sandbox";
             return Results.Stream(opened.Content, opened.Asset.MediaType, fileDownloadName: null, enableRangeProcessing: false);
         });
+    }
+
+    private static IResult ImportFormMissing() =>
+        Results.BadRequest(new { success = false, code = "Content.ImportForm", message = "Dosya, kütüphane ve ders seçin." });
+
+    private static async Task<(QuestionImportPlacement? Placement, IFormFile? File, string? Fingerprint)> ImportFormAsync(HttpRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!request.HasFormContentType) return (null, null, null);
+        var form = await request.ReadFormAsync(cancellationToken);
+        static Guid? Id(string? value) => Guid.TryParse(value, out var id) && id != Guid.Empty ? id : null;
+        var library = Id(form["libraryId"]); var lesson = Id(form["lessonId"]);
+        if (library is null || lesson is null) return (null, form.Files.GetFile("file"), form["fingerprint"]);
+        var placement = new QuestionImportPlacement(library.Value, lesson.Value, Id(form["unitId"]), Id(form["topicId"]),
+            int.TryParse(form["grade"], out var grade) ? grade : null, form["examCodes"]);
+        return (placement, form.Files.GetFile("file"), form["fingerprint"]);
     }
 
     /// <summary>The action names in the URL, kebab-case.</summary>

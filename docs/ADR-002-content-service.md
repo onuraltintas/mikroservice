@@ -82,3 +82,15 @@ her yerde ayrı ayrı çözülüyor.
   geliştirmede overlay'deki `content-minio`, testlerde klasör. MinIO istemcisi CI'da gerçek MinIO kapsayıcısıyla sınanır.
 - İncelemeye gönderirken gövdenin işaret ettiği her `assetId` aynı kütüphanede yüklü olmalıdır (`Content.AssetMissing`).
 
+## F1 ilerleme: Excel içe aktarma ve önizleme (9 Aralık 2026)
+
+- `GET /imports/questions/template` örnek .xlsx verir. Sütunlar: Başlık, Tür (Çoktan seçmeli, Çoklu seçim, Doğru-Yanlış,
+  Kısa yanıt), Soru, A–E, Doğru yanıt, Çözüm, Kazanım kodu, Zorluk, Bilişsel düzey, Amaç.
+- Müfredattaki yer (ders, ünite, konu, sınıf, sınavlar) dosyanın tamamı için bir kez seçilir. Kazanım satırda koduyla
+  yazılır ve dersin kazanımları arasında aranır (müfredat servisinin ders paketi).
+- `POST /imports/questions/preview` her satırı editörle aynı gövde kurallarıyla denetler; `POST /imports/questions`
+  önizlemenin parmak iziyle hepsini ya da hiçbirini taslak olarak açar (en çok 300 satır, 5 MB). Metin düz yazıdır;
+  formül, görsel ve diğer yanıt türleri editörde eklenir.
+- `GET /items/{id}/preview` sürümü öğrencinin göreceği hâliyle verir: her bölümün yanıt alanları (`correct`, `accepted`,
+  `answer`, …) ve çözüm çıkarılır (ADR-002 kural 7). `withAnswers=true` yazara yanıtlarla gösterir.
+
