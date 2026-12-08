@@ -48,6 +48,9 @@ services:
       JWT_PREVIOUS_SECRETS: ${JWT_PREVIOUS_SECRETS:-}
       JWT_PREVIOUS_KEY_IDS: ${JWT_PREVIOUS_KEY_IDS:-}
       AllowedHosts: "localhost;127.0.0.1;content-service"
+      # The curriculum lives in curriculum-service only; the content service asks it (ADR-003 amendment, 07.12.2026).
+      Services__CurriculumService: http://curriculum-service:8080/
+      INTERNAL_SERVICE_API_KEY: ${INTERNAL_SERVICE_API_KEY:?Set the shared internal service key}
     ports:
       - "127.0.0.1:${CONTENT_PORT:-5012}:8080"
     depends_on:

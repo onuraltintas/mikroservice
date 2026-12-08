@@ -28,14 +28,29 @@ namespace Content.Infrastructure.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("Classification")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasDefaultValueSql("'{}'::jsonb");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<Guid>("CreatedBy")
                         .HasColumnType("uuid");
 
+                    b.Property<int?>("Difficulty")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("Grade")
+                        .HasColumnType("integer");
+
                     b.Property<bool>("IsRetired")
                         .HasColumnType("boolean");
+
+                    b.Property<Guid?>("LessonId")
+                        .HasColumnType("uuid");
 
                     b.Property<Guid>("LibraryId")
                         .HasColumnType("uuid");
@@ -45,7 +60,14 @@ namespace Content.Infrastructure.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<Guid[]>("OutcomeIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]");
+
                     b.Property<Guid?>("OriginContentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("PrimaryOutcomeId")
                         .HasColumnType("uuid");
 
                     b.Property<int?>("PublishedVersionNo")
@@ -54,6 +76,9 @@ namespace Content.Infrastructure.Migrations
                     b.Property<int>("Revision")
                         .IsConcurrencyToken()
                         .HasColumnType("integer");
+
+                    b.Property<Guid?>("TopicId")
+                        .HasColumnType("uuid");
 
                     b.Property<string>("SourceKind")
                         .IsRequired()
@@ -74,12 +99,25 @@ namespace Content.Infrastructure.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)");
 
+                    b.Property<Guid?>("UnitId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
 
                     b.HasIndex("OriginContentId");
+
+                    b.HasIndex("OutcomeIds");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("OutcomeIds"), "gin");
+
+                    b.HasIndex("PrimaryOutcomeId");
+
+                    b.HasIndex("Grade", "Difficulty");
+
+                    b.HasIndex("LessonId", "TopicId");
 
                     b.HasIndex("LibraryId", "Type");
 

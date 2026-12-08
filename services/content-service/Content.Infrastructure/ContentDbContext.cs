@@ -1,4 +1,7 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Content.Domain;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 
@@ -64,6 +67,15 @@ public sealed class ContentDbContext(DbContextOptions<ContentDbContext> options)
             entity.Navigation(item => item.Versions).UsePropertyAccessMode(PropertyAccessMode.Field);
             entity.HasIndex(item => new { item.LibraryId, item.Type });
             entity.HasIndex(item => item.OriginContentId);
+            entity.Property(item => item.Classification).HasColumnType("jsonb").IsRequired()
+                .HasDefaultValueSql(ClassificationJson.EmptySql)
+                .HasConversion(value => ClassificationJson.Write(value), json => ClassificationJson.Read(json),
+                    new ValueComparer<ContentClassification>((a, b) => ClassificationJson.Write(a!) == ClassificationJson.Write(b!),
+                        value => ClassificationJson.Write(value).GetHashCode(), value => ClassificationJson.Read(ClassificationJson.Write(value))));
+            entity.HasIndex(item => new { item.LessonId, item.TopicId });
+            entity.HasIndex(item => new { item.Grade, item.Difficulty });
+            entity.HasIndex(item => item.PrimaryOutcomeId);
+            entity.HasIndex(item => item.OutcomeIds).HasMethod("gin");
         });
 
         modelBuilder.Entity<ContentVersion>(entity =>
@@ -111,4 +123,29 @@ public sealed class ContentDbContextFactory : IDesignTimeDbContextFactory<Conten
             ?? "Host=127.0.0.1;Database=content_design;Username=content;Password=design-time-only";
         return new ContentDbContext(new DbContextOptionsBuilder<ContentDbContext>().UseContentDatabase(connectionString).Options);
     }
+}
+
+/// <summary>The classification as JSON in the items table (enums by name, so the column reads well in SQL).</summary>
+public static class ClassificationJson
+{
+    private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter() }
+    };
+
+    public static string Write(ContentClassification value) => JsonSerializer.Serialize(value, Options);
+
+    public static ContentClassification Read(string json)
+    {
+        var value = JsonSerializer.Deserialize<ContentClassification>(json, Options) ?? ContentClassification.Empty;
+        return value with
+        {
+            ExamCodes = value.ExamCodes ?? [],
+            Outcomes = value.Outcomes ?? [],
+            Keywords = value.Keywords ?? []
+        };
+    }
+
+    /// <summary>The column default for rows written before the column existed.</summary>
+    public const string EmptySql = "'{}'::jsonb";
 }

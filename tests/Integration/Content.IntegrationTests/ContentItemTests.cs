@@ -6,6 +6,8 @@ namespace Content.IntegrationTests;
 /// <summary>
 /// A content item keeps its id for ever; each change is a numbered version. One version is open at a time, published
 /// versions never change, and the body hash does not depend on key order (plan, "Domain modeli", "Sürüm politikası").
+/// The lifecycle is the same for every type, so these tests use a document (no body rules); question rules are in
+/// <see cref="QuestionItemTests"/>.
 /// </summary>
 public sealed class ContentItemTests
 {
@@ -13,7 +15,7 @@ public sealed class ContentItemTests
     private static readonly Guid Author = Guid.NewGuid();
 
     private static ContentItem NewQuestion(string body = """{"stem":"2+2=?","choices":["3","4"]}""") =>
-        ContentItem.Create(Guid.NewGuid(), ContentType.Question, "Toplama", 1, body, Author, Now);
+        ContentItem.Create(Guid.NewGuid(), ContentType.Document, "Toplama", 1, body, Author, Now);
 
     private static ContentItem Published()
     {
@@ -142,10 +144,10 @@ public sealed class ContentItemTests
     public void An_item_needs_a_library_and_a_title()
     {
         Assert.Throws<BusinessRuleException>(() =>
-            ContentItem.Create(Guid.Empty, ContentType.Question, "x", 1, "{}", Author, Now));
+            ContentItem.Create(Guid.Empty, ContentType.Document, "x", 1, "{}", Author, Now));
         Assert.Throws<BusinessRuleException>(() =>
-            ContentItem.Create(Guid.NewGuid(), ContentType.Question, "  ", 1, "{}", Author, Now));
+            ContentItem.Create(Guid.NewGuid(), ContentType.Document, "  ", 1, "{}", Author, Now));
         Assert.Throws<BusinessRuleException>(() =>
-            ContentItem.Create(Guid.NewGuid(), ContentType.Question, "x", 0, "{}", Author, Now));
+            ContentItem.Create(Guid.NewGuid(), ContentType.Document, "x", 0, "{}", Author, Now));
     }
 }
