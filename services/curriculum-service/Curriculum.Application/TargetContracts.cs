@@ -58,8 +58,47 @@ public sealed record ScoreResponse(string ScoreType, string Name, string Group, 
     int? Rank, int? RankHigh, int? RankLow, decimal? Percentile, decimal? Margin, decimal ScaleMin, decimal ScaleMax, bool UsedDiplomaGrade,
     decimal MinimumRawScore, IReadOnlyList<ScoreCondition> FailedConditions, int Sittings);
 
+/// <summary>The student-facing target search, moved from Koçluk with its rules (ADR-003 B3.0). ExamCode YKS: programmes; LGS: schools.</summary>
+public sealed record TargetAdmissionFilter(string ExamCode = "YKS", int Year = 2026,
+    string? ProgramType = null, string? University = null, string? Faculty = null, string? ProgramName = null,
+    string? ScoreType = null, string? Search = null, string? City = null, string? District = null,
+    string? InstitutionType = null, decimal? MinimumScore = null, decimal? MaximumScore = null,
+    decimal? MaximumPercentile = null, int PageNumber = 1, int PageSize = 20, string Sort = "name",
+    string? Language = null, string? Field = null);
+
+public sealed class TargetAdmissionView
+{
+    public Guid Id { get; init; }
+    public Guid TargetId { get; init; }
+    public string Name { get; init; } = "";
+    public string Institution { get; init; } = "";
+    public string ExternalCode { get; init; } = "";
+    public string ScoreType { get; init; } = "";
+    public string? City { get; init; }
+    public string? District { get; init; }
+    public string? InstitutionType { get; init; }
+    public string? Degree { get; init; }
+    public string? Language { get; init; }
+    public string? Scholarship { get; init; }
+    public string? EducationType { get; init; }
+    public string? Field { get; init; }
+    public int? Quota { get; init; }
+    public int? Placed { get; init; }
+    public decimal? MinimumScore { get; init; }
+    public decimal? MaximumScore { get; init; }
+    public int? Rank { get; init; }
+    public decimal? Percentile { get; init; }
+    public int? Year { get; init; }
+    public string? Stage { get; init; }
+    public string SourceUrl { get; init; } = "";
+}
+
 public interface ITargetReader
 {
+    /// <summary>The target search students and coaches use: active targets of the year, Turkish case- and mark-insensitive.</summary>
+    Task<TargetPage<TargetAdmissionView>> AdmissionsAsync(TargetAdmissionFilter filter, CancellationToken cancellationToken);
+    /// <summary>The values each filter can still take with the other filters applied.</summary>
+    Task<Dictionary<string, string[]>> AdmissionFacetsAsync(TargetAdmissionFilter filter, CancellationToken cancellationToken);
     IReadOnlyList<ExamFormatResponse> ExamFormats();
     IReadOnlyList<ScoreTypeResponse> ScoreTypes();
     Task<TargetPage<TargetProgramResponse>> ProgramsAsync(TargetProgramQuery query, CancellationToken cancellationToken);

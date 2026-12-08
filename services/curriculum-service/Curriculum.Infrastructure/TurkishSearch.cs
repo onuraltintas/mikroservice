@@ -7,8 +7,7 @@ using System.Text.RegularExpressions;
 namespace Curriculum.Infrastructure;
 
 /// <summary>
-/// Copied from Koçluk (Coaching.Infrastructure.Catalogs.TurkishSearch) so "Müfredat Yönetimi" searches the same way after the move.
-/// Turkish case-insensitive search that does not depend on the database collation. PR #128 review M1: it also ignores the
+/// Moved from Koçluk with the target search (ADR-003 B3.0). KM7: Turkish case-insensitive search that does not depend on the database collation. PR #128 review M1: it also ignores the
 /// Turkish marks, like the client's fold(): "karsiyaka" finds "Karşıyaka" and "KARŞIYAKA", "isiklar" finds "IŞIKLAR", "kazim"
 /// finds "Kâzım"; "türev" finds "TÜREV" and "turev". The term is folded here (<see cref="Fold"/>) and turned into a regular
 /// expression in which every letter accepts its Turkish forms in both cases ("[sşSŞ]"); the database applies it to the column

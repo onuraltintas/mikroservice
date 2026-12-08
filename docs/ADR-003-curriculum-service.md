@@ -205,6 +205,25 @@ ve ölçme sistemleri kazanımın kalıcı kimliğini saklar, çerçeveyi yayım
   `target_audit` tablosuna yazılır. Programlar ve okullar silinmez, pasife alınır: öğrencilerin Koçluk'taki hedefleri
   kimliklerini korur. Uçlar `/api/curriculum/v1/management/targets/...` ve `/management/score-models/...`.
 
+### B3 planı: Koçluk'un okumaları müfredat servisine (8 Aralık 2026)
+Koçluk'ta müfredat ve hedef verisine dokunan yaklaşık 60 üretim dosyası ve 58 test dosyası var. Davranış bozulmadan geçmek
+için adımlar küçük tutulur; her biri ayrı PR ve CI ile doğrulanır (Koçluk projeleri bu ortamda derlenemiyor, doğrulama
+CI'da).
+1. **B3.0 (müfredat servisi):** Koçluk'un hedef arama mantığı (Türkçe harf katlamalı arama, YKS/LGS süzgeçleri, yüzler)
+   ve testleri müfredat servisine taşınır: `targets/admissions`, `targets/admissions/facets`. Koçluk aynı sonucu bu
+   uçtan alır.
+2. **B3.1 (Koçluk altyapısı):** Koçluk ortak istemciyi kaydeder; testler için bellekte çalışan bir müfredat istemcisi
+   (`InMemoryCurriculumClient`, puan hesabında müfredat servisinin `ScoreCalculator`'ını kullanır). Okuma yolu değişmez.
+3. **B3.2 (hedef ve puan):** puan tahmini, hedef seçimi, hedef arama, ilk giriş sihirbazındaki hedef adımı, deneme
+   ilerlemesi ve veri dışa aktarma ortak istemciye geçer; Koçluk'taki hedef ve puan modeli yönetimi kaldırılır.
+4. **B3.3 (sınav oturumları ve biçimleri):** öğrenci bağlamındaki oturum seçimi ve deneme bölümleri istemciden okunur.
+5. **B3.4 (çalışma planı):** konu, kazanım, süre tahmini ve paylar ders paketinden (`bundle`) okunur; haftalık plan,
+   otomatik plan önizleme, elle plan, öğrenme kurulumu, alıştırma uyarlama, konu arama, öğrenci kaynakları ve raporlar.
+6. **B3.5:** Koçluk'ta müfredat tablolarına giden yabancı anahtarlar kalkar (kimlikler kalır).
+
+**Sıra koşulu:** B3.2 ve sonrası üretime alınmadan önce müfredat servisi üretimde çalışıyor ve iki aktarma paketi
+(`curriculum-import/v1`, `target-import/v1`) uygulanmış olmalı (A5). Aksi halde Koçluk okuyacak veri bulamaz.
+
 ### Koçluk envanteri (7 Aralık 2026)
 - Koçluk'taki müfredat tabloları: `study_catalog_exams`, `study_catalog_lessons`, `study_catalog_units`,
   `study_catalog_topics`, `official_curriculum_editions`, `official_curriculum_topics`, `study_catalog_outcomes`,

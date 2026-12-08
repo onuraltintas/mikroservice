@@ -20,11 +20,16 @@ test('services read targets and ask for scores on the internal routes, with the 
   const endpoints = read('services/curriculum-service/Curriculum.API/CurriculumEndpoints.cs');
   const service = endpoints.slice(endpoints.indexOf('var service = app.MapGroup(InternalPrefix)'));
   for (const route of ['MapGet("/exam-formats"', 'MapGet("/score-types"', 'MapGet("/targets/programs"', 'MapGet("/targets/schools"',
-    'MapPost("/targets/resolve"', 'MapGet("/score-models"', 'MapPost("/score"'])
+    'MapPost("/targets/resolve"', 'MapGet("/score-models"', 'MapPost("/score"', 'MapGet("/targets/admissions"',
+    'MapGet("/targets/admissions/facets"'])
     assert.ok(service.includes(route), route);
   assert.match(read('services/curriculum-service/Curriculum.API/Program.cs'), /AddScoped<ITargetReader, TargetReader>/);
   const client = read('shared/EduPlatform.Shared.Curriculum/CurriculumClient.cs');
-  for (const method of ['ScoreAsync', 'ResolveTargetsAsync', 'ListScoreModelsAsync', 'ListExamFormatsAsync']) assert.ok(client.includes(method), method);
+  for (const method of ['ScoreAsync', 'ResolveTargetsAsync', 'ListScoreModelsAsync', 'ListExamFormatsAsync', 'SearchAdmissionsAsync', 'AdmissionFacetsAsync'])
+    assert.ok(client.includes(method), method);
+  // B3.0: the Turkish folding search moved with the target search.
+  assert.match(read('services/curriculum-service/Curriculum.Infrastructure/TurkishSearch.cs'), /public static string Fold\(/);
+  assert.match(read('services/curriculum-service/Curriculum.Infrastructure/TargetReader.cs'), /WhereEveryWord\(Text\(q\.Search\)/);
 });
 
 test('the system admin manages targets and score models here; targets are switched off, never deleted', () => {
