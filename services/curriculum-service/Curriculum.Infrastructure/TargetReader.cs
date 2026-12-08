@@ -181,6 +181,7 @@ public sealed class TargetReader(CurriculumDbContext db) : ITargetReader
         if (q.MinScore is { } min) query = query.Where(x => x.MinimumScore >= min);
         if (q.MaxScore is { } max) query = query.Where(x => x.MinimumScore <= max);
         if (q.MaxPercentile is { } percentile) query = query.Where(x => x.Percentile <= percentile);
+        if (q.ScoreYear is { } year) query = query.Where(x => x.ScoreYear == year);
         var total = await query.CountAsync(cancellationToken);
         query = q.Sort switch
         {
@@ -252,7 +253,8 @@ public sealed class TargetReader(CurriculumDbContext db) : ITargetReader
         !x.Name.ToUpperInvariant().Contains(NationalityMarker));
 
     internal static TargetSchoolResponse School(TargetSchool x) => new(x.Id, x.Source, x.SourceId, x.Name, x.City ?? "", x.District ?? "",
-        x.ProvinceId, x.DistrictId, x.InstitutionType, x.Language, x.Field, x.Quota, x.MinimumScore, x.Percentile, x.ScoreYear, x.IsActive);
+        x.ProvinceId, x.DistrictId, x.InstitutionType, x.Language, x.Field, x.Quota, x.MinimumScore, x.Percentile, x.ScoreYear, x.IsActive, x.Rank,
+        x.CatalogYear, x.PlacementStage);
 
     internal static ScoreModelResponse Model(ScoreModel x) => new(x.Id, x.Year, x.ScoreType, ScoreModelRules.Get(x.ScoreType).Name, x.BaseScore,
         x.DiplomaWeight, x.UncertaintyShare, x.UncertaintyCap,

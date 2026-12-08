@@ -155,21 +155,27 @@ describe('CoachingTargetProgramsComponent', () => {
   it('searches programs, edits with the fingerprint and reason, and refuses an inverted score range', async () => {
     const { http } = setup();
     const fixture = TestBed.createComponent(CoachingTargetProgramsComponent); fixture.detectChanges();
-    const program = { id: 'p1', universityName: 'İSTANBUL ÜNİVERSİTESİ', name: 'Tıp', programCode: '101', facultyName: 'TIP', programType: 'Bachelor', scoreType: 'SAY', city: 'İSTANBUL',
-      quota: 300, placed: 300, minimumScore: 480, maximumScore: 500, rank: 1500, year: 2025, catalogYear: 2026, isActive: true, source: 'mebi-yks', sourceUrl: null, updatedAt: null };
-    http.expectOne(api('/catalog/university-programs')).flush({ data: { items: [program], totalCount: 1, pageNumber: 1, pageSize: 25 } });
+    // ADR-003 B3.2b: the curriculum service manages the programmes (its shapes: scoreYear, total/page, the document unwrapped).
+    const remote = { id: 'p1', source: 'mebi-yks', programCode: '101', universityName: 'İSTANBUL ÜNİVERSİTESİ', name: 'Tıp', facultyName: 'TIP', programType: 'Bachelor',
+      scoreType: 'SAY', city: 'İSTANBUL', quota: 300, placed: 300, minimumScore: 480, maximumScore: 500, rank: 1500, scoreYear: 2025, catalogYear: 2026,
+      isActive: true, sourceUrl: null };
+    const list = http.expectOne(api('/curriculum/v1/management/targets/programs'));
+    expect(list.request.params.get('openToEveryone')).toBe('false');
+    list.flush({ items: [remote], total: 1, page: 1, pageSize: 25 });
     await flushAll(); fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Lisans, Sayısal (SAY)');
     const component = fixture.componentInstance;
-    const open = component.openEdit(program);
-    http.expectOne(api('/catalog/university-programs/p1')).flush({ data: { fingerprint: 'F', data: program, goalCount: 0 } }); await open;
+    const open = component.openEdit(component.items()[0]);
+    http.expectOne(api('/curriculum/v1/management/targets/programs/p1')).flush({ fingerprint: 'F', data: remote }); await open;
+    expect(component.form.year).toBe(2025);
     component.form.minimumScore = 510; expect(component.formError()).toContain('Taban puan');
     component.form.minimumScore = 470; component.reason = 'Taban puan düzeltildi';
     const saving = component.save(); await flushAll();
-    const put = http.expectOne(api('/catalog/university-programs/p1'));
+    const put = http.expectOne(api('/curriculum/v1/management/targets/programs/p1'));
+    expect(put.request.method).toBe('PUT');
     expect(put.request.body).toEqual(expect.objectContaining({ fingerprint: 'F', minimumScore: 470, reason: 'Taban puan düzeltildi' }));
-    put.flush({ data: { fingerprint: 'G', data: { ...program, minimumScore: 470 }, goalCount: 0 } }); await flushAll();
-    http.expectOne(api('/catalog/university-programs')).flush({ data: { items: [], totalCount: 0, pageNumber: 1, pageSize: 25 } }); await saving;
+    put.flush({ fingerprint: 'G', data: { ...remote, minimumScore: 470 } }); await flushAll();
+    http.expectOne(api('/curriculum/v1/management/targets/programs')).flush({ items: [], total: 0, page: 1, pageSize: 25 }); await saving;
     expect(component.message()).toBe('Program kaydedildi.');
   });
 });

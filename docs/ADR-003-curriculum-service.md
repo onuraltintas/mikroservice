@@ -213,9 +213,19 @@ CI'da).
    ve testleri müfredat servisine taşınır: `targets/admissions`, `targets/admissions/facets`. Koçluk aynı sonucu bu
    uçtan alır.
 2. **B3.1 (Koçluk altyapısı):** Koçluk ortak istemciyi kaydeder; testler için bellekte çalışan bir müfredat istemcisi
-   (`InMemoryCurriculumClient`, puan hesabında müfredat servisinin `ScoreCalculator`'ını kullanır). Okuma yolu değişmez.
+   (`InMemoryCurriculumClient`, müfredat servisinin kendi okuyucularını ve `ScoreCalculator`'ını kullanır). Okuma yolu değişmez.
 3. **B3.2 (hedef ve puan):** puan tahmini, hedef seçimi, hedef arama, ilk giriş sihirbazındaki hedef adımı, deneme
    ilerlemesi ve veri dışa aktarma ortak istemciye geçer; Koçluk'taki hedef ve puan modeli yönetimi kaldırılır.
+   - **B3.2a (yapıldı):** puan modelleri ve puan hesabı müfredat servisinden; Koçluk'un puan modeli yönetimi ve uçları
+     kalktı, panel müfredat servisinin yönetim uçlarını kullanır.
+   - **B3.2b (yapıldı):** okul ve program okumaları (hedef seçimi, Hedefim, sihirbazın okul ve hedef adımları, profil
+     okulu, deneme ilerlemesi, puan tahmininin hedefi) `targets/resolve` ile; sihirbaz listeleri yeni `targets/lists/...`
+     uçlarından (`TargetListReader`, Koçluk'taki kuralların aynısı); hedef arama `targets/admissions`'tan. Koçluk'un
+     program yönetimi kalktı, panel programları müfredat servisinde düzenler (silme yok, pasife alma var). Hedefin
+     Koçluk'taki eski kopyaya (`target_catalog`) yabancı anahtarı kalktı (`GoalTargetsWithoutCatalogLinks`); hedef
+     kimliği kalır. Koçluk'un okul yönetimi ekranı ve içe aktarıcıları B4'e (ve panelde A4'e) kadar eski kopyayı
+     düzenler; öğrenci tarafı bu kopyayı artık okumaz. Test istemcisi (`InMemoryCurriculumClient`) bellekte bir
+     `CurriculumDbContext` üzerinde müfredat servisinin kendi okuyucularını çalıştırır.
 4. **B3.3 (sınav oturumları ve biçimleri):** öğrenci bağlamındaki oturum seçimi ve deneme bölümleri istemciden okunur.
 5. **B3.4 (çalışma planı):** konu, kazanım, süre tahmini ve paylar ders paketinden (`bundle`) okunur; haftalık plan,
    otomatik plan önizleme, elle plan, öğrenme kurulumu, alıştırma uyarlama, konu arama, öğrenci kaynakları ve raporlar.

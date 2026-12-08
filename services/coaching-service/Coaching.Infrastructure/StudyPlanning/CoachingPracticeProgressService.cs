@@ -1,3 +1,4 @@
+using EduPlatform.Shared.Curriculum;
 using Coaching.Application.Authorization;
 using Coaching.Application.StudyPlanning;
 using Coaching.Domain.Entities;
@@ -8,8 +9,11 @@ using Microsoft.EntityFrameworkCore;
 namespace Coaching.Infrastructure.StudyPlanning;
 
 public sealed class CoachingPracticeProgressService(CoachingDbContext db, ICoachingAccessPolicy access,
-    CoachingStudyPlanAccess staff, TimeProvider? clock = null)
+    CoachingStudyPlanAccess staff, ICurriculumClient curriculum, TimeProvider? clock = null)
 {
+    private sealed record CatalogTarget(Guid Id, string Name, int? CatalogYear, int? ScoreYear, string? PlacementStage, decimal? MinimumScore, int? Rank,
+        decimal? Percentile);
+
     public async Task<PracticeProgressView> GetAsync(Guid? studentId, DateOnly? fromDate, DateOnly? toDate, CancellationToken ct = default)
     {
         var student = studentId ?? access.CurrentUserId ?? Guid.Empty;
@@ -44,13 +48,19 @@ public sealed class CoachingPracticeProgressService(CoachingDbContext db, ICoach
         var primaryGoalId = await db.Set<StudentPrimaryGoal>().AsNoTracking().Where(x => x.StudentId == student).Select(x => (Guid?)x.GoalId).SingleOrDefaultAsync(ct);
         if (primaryGoalId.HasValue) goals = goals.Where(x => x.Id == primaryGoalId).ToArray();
         var catalogIds = goals.SelectMany(x => new[] { x.TargetSchoolId, x.TargetUniversityProgramId }).Where(x => x.HasValue).Select(x => x!.Value).ToArray();
-        var catalog = await db.TargetCatalog.AsNoTracking().Where(x => Enumerable.Contains(catalogIds, x.Id)).ToDictionaryAsync(x => x.Id, ct);
+        // ADR-003 B3.2b: the school and programme catalog is the curriculum service's (inactive targets still resolve).
+        var resolved = catalogIds.Length == 0 ? null : await curriculum.ResolveTargetsAsync(catalogIds, ct);
+        var catalog = (resolved?.Programs.Select(x => new CatalogTarget(x.Id, x.UniversityName + " — " + x.Name, x.CatalogYear, x.ScoreYear, x.PlacementStage,
+                x.MinimumScore, x.Rank, x.Percentile)) ?? [])
+            .Concat(resolved?.Schools.Select(x => new CatalogTarget(x.Id, x.Name, x.CatalogYear, x.ScoreYear, x.PlacementStage, x.MinimumScore, x.Rank,
+                x.Percentile)) ?? [])
+            .ToDictionary(x => x.Id);
         var targets = goals.SelectMany(goal => (goal.NetTargets.Count > 0
             ? goal.NetTargets.Select(x => (Code: (string?)x.ExamCode, Net: (decimal?)x.TargetNet))
             : [(Code: (string?)null, Net: (decimal?)null)]).Select(metric => {
             var item = catalog.GetValueOrDefault(goal.TargetSchoolId ?? goal.TargetUniversityProgramId ?? Guid.Empty);
             return new PracticeGoalView(goal.Id, goal.Title, metric.Code, metric.Net,
-                item is TargetUniversityProgram program ? program.UniversityName + " — " + program.Name : item?.Name,
+                item?.Name,
                 item?.CatalogYear, item?.ScoreYear, item?.PlacementStage, item?.MinimumScore, item?.Rank, item?.Percentile,
                 metric.Net is { } target ? trends.Where(x => x.ExamCode == metric.Code).Select(x => {
                     var latest = x.Points[^1]; return new GoalNetComparison(x.Source, latest.ExamDate, latest.Net, Math.Max(0, target - latest.Net));

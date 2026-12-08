@@ -43,6 +43,18 @@ public interface ICurriculumClient
     /// <summary>The student-facing target search (ADR-003 B3.0): active targets of the year, Turkish case- and mark-insensitive.</summary>
     Task<CurriculumTargetPage<CurriculumAdmission>> SearchAdmissionsAsync(CurriculumAdmissionFilter filter, CancellationToken cancellationToken);
     Task<IReadOnlyDictionary<string, string[]>> AdmissionFacetsAsync(CurriculumAdmissionFilter filter, CancellationToken cancellationToken);
+    // The first-login wizard's target lists (ADR-003 B3.2b). Never cached: they depend on the filters.
+    Task<IReadOnlyList<CurriculumListOption>> SchoolCitiesAsync(CancellationToken cancellationToken);
+    Task<IReadOnlyList<CurriculumListOption>> SchoolTypesAsync(string city, CancellationToken cancellationToken);
+    Task<CurriculumTargetPage<CurriculumSchoolListItem>> SchoolListAsync(string city, string? type, string? search, int page, string? district,
+        CancellationToken cancellationToken);
+    Task<string?> OwnSchoolTypeAsync(Guid schoolId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<CurriculumListOption>> ProgramCitiesAsync(string programType, string? scoreType, CancellationToken cancellationToken);
+    Task<IReadOnlyList<CurriculumListOption>> UniversitiesAsync(string programType, string? scoreType, string city, string? search,
+        CancellationToken cancellationToken);
+    Task<CurriculumTargetPage<CurriculumProgramListItem>> ProgramListAsync(string programType, string? scoreType, string city, string university,
+        string? search, int page, CancellationToken cancellationToken);
+    Task<IReadOnlyList<CurriculumProgramField>> ProgramFieldsAsync(string? search, CancellationToken cancellationToken);
     /// <summary>Null when there is no score model for the score type (and year). Never cached: the answer depends on the nets.</summary>
     Task<CurriculumScore?> ScoreAsync(CurriculumScoreRequest request, CancellationToken cancellationToken);
     /// <summary>Forgets every fresh answer (stale ones stay as a fallback).</summary>
@@ -188,6 +200,39 @@ public sealed class CurriculumClient(
         return new(programs, schools);
     }
 
+    public async Task<IReadOnlyList<CurriculumListOption>> SchoolCitiesAsync(CancellationToken cancellationToken) =>
+        (await GetAsync<CurriculumListOption[]>("targets/lists/school-cities", cancellationToken))!;
+
+    public async Task<IReadOnlyList<CurriculumListOption>> SchoolTypesAsync(string city, CancellationToken cancellationToken) =>
+        (await GetAsync<CurriculumListOption[]>("targets/lists/school-types" + Query(new { City = city }), cancellationToken))!;
+
+    public async Task<CurriculumTargetPage<CurriculumSchoolListItem>> SchoolListAsync(string city, string? type, string? search, int page, string? district,
+        CancellationToken cancellationToken) =>
+        (await GetAsync<CurriculumTargetPage<CurriculumSchoolListItem>>("targets/lists/schools" + Query(new { City = city, Type = type, Search = search,
+            Page = page, District = district }), cancellationToken))!;
+
+    public async Task<string?> OwnSchoolTypeAsync(Guid schoolId, CancellationToken cancellationToken) =>
+        (await GetAsync<OwnType>($"targets/lists/schools/{schoolId}/own-type", cancellationToken))?.Type;
+
+    public async Task<IReadOnlyList<CurriculumListOption>> ProgramCitiesAsync(string programType, string? scoreType, CancellationToken cancellationToken) =>
+        (await GetAsync<CurriculumListOption[]>("targets/lists/program-cities" + Query(new { ProgramType = programType, ScoreType = scoreType }),
+            cancellationToken))!;
+
+    public async Task<IReadOnlyList<CurriculumListOption>> UniversitiesAsync(string programType, string? scoreType, string city, string? search,
+        CancellationToken cancellationToken) =>
+        (await GetAsync<CurriculumListOption[]>("targets/lists/universities" + Query(new { ProgramType = programType, ScoreType = scoreType, City = city,
+            Search = search }), cancellationToken))!;
+
+    public async Task<CurriculumTargetPage<CurriculumProgramListItem>> ProgramListAsync(string programType, string? scoreType, string city,
+        string university, string? search, int page, CancellationToken cancellationToken) =>
+        (await GetAsync<CurriculumTargetPage<CurriculumProgramListItem>>("targets/lists/programs" + Query(new { ProgramType = programType,
+            ScoreType = scoreType, City = city, University = university, Search = search, Page = page }), cancellationToken))!;
+
+    public async Task<IReadOnlyList<CurriculumProgramField>> ProgramFieldsAsync(string? search, CancellationToken cancellationToken) =>
+        (await GetAsync<CurriculumProgramField[]>("targets/lists/program-fields" + Query(new { Search = search }), cancellationToken))!;
+
+    private sealed record OwnType(string? Type);
+
     public Task<CurriculumScore?> ScoreAsync(CurriculumScoreRequest request, CancellationToken cancellationToken) =>
         SendAsync<CurriculumScore>(() => new HttpRequestMessage(HttpMethod.Post, Address("score")) { Content = JsonContent.Create(request, options: Json) },
             cancellationToken, notFoundIsNull: true);
@@ -245,6 +290,24 @@ public sealed class CurriculumClient(
         (await SendAsync<T>(() => new HttpRequestMessage(HttpMethod.Post, Address(path)) { Content = JsonContent.Create(body, options: Json) },
             cancellationToken, notFoundIsNull: false))!;
 
+    /// <summary>The problem details the curriculum service answers a refused request with (code and Turkish detail).</summary>
+    private static async Task<CurriculumRejectedException> RejectedAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        var status = (int)response.StatusCode;
+        try
+        {
+            using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+            var root = problem.RootElement;
+            var code = root.TryGetProperty("code", out var c) && c.ValueKind == JsonValueKind.String ? c.GetString()! : "Curriculum.Rejected";
+            var detail = root.TryGetProperty("detail", out var d) && d.ValueKind == JsonValueKind.String ? d.GetString()! : "Müfredat servisi isteği kabul etmedi.";
+            return new CurriculumRejectedException(status, code, detail);
+        }
+        catch (JsonException)
+        {
+            return new CurriculumRejectedException(status, "Curriculum.Rejected", "Müfredat servisi isteği kabul etmedi.");
+        }
+    }
+
     private Uri Address(string path)
     {
         var baseAddress = Options.BaseAddress ?? configuration["Services:CurriculumService"] ?? "http://curriculum-service:8080/";
@@ -275,6 +338,11 @@ public sealed class CurriculumClient(
                 {
                     last = new HttpRequestException($"curriculum-service {(int)response.StatusCode}");
                     continue;
+                }
+                if (response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.NotFound or HttpStatusCode.Conflict)
+                {
+                    Succeeded();
+                    throw await RejectedAsync(response, cancellationToken);
                 }
                 if (!response.IsSuccessStatusCode)
                     throw new InvalidOperationException($"curriculum-service refused the call: {(int)response.StatusCode}. Check the service key and the request.");

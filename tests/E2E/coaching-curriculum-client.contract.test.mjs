@@ -18,10 +18,13 @@ test('Koçluk registers the shared curriculum client and its image builds with i
   assert.match(read('shared/EduPlatform.Shared.Curriculum/CurriculumClientRegistration.cs'), /TryAddSingleton\(TimeProvider\.System\)/);
 });
 
-test('Koçluk tests have an in-memory curriculum service that scores with the curriculum service\'s own calculator', () => {
+test('Koçluk tests have an in-memory curriculum service that answers with the curriculum service\'s own readers', () => {
   const fake = read('tests/Shared.Curriculum.Testing/InMemoryCurriculumClient.cs');
   assert.match(fake, /public sealed class InMemoryCurriculumClient : ICurriculumClient/);
-  assert.match(fake, /ScoreCalculator\.Calculate\(/);
+  // B3.2b: an in-memory curriculum database read by the real TargetReader (scoring with ScoreCalculator) and TargetListReader.
+  assert.match(fake, /TargetReader Targets => new\(Db\)/);
+  assert.match(fake, /TargetListReader Lists => new\(Db\)/);
+  assert.match(fake, /Targets\.ScoreAsync\(/);
   for (const project of ['tests/Integration/Coaching.Curriculum.IntegrationTests/Coaching.Curriculum.IntegrationTests.csproj',
     'tests/Integration/Identity.API.IntegrationTests/Identity.API.IntegrationTests.csproj'])
     assert.match(read(project), /Shared\.Curriculum\.Testing\/Shared\.Curriculum\.Testing\.csproj/, project);
@@ -38,4 +41,35 @@ test('B3.2: Koçluk scores through the curriculum service and no longer keeps sc
   const panel = read('clients/admin-panel/src/app/features/dashboard/pages/coaching-score-models.ts');
   assert.match(panel, /\/curriculum\/v1\/management\/score-models/);
   assert.doesNotMatch(panel, /coaching-admin\/score-models/);
+});
+
+test('B3.2b: Koçluk reads schools and programmes from the curriculum service and keeps only the goal\'s target id', () => {
+  // The services students and teachers use read no target table of Koçluk's; the catalog admin and import code goes in B4.
+  for (const path of [
+    'services/coaching-service/Coaching.Infrastructure/Profiles/CoachingStudentOnboardingService.cs',
+    'services/coaching-service/Coaching.Infrastructure/Profiles/CoachingProfileStore.cs',
+    'services/coaching-service/Coaching.Infrastructure/StudyPlanning/CoachingGoalTargetService.cs',
+    'services/coaching-service/Coaching.Infrastructure/StudyPlanning/GoalExamFit.cs',
+    'services/coaching-service/Coaching.Infrastructure/StudyPlanning/CoachingPracticeProgressService.cs',
+    'services/coaching-service/Coaching.Infrastructure/Management/CoachingScoreEstimateService.cs',
+    'services/coaching-service/Coaching.API/Controllers/StudentPrimaryGoalController.cs',
+    'services/coaching-service/Coaching.API/Controllers/TargetAdmissionsController.cs']) {
+    const source = read(path);
+    assert.doesNotMatch(source, /TargetSchools|TargetUniversityPrograms|Set<Target(School|UniversityProgram|CatalogEntry)>/, path);
+    assert.match(source, /ResolveTargetsAsync|SearchAdmissionsAsync|ICurriculumClient/, path);
+  }
+  const onboarding = read('services/coaching-service/Coaching.Infrastructure/Profiles/CoachingStudentOnboardingService.cs');
+  for (const list of ['SchoolCitiesAsync', 'SchoolTypesAsync', 'SchoolListAsync', 'ProgramCitiesAsync', 'UniversitiesAsync', 'ProgramListAsync', 'ProgramFieldsAsync'])
+    assert.match(onboarding, new RegExp(`curriculum\\.${list}\\(`), list);
+  // The goal keeps the target's id with no foreign key to Koçluk's old copy.
+  assert.doesNotMatch(read('services/coaching-service/Coaching.Infrastructure/Configurations/AcademicGoalConfiguration.cs'), /HasOne<Target/);
+  const migration = read('services/coaching-service/Coaching.Infrastructure/Data/Migrations/20261208100000_GoalTargetsWithoutCatalogLinks.cs');
+  assert.match(migration, /DROP CONSTRAINT IF EXISTS "FK_academic_goals_target_catalog_target_school_id"/);
+  assert.match(migration, /DROP CONSTRAINT IF EXISTS "FK_academic_goals_target_catalog_target_university_program_id"/);
+  // The curriculum service serves the wizard's lists; the panel edits programmes there and never deletes them.
+  const endpoints = read('services/curriculum-service/Curriculum.API/CurriculumEndpoints.cs');
+  assert.match(endpoints, /MapGroup\("\/targets\/lists"\)/);
+  const panel = read('clients/admin-panel/src/app/core/services/coaching-catalog-admin.service.ts');
+  assert.match(panel, /\/curriculum\/v1\/management\/targets\/programs/);
+  assert.doesNotMatch(panel, /deleteProgram/);
 });

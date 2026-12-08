@@ -269,15 +269,14 @@ public sealed class CoachingScoreEstimateService(CoachingDbContext db, ICoaching
     {
         var goalId = await db.Set<StudentPrimaryGoal>().AsNoTracking().Where(x => x.StudentId == studentId).Select(x => (Guid?)x.GoalId).FirstOrDefaultAsync(ct);
         var goal = goalId is null ? null : await db.AcademicGoals.AsNoTracking().SingleOrDefaultAsync(x => x.Id == goalId, ct);
-        // The target school or programme (B3.2b moves this read to the curriculum service with the other target reads).
-        var entry = goal?.TargetSchoolId is { } schoolId
-            ? await db.Set<TargetSchool>().AsNoTracking().Where(x => x.Id == schoolId)
-                .Select(x => new TargetEntry(x.Name, "school", x.ScoreType, x.MinimumScore, x.Rank, x.Percentile, x.ScoreYear, null)).SingleOrDefaultAsync(ct)
-            : goal?.TargetUniversityProgramId is { } programId
-                ? await db.Set<TargetUniversityProgram>().AsNoTracking().Where(x => x.Id == programId)
-                    .Select(x => new TargetEntry(x.UniversityName + ", " + x.Name, "program", x.ScoreType, x.MinimumScore, x.Rank, x.Percentile, x.ScoreYear,
-                        x.ProgramCode)).SingleOrDefaultAsync(ct)
-                : null;
+        // ADR-003 B3.2b: the target school or programme comes from the curriculum service (inactive ones included).
+        var targetId = goal?.TargetSchoolId ?? goal?.TargetUniversityProgramId;
+        var targets = targetId is { } wantedId ? await curriculum.ResolveTargetsAsync([wantedId], ct) : null;
+        var entry = targets is null ? null
+            : goal!.TargetSchoolId is not null
+                ? targets.Schools.Select(x => new TargetEntry(x.Name, "school", "LGS", x.MinimumScore, x.Rank, x.Percentile, x.ScoreYear, null)).FirstOrDefault()
+                : targets.Programs.Select(x => new TargetEntry($"{x.UniversityName}, {x.Name}", "program", x.ScoreType, x.MinimumScore, x.Rank, x.Percentile,
+                    x.ScoreYear, x.ProgramCode)).FirstOrDefault();
         var own = goal?.ScoreTargets ?? [];
         if (entry is null)
         {
@@ -334,7 +333,7 @@ public sealed class CoachingScoreEstimateService(CoachingDbContext db, ICoaching
         }
     }
 
-    /// <summary>The target school or programme as the gap needs it.</summary>
+    /// <summary>The target school or programme as the gap needs it (read from the curriculum service).</summary>
     private sealed record TargetEntry(string Name, string Kind, string? ScoreType, decimal? MinimumScore, int? Rank, decimal? Percentile, int? ScoreYear,
         string? ProgramCode);
 

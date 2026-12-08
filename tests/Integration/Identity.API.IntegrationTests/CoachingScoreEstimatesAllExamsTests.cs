@@ -5,6 +5,8 @@ using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 
 using Shared.Curriculum.Testing;
+using TargetSchool = Curriculum.Domain.TargetSchool;
+using TargetUniversityProgram = Curriculum.Domain.TargetUniversityProgram;
 
 namespace Identity.API.IntegrationTests;
 
@@ -461,7 +463,8 @@ public sealed class CoachingScoreEstimatesAllExamsTests
             var school = TargetSchool.Create("meb", "lise-1", "Fen Lisesi", "İstanbul", "Kadıköy", minimumScore, 2026);
             var goal = AcademicGoal.Create(Student, "Fen Lisesi", GoalCategory.ExamPreparation);
             goal.SetCatalogTarget(null, school.Id);
-            F.Db.AddRange(school, goal); await F.Db.SaveChangesAsync();
+            Curriculum.Db.Add(school); Curriculum.Save();
+            F.Db.AddRange(goal); await F.Db.SaveChangesAsync();
             F.Db.Add(StudentPrimaryGoal.Create(Student, goal.Id)); await F.Db.SaveChangesAsync();
         }
 

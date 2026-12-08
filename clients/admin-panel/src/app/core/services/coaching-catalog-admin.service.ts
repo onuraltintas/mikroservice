@@ -26,7 +26,12 @@ export interface UniversityProgram {
   scoreType: string | null; city: string | null; quota: number | null; placed: number | null; minimumScore: number | null; maximumScore: number | null;
   rank: number | null; year: number | null; catalogYear: number | null; isActive: boolean; source: string; sourceUrl: string | null; updatedAt: string | null;
 }
-export interface UniversityProgramDocument { fingerprint: string; data: UniversityProgram; goalCount: number }
+export interface UniversityProgramDocument { fingerprint: string; data: UniversityProgram }
+interface CurriculumProgram extends Omit<UniversityProgram, 'year' | 'updatedAt'> { scoreYear: number | null }
+interface CurriculumPage { items: CurriculumProgram[]; total: number; page: number; pageSize: number }
+interface CurriculumDocument { fingerprint: string; data: CurriculumProgram }
+const program = (x: CurriculumProgram): UniversityProgram => ({ ...x, year: x.scoreYear, updatedAt: null });
+const document = (x: CurriculumDocument): UniversityProgramDocument => ({ fingerprint: x.fingerprint, data: program(x.data) });
 export interface UniversityProgramFilter { search?: string; scoreType?: string; city?: string; year?: number | null; active?: boolean | null; page?: number; pageSize?: number }
 export interface UniversityProgramSave {
   reason: string; fingerprint?: string; name?: string; facultyName?: string | null; minimumScore?: number | null; maximumScore?: number | null;
@@ -71,18 +76,21 @@ export class CoachingCatalogAdminService {
     if (this.owner.owned()) return this.owner.saveYksScopes(topicId, scopes, reason);
     return this.http.put<{ data: YksScope[] }>(`${this.base}/catalog/topics/${topicId}/yks-scopes`, { scopes, reason }).pipe(map(r => r.data));
   }
+  // ADR-003 B3.2b: university programmes are managed in the curriculum service ("Müfredat > Hedefler ve puan modelleri").
+  // Programmes are switched off, never deleted: students' goals keep their ids.
+  private readonly targets = `${environment.apiUrl}/curriculum/v1/management/targets/programs`;
   programs(filter: UniversityProgramFilter) {
-    return this.http.get<{ data: Page<UniversityProgram> }>(`${this.base}/catalog/university-programs`, { params: params(filter) }).pipe(map(r => r.data));
+    const { year, ...rest } = filter;
+    return this.http.get<CurriculumPage>(this.targets, { params: params({ ...rest, scoreYear: year, active: filter.active ?? '', openToEveryone: false }) })
+      .pipe(map(r => ({ items: r.items.map(program), totalCount: r.total, pageNumber: r.page, pageSize: r.pageSize })));
   }
-  program(id: string) { return this.http.get<{ data: UniversityProgramDocument }>(`${this.base}/catalog/university-programs/${id}`).pipe(map(r => r.data)); }
-  createProgram(body: UniversityProgramSave) { return this.http.post<{ data: UniversityProgramDocument }>(`${this.base}/catalog/university-programs`, body).pipe(map(r => r.data)); }
-  updateProgram(id: string, body: UniversityProgramSave) { return this.http.put<{ data: UniversityProgramDocument }>(`${this.base}/catalog/university-programs/${id}`, body).pipe(map(r => r.data)); }
+  program(id: string) { return this.http.get<CurriculumDocument>(`${this.targets}/${id}`).pipe(map(document)); }
+  createProgram(body: UniversityProgramSave) { return this.http.post<CurriculumDocument>(this.targets, body).pipe(map(document)); }
+  updateProgram(id: string, body: UniversityProgramSave) { return this.http.put<CurriculumDocument>(`${this.targets}/${id}`, body).pipe(map(document)); }
   setProgramActive(id: string, body: { fingerprint: string; isActive: boolean; reason: string }) {
-    return this.http.patch<{ data: UniversityProgramDocument }>(`${this.base}/catalog/university-programs/${id}/status`, body).pipe(map(r => r.data));
+    return this.http.patch<CurriculumDocument>(`${this.targets}/${id}/status`, body).pipe(map(document));
   }
-  deleteProgram(id: string, body: { fingerprint: string; reason: string }) {
-    return this.http.delete<{ data: { deleted: boolean } }>(`${this.base}/catalog/university-programs/${id}`, { body }).pipe(map(r => r.data));
-  }
+
 }
 
 function params(values: object): HttpParams {

@@ -94,13 +94,15 @@ public sealed class UnifiedTargetCatalogTests
     {
         await using var pg = await CurriculumPostgresTests.Pg.Create(); var db = pg.Db;
         var user = pg.Data.User; user.UserId = Guid.NewGuid(); user.Roles = ["Student"];
-        var school = TargetSchool.Create("mebi-lgs", "school", "School", "ANKARA", "ÇANKAYA", null); school.SetActive(true);
-        var program = TargetUniversityProgram.Create("program", "University", "Program", null, "Bachelor", "YDT"); program.SetActive(true);
+        // ADR-003 B3.2b: the catalog is the curriculum service's (here in memory); the goal keeps the target's id.
+        var curriculum = new Shared.Curriculum.Testing.InMemoryCurriculumClient();
+        var school = curriculum.AddSchool("mebi-lgs", "school", "School", "ANKARA", "ÇANKAYA", null);
+        var program = curriculum.AddProgram("program", "University", "Program", null, "Bachelor", "YDT");
         var goal = AcademicGoal.Create(user.UserId.Value, "Öğrenci hedefi", GoalCategory.ExamPreparation);
         var teacherGoal = AcademicGoal.Create(user.UserId.Value, "Öğretmen hedefi", GoalCategory.ExamPreparation, Guid.NewGuid());
-        db.AddRange(school, program, goal, teacherGoal); await db.SaveChangesAsync();
+        db.AddRange(goal, teacherGoal); await db.SaveChangesAsync();
         var service = new Coaching.Infrastructure.StudyPlanning.CoachingGoalTargetService(db,
-            new Coaching.Application.Authorization.CoachingAccessPolicy(user), new CurriculumManagementTests.NoopPublisher());
+            new Coaching.Application.Authorization.CoachingAccessPolicy(user), new CurriculumManagementTests.NoopPublisher(), curriculum);
         var initial = (await service.GetAsync(goal.Id))!;
         var linked = await service.ReplaceAsync(goal.Id, new(initial.Version, null, school.Id));
         Assert.Equal(school.Id, linked.TargetSchoolId); Assert.Equal("School", linked.CatalogTarget!.Name);

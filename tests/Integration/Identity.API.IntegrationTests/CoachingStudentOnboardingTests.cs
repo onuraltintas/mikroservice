@@ -13,6 +13,8 @@ using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 
 using Shared.Curriculum.Testing;
+using TargetSchool = Curriculum.Domain.TargetSchool;
+using TargetUniversityProgram = Curriculum.Domain.TargetUniversityProgram;
 
 namespace Identity.API.IntegrationTests;
 
@@ -348,7 +350,7 @@ public sealed class CoachingStudentOnboardingTests
             var program = TargetUniversityProgram.Create(code, "Ankara Üniversitesi", name, "Fakülte", "Bachelor", "SOZ");
             program.UpdateDetails(new(code, "Ankara Üniversitesi", name, "SOZ", "ANKARA", null, "Devlet", "Bachelor", null, null, null, null, 50, 50, 300, 300, 200000, null),
                 year, year, null, "https://yokatlas.yok.gov.tr");
-            program.SetActive(active); s.F.Db.Add(program); return program;
+            program.SetActive(active); s.Curriculum.Db.Add(program); return program;
         }
         Add("9001", "Antropoloji", 2027, true);
         Add("9002", "Arkeoloji ve Sanat Tarihi", 2027, false);
@@ -459,7 +461,7 @@ public sealed class CoachingStudentOnboardingTests
         foreach (var (city, name) in new[] { ("ADIYAMAN", "Adıyaman Fen Lisesi"), ("AFYONKARAHİSAR", "Afyon Fen Lisesi"), ("İSTANBUL", "İstanbul Fen Lisesi") })
         {
             var school = TargetSchool.Create("meb", name, name, city, "MERKEZ", 450, 2025); school.SetProgramDetails("Fen Lisesi", null, null); school.SetActive(true);
-            s.F.Db.Add(school);
+            s.Curriculum.Db.Add(school);
         }
         await s.F.Db.SaveChangesAsync();
         // Step 1: the student's own school is listed by the home city's name from the Identity directory.
@@ -566,7 +568,7 @@ public sealed class CoachingStudentOnboardingTests
     {
         await using var s = await Setup.CreateAsync();
         await s.Personal(grade: 12);
-        var store = new CoachingProfileStore(s.F.Db, s.F.Accounts, null, null, s.Places);
+        var store = new CoachingProfileStore(s.F.Db, s.F.Accounts, null, null, s.Places, curriculum: s.Curriculum);
         var profile = await s.F.Db.CoachingStudentProfiles.AsNoTracking().SingleAsync(x => x.UserId == s.Student);
         Coaching.Application.Profiles.UpdateCoachingStudentProfile Request(int version) => new(version, CoachingEducationStatus.Student, 12, null, null, null, null, null, null,
             new DateOnly(2008, 1, 1), null, null, true);
@@ -594,7 +596,7 @@ public sealed class CoachingStudentOnboardingTests
                      ("ŞANLIURFA", "EYYÜBİYE", "Şanlıurfa Fen Lisesi"), ("ANKARA", "ÇAMLIDERE", "Çamlıdere Anadolu Lisesi") })
         {
             var school = TargetSchool.Create("meb", name, name, city, district, 400, 2025); school.SetProgramDetails("Fen Lisesi", null, null); school.SetActive(true);
-            s.F.Db.Add(school);
+            s.Curriculum.Db.Add(school);
         }
         await s.F.Db.SaveChangesAsync();
         foreach (var (city, expected) in new[] { ("Adıyaman", "Adıyaman Fen Lisesi"), ("Iğdır", "Iğdır Fen Lisesi"), ("Şanlıurfa", "Şanlıurfa Fen Lisesi") })
@@ -617,7 +619,7 @@ public sealed class CoachingStudentOnboardingTests
         TargetSchool Add(string name, string type, string? language)
         {
             var school = TargetSchool.Create("meb", Guid.NewGuid().ToString(), name, "ANKARA", "ÇANKAYA", 400, 2025);
-            school.SetProgramDetails(type, language, null); school.SetActive(true); s.F.Db.Add(school);
+            school.SetProgramDetails(type, language, null); school.SetActive(true); s.Curriculum.Db.Add(school);
             return school;
         }
         var ayranci = new[] { Add("Ayrancı Anadolu Lisesi", "Anadolu Lisesi", "İngilizce"), Add("Ayrancı Anadolu Lisesi", "Anadolu Lisesi", "Almanca") };
@@ -643,7 +645,7 @@ public sealed class CoachingStudentOnboardingTests
         await s.Service.SavePersonalAsync(new(new DateOnly(2012, 5, 1), "06", "0601", CoachingEducationStatus.Student, 8, null, balgat[2].Id), default);
         var profile = await s.F.Db.CoachingStudentProfiles.AsNoTracking().SingleAsync(x => x.UserId == s.Student);
         (profile.SchoolName, profile.SchoolCity, profile.SchoolDistrict, profile.SchoolType).Should().Be(("Balgat Mesleki ve Teknik Anadolu Lisesi", "Ankara", "Çankaya", (string?)null));
-        var store = new CoachingProfileStore(s.F.Db, s.F.Accounts, null, null, s.Places);
+        var store = new CoachingProfileStore(s.F.Db, s.F.Accounts, null, null, s.Places, curriculum: s.Curriculum);
         var updated = await store.UpdateStudentAsync(s.Student, new(profile.Version, CoachingEducationStatus.Student, 8, null, null, null, null, null, null,
             new DateOnly(2012, 5, 1), null, null, true) { SchoolId = ayranci[1].Id }, default);
         (updated.SchoolName, updated.SchoolType).Should().Be(("Ayrancı Anadolu Lisesi", "Anadolu Lisesi"));
@@ -659,7 +661,7 @@ public sealed class CoachingStudentOnboardingTests
         foreach (var (district, language) in new[] { ("ÇANKAYA", "İngilizce"), ("ÇANKAYA", "Almanca"), ("KEÇİÖREN", "İngilizce") })
         {
             var school = TargetSchool.Create("meb", Guid.NewGuid().ToString(), "Atatürk Anadolu Lisesi", "ANKARA", district, 400, 2025);
-            school.SetProgramDetails("Anadolu Lisesi", language, null); school.SetActive(true); s.F.Db.Add(school);
+            school.SetProgramDetails("Anadolu Lisesi", language, null); school.SetActive(true); s.Curriculum.Db.Add(school);
         }
         await s.F.Db.SaveChangesAsync();
         var page = await s.Service.SchoolsAsync("Ankara", null, "atatürk", 1, default, district: "Keçiören");
@@ -679,7 +681,7 @@ public sealed class CoachingStudentOnboardingTests
                      ("Bornova Anadolu Lisesi", "BORNOVA", "Anadolu Lisesi"), ("Prof.Dr. Işıl Ünal Kız Anadolu Lisesi", "ÇİĞLİ", "Anadolu Lisesi") })
         {
             var school = TargetSchool.Create("meb", Guid.NewGuid().ToString(), name, "İZMİR", district, 400, 2025);
-            school.SetProgramDetails(type, null, null); school.SetActive(true); s.F.Db.Add(school);
+            school.SetProgramDetails(type, null, null); school.SetActive(true); s.Curriculum.Db.Add(school);
         }
         await s.F.Db.SaveChangesAsync();
         async Task<string[]> Names(string search, string? type = null) =>
@@ -744,7 +746,7 @@ public sealed class CoachingStudentOnboardingTests
         (await Save(s.School, "Yazılan")).Answers.SchoolName.Should().Be("Ankara Fen Lisesi");
 
         // Profilim keeps and edits a typed school the same way.
-        var store = new CoachingProfileStore(s.F.Db, s.F.Accounts, null, null, s.Places);
+        var store = new CoachingProfileStore(s.F.Db, s.F.Accounts, null, null, s.Places, curriculum: s.Curriculum);
         profile = await s.F.Db.CoachingStudentProfiles.AsNoTracking().SingleAsync(x => x.UserId == s.Student);
         var updated = await store.UpdateStudentAsync(s.Student, new(profile.Version, CoachingEducationStatus.Student, 11, " Köy   Lisesi ", null, null, null, null, null,
             new DateOnly(2009, 1, 1), null, null, true), default);
@@ -759,7 +761,7 @@ public sealed class CoachingStudentOnboardingTests
     {
         await using var s = await Setup.CreateAsync();
         await s.Personal(grade: 8);
-        var store = new CoachingProfileStore(s.F.Db, s.F.Accounts, null, null, s.Places);
+        var store = new CoachingProfileStore(s.F.Db, s.F.Accounts, null, null, s.Places, curriculum: s.Curriculum);
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTime.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Europe/Istanbul")));
         async Task<CoachingStudentProfile> Update(DateOnly? date)
         {
@@ -811,9 +813,10 @@ public sealed class CoachingStudentOnboardingTests
             .Should().Equal("Bilgisayar Mühendisliği", "Fizik", "Makine Mühendisliği (M.T.O.K.)");
         (await s.Service.ProgramsAsync("Bachelor", "SAY", "Ankara", "Ankara Üniversitesi", "ergo", 1, default)).TotalCount.Should().Be(0);
         // Hedefim's catalog search (students and teachers) does not offer them either.
-        var search = await new TargetAdmissionSearchService(s.F.Db).SearchAsync(new("YKS", 2026, ProgramType: "Bachelor", PageSize: 50));
+        // ADR-003 B3.2b: the search is the curriculum service's (here in memory, with its real reader).
+        var search = await s.Curriculum.SearchAdmissionsAsync(new("YKS", 2026, ProgramType: "Bachelor", PageSize: 50), default);
         search.Items.Select(x => x.Name).Should().NotContain(x => x.Contains("Uyruklu")).And.Contain("Makine Mühendisliği (M.T.O.K.)");
-        search.TotalCount.Should().Be(5);
+        search.Total.Should().Be(5);
     }
 
     // ---------- Re-check LOWs (Paket C) ----------
@@ -902,7 +905,7 @@ public sealed class CoachingStudentOnboardingTests
     private sealed class Setup : IAsyncDisposable
     {
         public CoachingOwnedProfilePersistenceTests.Fixture F { get; } = new();
-        /// <summary>ADR-003 B3.2: the curriculum service in memory (score models).</summary>
+        /// <summary>ADR-003 B3.2: the curriculum service in memory (score models, the school and programme catalog).</summary>
         public InMemoryCurriculumClient Curriculum { get; } = new();
         public Guid Student, School, LgsSession;
         public int LgsYear;
@@ -916,7 +919,8 @@ public sealed class CoachingStudentOnboardingTests
         public CoachingStudentOnboardingService ServiceWith(Coaching.Application.Subscriptions.ICoachingSubscription? subscriptions)
         {
             var access = new CoachingAccessPolicy(F.Actor);
-            return new(F.Db, access, F.Accounts, new CoachingLearningSetupService(F.Db, access, F.Accounts), Places, subscriptions, null, Events);
+            return new(F.Db, access, F.Accounts, new CoachingLearningSetupService(F.Db, access, F.Accounts, curriculum: Curriculum), Places, subscriptions, null,
+                Events, curriculumClient: Curriculum);
         }
 
         public static async Task<Setup> CreateAsync()
@@ -931,16 +935,16 @@ public sealed class CoachingStudentOnboardingTests
             var yds = StudyCatalogExam.Create("YDS", "Yabancı Dil Bilgisi Seviye Tespit Sınavı");
             s.F.Db.AddRange(lgs, yds);
             var fen = TargetSchool.Create("meb", "fen-1", "Ankara Fen Lisesi", "ANKARA", "ÇANKAYA", 480, 2025);
-            fen.SetProgramDetails("Fen Lisesi", null, null); fen.SetActive(true); s.F.Db.Add(fen); s.School = fen.Id;
+            fen.SetProgramDetails("Fen Lisesi", null, null); fen.SetActive(true); s.Curriculum.Db.Add(fen); s.School = fen.Id;
             for (var i = 1; i <= 25; i++)
             {
                 var school = TargetSchool.Create("meb", $"al-{i}", $"Anadolu Lise {i}", "ANKARA", i % 2 == 0 ? "ÇANKAYA" : "KEÇİÖREN", 300 + i, 2025);
-                school.SetProgramDetails("Anadolu Lisesi", null, null); school.SetActive(true); s.F.Db.Add(school);
+                school.SetProgramDetails("Anadolu Lisesi", null, null); school.SetActive(true); s.Curriculum.Db.Add(school);
             }
             var izmir = TargetSchool.Create("meb", "iz-1", "İzmir Fen Lisesi", "İZMİR", "BORNOVA", 470, 2025);
-            izmir.SetProgramDetails("Fen Lisesi", null, null); izmir.SetActive(true); s.F.Db.Add(izmir);
+            izmir.SetProgramDetails("Fen Lisesi", null, null); izmir.SetActive(true); s.Curriculum.Db.Add(izmir);
             var passive = TargetSchool.Create("meb", "old", "Kapanan Lise", "ANKARA", "ÇANKAYA", 300, 2025);
-            passive.SetProgramDetails("Anadolu Lisesi", null, null); s.F.Db.Add(passive);
+            passive.SetProgramDetails("Anadolu Lisesi", null, null); s.Curriculum.Db.Add(passive);
             s.Program("1001", "Ankara Üniversitesi", "Bilgisayar Mühendisliği", "Bachelor", "SAY", "ANKARA", 470, 12000);
             s.Program("1002", "Ankara Üniversitesi", "Fizik", "Bachelor", "SAY", "ANKARA", null, null);
             s.Program("1003", "Ankara Üniversitesi", "Hukuk", "Bachelor", "EA", "ANKARA", 450, 20000);
@@ -957,7 +961,7 @@ public sealed class CoachingStudentOnboardingTests
             var program = TargetUniversityProgram.Create(code, university, name, "Fakülte", level, scoreType);
             program.UpdateDetails(new(code, university, name, scoreType, city, null, "Devlet", level, null, null, null, null, 50, 50, minimum, minimum, rank, null),
                 2026, 2026, null, "https://yokatlas.yok.gov.tr");
-            program.SetActive(true); F.Db.Add(program); Programs[name] = program.Id;
+            program.SetActive(true); Curriculum.Db.Add(program); Programs[name] = program.Id;
         }
 
         public Task<OnboardingView> Personal(int? grade, CoachingEducationStatus? status = null) => Service.SavePersonalAsync(new(new DateOnly(2012, 5, 1), "06", "0601",

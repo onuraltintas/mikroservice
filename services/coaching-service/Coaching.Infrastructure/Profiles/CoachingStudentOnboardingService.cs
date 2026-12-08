@@ -1,3 +1,4 @@
+using EduPlatform.Shared.Curriculum;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -88,8 +89,11 @@ public sealed record OnboardingProgramOption(Guid Id, string Name, string Univer
 /// </summary>
 public sealed class CoachingStudentOnboardingService(CoachingDbContext db, ICoachingAccessPolicy access, ICoachingAccountDirectory accounts,
     ILearningSetupService setup, ICoachingLocationDirectory locations, ICoachingSubscription? subscriptions = null, TimeProvider? clock = null,
-    ICoachingEventPublisher? events = null, IMemoryCache? cache = null)
+    ICoachingEventPublisher? events = null, IMemoryCache? cache = null, ICurriculumClient? curriculumClient = null)
 {
+    /// <summary>ADR-003 B3.2b: the school and programme catalog and its lists are the curriculum service's.</summary>
+    private ICurriculumClient curriculum => curriculumClient ?? throw new InvalidOperationException("The curriculum client is not registered.");
+
     public const int PageSize = 20;
     /// <summary>G4 (#43): the longest school name a student may type in ("Okulum listede yok").</summary>
     public const int TypedSchoolNameMaxLength = 150;
@@ -124,9 +128,9 @@ public sealed class CoachingStudentOnboardingService(CoachingDbContext db, ICoac
         if (string.IsNullOrWhiteSpace(request.DistrictId) || request.DistrictId.Length > 20)
             throw new OnboardingFieldException("district", "Şehrini ve ilçeni listeden seç.");
         var (province, district) = await LocationAsync(request.ProvinceId, request.DistrictId, ct);
-        TargetSchool? school = null;
+        CurriculumTargetSchool? school = null;
         if (request.SchoolId is { } schoolId)
-            school = await db.TargetSchools.AsNoTracking().SingleOrDefaultAsync(x => x.Id == schoolId && x.IsActive, ct)
+            school = (await curriculum.ResolveTargetsAsync([schoolId], ct)).Schools.SingleOrDefault(x => x.Id == schoolId && x.IsActive)
                 ?? throw new OnboardingFieldException("ownSchool", "Okulunu listeden seç.");
         // G4 (#43): a school that is not in the list is typed in; it has no catalog city, district or type.
         var typedSchool = school is null ? TypedSchoolName(request.SchoolName) : null;
@@ -134,7 +138,7 @@ public sealed class CoachingStudentOnboardingService(CoachingDbContext db, ICoac
         // A resuming student keeps what the wizard does not ask: the graduation year (a graduate's) and, unless a new one is picked,
         // the school (a student's; E3 #14: a non-student status has no school, so it is cleared).
         var graduationYear = request.GraduationYear ?? (CoachingStudentProfile.IsGraduate(request.EducationStatus) ? profile.GraduationYear : null);
-        var schoolType = school is not null ? await OwnSchoolTypeAsync(db, school, ct) : typedSchool is null ? profile.SchoolType : null;
+        var schoolType = school is not null ? await curriculum.OwnSchoolTypeAsync(school.Id, ct) : typedSchool is null ? profile.SchoolType : null;
         var (schoolName, schoolCity, schoolDistrict) = school is not null ? (school.Name, PlaceName(school.City), PlaceName(school.District))
             : typedSchool is not null ? (typedSchool, null, null) : (profile.SchoolName, profile.SchoolCity, profile.SchoolDistrict);
         // F2 (E4 a): a refused answer names the wizard question to ask again.
@@ -260,7 +264,8 @@ public sealed class CoachingStudentOnboardingService(CoachingDbContext db, ICoac
             if (kind == "school")
             {
                 if (context.Purpose != LearningPurpose.Lgs) throw new OnboardingFieldException("targetMode", "Okul hedefi yalnız LGS'de seçilir.");
-                var school = await db.TargetSchools.AsNoTracking().SingleOrDefaultAsync(x => x.Id == request.TargetId && x.IsActive, ct)
+                var school = (await curriculum.ResolveTargetsAsync([request.TargetId ?? Guid.Empty], ct)).Schools
+                    .SingleOrDefault(x => x.Id == request.TargetId && x.IsActive)
                     ?? throw new OnboardingFieldException("targetSchool", "Okulu listeden seç.");
                 title = school.Name; nets = ["LGS"];
                 apply = target => { target.SetCatalogTarget(null, school.Id); target.SetScoreTargets([], null); };
@@ -268,7 +273,8 @@ public sealed class CoachingStudentOnboardingService(CoachingDbContext db, ICoac
             else if (kind == "program")
             {
                 if (context.Purpose != LearningPurpose.Yks) throw new OnboardingFieldException("targetMode", "Bölüm hedefi yalnız YKS'de seçilir.");
-                var program = await db.TargetUniversityPrograms.AsNoTracking().SingleOrDefaultAsync(x => x.Id == request.TargetId && x.IsActive, ct)
+                var program = (await curriculum.ResolveTargetsAsync([request.TargetId ?? Guid.Empty], ct)).Programs
+                    .SingleOrDefault(x => x.Id == request.TargetId && x.IsActive)
                     ?? throw new OnboardingFieldException("program", "Bölümü listeden seç.");
                 if (!YksScoreTypes.ProgramFitsProfile(context.PrimaryScoreType, program.ScoreType))
                     throw new OnboardingFieldException("program", "Bu bölümün puan türü seçtiğin alanla eşleşmiyor.");
@@ -361,18 +367,19 @@ public sealed class CoachingStudentOnboardingService(CoachingDbContext db, ICoac
     }
 
     // ---------- Filtered lists (never the whole catalog) ----------
+    // ADR-003 B3.2b: the lists and their rules are the curriculum service's (targets/lists); Koçluk checks who may ask and keeps
+    // the answers' shapes. A refused filter ("Şehri seç.") comes back with the curriculum service's message.
 
     public async Task<IReadOnlyList<OnboardingOption>> SchoolCitiesAsync(CancellationToken ct)
     {
         await RequireListAccessAsync(ct);
-        return await Options(db.TargetSchools.AsNoTracking().Where(x => x.IsActive).Select(x => x.City), ct, titleCase: true);
+        return Options(await Listed(() => curriculum.SchoolCitiesAsync(ct)));
     }
 
     public async Task<IReadOnlyList<OnboardingOption>> SchoolTypesAsync(string? city, CancellationToken ct)
     {
         await RequireListAccessAsync(ct);
-        var cities = await CitiesAsync(db.TargetSchools.AsNoTracking().Where(x => x.IsActive).Select(x => x.City), RequireText(city, "Şehri seç."), ct);
-        return await Options(db.TargetSchools.AsNoTracking().Where(x => x.IsActive && Enumerable.Contains(cities, x.City)).Select(x => x.InstitutionType), ct);
+        return Options(await Listed(() => curriculum.SchoolTypesAsync(RequireText(city, "Şehri seç."), ct)));
     }
 
     /// <summary>
@@ -383,151 +390,58 @@ public sealed class CoachingStudentOnboardingService(CoachingDbContext db, ICoac
         string? district = null)
     {
         await RequireListAccessAsync(ct);
-        var cities = await CitiesAsync(db.TargetSchools.AsNoTracking().Where(x => x.IsActive).Select(x => x.City), RequireText(city, "Şehri seç."), ct);
-        // Without a type: every school of the city (the student's own high school in step 1).
-        var kind = string.IsNullOrWhiteSpace(type) ? null : RequireText(type, "Okul türünü seç.");
-        var query = db.TargetSchools.AsNoTracking().Where(x => x.IsActive && Enumerable.Contains(cities, x.City) && (kind == null || x.InstitutionType == kind));
-        // G4 (#43): every word must be in the name or the district, in any order ("karşıyaka anadolu").
-        if (Search(search) is not null) query = query.WhereEveryWord(search, x => x.Name, x => x.District);
-        // Paket C: the student's own district comes first (a sort, not a filter); the catalog spells districts in capitals.
-        string[] home = string.IsNullOrWhiteSpace(district) ? [] : await CitiesAsync(query.Select(x => x.District), RequireText(district, "İlçeyi seç."), ct);
-        var searched = Search(search) is null ? null : search;
-        if (kind is null) return await OwnSchoolsAsync(query, home, page, ct, searched);
-        var options = query.OrderBy(x => Enumerable.Contains(home, x.District) ? 0 : 1).ThenBy(x => x.Name).ThenBy(x => x.Id)
-            .Select(x => new OnboardingSchoolOption(x.Id, x.Name, x.District, x.MinimumScore, x.ScoreYear) { InHomeDistrict = Enumerable.Contains(home, x.District), Type = x.InstitutionType });
-        TargetSearchPage<OnboardingSchoolOption> result;
-        if (searched is null) result = await PageAsync(options, page, ct);
-        else
-        {
-            // G4 (#43): a search narrows the list to one city and type (a few hundred rows at most); the schools where every word
-            // starts a word come first ("lise 7": Lise 7 before Lise 17), then the order above.
-            if (page is < 1 or > 10000) throw new ArgumentException("Geçerli bir sayfa seç.");
-            var all = (await options.ToListAsync(ct)).OrderBy(x => TurkishSearch.EveryWordStarts(searched, x.Name, x.District) ? 0 : 1).ToList();
-            result = new(all.Skip((page - 1) * PageSize).Take(PageSize).ToList(), all.Count, page, PageSize);
-        }
-        // G4 (#43): the catalog writes districts in capitals; they are shown as names ("Karşıyaka").
-        return result with { Items = result.Items.Select(x => x with { District = PlaceName(x.District) }).ToList() };
-    }
-
-    /// <summary>
-    /// E2 (#16): the catalog has one row per school type, programme and language ("Balgat Mesleki ve Teknik Anadolu Lisesi" four
-    /// times); the student's own school is one school. One entry per school (name, district, city; folded), represented by its
-    /// smallest id (stable); the type is shown only when every row of the school has the same one. Scores are left out (the own
-    /// school is not a target). A city has at most a few hundred rows, so they are grouped and paged here.
-    /// </summary>
-    private static async Task<TargetSearchPage<OnboardingSchoolOption>> OwnSchoolsAsync(IQueryable<TargetSchool> query, string[] home, int page, CancellationToken ct,
-        string? search = null)
-    {
-        if (page is < 1 or > 10000) throw new ArgumentException("Geçerli bir sayfa seç.");
-        var rows = await query.Select(x => new { x.Id, x.Name, x.City, x.District, x.InstitutionType }).ToListAsync(ct);
-        var schools = rows.GroupBy(x => (Fold(x.Name), Fold(x.City ?? ""), Fold(x.District ?? "")))
-            .Select(group =>
-            {
-                var first = group.MinBy(x => x.Id)!;
-                var types = group.Select(x => x.InstitutionType).Distinct().ToArray();
-                return new OnboardingSchoolOption(first.Id, first.Name, PlaceName(first.District), null, null)
-                    { InHomeDistrict = home.Contains(first.District), Type = types.Length == 1 ? types[0] : null };
-            })
-            // G4 (#43): with a search, the schools where every word starts a word come first ("lise 7": Lise 7 before Lise 17).
-            .OrderBy(x => search is null || TurkishSearch.EveryWordStarts(search, x.Name, x.District) ? 0 : 1)
-            .ThenBy(x => x.InHomeDistrict ? 0 : 1).ThenBy(x => x.Name, StringComparer.Create(Turkish, false)).ThenBy(x => x.Id).ToList();
-        return new(schools.Skip((page - 1) * PageSize).Take(PageSize).ToList(), schools.Count, page, PageSize);
-    }
-
-    /// <summary>E2 (#16): the type saved with the student's own school: the school's only type, or none when its rows differ.</summary>
-    public static async Task<string?> OwnSchoolTypeAsync(CoachingDbContext db, TargetSchool school, CancellationToken ct)
-    {
-        var name = Fold(school.Name); var district = Fold(school.District ?? "");
-        var types = (await db.TargetSchools.AsNoTracking().Where(x => x.IsActive && x.City == school.City)
-                .Select(x => new { x.Name, x.District, x.InstitutionType }).ToListAsync(ct))
-            .Where(x => Fold(x.Name) == name && Fold(x.District ?? "") == district).Select(x => x.InstitutionType).Distinct().ToArray();
-        return types.Length == 1 ? types[0] : null;
+        var result = await Listed(() => curriculum.SchoolListAsync(RequireText(city, "Şehri seç."), string.IsNullOrWhiteSpace(type) ? null : type.Trim(),
+            search, page, district, ct));
+        return new(result.Items.Select(x => new OnboardingSchoolOption(x.Id, x.Name, x.District, x.MinimumScore, x.ScoreYear)
+            { InHomeDistrict = x.InHomeDistrict, Type = x.Type }).ToList(), result.Total, result.Page, result.PageSize);
     }
 
     public async Task<IReadOnlyList<OnboardingOption>> ProgramCitiesAsync(string? programType, string? scoreType, CancellationToken ct)
     {
         await RequireListAccessAsync(ct);
-        return await Options((await Programs(programType, scoreType, ct)).Select(x => x.City), ct, titleCase: true);
+        return Options(await Listed(() => curriculum.ProgramCitiesAsync(ProgramType(programType), scoreType, ct)));
     }
 
     public async Task<IReadOnlyList<OnboardingOption>> UniversitiesAsync(string? programType, string? scoreType, string? city, string? search, CancellationToken ct)
     {
         await RequireListAccessAsync(ct);
-        var programs = await Programs(programType, scoreType, ct);
-        var cities = await CitiesAsync(programs.Select(x => x.City), RequireText(city, "Şehri seç."), ct);
-        var query = programs.Where(x => Enumerable.Contains(cities, x.City));
-        if (Search(search) is { } text) query = query.Where(x => x.UniversityName.ToUpper().Replace("İ", "I").Contains(text));
-        return await Options(query.Select(x => x.UniversityName), ct);
+        return Options(await Listed(() => curriculum.UniversitiesAsync(ProgramType(programType), scoreType, RequireText(city, "Şehri seç."), search, ct)));
     }
 
     public async Task<TargetSearchPage<OnboardingProgramOption>> ProgramsAsync(string? programType, string? scoreType, string? city, string? university,
         string? search, int page, CancellationToken ct)
     {
         await RequireListAccessAsync(ct);
-        var programs = await Programs(programType, scoreType, ct);
-        var cities = await CitiesAsync(programs.Select(x => x.City), RequireText(city, "Şehri seç."), ct);
-        var school = RequireText(university, "Üniversiteyi seç.");
-        var query = programs.Where(x => Enumerable.Contains(cities, x.City) && x.UniversityName == school);
-        if (Search(search) is { } text) query = query.Where(x => x.Name.ToUpper().Replace("İ", "I").Contains(text) || (x.FacultyName ?? "").ToUpper().Replace("İ", "I").Contains(text));
-        return await PageAsync(query.OrderBy(x => x.Name).ThenBy(x => x.FacultyName).ThenBy(x => x.Id)
-            .Select(x => new OnboardingProgramOption(x.Id, x.Name, x.UniversityName, x.FacultyName, x.ScoreType, x.ProgramType, x.MinimumScore, x.Rank,
-                x.ScoreYear, x.EducationType, x.Scholarship, x.Language)), page, ct);
+        var result = await Listed(() => curriculum.ProgramListAsync(ProgramType(programType), scoreType, RequireText(city, "Şehri seç."),
+            RequireText(university, "Üniversiteyi seç."), search, page, ct));
+        return new(result.Items.Select(x => new OnboardingProgramOption(x.Id, x.Name, x.University, x.Faculty, x.ScoreType, x.ProgramType, x.MinimumScore,
+            x.Rank, x.ScoreYear, x.EducationType, x.Scholarship, x.Language)).ToList(), result.Total, result.Page, result.PageSize);
     }
 
     /// <summary>The most programme names <see cref="ProgramFieldsAsync"/> lists (the student narrows the search for more).</summary>
     public const int ProgramFieldLimit = 20;
-    private static readonly Regex Variant = new(@"\s*\([^()]*\)\s*$", RegexOptions.CultureInvariant);
 
     /// <summary>
     /// Paket H6 (09.11.2026): "Emin değil misin? Bölümüne göre bulalım": the score types of the undergraduate programmes whose name has
-    /// every word searched, across the country (no level, city or university). One entry per name and score type; the parenthesised
-    /// variants of a name ("(İngilizce)", "(Burslu)") are the same programme. Önlisans programmes (TYT) are not listed. A search
-    /// without a word of at least two letters lists nothing.
+    /// every word searched, across the country. The curriculum service applies the rules (see its TargetListReader).
     /// </summary>
     public async Task<IReadOnlyList<OnboardingProgramField>> ProgramFieldsAsync(string? search, CancellationToken ct)
     {
         await RequireListAccessAsync(ct);
-        // PR 137 review: words, not characters: separators alone ("..", "--") leave no word, and no word would filter nothing.
-        IReadOnlyList<string> words = Search(search) is null ? [] : TurkishSearch.Words(search);
-        if (!words.Any(x => x.Length >= 2)) return [];
-        var query = (await Programs("Bachelor", null, ct)).Where(x => x.ScoreType == "SAY" || x.ScoreType == "EA" || x.ScoreType == "SOZ" || x.ScoreType == "YDT")
-            .WhereEveryWord(search, x => x.Name);
-        var rows = await query.Select(x => new { x.Name, ScoreType = x.ScoreType! }).Distinct().ToListAsync(ct);
-        string BaseName(string name) { var text = name.Trim(); while (Variant.IsMatch(text)) text = Variant.Replace(text, ""); return text.Length > 0 ? text : name.Trim(); }
-        return rows.Select(x => new OnboardingProgramField(BaseName(x.Name), x.ScoreType))
-            // A word found only in a variant ("ingilizce" in "Bilgisayar Mühendisliği (İngilizce)") does not list the programme.
-            .Where(x => words.All(word => TurkishSearch.Fold(x.Name).Contains(word, StringComparison.Ordinal)))
-            .GroupBy(x => (TurkishSearch.Fold(x.Name), x.ScoreType)).Select(g => g.OrderBy(x => x.Name, StringComparer.Ordinal).First())
-            .OrderBy(x => TurkishSearch.EveryWordStarts(search, x.Name) ? 0 : 1).ThenBy(x => x.Name, StringComparer.Create(Turkish, true))
-            .ThenBy(x => ScoreTypeOrder(x.ScoreType)).Take(ProgramFieldLimit).ToArray();
-    }
-    private static int ScoreTypeOrder(string type) => type switch { "SAY" => 0, "EA" => 1, "SOZ" => 2, _ => 3 };
-
-    private async Task<IQueryable<TargetUniversityProgram>> Programs(string? programType, string? scoreType, CancellationToken ct)
-    {
-        if (programType is not ("Bachelor" or "Associate")) throw new ArgumentException("Lisans ya da önlisans seç.");
-        var type = scoreType?.Trim().ToUpperInvariant() switch
-        {
-            null or "" => null, "DIL" or "DİL" or "YDT" => "YDT", "SÖZ" or "SOZ" => "SOZ", "SAY" => "SAY", "EA" => "EA", "TYT" => "TYT",
-            _ => throw new ArgumentException("Puan türünü seç.")
-        };
-        // The catalog of the newest year in use (older imports stay readable for existing targets).
-        var year = await db.TargetUniversityPrograms.AsNoTracking().Where(x => x.IsActive).MaxAsync(x => x.CatalogYear, ct);
-        // E2 (#17): nationality-restricted quotas ("(KKTC Uyruklu)") are not offered.
-        var query = db.TargetUniversityPrograms.AsNoTracking().Where(Catalogs.NationalityQuota.OpenToEveryone)
-            .Where(x => x.IsActive && x.ProgramType == programType && (x.CatalogYear == null || x.CatalogYear == year));
-        return type is null ? query : query.Where(x => x.ScoreType == type);
+        return (await Listed(() => curriculum.ProgramFieldsAsync(search, ct))).Select(x => new OnboardingProgramField(x.Name, x.ScoreType)).ToArray();
     }
 
-    /// <summary>
-    /// Paket C review: the catalog writes cities in capitals ("ADIYAMAN", "İSTANBUL"); the Identity directory writes them as names
-    /// ("Adıyaman" since E2; before it "Adiyaman", "Afyonkarahi̇sar" with a combining dot). All are folded (Turkish lower case,
-    /// marks removed, ı → i) to match.
-    /// </summary>
-    private static async Task<string[]> CitiesAsync(IQueryable<string?> cities, string requested, CancellationToken ct)
+    private static string ProgramType(string? value) =>
+        value is "Bachelor" or "Associate" ? value : throw new ArgumentException("Lisans ya da önlisans seç.");
+
+    private static IReadOnlyList<OnboardingOption> Options(IReadOnlyList<CurriculumListOption> options) =>
+        options.Select(x => new OnboardingOption(x.Value, x.Count) { Label = x.Label }).ToArray();
+
+    /// <summary>A list the curriculum service refused keeps the wizard's answer: a 400 with its message.</summary>
+    private static async Task<T> Listed<T>(Func<Task<T>> read)
     {
-        var key = Fold(requested);
-        return (await cities.Where(x => x != null).Distinct().ToListAsync(ct)).Where(x => Fold(x!) == key).Select(x => x!).ToArray();
+        try { return await read(); }
+        catch (CurriculumRejectedException refused) { throw new ArgumentException(refused.Message); }
     }
 
     public static string Fold(string value)
@@ -547,28 +461,8 @@ public sealed class CoachingStudentOnboardingService(CoachingDbContext db, ICoac
     public static string? PlaceName(string? value) =>
         string.IsNullOrWhiteSpace(value) || value != value.ToUpper(Turkish) ? value : TitleCase(value.Trim());
 
-    private static async Task<IReadOnlyList<OnboardingOption>> Options(IQueryable<string?> values, CancellationToken ct, bool titleCase = false) =>
-        (await values.Where(x => x != null && x != "").GroupBy(x => x!).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(ct))
-            .OrderBy(x => x.Key, StringComparer.Create(Turkish, true))
-            .Select(x => new OnboardingOption(x.Key, x.Count) { Label = titleCase ? TitleCase(x.Key) : x.Key }).ToArray();
-
-    private static async Task<TargetSearchPage<T>> PageAsync<T>(IQueryable<T> query, int page, CancellationToken ct)
-    {
-        if (page is < 1 or > 10000) throw new ArgumentException("Geçerli bir sayfa seç.");
-        var count = await query.CountAsync(ct);
-        return new(await query.Skip((page - 1) * PageSize).Take(PageSize).ToListAsync(ct), count, page, PageSize);
-    }
-
     private static string RequireText(string? value, string message) =>
         string.IsNullOrWhiteSpace(value) || value.Length > 300 ? throw new ArgumentException(message) : value.Trim();
-
-    private static string? Search(string? value)
-    {
-        if (string.IsNullOrWhiteSpace(value)) return null;
-        if (value.Length > 100) throw new ArgumentException("Arama en fazla 100 karakter olabilir.");
-        // Turkish dotted and dotless i fold to I on both sides, whatever the database collation upper-cases them to.
-        return value.Trim().ToUpper(Turkish).Replace('İ', 'I');
-    }
 
     // ---------- Rules ----------
 
@@ -699,11 +593,11 @@ public sealed class CoachingStudentOnboardingService(CoachingDbContext db, ICoac
         var canEdit = goal.SetByTeacherId is null;
         var scores = goal.ScoreTargets.Select(x => new OnboardingScore(x.ScoreType, x.Score)).ToArray();
         if (goal.TargetSchoolId is { } schoolId)
-            return await db.TargetSchools.AsNoTracking().Where(x => x.Id == schoolId).Select(x => new OnboardingTarget("school", x.Id, x.Name,
-                x.City + " / " + x.District, x.MinimumScore, x.ScoreYear, "LGS", Array.Empty<OnboardingScore>(), canEdit)).SingleOrDefaultAsync(ct);
+            return (await curriculum.ResolveTargetsAsync([schoolId], ct)).Schools.Where(x => x.Id == schoolId).Select(x => new OnboardingTarget("school", x.Id,
+                x.Name, x.City + " / " + x.District, x.MinimumScore, x.ScoreYear, "LGS", Array.Empty<OnboardingScore>(), canEdit)).SingleOrDefault();
         if (goal.TargetUniversityProgramId is { } programId)
-            return await db.TargetUniversityPrograms.AsNoTracking().Where(x => x.Id == programId).Select(x => new OnboardingTarget("program", x.Id,
-                x.UniversityName + ", " + x.Name, x.FacultyName, x.MinimumScore, x.ScoreYear, x.ScoreType, scores, canEdit)).SingleOrDefaultAsync(ct);
+            return (await curriculum.ResolveTargetsAsync([programId], ct)).Programs.Where(x => x.Id == programId).Select(x => new OnboardingTarget("program",
+                x.Id, x.UniversityName + ", " + x.Name, x.FacultyName, x.MinimumScore, x.ScoreYear, x.ScoreType, scores, canEdit)).SingleOrDefault();
         if (scores.Length > 0) return new("score", null, string.Join(" ve ", scores.Select(x => TypeName(x.ScoreType))), null, null, null, scores[0].ScoreType, scores, canEdit);
         // An older target score without a stored score type.
         return goal.TargetScore is { } legacy ? new("score", null, goal.Title, null, null, null, null, [new OnboardingScore("", legacy)], canEdit) : null;

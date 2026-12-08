@@ -13,8 +13,13 @@ namespace Coaching.Infrastructure.Profiles;
 public sealed partial class CoachingProfileStore(CoachingDbContext db, ICoachingAccountDirectory accounts,
     Coaching.Application.Interfaces.ICoachingEventPublisher? events = null, TimeProvider? clock = null,
     Coaching.Application.CatalogAdministration.ICoachingLocationDirectory? locations = null,
-    Coaching.Application.Subscriptions.ICoachingBillingSeats? billingSeats = null) : ICoachingProfileProvisioner
+    Coaching.Application.Subscriptions.ICoachingBillingSeats? billingSeats = null,
+    EduPlatform.Shared.Curriculum.ICurriculumClient? curriculum = null) : ICoachingProfileProvisioner
 {
+    /// <summary>ADR-003 B3.2b: the school catalog and the goal's target are read from the curriculum service.</summary>
+    private EduPlatform.Shared.Curriculum.ICurriculumClient Curriculum =>
+        curriculum ?? throw new InvalidOperationException("The curriculum client is not registered.");
+
     public Task<CoachingStudentProfile?> GetStudentAsync(Guid userId, CancellationToken ct) =>
         db.CoachingStudentProfiles.AsNoTracking().SingleOrDefaultAsync(x => x.UserId == userId, ct);
 
@@ -77,12 +82,12 @@ public sealed partial class CoachingProfileStore(CoachingDbContext db, ICoaching
         // Paket D (#7): a school picked from the catalog sets its name, city, district and type as in the wizard.
         if (request.SchoolId is { } schoolId)
         {
-            var school = await db.TargetSchools.AsNoTracking().SingleOrDefaultAsync(x => x.Id == schoolId && x.IsActive, ct)
+            var school = (await Curriculum.ResolveTargetsAsync([schoolId], ct)).Schools.SingleOrDefault(x => x.Id == schoolId && x.IsActive)
                 ?? throw new ArgumentException("Okulunu listeden seç.");
             // G4 (#43): the catalog's capitals are stored as names ("Karşıyaka"), as in the wizard.
             request = request with { SchoolName = school.Name, SchoolCity = CoachingStudentOnboardingService.PlaceName(school.City),
                 SchoolDistrict = CoachingStudentOnboardingService.PlaceName(school.District),
-                SchoolType = await CoachingStudentOnboardingService.OwnSchoolTypeAsync(db, school, ct) };
+                SchoolType = await Curriculum.OwnSchoolTypeAsync(school.Id, ct) };
         }
         // G4 (#43): a newly typed school ("Okulum listede yok") follows the wizard's rule (trimmed, at most 150 characters); a
         // school saved earlier is sent back unchanged and kept as it is.
@@ -138,7 +143,7 @@ public sealed partial class CoachingProfileStore(CoachingDbContext db, ICoaching
         if (!unfit) return new(false, null, diploma, null);
         var goalId = await db.Set<StudentPrimaryGoal>().AsNoTracking().Where(x => x.StudentId == userId).Select(x => (Guid?)x.GoalId).SingleOrDefaultAsync(ct);
         var goal = goalId is null ? null : await db.AcademicGoals.AsNoTracking().SingleOrDefaultAsync(x => x.Id == goalId && x.StudentId == userId && x.SetByTeacherId == null, ct);
-        var target = goal is null ? null : await Coaching.Infrastructure.StudyPlanning.GoalExamFit.DescribeAsync(db, goal, ct);
+        var target = goal is null ? null : await Coaching.Infrastructure.StudyPlanning.GoalExamFit.DescribeAsync(curriculum, goal, ct);
         return new(true, ExamLabel(purpose!.Value), diploma, target);
     }
 

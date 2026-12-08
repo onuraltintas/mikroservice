@@ -19,7 +19,8 @@ const emptyForm = (): ProgramForm => ({ universityName: '', name: '', programCod
 
 /**
  * KM7 (01.11.2026): "Üniversite programları" tab of the Katalog page. Searches the university program catalog, corrects
- * the score/rank/quota data, switches programs on and off, adds a manual program and deletes a program no goal uses.
+ * the score/rank/quota data, switches programs on and off and adds a manual program. ADR-003 B3.2b: the catalog is managed in
+ * the curriculum service; programmes are switched off, never deleted (students' goals in Koçluk keep their ids).
  */
 @Component({
   selector: 'app-coaching-target-programs',
@@ -49,7 +50,7 @@ const emptyForm = (): ProgramForm => ({ universityName: '', name: '', programCod
       @if (editing(); as e) {
         <form (ngSubmit)="save()" class="grid gap-3 rounded-xl border border-(--ui-brand-soft) bg-(--ui-surface) p-4 sm:grid-cols-2 lg:grid-cols-4" [attr.aria-label]="e.doc ? 'Programı düzenle' : 'Yeni program'">
           <h3 class="font-semibold sm:col-span-2 lg:col-span-4">{{ e.doc ? e.doc.data.universityName + ', ' + e.doc.data.name : 'Yeni program' }}</h3>
-          @if (e.doc) { <p class="text-sm text-(--ui-text-muted) sm:col-span-2 lg:col-span-4">{{ sourceName(e.doc.data.source) }}, {{ e.doc.goalCount }} öğrenci hedefinde kullanılıyor</p> }
+          @if (e.doc) { <p class="text-sm text-(--ui-text-muted) sm:col-span-2 lg:col-span-4">{{ sourceName(e.doc.data.source) }}. Programlar silinmez; pasife alınan program yeni hedeflerde görünmez, mevcut hedefler korunur.</p> }
           @if (!e.doc) {
             <label class="grid min-w-0 gap-1 text-sm font-medium sm:col-span-2">Üniversite<input name="universityName" [(ngModel)]="form.universityName" required maxlength="300" class="w-full min-w-0 rounded-lg border p-2"></label>
             <label class="grid min-w-0 gap-1 text-sm font-medium">Program kodu (isteğe bağlı)<input name="programCode" [(ngModel)]="form.programCode" maxlength="50" class="w-full min-w-0 rounded-lg border p-2"></label>
@@ -71,7 +72,6 @@ const emptyForm = (): ProgramForm => ({ universityName: '', name: '', programCod
           <div class="flex flex-wrap gap-2 sm:col-span-2 lg:col-span-4">
             <button type="submit" [disabled]="busy() || reason.trim().length < 5 || !!formError()" class="rounded-lg bg-(--ui-brand) px-4 py-2 text-sm font-semibold text-(--ui-brand-contrast) disabled:opacity-50">Kaydet</button>
             <button type="button" (click)="closeEditor()" [disabled]="busy()" class="rounded-lg border px-4 py-2 text-sm">Vazgeç</button>
-            @if (e.doc && e.doc.goalCount === 0) { <button type="button" (click)="remove()" [disabled]="busy() || reason.trim().length < 5" class="rounded-lg bg-(--ui-danger-soft) px-4 py-2 text-sm font-semibold text-(--ui-danger) disabled:opacity-50">Programı sil</button> }
           </div>
         </form>
       }
@@ -170,8 +170,8 @@ export class CoachingTargetProgramsComponent implements OnInit {
     this.working.set(true); this.error.set(null);
     try {
       if (edit.doc) {
-        if (edit.doc.data.isActive && !f.isActive && edit.doc.goalCount > 0 && !await this.toaster.confirm(
-          `Bu program ${edit.doc.goalCount} öğrenci hedefinde kullanılıyor. Pasife alınca yeni hedeflerde görünmez; mevcut hedefler korunur. Devam edilsin mi?`,
+        if (edit.doc.data.isActive && !f.isActive && !await this.toaster.confirm(
+          'Pasife alınan program yeni hedeflerde görünmez; bu programı seçmiş öğrencilerin hedefleri korunur. Devam edilsin mi?',
           { title: 'Programı pasife al', confirmText: 'Evet, pasife al', cancelText: 'Vazgeç' })) return;
         await firstValueFrom(this.admin.updateProgram(edit.doc.data.id, { ...body, fingerprint: edit.doc.fingerprint }));
       } else {
@@ -183,15 +183,4 @@ export class CoachingTargetProgramsComponent implements OnInit {
     finally { this.working.set(false); }
   }
 
-  async remove(): Promise<void> {
-    const doc = this.editing()?.doc; if (!doc || this.reason.trim().length < 5) return;
-    if (!await this.toaster.confirm(`“${doc.data.universityName}, ${doc.data.name}” kalıcı olarak silinecek. Bu işlem geri alınamaz. Devam edilsin mi?`,
-      { title: 'Programı sil', confirmText: 'Evet, sil', cancelText: 'Vazgeç' })) return;
-    this.working.set(true); this.error.set(null);
-    try {
-      await firstValueFrom(this.admin.deleteProgram(doc.data.id, { fingerprint: doc.fingerprint, reason: this.reason.trim() }));
-      this.message.set('Program silindi.'); this.editing.set(null); await this.load(this.page());
-    } catch (error) { this.error.set(adminErrorMessage(error, 'Program silinemedi.')); }
-    finally { this.working.set(false); }
-  }
 }

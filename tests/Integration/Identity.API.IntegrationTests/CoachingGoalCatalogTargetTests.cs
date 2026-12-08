@@ -36,13 +36,14 @@ public sealed class CoachingGoalCatalogTargetTests
     }
 
     [Fact]
-    public void Goal_ModelRestrictsDeletionOfReferencedCatalogTargets()
+    public void Goal_KeepsCatalogTargetIdsWithoutForeignKeys_ButIndexesThem()
     {
+        // ADR-003 B3.2b: the catalog is the curriculum service's (it switches targets off, never deletes them).
         using var db = new CoachingDbContext(new DbContextOptionsBuilder<CoachingDbContext>()
             .UseNpgsql("Host=localhost;Database=unused;Username=unused;Password=unused").Options);
         var entity = db.Model.FindEntityType(typeof(AcademicGoal))!;
+        Assert.Empty(entity.GetForeignKeys());
         foreach (var name in new[] { nameof(AcademicGoal.TargetUniversityProgramId), nameof(AcademicGoal.TargetSchoolId) })
-            Assert.Contains(entity.GetForeignKeys(), fk => fk.Properties.Any(p => p.Name == name)
-                && fk.DeleteBehavior == DeleteBehavior.Restrict);
+            Assert.Contains(entity.GetIndexes(), index => index.Properties.Count == 1 && index.Properties[0].Name == name);
     }
 }

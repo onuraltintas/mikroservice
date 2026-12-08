@@ -5699,19 +5699,6 @@ namespace Coaching.Infrastructure.Data.Migrations
                     b.HasDiscriminator().HasValue("UniversityProgram");
                 });
 
-            modelBuilder.Entity("Coaching.Domain.Entities.AcademicGoal", b =>
-                {
-                    b.HasOne("Coaching.Domain.Entities.TargetSchool", null)
-                        .WithMany()
-                        .HasForeignKey("TargetSchoolId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.HasOne("Coaching.Domain.Entities.TargetUniversityProgram", null)
-                        .WithMany()
-                        .HasForeignKey("TargetUniversityProgramId")
-                        .OnDelete(DeleteBehavior.Restrict);
-                });
-
             modelBuilder.Entity("Coaching.Domain.Entities.AssignmentInstructionAttachment", b =>
                 {
                     b.HasOne("Coaching.Domain.Entities.Assignment", "Assignment")

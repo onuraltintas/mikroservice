@@ -1,3 +1,4 @@
+using EduPlatform.Shared.Curriculum;
 using Coaching.Application.Authorization;
 using Coaching.Application.Interfaces;
 using Coaching.Application.StudyPlanning;
@@ -9,8 +10,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Coaching.Infrastructure.StudyPlanning;
 
+/// <summary>ADR-003 B3.2b: the school and programme catalog is read from the curriculum service; the goal stays in Koçluk.</summary>
 public sealed class CoachingGoalTargetService(CoachingDbContext db, ICoachingAccessPolicy access,
-    ICoachingEventPublisher events, CoachingStudyPlanAccess? staffAccess = null) : IGoalTargetService
+    ICoachingEventPublisher events, ICurriculumClient curriculum, CoachingStudyPlanAccess? staffAccess = null) : IGoalTargetService
 {
     public Task<GoalTargetView?> GetAsync(Guid goalId, CancellationToken cancellationToken = default) => GetCoreAsync(goalId, null, cancellationToken);
     public Task<GoalTargetView?> GetForStudentAsync(Guid studentId, Guid goalId, CancellationToken cancellationToken = default) => GetCoreAsync(goalId, studentId, cancellationToken);
@@ -38,11 +40,11 @@ public sealed class CoachingGoalTargetService(CoachingDbContext db, ICoachingAcc
             throw new BusinessRuleException("Authorization.Forbidden", "Öğretmenin oluşturduğu hedefi yalnız yetkili öğretmen düzenleyebilir.");
         if (goal.Version != request.ExpectedVersion)
             throw new BusinessRuleException("StudyPlanning.Conflict", "Hedef değişti. Güncel kaydı yükleyip tekrar deneyin.");
-        if (request.TargetSchoolId is { } schoolId
-            && !await db.TargetSchools.AnyAsync(x => x.Id == schoolId && x.IsActive, cancellationToken))
+        var chosen = request.TargetSchoolId ?? request.TargetUniversityProgramId;
+        var catalog = chosen is { } chosenId ? await curriculum.ResolveTargetsAsync([chosenId], cancellationToken) : null;
+        if (request.TargetSchoolId is { } schoolId && catalog!.Schools.All(x => x.Id != schoolId || !x.IsActive))
             throw new ArgumentException("Seçilen okul artık kullanılamıyor.");
-        if (request.TargetUniversityProgramId is { } programId
-            && !await db.TargetUniversityPrograms.AnyAsync(x => x.Id == programId && x.IsActive, cancellationToken))
+        if (request.TargetUniversityProgramId is { } programId && catalog!.Programs.All(x => x.Id != programId || !x.IsActive))
             throw new ArgumentException("Seçilen üniversite programı artık kullanılamıyor.");
         if (await db.Set<StudentPrimaryGoal>().AnyAsync(x => x.StudentId == studentId && x.GoalId == goalId, cancellationToken))
         {
@@ -52,7 +54,7 @@ public sealed class CoachingGoalTargetService(CoachingDbContext db, ICoachingAcc
                 throw new ArgumentException("Ana hedef profilindeki sınavla eşleşmeli.");
             if (context?.Purpose == LearningPurpose.Yks && request.TargetUniversityProgramId is { } selectedProgram)
             {
-                var score = await db.TargetUniversityPrograms.Where(x => x.Id == selectedProgram).Select(x => x.ScoreType).SingleAsync(cancellationToken);
+                var score = catalog!.Programs.Single(x => x.Id == selectedProgram).ScoreType;
                 if (!YksScoreTypes.ProgramFitsProfile(context.PrimaryScoreType, score))
                     throw new ArgumentException("Programın puan türü profilindeki alanla eşleşmeli.");
             }
@@ -113,16 +115,16 @@ public sealed class CoachingGoalTargetService(CoachingDbContext db, ICoachingAcc
     {
         // Existing links remain readable even when the catalog entry becomes inactive.
         GoalCatalogTargetView? target = null;
+        var linked = goal.TargetSchoolId ?? goal.TargetUniversityProgramId;
+        var catalog = linked is { } linkedId ? await curriculum.ResolveTargetsAsync([linkedId], cancellationToken) : null;
         if (goal.TargetSchoolId is { } schoolId)
-            target = await db.TargetSchools.AsNoTracking().Where(x => x.Id == schoolId)
-                .Select(x => new GoalCatalogTargetView(x.Name, x.City + " / " + x.District, x.IsActive))
-                .SingleOrDefaultAsync(cancellationToken);
+            target = catalog!.Schools.Where(x => x.Id == schoolId)
+                .Select(x => new GoalCatalogTargetView(x.Name, x.City + " / " + x.District, x.IsActive)).SingleOrDefault();
         else if (goal.TargetUniversityProgramId is { } programId)
         {
             // 22.11.2026: parts joined with commas, and a missing faculty or type leaves no empty ", ," behind.
-            var program = await db.TargetUniversityPrograms.AsNoTracking().Where(x => x.Id == programId)
-                .Select(x => new { x.UniversityName, x.Name, x.FacultyName, x.ProgramType, x.ScoreType, x.IsActive })
-                .SingleOrDefaultAsync(cancellationToken);
+            var program = catalog!.Programs.Where(x => x.Id == programId)
+                .Select(x => new { x.UniversityName, x.Name, x.FacultyName, x.ProgramType, x.ScoreType, x.IsActive }).SingleOrDefault();
             target = program is null ? null : new GoalCatalogTargetView(program.UniversityName + ", " + program.Name,
                 string.Join(", ", new[] { program.FacultyName, program.ProgramType, program.ScoreType }.Where(x => !string.IsNullOrWhiteSpace(x))),
                 program.IsActive, program.ScoreType);
@@ -131,7 +133,7 @@ public sealed class CoachingGoalTargetService(CoachingDbContext db, ICoachingAcc
         var mismatch = false;
         if (await db.Set<StudentPrimaryGoal>().AsNoTracking().AnyAsync(x => x.StudentId == goal.StudentId && x.GoalId == goal.Id, cancellationToken)
             && await db.StudentLearningContexts.AsNoTracking().SingleOrDefaultAsync(x => x.StudentUserId == goal.StudentId, cancellationToken) is { } context)
-            mismatch = !await GoalExamFit.FitsAsync(db, goal, context, cancellationToken);
+            mismatch = !await GoalExamFit.FitsAsync(curriculum, goal, context, cancellationToken);
         return new(goal.Id, goal.Version, goal.TargetUniversityProgramId, goal.TargetSchoolId,
             canEdit ?? !goal.SetByTeacherId.HasValue, target,
             new(goal.TargetScore, goal.TargetMaxScore, goal.TargetExamType, goal.TargetSubject), new(goal.TargetPracticeExamCode, goal.TargetNet), goal.NetTargets.Select(x => new GoalNetTargetView(x.ExamCode, x.TargetNet)).ToArray())
@@ -170,7 +172,7 @@ public sealed class CoachingGoalTargetService(CoachingDbContext db, ICoachingAcc
         if (schoolId.HasValue && code != "LGS") throw new ArgumentException("LGS okul hedefi için LGS net kapsamını seçin.");
         if (programId is { } id)
         {
-            var scoreType = await db.TargetUniversityPrograms.Where(x=>x.Id==id).Select(x=>x.ScoreType).SingleAsync(ct);
+            var scoreType = await GoalExamFit.ProgramScoreTypeAsync(curriculum, id, ct);
             var expected = YksScoreTypes.AdvancedNetExam(scoreType);
             if (code != "TYT" && code != expected) throw new ArgumentException("Net kapsamı programın puan türüyle eşleşmeli. Katalog hedefini değiştirirken önce uyumsuz net hedefini kaldırın.");
         }

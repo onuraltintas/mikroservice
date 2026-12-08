@@ -9,5 +9,10 @@
   <ItemGroup>
     <ProjectReference Include="../../shared/EduPlatform.Shared.Curriculum/EduPlatform.Shared.Curriculum.csproj" />
     <ProjectReference Include="../../services/curriculum-service/Curriculum.Domain/Curriculum.Domain.csproj" />
+    <ProjectReference Include="../../services/curriculum-service/Curriculum.Infrastructure/Curriculum.Infrastructure.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The curriculum service's own readers run on an in-memory database: tests see its real search, lists and scores. -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" />
   </ItemGroup>
 </Project>

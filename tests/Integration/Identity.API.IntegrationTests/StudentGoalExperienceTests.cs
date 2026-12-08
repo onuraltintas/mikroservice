@@ -1,6 +1,8 @@
 using Coaching.Domain.Entities;
 using Coaching.Domain.Enums;
 
+using Shared.Curriculum.Testing;
+
 namespace Identity.API.IntegrationTests;
 
 public sealed class StudentGoalExperienceTests
@@ -40,7 +42,8 @@ public sealed class StudentGoalExperienceTests
         var other = AcademicGoal.Create(Guid.NewGuid(), "Başkasının", GoalCategory.ExamPreparation);
         f.Db.Add(StudentLearningContext.Create(student, 2026, LearningPurpose.Lgs, 2027, null, null));
         f.Db.AddRange(first, second, other); await f.Db.SaveChangesAsync();
-        var controller = new Coaching.API.Controllers.StudentPrimaryGoalController(f.Db, new Coaching.Application.Authorization.CoachingAccessPolicy(f.Actor));
+        var controller = new Coaching.API.Controllers.StudentPrimaryGoalController(f.Db, new Coaching.Application.Authorization.CoachingAccessPolicy(f.Actor),
+            new InMemoryCurriculumClient());
         Assert.IsType<Microsoft.AspNetCore.Mvc.NotFoundResult>(await controller.Save(new(other.Id, null), default));
         Assert.IsType<Microsoft.AspNetCore.Mvc.OkObjectResult>(await controller.Save(new(first.Id, null), default));
         Assert.IsType<Microsoft.AspNetCore.Mvc.ConflictObjectResult>(await controller.Save(new(second.Id, null), default));
@@ -57,18 +60,19 @@ public sealed class StudentGoalExperienceTests
         await using var f = new CoachingOwnedProfilePersistenceTests.Fixture();
         var student = f.AddAccount("Student"); f.Actor.UserId = student; f.Actor.Roles = ["Student"];
         f.Db.Add(StudentLearningContext.Create(student, 2026, LearningPurpose.Yks, 2027, "DIL", "English"));
-        var language = Coaching.Domain.Entities.TargetUniversityProgram.Create("ydt-1", "Üniversite", "İngilizce Öğretmenliği", null, "Bachelor", "DIL");
-        var numeric = Coaching.Domain.Entities.TargetUniversityProgram.Create("say-1", "Üniversite", "Bilgisayar Mühendisliği", null, "Bachelor", "SAY");
-        language.SetActive(true); numeric.SetActive(true);
+        // ADR-003 B3.2b: the programmes are the curriculum service's (here in memory).
+        var curriculum = new InMemoryCurriculumClient();
+        var language = curriculum.AddProgram("ydt-1", "Üniversite", "İngilizce Öğretmenliği", null, "Bachelor", "DIL");
+        var numeric = curriculum.AddProgram("say-1", "Üniversite", "Bilgisayar Mühendisliği", null, "Bachelor", "SAY");
         var goal = AcademicGoal.Create(student, "Dil hedefim", GoalCategory.ExamPreparation);
         goal.SetCatalogTarget(language.Id, null); goal.SetNetTarget("YDT_EN", 70m);
-        f.Db.AddRange(language, numeric, goal); await f.Db.SaveChangesAsync();
+        f.Db.AddRange(goal); await f.Db.SaveChangesAsync();
 
-        var controller = new Coaching.API.Controllers.StudentPrimaryGoalController(f.Db, new Coaching.Application.Authorization.CoachingAccessPolicy(f.Actor));
+        var controller = new Coaching.API.Controllers.StudentPrimaryGoalController(f.Db, new Coaching.Application.Authorization.CoachingAccessPolicy(f.Actor), curriculum);
         Assert.IsType<Microsoft.AspNetCore.Mvc.OkObjectResult>(await controller.Save(new(goal.Id, null), default));
 
         var targets = new Coaching.Infrastructure.StudyPlanning.CoachingGoalTargetService(f.Db,
-            new Coaching.Application.Authorization.CoachingAccessPolicy(f.Actor), new NoEvents());
+            new Coaching.Application.Authorization.CoachingAccessPolicy(f.Actor), new NoEvents(), curriculum);
         var view = await targets.ReplaceNetAsync(goal.Id, new(goal.Version, "YDT_EN", 75m));
         Assert.Contains(view.NetTargets!, x => x.ExamCode == "YDT_EN" && x.TargetNet == 75m);
         await Assert.ThrowsAsync<ArgumentException>(() => targets.ReplaceNetAsync(goal.Id, new(view.Version, "AYT_SAY", 40m)));

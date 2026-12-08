@@ -21,7 +21,7 @@ public sealed class PracticeProgressPostgresTests
         await using var retryDb=new Coaching.Infrastructure.Data.CoachingDbContext(new DbContextOptionsBuilder<Coaching.Infrastructure.Data.CoachingDbContext>(pg.Options)
             .UseNpgsql(pg.Db.Database.GetConnectionString(),options=>options.EnableRetryOnFailure()).Options);
         var access=new CoachingAccessPolicy(pg.Data.User);var staff=new CoachingStudyPlanAccess(access,new Identity(pg.Data.User.UserId!.Value),pg.Data.Scope);
-        var report=await new CoachingPracticeProgressService(retryDb,access,staff,new Clock()).GetAsync(null,null,null);
+        var report=await new CoachingPracticeProgressService(retryDb,access,staff,new Shared.Curriculum.Testing.InMemoryCurriculumClient(),new Clock()).GetAsync(null,null,null);
         Assert.Empty(report.Trends);Assert.Equal("NoActivePlan",report.RecoveryReason);
     }
     [CurriculumPostgresTests.LocalPostgresFact]
@@ -72,14 +72,14 @@ public sealed class PracticeProgressPostgresTests
         await new CoachingStudentExamService(db,access).CreateAsync(new("LGS",ExamType.LGS,new(2026,10,20),300,500,total.Correct,total.Wrong,total.Empty,[],practice));
         var future=Exam.Create(Guid.NewGuid(),"Henüz yapılmamış",ExamType.LGS,new DateTime(2026,10,20,19,0,0,DateTimeKind.Utc),500);
         var futureResult=ExamResult.Create(future.Id,student,300);futureResult.SetAnswerStatistics(0,0,90);futureResult.SetPracticeExam(practice,ExamType.LGS);future.AddResult(futureResult);db.Add(future);await db.SaveChangesAsync();
-        var service = new CoachingPracticeProgressService(db,access,staff,new Clock());
+        var service = new CoachingPracticeProgressService(db,access,staff,new Shared.Curriculum.Testing.InMemoryCurriculumClient(),new Clock());
         var report = await service.GetAsync(null,new(2026,10,1),new(2026,10,20));
         Assert.Equal(2,report.OverdueTasks); Assert.Equal(1,report.PinnedOverdueTasks);
         Assert.Single(report.Trends);
         Assert.Equal(75,report.Goals.Single().Comparisons.Single().RemainingNet);
         var proposal = Assert.Single(report.Recovery); Assert.Equal(1110,proposal.StartMinute); Assert.Equal(overdue.Id,proposal.TaskIds.Single());
         Assert.Equal(new DateOnly(2026,10,19),(await db.StudyPlanTasks.AsNoTracking().SingleAsync(x=>x.Id==overdue.Id)).PlannedDate);
-        var targets = new CoachingGoalTargetService(db,access,new CurriculumManagementTests.NoopPublisher(),staff);
+        var targets = new CoachingGoalTargetService(db,access,new CurriculumManagementTests.NoopPublisher(),new Shared.Curriculum.Testing.InMemoryCurriculumClient(),staff);
         var savedGoal = await targets.GetAsync(goal.Id);
         await targets.ReplaceNetAsync(goal.Id,new(savedGoal!.Version,"LGS",80));
         await Assert.ThrowsAsync<BusinessRuleException>(()=>targets.ReplaceNetAsync(goal.Id,new(savedGoal.Version,"LGS",85)));
@@ -114,14 +114,15 @@ public sealed class PracticeProgressPostgresTests
             new(Guid.NewGuid(),lesson,"Ders","LGS",DayOfWeek.Thursday,540,60)]);
         db.AddRange(plan,task,second,untimed,draft);await db.SaveChangesAsync();
         var access=new CoachingAccessPolicy(pg.Data.User);var staff=new CoachingStudyPlanAccess(access,new Identity(student),pg.Data.Scope);
-        var service=new CoachingPracticeProgressService(db,access,staff,new ClockAtMidnightBoundary());
+        var service=new CoachingPracticeProgressService(db,access,staff,new Shared.Curriculum.Testing.InMemoryCurriculumClient(),new ClockAtMidnightBoundary());
         var blocked=await service.GetAsync(null,null,null);Assert.Equal(new DateOnly(2026,10,20),blocked.Today);Assert.Empty(blocked.Recovery);
         db.Remove(untimed);await db.SaveChangesAsync();
         var proposal=Assert.Single((await service.GetAsync(null,null,null)).Recovery);Assert.Equal(new DateOnly(2026,10,21),proposal.PlannedDate);Assert.Equal(540,proposal.StartMinute);
         Assert.Equal(2,proposal.TaskIds.Count);Assert.Equal(60,proposal.Minutes);
         var goal=AcademicGoal.Create(student,"SAY hedefi",GoalCategory.ExamPreparation);
-        var program=TargetUniversityProgram.Create("p","Üniversite","Program",null,"Bachelor","SAY");program.SetActive(true);goal.SetCatalogTarget(program.Id,null);db.AddRange(goal,program);await db.SaveChangesAsync();
-        var targets=new CoachingGoalTargetService(db,access,new CurriculumManagementTests.NoopPublisher());
+        var curriculum=new Shared.Curriculum.Testing.InMemoryCurriculumClient();
+        var program=curriculum.AddProgram("p","Üniversite","Program",null,"Bachelor","SAY");goal.SetCatalogTarget(program.Id,null);db.AddRange(goal);await db.SaveChangesAsync();
+        var targets=new CoachingGoalTargetService(db,access,new CurriculumManagementTests.NoopPublisher(),curriculum);
         await Assert.ThrowsAsync<ArgumentException>(()=>targets.ReplaceNetAsync(goal.Id,new(goal.Version,"AYT_SOZ",60)));
         await targets.ReplaceNetAsync(goal.Id,new(goal.Version,"AYT_SAY",60));
         Assert.Equal("AYT_SAY",(await targets.GetAsync(goal.Id))!.NetTarget!.ExamCode);
