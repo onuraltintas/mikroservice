@@ -78,4 +78,132 @@ public sealed class CurriculumReader(CurriculumDbContext db) : ICurriculumReader
         await transaction.CommitAsync(cancellationToken);
         return snapshot;
     }
+
+    public async Task<IReadOnlyList<ResolvedNode>> ResolveAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
+    {
+        var wanted = ids.Distinct().Take(ICurriculumReader.MaxResolve).ToArray();
+        if (wanted.Length == 0) return [];
+        var lessons = await db.Lessons.AsNoTracking().Where(item => wanted.Contains(item.Id)).ToListAsync(cancellationToken);
+        var units = await db.Units.AsNoTracking().Where(item => wanted.Contains(item.Id)).ToListAsync(cancellationToken);
+        var topics = await db.Topics.AsNoTracking().Where(item => wanted.Contains(item.Id)).ToListAsync(cancellationToken);
+        var outcomes = await db.Outcomes.AsNoTracking().Where(item => wanted.Contains(item.Id)).ToListAsync(cancellationToken);
+
+        // Names of the places above the units and topics, for their paths.
+        var parentTopicIds = topics.Where(topic => topic.ParentId.HasValue).Select(topic => topic.ParentId!.Value).Except(topics.Select(t => t.Id)).ToArray();
+        var parentTopics = (await db.Topics.AsNoTracking().Where(item => parentTopicIds.Contains(item.Id)).ToListAsync(cancellationToken))
+            .Concat(topics).ToDictionary(topic => topic.Id);
+        var unitIds = topics.Select(topic => topic.UnitId).Except(units.Select(unit => unit.Id)).ToArray();
+        var allUnits = (await db.Units.AsNoTracking().Where(item => unitIds.Contains(item.Id)).ToListAsync(cancellationToken))
+            .Concat(units).ToDictionary(unit => unit.Id);
+        var lessonIds = units.Select(unit => unit.LessonId).Concat(topics.Select(topic => topic.LessonId)).Except(lessons.Select(l => l.Id)).ToArray();
+        var allLessons = (await db.Lessons.AsNoTracking().Where(item => lessonIds.Contains(item.Id)).ToListAsync(cancellationToken))
+            .Concat(lessons).ToDictionary(lesson => lesson.Id);
+
+        string LessonName(Guid id) => allLessons.TryGetValue(id, out var lesson) ? lesson.Name : "?";
+        string TopicPath(Domain.CurriculumTopic topic)
+        {
+            var names = new List<string> { topic.Name };
+            var current = topic;
+            while (current.ParentId is { } parentId && parentTopics.TryGetValue(parentId, out var parent))
+            {
+                names.Insert(0, parent.Name);
+                current = parent;
+            }
+            names.Insert(0, allUnits.TryGetValue(topic.UnitId, out var unit) ? unit.Name : "?");
+            names.Insert(0, LessonName(topic.LessonId));
+            return string.Join(" › ", names);
+        }
+
+        var nodes = new List<ResolvedNode>();
+        nodes.AddRange(lessons.Select(lesson => new ResolvedNode(lesson.Id, "lesson", null, lesson.Name, lesson.IsActive, lesson.Name,
+            lesson.Id, lesson.GradeNumber, lesson.ExamCode, null)));
+        nodes.AddRange(units.Select(unit => new ResolvedNode(unit.Id, "unit", null, unit.Name, unit.IsActive,
+            $"{LessonName(unit.LessonId)} › {unit.Name}", unit.LessonId, allLessons.GetValueOrDefault(unit.LessonId)?.GradeNumber,
+            allLessons.GetValueOrDefault(unit.LessonId)?.ExamCode, null)));
+        nodes.AddRange(topics.Select(topic => new ResolvedNode(topic.Id, "topic", null, topic.Name, topic.IsActive, TopicPath(topic),
+            topic.LessonId, allLessons.GetValueOrDefault(topic.LessonId)?.GradeNumber, allLessons.GetValueOrDefault(topic.LessonId)?.ExamCode, null)));
+        nodes.AddRange(outcomes.Select(outcome => new ResolvedNode(outcome.Id, "outcome", outcome.Code, outcome.Name, !outcome.IsArchived,
+            outcome.Code, null, null, null, outcome.ParentOutcomeId)));
+        return nodes;
+    }
+
+    public async Task<PlacementResponse> CheckPlacementAsync(PlacementRequest request, CancellationToken cancellationToken)
+    {
+        var issues = new List<PlacementIssue>();
+        void Wrong(string field, string code, string message) => issues.Add(new PlacementIssue(field, code, message, true));
+        void Passive(string field, string code, string message) => issues.Add(new PlacementIssue(field, code, message, false));
+
+        var outcomeIds = (request.OutcomeIds ?? []).Distinct().ToArray();
+        if (outcomeIds.Length > 50) Wrong("outcomes", "Curriculum.TooManyOutcomes", "En çok 50 kazanım denetlenebilir.");
+        var ids = new[] { request.LessonId, request.UnitId, request.TopicId }.OfType<Guid>().Concat(outcomeIds.Take(50)).ToArray();
+        var nodes = await ResolveAsync(ids, cancellationToken);
+        var byId = nodes.ToDictionary(node => node.Id);
+
+        var lesson = request.LessonId is { } lessonId ? byId.GetValueOrDefault(lessonId) : null;
+        if (request.LessonId is not null && lesson is not { Kind: "lesson" }) Wrong("lesson", "Curriculum.LessonNotFound", "Seçilen ders müfredatta yok.");
+        else if (lesson is { IsActive: false }) Passive("lesson", "Curriculum.LessonInactive", $"\"{lesson.Name}\" dersi müfredatta pasif.");
+        if (lesson is null && (request.UnitId is not null || request.TopicId is not null || outcomeIds.Length > 0))
+            Wrong("lesson", "Curriculum.LessonRequired", "Ünite, konu ya da kazanım seçmeden önce ders seçilmelidir.");
+
+        Domain.CurriculumUnit? unit = null;
+        if (request.UnitId is { } unitId)
+        {
+            unit = await db.Units.AsNoTracking().FirstOrDefaultAsync(item => item.Id == unitId, cancellationToken);
+            if (unit is null) Wrong("unit", "Curriculum.UnitNotFound", "Seçilen ünite müfredatta yok.");
+            else if (lesson is not null && unit.LessonId != lesson.Id) Wrong("unit", "Curriculum.UnitNotInLesson", $"\"{unit.Name}\" ünitesi seçilen derste değil.");
+            else if (!unit.IsActive) Passive("unit", "Curriculum.UnitInactive", $"\"{unit.Name}\" ünitesi müfredatta pasif.");
+        }
+
+        Domain.CurriculumTopic? topic = null;
+        List<Domain.CurriculumTopic> lessonTopics = lesson is null
+            ? []
+            : await db.Topics.AsNoTracking().Where(item => item.LessonId == lesson.Id).ToListAsync(cancellationToken);
+        if (request.TopicId is { } topicId)
+        {
+            topic = lessonTopics.FirstOrDefault(item => item.Id == topicId)
+                ?? await db.Topics.AsNoTracking().FirstOrDefaultAsync(item => item.Id == topicId, cancellationToken);
+            if (topic is null) Wrong("topic", "Curriculum.TopicNotFound", "Seçilen konu müfredatta yok.");
+            else if (lesson is not null && topic.LessonId != lesson.Id) Wrong("topic", "Curriculum.TopicNotInLesson", $"\"{topic.Name}\" konusu seçilen derste değil.");
+            else if (unit is not null && topic.UnitId != unit.Id) Wrong("topic", "Curriculum.TopicNotInUnit", $"\"{topic.Name}\" konusu seçilen ünitede değil.");
+            else if (!topic.IsActive) Passive("topic", "Curriculum.TopicInactive", $"\"{topic.Name}\" konusu müfredatta pasif.");
+        }
+
+        if (outcomeIds.Length > 0 && lesson is not null)
+        {
+            // Topics an outcome may stand on: the chosen topic with the topics above and below it; with no topic, the whole lesson.
+            HashSet<Guid> allowedTopics;
+            if (topic is not null && topic.LessonId == lesson.Id)
+            {
+                allowedTopics = [topic.Id];
+                var byParent = lessonTopics.Where(item => item.ParentId.HasValue).ToLookup(item => item.ParentId!.Value);
+                var stack = new Stack<Guid>([topic.Id]);
+                while (stack.Count > 0)
+                    foreach (var child in byParent[stack.Pop()])
+                        if (allowedTopics.Add(child.Id)) stack.Push(child.Id);
+                var current = topic;
+                while (current.ParentId is { } parentId && lessonTopics.FirstOrDefault(item => item.Id == parentId) is { } parent && allowedTopics.Add(parent.Id))
+                    current = parent;
+            }
+            else allowedTopics = lessonTopics.Select(item => item.Id).ToHashSet();
+
+            var parents = nodes.Where(node => node.Kind == "outcome" && node.ParentOutcomeId.HasValue).Select(node => node.ParentOutcomeId!.Value);
+            var candidates = outcomeIds.Concat(parents).Distinct().ToArray();
+            var topicList = allowedTopics.ToArray();
+            var linked = (await db.TopicOutcomes.AsNoTracking()
+                    .Where(link => link.IsApproved && candidates.Contains(link.OutcomeId) && topicList.Contains(link.TopicId))
+                    .Select(link => link.OutcomeId).ToListAsync(cancellationToken))
+                .ToHashSet();
+
+            for (var i = 0; i < outcomeIds.Length && i < 50; i++)
+            {
+                var field = $"outcomes[{i}]";
+                if (byId.GetValueOrDefault(outcomeIds[i]) is not { Kind: "outcome" } outcome) Wrong(field, "Curriculum.OutcomeNotFound", "Seçilen kazanım müfredatta yok.");
+                else if (!linked.Contains(outcome.Id) && !(outcome.ParentOutcomeId is { } parent && linked.Contains(parent)))
+                    Wrong(field, "Curriculum.OutcomeNotLinked", $"{outcome.Code} kazanımı seçilen konuya onaylı olarak bağlı değil.");
+                else if (!outcome.IsActive) Passive(field, "Curriculum.OutcomeArchived", $"{outcome.Code} kazanımı arşivlenmiş.");
+            }
+        }
+
+        return new PlacementResponse(issues.All(issue => !issue.Blocking), issues, nodes);
+    }
 }

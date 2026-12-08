@@ -86,6 +86,23 @@ public static class CurriculumEndpoints
                 ? Results.Unauthorized()
                 : Results.Text(await reader.GetSnapshotJsonAsync(cancellationToken), "application/json"))
             .AllowAnonymous();
+
+        // Other services keep only curriculum ids and ask here (ADR-003 amendment, 07.12.2026): names, paths and whether a
+        // place fits the tree. Service key only; not routed by the gateway.
+        app.MapPost($"{InternalPrefix}/resolve", async (ResolveRequest body, HttpRequest request, IConfiguration configuration,
+                ICurriculumReader reader, CancellationToken cancellationToken) =>
+            !InternalServiceAuthentication.IsValid(request, configuration)
+                ? Results.Unauthorized()
+                : (body.Ids?.Count ?? 0) > ICurriculumReader.MaxResolve
+                    ? Results.BadRequest()
+                    : Results.Ok(await reader.ResolveAsync(body.Ids ?? [], cancellationToken)))
+            .AllowAnonymous();
+        app.MapPost($"{InternalPrefix}/placements/check", async (PlacementRequest body, HttpRequest request, IConfiguration configuration,
+                ICurriculumReader reader, CancellationToken cancellationToken) =>
+            !InternalServiceAuthentication.IsValid(request, configuration)
+                ? Results.Unauthorized()
+                : Results.Ok(await reader.CheckPlacementAsync(body, cancellationToken)))
+            .AllowAnonymous();
     }
 
     /// <summary>The admin's id (the policy requires a valid "sub").</summary>

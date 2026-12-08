@@ -131,3 +131,25 @@ Bağlantılar `Restrict` silme kuralıyla korunur; öğrencinin seçtiği bir ko
 - Katalog verisi iki yerde durur (curriculum ve okuma kopyaları). Tek yazar ve sıra numaralı paketler
   tutarlılığı sağlar; gölge kip ve sayım karşılaştırması kesmeden önce bunu kanıtlar.
 - Yeni KM içerik paketleri (sınav, kazanım, kapsam) Koçluk'a değil curriculum-service'e yüklenir.
+
+## Ek (7 Aralık 2026): diğer servisler sorar, kopya tutmaz
+
+Karar: müfredat tek yerde, curriculum-service'te durur ve oradan yönetilir. Koçluk dışındaki servisler müfredatın
+kopyasını tutmaz; yalnız düğüm kimliklerini saklar ve gerektiğinde curriculum-service'e sorar. Sektördeki yerleşik
+ilke "her verinin tek kayıt sahibi" ve "kopyaya ancak gecikme ya da hacim zorunlu kılınca geçilir"dir; eğitim
+standardı 1EdTech CASE'te de içerik, kazanımın kalıcı kimliğini saklar, çerçeveyi yayımlayan sunucu verir.
+
+- **Uçlar (servis anahtarı, ağ geçidinden geçmez):**
+  - `POST /internal/curriculum/v1/resolve` `{ids}` → her düğümün türü (ders, ünite, konu, kazanım), kodu, adı, yolu,
+    aktifliği, sınıfı ve sınavı. En çok 500 kimlik.
+  - `POST /internal/curriculum/v1/placements/check` `{lessonId, unitId, topicId, outcomeIds}` → yerin ağaca uyup
+    uymadığı. Kurallar burada, tek yerde: ünite dersin, konu ünitenin ve dersin; her kazanımın konuya, üstündeki ya da
+    altındaki bir konuya onaylı bağlantısı olmalı (konu yoksa dersin bir konusuna); alt kazanım üst kazanımının
+    bağlantısına dayanabilir. Yanlış yer `blocking: true`; pasif ya da arşivlenmiş düğüm `blocking: false`.
+- **İçerik servisi (ADR-002):** soruda yalnız kimlikler ve kazanım rolü durur. Kaydederken yer denetlenir; incelemeye
+  gönderirken pasif düğüm de engeller. Listelerde ve editörde adlar ve yollar o an `resolve` ile alınır; birkaç
+  dakikalık bellek önbelleği yalnız hız içindir. curriculum-service kapalıyken soru metni kaydedilir, yer değişikliği
+  ve incelemeye gönderme bekler (503).
+- **Koçluk:** okuma kopyası geçici bir istisnadır; öğrenci planları katalog tablolarına veritabanı bağlarıyla bağlı
+  olduğu için şimdilik kalır (kullanıcı kararı, 07.12.2026). Kaldırılması ayrıca konuşulacak; yazma zaten yalnız
+  curriculum-service'te (4c).

@@ -25,8 +25,8 @@ test('the tree is for the system admin and the internal routes need the service 
   assert.match(program, /--migrate-only/);
   const endpoints = read('services/curriculum-service/Curriculum.API/CurriculumEndpoints.cs');
   assert.match(endpoints, /MapGroup\(Prefix\)\.RequireAuthorization\(CurriculumPolicies\.Admin\)/);
-  const internal = (endpoints.match(/MapGet\(\$"\{InternalPrefix\}\//g) ?? []).length;
-  assert.equal(internal, 2, 'The internal change-set feed and the snapshot (ADR-003, step 3).');
+  const internal = (endpoints.match(/Map(Get|Post)\(\$"\{InternalPrefix\}\//g) ?? []).length;
+  assert.equal(internal, 4, 'The change-set feed and the snapshot (ADR-003, step 3); resolve and placement check (07.12.2026: others ask, they don\'t copy).');
   assert.equal((endpoints.match(/AllowAnonymous\(\)/g) ?? []).length, internal, 'Only the internal routes skip the user check.');
   assert.equal((endpoints.match(/!InternalServiceAuthentication\.IsValid\(request, configuration\)/g) ?? []).length, internal,
     'Every internal route asks for the service key.');
