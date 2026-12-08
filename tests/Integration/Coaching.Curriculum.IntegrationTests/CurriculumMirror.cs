@@ -35,6 +35,7 @@ public static class CurriculumMirror
     {
         curriculum.SyncExamsFrom(db);
         curriculum.Versions.Clear(); curriculum.Lessons.Clear(); curriculum.Bundles.Clear(); curriculum.Nodes.Clear();
+        curriculum.Outcomes.Clear(); curriculum.Estimates.Clear();
         curriculum.Versions.AddRange(db.CurriculumVersions.AsNoTracking().ToList().Select(x => new CurriculumVersionInfo(x.Id, x.Code, x.Name,
             x.VersionLabel, x.ValidFromYear, x.ValidToYear, x.Source, x.SourceUrl, x.IsPublished)));
         var units = db.StudyCatalogUnits.AsNoTracking().ToList().ToLookup(x => x.LessonId);
@@ -50,6 +51,11 @@ public static class CurriculumMirror
         var estimates = db.Set<OutcomeDurationEstimate>().AsNoTracking().ToList().ToLookup(x => x.OutcomeId);
         var shares = db.Set<StudyCatalogTopicOutcomeShare>().AsNoTracking().ToList();
         var periods = db.Set<OfficialCurriculumTopic>().AsNoTracking().ToList().ToDictionary(x => x.Id, x => x.LessonPeriods);
+        // Every outcome and estimate resolves by id (a plan's links may name ones no lesson links any more).
+        var splitEstimates = shares.Select(x => x.EstimateId).ToHashSet();
+        curriculum.Outcomes.AddRange(outcomes.Select(o => new CurriculumResolvedOutcome(o.Id, o.Code, o.Name, o.DisplayOrder, o.IsArchived)));
+        curriculum.Estimates.AddRange(estimates.SelectMany(g => g).Select(e => new CurriculumResolvedEstimate(e.Id, e.OutcomeId, e.Number,
+            e.LearningMinutes + e.PracticeMinutes + e.CheckMinutes, e.IsPublished, splitEstimates.Contains(e.Id))));
         foreach (var x in db.StudyCatalogLessons.AsNoTracking().ToList())
         {
             var lesson = new CurriculumLesson(x.Id, x.Name, x.GradeNumber, x.ExamCode, x.CurriculumVersionId, x.IsActive, x.SourceId);
