@@ -36,6 +36,8 @@ builder.Services.AddHttpClient<ILocationDirectory, IdentityLocationDirectory>(cl
 builder.Services.AddScoped<CurriculumChangeRecorder>();
 builder.Services.AddScoped<ICurriculumManagement, CurriculumManagementService>();
 builder.Services.AddScoped<ICurriculumTools, CurriculumToolsService>();
+builder.Services.AddScoped<ICurriculumImports, CurriculumImportService>();
+builder.Services.AddScoped<ICurriculumHistory, CurriculumHistoryService>();
 builder.Services.AddSingleton(TimeProvider.System);
 // Read copies ask for missed change sets with the shared service key; there is no fallback value.
 InternalServiceAuthentication.ValidateConfiguration(builder.Configuration);

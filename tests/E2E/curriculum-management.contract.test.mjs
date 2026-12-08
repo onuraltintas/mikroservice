@@ -75,3 +75,19 @@ test('the admin panel manages the curriculum and the LGS schools only in the cur
   const manager = read(`${panel}/features/dashboard/pages/coaching-curriculum-manager.component.ts`);
   assert.doesNotMatch(manager, /http\.delete|remove\(\)|deleteEstimate/, 'Nodes, links and estimates are never deleted.');
 });
+
+// ADR-003 A4 (09.12.2026): bulk import of the tree, the change history and Koçluk's usage counts.
+test('the Müfredat section imports a tree with a reviewed fingerprint, shows the history and asks Koçluk for usage', () => {
+  const endpoints = readFileSync(new URL('../../services/curriculum-service/Curriculum.API/CurriculumEndpoints.cs', import.meta.url), 'utf8');
+  for (const route of ['"/change-sets"', '"/change-sets/{sequence:long}"', '"/imports/template"', '"/imports/preview"', '"/imports/apply"'])
+    assert.ok(endpoints.includes(route), route);
+  const imports = readFileSync(new URL('../../services/curriculum-service/Curriculum.Infrastructure/CurriculumImportService.cs', import.meta.url), 'utf8');
+  assert.match(imports, /request\.Fingerprint != plan\.Preview\.Fingerprint/, 'Apply only what was previewed.');
+  assert.match(imports, /pg_advisory_xact_lock\(4188, 200\)/, 'The same lock as every tree edit.');
+  assert.doesNotMatch(imports, /\.Remove\(|SetActive\(false\)|MoveTo\(/, 'An import never deletes, deactivates or moves.');
+  const usage = readFileSync(new URL('../../services/coaching-service/Coaching.API/Controllers/CoachingCurriculumUsageController.cs', import.meta.url), 'utf8');
+  assert.match(usage, /Authorize\(Roles = "SystemAdmin"\), Route\("api\/coaching-admin\/curriculum-usage"\)/);
+  const routes = readFileSync(new URL('../../clients/admin-panel/src/app/features/dashboard/dashboard.routes.ts', import.meta.url), 'utf8');
+  assert.match(routes, /coaching\/curriculum-history/);
+  assert.match(routes, /coaching\/curriculum-import/);
+});

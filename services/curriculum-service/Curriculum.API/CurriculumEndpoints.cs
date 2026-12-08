@@ -128,6 +128,16 @@ public static class CurriculumEndpoints
             tools.CreateVersionAsync(request, UserId(user), cancellationToken));
         management.MapPut("/versions/{id:guid}/publication", (Guid id, CurriculumVersionPublishRequest request, ClaimsPrincipal user, ICurriculumTools tools,
             CancellationToken cancellationToken) => tools.PublishVersionAsync(id, request, UserId(user), cancellationToken));
+        // ADR-003 A4 (09.12.2026): change history, and bulk import of the lesson–unit–topic tree (preview, then apply).
+        management.MapGet("/change-sets", ([FromQuery] string? search, [FromQuery] string? list, [FromQuery] int? page, [FromQuery] int? pageSize,
+            ICurriculumHistory history, CancellationToken cancellationToken) => history.ListAsync(search, list, page ?? 1, pageSize ?? 25, cancellationToken));
+        management.MapGet("/change-sets/{sequence:long}", (long sequence, ICurriculumHistory history, CancellationToken cancellationToken) =>
+            history.GetAsync(sequence, cancellationToken));
+        management.MapGet("/imports/template", () => Results.Ok(CurriculumImportTemplate.Example));
+        management.MapPost("/imports/preview", (CurriculumImportPackage package, ICurriculumImports imports, CancellationToken cancellationToken) =>
+            imports.PreviewAsync(package, cancellationToken));
+        management.MapPost("/imports/apply", (CurriculumImportRequest request, ClaimsPrincipal user, ICurriculumImports imports,
+            CancellationToken cancellationToken) => imports.ApplyAsync(request, UserId(user), cancellationToken));
         management.MapPost("/bulk/status", (CurriculumBulkStatusRequest request, ClaimsPrincipal user, ICurriculumTools tools, CancellationToken cancellationToken) =>
             tools.BulkStatusAsync(request, UserId(user), cancellationToken));
 
