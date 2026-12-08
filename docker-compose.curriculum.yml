@@ -1,0 +1,66 @@
+# Optional development overlay for the curriculum service ("Müfredat", ADR-003); existing services keep their
+# configuration. The outcome tree moves out of Koçluk in steps (skeleton, first import, shadow mode, cut-over); no
+# environment runs the service unless this overlay is used.
+#   docker compose --env-file .env -f docker-compose.yml -f docker-compose.curriculum.yml up -d
+services:
+  curriculum-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: curriculum
+      POSTGRES_USER: curriculum
+      POSTGRES_PASSWORD: ${CURRICULUM_DB_PASSWORD:?Set a separate curriculum database password}
+    ports:
+      - "127.0.0.1:${CURRICULUM_DB_PORT:-5439}:5432"
+    volumes:
+      - curriculum_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U curriculum -d curriculum"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [edu-network]
+
+  curriculum-migrations:
+    build:
+      context: .
+      dockerfile: services/curriculum-service/Dockerfile
+    command: ["--migrate-only"]
+    restart: "no"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      CURRICULUM_CONNECTION_STRING: "Host=curriculum-db;Database=curriculum;Username=curriculum;Password=${CURRICULUM_DB_PASSWORD};GSS Encryption Mode=Disable"
+    depends_on:
+      curriculum-db:
+        condition: service_healthy
+    networks: [edu-network]
+
+  curriculum-service:
+    build:
+      context: .
+      dockerfile: services/curriculum-service/Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      CURRICULUM_CONNECTION_STRING: "Host=curriculum-db;Database=curriculum;Username=curriculum;Password=${CURRICULUM_DB_PASSWORD};GSS Encryption Mode=Disable"
+      JWT_SECRET: ${JWT_SECRET:?Set Identity JWT secret}
+      JWT_ISSUER: ${JWT_ISSUER:?Set Identity JWT issuer}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:?Set Identity JWT audience}
+      JWT_KEY_ID: ${JWT_KEY_ID:-}
+      JWT_PREVIOUS_SECRETS: ${JWT_PREVIOUS_SECRETS:-}
+      JWT_PREVIOUS_KEY_IDS: ${JWT_PREVIOUS_KEY_IDS:-}
+      # Read copies (Koçluk, the content service) ask for missed change sets with the shared key.
+      INTERNAL_SERVICE_API_KEY: ${INTERNAL_SERVICE_API_KEY:?Set the shared internal service key}
+      AllowedHosts: "localhost;127.0.0.1;curriculum-service"
+    ports:
+      - "127.0.0.1:${CURRICULUM_PORT:-5013}:8080"
+    depends_on:
+      curriculum-migrations:
+        condition: service_completed_successfully
+    networks: [edu-network]
+
+  api-gateway:
+    environment:
+      - Curriculum__Enabled=true
+      - ReverseProxy__Clusters__curriculum-cluster__Destinations__destination1__Address=http://curriculum-service:8080
+
+volumes:
+  curriculum_data:

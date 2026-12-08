@@ -1,0 +1,55 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+// İçerik servisi (ADR-002, 07.12.2026) is built in stages F0–F5 and goes live in one release at the end.
+// Until then it must stay out of every environment that does not use its development overlay.
+const root = new URL('../../', import.meta.url);
+const read = file => readFileSync(new URL(file, root), 'utf8');
+
+test('the gateway has a content cluster and one signed-in route, and loads them only when Content:Enabled is true', () => {
+  const proxy = JSON.parse(read('services/api-gateway/appsettings.json')).ReverseProxy;
+  assert.equal(proxy.Clusters['content-cluster']?.Destinations.destination1.Address, 'http://localhost:5012');
+  assert.deepEqual(proxy.Routes['content-route'], { ClusterId: 'content-cluster', Match: { Path: '/api/content/{**catch-all}' } });
+  const routes = Object.entries(proxy.Routes).filter(([, route]) => route.ClusterId === 'content-cluster').map(([name]) => name);
+  assert.deepEqual(routes, ['content-route'], 'Nothing in the content service is open to visitors.');
+
+  const routing = read('services/api-gateway/Configuration/OptionalProductRouting.cs');
+  assert.match(routing, /new\("Content:Enabled", "content-cluster", "\/api\/content"\)/);
+  assert.match(routing, /Products = \[[^\]]*\bContent\b[^\]]*\]/);
+});
+
+test('the service keeps everything but health for the system admin', () => {
+  const program = read('services/content-service/Content.API/Program.cs');
+  assert.match(program, /AddPolicy\(ContentPolicies\.Admin, policy => policy\.RequireAuthenticatedUser\(\)\s*\.RequireRole\("SystemAdmin"\)/);
+  assert.match(program, /--migrate-only/);
+  assert.equal((program.match(/AllowAnonymous\(\)/g) ?? []).length, 2, 'Only /health/live and /health/ready are open.');
+  const endpoints = read('services/content-service/Content.API/ContentEndpoints.cs');
+  assert.doesNotMatch(endpoints, /AllowAnonymous/);
+  assert.match(endpoints, /MapGroup\(Prefix\)\.RequireAuthorization\(ContentPolicies\.Admin\)/);
+  assert.equal([...endpoints.matchAll(/\bapp\.Map(Get|Post|Put|Delete)\(/g)].length, 0, 'Every endpoint hangs off the admin group.');
+});
+
+test('the content service runs only through its development overlay until its release', () => {
+  for (const file of ['docker-compose.yml', 'docker-compose.production.yml', 'docker-compose.staging.yml'])
+    assert.doesNotMatch(read(file), /content-service|Content__Enabled/, `${file}: the content service stays in its own overlay.`);
+  assert.doesNotMatch(read('infrastructure/scripts/pull-release-images.sh'), /content-service/);
+  assert.doesNotMatch(read('.github/workflows/production-images.yml'), /content-service/);
+
+  const overlay = read('docker-compose.content.yml');
+  assert.match(overlay, /content-migrations:[\s\S]*?command: \["--migrate-only"\]/);
+  assert.match(overlay, /content-service:[\s\S]*?content-migrations:\s*\n\s+condition: service_completed_successfully/);
+  assert.match(overlay, /POSTGRES_PASSWORD: \$\{CONTENT_DB_PASSWORD:\?/, 'The content database has its own required password.');
+  assert.match(overlay, /Content__Enabled=true/);
+  assert.match(overlay, /ReverseProxy__Clusters__content-cluster__Destinations__destination1__Address=http:\/\/content-service:8080/);
+  assert.match(overlay, /127\.0\.0\.1:\$\{CONTENT_PORT:-5012\}:8080/);
+});
+
+test('CI builds, tests and checks the migrations of the content service', () => {
+  const ci = read('.github/workflows/ci.yml');
+  assert.match(ci, /- name: content\s*\n\s*project: services\/content-service\/Content\.API\/Content\.API\.csproj/);
+  assert.match(ci, /dotnet test tests\/Integration\/Content\.IntegrationTests\/Content\.IntegrationTests\.csproj/);
+  assert.match(ci, /--project services\/content-service\/Content\.Infrastructure\/Content\.Infrastructure\.csproj/);
+  assert.match(ci, /dockerfile: services\/content-service\/Dockerfile/);
+  assert.match(ci, /node --test tests\/E2E\/content-service-wiring\.contract\.test\.mjs/);
+});

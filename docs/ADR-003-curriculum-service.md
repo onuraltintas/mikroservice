@@ -1,0 +1,95 @@
+# ADR-003: Kazanım ağacı için ayrı müfredat servisi (curriculum-service)
+
+**Durum:** Kabul edildi, 7 Aralık 2026 (kullanıcı kararı: "ayrı müfredat servisi")
+
+## Bağlam
+
+Kazanım ağacı (sınav, ders, ünite, konu, kazanım) bugün Koçluk veritabanındadır. Yeni içerik servisi
+(ADR-002) her soruyu, videoyu ve etkinliği bu ağaca bağlayacak; ileride learning-service eksik kazanım
+raporunu bu ağaçtan üretecek. Ağaç artık tek bir ürünün değil, birden çok servisin ortak başvuru
+verisidir.
+
+### Koçluk'taki bugünkü durum (7 Aralık 2026, `main` ce40267)
+
+Katalog tabloları:
+
+| Tablo | İçerik |
+| --- | --- |
+| `study_catalog_exams` | sınav kodu ve adı |
+| `study_catalog_exam_sessions` | sınavın tarihli oturumları ve başvuru dönemi |
+| `curriculum_versions` | müfredat sürümleri |
+| `study_catalog_lessons`, `study_catalog_units`, `study_catalog_topics` | ders, ünite, konu (üst konu / alt konu) |
+| `official_curriculum_editions`, `official_curriculum_topics` | MEB/ÖSYM resmî program baskıları |
+| `study_catalog_outcomes`, `study_catalog_outcome_sources` | kazanımlar ve kaynak kimlikleri |
+| `study_catalog_topic_outcomes` | onaylı konu–kazanım bağlantıları |
+| `study_catalog_yks_scopes` | konunun hangi YKS testinde çıktığı |
+| `outcome_duration_estimates`, `study_catalog_topic_outcome_shares` | kazanım süre tahmini ve konuya bölünen süre payları |
+
+Koçluk'un öğrenci verisi bu tablolara **veritabanı yabancı anahtarıyla** bağlıdır:
+
+| Öğrenci tablosu | Bağlandığı katalog tablosu |
+| --- | --- |
+| `student_learning_contexts.CurriculumVersionId` | `curriculum_versions` |
+| `student_learning_contexts.TargetExamSessionId` | `study_catalog_exam_sessions` |
+| `student_course_preferences.LessonId` | `study_catalog_lessons` |
+| `student_topic_states.TopicId` | `study_catalog_topics` |
+| `study_plan_tasks.TopicId` | `study_catalog_topics` |
+| `study_plan_task_outcomes.(EstimateId, OutcomeId)` | `outcome_duration_estimates` → `study_catalog_outcomes` |
+
+Katalog dışında 16 Koçluk dosyası (çalışma planı sihirbazı, haftalık plan, konu arama, öğrenci
+raporu, veri dışa aktarma, onboarding) katalog tablolarını aynı veritabanında birleştirerek okur.
+Bağlantılar `Restrict` silme kuralıyla korunur; öğrencinin seçtiği bir konu ya da oturum silinemez.
+
+## Karar
+
+1. Yeni `curriculum-service` kazanım ağacının **tek yazarı** olur. Sahip olduğu veriler: sınav tanımları
+   ve kodları; müfredat sürümleri; ders, ünite, konu, kazanım ve alt kazanım (mikro kazanım); resmî
+   program baskıları ve kaynak bağlantıları; konu–kazanım bağlantıları ve onayları; YKS kapsamı.
+2. Koçluk'a özgü veriler Koçluk'ta kalır ve Koçluk'ta yazılmaya devam eder: konu süresi
+   (`EstimatedMinutes`), verim ağırlığı (`YieldWeight`), kazanım süre tahminleri ve süre payları,
+   sınav oturum tarihleri, hedef kataloğu, puan modelleri.
+3. **Yerinde okuma kopyası.** Koçluk'taki katalog tabloları aynı ad ve aynı kimliklerle yerinde kalır;
+   curriculum-service'in sahip olduğu sütunlar artık yalnız curriculum olaylarını işleyen tüketici
+   tarafından yazılır. Böylece 6 yabancı anahtar ve 16 dosyadaki sorgular değişmeden çalışır; öğrenci
+   planları bozulmaz. content-service aynı olaylarla kendi okuma kopyasını tutar.
+4. **Silme yok, pasife alma var.** curriculum-service yayımlanmış bir düğümü silmez, pasife alır.
+   Okuma kopyaları da yalnız pasife alır; `Restrict` kuralları hiç tetiklenmez.
+5. **Olay biçimi: sıralı değişiklik paketi.** Ağaçtaki her yayım (bugünkü "önizle → onayla → yayımla"
+   akışı) tek bir `CurriculumChangeSetPublishedV1` olayı üretir. Olay, artan bir sıra numarası ve
+   ebeveynler önce gelecek biçimde sıralanmış düğüm listesi taşır. Tüketici paketi tek işlemde uygular,
+   son uyguladığı sıra numarasını saklar, eskiyi atlar; arada boşluk görürse eksik paketleri
+   `GET /internal/curriculum/v1/change-sets?after={n}` ile ister.
+6. Yönetim panelindeki "Müfredat Yönetimi" ekranı (onay kuyruğu, kalite sekmesi, toplu işler, denetim
+   kaydı) curriculum-service'e bağlanır. Koçluk'a özgü alanların ekranları Koçluk'ta kalır.
+
+## Servis bilgileri
+
+| | |
+| --- | --- |
+| Dizin | `services/curriculum-service` |
+| Veritabanı | kendi veritabanı, şema `curriculum` |
+| Yerel port | 5013 (veritabanı 5439) |
+| Gateway | `/api/curriculum/**`, `Curriculum:Enabled` anahtarıyla |
+
+## Geçiş sırası (F0, ayrı PR'lar)
+
+1. **İskelet:** curriculum-service; modeller Koçluk'taki katalog varlıklarının curriculum'a ait
+   alanlarıyla aynı kimlik ve kurallarla.
+2. **İlk aktarım:** Koçluk kataloğunun salt okunur dışa aktarımı (aynı kimlikler) curriculum
+   veritabanına içerik paketi olarak yüklenir. Servisler birbirinin veritabanına bağlanmaz; aktarım
+   bir işletim adımıdır ve iki kez çalıştırılınca 0 değişiklik verir.
+3. **Gölge kip:** Koçluk tüketicisi gelen paketleri uygulamaz, yalnız kendi tablolarıyla karşılaştırıp
+   farkları sayar ve günlüğe yazar. Her sınav için fark sıfır olmalıdır.
+4. **Kesme:** "Müfredat Yönetimi" curriculum-service'e geçer; Koçluk'un curriculum'a ait alanları
+   değiştiren yönetim uçları `409` ile "bu kayıt artık Müfredat servisinde düzenleniyor" der; tüketici
+   uygulama kipine geçer. Kesme öncesi Koçluk veritabanı yedeklenir; geri dönüş, yönetim uçlarını
+   yeniden açıp tüketiciyi gölge kipe almaktır.
+5. **Temizlik:** Koçluk'taki eski katalog yazma kodu (içe aktarıcılar, curriculum yönetim servisleri)
+   bir sürüm boyunca kapalı tutulur, sonra kaldırılır.
+
+## Sonuçlar
+
+- Koçluk'un planlama kodu ve öğrenci verisi değişmez; risk kesme gününe ve tüketiciye toplanır.
+- Katalog verisi iki yerde durur (curriculum ve okuma kopyaları). Tek yazar ve sıra numaralı paketler
+  tutarlılığı sağlar; gölge kip ve sayım karşılaştırması kesmeden önce bunu kanıtlar.
+- Yeni KM içerik paketleri (sınav, kazanım, kapsam) Koçluk'a değil curriculum-service'e yüklenir.
