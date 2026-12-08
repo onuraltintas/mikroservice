@@ -105,6 +105,11 @@ export const DASHBOARD_ROUTES: Routes = [
         loadComponent: () => import('../site-management/site-management-admin.component').then(m => m.SiteManagementAdminComponent)
     },
     {
+        // ADR-002 F1: İçerik Stüdyosu (questions, their review and publishing); each page checks the content roles.
+        path: 'icerik',
+        loadChildren: () => import('../content-studio/content-studio.routes').then(m => m.CONTENT_STUDIO_ROUTES)
+    },
+    {
         // ADR-003 A4 (09.12.2026): the curriculum's change history and bulk import of the lesson–unit–topic tree.
         path: 'coaching/curriculum-history',
         canActivate: [permissionGuard],

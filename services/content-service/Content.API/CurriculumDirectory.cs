@@ -30,6 +30,29 @@ public sealed class CurriculumDirectory(ICurriculumClient curriculum) : ICurricu
             check.Nodes.Select(Map).ToArray());
     }
 
+    public async Task<IReadOnlyList<CurriculumExamOption>> ExamsAsync(CancellationToken cancellationToken) =>
+        (await Ask(() => curriculum.ListExamsAsync(cancellationToken))).Where(x => x.IsActive).OrderBy(x => x.DisplayOrder)
+            .Select(x => new CurriculumExamOption(x.Code, x.Name)).ToArray();
+
+    public async Task<IReadOnlyList<CurriculumLessonOption>> LessonsAsync(string? examCode, int? grade, CancellationToken cancellationToken) =>
+        (await Ask(() => curriculum.ListLessonsAsync(examCode, grade, cancellationToken))).Where(x => x.IsActive)
+            .OrderBy(x => x.ExamCode).ThenBy(x => x.GradeNumber).ThenBy(x => x.Name, StringComparer.Create(new System.Globalization.CultureInfo("tr-TR"), true))
+            .Select(x => new CurriculumLessonOption(x.Id, x.Name, x.GradeNumber, x.ExamCode)).ToArray();
+
+    public async Task<CurriculumLessonTree?> LessonTreeAsync(Guid lessonId, CancellationToken cancellationToken)
+    {
+        var bundle = await Ask(() => curriculum.GetLessonBundleAsync(lessonId, cancellationToken));
+        if (bundle is null) return null;
+        var links = bundle.Links.GroupBy(x => x.OutcomeId).ToDictionary(g => g.Key, g => (IReadOnlyList<Guid>)g.Select(x => x.TopicId).ToArray());
+        return new CurriculumLessonTree(
+            new CurriculumLessonOption(bundle.Lesson.Id, bundle.Lesson.Name, bundle.Lesson.GradeNumber, bundle.Lesson.ExamCode),
+            bundle.Units.Where(x => x.IsActive).OrderBy(x => x.DisplayOrder ?? int.MaxValue).Select(x => new CurriculumTreeUnit(x.Id, x.Name, x.DisplayOrder)).ToArray(),
+            bundle.Topics.Where(x => x.IsActive).OrderBy(x => x.DisplayOrder ?? int.MaxValue)
+                .Select(x => new CurriculumTreeTopic(x.Id, x.UnitId, x.ParentId, x.Name, x.DisplayOrder)).ToArray(),
+            bundle.Outcomes.Where(x => !x.IsArchived).OrderBy(x => x.DisplayOrder)
+                .Select(x => new CurriculumTreeOutcome(x.Id, x.Code, x.Name, x.ParentOutcomeId, links.GetValueOrDefault(x.Id) ?? [])).ToArray());
+    }
+
     public async Task<IReadOnlyDictionary<string, Guid>> OutcomeCodesAsync(Guid lessonId, CancellationToken cancellationToken)
     {
         var bundle = await Ask(() => curriculum.GetLessonBundleAsync(lessonId, cancellationToken));

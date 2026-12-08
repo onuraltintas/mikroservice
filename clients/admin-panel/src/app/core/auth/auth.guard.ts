@@ -132,7 +132,7 @@ export const permissionGuard: CanActivateFn = async (route, state) => {
     const requiredPermissions = route.data?.['permissions'] as readonly string[] | undefined;
     const requiredRole = route.data?.['role'] as string | undefined;
 
-    if ((!requiredPermission && !requiredRole) || isPlatformServer(platformId)) {
+    if ((!requiredPermission && !requiredPermissions?.length && !requiredRole) || isPlatformServer(platformId)) {
         return true;
     }
 

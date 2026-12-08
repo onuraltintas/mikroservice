@@ -108,6 +108,14 @@ public static class ContentEndpoints
             !Actions.TryGetValue(action, out var known) ? Results.NotFound()
                 : ContentAccess.Refuse(user, ContentAccess.For(known)) ?? Results.Ok(await items.ActAsync(id, known, request, UserId(user), cancellationToken)));
 
+        // F1 studio: the curriculum the place picker shows, read from curriculum-service with the shared client (authors are not
+        // curriculum admins, so they read here rather than in the Müfredat section).
+        studio.MapGet("/curriculum/exams", (ICurriculumDirectory curriculum, CancellationToken cancellationToken) => curriculum.ExamsAsync(cancellationToken));
+        studio.MapGet("/curriculum/lessons", (string? exam, int? grade, ICurriculumDirectory curriculum, CancellationToken cancellationToken) =>
+            curriculum.LessonsAsync(exam, grade, cancellationToken));
+        studio.MapGet("/curriculum/lessons/{id:guid}/tree", async (Guid id, ICurriculumDirectory curriculum, CancellationToken cancellationToken) =>
+            await curriculum.LessonTreeAsync(id, cancellationToken) is { } tree ? Results.Ok(tree) : Results.NotFound());
+
         // F1 (09.12.2026): preview as the student sees it (no answers), or with the answers for the author.
         studio.MapGet("/items/{id:guid}/preview", async (Guid id, int? versionNo, bool? withAnswers, IContentItems items,
                 CancellationToken cancellationToken) =>

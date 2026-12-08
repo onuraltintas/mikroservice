@@ -331,6 +331,20 @@ public sealed class ContentApiTests : IAsyncLifetime
             ImportForm(good))).StatusCode);
     }
 
+    [Fact]
+    public async Task Authors_read_the_curriculum_for_the_place_picker_through_the_content_service()
+    {
+        var author = Client("Staff", "Permissions.Content.Author");
+        var exams = await Json(await author.GetAsync("/api/content/v1/curriculum/exams"), HttpStatusCode.OK);
+        Assert.Equal("LGS", exams[0].GetProperty("code").GetString());
+        var lessons = await Json(await author.GetAsync("/api/content/v1/curriculum/lessons?exam=LGS&grade=6"), HttpStatusCode.OK);
+        Assert.Equal(FakeCurriculum.Lesson, lessons[0].GetProperty("id").GetGuid());
+        var tree = await Json(await author.GetAsync($"/api/content/v1/curriculum/lessons/{FakeCurriculum.Lesson}/tree"), HttpStatusCode.OK);
+        Assert.Equal(FakeCurriculum.Topic, tree.GetProperty("outcomes")[0].GetProperty("topicIds")[0].GetGuid());
+        Assert.Equal(HttpStatusCode.NotFound, (await author.GetAsync($"/api/content/v1/curriculum/lessons/{Guid.NewGuid()}/tree")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Client("Teacher").GetAsync("/api/content/v1/curriculum/exams")).StatusCode);
+    }
+
     private static async Task<JsonElement> Json(HttpResponseMessage response, HttpStatusCode expected)
     {
         var text = await response.Content.ReadAsStringAsync();
@@ -626,6 +640,17 @@ public sealed class ContentApiTests : IAsyncLifetime
             var nodes = classification.NodeIds.Where(Nodes.ContainsKey).Select(id => Nodes[id]).ToArray();
             return Task.FromResult(new PlacementCheck(issues.All(issue => !issue.Blocking), issues, nodes));
         }
+
+        public Task<IReadOnlyList<CurriculumExamOption>> ExamsAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<CurriculumExamOption>>([new("LGS", "Liselere Geçiş Sistemi")]);
+
+        public Task<IReadOnlyList<CurriculumLessonOption>> LessonsAsync(string? examCode, int? grade, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<CurriculumLessonOption>>(examCode is null or "LGS" ? [new(Lesson, "Matematik", 6, "LGS")] : []);
+
+        public Task<CurriculumLessonTree?> LessonTreeAsync(Guid lessonId, CancellationToken cancellationToken) =>
+            Task.FromResult(lessonId != Lesson ? null : new CurriculumLessonTree(new(Lesson, "Matematik", 6, "LGS"),
+                [new(Unit, "Kesirlerle işlemler", 1)], [new(Topic, Unit, null, "Kesirlerle toplama", 1)],
+                [new(Outcome, "M.6.1.3.2", "Kesirlerle toplama yapar.", null, [Topic])]));
 
         public Task<IReadOnlyDictionary<string, Guid>> OutcomeCodesAsync(Guid lessonId, CancellationToken cancellationToken)
         {
