@@ -31,6 +31,17 @@ public interface ICurriculumClient
     Task<IReadOnlyDictionary<Guid, CurriculumNode>> ResolveAsync(IEnumerable<Guid> ids, CancellationToken cancellationToken);
     Task<CurriculumPlacementCheck> CheckPlacementAsync(CurriculumPlacement placement, CancellationToken cancellationToken);
     Task<long> CurrentSequenceAsync(CancellationToken cancellationToken);
+
+    // Targets and placement (ADR-003 B2).
+    Task<IReadOnlyList<CurriculumExamFormat>> ListExamFormatsAsync(CancellationToken cancellationToken);
+    Task<IReadOnlyList<CurriculumScoreType>> ListScoreTypesAsync(CancellationToken cancellationToken);
+    Task<IReadOnlyList<CurriculumScoreModel>> ListScoreModelsAsync(CancellationToken cancellationToken);
+    Task<CurriculumTargetPage<CurriculumTargetProgram>> SearchProgramsAsync(CurriculumProgramSearch search, CancellationToken cancellationToken);
+    Task<CurriculumTargetPage<CurriculumTargetSchool>> SearchSchoolsAsync(CurriculumSchoolSearch search, CancellationToken cancellationToken);
+    /// <summary>Programmes and schools by id, inactive ones included; unknown ids are left out.</summary>
+    Task<CurriculumTargets> ResolveTargetsAsync(IEnumerable<Guid> ids, CancellationToken cancellationToken);
+    /// <summary>Null when there is no score model for the score type (and year). Never cached: the answer depends on the nets.</summary>
+    Task<CurriculumScore?> ScoreAsync(CurriculumScoreRequest request, CancellationToken cancellationToken);
     /// <summary>Forgets every fresh answer (stale ones stay as a fallback).</summary>
     void Invalidate();
 }
@@ -130,6 +141,58 @@ public sealed class CurriculumClient(
         }, cancellationToken);
         foreach (var node in check.Nodes) Remember("node:" + node.Id, node);
         return check;
+    }
+
+    public async Task<IReadOnlyList<CurriculumExamFormat>> ListExamFormatsAsync(CancellationToken cancellationToken) =>
+        await CachedAsync<IReadOnlyList<CurriculumExamFormat>>("exam-formats",
+            async () => await GetAsync<CurriculumExamFormat[]>("exam-formats", cancellationToken), cancellationToken) ?? [];
+
+    public async Task<IReadOnlyList<CurriculumScoreType>> ListScoreTypesAsync(CancellationToken cancellationToken) =>
+        await CachedAsync<IReadOnlyList<CurriculumScoreType>>("score-types",
+            async () => await GetAsync<CurriculumScoreType[]>("score-types", cancellationToken), cancellationToken) ?? [];
+
+    public async Task<IReadOnlyList<CurriculumScoreModel>> ListScoreModelsAsync(CancellationToken cancellationToken) =>
+        await CachedAsync<IReadOnlyList<CurriculumScoreModel>>("score-models",
+            async () => await GetAsync<CurriculumScoreModel[]>("score-models", cancellationToken), cancellationToken) ?? [];
+
+    public async Task<CurriculumTargetPage<CurriculumTargetProgram>> SearchProgramsAsync(CurriculumProgramSearch search,
+        CancellationToken cancellationToken) =>
+        (await GetAsync<CurriculumTargetPage<CurriculumTargetProgram>>("targets/programs" + Query(search), cancellationToken))!;
+
+    public async Task<CurriculumTargetPage<CurriculumTargetSchool>> SearchSchoolsAsync(CurriculumSchoolSearch search,
+        CancellationToken cancellationToken) =>
+        (await GetAsync<CurriculumTargetPage<CurriculumTargetSchool>>("targets/schools" + Query(search), cancellationToken))!;
+
+    public async Task<CurriculumTargets> ResolveTargetsAsync(IEnumerable<Guid> ids, CancellationToken cancellationToken)
+    {
+        var wanted = ids.Where(id => id != Guid.Empty).Distinct().ToArray();
+        if (wanted.Length == 0) return new([], []);
+        var programs = new List<CurriculumTargetProgram>();
+        var schools = new List<CurriculumTargetSchool>();
+        foreach (var chunk in wanted.Chunk(500))
+        {
+            var part = await PostAsync<CurriculumTargets>("targets/resolve", new { ids = chunk }, cancellationToken);
+            programs.AddRange(part.Programs);
+            schools.AddRange(part.Schools);
+        }
+        return new(programs, schools);
+    }
+
+    public Task<CurriculumScore?> ScoreAsync(CurriculumScoreRequest request, CancellationToken cancellationToken) =>
+        SendAsync<CurriculumScore>(() => new HttpRequestMessage(HttpMethod.Post, Address("score")) { Content = JsonContent.Create(request, options: Json) },
+            cancellationToken, notFoundIsNull: true);
+
+    /// <summary>The non-null properties of a search record as a query string.</summary>
+    private static string Query(object search)
+    {
+        var parts = search.GetType().GetProperties()
+            .Select(property => (property.Name, Value: property.GetValue(search)))
+            .Where(x => x.Value is not null)
+            .Select(x => Uri.EscapeDataString(char.ToLowerInvariant(x.Name[0]) + x.Name[1..]) + "=" + Uri.EscapeDataString(x.Value is bool flag
+                ? (flag ? "true" : "false")
+                : Convert.ToString(x.Value, System.Globalization.CultureInfo.InvariantCulture)!))
+            .ToArray();
+        return parts.Length == 0 ? "" : "?" + string.Join("&", parts);
     }
 
     public async Task<long> CurrentSequenceAsync(CancellationToken cancellationToken) =>

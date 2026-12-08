@@ -239,6 +239,139 @@ internal static class CurriculumModel
             entity.HasOne<CurriculumLesson>().WithMany().HasForeignKey(x => x.LessonId).OnDelete(DeleteBehavior.Restrict);
         });
 
+        // Targets and placement (ADR-003 B2, 07.12.2026): moved from Koçluk with the same ids.
+        modelBuilder.Entity<TargetUniversityProgram>(entity =>
+        {
+            entity.ToTable("target_programs", table =>
+            {
+                table.HasCheckConstraint("ck_target_program_values", "(\"Quota\" IS NULL OR \"Quota\" >= 0) AND (\"Placed\" IS NULL OR \"Placed\" >= 0) AND (\"Rank\" IS NULL OR \"Rank\" > 0) AND (\"Percentile\" IS NULL OR \"Percentile\" BETWEEN 0 AND 100) AND (\"MinimumScore\" IS NULL OR \"MinimumScore\" >= 0) AND (\"MaximumScore\" IS NULL OR \"MaximumScore\" >= 0) AND (\"MinimumScore\" IS NULL OR \"MaximumScore\" IS NULL OR \"MinimumScore\" <= \"MaximumScore\")");
+                table.HasCheckConstraint("ck_target_program_year", "(\"CatalogYear\" IS NULL OR \"CatalogYear\" BETWEEN 2026 AND 2100) AND (\"ScoreYear\" IS NULL OR \"ScoreYear\" BETWEEN 1900 AND 2100)");
+                table.HasCheckConstraint("ck_target_program_degree", "\"ProgramType\" IS NULL OR \"ProgramType\" IN ('Associate','Bachelor')");
+                table.HasCheckConstraint("ck_target_program_score_type", "\"ScoreType\" IS NULL OR \"ScoreType\" IN ('TYT','SAY','EA','SOZ','YDT')");
+            });
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedNever();
+            entity.Property(x => x.Source).HasMaxLength(100).IsRequired();
+            entity.Property(x => x.SourceId).HasMaxLength(100).IsRequired();
+            entity.Property(x => x.Name).HasMaxLength(300).IsRequired();
+            entity.Property(x => x.City).HasMaxLength(300);
+            entity.Property(x => x.District).HasMaxLength(300);
+            entity.Property(x => x.ScoreType).HasMaxLength(30);
+            entity.Property(x => x.InstitutionType).HasMaxLength(300);
+            entity.Property(x => x.Language).HasMaxLength(300);
+            entity.Property(x => x.Field).HasMaxLength(300);
+            entity.Property(x => x.MinimumScore).HasPrecision(12, 5);
+            entity.Property(x => x.MaximumScore).HasPrecision(12, 5);
+            entity.Property(x => x.Percentile).HasPrecision(7, 4);
+            entity.Property(x => x.Scholarship).HasMaxLength(300);
+            entity.Property(x => x.EducationType).HasMaxLength(300);
+            entity.Property(x => x.PlacementStage).HasMaxLength(40);
+            entity.Property(x => x.SourceUrl).HasMaxLength(2000);
+            entity.Property(x => x.UniversityName).HasMaxLength(300).IsRequired();
+            entity.Property(x => x.ProgramCode).HasMaxLength(50);
+            entity.Property(x => x.FacultyName).HasMaxLength(300);
+            entity.Property(x => x.ProgramType).HasMaxLength(20);
+            entity.HasIndex(x => new { x.Source, x.SourceId }).IsUnique();
+            entity.HasIndex(x => x.ProgramCode).IsUnique().HasFilter("\"ProgramCode\" IS NOT NULL AND \"IsActive\" = TRUE");
+            entity.HasIndex(x => new { x.IsActive, x.ScoreType });
+            entity.HasIndex(x => new { x.IsActive, x.City });
+        });
+
+        modelBuilder.Entity<TargetSchool>(entity =>
+        {
+            entity.ToTable("target_schools", table =>
+            {
+                table.HasCheckConstraint("ck_target_school_values", "(\"Quota\" IS NULL OR \"Quota\" >= 0) AND (\"Placed\" IS NULL OR \"Placed\" >= 0) AND (\"Rank\" IS NULL OR \"Rank\" > 0) AND (\"Percentile\" IS NULL OR \"Percentile\" BETWEEN 0 AND 100) AND (\"MinimumScore\" IS NULL OR \"MinimumScore\" >= 0) AND (\"MaximumScore\" IS NULL OR \"MaximumScore\" >= 0) AND (\"MinimumScore\" IS NULL OR \"MaximumScore\" IS NULL OR \"MinimumScore\" <= \"MaximumScore\")");
+                table.HasCheckConstraint("ck_target_school_year", "(\"CatalogYear\" IS NULL OR \"CatalogYear\" BETWEEN 2026 AND 2100) AND (\"ScoreYear\" IS NULL OR \"ScoreYear\" BETWEEN 1900 AND 2100)");
+                table.HasCheckConstraint("ck_target_school", "\"City\" IS NOT NULL AND \"District\" IS NOT NULL AND \"ScoreType\" = 'LGS' AND (\"MinimumScore\" IS NULL OR \"MinimumScore\" <= 500) AND (\"MaximumScore\" IS NULL OR \"MaximumScore\" <= 500)");
+                table.HasCheckConstraint("ck_target_school_location_pair", "(\"ProvinceId\" IS NULL AND \"DistrictId\" IS NULL) OR (\"ProvinceId\" IS NOT NULL AND \"DistrictId\" IS NOT NULL)");
+            });
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedNever();
+            entity.Property(x => x.Source).HasMaxLength(100).IsRequired();
+            entity.Property(x => x.SourceId).HasMaxLength(100).IsRequired();
+            entity.Property(x => x.Name).HasMaxLength(300).IsRequired();
+            entity.Property(x => x.City).HasMaxLength(300);
+            entity.Property(x => x.District).HasMaxLength(300);
+            entity.Property(x => x.ScoreType).HasMaxLength(30);
+            entity.Property(x => x.InstitutionType).HasMaxLength(300);
+            entity.Property(x => x.Language).HasMaxLength(300);
+            entity.Property(x => x.Field).HasMaxLength(300);
+            entity.Property(x => x.MinimumScore).HasPrecision(12, 5);
+            entity.Property(x => x.MaximumScore).HasPrecision(12, 5);
+            entity.Property(x => x.Percentile).HasPrecision(7, 4);
+            entity.Property(x => x.Scholarship).HasMaxLength(300);
+            entity.Property(x => x.EducationType).HasMaxLength(300);
+            entity.Property(x => x.PlacementStage).HasMaxLength(40);
+            entity.Property(x => x.SourceUrl).HasMaxLength(2000);
+            entity.Property(x => x.ProvinceId).HasMaxLength(20);
+            entity.Property(x => x.DistrictId).HasMaxLength(20);
+            entity.HasIndex(x => new { x.Source, x.SourceId }).IsUnique();
+            entity.HasIndex(x => new { x.IsActive, x.City, x.District });
+        });
+
+        modelBuilder.Entity<ScoreModel>(entity =>
+        {
+            entity.ToTable("score_models", table =>
+            {
+                table.HasCheckConstraint("ck_score_model_type", "\"ScoreType\" IN ('LGS', 'TYT', 'SAY', 'EA', 'SOZ', 'DIL', 'P1', 'P2_TUR', 'P2_IMAT', 'P2_FEN', 'P2_SOS', 'P2_TDE', 'P2_TAR', 'P2_COG', 'P2_MAT', 'P2_FIZ', 'P2_KIM', 'P2_BIO', 'P2_REH', 'P2_SINIF', 'P2_OKUL', 'P2_BED', 'P2_OZEL', 'P2_16', 'P2_17')");
+                table.HasCheckConstraint("ck_score_model_year", "\"Year\" BETWEEN 2018 AND 2100");
+            });
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedNever();
+            entity.Property(x => x.ScoreType).HasMaxLength(10).IsRequired();
+            entity.Property(x => x.BaseScore).HasPrecision(8, 3);
+            entity.Property(x => x.DiplomaWeight).HasPrecision(6, 4);
+            entity.Property(x => x.CoefficientsJson).HasColumnType("jsonb").IsRequired();
+            entity.Property(x => x.RanksJson).HasColumnType("jsonb").IsRequired();
+            entity.Property(x => x.UncertaintyShare).HasPrecision(6, 4);
+            entity.Property(x => x.UncertaintyCap).HasPrecision(8, 3);
+            entity.HasIndex(x => new { x.ScoreType, x.Year }).IsUnique();
+        });
+
+        modelBuilder.Entity<ScoreModelVersion>(entity =>
+        {
+            entity.ToTable("score_model_versions", table =>
+            {
+                table.HasCheckConstraint("ck_score_model_version_type", "\"ScoreType\" IN ('LGS', 'TYT', 'SAY', 'EA', 'SOZ', 'DIL', 'P1', 'P2_TUR', 'P2_IMAT', 'P2_FEN', 'P2_SOS', 'P2_TDE', 'P2_TAR', 'P2_COG', 'P2_MAT', 'P2_FIZ', 'P2_KIM', 'P2_BIO', 'P2_REH', 'P2_SINIF', 'P2_OKUL', 'P2_BED', 'P2_OZEL', 'P2_16', 'P2_17')");
+                table.HasCheckConstraint("ck_score_model_version_action", "\"Action\" IN ('Upload', 'Restore', 'Delete')");
+                table.HasCheckConstraint("ck_score_model_version_year", "\"Year\" BETWEEN 2018 AND 2100");
+            });
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedNever();
+            entity.Property(x => x.ScoreType).HasMaxLength(10).IsRequired();
+            entity.Property(x => x.Action).HasMaxLength(10).IsRequired();
+            entity.Property(x => x.BaseScore).HasPrecision(8, 3);
+            entity.Property(x => x.DiplomaWeight).HasPrecision(6, 4);
+            entity.Property(x => x.CoefficientsJson).HasColumnType("jsonb").IsRequired();
+            entity.Property(x => x.RanksJson).HasColumnType("jsonb").IsRequired();
+            entity.Property(x => x.UncertaintyShare).HasPrecision(6, 4);
+            entity.Property(x => x.UncertaintyCap).HasPrecision(8, 3);
+            entity.Property(x => x.FileSha256).HasMaxLength(64);
+            entity.Property(x => x.Reason).HasMaxLength(500);
+            entity.HasIndex(x => new { x.Year, x.ScoreType, x.CreatedAt });
+            entity.HasIndex(x => x.UploadId);
+        });
+
+        modelBuilder.Entity<TargetAuditEntry>(entity =>
+        {
+            entity.ToTable("target_audit", table =>
+            {
+                table.HasCheckConstraint("ck_target_audit_kind", "\"Kind\" IN ('Program', 'School', 'ScoreModel')");
+            });
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedNever();
+            entity.Property(x => x.Action).HasMaxLength(40).IsRequired();
+            entity.Property(x => x.Kind).HasMaxLength(20).IsRequired();
+            entity.Property(x => x.EntityId).HasMaxLength(100).IsRequired();
+            entity.Property(x => x.Label).HasMaxLength(300).IsRequired();
+            entity.Property(x => x.Reason).HasMaxLength(500).IsRequired();
+            entity.Property(x => x.Before).HasMaxLength(64);
+            entity.Property(x => x.After).HasMaxLength(64);
+            entity.HasIndex(x => new { x.Kind, x.EntityId, x.At });
+            entity.HasIndex(x => x.At);
+        });
+
         modelBuilder.Entity<CurriculumChangeSet>(entity =>
         {
             entity.ToTable("change_sets");

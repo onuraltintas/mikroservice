@@ -57,3 +57,25 @@ CREATE TABLE coaching.study_catalog_topic_outcome_shares ("TopicId" uuid NOT NUL
   PRIMARY KEY ("TopicId", "OutcomeId", "EstimateId"),
   FOREIGN KEY ("TopicId", "OutcomeId") REFERENCES coaching.study_catalog_topic_outcomes ("TopicId", "OutcomeId") ON DELETE RESTRICT,
   FOREIGN KEY ("EstimateId", "OutcomeId") REFERENCES coaching.outcome_duration_estimates ("Id", "OutcomeId") ON DELETE RESTRICT);
+-- Targets and placement (ADR-003 B2), as Koçluk's EF model maps them; the target import pack exports these.
+CREATE TABLE coaching.target_catalog (
+  "Id" uuid PRIMARY KEY, "CatalogType" character varying(30) NOT NULL, "Source" character varying(100) NOT NULL,
+  "SourceId" character varying(100) NOT NULL, "Name" character varying(300) NOT NULL, "City" character varying(300),
+  "District" character varying(300), "ScoreType" character varying(30), "InstitutionType" character varying(300),
+  "Language" character varying(300), "Field" character varying(300), "Quota" integer, "Placed" integer,
+  "MinimumScore" numeric(12,5), "MaximumScore" numeric(12,5), "Rank" integer, "Percentile" numeric(7,4),
+  "Scholarship" character varying(300), "EducationType" character varying(300), "CatalogYear" integer, "PlacementYear" integer,
+  "PlacementStage" character varying(40), "SourceUrl" character varying(2000), "UpdatedAt" timestamp with time zone,
+  "IsActive" boolean NOT NULL, "InstitutionName" character varying(300), "ProgramCode" character varying(50),
+  "FacultyName" character varying(300), "Degree" character varying(20), "ProvinceId" character varying(20), "DistrictId" character varying(20));
+CREATE TABLE coaching.score_models (
+  "Id" uuid PRIMARY KEY, "Year" integer NOT NULL, "ScoreType" character varying(10) NOT NULL, "BaseScore" numeric(8,3) NOT NULL,
+  "DiplomaWeight" numeric(6,4) NOT NULL, "CoefficientsJson" jsonb NOT NULL, "RanksJson" jsonb NOT NULL, "UncertaintyShare" numeric(6,4) NOT NULL,
+  "UncertaintyCap" numeric(8,3), "ImportedByUserId" uuid NOT NULL, "ImportedAt" timestamp with time zone NOT NULL,
+  "CreatedAt" timestamp with time zone NOT NULL, "CreatedBy" text, "UpdatedAt" timestamp with time zone, "UpdatedBy" text);
+CREATE TABLE coaching.score_model_versions (
+  "Id" uuid PRIMARY KEY, "UploadId" uuid NOT NULL, "Year" integer NOT NULL, "ScoreType" character varying(10) NOT NULL,
+  "Action" character varying(10) NOT NULL, "BaseScore" numeric(8,3) NOT NULL, "DiplomaWeight" numeric(6,4) NOT NULL,
+  "CoefficientsJson" jsonb NOT NULL, "RanksJson" jsonb NOT NULL, "UncertaintyShare" numeric(6,4) NOT NULL, "UncertaintyCap" numeric(8,3),
+  "RankRows" integer NOT NULL, "FileSha256" character varying(64), "Reason" character varying(500), "ActorUserId" uuid NOT NULL,
+  "CreatedAt" timestamp with time zone NOT NULL, "RestoredFromId" uuid);

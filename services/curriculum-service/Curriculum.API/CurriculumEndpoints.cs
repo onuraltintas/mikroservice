@@ -64,6 +64,47 @@ public static class CurriculumEndpoints
             tools.ExamSessionsAsync(id, cancellationToken));
         management.MapPut("/exams/{id:guid}/sessions", (Guid id, CurriculumExamSessionsRequest request, ClaimsPrincipal user, ICurriculumTools tools,
             CancellationToken cancellationToken) => tools.SaveExamSessionsAsync(id, request, UserId(user), cancellationToken));
+        // "Hedefler ve puan modelleri" (ADR-003 B2): the target catalog and the yearly score models, moved from Koçluk.
+        management.MapGet("/targets/programs", ([AsParameters] TargetProgramQuery query, ITargetReader targets, CancellationToken cancellationToken) =>
+            targets.ProgramsAsync(query, cancellationToken));
+        management.MapGet("/targets/programs/{id:guid}", (Guid id, ITargetManagement targets, CancellationToken cancellationToken) =>
+            targets.ProgramAsync(id, cancellationToken));
+        management.MapPost("/targets/programs", (TargetProgramSaveRequest request, ClaimsPrincipal user, ITargetManagement targets,
+            CancellationToken cancellationToken) => targets.SaveProgramAsync(null, request, UserId(user), cancellationToken));
+        management.MapPut("/targets/programs/{id:guid}", (Guid id, TargetProgramSaveRequest request, ClaimsPrincipal user, ITargetManagement targets,
+            CancellationToken cancellationToken) => targets.SaveProgramAsync(id, request, UserId(user), cancellationToken));
+        management.MapPatch("/targets/programs/{id:guid}/status", (Guid id, TargetStatusRequest request, ClaimsPrincipal user, ITargetManagement targets,
+            CancellationToken cancellationToken) => targets.SetProgramActiveAsync(id, request, UserId(user), cancellationToken));
+        management.MapGet("/targets/schools", ([AsParameters] TargetSchoolQuery query, ITargetReader targets, CancellationToken cancellationToken) =>
+            targets.SchoolsAsync(query, cancellationToken));
+        management.MapGet("/targets/schools/{id:guid}", (Guid id, ITargetManagement targets, CancellationToken cancellationToken) =>
+            targets.SchoolAsync(id, cancellationToken));
+        management.MapPost("/targets/schools", (TargetSchoolSaveRequest request, ClaimsPrincipal user, ITargetManagement targets,
+            CancellationToken cancellationToken) => targets.SaveSchoolAsync(null, request, UserId(user), cancellationToken));
+        management.MapPut("/targets/schools/{id:guid}", (Guid id, TargetSchoolSaveRequest request, ClaimsPrincipal user, ITargetManagement targets,
+            CancellationToken cancellationToken) => targets.SaveSchoolAsync(id, request, UserId(user), cancellationToken));
+        management.MapPatch("/targets/schools/{id:guid}/status", (Guid id, TargetStatusRequest request, ClaimsPrincipal user, ITargetManagement targets,
+            CancellationToken cancellationToken) => targets.SetSchoolActiveAsync(id, request, UserId(user), cancellationToken));
+        management.MapGet("/targets/audit", ([FromQuery] string? kind, [FromQuery] string? entityId, [FromQuery] int? limit, ITargetManagement targets,
+            CancellationToken cancellationToken) => targets.AuditAsync(kind, entityId, limit ?? 100, cancellationToken));
+        management.MapGet("/score-models", ([FromQuery] int? year, ITargetReader targets, CancellationToken cancellationToken) =>
+            targets.ScoreModelsAsync(year, cancellationToken));
+        management.MapGet("/score-models/template", (ITargetManagement targets) =>
+            Results.Text(targets.ScoreModelTemplate(), "text/csv; charset=utf-8"));
+        management.MapPost("/score-models/preview", (ScoreModelFileRequest request, ITargetManagement targets, CancellationToken cancellationToken) =>
+            targets.PreviewScoreModelsAsync(request, cancellationToken));
+        management.MapPost("/score-models/apply", (ScoreModelFileRequest request, ClaimsPrincipal user, ITargetManagement targets,
+            CancellationToken cancellationToken) => targets.ApplyScoreModelsAsync(request, UserId(user), cancellationToken));
+        management.MapGet("/score-models/history", ([FromQuery] int? year, ITargetManagement targets, CancellationToken cancellationToken) =>
+            targets.ScoreModelHistoryAsync(year, cancellationToken));
+        management.MapPost("/score-models/history/{id:guid}/restore", (Guid id, ScoreModelReasonRequest request, ClaimsPrincipal user,
+            ITargetManagement targets, CancellationToken cancellationToken) => targets.RestoreScoreModelAsync(id, request, UserId(user), cancellationToken));
+        management.MapPost("/score-models/{year:int}/{scoreType}/delete", async (int year, string scoreType, ScoreModelReasonRequest request,
+            ClaimsPrincipal user, ITargetManagement targets, CancellationToken cancellationToken) =>
+        {
+            await targets.DeleteScoreModelAsync(year, scoreType, request, UserId(user), cancellationToken);
+            return Results.NoContent();
+        });
         management.MapGet("/versions", (ICurriculumTools tools, CancellationToken cancellationToken) => tools.VersionsAsync(cancellationToken));
         management.MapPost("/versions", (CurriculumVersionCreateRequest request, ClaimsPrincipal user, ICurriculumTools tools, CancellationToken cancellationToken) =>
             tools.CreateVersionAsync(request, UserId(user), cancellationToken));
@@ -101,6 +142,19 @@ public static class CurriculumEndpoints
         service.MapGet("/lessons/{id:guid}/bundle", async (Guid id, ICurriculumReader reader, CancellationToken cancellationToken) =>
             await reader.GetLessonBundleAsync(id, cancellationToken) is { } bundle ? Results.Ok(bundle) : Results.NotFound());
         service.MapGet("/exam-sessions", (ICurriculumReader reader, CancellationToken cancellationToken) => reader.ListExamSessionsAsync(cancellationToken));
+        // Targets and placement (ADR-003 B2): exam formats, score types, the target catalog, score models and scores.
+        service.MapGet("/exam-formats", (ITargetReader targets) => targets.ExamFormats());
+        service.MapGet("/score-types", (ITargetReader targets) => targets.ScoreTypes());
+        service.MapGet("/targets/programs", ([AsParameters] TargetProgramQuery query, ITargetReader targets, CancellationToken cancellationToken) =>
+            targets.ProgramsAsync(query, cancellationToken));
+        service.MapGet("/targets/schools", ([AsParameters] TargetSchoolQuery query, ITargetReader targets, CancellationToken cancellationToken) =>
+            targets.SchoolsAsync(query, cancellationToken));
+        service.MapPost("/targets/resolve", (TargetResolveRequest request, ITargetReader targets, CancellationToken cancellationToken) =>
+            targets.ResolveAsync(request, cancellationToken));
+        service.MapGet("/score-models", ([FromQuery] int? year, ITargetReader targets, CancellationToken cancellationToken) =>
+            targets.ScoreModelsAsync(year, cancellationToken));
+        service.MapPost("/score", async (ScoreRequest request, ITargetReader targets, CancellationToken cancellationToken) =>
+            await targets.ScoreAsync(request, cancellationToken) is { } score ? Results.Ok(score) : Results.NotFound());
         service.MapGet("/sequence", async (ICurriculumReader reader, CancellationToken cancellationToken) =>
             Results.Ok(new { sequence = await reader.CurrentSequenceAsync(cancellationToken) }));
 
