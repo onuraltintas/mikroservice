@@ -2,6 +2,7 @@ using Coaching.Application.Authorization;
 using Coaching.Application.Interfaces;
 using Coaching.Application.StudyPlanning;
 using Coaching.API.Controllers;
+using Coaching.Domain.Entities;
 using Coaching.Domain.Profiles;
 using Coaching.Infrastructure.StudyPlanning;
 using EduPlatform.Shared.Contracts.Events.Coaching;
