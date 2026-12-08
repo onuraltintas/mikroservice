@@ -158,7 +158,8 @@ public sealed class CoachingLearningSetupTests
         public CoachingOwnedProfilePersistenceTests.Actor Actor => Inner.Actor;
         public CoachingOwnedProfilePersistenceTests.FakeAccounts Accounts => Inner.Accounts;
         public Guid Student { get; private set; }
-        public CoachingLearningSetupService Service => new(Db, new CoachingAccessPolicy(Actor), Accounts);
+        public CoachingLearningSetupService Service => new(Db, new CoachingAccessPolicy(Actor), Accounts,
+            curriculum: Coaching.Curriculum.IntegrationTests.CurriculumMirror.ExamsOf(Db));
         public static async Task<Fixture> Create()
         {
             var f = new Fixture(); f.Student = f.Inner.AddAccount("Student");
