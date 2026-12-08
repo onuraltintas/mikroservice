@@ -28,14 +28,17 @@ public static class CoachingFixtures
         public Fixture(CoachingDbContext? database = null)
         {
             Db = database ?? new(new DbContextOptionsBuilder<CoachingDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).ConfigureWarnings(x => x.Ignore(InMemoryEventId.TransactionIgnoredWarning)).Options);
+            Catalog = new TestCatalog(Db);
             if (database == null)
-            {
-                foreach (var code in new[] { "LGS", "TYT", "AYT", "YDT", "TDP" }) Db.Add(StudyCatalogExam.Create(code,code));
-                Db.SaveChanges();
-            }
+                foreach (var code in new[] { "LGS", "TYT", "AYT", "YDT", "TDP" }) Catalog.Add(StudyCatalogExam.Create(code,code));
         }
+        /// <summary>ADR-003 B4b: the curriculum of the test (never saved into Koçluk's database); Koçluk reads it through the client.</summary>
+        public TestCatalog Catalog { get; }
+        /// <summary>The in-memory curriculum service reading <see cref="Catalog"/>.</summary>
+        public Shared.Curriculum.Testing.InMemoryCurriculumClient Curriculum => Catalog.Client;
         public Scope Scope { get; } = new(); public Actor User { get; } = new();
-        public async Task<StudyCatalogTopic> Seed(bool legacyPlanSchema = false)
+        /// <param name="catalogInDatabase">Also writes the catalog into Koçluk's old tables (tests of those tables' own rules; B4c removes them).</param>
+        public async Task<StudyCatalogTopic> Seed(bool legacyPlanSchema = false, bool catalogInDatabase = false)
         {
             var lesson = StudyCatalogLesson.Create("approved-catalog", "math", "Matematik", 8, "LGS"); lesson.SetActive(true);
             var unit = StudyCatalogUnit.Create("test", "unit", lesson.Id, "Sayılar", 1); unit.SetActive(true);
@@ -48,7 +51,9 @@ public static class CoachingFixtures
             var plan = StudyPlanRevision.Create(Guid.NewGuid(), Guid.NewGuid(), 1, "Eski plan"); plan.Activate();
             var task = StudyPlanTask.Create(plan, new(2026,10,19), "Çarpanlar", 30, topic.Id); task.Complete(25,8,new(2026,10,19));
             var link = StudyPlanTaskOutcome.Create(task.Id, outcome.Id, estimate.Id, 30, "StudentOverride");
-            Db.AddRange(lesson,unit,topic,edition,official,outcome,estimate,mapping);
+            // Historical migration tests keep the catalog in the tables that existed then.
+            if (legacyPlanSchema || catalogInDatabase) Db.AddRange(lesson,unit,topic,edition,official,outcome,estimate,mapping);
+            else Catalog.AddRange(lesson,unit,topic,edition,official,outcome,estimate,mapping);
             if (legacyPlanSchema)
             {
                 // Historical migration tests must insert the historical shape, rather than

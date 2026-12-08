@@ -26,10 +26,10 @@ public sealed class CalendarTaskSplitTests
 
     private static async Task<(StudyCatalogOutcome Second,OutcomeDurationEstimate Estimate)> SecondOutcome(CoachingFixtures.Fixture f)
     {
-        var first=await f.Db.Set<StudyCatalogOutcome>().SingleAsync();
+        var first=f.Db.Catalog<StudyCatalogOutcome>().Single();
         var outcome=StudyCatalogOutcome.Create(first.EditionId,first.OfficialTopicId,"M.8.1.1.2","İkinci kazanım","",74,2);
         var estimate=OutcomeDurationEstimate.Create(outcome.Id,1,20,30,10,"ReviewedStudy","Medium","İkinci süre dayanağı",f.User.UserId);estimate.Publish();
-        f.Db.AddRange(outcome,estimate);await f.Db.SaveChangesAsync();return (outcome,estimate);
+        TestCatalog.For(f.Db).AddRange(outcome, estimate);await f.Db.SaveChangesAsync();return (outcome,estimate);
     }
 
     [CoachingPostgres.LocalPostgresFact]
@@ -75,7 +75,7 @@ public sealed class CalendarTaskSplitTests
     {
         await using var pg=await CoachingPostgres.Pg.Create();var f=pg.Data;var topic=await f.Seed();
         var revision=await f.Db.StudyPlanRevisions.SingleAsync();var service=Student(f,revision.StudentId);
-        var seeded=await f.Db.Set<StudyPlanTaskOutcome>().SingleAsync();var estimate=await f.Db.Set<OutcomeDurationEstimate>().SingleAsync();
+        var seeded=await f.Db.Set<StudyPlanTaskOutcome>().SingleAsync();var estimate=f.Db.Catalog<OutcomeDurationEstimate>().Single();
         // Only the split work credits the outcome (60 minutes in its estimate).
         f.Db.Remove(seeded);
         var task=StudyPlanTask.Create(revision,new(2026,10,20),"Çarpanlar",60,topic.Id);task.SetWeeklyPlacement(topic.LessonId,"Matematik",1080);task.SetPlanDecision("Learn",null);

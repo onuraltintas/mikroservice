@@ -38,7 +38,7 @@ public sealed class StudentPlanningPermissionTests
         f.Db.Add(CoachingStudentProfile.Create(student));
         if (withTeacher) f.Db.Add(CoachingTeacherStudentAssignment.Create(teacher, student, null, null, teacher));
         await f.Db.SaveChangesAsync();
-        return (student, teacher, (await f.Db.StudyCatalogLessons.SingleAsync()).Id);
+        return (student, teacher, (f.Db.Catalog<StudyCatalogLesson>().Single()).Id);
     }
 
     private static CoachingWeeklyStudyDraftService Weekly(CoachingFixtures.Fixture f) => WeeklyStudyDraftTests.Service(f, new(f.Db));

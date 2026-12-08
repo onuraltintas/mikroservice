@@ -1,3 +1,4 @@
+using Coaching.Curriculum.IntegrationTests;
 using Coaching.API.Controllers;
 using Coaching.Application.Authorization;
 using Coaching.Application.StudyPlanning;
@@ -33,7 +34,7 @@ public sealed class CoachingOutcomePlanningTests
         Assert.Equal(60, result.Schedule.ScheduledMinutes); Assert.Equal(estimate.Id, Assert.Single(result.Outcomes!).EstimateId);
         var overridden = await preview.PreviewAsync(r with { Topics = [new(topic.Id, null, [new(outcome.Id, estimate.Id, 35)])] });
         Assert.Equal(35, overridden.Schedule.ScheduledMinutes); Assert.Equal("StudentOverride", overridden.Outcomes![0].Origin);
-        Assert.Equal(60, (await inner.Db.Set<OutcomeDurationEstimate>().SingleAsync(x => x.Id == estimate.Id)).TotalMinutes);
+        Assert.Equal(60, (inner.Db.Catalog<OutcomeDurationEstimate>().Single(x => x.Id == estimate.Id)).TotalMinutes);
         Assert.Equal(25, (await preview.PreviewAsync(r with { Topics = [new(topic.Id, 25)] })).Schedule.ScheduledMinutes);
         await Assert.ThrowsAsync<ArgumentException>(() => preview.PreviewAsync(r with { Topics = [new(topic.Id, null, [new(outcome.Id, Guid.NewGuid())])] }));
         await Assert.ThrowsAsync<ArgumentException>(() => preview.PreviewAsync(r with { Topics = [new(topic.Id, 30, [new(outcome.Id, estimate.Id)])] }));
@@ -121,8 +122,8 @@ public sealed class CoachingOutcomePlanningTests
         var link = StudyCatalogTopicOutcome.Create(topic.Id, outcome.Id, "İçerik kapsamı incelendi"); link.Review(true, "Kapsam incelendi ve doğrulandı", reviewer);
         var estimate = OutcomeDurationEstimate.Create(outcome.Id, 1, 20, 30, 10, "ReviewedStudy", "Medium", "İlk öğrenme için öğretmen süre incelemesi", reviewer);
         estimate.Publish();
-        if (!await db.Set<StudyCatalogExam>().AnyAsync(x => x.Code == "LGS")) db.Add(StudyCatalogExam.Create("LGS", "Liselere Geçiş Sistemi"));
-        db.AddRange(lesson, unit, topic, edition, official, outcome, link, estimate);
+        if (!db.Catalog<StudyCatalogExam>().Any(x => x.Code == "LGS")) TestCatalog.For(db).Add(StudyCatalogExam.Create("LGS", "Liselere Geçiş Sistemi"));
+        TestCatalog.For(db).AddRange(lesson, unit, topic, edition, official, outcome, link, estimate);
         await db.SaveChangesAsync();
         return (topic, outcome, estimate);
     }

@@ -22,10 +22,10 @@ public sealed class StudyProgressReconciliationTests
     private static async Task<(StudyPlanRevision Old,StudyPlanTask Source,ManualStudyPlanView Active,Guid Copy)> Seed(CoachingFixtures.Fixture f)
     {
         await WeeklyOutcomePlanTests.Seed(f);
-        var old=await f.Db.StudyPlanRevisions.SingleAsync();var topic=await f.Db.StudyCatalogTopics.SingleAsync();
+        var old=await f.Db.StudyPlanRevisions.SingleAsync();var topic=f.Db.Catalog<StudyCatalogTopic>().Single();
         var source=StudyPlanTask.Create(old,Day,"Kısmi çalışma",60,topic.Id,plannedQuestions:30);
         source.RecordRealization(20,8,false,old.StudentId,remainingMinutes:40,remainingQuestions:12,workedOn:Day);
-        var outcome=await f.Db.Set<StudyCatalogOutcome>().SingleAsync();var estimate=await f.Db.Set<OutcomeDurationEstimate>().SingleAsync();
+        var outcome=f.Db.Catalog<StudyCatalogOutcome>().Single();var estimate=f.Db.Catalog<OutcomeDurationEstimate>().Single();
         var decision=WeeklyDecision.Create(Guid.NewGuid(),old.StudentId,Guid.NewGuid(),Day.AddDays(-7));
         decision.Edit("Devam et","",Day.AddDays(1),"InProgress",DateTime.UtcNow);decision.LinkWork(source.Id,null,DateTime.UtcNow);
         f.Db.AddRange(source,decision,StudyPlanTaskOutcome.Create(source.Id,outcome.Id,estimate.Id,30,"Catalog"));await f.Db.SaveChangesAsync();

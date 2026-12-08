@@ -148,9 +148,9 @@ public sealed class TopicMinutesCapTests
     [CoachingPostgres.LocalPostgresFact]
     public async Task DatabaseAcceptsTopicAndOutcomeTotalsUpTo4320ButKeepsTasksWithinOneDay()
     {
-        await using var pg = await CoachingPostgres.Pg.Create(); var f = pg.Data; await f.Seed();
-        var outcome = await f.Db.Set<StudyCatalogOutcome>().SingleAsync(); var topic = await f.Db.StudyCatalogTopics.SingleAsync();
-        var estimate = await f.Db.Set<OutcomeDurationEstimate>().SingleAsync();
+        await using var pg = await CoachingPostgres.Pg.Create(); var f = pg.Data; await f.Seed(catalogInDatabase: true);
+        var outcome = f.Db.Catalog<StudyCatalogOutcome>().Single(); var topic = f.Db.Catalog<StudyCatalogTopic>().Single();
+        var estimate = f.Db.Catalog<OutcomeDurationEstimate>().Single();
         Assert.Contains("4320", await Constraint(f.Db, "ck_outcome_minutes"));
         Assert.Contains("4320", await Constraint(f.Db, "ck_topic_outcome_share_minutes"));
         Assert.Contains("1440", await Constraint(f.Db, "ck_study_task_minutes"));
@@ -177,8 +177,8 @@ public sealed class TopicMinutesCapTests
     [CoachingPostgres.LocalPostgresFact]
     public async Task MigrationDownRestores1440OnlyWhenNoRowNeedsMore_AndOtherwiseChangesNothing()
     {
-        await using var pg = await CoachingPostgres.Pg.Create(); var f = pg.Data; await f.Seed();
-        var outcome = await f.Db.Set<StudyCatalogOutcome>().SingleAsync(); var topic = await f.Db.StudyCatalogTopics.SingleAsync();
+        await using var pg = await CoachingPostgres.Pg.Create(); var f = pg.Data; await f.Seed(catalogInDatabase: true);
+        var outcome = f.Db.Catalog<StudyCatalogOutcome>().Single(); var topic = f.Db.Catalog<StudyCatalogTopic>().Single();
         var migrator = f.Db.GetService<IMigrator>(); var big = Guid.NewGuid();
         await f.Db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO coaching.outcome_duration_estimates ("Id","OutcomeId","Number","LearningMinutes","PracticeMinutes","CheckMinutes","Method","Confidence","Evidence","ReviewedBy","ReviewedAt","IsPublished")
@@ -231,10 +231,10 @@ public sealed class TopicMinutesCapTests
     public async Task AutomaticDraftPlacesA3000MinuteOutcomeOnSeveralDays()
     {
         await using var pg = await CoachingPostgres.Pg.Create(); var f = pg.Data; await f.Seed();
-        var topic = await f.Db.StudyCatalogTopics.SingleAsync(); var outcome = await f.Db.Set<StudyCatalogOutcome>().SingleAsync();
+        var topic = f.Db.Catalog<StudyCatalogTopic>().Single(); var outcome = f.Db.Catalog<StudyCatalogOutcome>().Single();
         // What the KM3 minutes pack publishes: a newer reviewed version; the older one stays published for the plans that use it.
         var version = OutcomeDurationEstimate.Create(outcome.Id, 2, 1800, 900, 300, "ReviewedStudy", "Low", "KM3: 3000 dk", f.User.UserId); version.Publish();
-        f.Db.Add(version);
+        TestCatalog.For(f.Db).Add(version);
         var student = Guid.NewGuid(); f.User.UserId = student; f.User.Roles = ["Student"];
         var hours = StudyAvailability.Create(student, "Europe/Istanbul"); hours.ReplacePreferences("Europe/Istanbul", Hours); f.Db.Add(hours);
         await f.Db.SaveChangesAsync();
@@ -250,6 +250,6 @@ public sealed class TopicMinutesCapTests
         var links = await f.Db.Set<StudyPlanTaskOutcome>().Where(x => x.EstimateId == version.Id).ToArrayAsync();
         Assert.Equal(3000, links.Sum(x => x.AllocatedMinutes)); Assert.All(links, x => Assert.True(x.AllocatedMinutes <= StudyLimits.MaxDayMinutes));
         // The earlier version stays published (the seeded completed task points at it).
-        Assert.True((await f.Db.Set<OutcomeDurationEstimate>().SingleAsync(x => x.Number == 1)).IsPublished);
+        Assert.True((f.Db.Catalog<OutcomeDurationEstimate>().Single(x => x.Number == 1)).IsPublished);
     }
 }

@@ -1,3 +1,4 @@
+using Coaching.Curriculum.IntegrationTests;
 using System.Security.Claims;
 using Coaching.Application.Authorization;
 using Coaching.Application.StudyPlanning;
@@ -28,10 +29,10 @@ public sealed class CoachingAutomaticDraftTests(PostgresFixture postgres)
             var topic = StudyCatalogTopic.Create("test", "t", lesson.Id, unit.Id, "Topic", null, 0, 30);
             var hours = StudyAvailability.Create(actor.UserId!.Value, "Europe/Istanbul");
             hours.ReplaceWindows([new(DayOfWeek.Monday, 600, 660)]);
-            db.AddRange(lesson, unit, topic, hours);
-            db.Entry(lesson).Property(x => x.IsActive).CurrentValue = true;
-            db.Entry(unit).Property(x => x.IsActive).CurrentValue = true;
-            db.Entry(topic).Property(x => x.IsActive).CurrentValue = true;
+            TestCatalog.For(db).AddRange(lesson, unit, topic); db.AddRange(hours);
+            TestCatalog.Set(lesson, x => x.IsActive, true);
+            TestCatalog.Set(unit, x => x.IsActive, true);
+            TestCatalog.Set(topic, x => x.IsActive, true);
             await db.SaveChangesAsync(); db.ChangeTracker.Clear();
             var plans = new CoachingManualStudyPlanService(db, access, new CoachingAutomaticStudyPlanPreviewService(db, access, curriculum: Coaching.Curriculum.IntegrationTests.CurriculumMirror.ExamsOf(db)), new RecordingStudyPublisher(), curriculum: Coaching.Curriculum.IntegrationTests.CurriculumMirror.ExamsOf(db));
             var date = new DateOnly(2026, 10, 5);
@@ -75,7 +76,7 @@ public sealed class CoachingAutomaticDraftTests(PostgresFixture postgres)
             for (var i = 0; i < 20; i++)
             {
                 var extra = StudyCatalogTopic.Create("test", "extra" + i, lesson.Id, unit.Id, "Extra " + i, null, i, 1);
-                db.Add(extra); db.Entry(extra).Property(x => x.IsActive).CurrentValue = true;
+                TestCatalog.For(db).Add(extra); TestCatalog.Set(extra, x => x.IsActive, true);
                 selections.Add(new(extra.Id, 1));
             }
             await db.SaveChangesAsync(); db.ChangeTracker.Clear();

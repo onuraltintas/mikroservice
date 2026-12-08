@@ -1,3 +1,4 @@
+using Coaching.Curriculum.IntegrationTests;
 using Coaching.Domain.Entities;
 using Coaching.Infrastructure.Data;
 using Coaching.Infrastructure.StudyPlanning;
@@ -23,7 +24,7 @@ public sealed class CoachingTopicSearchTests(PostgresFixture postgres)
             var parent = StudyCatalogTopic.Create("test", "p", lesson.Id, unit.Id, "Parent", null, 0);
             var child = StudyCatalogTopic.Create("test", "c", lesson.Id, unit.Id, "100% Numbers", parent.Id, 1);
             var other = StudyCatalogTopic.Create("test", "o", lesson.Id, unit.Id, "Other", null, 2, 30);
-            db.AddRange(lesson, unit, parent, child, other);
+            TestCatalog.For(db).AddRange(lesson, unit, parent, child, other);
             foreach (var entry in db.ChangeTracker.Entries()) entry.Property("IsActive").CurrentValue = true;
             await db.SaveChangesAsync();
             db.ChangeTracker.Clear();
@@ -38,12 +39,12 @@ public sealed class CoachingTopicSearchTests(PostgresFixture postgres)
             Assert.Empty((await service.SearchAsync(null, 8, "AYT", 1, 20)).Items);
             Assert.Equal(2, (await service.SearchAsync(null, null, null, 1, 1)).TotalCount);
             Assert.Single((await service.SearchAsync(null, null, null, 2, 1)).Items);
-            var storedParent = await db.StudyCatalogTopics.SingleAsync(x => x.Id == parent.Id);
-            db.Entry(storedParent).Property(x => x.IsActive).CurrentValue = false;
+            var storedParent = db.Catalog<StudyCatalogTopic>().Single(x => x.Id == parent.Id);
+            TestCatalog.Set(storedParent, x => x.IsActive, false);
             await db.SaveChangesAsync();
             Assert.Empty((await service.SearchAsync("%", null, null, 1, 20)).Items);
-            var storedUnit = await db.StudyCatalogUnits.SingleAsync(x => x.Id == unit.Id);
-            db.Entry(storedUnit).Property(x => x.IsActive).CurrentValue = false;
+            var storedUnit = db.Catalog<StudyCatalogUnit>().Single(x => x.Id == unit.Id);
+            TestCatalog.Set(storedUnit, x => x.IsActive, false);
             await db.SaveChangesAsync();
             Assert.Empty((await service.SearchAsync(null, null, null, 1, 20)).Items);
             await Assert.ThrowsAsync<ArgumentException>(() => service.SearchAsync(null, 13, null, 1, 20));

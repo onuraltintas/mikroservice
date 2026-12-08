@@ -25,7 +25,7 @@ public sealed class WeeklyStudyDraftTests
         var controller=new WeeklyStudyDraftController(Service(f,new(f.Db)));
         Assert.Equal("Student",Assert.Single(typeof(WeeklyStudyDraftController).GetCustomAttributes(typeof(AuthorizeAttribute),true).Cast<AuthorizeAttribute>()).Roles);
         Assert.IsType<OkObjectResult>(await controller.Get(default));
-        var lesson=(await f.Db.StudyCatalogLessons.SingleAsync()).Id;
+        var lesson=(f.Db.Catalog<StudyCatalogLesson>().Single()).Id;
         Assert.IsType<BadRequestObjectResult>(await controller.Save(new(null,"Europe/Istanbul",[Slot(lesson,1080,45)]),default));
         // E3 #34: a time zone sent by an older client is ignored; the draft is always in Türkiye time.
         Assert.IsType<OkObjectResult>(await controller.Save(new(null,"Invalid/Zone",[Slot(lesson,1080,30)]),default));
@@ -37,7 +37,7 @@ public sealed class WeeklyStudyDraftTests
     public async Task WeeklyDraftIsExportedAndIncludedInOwnedAccountErasure()
     {
         await using var f=new CoachingFixtures.Fixture();await f.Seed();f.User.Roles=["Student"];
-        var student=f.User.UserId!.Value;var lesson=(await f.Db.StudyCatalogLessons.SingleAsync()).Id;
+        var student=f.User.UserId!.Value;var lesson=(f.Db.Catalog<StudyCatalogLesson>().Single()).Id;
         await Service(f,new(f.Db)).SaveAsync(new(null,"Europe/Istanbul",[Slot(lesson,1080,60)]),default);
         var other=WeeklyStudyDraft.Create(Guid.NewGuid());other.Replace("Europe/Istanbul",[]);f.Db.Add(other);await f.Db.SaveChangesAsync();
         var export=await new CoachingDataExportRepository(f.Db).ExportStudentDataAsync(student,DateTimeOffset.UtcNow,default);
@@ -56,7 +56,7 @@ public sealed class WeeklyStudyDraftTests
         var before=JsonSerializer.Serialize(await CoachingFixtures.LegacyStudyTasks(f.Db).AsNoTracking().ToArrayAsync());
         await f.Db.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrator>().MigrateAsync("20261016204727_ExamScheduledDate");
         await f.Db.Database.MigrateAsync();await f.Db.Database.MigrateAsync();
-        var lesson=(await f.Db.StudyCatalogLessons.SingleAsync()).Id;var svc=Service(f.Data,new(f.Db));
+        var lesson=(f.Db.Catalog<StudyCatalogLesson>().Single()).Id;var svc=Service(f.Data,new(f.Db));
         var draft=await svc.SaveAsync(new(null,"Europe/Istanbul",[Slot(lesson,1080,30),Slot(lesson,1110,30)]),default);
         await using(var second=new Coaching.Infrastructure.Data.CoachingDbContext(f.Options))
         {
@@ -76,7 +76,7 @@ public sealed class WeeklyStudyDraftTests
         var hours=StudyAvailability.Create(old.StudentId,"Europe/Istanbul");hours.ReplaceWindows([new(DayOfWeek.Monday,1080,1200)]);f.Db.Add(hours);await f.Db.SaveChangesAsync();
         var hoursBefore=JsonSerializer.Serialize(hours);var setup=new Catalog(f.Db);var service=Service(f,setup);
         Assert.Null((await service.GetAsync(default)).Draft);Assert.Empty(await f.Db.Set<WeeklyStudyDraft>().ToArrayAsync());
-        var lesson=(await f.Db.StudyCatalogLessons.SingleAsync()).Id;
+        var lesson=(f.Db.Catalog<StudyCatalogLesson>().Single()).Id;
         var saved=await service.SaveAsync(new(null,"Europe/Istanbul",[Slot(lesson,1080,30),Slot(lesson,1110,30)]),default);
         Assert.Equal(2,saved.Slots.Count);Assert.Equal(JsonSerializer.Serialize(saved),JsonSerializer.Serialize((await service.GetAsync(default)).Draft));
         var s=saved.Slots[0];
@@ -92,7 +92,7 @@ public sealed class WeeklyStudyDraftTests
     public async Task InvalidTimeOrDurationIsRejected(int start,int duration)
     {
         await using var f=new CoachingFixtures.Fixture();await f.Seed();f.User.Roles=["Student"];
-        var lesson=(await f.Db.StudyCatalogLessons.SingleAsync()).Id;
+        var lesson=(f.Db.Catalog<StudyCatalogLesson>().Single()).Id;
         await Assert.ThrowsAsync<ArgumentException>(()=>Service(f,new(f.Db)).SaveAsync(new(null,"Europe/Istanbul",[Slot(lesson,start,duration)]),default));
         Assert.Empty(await f.Db.Set<WeeklyStudyDraft>().ToArrayAsync());
     }
@@ -101,7 +101,7 @@ public sealed class WeeklyStudyDraftTests
     public async Task OverlapDuplicateIdInvalidDayAndOutOfScopeLessonAreRejected_AndMidnightEndIsAllowed()
     {
         await using var f=new CoachingFixtures.Fixture();await f.Seed();f.User.Roles=["Student"];
-        var lesson=(await f.Db.StudyCatalogLessons.SingleAsync()).Id;var svc=Service(f,new(f.Db));var a=Slot(lesson,1080,60);
+        var lesson=(f.Db.Catalog<StudyCatalogLesson>().Single()).Id;var svc=Service(f,new(f.Db));var a=Slot(lesson,1080,60);
         foreach(var slots in new IReadOnlyList<WeeklySlotInput>[] { [a,Slot(lesson,1110,30)],[a,a],[a with {Day=(DayOfWeek)9}],[a with {LessonId=Guid.NewGuid()}] })
             await Assert.ThrowsAsync<ArgumentException>(()=>svc.SaveAsync(new(null,"Europe/Istanbul",slots),default));
         var saved=await svc.SaveAsync(new(null,"Europe/Istanbul",[Slot(lesson,1410,30)]),default);Assert.Single(saved.Slots);
@@ -113,7 +113,7 @@ public sealed class WeeklyStudyDraftTests
     public async Task DraftIsStudentOwned_StaleWritesFail_AndUnavailableLessonKeepsItsSavedLabel()
     {
         await using var f=new CoachingFixtures.Fixture();await f.Seed();f.User.Roles=["Student"];
-        var setup=new Catalog(f.Db);var svc=Service(f,setup);var lesson=(await f.Db.StudyCatalogLessons.SingleAsync()).Id;
+        var setup=new Catalog(f.Db);var svc=Service(f,setup);var lesson=(f.Db.Catalog<StudyCatalogLesson>().Single()).Id;
         var saved=await svc.SaveAsync(new(null,"Europe/Istanbul",[Slot(lesson,1080,60)]),default);
         await svc.SaveAsync(new(saved.Version,"Europe/Istanbul",[Slot(lesson,1110,30)]),default);
         await Assert.ThrowsAsync<BusinessRuleException>(()=>svc.SaveAsync(new(saved.Version,"Europe/Istanbul",[]),default));
@@ -127,7 +127,7 @@ public sealed class WeeklyStudyDraftTests
     public async Task ADayHoldsAtMostEightHours_TenForAGraduate()
     {
         await using var f=new CoachingFixtures.Fixture();await f.Seed();f.User.Roles=["Student"];
-        var lesson=(await f.Db.StudyCatalogLessons.SingleAsync()).Id;var svc=Service(f,new(f.Db));
+        var lesson=(f.Db.Catalog<StudyCatalogLesson>().Single()).Id;var svc=Service(f,new(f.Db));
         Assert.Equal(480,(await svc.GetAsync(default)).MaxDayMinutes);
         var eight=Day(lesson,DayOfWeek.Monday,480,8);
         var saved=await svc.SaveAsync(new(null,"Europe/Istanbul",[..eight,..Day(lesson,DayOfWeek.Tuesday,480,8)]),default);
@@ -156,7 +156,7 @@ public sealed class WeeklyStudyDraftTests
     public async Task ADraftAlreadyOverTheLimitStaysEditable_AndADayNeverRisesAboveItsSavedTotal()
     {
         await using var f=new CoachingFixtures.Fixture();await f.Seed();f.User.Roles=["Student"];
-        var lesson=await f.Db.StudyCatalogLessons.SingleAsync();var student=f.User.UserId!.Value;
+        var lesson=f.Db.Catalog<StudyCatalogLesson>().Single();var student=f.User.UserId!.Value;
         var old=WeeklyStudyDraft.Create(student);
         old.Replace("Europe/Istanbul",Enumerable.Range(0,10).Select(i=>new WeeklyDraftSlot(Guid.NewGuid(),lesson.Id,lesson.Name,lesson.ExamCode,DayOfWeek.Friday,420+i*60,60)).ToArray());
         f.Db.Add(old);await f.Db.SaveChangesAsync();f.Db.ChangeTracker.Clear();
@@ -179,7 +179,7 @@ public sealed class WeeklyStudyDraftTests
     public async Task ATeacherSaveFollowsTheStudentsDailyLimit()
     {
         await using var f=new CoachingFixtures.Fixture();await f.Seed();
-        var lesson=(await f.Db.StudyCatalogLessons.SingleAsync()).Id;var student=Guid.NewGuid();
+        var lesson=(f.Db.Catalog<StudyCatalogLesson>().Single()).Id;var student=Guid.NewGuid();
         f.User.Roles=["Teacher"];var access=new CoachingAccessPolicy(f.User);
         var svc=new CoachingWeeklyStudyDraftService(f.Db,access,new Catalog(f.Db),new Coaching.Application.Authorization.CoachingStudyPlanAccess(access,new Teaching(student),f.Scope));
         Assert.Equal(480,(await svc.GetForStudentAsync(student,default)).MaxDayMinutes);
@@ -233,8 +233,8 @@ public sealed class WeeklyStudyDraftTests
         public Task<LearningSetupView> SaveAsync(LearningSetupUpdate r,CancellationToken ct)=>throw new NotSupportedException();
         public Task<LearningSetupImpact> PreviewAsync(LearningSetupImpactRequest r,CancellationToken ct)=>throw new NotSupportedException();
         public Task<LearningCatalogView> GetCatalogForStudentAsync(Guid studentId,Guid? lessonId,int pageNumber,CancellationToken ct)=>GetCatalogAsync(lessonId,pageNumber,ct);
-        public async Task<LearningCatalogView> GetCatalogAsync(Guid? lessonId,int pageNumber,CancellationToken ct)=>new(null,
-            Empty ? [] : await db.StudyCatalogLessons.Where(x=>x.IsActive).Select(x=>new LearningLessonView(x.Id,x.Name,x.GradeNumber,x.ExamCode,0,0)).ToArrayAsync(ct),new([],0,1,50),0,[]);
+        public Task<LearningCatalogView> GetCatalogAsync(Guid? lessonId,int pageNumber,CancellationToken ct)=>Task.FromResult(new LearningCatalogView(null,
+            Empty ? [] : db.Catalog<StudyCatalogLesson>().Where(x=>x.IsActive).Select(x=>new LearningLessonView(x.Id,x.Name,x.GradeNumber,x.ExamCode,0,0)).ToArray(),new([],0,1,50),0,[]));
     }
     private sealed class NoAttachments:IAssignmentAttachmentStorage
     {

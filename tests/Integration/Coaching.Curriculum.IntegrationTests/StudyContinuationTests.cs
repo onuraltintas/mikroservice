@@ -26,7 +26,7 @@ public sealed class StudyContinuationTests
     public async Task PartialScopeAndOpenDecisionSurviveRepeatedAnnualRenewalsAndOnlyCompletionGrantsCurriculumCredit()
     {
         await using var pg=await CoachingPostgres.Pg.Create();var f=pg.Data;var planner=await WeeklyOutcomePlanTests.Seed(f);
-        var active=await f.Db.StudyPlanRevisions.SingleAsync();var topic=await f.Db.StudyCatalogTopics.SingleAsync();var outcome=await f.Db.Set<StudyCatalogOutcome>().SingleAsync();var estimate=await f.Db.Set<OutcomeDurationEstimate>().SingleAsync();
+        var active=await f.Db.StudyPlanRevisions.SingleAsync();var topic=f.Db.Catalog<StudyCatalogTopic>().Single();var outcome=f.Db.Catalog<StudyCatalogOutcome>().Single();var estimate=f.Db.Catalog<OutcomeDurationEstimate>().Single();
         var source=StudyPlanTask.Create(active,new(2026,10,19),"Başlanmış çalışma",60,topic.Id,plannedQuestions:30);
         source.RecordRealization(20,8,false,active.StudentId,remainingMinutes:25,remainingQuestions:12);
         var decision=WeeklyDecision.Create(Guid.NewGuid(),active.StudentId,Guid.NewGuid(),new(2026,10,12));decision.Edit("Devam kararı","İlk not",new(2026,10,20),"InProgress",DateTime.UtcNow);decision.LinkWork(source.Id,null,DateTime.UtcNow);
@@ -53,7 +53,7 @@ public sealed class StudyContinuationTests
     [CoachingPostgres.LocalPostgresFact]
     public async Task LegacyPartialRequiresExplicitScopeAndChangedScopeInvalidatesAnUnpublishedContinuation()
     {
-        await using var pg=await CoachingPostgres.Pg.Create();var f=pg.Data;var planner=await WeeklyOutcomePlanTests.Seed(f);var active=await f.Db.StudyPlanRevisions.SingleAsync();var topic=await f.Db.StudyCatalogTopics.SingleAsync();
+        await using var pg=await CoachingPostgres.Pg.Create();var f=pg.Data;var planner=await WeeklyOutcomePlanTests.Seed(f);var active=await f.Db.StudyPlanRevisions.SingleAsync();var topic=f.Db.Catalog<StudyCatalogTopic>().Single();
         var source=StudyPlanTask.Create(active,new(2026,10,19),"Eski kısmi",60,topic.Id);source.RecordRealization(20,5,false,active.StudentId);f.Db.Add(source);await f.Db.SaveChangesAsync();
         await Assert.ThrowsAsync<BusinessRuleException>(()=>planner.PreviewAsync(Input,default));Assert.Null(source.RemainingMinutes);Assert.Single(await f.Db.StudyPlanRevisions.ToArrayAsync());
         var manual=Manual(f);var view=await manual.RecordRealizationAsync(active.Id,source.Id,new(active.Version,20,5,false,RemainingMinutes:25),false);
@@ -80,7 +80,7 @@ public sealed class StudyContinuationTests
     public async Task AutomaticRenewalReservesOnlyRemainingTimeAndKeepsFullOutcomeAllocationWithoutDuplicatingWork()
     {
         await using var pg=await CoachingPostgres.Pg.Create();var f=pg.Data;await f.Seed();var active=await f.Db.StudyPlanRevisions.SingleAsync();var student=active.StudentId;f.User.UserId=student;f.User.Roles=["Student"];
-        var topic=await f.Db.StudyCatalogTopics.SingleAsync();var estimate=await f.Db.Set<OutcomeDurationEstimate>().SingleAsync();var outcome=await f.Db.Set<StudyCatalogOutcome>().SingleAsync();
+        var topic=f.Db.Catalog<StudyCatalogTopic>().Single();var estimate=f.Db.Catalog<OutcomeDurationEstimate>().Single();var outcome=f.Db.Catalog<StudyCatalogOutcome>().Single();
         var source=StudyPlanTask.Create(active,new(2026,10,19),"Kısmi konu",60,topic.Id);source.RecordRealization(20,8,false,student,remainingMinutes:40);source.Schedule(source.PlannedDate,1080);
         var availability=StudyAvailability.Create(student,"Europe/Istanbul");availability.ReplacePreferences("Europe/Istanbul",[new(DayOfWeek.Monday,1080,1200)]);
         f.Db.AddRange(source,availability,StudyPlanTaskOutcome.Create(source.Id,outcome.Id,estimate.Id,60,"Catalog"));await f.Db.SaveChangesAsync();
@@ -104,7 +104,7 @@ public sealed class StudyContinuationTests
         var published=await manual.PublishAsync(annualPlan.Id,annualPlan.Version);
         var first=Assert.Single(published.Tasks.Where(x=>x.PredecessorTaskId==source.Id));Check(first);Assert.Equal(source.Id,first.OriginalTaskId);
         var availability=StudyAvailability.Create(student,"Europe/Istanbul");availability.ReplacePreferences("Europe/Istanbul",[new(DayOfWeek.Monday,1080,1200)]);
-        f.Db.Add(availability);await f.Db.SaveChangesAsync();var topic=await f.Db.StudyCatalogTopics.SingleAsync();
+        f.Db.Add(availability);await f.Db.SaveChangesAsync();var topic=f.Db.Catalog<StudyCatalogTopic>().Single();
         var automatic=new AutomaticStudyPreviewRequest(Input.StartDate,1,availability.Version,[new(topic.Id,30)]);
         var policy=new CoachingAccessPolicy(f.User);var autoPreview=await new CoachingAutomaticStudyPlanPreviewService(f.Db,policy, curriculum: CurriculumMirror.ExamsOf(f.Db)).PreviewAsync(automatic);
         var auto=await manual.CreateAutomaticDraftAsync(new("Otomatik plan",automatic,autoPreview.ActiveRevisionId,autoPreview.ActiveRevisionVersion));
@@ -174,7 +174,7 @@ public sealed class StudyContinuationTests
     [CoachingPostgres.LocalPostgresFact]
     public async Task LegacyContinuationCanDeclareScopeWithoutRewritingItsPredecessorActuals()
     {
-        await using var pg=await CoachingPostgres.Pg.Create();var f=pg.Data;var planner=await WeeklyOutcomePlanTests.Seed(f);var active=await f.Db.StudyPlanRevisions.SingleAsync();var topic=await f.Db.StudyCatalogTopics.SingleAsync();var outcome=await f.Db.Set<StudyCatalogOutcome>().SingleAsync();var estimate=await f.Db.Set<OutcomeDurationEstimate>().SingleAsync();
+        await using var pg=await CoachingPostgres.Pg.Create();var f=pg.Data;var planner=await WeeklyOutcomePlanTests.Seed(f);var active=await f.Db.StudyPlanRevisions.SingleAsync();var topic=f.Db.Catalog<StudyCatalogTopic>().Single();var outcome=f.Db.Catalog<StudyCatalogOutcome>().Single();var estimate=f.Db.Catalog<OutcomeDurationEstimate>().Single();
         var old=StudyPlanRevision.Create(active.StudentId,Guid.NewGuid(),1,"Eski geçmiş");old.Activate();
         var source=StudyPlanTask.Create(old,new(2026,10,19),"Eski kısmi",60,topic.Id);source.RecordRealization(20,8,false,active.StudentId);old.Archive();
         var legacy=StudyPlanTask.Create(active,Input.StartDate,"Eski yöntemle devreden",60,topic.Id,true);legacy.CarryFrom(source);legacy.Schedule(Input.StartDate,1080);

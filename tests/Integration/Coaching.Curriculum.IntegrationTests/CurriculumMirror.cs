@@ -9,22 +9,27 @@ namespace Coaching.Curriculum.IntegrationTests;
 /// <summary>
 /// ADR-003 B3.3 (transition): Koçluk reads exams and their sessions from the curriculum service. Tests written against
 /// Koçluk's own exam table seed it as before; <see cref="ExamsOf"/> copies it into the in-memory curriculum service at every
-/// read, <see cref="SyncExamsFrom"/> once (ids, codes, names, active flags and sessions as they are). B4 removes Koçluk's table; the tests then seed the client only.
+/// read, <see cref="SyncExamsFrom"/> once (ids, codes, names, active flags and sessions as they are). ADR-003 B4b: the tests move
+/// their catalog into a <see cref="TestCatalog"/> (attached to the database while both exist); B4c removes Koçluk's tables.
 /// </summary>
 public static class CurriculumMirror
 {
     public static InMemoryCurriculumClient SyncExamsFrom(this InMemoryCurriculumClient curriculum, CoachingDbContext db)
     {
-        var exams = db.Set<StudyCatalogExam>().AsNoTracking().Include(x => x.Sessions).ToList();
+        ProjectExams(curriculum, TestCatalog.RowsOf(db));
+        return curriculum;
+    }
+
+    private static void ProjectExams(InMemoryCurriculumClient curriculum, TestCatalog.Rows rows)
+    {
         curriculum.Exams.Clear();
         curriculum.ExamSessions.Clear();
-        foreach (var exam in exams)
+        foreach (var exam in rows.Exams)
         {
             curriculum.Exams.Add(new CurriculumExam(exam.Id, exam.Code, exam.Name, exam.DisplayOrder, exam.IsActive));
             curriculum.ExamSessions.AddRange(exam.Sessions.Select(x =>
                 new CurriculumExamSession(x.Id, exam.Id, exam.Code, x.Date, x.Label, x.ApplicationStart, x.ApplicationEnd)));
         }
-        return curriculum;
     }
 
     /// <summary>
@@ -33,30 +38,37 @@ public static class CurriculumMirror
     /// </summary>
     public static InMemoryCurriculumClient SyncCatalogFrom(this InMemoryCurriculumClient curriculum, CoachingDbContext db)
     {
-        curriculum.SyncExamsFrom(db);
+        Project(curriculum, TestCatalog.RowsOf(db));
+        return curriculum;
+    }
+
+    /// <summary>Writes a catalog (Koçluk's transitional tables and/or a <see cref="TestCatalog"/>) into the in-memory curriculum service.</summary>
+    internal static void Project(InMemoryCurriculumClient curriculum, TestCatalog.Rows rows)
+    {
+        ProjectExams(curriculum, rows);
         curriculum.Versions.Clear(); curriculum.Lessons.Clear(); curriculum.Bundles.Clear(); curriculum.Nodes.Clear();
         curriculum.Outcomes.Clear(); curriculum.Estimates.Clear();
-        curriculum.Versions.AddRange(db.CurriculumVersions.AsNoTracking().ToList().Select(x => new CurriculumVersionInfo(x.Id, x.Code, x.Name,
+        curriculum.Versions.AddRange(rows.Versions.Select(x => new CurriculumVersionInfo(x.Id, x.Code, x.Name,
             x.VersionLabel, x.ValidFromYear, x.ValidToYear, x.Source, x.SourceUrl, x.IsPublished)));
-        var units = db.StudyCatalogUnits.AsNoTracking().ToList().ToLookup(x => x.LessonId);
-        var topics = db.StudyCatalogTopics.AsNoTracking().ToList().ToLookup(x => x.LessonId);
-        var scopes = db.Set<StudyCatalogYksScope>().AsNoTracking().ToList().ToLookup(x => x.TopicId);
+        var units = rows.Units.ToLookup(x => x.LessonId);
+        var topics = rows.Topics.ToLookup(x => x.LessonId);
+        var scopes = rows.YksScopes.ToLookup(x => x.TopicId);
         // B3.4: approved links, outcomes, programmes (bound to the lesson or of a linked outcome), estimates and topic shares.
-        var links = db.Set<StudyCatalogTopicOutcome>().AsNoTracking().Where(x => x.IsApproved).ToList().ToLookup(x => x.TopicId);
-        var outcomes = db.Set<StudyCatalogOutcome>().AsNoTracking().ToList();
+        var links = rows.Links.Where(x => x.IsApproved).ToLookup(x => x.TopicId);
+        var outcomes = rows.Outcomes;
         var outcomesById = outcomes.ToDictionary(x => x.Id);
         var outcomesByEdition = outcomes.ToLookup(x => x.EditionId);
-        var editions = db.Set<OfficialCurriculumEdition>().AsNoTracking().ToList().ToDictionary(x => x.Id);
-        var bindings = db.Set<OfficialCurriculumLessonBinding>().AsNoTracking().ToList().ToLookup(x => x.LessonId, x => x.EditionId);
-        var estimates = db.Set<OutcomeDurationEstimate>().AsNoTracking().ToList().ToLookup(x => x.OutcomeId);
-        var shares = db.Set<StudyCatalogTopicOutcomeShare>().AsNoTracking().ToList();
-        var periods = db.Set<OfficialCurriculumTopic>().AsNoTracking().ToList().ToDictionary(x => x.Id, x => x.LessonPeriods);
+        var editions = rows.Editions.ToDictionary(x => x.Id);
+        var bindings = rows.Bindings.ToLookup(x => x.LessonId, x => x.EditionId);
+        var estimates = rows.Estimates.ToLookup(x => x.OutcomeId);
+        var shares = rows.Shares;
+        var periods = rows.OfficialTopics.ToDictionary(x => x.Id, x => x.LessonPeriods);
         // Every outcome and estimate resolves by id (a plan's links may name ones no lesson links any more).
         var splitEstimates = shares.Select(x => x.EstimateId).ToHashSet();
         curriculum.Outcomes.AddRange(outcomes.Select(o => new CurriculumResolvedOutcome(o.Id, o.Code, o.Name, o.DisplayOrder, o.IsArchived)));
         curriculum.Estimates.AddRange(estimates.SelectMany(g => g).Select(e => new CurriculumResolvedEstimate(e.Id, e.OutcomeId, e.Number,
             e.LearningMinutes + e.PracticeMinutes + e.CheckMinutes, e.IsPublished, splitEstimates.Contains(e.Id))));
-        foreach (var x in db.StudyCatalogLessons.AsNoTracking().ToList())
+        foreach (var x in rows.Lessons)
         {
             var lesson = new CurriculumLesson(x.Id, x.Name, x.GradeNumber, x.ExamCode, x.CurriculumVersionId, x.IsActive, x.SourceId);
             curriculum.Lessons.Add(lesson);
@@ -92,7 +104,6 @@ public static class CurriculumMirror
                     h.EstimateId, h.LearningMinutes, h.PracticeMinutes, h.CheckMinutes, h.ScopeDescription)).ToArray(),
                 0);
         }
-        return curriculum;
     }
 
     /// <summary>Makes <paramref name="curriculum"/> read Koçluk's exams, sessions and catalog as they are at each call.</summary>

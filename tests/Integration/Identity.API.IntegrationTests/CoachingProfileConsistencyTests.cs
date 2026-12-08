@@ -1,3 +1,4 @@
+using Coaching.Curriculum.IntegrationTests;
 using Coaching.Application.Authorization;
 using Coaching.Application.Profiles;
 using Coaching.Application.StudyPlanning;
@@ -450,7 +451,7 @@ public sealed class CoachingProfileConsistencyTests
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, Coaching.Domain.CoachingTime.Turkey));
         var tyt = StudyCatalogExam.Create("TYT", "YKS");
         tyt.ReplaceSessions([new(null, new DateOnly(today.Year, 1, 1), $"{today.Year}")]);
-        s.F.Db.Add(tyt); await s.F.Db.SaveChangesAsync(); s.F.Db.ChangeTracker.Clear(); Coaching.Curriculum.IntegrationTests.CurriculumMirror.Follow(s.Curriculum, s.F.Db);
+        TestCatalog.For(s.F.Db).Add(tyt); await s.F.Db.SaveChangesAsync(); s.F.Db.ChangeTracker.Clear(); Coaching.Curriculum.IntegrationTests.CurriculumMirror.Follow(s.Curriculum, s.F.Db);
         await s.Personal(12);
         var academic = today.Month >= 9 ? today.Year : today.Year - 1;
         var error = await Assert.ThrowsAsync<ArgumentException>(() => s.Settings.SaveAsync(new(null, academic, LearningPurpose.Yks, today.Year, "SAY", null, [], [], false), default));
@@ -674,7 +675,7 @@ public sealed class CoachingProfileConsistencyTests
             s.Year = DateTime.UtcNow.Year + 1;
             var lgs = StudyCatalogExam.Create("LGS", "Liselere Geçiş Sistemi");
             lgs.ReplaceSessions([new(null, new(s.Year, 6, 14), $"{s.Year}", null, null)]);
-            s.F.Db.Add(lgs);
+            TestCatalog.For(s.F.Db).Add(lgs);
             var fen = TargetSchool.Create("meb", "fen-1", "Ankara Fen Lisesi", "ANKARA", "ÇANKAYA", 480, 2025);
             fen.SetProgramDetails("Fen Lisesi", null, null); fen.SetActive(true); s.Curriculum.Db.Add(fen); s.School = fen.Id;
             var closed = TargetSchool.Create("meb", "old", "Kapanan Lise", "ANKARA", "ÇANKAYA", 300, 2025);

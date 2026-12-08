@@ -30,7 +30,7 @@ public sealed class WeeklyProposalServiceTests
     private static async Task<World> Seed(CoachingFixtures.Fixture f, bool availability = true)
     {
         await WeeklyOutcomePlanTests.Seed(f);
-        var student = f.User.UserId!.Value; var math = await f.Db.StudyCatalogLessons.SingleAsync();
+        var student = f.User.UserId!.Value; var math = f.Db.Catalog<StudyCatalogLesson>().Single();
         var turkish = StudyCatalogLesson.Create("test", "h2-turkish", "Türkçe", 8, "LGS"); turkish.SetActive(true);
         var unit = StudyCatalogUnit.Create("test", "h2-turkish-unit", turkish.Id, "Türkçe", 1); unit.SetActive(true);
         var topic = StudyCatalogTopic.Create("test", "h2-turkish-topic", turkish.Id, unit.Id, "Paragraf", null, 1); topic.SetActive(true);
@@ -39,7 +39,7 @@ public sealed class WeeklyProposalServiceTests
         var outcome = StudyCatalogOutcome.Create(edition.Id, official.Id, "T.H2.1", "Paragraf kazanımı", "", 1, 1);
         var estimate = OutcomeDurationEstimate.Create(outcome.Id, 1, 60, 60, 60, "ReviewedStudy", "Medium", "H2 test süresi", f.User.UserId); estimate.Publish();
         var mapping = StudyCatalogTopicOutcome.Create(topic.Id, outcome.Id, "H2 eşleştirmesi"); mapping.Review(true, "H2 eşleştirmesi", student);
-        f.Db.AddRange(turkish, unit, topic, edition, official, outcome, estimate, mapping);
+        TestCatalog.For(f.Db).AddRange(turkish, unit, topic, edition, official, outcome, estimate, mapping);
         var context = await f.Db.StudentLearningContexts.Include(x => x.CoursePreferences).SingleAsync();
         context.ReplaceSelections([StudentCoursePreference.Create(context.Id, math.Id, 3, null), StudentCoursePreference.Create(context.Id, turkish.Id, 3, null)], [], false);
         if (availability)
@@ -177,11 +177,11 @@ public sealed class WeeklyProposalServiceTests
         // (a short refresh: 45 minutes; Matematik needs 30 + one 10-minute review).
         foreach (var (lesson, exam, test) in new[] { (world.Math, "TYT", "TYT.MAT"), (world.Turkish, "AYT", "AYT.EDB") })
         {
-            f.Db.Entry(lesson).Property(x => x.ExamCode).CurrentValue = exam;
-            var topic = await f.Db.StudyCatalogTopics.SingleAsync(x => x.LessonId == lesson.Id && !f.Db.StudyCatalogTopics.Any(c => c.ParentId == x.Id));
-            f.Db.Add(StudyCatalogYksScope.Create(topic.Id, exam, "SAY", test, null, "H2 testi"));
-            var edition = await f.Db.Set<OfficialCurriculumEdition>().SingleAsync(x => x.SubjectName == lesson.Name);
-            f.Db.Add(OfficialCurriculumLessonBinding.Create(edition.Id, lesson.Id));
+            TestCatalog.Set(lesson, x => x.ExamCode, exam);
+            var topic = f.Db.Catalog<StudyCatalogTopic>().Single(x => x.LessonId == lesson.Id && !f.Db.Catalog<StudyCatalogTopic>().Any(c => c.ParentId == x.Id));
+            TestCatalog.For(f.Db).Add(StudyCatalogYksScope.Create(topic.Id, exam, "SAY", test, null, "H2 testi"));
+            var edition = f.Db.Catalog<OfficialCurriculumEdition>().Single(x => x.SubjectName == lesson.Name);
+            TestCatalog.For(f.Db).Add(OfficialCurriculumLessonBinding.Create(edition.Id, lesson.Id));
         }
         var context = await f.Db.StudentLearningContexts.Include(x => x.CoursePreferences).SingleAsync(); context.SetScope(2026, LearningPurpose.Yks, 2027, "SAY", null);
         context.ReplaceSelections(context.CoursePreferences, [StudentTopicState.Create(context.Id, world.TurkishTopic.Id, DeclaredTopicStatus.Studied, world.Student)], true);
@@ -253,9 +253,9 @@ public sealed class WeeklyProposalServiceTests
     public async Task ThePlanEndIsTheOneTheAppliedWeekGets(WeeklyProposalMode mode, int year, int month, int day)
     {
         await using var f = new CoachingFixtures.Fixture(); var world = await Seed(f);
-        var chemistry = StudyCatalogLesson.Create("test", "h2-chemistry", "Kimya", null, "TYT"); chemistry.SetActive(true); f.Db.Add(chemistry);
-        (await f.Db.Set<StudyCatalogExam>().SingleAsync(x => x.Code == "TYT")).ReplaceSessions([new(null, new DateOnly(2027, 5, 30), "2027", null, null)]);
-        (await f.Db.Set<StudyCatalogExam>().SingleAsync(x => x.Code == "LGS")).ReplaceSessions([new(null, new DateOnly(2027, 6, 13), "2027", null, null)]);
+        var chemistry = StudyCatalogLesson.Create("test", "h2-chemistry", "Kimya", null, "TYT"); chemistry.SetActive(true); TestCatalog.For(f.Db).Add(chemistry);
+        (f.Db.Catalog<StudyCatalogExam>().Single(x => x.Code == "TYT")).ReplaceSessions([new(null, new DateOnly(2027, 5, 30), "2027", null, null)]);
+        (f.Db.Catalog<StudyCatalogExam>().Single(x => x.Code == "LGS")).ReplaceSessions([new(null, new DateOnly(2027, 6, 13), "2027", null, null)]);
         var context = await f.Db.StudentLearningContexts.Include(x => x.CoursePreferences).SingleAsync();
         f.Db.Entry(context).Property(x => x.TargetExamYear).CurrentValue = null;
         context.ReplaceSelections([.. context.CoursePreferences, StudentCoursePreference.Create(context.Id, chemistry.Id, 3, null)], [], false);
@@ -367,7 +367,7 @@ public sealed class WeeklyProposalServiceTests
     }
     private static async Task FarExam(CoachingFixtures.Fixture f)
     {
-        (await f.Db.Set<StudyCatalogExam>().SingleAsync(x => x.Code == "LGS")).ReplaceSessions([new(null, new DateOnly(2027, 8, 2), "2027", null, null)]);
+        (f.Db.Catalog<StudyCatalogExam>().Single(x => x.Code == "LGS")).ReplaceSessions([new(null, new DateOnly(2027, 8, 2), "2027", null, null)]);
         var context = await f.Db.StudentLearningContexts.SingleAsync(); f.Db.Entry(context).Property(x => x.TargetExamYear).CurrentValue = null;
         await f.Db.SaveChangesAsync();
     }
@@ -520,22 +520,22 @@ public sealed class WeeklyProposalServiceTests
             var unit = StudyCatalogUnit.Create("test", key + "-unit", lesson.Id, name, 1); unit.SetActive(true);
             var edition = OfficialCurriculumEdition.Create("test-" + key, exam, null, name, 2026, 2026, "https://meb.gov.tr/test", new string('d', 64), "https://meb.gov.tr/test");
             var official = OfficialCurriculumTopic.Create(edition.Id, key.ToUpperInvariant(), name, 1, 1);
-            f.Db.AddRange(lesson, unit, edition, official);
+            TestCatalog.For(f.Db).AddRange(lesson, unit, edition, official);
             for (var i = 1; i <= topics; i++)
             {
                 var topic = StudyCatalogTopic.Create("test", $"{key}-{i}", lesson.Id, unit.Id, $"{name} {i}", null, i); topic.SetActive(true);
                 var outcome = StudyCatalogOutcome.Create(edition.Id, official.Id, $"{key}.{i}", $"{name} kazanımı {i}", "", 1, i);
                 var estimate = OutcomeDurationEstimate.Create(outcome.Id, 1, third, third, third, "ReviewedStudy", "Medium", "H4 test süresi", f.User.UserId); estimate.Publish();
                 var mapping = StudyCatalogTopicOutcome.Create(topic.Id, outcome.Id, "H4 eşleştirmesi"); mapping.Review(true, "H4 eşleştirmesi", world.Student);
-                f.Db.AddRange(topic, outcome, estimate, mapping);
+                TestCatalog.For(f.Db).AddRange(topic, outcome, estimate, mapping);
             }
             return lesson;
         }
         // Geometri (AYT, exam 2 June): 4 topics of 30 minutes. Kimya (TYT, exam 30 May): 1 topic of 126 minutes. One free hour on Sunday.
         var geometry = Lesson("h4-geometry", "Geometri", "AYT", 4, 10);
         var chemistry = Lesson("h4-chem", "Kimya", "TYT", 1, 42);
-        (await f.Db.Set<StudyCatalogExam>().SingleAsync(x => x.Code == "TYT")).ReplaceSessions([new(null, new DateOnly(2027, 5, 30), "2027", null, null)]);
-        (await f.Db.Set<StudyCatalogExam>().SingleAsync(x => x.Code == "AYT")).ReplaceSessions([new(null, new DateOnly(2027, 6, 2), "2027", null, null)]);
+        (f.Db.Catalog<StudyCatalogExam>().Single(x => x.Code == "TYT")).ReplaceSessions([new(null, new DateOnly(2027, 5, 30), "2027", null, null)]);
+        (f.Db.Catalog<StudyCatalogExam>().Single(x => x.Code == "AYT")).ReplaceSessions([new(null, new DateOnly(2027, 6, 2), "2027", null, null)]);
         var context = await f.Db.StudentLearningContexts.Include(x => x.CoursePreferences).SingleAsync();
         f.Db.Entry(context).Property(x => x.TargetExamYear).CurrentValue = null;
         context.ReplaceSelections([StudentCoursePreference.Create(context.Id, geometry.Id, 3, null), StudentCoursePreference.Create(context.Id, chemistry.Id, 3, null)], [], false);
@@ -558,9 +558,9 @@ public sealed class WeeklyProposalServiceTests
     public async Task TempoOptionsSettleThePlanEndLikeTheProposalInEachMode()
     {
         await using var f = new CoachingFixtures.Fixture(); var world = await Seed(f);
-        var chemistry = StudyCatalogLesson.Create("test", "h4-chemistry", "Kimya", null, "TYT"); chemistry.SetActive(true); f.Db.Add(chemistry);
-        (await f.Db.Set<StudyCatalogExam>().SingleAsync(x => x.Code == "TYT")).ReplaceSessions([new(null, new DateOnly(2027, 5, 30), "2027", null, null)]);
-        (await f.Db.Set<StudyCatalogExam>().SingleAsync(x => x.Code == "LGS")).ReplaceSessions([new(null, new DateOnly(2027, 6, 13), "2027", null, null)]);
+        var chemistry = StudyCatalogLesson.Create("test", "h4-chemistry", "Kimya", null, "TYT"); chemistry.SetActive(true); TestCatalog.For(f.Db).Add(chemistry);
+        (f.Db.Catalog<StudyCatalogExam>().Single(x => x.Code == "TYT")).ReplaceSessions([new(null, new DateOnly(2027, 5, 30), "2027", null, null)]);
+        (f.Db.Catalog<StudyCatalogExam>().Single(x => x.Code == "LGS")).ReplaceSessions([new(null, new DateOnly(2027, 6, 13), "2027", null, null)]);
         var context = await f.Db.StudentLearningContexts.Include(x => x.CoursePreferences).SingleAsync();
         f.Db.Entry(context).Property(x => x.TargetExamYear).CurrentValue = null;
         context.ReplaceSelections([.. context.CoursePreferences, StudentCoursePreference.Create(context.Id, chemistry.Id, 3, null)], [], false);

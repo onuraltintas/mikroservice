@@ -30,7 +30,7 @@ public sealed class WeeklyPlanEngineServiceTests
         var links = await f.Db.Set<StudyPlanTaskOutcome>().Where(x => Enumerable.Contains(ids, x.TaskId)).ToArrayAsync();
         Assert.Equal(tasks[0].Id, Assert.Single(links).TaskId);
 
-        var context = await f.Db.StudentLearningContexts.SingleAsync(); var topic = await f.Db.StudyCatalogTopics.SingleAsync();
+        var context = await f.Db.StudentLearningContexts.SingleAsync(); var topic = f.Db.Catalog<StudyCatalogTopic>().Single();
         context.ReplaceSelections(context.CoursePreferences, [StudentTopicState.Create(context.Id, topic.Id, DeclaredTopicStatus.Studied, f.User.UserId!.Value)], true);
         f.Db.RemoveRange(links); f.Db.RemoveRange(f.Db.StudyPlanTasks.Where(x => x.RevisionId == created.Id)); await f.Db.SaveChangesAsync();
         f.Db.RemoveRange(f.Db.StudyPlanRevisions.Where(x => x.Id == created.Id)); await f.Db.SaveChangesAsync();
@@ -47,7 +47,7 @@ public sealed class WeeklyPlanEngineServiceTests
     public async Task PlanEndsBeforeTheExamDate_AndTheStudentMayChooseHerOwnDate()
     {
         await using var f = new CoachingFixtures.Fixture(); var service = await WeeklyOutcomePlanTests.Seed(f);
-        var exam = await f.Db.Set<StudyCatalogExam>().SingleAsync(x => x.Code == "LGS");
+        var exam = f.Db.Catalog<StudyCatalogExam>().Single(x => x.Code == "LGS");
         exam.ReplaceSessions([new(null, new DateOnly(2027, 6, 13), "2027", null, null)]); await f.Db.SaveChangesAsync();
         var options = await service.OptionsAsync(default);
         Assert.Equal((new DateOnly(2027, 6, 12), (DateOnly?)new DateOnly(2027, 6, 13), "Catalog"), (options.EndDate, options.ExamDate, options.EndDateSource));
@@ -74,7 +74,7 @@ public sealed class WeeklyPlanEngineServiceTests
     public async Task AYearOnlyTargetIsNotCountedDownToAnEarlierYearsSession()
     {
         await using var f = new CoachingFixtures.Fixture(); var service = await WeeklyOutcomePlanTests.Seed(f);
-        var exam = await f.Db.Set<StudyCatalogExam>().SingleAsync(x => x.Code == "LGS");
+        var exam = f.Db.Catalog<StudyCatalogExam>().Single(x => x.Code == "LGS");
         exam.ReplaceSessions([new(null, new DateOnly(2027, 6, 13), "2027", null, null)]);
         var context = await f.Db.StudentLearningContexts.SingleAsync();
         context.SetScope(2026, LearningPurpose.Lgs, 2028, null, null); await f.Db.SaveChangesAsync();
@@ -99,11 +99,11 @@ public sealed class WeeklyPlanEngineServiceTests
     public async Task PlanEndsBeforeTheChosenSession()
     {
         await using var f = new CoachingFixtures.Fixture(); var service = await WeeklyOutcomePlanTests.Seed(f);
-        var lgs = await f.Db.Set<StudyCatalogExam>().SingleAsync(x => x.Code == "LGS");
+        var lgs = f.Db.Catalog<StudyCatalogExam>().Single(x => x.Code == "LGS");
         lgs.ReplaceSessions([new(null, new DateOnly(2027, 6, 13), "2027", null, null)]);
         var yds = StudyCatalogExam.Create("YDS", "YDS");
         yds.ReplaceSessions([new(null, new DateOnly(2027, 3, 28), "2027/1", null, null), new(null, new DateOnly(2027, 11, 21), "2027/2", null, null)]);
-        f.Db.Add(yds); await f.Db.SaveChangesAsync();
+        TestCatalog.For(f.Db).Add(yds); await f.Db.SaveChangesAsync();
         var context = await f.Db.StudentLearningContexts.SingleAsync();
         context.SetTargetExamSession(yds.Sessions.Single(x => x.Label == "2027/2").Id); await f.Db.SaveChangesAsync();
         var options = await service.OptionsAsync(default);
@@ -124,12 +124,12 @@ public sealed class WeeklyPlanEngineServiceTests
     public async Task WhenTimeIsShortHighYieldTopicsGoFirst_AndTheShorterPlanMayBeSavedOnRequest()
     {
         await using var f = new CoachingFixtures.Fixture(); var service = await WeeklyOutcomePlanTests.Seed(f);
-        var old = await f.Db.StudyCatalogTopics.SingleAsync(); var existing = await f.Db.Set<StudyCatalogOutcome>().SingleAsync();
+        var old = f.Db.Catalog<StudyCatalogTopic>().Single(); var existing = f.Db.Catalog<StudyCatalogOutcome>().Single();
         var important = StudyCatalogTopic.Create("test", "high-yield", old.LessonId, old.UnitId, "Sık çıkan konu", null, 5); important.SetActive(true); important.SetYieldWeight(5);
         var outcome = StudyCatalogOutcome.Create(existing.EditionId, existing.OfficialTopicId, "M.TEST.HY", "Sık çıkan kazanım", "", 73, 5);
         var estimate = OutcomeDurationEstimate.Create(outcome.Id, 1, 10, 10, 10, "ReviewedStudy", "Medium", "Test süresi", f.User.UserId); estimate.Publish();
         var mapping = StudyCatalogTopicOutcome.Create(important.Id, outcome.Id, "Test eşleştirmesi"); mapping.Review(true, "Test eşleştirmesi", f.User.UserId!.Value);
-        f.Db.AddRange(important, outcome, estimate, mapping); await f.Db.SaveChangesAsync();
+        TestCatalog.For(f.Db).AddRange(important, outcome, estimate, mapping); await f.Db.SaveChangesAsync();
         var oneHour = Input with { EndDate = Input.StartDate };
 
         var strict = await service.PreviewAsync(oneHour, default);
@@ -151,7 +151,7 @@ public sealed class WeeklyPlanEngineServiceTests
     {
         await using var f = new CoachingFixtures.Fixture(); var service = await WeeklyOutcomePlanTests.Seed(f);
         var student = f.User.UserId!.Value;
-        var old = await f.Db.StudyCatalogTopics.SingleAsync(); var existing = await f.Db.Set<StudyCatalogOutcome>().SingleAsync();
+        var old = f.Db.Catalog<StudyCatalogTopic>().Single(); var existing = f.Db.Catalog<StudyCatalogOutcome>().Single();
         var later = StudyCatalogTopic.Create("test", "focus", old.LessonId, old.UnitId, "Üslü sayılar", null, 5); later.SetActive(true);
         var outcome = StudyCatalogOutcome.Create(existing.EditionId, existing.OfficialTopicId, "M.TEST.F", "Üslü sayılar kazanımı", "", 73, 5);
         var estimate = OutcomeDurationEstimate.Create(outcome.Id, 1, 10, 10, 10, "ReviewedStudy", "Medium", "Test süresi", f.User.UserId); estimate.Publish();
@@ -160,7 +160,7 @@ public sealed class WeeklyPlanEngineServiceTests
         var turkish = StudyCatalogLesson.Create("test", "focus-turkish", "Türkçe", 8, "LGS"); turkish.SetActive(true);
         var turkishUnit = StudyCatalogUnit.Create("test", "focus-turkish-unit", turkish.Id, "Türkçe", 1); turkishUnit.SetActive(true);
         var turkishTopic = StudyCatalogTopic.Create("test", "focus-turkish-topic", turkish.Id, turkishUnit.Id, "Paragraf", null, 1); turkishTopic.SetActive(true);
-        f.Db.AddRange(later, outcome, estimate, mapping, passive, turkish, turkishUnit, turkishTopic); await f.Db.SaveChangesAsync();
+        TestCatalog.For(f.Db).AddRange(later, outcome, estimate, mapping, passive, turkish, turkishUnit, turkishTopic); await f.Db.SaveChangesAsync();
 
         var plain = await service.PreviewAsync(Input, default);
         Assert.Equal(old.Id, plain.Schedule.Tasks[0].Outcome.TopicId);
@@ -212,17 +212,17 @@ public sealed class WeeklyPlanEngineServiceTests
     {
         await using var f = new CoachingFixtures.Fixture(); var service = await WeeklyOutcomePlanTests.Seed(f);
         var student = f.User.UserId!.Value;
-        var old = await f.Db.StudyCatalogTopics.SingleAsync(); var existing = await f.Db.Set<StudyCatalogOutcome>().SingleAsync();
+        var old = f.Db.Catalog<StudyCatalogTopic>().Single(); var existing = f.Db.Catalog<StudyCatalogOutcome>().Single();
         StudyCatalogTopic Topic(string key, string name, int order, Guid? parent = null, bool active = true)
         {
-            var topic = StudyCatalogTopic.Create("test", key, old.LessonId, old.UnitId, name, parent, order); if (active) topic.SetActive(true); f.Db.Add(topic); return topic;
+            var topic = StudyCatalogTopic.Create("test", key, old.LessonId, old.UnitId, name, parent, order); if (active) topic.SetActive(true); TestCatalog.For(f.Db).Add(topic); return topic;
         }
         void Map(StudyCatalogTopic topic, string code)
         {
             var outcome = StudyCatalogOutcome.Create(existing.EditionId, existing.OfficialTopicId, code, code + " kazanımı", "", 73, 9);
             var estimate = OutcomeDurationEstimate.Create(outcome.Id, 1, 10, 10, 10, "ReviewedStudy", "Medium", "Test süresi", f.User.UserId); estimate.Publish();
             var mapping = StudyCatalogTopicOutcome.Create(topic.Id, outcome.Id, "Test eşleştirmesi"); mapping.Review(true, "Test eşleştirmesi", student);
-            f.Db.AddRange(outcome, estimate, mapping);
+            TestCatalog.For(f.Db).AddRange(outcome, estimate, mapping);
         }
         var parent = Topic("parent", "Üslü ifadeler", 5);
         var child = Topic("child", "Üslü ifadelerde işlemler", 1, parent.Id); Map(child, "M.CHILD");
@@ -246,7 +246,7 @@ public sealed class WeeklyPlanEngineServiceTests
 
         // A YKS (SAY) student: a topic of another track (EA only) is not in her catalog.
         var context = await f.Db.StudentLearningContexts.SingleAsync(); context.SetScope(2026, LearningPurpose.Yks, 2027, "SAY", null);
-        f.Db.AddRange(StudyCatalogYksScope.Create(old.Id, "TYT", "SAY", "TYT.MAT", null, "H4 testi"), StudyCatalogYksScope.Create(child.Id, "TYT", "EA", "TYT.MAT", null, "H4 testi"));
+        TestCatalog.For(f.Db).AddRange(StudyCatalogYksScope.Create(old.Id, "TYT", "SAY", "TYT.MAT", null, "H4 testi"), StudyCatalogYksScope.Create(child.Id, "TYT", "EA", "TYT.MAT", null, "H4 testi"));
         await f.Db.SaveChangesAsync();
         Assert.Equal(NotWeekly, (await Assert.ThrowsAsync<ArgumentException>(() => service.PreviewAsync(Input with { FocusTopicIds = [child.Id] }, default))).Message);
         await service.PreviewAsync(Input with { FocusTopicIds = [old.Id] }, default);
@@ -255,7 +255,7 @@ public sealed class WeeklyPlanEngineServiceTests
         var yksParent = Topic("yks-parent", "Fonksiyonlar", 8);
         var say = Topic("yks-say", "Fonksiyonlarda bileşke", 1, yksParent.Id); Map(say, "M.SAY");
         var ea = Topic("yks-ea", "Fonksiyonlarda grafik", 2, yksParent.Id); Map(ea, "M.EA");
-        f.Db.AddRange(StudyCatalogYksScope.Create(say.Id, "TYT", "SAY", "TYT.MAT", null, "H4 testi"), StudyCatalogYksScope.Create(ea.Id, "TYT", "EA", "TYT.MAT", null, "H4 testi"));
+        TestCatalog.For(f.Db).AddRange(StudyCatalogYksScope.Create(say.Id, "TYT", "SAY", "TYT.MAT", null, "H4 testi"), StudyCatalogYksScope.Create(ea.Id, "TYT", "EA", "TYT.MAT", null, "H4 testi"));
         await f.Db.SaveChangesAsync();
         var yks = await service.PreviewAsync(Input with { FocusTopicIds = [yksParent.Id] }, default);
         Assert.Equal(say.Id, yks.Schedule.Tasks[0].Outcome.TopicId);
@@ -271,15 +271,15 @@ public sealed class WeeklyPlanEngineServiceTests
     {
         await using var f = new CoachingFixtures.Fixture(); await WeeklyOutcomePlanTests.Seed(f);
         var student = f.User.UserId!.Value;
-        var old = await f.Db.StudyCatalogTopics.SingleAsync(); var existing = await f.Db.Set<StudyCatalogOutcome>().SingleAsync();
+        var old = f.Db.Catalog<StudyCatalogTopic>().Single(); var existing = f.Db.Catalog<StudyCatalogOutcome>().Single();
         var outcome = StudyCatalogOutcome.Create(existing.EditionId, existing.OfficialTopicId, "M.FIFTY", "Ortak kazanım", "", 73, 9);
         var estimate = OutcomeDurationEstimate.Create(outcome.Id, 1, 10, 10, 10, "ReviewedStudy", "Medium", "Test süresi", f.User.UserId); estimate.Publish();
-        f.Db.AddRange(outcome, estimate);
+        TestCatalog.For(f.Db).AddRange(outcome, estimate);
         var topics = Enumerable.Range(1, 50).Select(n =>
         {
             var topic = StudyCatalogTopic.Create("test", $"fifty-{n}", old.LessonId, old.UnitId, $"Konu {n}", null, 10 + n); topic.SetActive(true);
             var mapping = StudyCatalogTopicOutcome.Create(topic.Id, outcome.Id, "Test eşleştirmesi"); mapping.Review(true, "Test eşleştirmesi", student);
-            f.Db.AddRange(topic, mapping); return topic.Id;
+            TestCatalog.For(f.Db).AddRange(topic, mapping); return topic.Id;
         }).ToArray();
         await f.Db.SaveChangesAsync();
         f.User.UserId = Guid.NewGuid(); f.User.Roles = ["Teacher"]; var access = new Coaching.Application.Authorization.CoachingAccessPolicy(f.User);

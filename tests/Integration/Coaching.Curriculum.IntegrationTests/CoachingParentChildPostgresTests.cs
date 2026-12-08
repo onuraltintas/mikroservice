@@ -90,8 +90,8 @@ public sealed class CoachingParentChildPostgresTests
     {
         await using var pg = await CoachingPostgres.Pg.Create();
         var f = await Family.Create(pg, firstName: "Ada");
-        var tyt = await pg.Db.Set<StudyCatalogExam>().Include(x => x.Sessions).SingleOrDefaultAsync(x => x.Code == "TYT");
-        if (tyt is null) { tyt = StudyCatalogExam.Create("TYT", "YKS"); pg.Db.Add(tyt); }
+        var tyt = pg.Db.Catalog<StudyCatalogExam>().SingleOrDefault(x => x.Code == "TYT");
+        if (tyt is null) { tyt = StudyCatalogExam.Create("TYT", "YKS"); TestCatalog.For(pg.Db).Add(tyt); }
         tyt.ReplaceSessions([new(null, new DateOnly(2027, 6, 19), "2027")]);
         pg.Db.Add(StudentLearningContext.Create(f.Student, 2026, LearningPurpose.Yks, 2028, "SAY", null));
         await pg.Db.SaveChangesAsync(); pg.Db.ChangeTracker.Clear();

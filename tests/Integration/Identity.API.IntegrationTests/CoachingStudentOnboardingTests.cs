@@ -1,3 +1,4 @@
+using Coaching.Curriculum.IntegrationTests;
 using Coaching.Application.Authorization;
 using Coaching.Application.CatalogAdministration;
 using Coaching.Domain.Entities;
@@ -929,7 +930,7 @@ public sealed class CoachingStudentOnboardingTests
             var lgs = StudyCatalogExam.Create("LGS", "Liselere Geçiş Sistemi");
             lgs.ReplaceSessions([new(null, new(s.LgsYear, 6, 14), $"{s.LgsYear}", null, null)]);
             var yds = StudyCatalogExam.Create("YDS", "Yabancı Dil Bilgisi Seviye Tespit Sınavı");
-            s.F.Db.AddRange(lgs, yds);
+            TestCatalog.For(s.F.Db).AddRange(lgs, yds);
             var fen = TargetSchool.Create("meb", "fen-1", "Ankara Fen Lisesi", "ANKARA", "ÇANKAYA", 480, 2025);
             fen.SetProgramDetails("Fen Lisesi", null, null); fen.SetActive(true); s.Curriculum.Db.Add(fen); s.School = fen.Id;
             for (var i = 1; i <= 25; i++)

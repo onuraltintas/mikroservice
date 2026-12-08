@@ -18,7 +18,7 @@ public sealed class AutomaticCompletedCreditsAndDeadlineTests
     {
         var plan=await f.Db.StudyPlanRevisions.FirstAsync();f.User.UserId=plan.StudentId;f.User.Roles=["Student"];
         var hours=StudyAvailability.Create(plan.StudentId,"Europe/Istanbul");hours.ReplacePreferences("Europe/Istanbul",[new(DayOfWeek.Monday,600,900)]);f.Db.Add(hours);await f.Db.SaveChangesAsync();
-        var topic=await f.Db.StudyCatalogTopics.FirstAsync();var outcome=await f.Db.Set<StudyCatalogOutcome>().SingleAsync();var estimate=await f.Db.Set<OutcomeDurationEstimate>().OrderByDescending(x=>x.Number).FirstAsync();
+        var topic=f.Db.Catalog<StudyCatalogTopic>().First();var outcome=f.Db.Catalog<StudyCatalogOutcome>().Single();var estimate=f.Db.Catalog<OutcomeDurationEstimate>().OrderByDescending(x=>x.Number).First();
         return new(new(2026,10,26),1,hours.Version,[new(topic.Id,null,[new(outcome.Id,estimate.Id)])]);
     }
     private static Task<AutomaticStudyPreview> Preview(CoachingFixtures.Fixture f,AutomaticStudyPreviewRequest input)
@@ -56,12 +56,12 @@ public sealed class AutomaticCompletedCreditsAndDeadlineTests
     public async Task OldGlobalCreditIsConsumedOnceAcrossNewTopicSharesAndScopedCreditStaysOnItsTopic(bool oldScoped,int expectedRemaining)
     {
         await using var f=new CoachingFixtures.Fixture();await f.Seed();var input=await Input(f);
-        var topic=await f.Db.StudyCatalogTopics.SingleAsync();var outcome=await f.Db.Set<StudyCatalogOutcome>().SingleAsync();var old=await f.Db.Set<OutcomeDurationEstimate>().SingleAsync();
+        var topic=f.Db.Catalog<StudyCatalogTopic>().Single();var outcome=f.Db.Catalog<StudyCatalogOutcome>().Single();var old=f.Db.Catalog<OutcomeDurationEstimate>().Single();
         var second=StudyCatalogTopic.Create("test","second-credit-topic",topic.LessonId,topic.UnitId,"İkinci konu",null,2,40);second.SetActive(true);
         var mapping=StudyCatalogTopicOutcome.Create(second.Id,outcome.Id,"Aynı kazanımın ikinci kapsamı");mapping.Review(true,"İncelendi",f.User.UserId!.Value);
         var next=OutcomeDurationEstimate.Create(outcome.Id,2,20,30,10,"ReviewedStudy","Medium","Yeni süre sürümü",f.User.UserId);next.Publish();
-        f.Db.AddRange(second,mapping,next,StudyCatalogTopicOutcomeShare.Create(topic.Id,next,10,5,5,"İlk kapsam"),StudyCatalogTopicOutcomeShare.Create(second.Id,next,10,25,5,"İkinci kapsam"));
-        if(oldScoped)f.Db.AddRange(StudyCatalogTopicOutcomeShare.Create(topic.Id,old,10,15,5,"Eski ilk kapsam"),StudyCatalogTopicOutcomeShare.Create(second.Id,old,10,15,5,"Eski ikinci kapsam"));
+        TestCatalog.For(f.Db).AddRange(second, mapping, next, StudyCatalogTopicOutcomeShare.Create(topic.Id,next,10,5,5,"İlk kapsam"), StudyCatalogTopicOutcomeShare.Create(second.Id,next,10,25,5,"İkinci kapsam"));
+        if(oldScoped)TestCatalog.For(f.Db).AddRange(StudyCatalogTopicOutcomeShare.Create(topic.Id,old,10,15,5,"Eski ilk kapsam"), StudyCatalogTopicOutcomeShare.Create(second.Id,old,10,15,5,"Eski ikinci kapsam"));
         await f.Db.SaveChangesAsync();input=input with {Topics=[new(topic.Id,null,[new(outcome.Id,next.Id)]),new(second.Id,null,[new(outcome.Id,next.Id)])]};
         var result=await Preview(f,input);Assert.Equal(expectedRemaining,result.Schedule.ScheduledMinutes);Assert.Equal(60-expectedRemaining,result.CompletedOutcomeMinutes);
         Assert.All(result.Outcomes!,x=>Assert.True(x.Minutes>=0));Assert.Single(result.Outcomes!);Assert.Equal(second.Id,result.Outcomes![0].TopicId);

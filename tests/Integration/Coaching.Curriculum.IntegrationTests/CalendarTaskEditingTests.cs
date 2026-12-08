@@ -15,7 +15,7 @@ public sealed class CalendarTaskEditingTests
         await using var pg=await CoachingPostgres.Pg.Create();var f=pg.Data;await f.Seed();
         var revision=await f.Db.StudyPlanRevisions.SingleAsync();f.User.UserId=revision.StudentId;f.User.Roles=["Student"];
         var policy=new CoachingAccessPolicy(f.User);var service=new CoachingManualStudyPlanService(f.Db,policy,new CoachingAutomaticStudyPlanPreviewService(f.Db,policy, curriculum: CurriculumMirror.ExamsOf(f.Db)),new CoachingFixtures.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(f.Db));
-        var topic=await f.Db.StudyCatalogTopics.SingleAsync();var original=await f.Db.Set<StudyPlanTaskOutcome>().SingleAsync();
+        var topic=f.Db.Catalog<StudyCatalogTopic>().Single();var original=await f.Db.Set<StudyPlanTaskOutcome>().SingleAsync();
         var task=StudyPlanTask.Create(revision,new(2027,1,4),"Kazanımlı çalışma",30,topic.Id,true,"Kaynak",20);task.SetWeeklyPlacement(topic.LessonId,"Matematik",600);
         var link=StudyPlanTaskOutcome.Create(task.Id,original.OutcomeId,original.EstimateId,30,"Catalog");link.CaptureText("TEST","Korunan kazanım");
         f.Db.AddRange(task,link);await f.Db.SaveChangesAsync();f.Db.ChangeTracker.Clear();
@@ -89,7 +89,7 @@ public sealed class CalendarTaskEditingTests
         var revision=await f.Db.StudyPlanRevisions.SingleAsync();f.User.UserId=revision.StudentId;f.User.Roles=["Student"];
         var policy=new CoachingAccessPolicy(f.User);var service=new CoachingManualStudyPlanService(f.Db,policy,new CoachingAutomaticStudyPlanPreviewService(f.Db,policy, curriculum: CurriculumMirror.ExamsOf(f.Db)),new CoachingFixtures.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(f.Db));
         var before=System.Text.Json.JsonSerializer.Serialize(await f.Db.StudyPlanTasks.AsNoTracking().SingleAsync());
-        var lesson=(await f.Db.StudyCatalogTopics.SingleAsync()).LessonId;
+        var lesson=(f.Db.Catalog<StudyCatalogTopic>().Single()).LessonId;
         var input=new CalendarTaskSaveInput(revision.Version,"Konu tekrarı",new(2027,1,4),1080,30,lesson);
         var added=await service.SaveCalendarTaskAsync(revision.Id,null,input);
         var task=added.Tasks.Single(x=>x.Title==input.Title);Assert.Equal(lesson,task.WeeklyLessonId);

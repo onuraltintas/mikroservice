@@ -52,8 +52,7 @@ public sealed class WeeklyOutcomePlanFingerprintTests
         var draft = Fixed(WeeklyStudyDraft.Create(student), 23);
         draft.Replace("Europe/Istanbul", [new(Id(24), lesson.Id, lesson.Name, "LGS", DayOfWeek.Monday, 1080, 60), new(Id(25), lesson.Id, lesson.Name, "LGS", DayOfWeek.Thursday, 1110, 30)]);
         var context = Fixed(StudentLearningContext.Create(student, 2026, LearningPurpose.Lgs, 2027, null, null), 26);
-        f.Db.AddRange(lesson, unit, topic, second, edition, official, outcome, other, estimate, otherEstimate, mapping, otherMapping, plan, task, link, pinned, pinnedLink, draft, context,
-            Coaching.Domain.Profiles.CoachingStudentProfile.Create(student));
+        TestCatalog.For(f.Db).AddRange(lesson, unit, topic, second, edition, official, outcome, other, estimate, otherEstimate, mapping, otherMapping); f.Db.AddRange(plan, task, link, pinned, pinnedLink, draft, context, Coaching.Domain.Profiles.CoachingStudentProfile.Create(student));
         await f.Db.SaveChangesAsync();
         context = await f.Db.StudentLearningContexts.Include(x => x.CoursePreferences).SingleAsync();
         context.ReplaceSelections([StudentCoursePreference.Create(context.Id, lesson.Id, 2, 4)],

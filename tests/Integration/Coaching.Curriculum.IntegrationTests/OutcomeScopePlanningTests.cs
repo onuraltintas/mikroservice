@@ -40,15 +40,15 @@ public sealed class OutcomeScopePlanningTests
     private static async Task Verify(CoachingFixtures.Fixture f,bool scopedPinnedEstimate,int pinnedMinutes,int expectedNewMinutes,bool completed=false)
     {
         var service=await WeeklyOutcomePlanTests.Seed(f);
-        var topic=await f.Db.StudyCatalogTopics.SingleAsync();
-        var outcome=await f.Db.Set<StudyCatalogOutcome>().SingleAsync();
-        var oldEstimate=await f.Db.Set<OutcomeDurationEstimate>().SingleAsync();
+        var topic=f.Db.Catalog<StudyCatalogTopic>().Single();
+        var outcome=f.Db.Catalog<StudyCatalogOutcome>().Single();
+        var oldEstimate=f.Db.Catalog<OutcomeDurationEstimate>().Single();
         var second=StudyCatalogTopic.Create("test","scope-second",topic.LessonId,topic.UnitId,"İkinci bölüm",null,2);second.SetActive(true);
         var mapping=StudyCatalogTopicOutcome.Create(second.Id,outcome.Id,"İkinci bölüm kapsamı");mapping.Review(true,"İkinci bölüm kapsamı",f.User.UserId!.Value);
         var estimate=OutcomeDurationEstimate.Create(outcome.Id,2,20,30,10,"ReviewedStudy","Low","Kapsam payı test kaynağı",f.User.UserId);estimate.Publish();
         var firstShare=StudyCatalogTopicOutcomeShare.Create(topic.Id,estimate,10,10,0,"Birinci bölüm kapsamı");
         var secondShare=StudyCatalogTopicOutcomeShare.Create(second.Id,estimate,10,20,10,"İkinci bölüm kapsamı");
-        f.Db.AddRange(second,mapping,estimate,firstShare,secondShare);await f.Db.SaveChangesAsync();
+        TestCatalog.For(f.Db).AddRange(second, mapping, estimate, firstShare, secondShare);await f.Db.SaveChangesAsync();
         var firstRead=Assert.Single(await StudyOutcomeReader.ReadPublishedAsync(CurriculumMirror.ExamsOf(f.Db),topic.Id,2026,default));
         Assert.Equal(20,firstRead.TotalMinutes);Assert.True(firstRead.IsTopicShare);
         Assert.Equal(40,Assert.Single(await StudyOutcomeReader.ReadPublishedAsync(CurriculumMirror.ExamsOf(f.Db),second.Id,2026,default)).TotalMinutes);
@@ -76,6 +76,6 @@ public sealed class OutcomeScopePlanningTests
         Assert.Equal(completed?expectedNewMinutes:30,Assert.Single(preview.Schedule.Lessons).RequiredMinutes);
         Assert.Equal(1,Assert.Single(preview.Schedule.Lessons).OutcomeCount);
         Assert.Equal(pinnedMinutes,(await f.Db.StudyPlanTasks.SingleAsync(x=>x.Id==pinned.Id)).PlannedMinutes);
-        Assert.Equal(oldEstimate.Id,(await f.Db.Set<OutcomeDurationEstimate>().SingleAsync(x=>x.Id==oldEstimate.Id)).Id);
+        Assert.Equal(oldEstimate.Id,(f.Db.Catalog<OutcomeDurationEstimate>().Single(x=>x.Id==oldEstimate.Id)).Id);
     }
 }

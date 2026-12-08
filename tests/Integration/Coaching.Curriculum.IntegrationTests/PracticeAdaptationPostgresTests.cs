@@ -29,7 +29,7 @@ public sealed class PracticeAdaptationPostgresTests
             var plan = StudyPlanRevision.Create(student, Guid.NewGuid(), 1, profile.Name); plan.Activate();
             var task = StudyPlanTask.Create(plan, new(2026,10,19), "Önceki çalışma",30,topic.Id); task.Complete(30);
             var hours = StudyAvailability.Create(student,"Europe/Istanbul"); hours.ReplaceWindows([new(DayOfWeek.Wednesday,1080,1200),new(DayOfWeek.Thursday,1080,1200)]);
-            f.Db.AddRange(lesson,unit,topic,plan,task,hours);
+            TestCatalog.For(f.Db).AddRange(lesson, unit, topic); f.Db.AddRange(plan, task, hours);
             for (var i=1;i<=3;i++)
             {
                 var input = PracticeExamTests.Blank(profile);
@@ -55,17 +55,17 @@ public sealed class PracticeAdaptationPostgresTests
     public async Task TopicsComeInCurriculumUnitOrderWithSubTopicsInTheirParentsPlace()
     {
         await using var f = await Fixture.Create();
-        var lesson = StudyCatalogLesson.Create("order-test", "tyt-mat", "Matematik (TYT)", null, "TYT"); lesson.SetActive(true); f.Db.Add(lesson);
+        var lesson = StudyCatalogLesson.Create("order-test", "tyt-mat", "Matematik (TYT)", null, "TYT"); lesson.SetActive(true); TestCatalog.For(f.Db).Add(lesson);
         foreach (var (name, own, ranks) in new (string, int?, int[])[] { ("Veri", null, [16]), ("Uzay Geometri", null, [26]), ("Kümeler", null, [7]),
                      ("Üçgenler", null, [18]), ("Mantık", 6, [99]), ("Denklem ve Eşitsizlikler", null, [5, 1]) })
         {
-            var unit = StudyCatalogUnit.Create("order-test", "u-" + name, lesson.Id, name, own); unit.SetActive(true); f.Db.Add(unit);
+            var unit = StudyCatalogUnit.Create("order-test", "u-" + name, lesson.Id, name, own); unit.SetActive(true); TestCatalog.For(f.Db).Add(unit);
             foreach (var rank in ranks)
             {
                 var upper = StudyCatalogTopic.Create("order-test", $"p-{name}-{rank}", lesson.Id, unit.Id, $"{name} {rank}", null, rank); upper.SetActive(true);
                 // Two sub-topics whose own ranks cross the parents' ranks (2 under the first parent, 1 under the second).
                 var leaf = StudyCatalogTopic.Create("order-test", $"t-{name}-{rank}", lesson.Id, unit.Id, $"{name} {rank}.x", upper.Id, rank == 1 ? 2 : 1, 20); leaf.SetActive(true);
-                f.Db.AddRange(upper, leaf);
+                TestCatalog.For(f.Db).AddRange(upper, leaf);
             }
         }
         await f.Db.SaveChangesAsync(); f.Db.ChangeTracker.Clear();
@@ -97,7 +97,7 @@ public sealed class PracticeAdaptationPostgresTests
             var lesson = StudyCatalogLesson.Create("suffix-regression", i.ToString(), name, null, scope); lesson.SetActive(true);
             var unit = StudyCatalogUnit.Create("suffix-regression", i.ToString(), lesson.Id, "Ünite", 0); unit.SetActive(true);
             var topic = StudyCatalogTopic.Create("suffix-regression", i.ToString(), lesson.Id, unit.Id, "Konu", null, 0, 30); topic.SetActive(true);
-            f.Db.AddRange(lesson, unit, topic); await f.Db.SaveChangesAsync();
+            TestCatalog.For(f.Db).AddRange(lesson, unit, topic); await f.Db.SaveChangesAsync();
             Assert.Equal(expected, (await f.Service.TopicsAsync(exam, section, default)).Any(x => x.Id == topic.Id));
         }
     }
@@ -201,7 +201,7 @@ public sealed class PracticeAdaptationPostgresTests
         var fresh = (await f.Service.GetAsync(null, default)).Exams[0];
         await Assert.ThrowsAsync<ArgumentException>(() => f.Service.SaveAnalysisAsync(null, fresh.ExamId,
             new(fresh.Fingerprint, new([new("MAT", Guid.NewGuid(), 0, 1, 0, null)])), default));
-        (await f.Db.StudyCatalogTopics.SingleAsync(x => x.Id == f.Topic.Id)).SetActive(false); await f.Db.SaveChangesAsync();
+        (f.Db.Catalog<StudyCatalogTopic>().Single(x => x.Id == f.Topic.Id)).SetActive(false); await f.Db.SaveChangesAsync();
         Assert.Empty(await f.Service.TopicsAsync("LGS", "MAT", default));
     }
 

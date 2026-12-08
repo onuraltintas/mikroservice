@@ -149,8 +149,8 @@ public sealed class ExamSessionsPostgresTests
         var yds = StudyCatalogExam.Create("YDS", "YDS");
         yds.ReplaceSessions([new(null, new(2027, 3, 28), "2027/1", null, null), new(null, new(2027, 11, 21), "2027/2", null, null)]);
         var lesson = StudyCatalogLesson.Create("test", "yds-en", "YDS İngilizce", null, "YDS"); lesson.SetActive(true);
-        pg.Db.AddRange(yds, CoachingStudentProfile.Create(student)); await pg.Db.SaveChangesAsync();
-        pg.Db.Add(lesson); await pg.Db.SaveChangesAsync();
+        TestCatalog.For(pg.Db).AddRange(yds); pg.Db.AddRange(CoachingStudentProfile.Create(student)); await pg.Db.SaveChangesAsync();
+        TestCatalog.For(pg.Db).Add(lesson); await pg.Db.SaveChangesAsync();
         var weekly = WeeklyStudyDraft.Create(student); weekly.Replace("Europe/Istanbul", [new(Guid.NewGuid(), lesson.Id, lesson.Name, "YDS", DayOfWeek.Monday, 1080, 30)]);
         var context = StudentLearningContext.Create(student, 2026, LearningPurpose.Yds, 2027, null, null);
         pg.Db.AddRange(weekly, context); await pg.Db.SaveChangesAsync();
@@ -171,7 +171,7 @@ public sealed class ExamSessionsPostgresTests
         context.SetScope(2026, LearningPurpose.Yds, 2028, null, "English"); pg.Db.Update(context); await pg.Db.SaveChangesAsync();
         Assert.Equal(new StudentTodayExam("YDS", new(2028, 3, 28), 512, "Estimated"), await Exam());
         pg.Db.ChangeTracker.Clear();
-        var tracked = await pg.Db.Set<StudyCatalogExam>().Include(x => x.Sessions).SingleAsync(x => x.Code == "YDS");
+        var tracked = pg.Db.Catalog<StudyCatalogExam>().Single(x => x.Code == "YDS");
         tracked.ReplaceSessions([.. tracked.Sessions.Select(x => new StudyCatalogExamSessionInput(x.Id, x.Date, x.Label)), new(null, new(2028, 3, 26), "2028/1")]);
         await pg.Db.SaveChangesAsync();
         Assert.Equal(new StudentTodayExam("YDS", new(2028, 3, 26), 510, "Catalog"), await Exam());
