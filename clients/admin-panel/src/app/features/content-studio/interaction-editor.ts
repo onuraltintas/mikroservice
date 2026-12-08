@@ -143,9 +143,14 @@ export function newInteraction(type: string): Interaction {
         </fieldset> }
       @case ('numeric') {
         <fieldset class="grid"><legend>Doğru sayı</legend>
-          <label>Yanıt<input type="number" step="any" [ngModel]="v['answer']" (ngModelChange)="set('answer', $event)"></label>
+          @if (parameters().length) {
+            <label class="check wide"><input type="checkbox" [checked]="isFormula()" (change)="set('answer', $any($event.target).checked ? { formula: '' } : null)">Yanıt parametrelerden hesaplanır ({{ parameters().join(', ') }})</label>
+          }
+          @if (isFormula()) { <label>Formül<input [ngModel]="formula()" (ngModelChange)="set('answer', { formula: $event })" placeholder="ör. a*b + 2" spellcheck="false"></label> }
+          @else { <label>Yanıt<input type="number" step="any" [ngModel]="v['answer']" (ngModelChange)="set('answer', $event)"></label> }
           <label>Tolerans<input type="number" min="0" step="any" [ngModel]="v['tolerance']" (ngModelChange)="set('tolerance', $event)"></label>
           <label>Tolerans türü<select [ngModel]="v['toleranceKind']" (ngModelChange)="set('toleranceKind', $event)"><option value="absolute">Mutlak</option><option value="percent">Yüzde</option></select></label>
+          <label>Ondalık basamak<input type="number" min="0" max="10" [ngModel]="v['decimals']" (ngModelChange)="set('decimals', $event ?? undefined)"></label>
           <label>Birim<input maxlength="30" [ngModel]="v['unit'] ?? ''" (ngModelChange)="set('unit', $event || undefined)"></label>
         </fieldset> }
       @case ('essay') {
@@ -383,7 +388,7 @@ export function newInteraction(type: string): Interaction {
     }
   </div>`,
   styles: [`.ie fieldset{border:1px solid var(--ui-brand-soft);border-radius:.5rem;padding:.75rem;display:grid;gap:.5rem}
-    .ie .grid{grid-template-columns:repeat(auto-fit,minmax(10rem,1fr))}.choice{display:grid;grid-template-columns:auto 1fr auto;gap:.5rem;align-items:start}
+    .wide{grid-column:1/-1}.ie .grid{grid-template-columns:repeat(auto-fit,minmax(10rem,1fr))}.choice{display:grid;grid-template-columns:auto 1fr auto;gap:.5rem;align-items:start}
     label{display:grid;gap:.25rem}.radio,.check{display:flex;align-items:center;gap:.35rem;min-height:44px}
     input,select,textarea,button{font:inherit;border:1px solid var(--ui-brand);border-radius:.4rem;padding:.45rem;min-height:40px;box-sizing:border-box}
     textarea{width:100%;font-family:ui-monospace,monospace}button{cursor:pointer;background:transparent}.ghost{border-color:transparent}
@@ -399,6 +404,10 @@ export class InteractionEditorComponent {
   readonly resolve = input<AssetResolver>(() => Promise.reject());
   /** The gaps and hottext of the part's text (the stem of a one-part question, and the part's prompt). */
   readonly slots = input<{ gaps: string[]; hottext: { id: string; text?: string }[] }>({ gaps: [], hottext: [] });
+  /** The question's parameter names: a numeric answer may then be a formula of them. */
+  readonly parameters = input<string[]>([]);
+  readonly isFormula = computed(() => { const a = this.value()['answer']; return !!a && typeof a === 'object'; });
+  readonly formula = computed(() => ((this.value()['answer'] ?? {}) as { formula?: string }).formula ?? '');
   readonly imagePicker = input<(() => Promise<{ assetId: string; alt: string } | null>) | null>(null);
   readonly changed = output<Interaction>();
   readonly imageId = computed(() => ((this.value()['image'] as Record<string, string> | undefined) ?? {})['assetId'] ?? null);
