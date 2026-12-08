@@ -44,10 +44,14 @@ builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.C
 builder.Services.AddCustomAuthentication(builder.Configuration);
 builder.Services.AddAuthorization(options =>
 {
+    // ADR-002 F1: the system admin manages libraries; authors, reviewers and publishers work in the studio.
     options.AddPolicy(ContentPolicies.Admin, policy => policy.RequireAuthenticatedUser()
         .RequireRole("SystemAdmin")
-        .RequireAssertion(context => Guid.TryParse(context.User.FindFirstValue("sub"), out var id) && id != Guid.Empty));
+        .RequireAssertion(context => ContentAccess.HasUser(context.User)));
+    options.AddPolicy(ContentPolicies.Studio, policy => policy.RequireAuthenticatedUser()
+        .RequireAssertion(context => ContentAccess.HasUser(context.User) && ContentAccess.InStudio(context.User)));
 });
+builder.Services.AddSingleton(new ContentReviewOptions(builder.Configuration.GetValue("Content:Review:AllowSelfApproval", false)));
 builder.Services.AddGlobalExceptionHandler();
 builder.Services.AddHealthChecks().AddDbContextCheck<ContentDbContext>("content-db", tags: ["ready"]);
 

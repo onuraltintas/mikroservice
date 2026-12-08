@@ -53,13 +53,14 @@ public sealed class ContentApiTests : IAsyncLifetime
         await _postgres.DisposeAsync();
     }
 
-    private HttpClient Client(string? role)
+    private HttpClient Client(string? role, params string[] permissions)
     {
         var client = _factory.CreateClient();
         if (role is null) return client;
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(Secret)) { KeyId = "tests" };
         var token = new JwtSecurityToken(Issuer, Audience,
-            [new Claim("sub", Guid.NewGuid().ToString()), new Claim("email", "yazar@example.invalid"), new Claim(ClaimTypes.Role, role)],
+            [new Claim("sub", Guid.NewGuid().ToString()), new Claim("email", "yazar@example.invalid"), new Claim(ClaimTypes.Role, role),
+                ..permissions.Select(permission => new Claim("permission", permission))],
             expires: DateTime.UtcNow.AddMinutes(5), signingCredentials: new SigningCredentials(key, SecurityAlgorithms.HmacSha256));
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", new JwtSecurityTokenHandler().WriteToken(token));
         return client;
@@ -126,6 +127,51 @@ public sealed class ContentApiTests : IAsyncLifetime
         Assert.Contains("\"code\":\"lgs-matematik\"", list);
     }
 
+    // ADR-002 F1: content roles. Authors write and send, reviewers approve or send back (not their own work), publishers publish.
+    [Fact]
+    public async Task Authors_reviewers_and_publishers_each_do_their_part_and_an_author_cannot_approve_their_own_question()
+    {
+        const string author = "Permissions.Content.Author", review = "Permissions.Content.Review", publish = "Permissions.Content.Publish";
+        var writer = Client("Staff", author, review);
+        var reviewer = Client("Staff", review);
+        var publisher = Client("Staff", publish);
+        var onlyReview = Client("Staff", review);
+
+        var me = await Json(await writer.GetAsync("/api/content/v1/me"), HttpStatusCode.OK);
+        Assert.Equal((true, true, false, false), (me.GetProperty("canAuthor").GetBoolean(), me.GetProperty("canReview").GetBoolean(),
+            me.GetProperty("canPublish").GetBoolean(), me.GetProperty("canManageLibraries").GetBoolean()));
+        Assert.Equal(HttpStatusCode.Forbidden, (await writer.PostAsJsonAsync("/api/content/v1/libraries", new { code = "x-lib", name = "X" })).StatusCode);
+
+        var request = new { libraryId = ContentSeed.EduivmeLibraryId, type = "Question", title = "Kesir", schemaVersion = 1, body = QuestionJson("3/4", "2/6"), classification = Placed() };
+        Assert.Equal(HttpStatusCode.Forbidden, (await onlyReview.PostAsJsonAsync("/api/content/v1/items", request)).StatusCode);
+        var created = await Json(await writer.PostAsJsonAsync("/api/content/v1/items", request), HttpStatusCode.Created);
+        var id = created.GetProperty("id").GetGuid();
+        var revision = created.GetProperty("revision").GetInt32();
+        revision = (await Json(await writer.PutAsJsonAsync($"/api/content/v1/items/{id}/draft",
+            new { revision, schemaVersion = 1, body = QuestionJson("3/4", "2/6", "1/8") }), HttpStatusCode.OK)).GetProperty("revision").GetInt32();
+        Assert.Equal(HttpStatusCode.Forbidden, (await reviewer.PostAsJsonAsync($"/api/content/v1/items/{id}/actions/submit", new { revision })).StatusCode);
+        revision = (await Json(await writer.PostAsJsonAsync($"/api/content/v1/items/{id}/actions/submit", new { revision }), HttpStatusCode.OK)).GetProperty("revision").GetInt32();
+
+        var own = await writer.PostAsJsonAsync($"/api/content/v1/items/{id}/actions/approve", new { revision });
+        Assert.Equal(HttpStatusCode.BadRequest, own.StatusCode);
+        Assert.Contains("Content.SelfReview", await own.Content.ReadAsStringAsync());
+
+        var noReason = await reviewer.PostAsJsonAsync($"/api/content/v1/items/{id}/actions/request-changes", new { revision });
+        Assert.Equal(HttpStatusCode.BadRequest, noReason.StatusCode);
+        var back = await Json(await reviewer.PostAsJsonAsync($"/api/content/v1/items/{id}/actions/request-changes",
+            new { revision, note = "Çeldiriciler çok kolay." }), HttpStatusCode.OK);
+        Assert.Equal("Çeldiriciler çok kolay.", back.GetProperty("working").GetProperty("version").GetProperty("reviewNote").GetString());
+        revision = back.GetProperty("revision").GetInt32();
+        revision = (await Json(await writer.PostAsJsonAsync($"/api/content/v1/items/{id}/actions/submit", new { revision }), HttpStatusCode.OK)).GetProperty("revision").GetInt32();
+        var approved = await Json(await reviewer.PostAsJsonAsync($"/api/content/v1/items/{id}/actions/approve", new { revision }), HttpStatusCode.OK);
+        Assert.Equal("Approved", approved.GetProperty("working").GetProperty("version").GetProperty("status").GetString());
+        revision = approved.GetProperty("revision").GetInt32();
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await reviewer.PostAsJsonAsync($"/api/content/v1/items/{id}/actions/publish", new { revision })).StatusCode);
+        var published = await Json(await publisher.PostAsJsonAsync($"/api/content/v1/items/{id}/actions/publish", new { revision }), HttpStatusCode.OK);
+        Assert.Equal(1, published.GetProperty("publishedVersionNo").GetInt32());
+    }
+
     private static async Task<JsonElement> Json(HttpResponseMessage response, HttpStatusCode expected)
     {
         var text = await response.Content.ReadAsStringAsync();
@@ -166,7 +212,8 @@ public sealed class ContentApiTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
 
         foreach (var action in new[] { "submit", "approve", "publish" })
-            revision = (await Json(await admin.PostAsJsonAsync($"/api/content/v1/items/{id}/actions/{action}", new { revision }), HttpStatusCode.OK))
+            // ADR-002 F1: another person approves (the author cannot approve their own work).
+            revision = (await Json(await (action == "approve" ? Client("SystemAdmin") : admin).PostAsJsonAsync($"/api/content/v1/items/{id}/actions/{action}", new { revision }), HttpStatusCode.OK))
                 .GetProperty("revision").GetInt32();
 
         var draft = await Json(await admin.PostAsJsonAsync($"/api/content/v1/items/{id}/actions/new-draft", new { revision }), HttpStatusCode.OK);

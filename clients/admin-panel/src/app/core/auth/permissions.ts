@@ -40,5 +40,9 @@ export const ADMIN_PERMISSIONS = {
   notificationTemplates: 'Permissions.Notifications.Templates',
   operationsView: 'Permissions.Operations.View',
   privacyView: 'Permissions.Privacy.View',
-  privacyManage: 'Permissions.Privacy.Manage'
+  privacyManage: 'Permissions.Privacy.Manage',
+  // ADR-002 F1: content studio roles.
+  contentAuthor: 'Permissions.Content.Author',
+  contentReview: 'Permissions.Content.Review',
+  contentPublish: 'Permissions.Content.Publish'
 } as const;

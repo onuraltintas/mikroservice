@@ -61,6 +61,17 @@ public static class PlatformPermissions
         public const string Manage = "Permissions.Privacy.Manage";
     }
 
+    /// <summary>
+    /// ADR-002 F1 (09.12.2026): the content studio. Authors write and send to review, reviewers approve or send back
+    /// (never their own work), publishers publish and retire. The system admin has all three.
+    /// </summary>
+    public static class Content
+    {
+        public const string Author = "Permissions.Content.Author";
+        public const string Review = "Permissions.Content.Review";
+        public const string Publish = "Permissions.Content.Publish";
+    }
+
     public static IReadOnlyList<string> GetAll() =>
     [
         Institutions.View,
@@ -88,6 +99,9 @@ public static class PlatformPermissions
         Notifications.Templates,
         Operations.View,
         Privacy.View,
-        Privacy.Manage
+        Privacy.Manage,
+        Content.Author,
+        Content.Review,
+        Content.Publish
     ];
 }

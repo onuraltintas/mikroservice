@@ -86,6 +86,7 @@ public sealed class ContentDbContext(DbContextOptions<ContentDbContext> options)
             entity.Property(version => version.Body).HasColumnType("jsonb").IsRequired();
             entity.Property(version => version.ContentHash).HasMaxLength(64).IsFixedLength().IsRequired();
             entity.Property(version => version.Status).HasConversion<string>().HasMaxLength(20);
+            entity.Property(version => version.ReviewNote).HasMaxLength(ContentVersion.MaxReviewNoteLength);
             entity.HasIndex(version => new { version.ContentItemId, version.VersionNo }).IsUnique();
             entity.HasIndex(version => version.ContentItemId, "ux_versions_one_open").IsUnique().HasFilter(OpenVersionFilter);
             entity.HasIndex(version => version.ContentHash);
