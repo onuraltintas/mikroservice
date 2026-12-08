@@ -116,6 +116,24 @@ describe('İçerik Stüdyosu', () => {
     });
   });
 
+  describe('new shared text', () => {
+    it('creates a stimulus body when opened for a shared text', () => {
+      TestBed.configureTestingModule({ imports: [ContentNewPage], providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({ tur: 'ortak-metin' }) } } }] });
+      const fixture = TestBed.createComponent(ContentNewPage); fixture.detectChanges();
+      const http = TestBed.inject(HttpTestingController);
+      http.expectOne(r => r.url.endsWith('/content/v1/libraries')).flush([{ id: 'lib', code: 'ortak', name: 'Ortak', ownerType: 'Platform', isActive: true }]);
+      http.match(r => r.url.includes('/curriculum/')).forEach(r => r.flush([]));
+      expect(fixture.nativeElement.textContent).toContain('Yeni ortak metin');
+      const page = fixture.componentInstance;
+      page.title = 'Pasta metni'; page.classification.set({ ...emptyClassification(), lessonId: 'l1' });
+      page.create();
+      const create = http.expectOne(r => r.method === 'POST' && r.url.endsWith('/content/v1/items'));
+      expect(create.request.body.type).toBe('Stimulus');
+      expect(create.request.body.body).toEqual({ content: { type: 'doc', content: [] }, lineNumbers: false });
+    });
+  });
+
   describe('new question', () => {
     it('creates the question with its classification and an empty body of the chosen type', () => {
       TestBed.configureTestingModule({ imports: [ContentNewPage], providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])] });
@@ -191,6 +209,24 @@ describe('İçerik Stüdyosu', () => {
       page.act('request-changes');
       const call = http.expectOne(r => r.url.endsWith('/items/i1/actions/request-changes'));
       expect(call.request.body).toEqual({ revision: 3, note: 'Şık C de doğru olabilir' });
+    });
+
+    it('links a published shared text and computes a numeric answer from parameters', () => {
+      const { http, page } = setup(me(), item('Draft', { ...newQuestionBody('numeric') }));
+      page.findStimuli();
+      const search = http.expectOne(r => r.url.endsWith('/content/v1/items') && r.params.get('type') === 'Stimulus');
+      expect(search.request.params.get('status')).toBe('Published');
+      search.flush({ total: 1, page: 1, pageSize: 20, items: [{ id: 's1', title: 'Pasta metni', publishedVersionNo: 2 }] });
+      page.linkStimulus('s1', 'Pasta metni', 2);
+      expect((page.body() as Record<string, unknown>)['stimulus']).toEqual({ contentId: 's1', versionNo: 2 });
+      const preview = http.expectOne(r => r.url.endsWith('/items/s1/preview'));
+      expect(preview.request.params.get('versionNo')).toBe('2');
+      preview.flush({ contentItemId: 's1', versionNo: 2, type: 'Stimulus', title: 'Pasta metni', withAnswers: false, body: { content: doc('Pasta') }, assets: [] });
+      expect(page.stimulusDoc()).toEqual(doc('Pasta'));
+      page.addParameter(); page.addParameter();
+      expect(page.parameterNames()).toEqual(['a', 'b']);
+      page.removeParameter(0); page.removeParameter(0);
+      expect((page.body() as Record<string, unknown>)['parameters']).toBeUndefined();
     });
 
     it('shows each rule the server turned down', () => {

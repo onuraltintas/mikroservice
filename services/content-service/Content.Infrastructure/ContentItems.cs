@@ -129,7 +129,7 @@ public sealed class ContentItems(ContentDbContext db, TimeProvider clock, ICurri
                 case ContentItemAction.Submit:
                     // A place that went passive since it was chosen keeps the question out of review.
                     var placement = await PlacementIssuesAsync(item.Classification, cancellationToken);
-                    placement = [.. placement, .. await AssetIssuesAsync(item, cancellationToken)];
+                    placement = [.. placement, .. await AssetIssuesAsync(item, cancellationToken), .. await StimulusIssuesAsync(item, cancellationToken)];
                     if (placement.Count > 0)
                     {
                         var all = item.ReviewIssues().Concat(placement).ToArray();
@@ -261,6 +261,32 @@ public sealed class ContentItems(ContentDbContext db, TimeProvider clock, ICurri
                     break;
             }
         }
+    }
+
+    /// <summary>
+    /// ADR-002 F1: a question linked to a shared text (stimulus: contentId, versionNo) reads a published version of an
+    /// existing shared text; anything else keeps it out of review.
+    /// </summary>
+    private async Task<IReadOnlyList<BodyIssue>> StimulusIssuesAsync(ContentItem item, CancellationToken cancellationToken)
+    {
+        if (item.Type != ContentType.Question || item.OpenVersion is not { } open) return [];
+        Guid contentId; int versionNo;
+        using (var document = JsonDocument.Parse(open.Body))
+        {
+            if (!document.RootElement.TryGetProperty("stimulus", out var link) || link.ValueKind != JsonValueKind.Object) return [];
+            if (!link.TryGetProperty("contentId", out var idValue) || !Guid.TryParse(idValue.GetString(), out contentId)
+                || !link.TryGetProperty("versionNo", out var noValue) || !noValue.TryGetInt32(out versionNo)) return [];
+        }
+        var linked = await (from version in db.Versions
+                            join linkedItem in db.Items on version.ContentItemId equals linkedItem.Id
+                            where version.ContentItemId == contentId && version.VersionNo == versionNo
+                            select new { linkedItem.Type, version.Status }).FirstOrDefaultAsync(cancellationToken);
+        if (linked is null || linked.Type != ContentType.Stimulus)
+            return [new BodyIssue(BodyIssueLevel.Completeness, "$.stimulus", "Question.StimulusMissing", "Bağlı ortak metin bulunamadı; yeniden bağlayın.")];
+        if (linked.Status != ContentStatus.Published)
+            return [new BodyIssue(BodyIssueLevel.Completeness, "$.stimulus", "Question.StimulusNotPublished",
+                "Bağlı ortak metnin bu sürümü yayında değil; yayımlanmış sürümüne yeniden bağlayın.")];
+        return [];
     }
 
     private static string BodyText(JsonElement body) =>

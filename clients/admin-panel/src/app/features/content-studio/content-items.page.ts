@@ -15,6 +15,7 @@ const TYPE_LABELS: Record<string, string> = { Question: 'Soru', Stimulus: 'Ortak
     <div class="row"><h2 id="items-title">İçerik Stüdyosu</h2><span class="spacer"></span>
       @if (me()?.canAuthor) {
         <a class="button" routerLink="/dashboard/icerik/ice-aktar">Excel'den aktar</a>
+        <a class="button" routerLink="/dashboard/icerik/yeni" [queryParams]="{ tur: 'ortak-metin' }">Yeni ortak metin</a>
         <a class="button primary" routerLink="/dashboard/icerik/yeni">Yeni soru</a>
       }
     </div>
@@ -22,6 +23,7 @@ const TYPE_LABELS: Record<string, string> = { Question: 'Soru', Stimulus: 'Ortak
       <label>Ara<input name="q" type="search" [(ngModel)]="filters.search" placeholder="Başlıkta ara"></label>
       <label>Kütüphane<select name="lib" [(ngModel)]="filters.libraryId"><option [ngValue]="null">Hepsi</option>
         @for (l of libraries(); track l.id) { <option [ngValue]="l.id">{{ l.name }}</option> }</select></label>
+      <label>Tür<select name="type" [(ngModel)]="filters.type"><option value="Question">Sorular</option><option value="Stimulus">Ortak metinler</option></select></label>
       <label>Durum<select name="status" [(ngModel)]="filters.status"><option [ngValue]="null">Hepsi</option>
         @for (s of statuses; track s[0]) { <option [ngValue]="s[0]">{{ s[1] }}</option> }</select></label>
       <label>Sınıf<select name="grade" [(ngModel)]="filters.grade"><option [ngValue]="null">Hepsi</option>
@@ -78,15 +80,15 @@ export class ContentItemsPage implements OnInit {
   readonly error = signal('');
   readonly statuses = Object.entries(STATUS_LABELS);
   readonly grades = Array.from({ length: 12 }, (_, i) => i + 1);
-  filters: { search: string; libraryId: string | null; status: ContentStatus | null; grade: number | null; difficulty: number | null; page: number } =
-    { search: '', libraryId: null, status: null, grade: null, difficulty: null, page: 1 };
+  filters: { search: string; type: string; libraryId: string | null; status: ContentStatus | null; grade: number | null; difficulty: number | null; page: number } =
+    { search: '', type: 'Question', libraryId: null, status: null, grade: null, difficulty: null, page: 1 };
 
   ngOnInit() {
     this.studio.me().pipe(takeUntilDestroyed(this.destroy)).subscribe({ next: x => this.me.set(x), error: () => undefined });
     this.studio.libraries().pipe(takeUntilDestroyed(this.destroy)).subscribe({ next: x => this.libraries.set(x), error: () => undefined });
     this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroy)).subscribe(q => {
       const num = (k: string) => q.get(k) && Number.isFinite(+q.get(k)!) ? +q.get(k)! : null;
-      this.filters = { search: q.get('q') ?? '', libraryId: q.get('library'), status: q.get('status') as ContentStatus | null, grade: num('grade'),
+      this.filters = { search: q.get('q') ?? '', type: q.get('type') === 'Stimulus' ? 'Stimulus' : 'Question', libraryId: q.get('library'), status: q.get('status') as ContentStatus | null, grade: num('grade'),
         difficulty: num('difficulty'), page: Math.max(1, num('page') ?? 1) };
       this.load();
     });
@@ -97,18 +99,18 @@ export class ContentItemsPage implements OnInit {
   typeLabel(type: string) { return TYPE_LABELS[type] ?? type; }
   statusLabel(status: ContentStatus) { return STATUS_LABELS[status] ?? status; }
   search() { this.navigate({ ...this.filters, page: 1 }); }
-  clear() { this.navigate({ search: '', libraryId: null, status: null, grade: null, difficulty: null, page: 1 }); }
+  clear() { this.navigate({ search: '', type: this.filters.type, libraryId: null, status: null, grade: null, difficulty: null, page: 1 }); }
   go(page: number) { this.navigate({ ...this.filters, page }); }
 
   private navigate(f: typeof this.filters) {
-    this.router.navigate([], { relativeTo: this.route, queryParams: { q: f.search || null, library: f.libraryId, status: f.status, grade: f.grade,
+    this.router.navigate([], { relativeTo: this.route, queryParams: { q: f.search || null, type: f.type === 'Stimulus' ? 'Stimulus' : null, library: f.libraryId, status: f.status, grade: f.grade,
       difficulty: f.difficulty, page: f.page > 1 ? f.page : null } });
   }
 
   private load() {
     const f = this.filters;
     this.loading.set(true); this.error.set('');
-    this.studio.items({ search: f.search || null, libraryId: f.libraryId, status: f.status, grade: f.grade, difficulty: f.difficulty, type: 'Question',
+    this.studio.items({ search: f.search || null, libraryId: f.libraryId, status: f.status, grade: f.grade, difficulty: f.difficulty, type: f.type,
       page: f.page, pageSize: 50 }).pipe(takeUntilDestroyed(this.destroy))
       .subscribe({ next: p => { this.page.set(p); this.loading.set(false); }, error: e => { this.error.set(problemText(e)); this.loading.set(false); } });
   }

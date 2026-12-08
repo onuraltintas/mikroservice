@@ -470,6 +470,44 @@ public sealed class ContentApiTests : IAsyncLifetime
 
     private static readonly Guid LessonId = FakeCurriculum.Lesson;
 
+    [Fact]
+    public async Task A_question_linked_to_a_shared_text_goes_to_review_only_when_that_version_is_published()
+    {
+        var admin = Client("SystemAdmin");
+        var stimulus = await Json(await admin.PostAsJsonAsync("/api/content/v1/items", new
+        {
+            libraryId = ContentSeed.EduivmeLibraryId, type = "Stimulus", title = "Kesir tablosu", schemaVersion = 1,
+            body = new { content = Doc("Bir pastanın 3/4'ü yendi."), lineNumbers = true }, classification = Placed()
+        }), HttpStatusCode.Created);
+        var stimulusId = stimulus.GetProperty("id").GetGuid();
+
+        var question = await Json(await admin.PostAsJsonAsync("/api/content/v1/items", new
+        {
+            libraryId = ContentSeed.EduivmeLibraryId, type = "Question", title = "Pasta sorusu", schemaVersion = 1,
+            body = new { stem = Doc("Kalan kısım kaçtır?"), stimulus = new { contentId = stimulusId, versionNo = 1 },
+                parts = new[] { new { id = "a", points = 1, interaction = new { type = "single", correct = "c0",
+                    choices = new[] { new { id = "c0", content = Doc("1/4") }, new { id = "c1", content = Doc("1/2") } } } } } },
+            classification = Placed()
+        }), HttpStatusCode.Created);
+        var questionId = question.GetProperty("id").GetGuid();
+
+        var early = await admin.PostAsJsonAsync($"/api/content/v1/items/{questionId}/actions/submit", new { revision = question.GetProperty("revision").GetInt32() });
+        Assert.Equal(HttpStatusCode.BadRequest, early.StatusCode);
+        Assert.Contains("Question.StimulusNotPublished", await early.Content.ReadAsStringAsync());
+
+        var revision = stimulus.GetProperty("revision").GetInt32();
+        foreach (var action in new[] { "submit", "approve", "publish" })
+            revision = (await Json(await (action == "approve" ? Client("SystemAdmin") : admin).PostAsJsonAsync($"/api/content/v1/items/{stimulusId}/actions/{action}", new { revision }), HttpStatusCode.OK))
+                .GetProperty("revision").GetInt32();
+
+        var submitted = await Json(await admin.PostAsJsonAsync($"/api/content/v1/items/{questionId}/actions/submit",
+            new { revision = question.GetProperty("revision").GetInt32() }), HttpStatusCode.OK);
+        Assert.Equal("InReview", submitted.GetProperty("working").GetProperty("version").GetProperty("status").GetString());
+
+        var stimuli = await Json(await admin.GetAsync("/api/content/v1/items?type=Stimulus&status=Published"), HttpStatusCode.OK);
+        Assert.Contains(stimuli.GetProperty("items").EnumerateArray(), row => row.GetProperty("id").GetGuid() == stimulusId);
+    }
+
     private static object Doc(string text) => new { type = "doc", content = new[] { new { type = "paragraph", content = new[] { new { type = "text", text } } } } };
 
     private static object QuestionJson(params string[] choices) => new

@@ -4,15 +4,17 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { firstValueFrom } from 'rxjs';
-import { BodyIssue, Classification, ContentItem, ContentMe, ContentStatus, ContentStudioService, ItemAction, JsonDoc, STATUS_LABELS, emptyClassification } from './content-studio.service';
-import { RichTextComponent, slotsOf } from './rich-text';
+import { BodyIssue, Classification, ContentItem, ContentMe, ContentItemRow, ContentStatus, ContentStudioService, ItemAction, JsonDoc, STATUS_LABELS, emptyClassification } from './content-studio.service';
+import { RichTextComponent, RichViewComponent, slotsOf } from './rich-text';
 import { INTERACTIONS, Interaction, InteractionEditorComponent, newInteraction, slotKind } from './interaction-editor';
 import { ClassificationPickerComponent } from './classification-picker';
 import { QuestionPreviewComponent } from './question-preview';
 import { STUDIO_STYLES, problemIssues, problemText } from './studio-ui';
 
 type Part = { id: string; points: number; prompt?: JsonDoc; interaction: Interaction };
-type QuestionBody = { stem: JsonDoc; parts: Part[]; solution?: JsonDoc; hint?: JsonDoc } & Record<string, unknown>;
+type Parameter = { name: string; min: number; max: number; step: number };
+type QuestionBody = { stem: JsonDoc; parts: Part[]; solution?: JsonDoc; hint?: JsonDoc; stimulus?: { contentId: string; versionNo: number };
+  parameters?: Parameter[] } & Record<string, unknown>;
 type Tab = 'question' | 'classification' | 'details' | 'history';
 
 /**
@@ -21,7 +23,7 @@ type Tab = 'question' | 'classification' | 'details' | 'history';
  */
 @Component({
   selector: 'app-content-editor', standalone: true,
-  imports: [FormsModule, RouterLink, DatePipe, RichTextComponent, InteractionEditorComponent, ClassificationPickerComponent, QuestionPreviewComponent],
+  imports: [FormsModule, RouterLink, DatePipe, RichTextComponent, RichViewComponent, InteractionEditorComponent, ClassificationPickerComponent, QuestionPreviewComponent],
   template: `<section class="studio" aria-labelledby="editor-title">
     @if (item(); as it) {
       <header class="row">
@@ -55,6 +57,29 @@ type Tab = 'question' | 'classification' | 'details' | 'history';
               @if (question(); as q) {
                 <div class="card"><h3>Soru kökü</h3>
                   <app-rich-text label="Soru kökü" [value]="q.stem" [resolve]="resolver" [imagePicker]="picker" [slotTools]="q.parts.length === 1 ? kindOf(q.parts[0]) : null" (changed)="patch({ stem: $event })" /></div>
+                <div class="card"><div class="row"><h3>Ortak metin (bağlam)</h3><span class="spacer"></span>
+                    @if (q.stimulus) { <button type="button" (click)="patch({ stimulus: undefined })">Bağlantıyı kaldır</button> }
+                    <button type="button" (click)="findStimuli()">{{ q.stimulus ? 'Değiştir' : 'Bağla' }}</button></div>
+                  @if (q.stimulus) { <p>Bağlı: <strong>{{ stimulusTitle() ?? 'ortak metin' }}</strong>, sürüm {{ q.stimulus.versionNo }}</p> }
+                  @else { <p class="muted">Bu soru birden çok sorunun birlikte okuduğu bir metne bağlı değil.</p> }
+                  @if (stimuli(); as list) {
+                    <label>Yayımlanmış ortak metinlerde ara<input type="search" [(ngModel)]="stimulusSearch" (ngModelChange)="findStimuli()"></label>
+                    <ul class="pick">@for (x of list; track x.id) {
+                      <li><button type="button" (click)="linkStimulus(x.id, x.title, x.publishedVersionNo!)">{{ x.title }} <small>sürüm {{ x.publishedVersionNo }}</small></button></li>
+                    } @empty { <li class="muted">Yayımlanmış ortak metin bulunamadı.</li> }</ul>
+                  }
+                </div>
+                <details class="card" [open]="(q.parameters ?? []).length > 0"><summary><strong>Parametreler</strong> <small>(her öğrenciye farklı sayılar)</small></summary>
+                  <p class="muted">Metinde parametreyi <code>{{ '{' }}a{{ '}' }}</code> biçiminde yazın; sayısal yanıtta formül kullanın (ör. <code>a*b</code>).</p>
+                  @for (prm of q.parameters ?? []; track $index; let i = $index) {
+                    <div class="params"><input aria-label="Ad" maxlength="10" [ngModel]="prm.name" (ngModelChange)="setParameter(i, { name: $event })">
+                      <input type="number" step="any" aria-label="En küçük" [ngModel]="prm.min" (ngModelChange)="setParameter(i, { min: $event })">
+                      <input type="number" step="any" aria-label="En büyük" [ngModel]="prm.max" (ngModelChange)="setParameter(i, { max: $event })">
+                      <input type="number" step="any" min="0" aria-label="Adım" [ngModel]="prm.step" (ngModelChange)="setParameter(i, { step: $event })">
+                      <button type="button" (click)="removeParameter(i)" [attr.aria-label]="prm.name + ' parametresini kaldır'">✕</button></div>
+                  }
+                  <button type="button" (click)="addParameter()" [disabled]="(q.parameters ?? []).length >= 10">Parametre ekle</button>
+                </details>
                 @for (p of q.parts; track p.id; let n = $index) {
                   <div class="card">
                     <div class="row"><h3>{{ q.parts.length > 1 ? (n + 1) + '. bölüm' : 'Yanıt' }}</h3><span class="spacer"></span>
@@ -66,7 +91,7 @@ type Tab = 'question' | 'classification' | 'details' | 'history';
                     @if (q.parts.length > 1) {
                       <app-rich-text [label]="(n + 1) + '. bölümün sorusu'" [compact]="true" [value]="p.prompt" [resolve]="resolver" [slotTools]="kindOf(p)" (changed)="setPart(n, { prompt: $event })" />
                     }
-                    <app-interaction-editor [value]="p.interaction" [resolve]="resolver" [slots]="slotsFor(q, n)" [imagePicker]="picker" (changed)="setPart(n, { interaction: $event })" />
+                    <app-interaction-editor [value]="p.interaction" [resolve]="resolver" [slots]="slotsFor(q, n)" [parameters]="parameterNames()" [imagePicker]="picker" (changed)="setPart(n, { interaction: $event })" />
                   </div>
                 }
                 <div class="row"><button type="button" (click)="addPart()" [disabled]="q.parts.length >= 10">Bölüm ekle (çok bölümlü soru)</button></div>
@@ -74,6 +99,11 @@ type Tab = 'question' | 'classification' | 'details' | 'history';
                   <app-rich-text label="Çözüm" [value]="q.solution" [resolve]="resolver" [imagePicker]="picker" (changed)="patch({ solution: $event })" /></div>
                 <div class="card"><h3>İpucu <small>(isteğe bağlı)</small></h3>
                   <app-rich-text label="İpucu" [compact]="true" [value]="q.hint" [resolve]="resolver" (changed)="patch({ hint: $event })" /></div>
+              } @else if (it.type === 'Stimulus' && body()) {
+                <div class="card"><h3>Ortak metin</h3>
+                  <app-rich-text label="Ortak metin" [value]="$any(body()!['content'])" [resolve]="resolver" [imagePicker]="picker" (changed)="patch({ content: $event })" />
+                  <label class="check"><input type="checkbox" [checked]="!!body()!['lineNumbers']" (change)="patch({ lineNumbers: $any($event.target).checked })">Satır numaralarını göster (metne satırla atıf yapan sorular için)</label>
+                </div>
               } @else {
                 <div class="card"><h3>İçerik (JSON)</h3><p class="muted">Bu içerik türünün düzenleyicisi sonraki adımda geliyor.</p>
                   <textarea rows="16" spellcheck="false" [ngModel]="rawJson()" (ngModelChange)="setRaw($event)"></textarea></div>
@@ -83,7 +113,11 @@ type Tab = 'question' | 'classification' | 'details' | 'history';
               <aside class="card preview" aria-label="Önizleme">
                 <div class="row"><h3>Öğrenci önizlemesi</h3><span class="spacer"></span>
                   <label class="check"><input type="checkbox" [checked]="previewAnswers()" (change)="previewAnswers.set($any($event.target).checked)">Yanıtları göster</label></div>
-                <app-question-preview [value]="body()" [answers]="previewAnswers()" [resolve]="resolver" />
+                @if (it.type === 'Stimulus') { <app-rich-view [doc]="$any(body())?.['content']" [resolve]="resolver" [class.numbered]="!!$any(body())?.['lineNumbers']" /> }
+                @else {
+                  @if (stimulusDoc(); as sd) { <div class="stimulus"><app-rich-view [doc]="sd" [resolve]="resolver" /></div> }
+                  <app-question-preview [value]="body()" [answers]="previewAnswers()" [resolve]="resolver" />
+                }
               </aside>
             }
           </div>
@@ -142,7 +176,11 @@ type Tab = 'question' | 'classification' | 'details' | 'history';
     .preview{position:sticky;top:1rem;max-height:calc(100vh - 2rem);overflow:auto}
     @media (max-width: 1100px){.split{grid-template-columns:minmax(0,1fr)}.preview{position:static;max-height:none}}
     .notice{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}.review{position:sticky;bottom:0;z-index:1;background:var(--ui-surface,#fff)}
-    [inert]{opacity:.7}`]
+    [inert]{opacity:.7}.pick{list-style:none;padding:0;display:grid;gap:.25rem;max-height:14rem;overflow:auto}.pick button{width:100%;justify-content:flex-start}
+    .params{display:grid;grid-template-columns:6rem repeat(3,minmax(0,1fr)) auto;gap:.4rem;margin:.25rem 0}
+    .stimulus{border-left:3px solid var(--ui-brand-soft);padding-left:.75rem;margin-bottom:.75rem}
+    .numbered .rv{counter-reset:line}.numbered .rv>p{counter-increment:line;position:relative;padding-left:2.2rem}
+    .numbered .rv>p::before{content:counter(line);position:absolute;left:0;width:1.8rem;text-align:right;color:var(--ui-text-muted);font-size:.8rem}`]
 })
 export class ContentEditorPage implements OnInit {
   private readonly studio = inject(ContentStudioService);
@@ -177,6 +215,12 @@ export class ContentEditorPage implements OnInit {
     const b = this.body();
     return this.item()?.type === 'Question' && b && Array.isArray(b['parts']) ? b as unknown as QuestionBody : null;
   });
+  readonly stimuli = signal<ContentItemRow[] | null>(null);
+  readonly stimulusTitle = signal<string | null>(null);
+  readonly stimulusDoc = signal<unknown>(null);
+  readonly parameterNames = computed(() => (this.question()?.parameters ?? []).map(p => p.name).filter(Boolean));
+  stimulusSearch = '';
+  private stimulusLoaded = '';
   readonly rawJson = computed(() => JSON.stringify(this.body(), null, 2));
   readonly needsNote = computed(() => this.status() === 'InReview' && !!this.me()?.canReview);
   readonly noteRequired = computed(() => this.needsNote());
@@ -241,6 +285,39 @@ export class ContentEditorPage implements OnInit {
     const q = this.question(); if (!q || !window.confirm('Bu bölüm silinsin mi?')) return;
     this.patch({ parts: q.parts.filter((_, i) => i !== index) });
   }
+  /** The published shared texts an author can link (their published version is the one the question reads). */
+  findStimuli() {
+    this.studio.items({ type: 'Stimulus', status: 'Published', search: this.stimulusSearch.trim() || null, pageSize: 20 }).pipe(takeUntilDestroyed(this.destroy))
+      .subscribe({ next: page => this.stimuli.set(page.items.filter(x => x.publishedVersionNo)), error: e => this.error.set(problemText(e)) });
+  }
+  linkStimulus(id: string, title: string, versionNo: number) {
+    this.patch({ stimulus: { contentId: id, versionNo } }); this.stimulusTitle.set(title); this.stimuli.set(null); this.loadStimulus();
+  }
+  /** The linked text for the preview, read once per link. */
+  private loadStimulus() {
+    const link = this.question()?.stimulus;
+    const key = link ? `${link.contentId}/${link.versionNo}` : '';
+    if (key === this.stimulusLoaded) return;
+    this.stimulusLoaded = key; this.stimulusDoc.set(null);
+    if (!link) return;
+    this.studio.preview(link.contentId, false, link.versionNo).pipe(takeUntilDestroyed(this.destroy)).subscribe({
+      next: p => { this.stimulusDoc.set(p.body['content'] ?? null); this.stimulusTitle.set(p.title); }, error: () => this.stimulusDoc.set(null)
+    });
+  }
+
+  setParameter(index: number, change: Partial<Parameter>) {
+    this.patch({ parameters: (this.question()?.parameters ?? []).map((p, i) => i === index ? { ...p, ...change } : p) });
+  }
+  addParameter() {
+    const list = this.question()?.parameters ?? []; const used = new Set(list.map(p => p.name));
+    const name = [...'abcdefghijklmnopqrstuvwxyz'].find(c => !used.has(c)) ?? 'p' + list.length;
+    this.patch({ parameters: [...list, { name, min: 1, max: 10, step: 1 }] });
+  }
+  removeParameter(index: number) {
+    const list = (this.question()?.parameters ?? []).filter((_, i) => i !== index);
+    this.patch({ parameters: list.length ? list : undefined });
+  }
+
   kindOf(part: Part) { return slotKind(part.interaction.type); }
 
   /** The gaps and hottext a part can use: the stem's too when the question has one part (as the server reads them). */
@@ -259,7 +336,7 @@ export class ContentEditorPage implements OnInit {
     const it = this.item(); if (it) this.studio.drafts.write(it.id, it.revision, body);
   }
 
-  restore() { const r = this.restorable(); if (r) { this.body.set(r.body as Record<string, unknown>); this.dirty.set(true); } this.restorable.set(null); }
+  restore() { const r = this.restorable(); if (r) { this.body.set(r.body as Record<string, unknown>); this.dirty.set(true); this.loadStimulus(); } this.restorable.set(null); }
   discard() { this.studio.drafts.clear(this.id); this.restorable.set(null); }
 
   save() {
@@ -305,7 +382,7 @@ export class ContentEditorPage implements OnInit {
   }
 
   private apply(item: ContentItem) {
-    this.item.set(item); this.body.set(item.working.body); this.dirty.set(false);
+    this.item.set(item); this.body.set(item.working.body); this.dirty.set(false); this.loadStimulus();
     this.classification.set(item.classification.classification); this.classificationDirty.set(false);
     this.details = { title: item.title, sourceKind: item.sourceKind, sourceUrl: item.sourceUrl, license: item.license };
   }
