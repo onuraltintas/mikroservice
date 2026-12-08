@@ -816,7 +816,7 @@ public sealed class CoachingStudentOnboardingTests
         // ADR-003 B3.2b: the search is the curriculum service's (here in memory, with its real reader).
         var search = await s.Curriculum.SearchAdmissionsAsync(new("YKS", 2026, ProgramType: "Bachelor", PageSize: 50), default);
         search.Items.Select(x => x.Name).Should().NotContain(x => x.Contains("Uyruklu")).And.Contain("Makine Mühendisliği (M.T.O.K.)");
-        search.TotalCount.Should().Be(5);
+        search.Total.Should().Be(5);
     }
 
     // ---------- Re-check LOWs (Paket C) ----------
