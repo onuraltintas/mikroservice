@@ -17,10 +17,10 @@ namespace Coaching.Curriculum.IntegrationTests;
 // Package 5 of claude/coaching-fix-plan.md.
 public sealed class CoachingRobustnessPostgresTests
 {
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task TwoStudentsSubmittingTheSameAssignmentAtOnceBothSucceed()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create();
+        await using var pg = await CoachingPostgres.Pg.Create();
         var first = Guid.NewGuid(); var second = Guid.NewGuid();
         var assignment = Assignment.Create(Guid.NewGuid(), "Deneme ödevi", DateTime.UtcNow.AddDays(1));
         assignment.AssignToStudent(first); assignment.AssignToStudent(second);
@@ -38,10 +38,10 @@ public sealed class CoachingRobustnessPostgresTests
         Assert.All(await pg.Db.AssignmentStudents.ToArrayAsync(), row => Assert.NotNull(row.SubmittedAt));
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task WelcomeGoalIsCreatedOncePerCoachingStudentAndNeverForOthers()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create();
+        await using var pg = await CoachingPostgres.Pg.Create();
         var coachingStudent = Guid.NewGuid(); var readingOnlyStudent = Guid.NewGuid();
         pg.Db.Add(CoachingStudentProfile.Create(coachingStudent)); await pg.Db.SaveChangesAsync();
         var goals = new AcademicGoalRepository(pg.Db); var unit = new UnitOfWork(pg.Db);
@@ -57,10 +57,10 @@ public sealed class CoachingRobustnessPostgresTests
         Assert.Equal(0, await pg.Db.AcademicGoals.CountAsync(x => x.StudentId == readingOnlyStudent));
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task QueryDatesWithoutAnOffsetAreReadAsTurkishDaysAndReachPostgres()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create();
+        await using var pg = await CoachingPostgres.Pg.Create();
         var teacher = Guid.NewGuid();
         var lateEvening = CoachingSession.Create(teacher, "Akşam seansı", new DateTime(2026, 10, 1, 20, 30, 0, DateTimeKind.Utc), Coaching.Domain.Enums.SessionType.OneOnOne);
         var nextDay = CoachingSession.Create(teacher, "Ertesi gün", new DateTime(2026, 10, 1, 21, 30, 0, DateTimeKind.Utc), Coaching.Domain.Enums.SessionType.OneOnOne);
@@ -80,7 +80,7 @@ public sealed class CoachingRobustnessPostgresTests
     }
 
     private static SubmitAssignmentCommandHandler Handler(CoachingDbContext db, Guid student) =>
-        new(new AssignmentRepository(db), new UnitOfWork(db), new CoachingAccessPolicy(new StudentUser(student)), new CurriculumManagementTests.NoopPublisher());
+        new(new AssignmentRepository(db), new UnitOfWork(db), new CoachingAccessPolicy(new StudentUser(student)), new CoachingFixtures.NoopPublisher());
 
     private static async Task Submit(string connection, Guid assignment, Guid student)
     {

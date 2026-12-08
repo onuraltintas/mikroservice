@@ -8,12 +8,12 @@ using Microsoft.EntityFrameworkCore;
 namespace Coaching.Curriculum.IntegrationTests;
 public sealed class PlanRestoreTests
 {
- [CurriculumPostgresTests.LocalPostgresFact]
+ [CoachingPostgres.LocalPostgresFact]
  public async Task RestoreKeepsExactTasksAndOutcomesAndRejectsStaleActivePlan()
  {
-  await using var pg=await CurriculumPostgresTests.Pg.Create();var f=pg.Data;await f.Seed();
+  await using var pg=await CoachingPostgres.Pg.Create();var f=pg.Data;await f.Seed();
   var old=await f.Db.StudyPlanRevisions.SingleAsync();f.User.UserId=old.StudentId;f.User.Roles=["Student"];
-  var access=new CoachingAccessPolicy(f.User);var service=new CoachingManualStudyPlanService(f.Db,access,new CoachingAutomaticStudyPlanPreviewService(f.Db,access, curriculum: CurriculumMirror.ExamsOf(f.Db)),new CurriculumManagementTests.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(f.Db));
+  var access=new CoachingAccessPolicy(f.User);var service=new CoachingManualStudyPlanService(f.Db,access,new CoachingAutomaticStudyPlanPreviewService(f.Db,access, curriculum: CurriculumMirror.ExamsOf(f.Db)),new CoachingFixtures.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(f.Db));
   var draft=await service.CreateDraftAsync(new("Test plan",[new(new(2027,1,5),"Matematik",30,null,false)]));
   var active=await service.PublishAsync(draft.Id,draft.Version);active=await service.CompleteTaskAsync(active.Id,active.Tasks.Single().Id,active.Version,12,0);
   var archived=(await service.GetAsync(old.Id))!;

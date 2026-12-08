@@ -14,7 +14,6 @@ using Coaching.Domain;
 using Coaching.Domain.Entities;
 using Coaching.Domain.Enums;
 using Coaching.Domain.Profiles;
-using Coaching.Infrastructure.Catalogs;
 using Coaching.Infrastructure.Data;
 using EduPlatform.Shared.Kernel.Exceptions;
 using Microsoft.EntityFrameworkCore;

@@ -29,7 +29,7 @@ public sealed class WeeklyOutcomePlanFingerprintTests
     [Fact]
     public async Task ThePreviewFingerprintIsTheSameAsBeforeTheExtraction()
     {
-        await using var f = new CurriculumManagementTests.Fixture();
+        await using var f = new CoachingFixtures.Fixture();
         var student = Id(1); f.User.Roles = ["Student"]; f.User.UserId = student; var reviewer = Id(2);
         var lesson = Fixed(StudyCatalogLesson.Create("approved-catalog", "math", "Matematik", 8, "LGS"), 10); lesson.SetActive(true);
         var unit = Fixed(StudyCatalogUnit.Create("test", "unit", lesson.Id, "Sayılar", 1), 11); unit.SetActive(true);

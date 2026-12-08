@@ -9,10 +9,10 @@ namespace Coaching.Curriculum.IntegrationTests;
 /// <summary>22.11.2026: texts written with " · " get the new separators; a goal the student named herself keeps its title.</summary>
 public sealed class CommaSeparatorsMigrationPostgresTests
 {
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task Generated_texts_get_the_new_separators_and_nothing_else_changes()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create(); var f = pg.Data; var topic = await f.Seed();
+        await using var pg = await CoachingPostgres.Pg.Create(); var f = pg.Data; var topic = await f.Seed();
         var plan = await f.Db.StudyPlanRevisions.SingleAsync();
         var review = StudyPlanTask.Create(plan, new(2026, 10, 20), "Tekrar · Çarpanlar", 10, topic.Id);
         review.SetPlanDecision("Spaced", "Öne almak istediğin konu · Bu dersi zor bulduğun için süre artırıldı");

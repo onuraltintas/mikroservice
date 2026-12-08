@@ -9,12 +9,12 @@ namespace Coaching.Curriculum.IntegrationTests;
 
 public sealed class CalendarTaskEditingTests
 {
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task EditingKeepsOutcomeAllocationAndDeletionRequiresDecisionUnlinking()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create();var f=pg.Data;await f.Seed();
+        await using var pg=await CoachingPostgres.Pg.Create();var f=pg.Data;await f.Seed();
         var revision=await f.Db.StudyPlanRevisions.SingleAsync();f.User.UserId=revision.StudentId;f.User.Roles=["Student"];
-        var policy=new CoachingAccessPolicy(f.User);var service=new CoachingManualStudyPlanService(f.Db,policy,new CoachingAutomaticStudyPlanPreviewService(f.Db,policy, curriculum: CurriculumMirror.ExamsOf(f.Db)),new CurriculumManagementTests.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(f.Db));
+        var policy=new CoachingAccessPolicy(f.User);var service=new CoachingManualStudyPlanService(f.Db,policy,new CoachingAutomaticStudyPlanPreviewService(f.Db,policy, curriculum: CurriculumMirror.ExamsOf(f.Db)),new CoachingFixtures.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(f.Db));
         var topic=await f.Db.StudyCatalogTopics.SingleAsync();var original=await f.Db.Set<StudyPlanTaskOutcome>().SingleAsync();
         var task=StudyPlanTask.Create(revision,new(2027,1,4),"Kazanımlı çalışma",30,topic.Id,true,"Kaynak",20);task.SetWeeklyPlacement(topic.LessonId,"Matematik",600);
         var link=StudyPlanTaskOutcome.Create(task.Id,original.OutcomeId,original.EstimateId,30,"Catalog");link.CaptureText("TEST","Korunan kazanım");
@@ -31,12 +31,12 @@ public sealed class CalendarTaskEditingTests
         await service.DeleteCalendarTaskAsync(revision.Id,task.Id,edited.Version);
         Assert.Single(await f.Db.Set<StudyPlanTaskOutcome>().ToArrayAsync());Assert.Single(await f.Db.Set<WeeklyDecision>().ToArrayAsync());
     }
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task KocAppUyumu_a_calendar_task_comes_from_the_curriculum_or_from_a_resource_range()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create();var f=pg.Data;var topic=await f.Seed();
+        await using var pg=await CoachingPostgres.Pg.Create();var f=pg.Data;var topic=await f.Seed();
         var revision=await f.Db.StudyPlanRevisions.SingleAsync();f.User.UserId=revision.StudentId;f.User.Roles=["Student"];
-        var policy=new CoachingAccessPolicy(f.User);var service=new CoachingManualStudyPlanService(f.Db,policy,new CoachingAutomaticStudyPlanPreviewService(f.Db,policy, curriculum: CurriculumMirror.ExamsOf(f.Db)),new CurriculumManagementTests.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(f.Db));
+        var policy=new CoachingAccessPolicy(f.User);var service=new CoachingManualStudyPlanService(f.Db,policy,new CoachingAutomaticStudyPlanPreviewService(f.Db,policy, curriculum: CurriculumMirror.ExamsOf(f.Db)),new CoachingFixtures.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(f.Db));
         var book=StudentResource.Create(revision.StudentId,revision.StudentId,new("TEST Soru Bankası",null,null,StudentResourceKinds.QuestionBank,StudentResourceUnits.Test,40,0,null),DateTime.UtcNow);
         f.Db.Add(book);await f.Db.SaveChangesAsync();
         var input=new CalendarTaskSaveInput(revision.Version,"Çarpanlar",new(2027,1,5),600,30,topic.LessonId,TopicId:topic.Id,ResourceId:book.Id,ResourceFrom:3,ResourceTo:4);
@@ -55,12 +55,12 @@ public sealed class CalendarTaskEditingTests
         Assert.Null(cleared.Tasks.Single(x=>x.Id==row.Id).ResourceId);
     }
     /// <summary>22.11.2026: the old plan form is gone. A draft starts empty and is made on its calendar, with questions and a note.</summary>
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task An_empty_draft_is_made_on_its_calendar_and_an_old_untimed_task_gets_its_hour_there()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create();var f=pg.Data;var topic=await f.Seed();
+        await using var pg=await CoachingPostgres.Pg.Create();var f=pg.Data;var topic=await f.Seed();
         var student=(await f.Db.StudyPlanRevisions.SingleAsync()).StudentId;f.User.UserId=student;f.User.Roles=["Student"];
-        var policy=new CoachingAccessPolicy(f.User);var service=new CoachingManualStudyPlanService(f.Db,policy,new CoachingAutomaticStudyPlanPreviewService(f.Db,policy, curriculum: CurriculumMirror.ExamsOf(f.Db)),new CurriculumManagementTests.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(f.Db));
+        var policy=new CoachingAccessPolicy(f.User);var service=new CoachingManualStudyPlanService(f.Db,policy,new CoachingAutomaticStudyPlanPreviewService(f.Db,policy, curriculum: CurriculumMirror.ExamsOf(f.Db)),new CoachingFixtures.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(f.Db));
         var draft=await service.CreateDraftAsync(new("Elle hazırlanan plan",[]));
         Assert.Equal(StudyPlanStatus.Draft,draft.Status);
         var input=new CalendarTaskSaveInput(draft.Version,"TEST soru çözümü",new(2027,1,5),600,40,topic.LessonId,PlannedQuestions:30,SourceName:"Kitap s.20");
@@ -82,12 +82,12 @@ public sealed class CalendarTaskEditingTests
         var published=await service.PublishAsync(draft.Id,renamed.Version);
         await Assert.ThrowsAsync<BusinessRuleException>(()=>service.RenameDraftAsync(draft.Id,new(published.Version,"Geç")));
     }
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task CalendarEditsAreVersionedRejectConflictsAndPreserveCompletedHistory()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create();var f=pg.Data;await f.Seed();
+        await using var pg=await CoachingPostgres.Pg.Create();var f=pg.Data;await f.Seed();
         var revision=await f.Db.StudyPlanRevisions.SingleAsync();f.User.UserId=revision.StudentId;f.User.Roles=["Student"];
-        var policy=new CoachingAccessPolicy(f.User);var service=new CoachingManualStudyPlanService(f.Db,policy,new CoachingAutomaticStudyPlanPreviewService(f.Db,policy, curriculum: CurriculumMirror.ExamsOf(f.Db)),new CurriculumManagementTests.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(f.Db));
+        var policy=new CoachingAccessPolicy(f.User);var service=new CoachingManualStudyPlanService(f.Db,policy,new CoachingAutomaticStudyPlanPreviewService(f.Db,policy, curriculum: CurriculumMirror.ExamsOf(f.Db)),new CoachingFixtures.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(f.Db));
         var before=System.Text.Json.JsonSerializer.Serialize(await f.Db.StudyPlanTasks.AsNoTracking().SingleAsync());
         var lesson=(await f.Db.StudyCatalogTopics.SingleAsync()).LessonId;
         var input=new CalendarTaskSaveInput(revision.Version,"Konu tekrarı",new(2027,1,4),1080,30,lesson);

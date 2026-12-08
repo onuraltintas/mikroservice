@@ -1,6 +1,5 @@
 using Coaching.Domain.Entities;
 using Coaching.Domain.Enums;
-using Coaching.Infrastructure.Catalogs;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
@@ -29,10 +28,10 @@ public sealed class UnifiedTargetCatalogTests
         Assert.Throws<ArgumentException>(() => p.UpdateDetails(Row() with { Percentile = 101 }, 2026, null, null, "https://meb.gov.tr"));
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task MigrationCopiesBothCatalogsAndPlacementDetailsWithoutChangingGoalIdentityOrVersion()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create("20261020065330_MebiLgsProgramCatalog");
+        await using var pg = await CoachingPostgres.Pg.Create("20261020065330_MebiLgsProgramCatalog");
         var db = pg.Db; var schoolId = Guid.NewGuid(); var programId = Guid.NewGuid();
         var batchId = Guid.NewGuid(); var recordId = Guid.NewGuid();
         await db.Database.ExecuteSqlInterpolatedAsync($"""
@@ -72,27 +71,10 @@ public sealed class UnifiedTargetCatalogTests
         await db.GetService<IMigrator>().MigrateAsync(); Assert.Equal(2, await db.TargetCatalog.CountAsync());
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
-    public async Task ImportUpdatesInPlaceWithoutDetachingExistingGoalsAndRejectsInvalidRowsAtomically()
-    {
-        await using var pg = await CurriculumPostgresTests.Pg.Create(); var db = pg.Db;
-        var importer = new TargetCatalogImporter(db);
-        var package = new TargetCatalogPackage("UniversityProgram", "mebi-yks", "https://ogmmateryal.eba.gov.tr/mebi", 2026, null, null, [Row()]);
-        await importer.ImportAsync(package); var program = await db.TargetUniversityPrograms.SingleAsync();
-        var goal = AcademicGoal.Create(Guid.NewGuid(), "Mevcut hedef", GoalCategory.ExamPreparation);
-        goal.SetCatalogTarget(program.Id, null); db.Add(goal); await db.SaveChangesAsync();
-        var repeated = await importer.ImportAsync(package with { Rows = [Row() with { Quota = 40 }] });
-        Assert.Equal(0, repeated.Added); Assert.Equal(1, repeated.Updated);
-        Assert.Equal(program.Id, (await db.TargetUniversityPrograms.SingleAsync()).Id);
-        Assert.Equal(program.Id, (await db.AcademicGoals.SingleAsync()).TargetUniversityProgramId);
-        await Assert.ThrowsAsync<ArgumentException>(() => importer.ImportAsync(package with { Rows = [Row() with { Quota = -1 }] }));
-        Assert.Equal(40, (await db.TargetUniversityPrograms.SingleAsync()).Quota);
-    }
-
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task SharedCatalogPreservesTargetOwnershipAndRejectsSelectingWrongCatalogKind()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create(); var db = pg.Db;
+        await using var pg = await CoachingPostgres.Pg.Create(); var db = pg.Db;
         var user = pg.Data.User; user.UserId = Guid.NewGuid(); user.Roles = ["Student"];
         // ADR-003 B3.2b: the catalog is the curriculum service's (here in memory); the goal keeps the target's id.
         var curriculum = new Shared.Curriculum.Testing.InMemoryCurriculumClient();
@@ -102,7 +84,7 @@ public sealed class UnifiedTargetCatalogTests
         var teacherGoal = AcademicGoal.Create(user.UserId.Value, "Öğretmen hedefi", GoalCategory.ExamPreparation, Guid.NewGuid());
         db.AddRange(goal, teacherGoal); await db.SaveChangesAsync();
         var service = new Coaching.Infrastructure.StudyPlanning.CoachingGoalTargetService(db,
-            new Coaching.Application.Authorization.CoachingAccessPolicy(user), new CurriculumManagementTests.NoopPublisher(), curriculum);
+            new Coaching.Application.Authorization.CoachingAccessPolicy(user), new CoachingFixtures.NoopPublisher(), curriculum);
         var initial = (await service.GetAsync(goal.Id))!;
         var linked = await service.ReplaceAsync(goal.Id, new(initial.Version, null, school.Id));
         Assert.Equal(school.Id, linked.TargetSchoolId); Assert.Equal("School", linked.CatalogTarget!.Name);

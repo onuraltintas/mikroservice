@@ -145,10 +145,10 @@ public sealed class TopicMinutesCapTests
     private static Task<string> Constraint(Microsoft.EntityFrameworkCore.DbContext db, string name)
         => db.Database.SqlQueryRaw<string>($"SELECT pg_get_constraintdef(oid) AS \"Value\" FROM pg_constraint WHERE conname = '{name}'").SingleAsync();
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task DatabaseAcceptsTopicAndOutcomeTotalsUpTo4320ButKeepsTasksWithinOneDay()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create(); var f = pg.Data; await f.Seed();
+        await using var pg = await CoachingPostgres.Pg.Create(); var f = pg.Data; await f.Seed();
         var outcome = await f.Db.Set<StudyCatalogOutcome>().SingleAsync(); var topic = await f.Db.StudyCatalogTopics.SingleAsync();
         var estimate = await f.Db.Set<OutcomeDurationEstimate>().SingleAsync();
         Assert.Contains("4320", await Constraint(f.Db, "ck_outcome_minutes"));
@@ -174,10 +174,10 @@ public sealed class TopicMinutesCapTests
         _ = estimate;
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task MigrationDownRestores1440OnlyWhenNoRowNeedsMore_AndOtherwiseChangesNothing()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create(); var f = pg.Data; await f.Seed();
+        await using var pg = await CoachingPostgres.Pg.Create(); var f = pg.Data; await f.Seed();
         var outcome = await f.Db.Set<StudyCatalogOutcome>().SingleAsync(); var topic = await f.Db.StudyCatalogTopics.SingleAsync();
         var migrator = f.Db.GetService<IMigrator>(); var big = Guid.NewGuid();
         await f.Db.Database.ExecuteSqlInterpolatedAsync($"""
@@ -227,10 +227,10 @@ public sealed class TopicMinutesCapTests
         Assert.Contains("4320", await Constraint(f.Db, "ck_topic_outcome_share_minutes"));
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task AutomaticDraftPlacesA3000MinuteOutcomeOnSeveralDays()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create(); var f = pg.Data; await f.Seed();
+        await using var pg = await CoachingPostgres.Pg.Create(); var f = pg.Data; await f.Seed();
         var topic = await f.Db.StudyCatalogTopics.SingleAsync(); var outcome = await f.Db.Set<StudyCatalogOutcome>().SingleAsync();
         // What the KM3 minutes pack publishes: a newer reviewed version; the older one stays published for the plans that use it.
         var version = OutcomeDurationEstimate.Create(outcome.Id, 2, 1800, 900, 300, "ReviewedStudy", "Low", "KM3: 3000 dk", f.User.UserId); version.Publish();
@@ -242,7 +242,7 @@ public sealed class TopicMinutesCapTests
         var input = new AutomaticStudyPreviewRequest(Monday, 14, hours.Version, [new(topic.Id, null, [new(outcome.Id, version.Id)])]);
         var preview = await previews.PreviewAsync(input);
         Assert.Equal(new[] { 840, 1440, 120, 600 }, preview.Schedule.Tasks.Select(x => x.PlannedMinutes));
-        var service = new CoachingManualStudyPlanService(f.Db, access, previews, new CurriculumManagementTests.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(f.Db));
+        var service = new CoachingManualStudyPlanService(f.Db, access, previews, new CoachingFixtures.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(f.Db));
         var draft = await service.CreateAutomaticDraftAsync(new("Analiz", input, preview.ActiveRevisionId, preview.ActiveRevisionVersion, preview.EvidenceFingerprint));
         Assert.Equal(4, draft.Tasks.Count); Assert.Equal(3000, draft.Tasks.Sum(x => x.PlannedMinutes));
         Assert.All(draft.Tasks, x => Assert.True(x.PlannedMinutes <= StudyLimits.MaxDayMinutes));

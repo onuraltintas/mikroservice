@@ -18,10 +18,10 @@ public sealed class CoachingPrivacyRetentionPostgresTests
 {
     private static readonly DateTime Start = new(2026, 10, 1, 9, 0, 0, DateTimeKind.Utc);
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task ErasureKeepsFinancialRecordsForFiveYearsThenRemovesOnlyThePersonalFields()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create(); await using var files = new Files();
+        await using var pg = await CoachingPostgres.Pg.Create(); await using var files = new Files();
         var clock = new Clock(Start); var subject = Guid.NewGuid(); var other = Guid.NewGuid();
         var planId = SeedPlan(pg.Db);
         var mine = SeedFinance(pg.Db, planId, subject, "Ayşe Yılmaz", "ayse@example.test");
@@ -76,10 +76,10 @@ public sealed class CoachingPrivacyRetentionPostgresTests
         Assert.Null(done.SubjectUserId); Assert.Equal<DateTime?>(clock.Now.UtcDateTime, done.FinancialAnonymizedAt);
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task ALegalHoldPlacedDuringRetentionPostponesAnonymization()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create(); await using var files = new Files();
+        await using var pg = await CoachingPostgres.Pg.Create(); await using var files = new Files();
         var clock = new Clock(Start); var subject = Guid.NewGuid();
         var mine = SeedFinance(pg.Db, SeedPlan(pg.Db), subject, "Ayşe Yılmaz", "ayse@example.test");
         await pg.Db.SaveChangesAsync();
@@ -99,10 +99,10 @@ public sealed class CoachingPrivacyRetentionPostgresTests
         Assert.Equal("", (await pg.Db.CoachingPaymentRecords.SingleAsync(x => x.Id == mine.Payment)).UserEmail);
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task BlockedErasureSaysWhyAndChangesNothing()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create(); await using var files = new Files();
+        await using var pg = await CoachingPostgres.Pg.Create(); await using var files = new Files();
         var clock = new Clock(Start); var subject = Guid.NewGuid();
         pg.Db.Add(AcademicGoal.Create(subject, "Hedef", Coaching.Domain.Enums.GoalCategory.Other)); await pg.Db.SaveChangesAsync();
 
@@ -124,10 +124,10 @@ public sealed class CoachingPrivacyRetentionPostgresTests
         Assert.Empty(await pg.Db.CoachingErasureExecutions.ToArrayAsync());
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task FilesAreOnlyDeletedAfterTheErasureHasCommitted()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create(); await using var files = new Files();
+        await using var pg = await CoachingPostgres.Pg.Create(); await using var files = new Files();
         var clock = new Clock(Start); var subject = Guid.NewGuid();
         var key = await SeedSubmissionFile(pg.Db, files, subject);
         var requestId = Guid.NewGuid();
@@ -161,10 +161,10 @@ public sealed class CoachingPrivacyRetentionPostgresTests
         Assert.Equal(key, Assert.IsType<AssignmentAttachmentDeletionRequested>(Assert.Single(outbox.Messages)).StorageKey);
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task WithoutTheOutboxTheServiceDeletesFilesAfterItsOwnCommit()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create(); await using var files = new Files();
+        await using var pg = await CoachingPostgres.Pg.Create(); await using var files = new Files();
         var clock = new Clock(Start); var subject = Guid.NewGuid();
         var key = await SeedSubmissionFile(pg.Db, files, subject);
         await Erase(pg.Db, files, clock, subject);
@@ -172,10 +172,10 @@ public sealed class CoachingPrivacyRetentionPostgresTests
         Assert.Equal(0, await pg.Db.AssignmentSubmissionAttachments.CountAsync());
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task ExportContainsTheUsersOwnSubscriptionsTransfersAndPayments()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create();
+        await using var pg = await CoachingPostgres.Pg.Create();
         var subject = Guid.NewGuid(); var planId = SeedPlan(pg.Db);
         var mine = SeedFinance(pg.Db, planId, subject, "Ayşe Yılmaz", "ayse@example.test");
         SeedFinance(pg.Db, planId, Guid.NewGuid(), "Başka Kişi", "baska@example.test");

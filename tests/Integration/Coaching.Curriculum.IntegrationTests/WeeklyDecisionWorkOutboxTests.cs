@@ -15,17 +15,17 @@ namespace Coaching.Curriculum.IntegrationTests;
 
 public sealed class WeeklyDecisionWorkOutboxTests
 {
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task SecondSaveFailureRollsBackCalendarAndAssignmentAndTheirLinksAndMessagesThenSameScopeRetriesOnce()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create();await pg.Data.Seed();var student=(await pg.Db.StudyPlanRevisions.SingleAsync()).StudentId;var teacher=Guid.NewGuid();
+        await using var pg=await CoachingPostgres.Pg.Create();await pg.Data.Seed();var student=(await pg.Db.StudyPlanRevisions.SingleAsync()).StudentId;var teacher=Guid.NewGuid();
         await WeeklyReviewPostgresTests.Setup(pg,student,teacher);var user=pg.Data.User;user.UserId=teacher;user.Roles=["Teacher"];
         var failure=new Failure();var services=new ServiceCollection();services.AddLogging();
         services.AddDbContext<CoachingDbContext>(o=>o.UseNpgsql(pg.Db.Database.GetConnectionString()).AddInterceptors(failure));
         services.AddMassTransit(x=>{x.AddEntityFrameworkOutbox<CoachingDbContext>(o=>{o.UsePostgres();o.UseBusOutbox();});x.UsingInMemory((ctx,cfg)=>cfg.ConfigureEndpoints(ctx));});
         await using var provider=services.BuildServiceProvider();await using var scope=provider.CreateAsyncScope();var db=scope.ServiceProvider.GetRequiredService<CoachingDbContext>();
         var policy=new CoachingAccessPolicy(user);var directory=new OwnedCoachingDirectory(db,new WeeklyFollowUpPostgresTests.Accounts(teacher),user);
-        var service=new CoachingWeeklyReviewService(db,policy,new(policy,directory,new CurriculumManagementTests.Scope()),directory,new WeeklyFollowUpPostgresTests.Clock(),new MassTransitCoachingEventPublisher(scope.ServiceProvider.GetRequiredService<IPublishEndpoint>()));
+        var service=new CoachingWeeklyReviewService(db,policy,new(policy,directory,new CoachingFixtures.Scope()),directory,new WeeklyFollowUpPostgresTests.Clock(),new MassTransitCoachingEventPublisher(scope.ServiceProvider.GetRequiredService<IPublishEndpoint>()));
         var week=new DateOnly(2026,10,12);var id=Guid.NewGuid();var row=await service.SaveDecisionAsync(student,week,id,new(null,"Tekrar","",week.AddDays(10),"Planned"),default);
         var plan=await db.StudyPlanRevisions.AsNoTracking().SingleAsync();
         var proposal=new DecisionStudyProposal(row.Version,plan.Version,plan.Id,null,new(2026,10,22),1080,30);var preview=await service.PreviewDecisionStudyAsync(student,week,id,proposal,default);

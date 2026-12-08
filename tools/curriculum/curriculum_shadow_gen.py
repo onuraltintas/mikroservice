@@ -2,13 +2,11 @@
 
     python3 tools/curriculum/curriculum_shadow_gen.py .
 
-Three files, run from the repository root:
+One file, run from the repository root:
   services/curriculum-service/Curriculum.Infrastructure/CurriculumSnapshotSql.cs
       the snapshot the curriculum service serves on /internal/curriculum/v1/snapshot (the import format, plus "sequence").
-  services/coaching-service/Coaching.Infrastructure/Catalogs/CurriculumShadowSql.cs
-      the same lists read from Koçluk's own catalog tables, without the columns Koçluk does not keep.
-  services/coaching-service/Coaching.Application/CatalogAdministration/CurriculumShadowShape.cs
-      the lists, their keys and the columns Koçluk compares.
+(ADR-003 B4a: Koçluk keeps no copy any more, so its comparison queries are no longer written; the import pack's
+tests still read Koçluk's tables the same way.)
 Timestamps are written as UTC text by both queries, so the two databases' time zone settings cannot make rows differ.
 The files are not edited by hand: change curriculum_tables.py and rerun (pack.test.mjs checks that they are current).
 """
@@ -65,36 +63,4 @@ public static class CurriculumSnapshotSql
 }}
 ''')
 
-write("services/coaching-service/Coaching.Infrastructure/Catalogs/CurriculumShadowSql.cs", f'''{HEADER}
-namespace Coaching.Infrastructure.Catalogs;
-
-/// <summary>Koçluk's copy of the curriculum, in the shape the curriculum service's snapshot has (ADR-003, step 3).</summary>
-public static class CurriculumShadowSql
-{{
-    public const string Query = """
-{coaching_sql}
-""";
-}}
-''')
-
-rows = []
-for key, src, dst, cols, keys in T:
-    compared = ", ".join(f'"{c}"' for c, _ in coaching_cols(cols))
-    rows.append(f'        new("{key}", "{src}", [{", ".join(chr(34) + k + chr(34) for k in keys)}], [{compared}]),')
-write("services/coaching-service/Coaching.Application/CatalogAdministration/CurriculumShadowShape.cs", f'''{HEADER}
-namespace Coaching.Application.CatalogAdministration;
-
-/// <summary>One list of the curriculum snapshot: its Koçluk table, the columns that identify a row and the columns compared.</summary>
-public sealed record CurriculumShadowList(string Name, string CoachingTable, IReadOnlyList<string> Keys, IReadOnlyList<string> Columns);
-
-public static class CurriculumShadowShape
-{{
-    public const string Format = "curriculum-import/v1";
-
-    public static readonly IReadOnlyList<CurriculumShadowList> Lists =
-    [
-{chr(10).join(rows)}
-    ];
-}}
-''')
 print("ok")

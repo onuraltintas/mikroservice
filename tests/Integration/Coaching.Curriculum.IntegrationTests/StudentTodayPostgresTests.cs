@@ -24,7 +24,7 @@ public sealed class StudentTodayPostgresTests
         public Task<IReadOnlyCollection<Guid>> AuthorizeStudentReadAsync(Guid viewerUserId, IReadOnlyCollection<Guid> studentIds, CancellationToken ct) => Task.FromResult<IReadOnlyCollection<Guid>>([]);
     }
 
-    private static StudentTodayController Api(CurriculumPostgresTests.Pg pg, DateTimeOffset now)
+    private static StudentTodayController Api(CoachingPostgres.Pg pg, DateTimeOffset now)
     {
         var clock = new Clock(now);
         return new StudentTodayController(pg.Db, new CoachingAccessPolicy(pg.Data.User),
@@ -44,10 +44,10 @@ public sealed class StudentTodayPostgresTests
         result.SetPracticeExam(input, ExamType.YKS);
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task CombinesNextStepTodayOverdueCountdownWeekGoalReviewAndSession()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create();
+        await using var pg = await CoachingPostgres.Pg.Create();
         var student = Guid.NewGuid(); var teacher = Guid.NewGuid();
         pg.Data.User.UserId = student; pg.Data.User.Roles = ["Student"];
         var profile = CoachingStudentProfile.Create(student); pg.Db.Add(profile);
@@ -98,10 +98,10 @@ public sealed class StudentTodayPostgresTests
         Assert.True(view.HasActivePlan);
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task UsesTurkeyTimeForToday()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create();
+        await using var pg = await CoachingPostgres.Pg.Create();
         var student = Guid.NewGuid(); pg.Data.User.UserId = student; pg.Data.User.Roles = ["Student"];
         pg.Db.Add(CoachingStudentProfile.Create(student));
         pg.Db.Add(StudyAvailability.Create(student, "Europe/Istanbul"));
@@ -119,10 +119,10 @@ public sealed class StudentTodayPostgresTests
         Assert.Equal(1, view.UpcomingCount);
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task EmptyStudentGetsAnEmptyButCompleteSummaryAndOtherRolesAreRefused()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create();
+        await using var pg = await CoachingPostgres.Pg.Create();
         var student = Guid.NewGuid(); pg.Data.User.UserId = student; pg.Data.User.Roles = ["Student"];
         pg.Db.Add(CoachingStudentProfile.Create(student));
         // Someone else's work never leaks in.

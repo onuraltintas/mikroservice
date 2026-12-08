@@ -19,10 +19,10 @@ namespace Coaching.Curriculum.IntegrationTests;
 
 public sealed class TeacherCalendarTests
 {
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task TeacherReadsAndEditsOnlyAssignedStudentProfileWithoutChangingEducationOrConsent()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create();var f=pg.Data;var teacher=Guid.NewGuid();var student=Guid.NewGuid();
+        await using var pg=await CoachingPostgres.Pg.Create();var f=pg.Data;var teacher=Guid.NewGuid();var student=Guid.NewGuid();
         f.User.UserId=teacher;f.User.Roles=["Teacher"];var accounts=new Accounts(teacher,student);
         var profile=CoachingStudentProfile.Create(student);profile.UpdateEducation(CoachingEducationStatus.Student,8,"Eski okul","Ankara",null,null,"A",null);
         f.Db.AddRange(profile,CoachingTeacherProfile.Create(teacher),CoachingTeacherStudentAssignment.Create(teacher,student,null,null,teacher));await f.Db.SaveChangesAsync();
@@ -38,10 +38,10 @@ public sealed class TeacherCalendarTests
         var assignment=await f.Db.CoachingTeacherStudentAssignments.SingleAsync();assignment.SetActive(false,teacher);await f.Db.SaveChangesAsync();
         Assert.Equal(403,Assert.IsType<ObjectResult>(await api.Get(student,default)).StatusCode);
     }
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task PublishingBetweenReportQueriesUsesTheNewPlanWithoutLosingWork()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create();var f=pg.Data;await f.Seed();var old=await f.Db.StudyPlanRevisions.SingleAsync();
+        await using var pg=await CoachingPostgres.Pg.Create();var f=pg.Data;await f.Seed();var old=await f.Db.StudyPlanRevisions.SingleAsync();
         var teacher=Guid.NewGuid();f.User.UserId=teacher;f.User.Roles=["Teacher"];
         f.Db.AddRange(CoachingTeacherProfile.Create(teacher),CoachingStudentProfile.Create(old.StudentId),CoachingTeacherStudentAssignment.Create(teacher,old.StudentId,null,null,teacher));await f.Db.SaveChangesAsync();
         var hook=new PublicationHook(async()=>{
@@ -63,10 +63,10 @@ public sealed class TeacherCalendarTests
             return result;
         }
     }
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task TeacherSeesScopedCompletionAndOverdueTotalsAndCreatesOrCorrectsTheStudentsPlan()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create();var f=pg.Data;await f.Seed();
+        await using var pg=await CoachingPostgres.Pg.Create();var f=pg.Data;await f.Seed();
         var original=await f.Db.StudyPlanRevisions.SingleAsync();var student=original.StudentId;var teacher=Guid.NewGuid();
         var accounts=new Accounts(teacher,student);f.User.UserId=teacher;f.User.Roles=["Teacher"];
         f.Db.AddRange(CoachingTeacherProfile.Create(teacher),CoachingStudentProfile.Create(student),CoachingTeacherStudentAssignment.Create(teacher,student,null,null,teacher));
@@ -76,7 +76,7 @@ public sealed class TeacherCalendarTests
         var done=StudyPlanTask.Create(original,new(2027,1,4),"Tamamlanan",30);done.Complete(12,0);
         f.Db.AddRange(past,today,future,done);await f.Db.SaveChangesAsync();f.Db.ChangeTracker.Clear();
         var directory=new OwnedCoachingDirectory(f.Db,accounts,f.User);var scope=new CoachingStudyPlanAccess(new CoachingAccessPolicy(f.User),directory,new DenyAdmin());
-        var plans=new CoachingManualStudyPlanService(f.Db,new CoachingAccessPolicy(f.User),new CoachingAutomaticStudyPlanPreviewService(f.Db,new CoachingAccessPolicy(f.User), curriculum: CurriculumMirror.ExamsOf(f.Db)),new CurriculumManagementTests.NoopPublisher(),scope, curriculum: CurriculumMirror.ExamsOf(f.Db));
+        var plans=new CoachingManualStudyPlanService(f.Db,new CoachingAccessPolicy(f.User),new CoachingAutomaticStudyPlanPreviewService(f.Db,new CoachingAccessPolicy(f.User), curriculum: CurriculumMirror.ExamsOf(f.Db)),new CoachingFixtures.NoopPublisher(),scope, curriculum: CurriculumMirror.ExamsOf(f.Db));
         var api=new CoachingTeacherStudyController(f.Db,directory,f.User,new FixedClock());
         var result=Assert.IsType<OkObjectResult>(await api.Overview(new(2027,1,4),new(2027,1,6),1,25,null,default));
         var data=Assert.IsType<TeacherStudyOverview>(result.Value);var row=Assert.Single(data.Items);

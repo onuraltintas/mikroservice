@@ -31,7 +31,7 @@ public sealed class StudentPlanningPermissionTests
         public Task PublishAsync<T>(T message, CancellationToken cancellationToken = default) where T : class { Messages.Add(message); return Task.CompletedTask; }
     }
 
-    private static async Task<(Guid Student, Guid Teacher, Guid Lesson)> SeedAsync(CurriculumManagementTests.Fixture f, bool withTeacher)
+    private static async Task<(Guid Student, Guid Teacher, Guid Lesson)> SeedAsync(CoachingFixtures.Fixture f, bool withTeacher)
     {
         await f.Seed(); f.User.Roles = ["Student"];
         var student = f.User.UserId!.Value; var teacher = Guid.NewGuid();
@@ -41,12 +41,12 @@ public sealed class StudentPlanningPermissionTests
         return (student, teacher, (await f.Db.StudyCatalogLessons.SingleAsync()).Id);
     }
 
-    private static CoachingWeeklyStudyDraftService Weekly(CurriculumManagementTests.Fixture f) => WeeklyStudyDraftTests.Service(f, new(f.Db));
+    private static CoachingWeeklyStudyDraftService Weekly(CoachingFixtures.Fixture f) => WeeklyStudyDraftTests.Service(f, new(f.Db));
 
     [Fact]
     public async Task A_student_without_a_teacher_plans_freely_whatever_the_switch_says()
     {
-        await using var f = new CurriculumManagementTests.Fixture(); var (student, _, lesson) = await SeedAsync(f, withTeacher: false);
+        await using var f = new CoachingFixtures.Fixture(); var (student, _, lesson) = await SeedAsync(f, withTeacher: false);
 
         var state = await StudentPlanningPermission.StateAsync(f.Db, student, default);
         Assert.Equal((false, false, true), (state.HasTeacher, state.AllowedByTeacher, state.StudentMayPlan));
@@ -56,7 +56,7 @@ public sealed class StudentPlanningPermissionTests
     [Fact]
     public async Task With_a_teacher_the_student_does_not_change_the_weekly_schedule_until_the_teacher_allows_it()
     {
-        await using var f = new CurriculumManagementTests.Fixture(); var (student, teacher, lesson) = await SeedAsync(f, withTeacher: true);
+        await using var f = new CoachingFixtures.Fixture(); var (student, teacher, lesson) = await SeedAsync(f, withTeacher: true);
         var input = new WeeklyDraftInput(null, "Europe/Istanbul", [WeeklyStudyDraftTests.Slot(lesson, 1080, 30)]);
 
         var refused = await Assert.ThrowsAsync<BusinessRuleException>(() => Weekly(f).SaveAsync(input, default));
@@ -74,7 +74,7 @@ public sealed class StudentPlanningPermissionTests
     [Fact]
     public async Task When_the_teacher_leaves_the_student_plans_again()
     {
-        await using var f = new CurriculumManagementTests.Fixture(); var (student, teacher, lesson) = await SeedAsync(f, withTeacher: true);
+        await using var f = new CoachingFixtures.Fixture(); var (student, teacher, lesson) = await SeedAsync(f, withTeacher: true);
         (await f.Db.CoachingTeacherStudentAssignments.SingleAsync()).SetActive(false, teacher);
         await f.Db.SaveChangesAsync();
 
@@ -85,7 +85,7 @@ public sealed class StudentPlanningPermissionTests
     [Fact]
     public async Task The_teacher_switches_it_and_the_student_is_told_each_time_it_changes()
     {
-        await using var f = new CurriculumManagementTests.Fixture(); var (student, teacher, _) = await SeedAsync(f, withTeacher: true);
+        await using var f = new CoachingFixtures.Fixture(); var (student, teacher, _) = await SeedAsync(f, withTeacher: true);
         f.User.Roles = ["Teacher"]; f.User.UserId = teacher;
         var access = new CoachingAccessPolicy(f.User); var events = new Recorder();
         var service = new StudentPlanningPermissionService(f.Db, access, events, new CoachingStudyPlanAccess(access, new Identity(student), f.Scope));
@@ -108,7 +108,7 @@ public sealed class StudentPlanningPermissionTests
     [Fact]
     public async Task The_state_says_when_the_plan_in_force_covers_only_part_of_the_way()
     {
-        await using var f = new CurriculumManagementTests.Fixture(); var (student, _, _) = await SeedAsync(f, withTeacher: false);
+        await using var f = new CoachingFixtures.Fixture(); var (student, _, _) = await SeedAsync(f, withTeacher: false);
         Assert.Null((await StudentPlanningPermission.StateAsync(f.Db, student, default)).PartialPlanEnd);
 
         var end = new DateOnly(2026, 11, 22);
@@ -124,7 +124,7 @@ public sealed class StudentPlanningPermissionTests
     [Fact]
     public async Task The_student_reads_her_own_state()
     {
-        await using var f = new CurriculumManagementTests.Fixture(); await SeedAsync(f, withTeacher: true);
+        await using var f = new CoachingFixtures.Fixture(); await SeedAsync(f, withTeacher: true);
         var access = new CoachingAccessPolicy(f.User);
         var service = new StudentPlanningPermissionService(f.Db, access, new Recorder(), new CoachingStudyPlanAccess(access, new Identity(Guid.Empty), f.Scope));
 

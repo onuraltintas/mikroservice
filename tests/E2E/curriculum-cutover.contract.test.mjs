@@ -1,44 +1,32 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 
-// ADR-003, step 4c: once the curriculum service owns the curriculum, Koçluk's curriculum write endpoints answer 409; Koçluk's
-// own fields (topic minutes and yield weight, exam sessions, duration estimates, target schools) stay editable in Koçluk.
+// ADR-003 B4a (08.12.2026): the curriculum is managed only in the curriculum service. Koçluk's curriculum administration
+// (the 4c endpoints that answered 409 after the cut-over, the imports, the outcome catalog and the target-school editing)
+// is removed; Koçluk keeps the student data and reads the curriculum through the shared client.
 const read = path => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
 const controllers = 'services/coaching-service/Coaching.API/Controllers/';
-const guarded = (file, route) => {
-  const source = read(controllers + file);
-  const at = source.indexOf(route);
-  assert.ok(at > 0, `${file}: ${route}`);
-  const before = source.slice(Math.max(0, source.lastIndexOf('\n', source.lastIndexOf('\n', at) - 1) - 200), at);
-  return /\[CurriculumOwnedWrite\(/.test(before.split('\n').slice(-2).join('\n'));
-};
 
-test('every Koçluk endpoint that writes curriculum data is guarded', () => {
-  for (const [file, routes] of Object.entries({
-    'CoachingCurriculumManagementAdminController.cs': ['[HttpPost("{kind}"),', '[HttpPut("{kind}/{id:guid}"),', '[HttpPost("{kind}/{id:guid}/move"),',
-      '[HttpPut("{kind}/{id:guid}/status"),', '[HttpDelete("{kind}/{id:guid}"),'],
-    'CoachingCatalogAdministrationControllers.cs': ['[HttpPost("bulk/status"),', '[HttpPost("mappings/bulk"),', '[HttpDelete("mappings/{topic:guid}/{outcome:guid}"),',
-      '[HttpPut("{outcome:guid}/source"),', '[HttpPut("topics/{topic:guid}/yks-scopes"),'],
-    'CoachingCatalogImportAdminController.cs': ['[HttpPost("approve"),', '[HttpPost("publish"),'],
-    'CoachingCatalogManagementAdminController.cs': ['[HttpPost("{kind}")]', '[HttpPut("{kind}/{id:guid}")]', '[HttpPatch("{kind}/{id:guid}/status")]'],
-    'CoachingCatalogDeletionAdminController.cs': ['[HttpDelete("{kind}/{id:guid}")]'],
-    'CoachingOutcomeAdminController.cs': ['[HttpPost("import"),', '[HttpPut("mappings/{topic:guid}/{outcome:guid}"),'],
-    'CoachingCurriculumAdminController.cs': ['[HttpPost]', '[HttpPut("{id:guid}/publication")]'],
-  })) for (const route of routes) assert.ok(guarded(file, route), `${file} ${route} must carry [CurriculumOwnedWrite]`);
+test('Koçluk has no endpoint that reads or writes the curriculum for administration', () => {
+  for (const file of ['CoachingCurriculumManagementAdminController.cs', 'CoachingCatalogAdministrationControllers.cs',
+    'CoachingCatalogImportAdminController.cs', 'CoachingCatalogManagementAdminController.cs', 'CoachingCatalogDeletionAdminController.cs',
+    'CoachingOutcomeAdminController.cs', 'CoachingCurriculumAdminController.cs', 'CoachingCatalogAdminController.cs',
+    'CoachingCurriculumSyncAdminController.cs', 'CoachingCurriculumShadowAdminController.cs'])
+    assert.equal(existsSync(new URL(`../../${controllers}${file}`, import.meta.url)), false, `${file} is removed.`);
+  for (const file of readdirSync(new URL(`../../${controllers}`, import.meta.url)))
+    assert.doesNotMatch(read(controllers + file),
+      /\[Route\("api\/coaching-admin\/(catalog|curriculum-management|curriculum-sync|curriculum-shadow|outcomes|curricula|catalog-imports)/, file);
+  assert.equal(existsSync(new URL('../../services/coaching-service/Coaching.API/Security/CurriculumOwnedWriteAttribute.cs', import.meta.url)), false);
+  assert.equal(existsSync(new URL('../../services/coaching-service/Coaching.Infrastructure/Catalogs', import.meta.url)), false,
+    'No catalog services, importers, sync or shadow code remain in Koçluk.');
+  assert.equal(existsSync(new URL('../../tools/Coaching.Catalog', import.meta.url)), false, 'The Koçluk catalog import tool is removed.');
 });
 
-test('Koçluk\'s own fields stay open, and target schools are never refused', () => {
-  for (const [file, route] of [
-    ['CoachingCatalogAdministrationControllers.cs', '[HttpPatch("topics/bulk"),'],
-    ['CoachingCurriculumManagementAdminController.cs', '[HttpPut("exams/{id:guid}/sessions"),'],
-    ['CoachingCurriculumManagementAdminController.cs', '[HttpPut("outcomes/{outcome:guid}/estimates/{estimate:guid}/publication"),'],
-    ['CoachingOutcomeAdminController.cs', '[HttpPost("{outcome:guid}/estimates"),'],
-  ]) assert.ok(!guarded(file, route), `${file} ${route} stays Koçluk's`);
-  assert.match(read(controllers + 'CoachingCatalogManagementAdminController.cs'), /\[CurriculumOwnedWrite\("schools"\)\]/);
-  const filter = read('services/coaching-service/Coaching.API/Security/CurriculumOwnedWriteAttribute.cs');
-  assert.match(filter, /StatusCode = StatusCodes\.Status409Conflict/);
-  const ownership = read('services/coaching-service/Coaching.Infrastructure/Catalogs/CurriculumOwnership.cs');
-  assert.match(ownership, /if \(!configuration\.GetValue\("Curriculum:Sync:Enabled", false\)\) return false;/, 'Turning the feed off is the rollback.');
+test('the student side reads published outcomes through the shared client', () => {
+  const reader = read('services/coaching-service/Coaching.Infrastructure/StudyPlanning/StudyOutcomeReader.cs');
+  assert.match(reader, /ReadPublishedAsync\(ICurriculumClient curriculum/);
+  assert.doesNotMatch(reader, /StudyCatalog(Outcomes|TopicOutcomes|Topics)|OutcomeDurationEstimates/, 'No read of Koçluk\'s old catalog tables.');
+  assert.match(read(controllers + 'StudyOutcomeCatalogController.cs'), /StudyOutcomeReader\.ReadPublishedAsync\(curriculum,/);
   assert.match(read('.github/workflows/ci.yml'), /node --test tests\/E2E\/curriculum-cutover\.contract\.test\.mjs/);
 });

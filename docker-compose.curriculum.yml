@@ -59,16 +59,12 @@ services:
         condition: service_completed_successfully
     networks: [edu-network]
 
-  # Shadow mode (ADR-003, step 3): Koçluk compares its catalog with this service and only counts the differences.
-  # Off unless CURRICULUM_SHADOW_ENABLED=true; a run can also be started from POST /api/coaching-admin/curriculum-shadow/runs.
+  # ADR-003 B4a: Koçluk reads the curriculum only through the shared client (no copy, no sync, no shadow comparison).
   coaching-service:
     environment:
       - Services__CurriculumService=http://curriculum-service:8080
-      - Curriculum__Shadow__Enabled=${CURRICULUM_SHADOW_ENABLED:-false}
       # B3.1: the shared client empties its cache when the curriculum changes.
       - Curriculum__Client__RefreshCache=true
-      # Step 4a: apply the change feed (off until the cut-over; an admin also starts it after a matching shadow run).
-      - Curriculum__Sync__Enabled=${CURRICULUM_SYNC_ENABLED:-false}
 
   api-gateway:
     environment:

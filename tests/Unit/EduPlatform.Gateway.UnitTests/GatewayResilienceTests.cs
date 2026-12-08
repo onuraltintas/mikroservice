@@ -49,19 +49,6 @@ public sealed class GatewayResilienceTests
     }
 
     [Fact]
-    public async Task Catalog_import_accepts_the_48_mb_that_the_coaching_service_allows()
-    {
-        await using var gateway = _fixture.CreateGateway(DisableLimits());
-        using var client = gateway.CreateClient();
-        using var request = AuthorizedPost("/api/coaching-admin/catalog-imports", new ByteArrayContent(new byte[40 * 1024 * 1024]));
-
-        using var response = await client.SendAsync(request);
-
-        response.StatusCode.Should().Be(HttpStatusCode.OK);
-        (await EchoResponse.ReadAsync(response)).BodyLength.Should().Be(40 * 1024 * 1024);
-    }
-
-    [Fact]
     public async Task Kestrel_accepts_bodies_up_to_the_largest_configured_rule()
     {
         await using var gateway = _fixture.CreateGateway(DisableLimits());
@@ -92,7 +79,6 @@ public sealed class GatewayResilienceTests
     [InlineData("GET", "/api/speed-reading/reports/snapshots/7d0a9f53-6f43-4bdb-8f6c-b4d4a7a2f0aa/export/pdf")]
     [InlineData("POST", "/api/users/bulk/import")]
     [InlineData("GET", "/api/users/bulk/export")]
-    [InlineData("POST", "/api/coaching-admin/catalog-imports")]
     [InlineData("GET", "/api/data-privacy/export")]
     [InlineData("GET", "/api/reports/comparative")]
     [InlineData("GET", "/api/coaching-admin/cms/newsletter/subscribers/export")]

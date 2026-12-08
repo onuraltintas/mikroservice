@@ -14,23 +14,23 @@ namespace Coaching.Curriculum.IntegrationTests;
 
 public sealed class PracticeProgressPostgresTests
 {
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task ReportSupportsTheProductionRetryExecutionStrategy()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create();pg.Data.User.Roles=["Student"];
+        await using var pg=await CoachingPostgres.Pg.Create();pg.Data.User.Roles=["Student"];
         await using var retryDb=new Coaching.Infrastructure.Data.CoachingDbContext(new DbContextOptionsBuilder<Coaching.Infrastructure.Data.CoachingDbContext>(pg.Options)
             .UseNpgsql(pg.Db.Database.GetConnectionString(),options=>options.EnableRetryOnFailure()).Options);
         var access=new CoachingAccessPolicy(pg.Data.User);var staff=new CoachingStudyPlanAccess(access,new Identity(pg.Data.User.UserId!.Value),pg.Data.Scope);
         var report=await new CoachingPracticeProgressService(retryDb,access,staff,new Shared.Curriculum.Testing.InMemoryCurriculumClient(),new Clock()).GetAsync(null,null,null);
         Assert.Empty(report.Trends);Assert.Equal("NoActivePlan",report.RecoveryReason);
     }
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task CleanupDeletesOnlyObsoletePracticeResultsAndPreservesNewResultsGoalsAndPlans()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create("20261020083716_PracticeExamBreakdown");
+        await using var pg = await CoachingPostgres.Pg.Create("20261020083716_PracticeExamBreakdown");
         var db = pg.Db;
         await pg.Data.Seed(legacyPlanSchema: true);
-        var workBefore = JsonSerializer.Serialize(await CurriculumManagementTests.LegacyStudyTasks(db).AsNoTracking().SingleAsync());
+        var workBefore = JsonSerializer.Serialize(await CoachingFixtures.LegacyStudyTasks(db).AsNoTracking().SingleAsync());
         var linksBefore = JsonSerializer.Serialize(await db.Set<StudyPlanTaskOutcome>().AsNoTracking().ToArrayAsync());
         // Use SQL because the running model also contains the following migration's new goal fields.
         var student = Guid.NewGuid(); var old = Guid.NewGuid(); var current = Guid.NewGuid(); var generic = Guid.NewGuid();
@@ -49,10 +49,10 @@ public sealed class PracticeProgressPostgresTests
         Assert.Equal(linksBefore,JsonSerializer.Serialize(await db.Set<StudyPlanTaskOutcome>().AsNoTracking().ToArrayAsync()));
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task GoalsTrendsAndConfirmedRecoveryKeepCompletedWorkAndOutcomeLinksAndRejectStaleMoves()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create(); var db = pg.Db; await pg.Data.Seed();
+        await using var pg = await CoachingPostgres.Pg.Create(); var db = pg.Db; await pg.Data.Seed();
         var plan = await db.StudyPlanRevisions.SingleAsync(); var student = plan.StudentId;
         pg.Data.User.UserId = student; pg.Data.User.Roles = ["Student"];
         var access = new CoachingAccessPolicy(pg.Data.User); var staff = new CoachingStudyPlanAccess(access, new Identity(student), pg.Data.Scope);
@@ -79,11 +79,11 @@ public sealed class PracticeProgressPostgresTests
         Assert.Equal(75,report.Goals.Single().Comparisons.Single().RemainingNet);
         var proposal = Assert.Single(report.Recovery); Assert.Equal(1110,proposal.StartMinute); Assert.Equal(overdue.Id,proposal.TaskIds.Single());
         Assert.Equal(new DateOnly(2026,10,19),(await db.StudyPlanTasks.AsNoTracking().SingleAsync(x=>x.Id==overdue.Id)).PlannedDate);
-        var targets = new CoachingGoalTargetService(db,access,new CurriculumManagementTests.NoopPublisher(),new Shared.Curriculum.Testing.InMemoryCurriculumClient(),staff);
+        var targets = new CoachingGoalTargetService(db,access,new CoachingFixtures.NoopPublisher(),new Shared.Curriculum.Testing.InMemoryCurriculumClient(),staff);
         var savedGoal = await targets.GetAsync(goal.Id);
         await targets.ReplaceNetAsync(goal.Id,new(savedGoal!.Version,"LGS",80));
         await Assert.ThrowsAsync<BusinessRuleException>(()=>targets.ReplaceNetAsync(goal.Id,new(savedGoal.Version,"LGS",85)));
-        var plans = new CoachingManualStudyPlanService(db,access,new CoachingAutomaticStudyPlanPreviewService(db,access, curriculum: CurriculumMirror.ExamsOf(db)),new CurriculumManagementTests.NoopPublisher(),staff, curriculum: CurriculumMirror.ExamsOf(db));
+        var plans = new CoachingManualStudyPlanService(db,access,new CoachingAutomaticStudyPlanPreviewService(db,access, curriculum: CurriculumMirror.ExamsOf(db)),new CoachingFixtures.NoopPublisher(),staff, curriculum: CurriculumMirror.ExamsOf(db));
         await plans.MoveTasksAsync(plan.Id,new(proposal.ExpectedVersion,proposal.TaskIds,proposal.PlannedDate,proposal.StartMinute));
         await Assert.ThrowsAsync<BusinessRuleException>(()=>plans.MoveTasksAsync(plan.Id,new(proposal.ExpectedVersion,proposal.TaskIds,proposal.PlannedDate,proposal.StartMinute)));
         Assert.Equal(doneBefore,JsonSerializer.Serialize(await db.StudyPlanTasks.AsNoTracking().SingleAsync(x=>x.Id==done.Id)));
@@ -100,10 +100,10 @@ public sealed class PracticeProgressPostgresTests
         await Assert.ThrowsAsync<ArgumentException>(()=>new CoachingStudentExamService(db,access, CurriculumMirror.ExamsOf(db)).CreateAsync(new("Incomplete",ExamType.LGS,new(2026,10,20),300,500,0,0,0,[])));
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task RecoveryUsesThePlansZoneMergesAdjacentWindowsAndNeverExtendsItsDeadline()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create();var db=pg.Db;var student=pg.Data.User.UserId!.Value;pg.Data.User.Roles=["Student"];
+        await using var pg=await CoachingPostgres.Pg.Create();var db=pg.Db;var student=pg.Data.User.UserId!.Value;pg.Data.User.Roles=["Student"];
         var plan=StudyPlanRevision.Create(student,Guid.NewGuid(),1,"Saat dilimi");
         plan.SetWeeklySource(new(0,null,new(2026,10,1),new(2026,10,21),false,"snapshot",null,null,"Europe/Istanbul"));plan.Activate();
         var task=StudyPlanTask.Create(plan,new(2026,10,19),"Telafi",30);task.Schedule(task.PlannedDate,600);
@@ -122,7 +122,7 @@ public sealed class PracticeProgressPostgresTests
         var goal=AcademicGoal.Create(student,"SAY hedefi",GoalCategory.ExamPreparation);
         var curriculum=new Shared.Curriculum.Testing.InMemoryCurriculumClient();
         var program=curriculum.AddProgram("p","Üniversite","Program",null,"Bachelor","SAY");goal.SetCatalogTarget(program.Id,null);db.AddRange(goal);await db.SaveChangesAsync();
-        var targets=new CoachingGoalTargetService(db,access,new CurriculumManagementTests.NoopPublisher(),curriculum);
+        var targets=new CoachingGoalTargetService(db,access,new CoachingFixtures.NoopPublisher(),curriculum);
         await Assert.ThrowsAsync<ArgumentException>(()=>targets.ReplaceNetAsync(goal.Id,new(goal.Version,"AYT_SOZ",60)));
         await targets.ReplaceNetAsync(goal.Id,new(goal.Version,"AYT_SAY",60));
         Assert.Equal("AYT_SAY",(await targets.GetAsync(goal.Id))!.NetTarget!.ExamCode);

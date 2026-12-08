@@ -21,10 +21,10 @@ namespace Coaching.Curriculum.IntegrationTests;
 // run on PostgreSQL with the migration's constraints.
 public sealed class CoachingMessagingPostgresTests
 {
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task MessagingRunsOnPostgresWithItsConstraints()
     {
-        await using var f = await CurriculumPostgresTests.Pg.Create();
+        await using var f = await CoachingPostgres.Pg.Create();
         var root = Path.Combine(Path.GetTempPath(), "coaching-messages-pg-" + Guid.NewGuid().ToString("N"));
         try
         {
@@ -106,10 +106,10 @@ public sealed class CoachingMessagingPostgresTests
     // V6a (user decision 01.11.2026): messaging is not a Coaching progress read. A parent whose child hid Coaching progress
     // (Identity's authorize-read says no) keeps the TeacherParent conversation while the representative link is valid; once
     // the link is revoked the parent can neither start nor send.
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task AParentKeepsMessagingTheTeacherWhileCoachingIsHiddenButNotAfterTheLinkIsRevoked()
     {
-        await using var f = await CurriculumPostgresTests.Pg.Create();
+        await using var f = await CoachingPostgres.Pg.Create();
         var root = Path.Combine(Path.GetTempPath(), "coaching-messages-pg-" + Guid.NewGuid().ToString("N"));
         try
         {

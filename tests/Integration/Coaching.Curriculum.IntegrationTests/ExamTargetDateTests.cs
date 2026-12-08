@@ -39,7 +39,7 @@ public sealed class ExamTargetDateTests
     [Fact]
     public async Task APassedEstimateFallsBackToTheNextSessionFromItsYear()
     {
-        await using var f = new CurriculumManagementTests.Fixture();
+        await using var f = new CoachingFixtures.Fixture();
         var student = Guid.NewGuid();
         var yds = StudyCatalogExam.Create("YDS", "YDS");
         yds.ReplaceSessions([new(null, new DateOnly(2026, 3, 22), "2026/1"), new(null, new DateOnly(2028, 3, 26), "2028/1")]);

@@ -11,10 +11,10 @@ namespace Coaching.Curriculum.IntegrationTests;
 
 public sealed class WeeklyOutcomePlanTests
 {
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task FreedLessonHoursAreReassignedOnlyWhenChosen_AndSavedWithExactOutcomeLinks()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create();var f=pg.Data;var service=await Seed(f);
+        await using var pg=await CoachingPostgres.Pg.Create();var f=pg.Data;var service=await Seed(f);
         var math=await f.Db.StudyCatalogLessons.SingleAsync();var mathOutcome=await f.Db.Set<StudyCatalogOutcome>().SingleAsync();
         var mathEstimate=OutcomeDurationEstimate.Create(mathOutcome.Id,2,40,40,40,"ReviewedStudy","Medium","Aktarım test süresi",f.User.UserId);mathEstimate.Publish();
         var lesson=StudyCatalogLesson.Create("test","turkish-reuse","Türkçe",8,"LGS");lesson.SetActive(true);
@@ -37,10 +37,10 @@ public sealed class WeeklyOutcomePlanTests
         Assert.Equal(120,await f.Db.Set<StudyPlanTaskOutcome>().Where(x=>Enumerable.Contains(taskIds,x.TaskId)).SumAsync(x=>x.AllocatedMinutes));
         Assert.Equal(25,(await f.Db.StudyPlanTasks.SingleAsync(x=>x.IsCompleted)).ActualMinutes);
     }
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task TopicSequenceRespectsParentOrderBeforeChildOrder()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create();var f=pg.Data;var service=await Seed(f);
+        await using var pg=await CoachingPostgres.Pg.Create();var f=pg.Data;var service=await Seed(f);
         var old=await f.Db.StudyCatalogTopics.SingleAsync();
         var early=StudyCatalogTopic.Create("test","early-parent",old.LessonId,old.UnitId,"İlk üst konu",null,1);early.SetActive(true);
         var late=StudyCatalogTopic.Create("test","late-parent",old.LessonId,old.UnitId,"İkinci üst konu",null,2);late.SetActive(true);
@@ -63,7 +63,7 @@ public sealed class WeeklyOutcomePlanTests
     {
         // G5 (#42): the approved catalog's units have no DisplayOrder; their upper topics carry lesson-wide ranks (snapshot of
         // 01.11.2026, Matematik (TYT)). The plan follows the same unit order as the catalog (Başlangıç durumum).
-        await using var f=new CurriculumManagementTests.Fixture();var service=await Seed(f);
+        await using var f=new CoachingFixtures.Fixture();var service=await Seed(f);
         var old=await f.Db.StudyCatalogTopics.SingleAsync();var existing=await f.Db.Set<StudyCatalogOutcome>().SingleAsync();
         var units=new Dictionary<Guid,string>();var order=2;
         foreach(var (name,own,rank) in new (string,int?,int)[]{("Veri",null,16),("Uzay Geometri",null,26),("Kümeler",null,7),("Üçgenler",null,18),("Mantık",6,99),("Denklem ve Eşitsizlikler",null,1)})
@@ -85,7 +85,7 @@ public sealed class WeeklyOutcomePlanTests
     [Fact]
     public async Task ApiRequiresStudentAndReturnsOptionsValidationConflictAndOwnedNotFound()
     {
-        await using var f=new CurriculumManagementTests.Fixture();var service=await Seed(f);var api=new Coaching.API.Controllers.WeeklyOutcomePlansController(service);
+        await using var f=new CoachingFixtures.Fixture();var service=await Seed(f);var api=new Coaching.API.Controllers.WeeklyOutcomePlansController(service);
         var options=await service.OptionsAsync(default);
         // G2 review (M2): the seeded LGS 2027 target has no catalog session at all: the default 1 June end, as before G2.
         Assert.Equal((WeeklyOutcomeScheduler.DefaultEnd(options.StartDate),"Default"),(options.EndDate,options.EndDateSource));
@@ -102,7 +102,7 @@ public sealed class WeeklyOutcomePlanTests
     [Fact]
     public async Task ThePlanWindowStartsTodayAndEndsBeforeTheExam()
     {
-        await using var f=new CurriculumManagementTests.Fixture();await Seed(f);
+        await using var f=new CoachingFixtures.Fixture();await Seed(f);
         var service=new CoachingWeeklyOutcomePlanService(f.Db,new CoachingAccessPolicy(f.User),new WeeklyStudyDraftTests.Catalog(f.Db),new FixedClock(new(2027,5,25,6,0,0,TimeSpan.Zero)),CurriculumMirror.ExamsOf(f.Db));
         var past=await Assert.ThrowsAsync<ArgumentException>(()=>service.PreviewAsync(Input,default));
         Assert.Contains("bugün",past.Message);
@@ -117,7 +117,7 @@ public sealed class WeeklyOutcomePlanTests
     [Fact]
     public async Task APlanStartingTodayUsesOnlyTheHoursStillAhead()
     {
-        await using var f=new CurriculumManagementTests.Fixture();await Seed(f);
+        await using var f=new CoachingFixtures.Fixture();await Seed(f);
         CoachingWeeklyOutcomePlanService At(int utcHour,int minute)=>new(f.Db,new CoachingAccessPolicy(f.User),new WeeklyStudyDraftTests.Catalog(f.Db),
             new FixedClock(new(2027,5,24,utcHour,minute,0,TimeSpan.Zero)),CurriculumMirror.ExamsOf(f.Db));
         // The only weekly lesson is Monday 18:00–18:30 (Europe/Istanbul); 24.05.2027 is a Monday.
@@ -135,7 +135,7 @@ public sealed class WeeklyOutcomePlanTests
     [Fact]
     public async Task StartedWorkFindsAnotherHourWhenItsLessonHourIsGoneOrTooShort()
     {
-        await using var f=new CurriculumManagementTests.Fixture();await Seed(f);
+        await using var f=new CoachingFixtures.Fixture();await Seed(f);
         var active=await f.Db.StudyPlanRevisions.SingleAsync();var topic=await f.Db.StudyCatalogTopics.SingleAsync();var lesson=Guid.NewGuid();var other=Guid.NewGuid();
         var source=StudyPlanTask.Create(active,new(2027,5,17),"Yarım kalan çalışma",90,topic.Id,plannedQuestions:30);
         source.SetWeeklyPlacement(lesson,"Matematik",1080);
@@ -156,7 +156,7 @@ public sealed class WeeklyOutcomePlanTests
     }
     private sealed class FixedClock(DateTimeOffset now):TimeProvider{public override DateTimeOffset GetUtcNow()=>now;}
     private static readonly WeeklyOutcomePlanRequest Input=new(new(2027,5,24),new(2027,6,1),0,false);
-    internal static async Task<CoachingWeeklyOutcomePlanService> Seed(CurriculumManagementTests.Fixture f)
+    internal static async Task<CoachingWeeklyOutcomePlanService> Seed(CoachingFixtures.Fixture f)
     {
         await f.Seed();f.User.Roles=["Student"];f.User.UserId=(await f.Db.StudyPlanTasks.SingleAsync()).StudentId;
         var lesson=await f.Db.StudyCatalogLessons.SingleAsync();var weekly=WeeklyStudyDraft.Create(f.User.UserId.Value);
@@ -169,7 +169,7 @@ public sealed class WeeklyOutcomePlanTests
     [Fact]
     public async Task PreviewNamesTheWeeklyLessonsNoLongerChosen()
     {
-        await using var f=new CurriculumManagementTests.Fixture();var service=await Seed(f);var student=f.User.UserId!.Value;
+        await using var f=new CoachingFixtures.Fixture();var service=await Seed(f);var student=f.User.UserId!.Value;
         var weekly=await f.Db.Set<WeeklyStudyDraft>().SingleAsync();Guid kimya=Guid.NewGuid(),fizik=Guid.NewGuid(),cevre=Guid.NewGuid();
         weekly.Replace(weekly.TimeZoneId,[..weekly.Slots,new(Guid.NewGuid(),kimya,"Kimya (AYT)","AYT",DayOfWeek.Tuesday,1080,60),
             new(Guid.NewGuid(),fizik,"Fizik (AYT)","AYT",DayOfWeek.Wednesday,1080,60),new(Guid.NewGuid(),kimya,"Kimya (AYT)","AYT",DayOfWeek.Thursday,1080,60),
@@ -208,7 +208,7 @@ public sealed class WeeklyOutcomePlanTests
     [Fact]
     public async Task PreviewNamesChosenCoursesWithoutAWeeklyLesson()
     {
-        await using var f=new CurriculumManagementTests.Fixture();var service=await Seed(f);
+        await using var f=new CoachingFixtures.Fixture();var service=await Seed(f);
         var math=await f.Db.StudyCatalogLessons.SingleAsync();var turkish=StudyCatalogLesson.Create("test","g41-turkish","Türkçe",8,"LGS");turkish.SetActive(true);
         var context=await f.Db.StudentLearningContexts.Include(x=>x.CoursePreferences).SingleAsync();f.Db.Add(turkish);
         context.ReplaceSelections([StudentCoursePreference.Create(context.Id,math.Id,3,null),StudentCoursePreference.Create(context.Id,turkish.Id,1,null)],[],false);
@@ -220,7 +220,7 @@ public sealed class WeeklyOutcomePlanTests
     [Fact]
     public async Task PreviewIsReadOnly_AndConfirmationCreatesTimedDraftWithoutChangingOldWork()
     {
-        await using var f=new CurriculumManagementTests.Fixture();var service=await Seed(f);
+        await using var f=new CoachingFixtures.Fixture();var service=await Seed(f);
         var before=JsonSerializer.Serialize(await f.Db.StudyPlanTasks.AsNoTracking().ToArrayAsync());var preview=await service.PreviewAsync(Input,default);
         Assert.True(preview.CanCreate);Assert.Equal(1,preview.Schedule.Tasks.Count);Assert.Equal(new DateOnly(2027,5,24),preview.Schedule.Lessons[0].FinishDate);
         Assert.Single(await f.Db.StudyPlanRevisions.ToArrayAsync());
@@ -236,7 +236,7 @@ public sealed class WeeklyOutcomePlanTests
     [Fact]
     public async Task CompletedTopicsAreExcludedFromNewPreviewButNeedsReviewTopicsRemain()
     {
-        await using var f=new CurriculumManagementTests.Fixture();var service=await Seed(f);
+        await using var f=new CoachingFixtures.Fixture();var service=await Seed(f);
         var existingTasks=JsonSerializer.Serialize(await f.Db.StudyPlanTasks.AsNoTracking().ToArrayAsync());
         var completedTopic=await f.Db.StudyCatalogTopics.SingleAsync();var existing=await f.Db.Set<StudyCatalogOutcome>().SingleAsync();
         var pendingTopic=StudyCatalogTopic.Create("test","pending-topic",completedTopic.LessonId,completedTopic.UnitId,"Tekrar konusu",null,2);pendingTopic.SetActive(true);
@@ -261,7 +261,7 @@ public sealed class WeeklyOutcomePlanTests
     [Fact]
     public async Task ChangedWeeklyDraftOrEstimateRejectsOldPreview_AndIncompleteCurriculumBlocksSaving()
     {
-        await using var f=new CurriculumManagementTests.Fixture();var service=await Seed(f);var preview=await service.PreviewAsync(Input,default);
+        await using var f=new CoachingFixtures.Fixture();var service=await Seed(f);var preview=await service.PreviewAsync(Input,default);
         var estimate=await f.Db.Set<OutcomeDurationEstimate>().SingleAsync();estimate.Withdraw();await f.Db.SaveChangesAsync();
         await Assert.ThrowsAsync<BusinessRuleException>(()=>service.CreateAsync(new("Yıllık plan",Input,preview.Fingerprint),default));
         var missing=await service.PreviewAsync(Input,default);Assert.False(missing.CanCreate);Assert.NotEmpty(missing.Issues);
@@ -272,7 +272,7 @@ public sealed class WeeklyOutcomePlanTests
     [Fact]
     public async Task CapacityShortfallRequiresChangedDatesOrHours_NotSilentPartialPlan()
     {
-        await using var f=new CurriculumManagementTests.Fixture();var service=await Seed(f);var outcome=await f.Db.Set<StudyCatalogOutcome>().SingleAsync();var estimate=OutcomeDurationEstimate.Create(outcome.Id,2,30,30,30,"ReviewedStudy","Medium","Kapasite testi",f.User.UserId);estimate.Publish();f.Db.Add(estimate);await f.Db.SaveChangesAsync();var shortRequest=Input with {EndDate=Input.StartDate};
+        await using var f=new CoachingFixtures.Fixture();var service=await Seed(f);var outcome=await f.Db.Set<StudyCatalogOutcome>().SingleAsync();var estimate=OutcomeDurationEstimate.Create(outcome.Id,2,30,30,30,"ReviewedStudy","Medium","Kapasite testi",f.User.UserId);estimate.Publish();f.Db.Add(estimate);await f.Db.SaveChangesAsync();var shortRequest=Input with {EndDate=Input.StartDate};
         var preview=await service.PreviewAsync(shortRequest,default);Assert.False(preview.CanCreate);Assert.Equal(30,preview.Schedule.Lessons[0].RemainingMinutes);
         await Assert.ThrowsAsync<ArgumentException>(()=>service.CreateAsync(new("Eksik plan",shortRequest,preview.Fingerprint),default));
         var extended=await service.PreviewAsync(shortRequest with {EndDate=preview.Schedule.RecommendedEndDate!.Value},default);Assert.True(extended.CanCreate);
@@ -282,7 +282,7 @@ public sealed class WeeklyOutcomePlanTests
     [Fact]
     public async Task APlanForPartOfTheWayIsCreatedAlthoughTheLessonsDoNotFinish_AndRemembersIt()
     {
-        await using var f=new CurriculumManagementTests.Fixture();var service=await Seed(f);var outcome=await f.Db.Set<StudyCatalogOutcome>().SingleAsync();var estimate=OutcomeDurationEstimate.Create(outcome.Id,2,30,30,30,"ReviewedStudy","Medium","Kısmi plan testi",f.User.UserId);estimate.Publish();f.Db.Add(estimate);await f.Db.SaveChangesAsync();
+        await using var f=new CoachingFixtures.Fixture();var service=await Seed(f);var outcome=await f.Db.Set<StudyCatalogOutcome>().SingleAsync();var estimate=OutcomeDurationEstimate.Create(outcome.Id,2,30,30,30,"ReviewedStudy","Medium","Kısmi plan testi",f.User.UserId);estimate.Publish();f.Db.Add(estimate);await f.Db.SaveChangesAsync();
         var whole=Input with {EndDate=Input.StartDate};var part=whole with {Partial=true};
         Assert.False((await service.PreviewAsync(whole,default)).CanCreate);
         var preview=await service.PreviewAsync(part,default);Assert.True(preview.CanCreate);Assert.Equal(30,preview.Schedule.Lessons[0].RemainingMinutes);
@@ -300,7 +300,7 @@ public sealed class WeeklyOutcomePlanTests
     [Fact]
     public async Task UntouchedPastWorkIsPlannedAgainUnlessTheUserLeavesItOut()
     {
-        await using var f=new CurriculumManagementTests.Fixture();var service=await Seed(f);var old=await f.Db.StudyPlanRevisions.SingleAsync(x=>x.IsActive);
+        await using var f=new CoachingFixtures.Fixture();var service=await Seed(f);var old=await f.Db.StudyPlanRevisions.SingleAsync(x=>x.IsActive);
         var outcome=await f.Db.Set<StudyCatalogOutcome>().SingleAsync();var estimate=await f.Db.Set<OutcomeDurationEstimate>().SingleAsync();var topic=await f.Db.StudyCatalogTopics.SingleAsync();
         var missed=StudyPlanTask.Create(old,Input.StartDate.AddDays(-3),"Kaçan çalışma",15,topic.Id);f.Db.Add(missed);f.Db.Add(StudyPlanTaskOutcome.Create(missed.Id,outcome.Id,estimate.Id,15,"Catalog"));await f.Db.SaveChangesAsync();
         var again=await service.PreviewAsync(Input,default);Assert.Contains(again.Schedule.Tasks,x=>x.Outcome.OutcomeId==outcome.Id);
@@ -312,7 +312,7 @@ public sealed class WeeklyOutcomePlanTests
     [Fact]
     public async Task ContinuingAPlanKeepsTheRestOfTheWeekInPlaceAndPlansNewWorkAfterIt()
     {
-        await using var f=new CurriculumManagementTests.Fixture();var service=await Seed(f);var old=await f.Db.StudyPlanRevisions.SingleAsync(x=>x.IsActive);
+        await using var f=new CoachingFixtures.Fixture();var service=await Seed(f);var old=await f.Db.StudyPlanRevisions.SingleAsync(x=>x.IsActive);
         var outcome=await f.Db.Set<StudyCatalogOutcome>().SingleAsync();var estimate=await f.Db.Set<OutcomeDurationEstimate>().SingleAsync();var topic=await f.Db.StudyCatalogTopics.SingleAsync();
         var waiting=StudyPlanTask.Create(old,Input.StartDate,"Bu haftanın çalışması",15,topic.Id);waiting.SetWeeklyPlacement(topic.LessonId,"Matematik",1080);f.Db.Add(waiting);
         f.Db.Add(StudyPlanTaskOutcome.Create(waiting.Id,outcome.Id,estimate.Id,15,"Catalog"));await f.Db.SaveChangesAsync();
@@ -335,10 +335,10 @@ public sealed class WeeklyOutcomePlanTests
     }
     // Roadmap D1: creating a plan shares the catalog lock with other plans (only catalog changes take it exclusively),
     // so one student's plan no longer waits for every other student's plan.
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task PlansOfDifferentStudentsDoNotQueueBehindEachOther()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create();var f=pg.Data;var service=await Seed(f);var preview=await service.PreviewAsync(Input,default);
+        await using var pg=await CoachingPostgres.Pg.Create();var f=pg.Data;var service=await Seed(f);var preview=await service.PreviewAsync(Input,default);
         await using var other=new CoachingDbContext(pg.Options);await other.Database.OpenConnectionAsync();
         await other.Database.ExecuteSqlRawAsync("SELECT pg_advisory_lock_shared(4188, 100)");
         try
@@ -349,27 +349,27 @@ public sealed class WeeklyOutcomePlanTests
         }
         finally { await other.Database.ExecuteSqlRawAsync("SELECT pg_advisory_unlock_all()"); }
     }
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task ChangedCalendarCannotBePublished_AndWeeklyPlanCannotBeFlattenedByManualReplacement()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create();var f=pg.Data;var service=await Seed(f);var preview=await service.PreviewAsync(Input,default);
+        await using var pg=await CoachingPostgres.Pg.Create();var f=pg.Data;var service=await Seed(f);var preview=await service.PreviewAsync(Input,default);
         var created=await service.CreateAsync(new("Yıllık plan",Input,preview.Fingerprint),default);
-        var access=new CoachingAccessPolicy(f.User);var manual=new CoachingManualStudyPlanService(f.Db,access,new CoachingAutomaticStudyPlanPreviewService(f.Db,access, curriculum: CurriculumMirror.ExamsOf(f.Db)),new CurriculumManagementTests.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(f.Db));
+        var access=new CoachingAccessPolicy(f.User);var manual=new CoachingManualStudyPlanService(f.Db,access,new CoachingAutomaticStudyPlanPreviewService(f.Db,access, curriculum: CurriculumMirror.ExamsOf(f.Db)),new CoachingFixtures.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(f.Db));
         var read=(await manual.GetAsync(created.Id))!;Assert.Equal(1080,read.Tasks[0].PlannedStartMinute);
         var weekly=await f.Db.Set<WeeklyStudyDraft>().SingleAsync();weekly.Replace(weekly.TimeZoneId,weekly.Slots.Select(x=>x with {DurationMinutes=60}).ToArray());await f.Db.SaveChangesAsync();
         await Assert.ThrowsAsync<BusinessRuleException>(()=>manual.PublishAsync(created.Id,created.Version));
         Assert.NotEqual(created.Id,(await f.Db.StudyPlanRevisions.SingleAsync(x=>x.IsActive)).Id);
     }
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task PublishPreservesCompletedHistory_AndPinnedWorkReservesItsExactTime()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create();var f=pg.Data;var service=await Seed(f);
+        await using var pg=await CoachingPostgres.Pg.Create();var f=pg.Data;var service=await Seed(f);
         var old=await f.Db.StudyPlanRevisions.SingleAsync(x=>x.IsActive);var topic=await f.Db.StudyCatalogTopics.SingleAsync();
         var pinned=StudyPlanTask.Create(old,Input.StartDate,"Sabit görev",15,topic.Id,true);pinned.SetWeeklyPlacement(topic.LessonId,"Matematik",1080);f.Db.Add(pinned);await f.Db.SaveChangesAsync();
         var before=JsonSerializer.Serialize(await f.Db.StudyPlanTasks.AsNoTracking().Where(x=>x.IsCompleted).ToArrayAsync());
         var preview=await service.PreviewAsync(Input with {EndDate=new(2027,6,7)},default);Assert.True(preview.CanCreate);Assert.Equal(1095,preview.Schedule.Tasks[0].StartMinute);Assert.Equal(1,preview.ProtectedTaskCount);
         var created=await service.CreateAsync(new("Korumalı plan",preview.Request,preview.Fingerprint),default);var access=new CoachingAccessPolicy(f.User);
-        var manual=new CoachingManualStudyPlanService(f.Db,access,new CoachingAutomaticStudyPlanPreviewService(f.Db,access, curriculum: CurriculumMirror.ExamsOf(f.Db)),new CurriculumManagementTests.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(f.Db));
+        var manual=new CoachingManualStudyPlanService(f.Db,access,new CoachingAutomaticStudyPlanPreviewService(f.Db,access, curriculum: CurriculumMirror.ExamsOf(f.Db)),new CoachingFixtures.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(f.Db));
         var published=await manual.PublishAsync(created.Id,created.Version);Assert.Equal(StudyPlanStatus.Active,published.Status);Assert.NotNull(published.WeeklySource);
         Assert.Equal(before,JsonSerializer.Serialize(await f.Db.StudyPlanTasks.AsNoTracking().Where(x=>x.IsCompleted).ToArrayAsync()));
         var copied=Assert.Single(published.Tasks.Where(x=>x.IsPinned));Assert.False(copied.IsCompleted);Assert.Equal(1080,copied.PlannedStartMinute);
@@ -380,7 +380,7 @@ public sealed class WeeklyOutcomePlanTests
     [Fact]
     public async Task PinnedOutcomeMinutesAreNotPlannedTwice()
     {
-        await using var f=new CurriculumManagementTests.Fixture();var service=await Seed(f);var old=await f.Db.StudyPlanRevisions.SingleAsync(x=>x.IsActive);
+        await using var f=new CoachingFixtures.Fixture();var service=await Seed(f);var old=await f.Db.StudyPlanRevisions.SingleAsync(x=>x.IsActive);
         var outcome=await f.Db.Set<StudyCatalogOutcome>().SingleAsync();var estimate=await f.Db.Set<OutcomeDurationEstimate>().SingleAsync();var topic=await f.Db.StudyCatalogTopics.SingleAsync();
         var pinned=StudyPlanTask.Create(old,Input.StartDate,"Sabit kazanım",15,topic.Id,true);pinned.SetWeeklyPlacement(topic.LessonId,"Matematik",1080);f.Db.Add(pinned);f.Db.Add(StudyPlanTaskOutcome.Create(pinned.Id,outcome.Id,estimate.Id,15,"Catalog"));await f.Db.SaveChangesAsync();
         var preview=await service.PreviewAsync(Input,default);Assert.True(preview.CanCreate);Assert.Equal(15,preview.Schedule.Tasks.Sum(x=>x.Minutes));Assert.Equal(30,preview.Schedule.Lessons[0].ScheduledMinutes);
@@ -391,16 +391,16 @@ public sealed class WeeklyOutcomePlanTests
     public async Task SavedPlansAreInTurkeyTime()
     {
         // E3 #34 (06.11.2026): the weekly draft and so every plan made from it is in Europe/Istanbul; no other zone is stored.
-        await using var f=new CurriculumManagementTests.Fixture();var service=await Seed(f);var weekly=await f.Db.Set<WeeklyStudyDraft>().SingleAsync();
+        await using var f=new CoachingFixtures.Fixture();var service=await Seed(f);var weekly=await f.Db.Set<WeeklyStudyDraft>().SingleAsync();
         Assert.Throws<ArgumentException>(()=>weekly.Replace("UTC",weekly.Slots));
         var input=Input with {ExpectedWeeklyDraftVersion=weekly.Version};var preview=await service.PreviewAsync(input,default);var created=await service.CreateAsync(new("Saat dilimi",input,preview.Fingerprint),default);
         Assert.Equal("Europe/Istanbul",preview.TimeZoneId);
         Assert.Equal("Europe/Istanbul",(await f.Db.StudyPlanRevisions.SingleAsync(x=>x.Id==created.Id)).WeeklySource!.TimeZoneId);
     }
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task DatabaseRejectsPartialWeeklyPlacement()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create();await pg.Data.Seed();var task=await pg.Db.StudyPlanTasks.SingleAsync();var lesson=Guid.NewGuid();
+        await using var pg=await CoachingPostgres.Pg.Create();await pg.Data.Seed();var task=await pg.Db.StudyPlanTasks.SingleAsync();var lesson=Guid.NewGuid();
         await Assert.ThrowsAsync<Npgsql.PostgresException>(()=>pg.Db.Database.ExecuteSqlInterpolatedAsync($"UPDATE coaching.study_plan_tasks SET \"WeeklyLessonId\"={lesson},\"LessonNameSnapshot\"='Matematik' WHERE \"Id\"={task.Id}"));
     }
 }

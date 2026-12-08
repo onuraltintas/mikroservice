@@ -9,10 +9,10 @@ namespace Coaching.Curriculum.IntegrationTests;
 // series is read back in order.
 public sealed class CoachingSessionSeriesPostgresTests
 {
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task ParticipantsAndSeriesRunOnPostgres()
     {
-        await using var f = await CurriculumPostgresTests.Pg.Create();
+        await using var f = await CoachingPostgres.Pg.Create();
         var teacher = Guid.NewGuid(); var a = Guid.NewGuid(); var b = Guid.NewGuid(); var c = Guid.NewGuid(); var series = Guid.NewGuid();
         var start = DateTime.UtcNow.AddDays(3);
         for (var w = 0; w < 3; w++)

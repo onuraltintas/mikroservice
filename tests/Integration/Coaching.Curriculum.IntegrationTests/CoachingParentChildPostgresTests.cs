@@ -23,10 +23,10 @@ public sealed class CoachingParentChildPostgresTests
     private static readonly DateOnly Monday = new(2026, 11, 2);
     private static DateTime At(DateOnly day, int hour) => day.ToDateTime(new TimeOnly(hour, 0), DateTimeKind.Utc).AddHours(-3);
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task TheWeekShowsPlanOverdueWorkNextSessionCountdownAndWhatNeedsAttention()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create();
+        await using var pg = await CoachingPostgres.Pg.Create();
         var f = await Family.Create(pg);
         var plan = StudyPlanRevision.Create(f.Student, Guid.NewGuid(), 1, "Haftalık plan"); plan.Activate();
         var monday = StudyPlanTask.Create(plan, Monday, "Matematik", 30); monday.Complete(30);
@@ -66,10 +66,10 @@ public sealed class CoachingParentChildPostgresTests
     }
 
     // The student's own time zone decides "today" and the week.
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task TheWeekIsTheStudentsOwnWeekAndQuietStudyIsNoticed()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create();
+        await using var pg = await CoachingPostgres.Pg.Create();
         var f = await Family.Create(pg, firstName: "Ada");
         var plan = StudyPlanRevision.Create(f.Student, Guid.NewGuid(), 1, "Plan"); plan.Activate();
         // E3 #34: the week is Türkiye's. Sunday 22:00 UTC is already Monday 01:00 in Istanbul: the new week started on 2 November.
@@ -85,10 +85,10 @@ public sealed class CoachingParentChildPostgresTests
     }
 
     // G2 review (M3): a year without a date yet counts down to an estimated day, and the parent panel says so.
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task AnEstimatedExamDateReachesTheParentPanelAsAnEstimate()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create();
+        await using var pg = await CoachingPostgres.Pg.Create();
         var f = await Family.Create(pg, firstName: "Ada");
         var tyt = await pg.Db.Set<StudyCatalogExam>().Include(x => x.Sessions).SingleOrDefaultAsync(x => x.Code == "TYT");
         if (tyt is null) { tyt = StudyCatalogExam.Create("TYT", "YKS"); pg.Db.Add(tyt); }
@@ -103,10 +103,10 @@ public sealed class CoachingParentChildPostgresTests
     }
 
     // Adherence reuses the T7 week totals (planned, completed, minutes) for the last 8 weeks, oldest first.
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task AdherenceListsTheLastWeeksOldestFirst()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create();
+        await using var pg = await CoachingPostgres.Pg.Create();
         var f = await Family.Create(pg);
         // Work dates may not lie ahead of the real clock: this test reads the week of Monday 26 October.
         var week = new DateOnly(2026, 10, 26);
@@ -126,10 +126,10 @@ public sealed class CoachingParentChildPostgresTests
     }
 
     // Live test 16.11.2026 (#49): the parent reads the child's active plan of a week, day by day; nothing more than reading.
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task ThePlanOfAWeekListsTheActivePlansWorkInDayOrder()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create();
+        await using var pg = await CoachingPostgres.Pg.Create();
         var f = await Family.Create(pg);
         var plan = StudyPlanRevision.Create(f.Student, Guid.NewGuid(), 1, "Plan"); plan.Activate();
         var late = StudyPlanTask.Create(plan, Monday.AddDays(1), "Fen", 40, plannedQuestions: 10);
@@ -154,10 +154,10 @@ public sealed class CoachingParentChildPostgresTests
     }
 
     // The teacher's notes and decisions of recent weeks, read-only; the student's own reflection text is not shown.
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task WeeklyReviewsShowTheTeachersNotesAndDecisions()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create();
+        await using var pg = await CoachingPostgres.Pg.Create();
         var f = await Family.Create(pg);
         var reflection = WeeklyReflection.Create(f.Student, Monday.AddDays(-7)); reflection.Edit("Düzenli çalıştım", "Uyku", "Paragraf", 4);
         pg.Db.Add(reflection); await pg.Db.SaveChangesAsync();
@@ -189,10 +189,10 @@ public sealed class CoachingParentChildPostgresTests
     }
 
     // Coaching hidden from the parent, a revoked link and another parent's child: 403 on every endpoint.
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task EveryEndpointAsksIdentityAndRefusesHiddenOrRevokedChildren()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create();
+        await using var pg = await CoachingPostgres.Pg.Create();
         var f = await Family.Create(pg);
         Assert.IsType<OkObjectResult>(await f.Api().Week(f.Student));
         Assert.IsType<OkObjectResult>(await f.Api().Adherence(f.Student));
@@ -220,13 +220,13 @@ public sealed class CoachingParentChildPostgresTests
 
     private sealed class Family
     {
-        public required CurriculumPostgresTests.Pg Pg { get; init; }
+        public required CoachingPostgres.Pg Pg { get; init; }
         public required Guid Student { get; init; }
         public required Guid Parent { get; init; }
         public required Guid Teacher { get; init; }
         public required Accounts Accounts { get; init; }
 
-        public static async Task<Family> Create(CurriculumPostgresTests.Pg pg, string firstName = "Elif")
+        public static async Task<Family> Create(CoachingPostgres.Pg pg, string firstName = "Elif")
         {
             var student = Guid.NewGuid(); var parent = Guid.NewGuid(); var teacher = Guid.NewGuid();
             var accounts = new Accounts();

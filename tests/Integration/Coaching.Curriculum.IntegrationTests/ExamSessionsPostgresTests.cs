@@ -27,7 +27,7 @@ public sealed class ExamSessionsPostgresTests
         return directory?.FullName ?? throw new DirectoryNotFoundException("Repository root not found.");
     }
 
-    private static async Task<string> Scalar(CurriculumPostgresTests.Pg pg, string sql)
+    private static async Task<string> Scalar(CoachingPostgres.Pg pg, string sql)
     {
         var connection = (NpgsqlConnection)pg.Db.Database.GetDbConnection();
         if (connection.State != System.Data.ConnectionState.Open) await connection.OpenAsync();
@@ -35,7 +35,7 @@ public sealed class ExamSessionsPostgresTests
         return Convert.ToString(await command.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture) ?? "";
     }
 
-    private static async Task<List<string>> Run(CurriculumPostgresTests.Pg pg, string sql)
+    private static async Task<List<string>> Run(CoachingPostgres.Pg pg, string sql)
     {
         var connection = (NpgsqlConnection)pg.Db.Database.GetDbConnection();
         if (connection.State != System.Data.ConnectionState.Open) await connection.OpenAsync();
@@ -53,16 +53,16 @@ public sealed class ExamSessionsPostgresTests
         return notices;
     }
 
-    private static Task<string> Sessions(CurriculumPostgresTests.Pg pg) => Scalar(pg, """
+    private static Task<string> Sessions(CoachingPostgres.Pg pg) => Scalar(pg, """
         SELECT coalesce(string_agg(e."Code" || ':' || s."Label" || ':' || s."Date"::text || ':' || coalesce(s."ApplicationStart"::text, '-')
             || ':' || coalesce(s."ApplicationEnd"::text, '-'), ',' ORDER BY e."Code", s."Date"), '')
         FROM coaching.study_catalog_exam_sessions s JOIN coaching.study_catalog_exams e ON e."Id" = s."ExamId"
         """);
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task ExamDateBecomesTheFirstSessionAndRollsBack()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create(Previous);
+        await using var pg = await CoachingPostgres.Pg.Create(Previous);
         await Run(pg, """
             UPDATE coaching.study_catalog_exams SET "ExamDate" = DATE '2027-06-20' WHERE "Code" = 'LGS';
             UPDATE coaching.study_catalog_exams SET "ExamDate" = DATE '2026-06-21' WHERE "Code" = 'TYT';
@@ -97,10 +97,10 @@ public sealed class ExamSessionsPostgresTests
         Assert.Equal("LGS:2027:2027-06-20:-:-,TYT:2026:2026-06-21:-:-", await Sessions(pg));
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task CalendarPackAddsThe2027SessionsOnceAndLoadsNewExamsPassive()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create();
+        await using var pg = await CoachingPostgres.Pg.Create();
         var apply = await File.ReadAllTextAsync(Path.Combine(Pack, "apply.sql"));
         var verify = await File.ReadAllTextAsync(Path.Combine(Pack, "verify.sql"));
         var first = await Run(pg, apply);
@@ -140,10 +140,10 @@ public sealed class ExamSessionsPostgresTests
     }
     private sealed class Clock(DateTimeOffset now) : TimeProvider { public override DateTimeOffset GetUtcNow() => now; }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task TodayCountsDownToTheChosenSessionThenTheNextCatalogSession()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create();
+        await using var pg = await CoachingPostgres.Pg.Create();
         var now = new DateTimeOffset(2026, 11, 2, 8, 0, 0, TimeSpan.Zero); var clock = new Clock(now);
         var student = Guid.NewGuid(); pg.Data.User.UserId = student; pg.Data.User.Roles = ["Student"];
         var yds = StudyCatalogExam.Create("YDS", "YDS");

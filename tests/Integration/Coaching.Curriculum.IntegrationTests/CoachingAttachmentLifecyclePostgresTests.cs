@@ -24,10 +24,10 @@ public sealed class CoachingAttachmentLifecyclePostgresTests
     private static readonly byte[] Png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3, 4];
     private static readonly string PngHash = Convert.ToHexString(SHA256.HashData(Png));
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task ScannerOutageLeavesTheUploadRetryableAndRemovesTheBytes()
     {
-        await using var files = new Files(); await using var pg = await CurriculumPostgresTests.Pg.Create();
+        await using var files = new Files(); await using var pg = await CoachingPostgres.Pg.Create();
         var world = await World.Create(pg, files);
         var created = await world.CreateAttachment();
 
@@ -44,10 +44,10 @@ public sealed class CoachingAttachmentLifecyclePostgresTests
         Assert.Single(Directory.EnumerateFiles(files.Root, "*", SearchOption.AllDirectories));
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task StudentFilesAreLimitedPerAssignmentAndCanBeRemovedUntilGraded()
     {
-        await using var files = new Files(); await using var pg = await CurriculumPostgresTests.Pg.Create();
+        await using var files = new Files(); await using var pg = await CoachingPostgres.Pg.Create();
         var world = await World.Create(pg, files);
         var first = await world.CreateAttachment();
         for (var i = 1; i < AssignmentAttachmentPolicy.MaxSubmissionAttachmentsPerStudent; i++) await world.CreateAttachment();
@@ -72,10 +72,10 @@ public sealed class CoachingAttachmentLifecyclePostgresTests
         Assert.Equal("Attachment.Locked", locked.Code);
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task CleanupRemovesOnlyIncompleteUploadsAndTheirBytes()
     {
-        await using var files = new Files(); await using var pg = await CurriculumPostgresTests.Pg.Create();
+        await using var files = new Files(); await using var pg = await CoachingPostgres.Pg.Create();
         var world = await World.Create(pg, files);
         var expired = await world.CreateAttachment(); var open = await world.CreateAttachment(); var clean = await world.CreateAttachment();
         pg.Db.ChangeTracker.Clear(); await world.Upload(clean.AttachmentId, new Scanner());
@@ -93,10 +93,10 @@ public sealed class CoachingAttachmentLifecyclePostgresTests
         Assert.Equal(new[] { open.AttachmentId, clean.AttachmentId }.Order(), left.Order());
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task DeletingAnAssignmentAlsoRemovesTeacherFiles()
     {
-        await using var files = new Files(); await using var pg = await CurriculumPostgresTests.Pg.Create();
+        await using var files = new Files(); await using var pg = await CoachingPostgres.Pg.Create();
         var world = await World.Create(pg, files);
         var assignment = await pg.Db.Assignments.SingleAsync();
         var key = $"assignments/{assignment.Id:N}/instructions/{Guid.NewGuid():N}";
@@ -125,13 +125,13 @@ public sealed class CoachingAttachmentLifecyclePostgresTests
 
     private sealed class World
     {
-        private readonly CurriculumPostgresTests.Pg pg; private readonly Files files;
+        private readonly CoachingPostgres.Pg pg; private readonly Files files;
         public Guid Teacher { get; } = Guid.NewGuid(); public Guid Student { get; } = Guid.NewGuid();
         public List<object> Events { get; } = [];
         public Publisher Publisher { get; }
         public Identity Identity { get; } = new();
-        private World(CurriculumPostgresTests.Pg pg, Files files) { this.pg = pg; this.files = files; Publisher = new(Events); }
-        public static async Task<World> Create(CurriculumPostgresTests.Pg pg, Files files)
+        private World(CoachingPostgres.Pg pg, Files files) { this.pg = pg; this.files = files; Publisher = new(Events); }
+        public static async Task<World> Create(CoachingPostgres.Pg pg, Files files)
         {
             var world = new World(pg, files);
             var assignment = Assignment.Create(world.Teacher, "Fotoğraflı ödev", DateTime.UtcNow.AddDays(3));

@@ -22,10 +22,10 @@ public sealed class TeacherTrackingScalePostgresTests
     private const int Students = 40;
     private const int Weeks = 52;
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task LongReviewedHistoryIsComparedPerStudentAndIdentityIsAskedOutsideTheSnapshot()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create();
+        await using var pg = await CoachingPostgres.Pg.Create();
         var (teacher, _) = await SeedReviewedHistory(pg);
         var counter = new CommandCounter();
         await using var reader = new CoachingDbContext(new DbContextOptionsBuilder<CoachingDbContext>()
@@ -48,10 +48,10 @@ public sealed class TeacherTrackingScalePostgresTests
         Assert.Equal(0, accounts.CallsInsideTransaction);
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task StudentReadAuthorizationAsksIdentityOncePerInstitutionAndKeepsDecisions()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create();
+        await using var pg = await CoachingPostgres.Pg.Create();
         var (teacher, students) = await SeedReviewedHistory(pg, weeks: 0);
         var hidden = students[0];
         await pg.Db.Database.ExecuteSqlInterpolatedAsync($"""
@@ -66,7 +66,7 @@ public sealed class TeacherTrackingScalePostgresTests
         Assert.Equal(1, accounts.InstitutionChecks);
     }
 
-    private static async Task<(Guid Teacher, Guid[] Students)> SeedReviewedHistory(CurriculumPostgresTests.Pg pg, int weeks = Weeks)
+    private static async Task<(Guid Teacher, Guid[] Students)> SeedReviewedHistory(CoachingPostgres.Pg pg, int weeks = Weeks)
     {
         var teacher = Guid.NewGuid(); var institution = Guid.NewGuid();
         var students = Enumerable.Range(0, Students).Select(_ => Guid.NewGuid()).ToArray();

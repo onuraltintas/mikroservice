@@ -16,10 +16,10 @@ namespace Coaching.Curriculum.IntegrationTests;
 public sealed class WeeklyFollowUpPostgresTests
 {
     private static readonly DateOnly Week = new(2026, 10, 12);
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task ReflectionAndDecisionLeaveTrackingAfterSaveAndCompletionAndHomeOnlyShowsOpenDecisions()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create(); var student = Guid.NewGuid(); var teacher = Guid.NewGuid(); var messages = new Publisher();
+        await using var pg = await CoachingPostgres.Pg.Create(); var student = Guid.NewGuid(); var teacher = Guid.NewGuid(); var messages = new Publisher();
         var service = await WeeklyReviewPostgresTests.Setup(pg, student, teacher, messages); var user = pg.Data.User;
         foreach (var row in pg.Db.CoachingTeacherStudentAssignments) pg.Db.Entry(row).Property(x => x.StartDate).CurrentValue = new DateTime(2026,10,13,0,0,0,DateTimeKind.Utc);
         foreach (var row in pg.Db.CoachingStudentProfiles) pg.Db.Entry(row).Property(x => x.CreatedAt).CurrentValue = new DateTime(2026,10,13,0,0,0,DateTimeKind.Utc);
@@ -46,10 +46,10 @@ public sealed class WeeklyFollowUpPostgresTests
         user.UserId = student; user.Roles = ["Student"]; Assert.Empty((await service.HomeAsync(default)).Decisions);
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task DeepLinkFindsDecisionBeyondFirstPageAndConsentBlocksTeacherNotifications()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create(); var student=Guid.NewGuid();var teacher=Guid.NewGuid();var messages=new Publisher();
+        await using var pg = await CoachingPostgres.Pg.Create(); var student=Guid.NewGuid();var teacher=Guid.NewGuid();var messages=new Publisher();
         var service=await WeeklyReviewPostgresTests.Setup(pg,student,teacher,messages);var user=pg.Data.User;
         user.UserId=teacher;user.Roles=["Teacher"];
         for(var i=0;i<24;i++) await service.SaveDecisionAsync(student,Week,Guid.NewGuid(),new(null,"Karar "+i,"",Week.AddDays(7),"Planned"),default);
@@ -62,10 +62,10 @@ public sealed class WeeklyFollowUpPostgresTests
         Assert.DoesNotContain(messages.Messages,x=>x is WeeklyReflectionSavedEvent);
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task NewAssignmentsAreNotFalselyMissingAndEarlierUnsubmittedWeeksStayInBacklogAndSharingIsRespected()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create();var student=Guid.NewGuid();var teacher=Guid.NewGuid();
+        await using var pg=await CoachingPostgres.Pg.Create();var student=Guid.NewGuid();var teacher=Guid.NewGuid();
         await WeeklyReviewPostgresTests.Setup(pg,student,teacher);var user=pg.Data.User;user.UserId=teacher;user.Roles=["Teacher"];
         var accounts=new Accounts(teacher);var api=new CoachingTeacherTrackingController(pg.Db,new CoachingAccessPolicy(user),new OwnedCoachingDirectory(pg.Db,accounts,user),accounts,new Clock());
         async Task<TeacherTrackingPage> Page(DateOnly from,DateOnly to)=>Assert.IsType<TeacherTrackingPage>(Assert.IsType<OkObjectResult>(await api.Get(from,to,"reflection")).Value);

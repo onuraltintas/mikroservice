@@ -13,7 +13,7 @@ namespace Coaching.Curriculum.IntegrationTests;
 public sealed class WeeklyReviewQueuePagingTests
 {
     private static readonly DateOnly Week = new(2026,10,12);
-    private static CoachingTeacherTrackingController Controller(CurriculumPostgresTests.Pg pg,Guid teacher)
+    private static CoachingTeacherTrackingController Controller(CoachingPostgres.Pg pg,Guid teacher)
     {
         pg.Data.User.UserId=teacher;pg.Data.User.Roles=["Teacher"];
         var accounts=new WeeklyFollowUpPostgresTests.Accounts(teacher);
@@ -21,23 +21,23 @@ public sealed class WeeklyReviewQueuePagingTests
     }
     private static async Task<TeacherTrackingPage> Page(CoachingTeacherTrackingController api,int page=1,int size=25,string mode="weekly-review",string? search=null)
         =>Assert.IsType<TeacherTrackingPage>(Assert.IsType<OkObjectResult>(await api.Get(new(2026,10,19),new(2026,10,20),mode,search,page,size)).Value);
-    private static Task Seed(CurriculumPostgresTests.Pg pg,Guid student,int count)=>pg.Db.Database.ExecuteSqlInterpolatedAsync($"""
+    private static Task Seed(CoachingPostgres.Pg pg,Guid student,int count)=>pg.Db.Database.ExecuteSqlInterpolatedAsync($"""
         INSERT INTO coaching.weekly_reflections
         ("Id","StudentId","WeekStart","Successes","Obstacles","NextFocus","Rating","Version","CreatedAt","ReflectionHistoryJson")
         SELECT gen_random_uuid(),{student},{Week} - 7*i,'Başarı','','Devam',3,3,{DateTime.UtcNow},'[]'::jsonb
         FROM generate_series(0,{count-1}) g(i)
         """);
-    private static async Task<string> Checksum(CurriculumPostgresTests.Pg pg)=>
+    private static async Task<string> Checksum(CoachingPostgres.Pg pg)=>
         string.Join("/",await pg.Db.Database.SqlQueryRaw<string>("""
         SELECT md5(COALESCE(string_agg(to_jsonb(r)::text,'' ORDER BY "Id"),'')) AS "Value" FROM coaching.weekly_reflections r
         UNION ALL
         SELECT md5(COALESCE(string_agg(to_jsonb(r)::text,'' ORDER BY "Id"),'')) AS "Value" FROM coaching.weekly_reflection_reviews r
         """).ToArrayAsync());
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task MoreThanTenThousandPendingRowsHaveExactCountsAndPagesBeyondOneThousandWithoutWrites()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create();var student=Guid.NewGuid();var teacher=Guid.NewGuid();
+        await using var pg=await CoachingPostgres.Pg.Create();var student=Guid.NewGuid();var teacher=Guid.NewGuid();
         await WeeklyReviewPostgresTests.Setup(pg,student,teacher);await Seed(pg,student,10025);
         var api=Controller(pg,teacher);var before=await Checksum(pg);
         var ids=await pg.Db.Set<WeeklyReflection>().OrderBy(x=>x.WeekStart).ThenBy(x=>x.Id).Select(x=>x.Id).ToArrayAsync();
@@ -49,10 +49,10 @@ public sealed class WeeklyReviewQueuePagingTests
         Assert.Equal(before,await Checksum(pg));
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task LargeReviewedHistoryDoesNotHidePendingVersionsLegacyReviewsOrChangedResults()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create();var student=Guid.NewGuid();var teacher=Guid.NewGuid();
+        await using var pg=await CoachingPostgres.Pg.Create();var student=Guid.NewGuid();var teacher=Guid.NewGuid();
         var service=await WeeklyReviewPostgresTests.Setup(pg,student,teacher);await Seed(pg,student,10030);var api=Controller(pg,teacher);
         var view=await service.GetAsync(student,Week,1,default);
         await service.ReviewReflectionAsync(student,Week,new(view.Reflection!.Version,"İlk sonuçları inceledim",view.Results!.Fingerprint),default);
@@ -83,10 +83,10 @@ public sealed class WeeklyReviewQueuePagingTests
         Assert.Equal(before,await Checksum(pg));
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task EqualWeekCursorAndEveryPageRetainAllAuthorizedStudentsInStableOrder()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create();var teacher=Guid.NewGuid();var student=Guid.NewGuid();
+        await using var pg=await CoachingPostgres.Pg.Create();var teacher=Guid.NewGuid();var student=Guid.NewGuid();
         await WeeklyReviewPostgresTests.Setup(pg,student,teacher);
         for(var i=0;i<270;i++) {
             var id=i==0?student:Guid.NewGuid();
@@ -100,10 +100,10 @@ public sealed class WeeklyReviewQueuePagingTests
         Assert.Equal(await pg.Db.Set<WeeklyReflection>().Where(x=>x.Id!=foreign.Id).OrderBy(x=>x.Id).Select(x=>x.Id).ToArrayAsync(),all);
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task ReviewingFinalItemClampsTheRequestedPageAndKeepsReviewHistory()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create();var student=Guid.NewGuid();var teacher=Guid.NewGuid();
+        await using var pg=await CoachingPostgres.Pg.Create();var student=Guid.NewGuid();var teacher=Guid.NewGuid();
         var service=await WeeklyReviewPostgresTests.Setup(pg,student,teacher);await Seed(pg,student,2);var api=Controller(pg,teacher);
         Assert.Equal(Week,(await Page(api,2,1)).Items.Single().WeekStart);
         var view=await service.GetAsync(student,Week,1,default);
@@ -113,10 +113,10 @@ public sealed class WeeklyReviewQueuePagingTests
         Assert.Equal(before,await Checksum(pg));Assert.Equal(2,await pg.Db.Set<WeeklyReflection>().CountAsync());Assert.Single(await pg.Db.Set<WeeklyReflectionReview>().ToArrayAsync());
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task ManyValidWeeksSplitReportRangesAndMergeOtherPendingKindsBeforePaging()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create();var student=Guid.NewGuid();var teacher=Guid.NewGuid();
+        await using var pg=await CoachingPostgres.Pg.Create();var student=Guid.NewGuid();var teacher=Guid.NewGuid();
         await WeeklyReviewPostgresTests.Setup(pg,student,teacher);await Seed(pg,student,26);
         var plan=StudyPlanRevision.Create(student,Guid.NewGuid(),1,"Geçmiş plan");plan.Activate();pg.Db.Add(plan);
         for(var week=0;week<26;week++)for(var task=0;task<400;task++)
@@ -135,10 +135,10 @@ public sealed class WeeklyReviewQueuePagingTests
         Assert.Equal(before,await Checksum(pg));
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task RetryEnabledSnapshotKeepsCountsAndRowsConsistentDuringConcurrentReview()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create();var student=Guid.NewGuid();var teacher=Guid.NewGuid();
+        await using var pg=await CoachingPostgres.Pg.Create();var student=Guid.NewGuid();var teacher=Guid.NewGuid();
         var service=await WeeklyReviewPostgresTests.Setup(pg,student,teacher);await Seed(pg,student,300);Controller(pg,teacher);
         var prototype=await service.GetAsync(student,Week,1,default);
         await service.ReviewReflectionAsync(student,Week,new(prototype.Reflection!.Version,"Örnek sonuç incelemesi",prototype.Results!.Fingerprint),default);
@@ -171,11 +171,11 @@ public sealed class WeeklyReviewQueuePagingTests
         }
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task IndexMigrationUpgradeRepeatAndDowngradePreserveHistoricalRows()
     {
         const string previous="20261024234143_AutomaticCompletedOutcomeEvidence";
-        await using var pg=await CurriculumPostgresTests.Pg.Create(previous);var reflection=WeeklyReflection.Create(Guid.NewGuid(),Week);reflection.Edit("Başarı","Engel","Devam",4);
+        await using var pg=await CoachingPostgres.Pg.Create(previous);var reflection=WeeklyReflection.Create(Guid.NewGuid(),Week);reflection.Edit("Başarı","Engel","Devam",4);
         pg.Db.AddRange(reflection,WeeklyReflectionReview.Create(reflection,Guid.NewGuid(),"Eski inceleme notu"));await pg.Db.SaveChangesAsync();
         var before=await Checksum(pg);await pg.Db.Database.MigrateAsync();await pg.Db.Database.MigrateAsync();Assert.Equal(before,await Checksum(pg));Assert.False(pg.Db.Database.HasPendingModelChanges());
         await pg.Db.GetService<IMigrator>().MigrateAsync(previous);Assert.Equal(before,await Checksum(pg));

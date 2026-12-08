@@ -26,7 +26,7 @@ public sealed class GatewayContractTests
     [InlineData("/api/configurations/public/maintenance", "identity")]
     [InlineData("/api/assignments/42", "coaching")]
     [InlineData("/api/coaching/cms/home", "coaching")]
-    [InlineData("/api/coaching-admin/catalog-imports", "coaching")]
+    [InlineData("/api/coaching-admin/cms/home", "coaching")]
     [InlineData("/api/data-privacy/export", "coaching")]
     [InlineData("/api/speed-reading", "speed-reading")]
     [InlineData("/api/speed-reading/capabilities", "speed-reading")]

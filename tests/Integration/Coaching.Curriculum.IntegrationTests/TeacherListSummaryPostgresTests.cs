@@ -13,10 +13,10 @@ namespace Coaching.Curriculum.IntegrationTests;
 // attachment or every exam result (with its JSON analysis columns) to produce two numbers.
 public sealed class TeacherListSummaryPostgresTests
 {
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task AssignmentAndExamListsCountInSqlWithoutLoadingChildRows()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create();
+        await using var pg = await CoachingPostgres.Pg.Create();
         var teacher = Guid.NewGuid(); var students = Enumerable.Range(0, 3).Select(_ => Guid.NewGuid()).ToArray();
         var assignment = Assignment.Create(teacher, "Paragraf ödevi", new DateTime(2026, 10, 30, 9, 0, 0, DateTimeKind.Utc));
         foreach (var student in students) assignment.AssignToStudent(student);

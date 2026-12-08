@@ -13,7 +13,7 @@ public sealed class WeeklyPlanEngineServiceTests
     [Fact]
     public async Task SavedPlanCarriesKindsReasonsQuestionTargetsAndSpacedReviewsWithoutCurriculumCredit()
     {
-        await using var f = new CurriculumManagementTests.Fixture(); var service = await WeeklyOutcomePlanTests.Seed(f);
+        await using var f = new CoachingFixtures.Fixture(); var service = await WeeklyOutcomePlanTests.Seed(f);
         var preview = await service.PreviewAsync(Input, default);
         Assert.True(preview.CanCreate);
         var learn = Assert.Single(preview.Schedule.Tasks.Where(x => x.Kind == "Learn"));
@@ -46,7 +46,7 @@ public sealed class WeeklyPlanEngineServiceTests
     [Fact]
     public async Task PlanEndsBeforeTheExamDate_AndTheStudentMayChooseHerOwnDate()
     {
-        await using var f = new CurriculumManagementTests.Fixture(); var service = await WeeklyOutcomePlanTests.Seed(f);
+        await using var f = new CoachingFixtures.Fixture(); var service = await WeeklyOutcomePlanTests.Seed(f);
         var exam = await f.Db.Set<StudyCatalogExam>().SingleAsync(x => x.Code == "LGS");
         exam.ReplaceSessions([new(null, new DateOnly(2027, 6, 13), "2027", null, null)]); await f.Db.SaveChangesAsync();
         var options = await service.OptionsAsync(default);
@@ -73,7 +73,7 @@ public sealed class WeeklyPlanEngineServiceTests
     // 2028 session it is used.
     public async Task AYearOnlyTargetIsNotCountedDownToAnEarlierYearsSession()
     {
-        await using var f = new CurriculumManagementTests.Fixture(); var service = await WeeklyOutcomePlanTests.Seed(f);
+        await using var f = new CoachingFixtures.Fixture(); var service = await WeeklyOutcomePlanTests.Seed(f);
         var exam = await f.Db.Set<StudyCatalogExam>().SingleAsync(x => x.Code == "LGS");
         exam.ReplaceSessions([new(null, new DateOnly(2027, 6, 13), "2027", null, null)]);
         var context = await f.Db.StudentLearningContexts.SingleAsync();
@@ -98,7 +98,7 @@ public sealed class WeeklyPlanEngineServiceTests
     // KM1 (01.11.2026): a student who picked one of several sessions plans up to that session; an own date still wins.
     public async Task PlanEndsBeforeTheChosenSession()
     {
-        await using var f = new CurriculumManagementTests.Fixture(); var service = await WeeklyOutcomePlanTests.Seed(f);
+        await using var f = new CoachingFixtures.Fixture(); var service = await WeeklyOutcomePlanTests.Seed(f);
         var lgs = await f.Db.Set<StudyCatalogExam>().SingleAsync(x => x.Code == "LGS");
         lgs.ReplaceSessions([new(null, new DateOnly(2027, 6, 13), "2027", null, null)]);
         var yds = StudyCatalogExam.Create("YDS", "YDS");
@@ -123,7 +123,7 @@ public sealed class WeeklyPlanEngineServiceTests
     [Fact]
     public async Task WhenTimeIsShortHighYieldTopicsGoFirst_AndTheShorterPlanMayBeSavedOnRequest()
     {
-        await using var f = new CurriculumManagementTests.Fixture(); var service = await WeeklyOutcomePlanTests.Seed(f);
+        await using var f = new CoachingFixtures.Fixture(); var service = await WeeklyOutcomePlanTests.Seed(f);
         var old = await f.Db.StudyCatalogTopics.SingleAsync(); var existing = await f.Db.Set<StudyCatalogOutcome>().SingleAsync();
         var important = StudyCatalogTopic.Create("test", "high-yield", old.LessonId, old.UnitId, "Sık çıkan konu", null, 5); important.SetActive(true); important.SetYieldWeight(5);
         var outcome = StudyCatalogOutcome.Create(existing.EditionId, existing.OfficialTopicId, "M.TEST.HY", "Sık çıkan kazanım", "", 73, 5);
@@ -149,7 +149,7 @@ public sealed class WeeklyPlanEngineServiceTests
     [Fact]
     public async Task FocusTopicsGoFirstWithinTheirLesson_AndMustBelongToTheWeeklyLessons()
     {
-        await using var f = new CurriculumManagementTests.Fixture(); var service = await WeeklyOutcomePlanTests.Seed(f);
+        await using var f = new CoachingFixtures.Fixture(); var service = await WeeklyOutcomePlanTests.Seed(f);
         var student = f.User.UserId!.Value;
         var old = await f.Db.StudyCatalogTopics.SingleAsync(); var existing = await f.Db.Set<StudyCatalogOutcome>().SingleAsync();
         var later = StudyCatalogTopic.Create("test", "focus", old.LessonId, old.UnitId, "Üslü sayılar", null, 5); later.SetActive(true);
@@ -210,7 +210,7 @@ public sealed class WeeklyPlanEngineServiceTests
     [Fact]
     public async Task FocusTopicsComeFromTheStudentsOwnCatalog()
     {
-        await using var f = new CurriculumManagementTests.Fixture(); var service = await WeeklyOutcomePlanTests.Seed(f);
+        await using var f = new CoachingFixtures.Fixture(); var service = await WeeklyOutcomePlanTests.Seed(f);
         var student = f.User.UserId!.Value;
         var old = await f.Db.StudyCatalogTopics.SingleAsync(); var existing = await f.Db.Set<StudyCatalogOutcome>().SingleAsync();
         StudyCatalogTopic Topic(string key, string name, int order, Guid? parent = null, bool active = true)
@@ -269,7 +269,7 @@ public sealed class WeeklyPlanEngineServiceTests
     [Fact]
     public async Task ATeacherCreatesAPlanWithFiftyFocusTopics()
     {
-        await using var f = new CurriculumManagementTests.Fixture(); await WeeklyOutcomePlanTests.Seed(f);
+        await using var f = new CoachingFixtures.Fixture(); await WeeklyOutcomePlanTests.Seed(f);
         var student = f.User.UserId!.Value;
         var old = await f.Db.StudyCatalogTopics.SingleAsync(); var existing = await f.Db.Set<StudyCatalogOutcome>().SingleAsync();
         var outcome = StudyCatalogOutcome.Create(existing.EditionId, existing.OfficialTopicId, "M.FIFTY", "Ortak kazanım", "", 73, 9);
@@ -303,7 +303,7 @@ public sealed class WeeklyPlanEngineServiceTests
     [Fact]
     public async Task ASecondPlanWhileADraftIsOpenHasItsOwnCode()
     {
-        await using var f = new CurriculumManagementTests.Fixture(); var service = await WeeklyOutcomePlanTests.Seed(f);
+        await using var f = new CoachingFixtures.Fixture(); var service = await WeeklyOutcomePlanTests.Seed(f);
         var student = f.User.UserId!.Value;
         await service.CreateAsync(new("İlk plan", Input, (await service.PreviewAsync(Input, default)).Fingerprint), default);
         var again = await service.PreviewAsync(Input, default);

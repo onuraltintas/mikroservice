@@ -5,7 +5,6 @@ using Coaching.Domain.Entities;
 using Coaching.Infrastructure.Data;
 using EduPlatform.Shared.Kernel.Exceptions;
 using Microsoft.EntityFrameworkCore;
-using Coaching.Infrastructure.Catalogs;
 
 namespace Coaching.Infrastructure.StudyPlanning;
 
@@ -77,11 +76,11 @@ public sealed class CoachingAutomaticStudyPlanPreviewService(CoachingDbContext d
             throw new ArgumentException("Seçilen konulardan biri artık kullanılamıyor.");
         var selectedOutcomes = new List<ResolvedStudyOutcome>();
         var academicYear = request.Topics.Any(x => x.Outcomes is not null)
-            ? await CoachingOutcomeCatalogService.AcademicYearAsync(db, studentId, cancellationToken) : 0;
+            ? await StudyOutcomeReader.AcademicYearAsync(db, studentId, cancellationToken) : 0;
         var learningContext=await db.StudentLearningContexts.AsNoTracking().SingleOrDefaultAsync(x=>x.StudentUserId==studentId,cancellationToken);
         foreach (var selection in request.Topics.Where(x => x.Outcomes is not null))
         {
-            var published = await CoachingOutcomeCatalogService.ReadPublishedAsync(Curriculum, selection.TopicId, academicYear, cancellationToken, learningContext);
+            var published = await StudyOutcomeReader.ReadPublishedAsync(Curriculum, selection.TopicId, academicYear, cancellationToken, learningContext);
             foreach (var chosen in selection.Outcomes!)
             {
                 var outcome = published.SingleOrDefault(x => x.OutcomeId == chosen.OutcomeId && x.EstimateId == chosen.EstimateId)

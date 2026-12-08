@@ -55,10 +55,10 @@ public sealed class PlanAccuracyTests
         Assert.Throws<InvalidOperationException>(() => task.Skip());
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task StudentCanSkipMissedWorkOnlyInTheActivePlanAndMovingReopensIt()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create(); var f = pg.Data; await f.Seed();
+        await using var pg = await CoachingPostgres.Pg.Create(); var f = pg.Data; await f.Seed();
         var plan = await f.Db.StudyPlanRevisions.SingleAsync(); f.User.UserId = plan.StudentId; f.User.Roles = ["Student"];
         var missed = StudyPlanTask.Create(plan, Monday, "Kaçırılan tekrar", 40); f.Db.Add(missed); await f.Db.SaveChangesAsync();
         var done = await f.Db.StudyPlanTasks.SingleAsync(x => x.IsCompleted);
@@ -74,7 +74,7 @@ public sealed class PlanAccuracyTests
     [Fact]
     public async Task APlanCannotStartInThePastOfTheStudentsTimeZone()
     {
-        await using var f = new CurriculumManagementTests.Fixture(); var topic = await f.Seed(); var input = await Input(f, topic);
+        await using var f = new CoachingFixtures.Fixture(); var topic = await f.Seed(); var input = await Input(f, topic);
         var access = new CoachingAccessPolicy(f.User);
         var late = new CoachingAutomaticStudyPlanPreviewService(f.Db, access, clock: new Clock(new(2026, 10, 26, 21, 30, 0, TimeSpan.Zero)), curriculum: CurriculumMirror.ExamsOf(f.Db));
         var error = await Assert.ThrowsAsync<StudyPlanValidationException>(() => late.PreviewAsync(input));
@@ -86,7 +86,7 @@ public sealed class PlanAccuracyTests
     [Fact]
     public async Task ProtectedWorkThatDoesNotFitItsDayIsNamedInTheError()
     {
-        await using var f = new CurriculumManagementTests.Fixture(); var topic = await f.Seed(); var input = await Input(f, topic);
+        await using var f = new CoachingFixtures.Fixture(); var topic = await f.Seed(); var input = await Input(f, topic);
         var plan = await f.Db.StudyPlanRevisions.SingleAsync();
         var big = StudyPlanTask.Create(plan, Monday, "Büyük deneme tekrarı", 400); big.Complete(380); f.Db.Add(big); await f.Db.SaveChangesAsync();
         var error = await Assert.ThrowsAsync<StudyPlanValidationException>(() => Preview(f, input));
@@ -96,7 +96,7 @@ public sealed class PlanAccuracyTests
     [Fact]
     public async Task ChoosingATopicAgainSubtractsTheWorkAlreadyCompletedOnIt()
     {
-        await using var f = new CurriculumManagementTests.Fixture(); var topic = await f.Seed(); var input = await Input(f, topic, 90);
+        await using var f = new CoachingFixtures.Fixture(); var topic = await f.Seed(); var input = await Input(f, topic, 90);
         // The seeded active plan already has 30 planned minutes of this topic completed.
         var result = await Preview(f, input);
         Assert.Equal(30, result.CompletedTopicMinutes); Assert.Equal(60, result.Schedule.ScheduledMinutes);
@@ -105,10 +105,10 @@ public sealed class PlanAccuracyTests
         Assert.Equal(30, (await Preview(f, input)).CompletedTopicMinutes);
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task PublishingANewPlanStopsCountingTheOldPlansRemainingDaysInReports()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create(); var f = pg.Data; var topic = await f.Seed();
+        await using var pg = await CoachingPostgres.Pg.Create(); var f = pg.Data; var topic = await f.Seed();
         var old = await pg.Db.StudyPlanRevisions.SingleAsync(); var student = old.StudentId; var teacher = Guid.NewGuid();
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Europe/Istanbul")).DateTime);
         var future = today.AddDays(3); var past = today.AddDays(-2);
@@ -137,10 +137,10 @@ public sealed class PlanAccuracyTests
         Assert.Equal(1, row.OverdueTasks);
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task TeachersSeeSkippedWorkAsClosedRatherThanOverdue()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create(); var f = pg.Data; var topic = await f.Seed();
+        await using var pg = await CoachingPostgres.Pg.Create(); var f = pg.Data; var topic = await f.Seed();
         var plan = await pg.Db.StudyPlanRevisions.SingleAsync(); var student = plan.StudentId; var teacher = Guid.NewGuid();
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Europe/Istanbul")).DateTime);
         var skipped = StudyPlanTask.Create(plan, today.AddDays(-2), "Atlanan", 30, topic.Id); skipped.Skip();
@@ -154,10 +154,10 @@ public sealed class PlanAccuracyTests
         var work = row.Tasks!.Single(x => x.Title == "Atlanan"); Assert.True(work.IsSkipped); Assert.False(work.IsOverdue);
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task MigrationTakesTheArchiveTimeOfExistingArchivedPlansFromTheirLastUpdate()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create("20261027120000_SubscriptionLifecycleReminders");
+        await using var pg = await CoachingPostgres.Pg.Create("20261027120000_SubscriptionLifecycleReminders");
         var student = Guid.NewGuid(); var archived = Guid.NewGuid(); var active = Guid.NewGuid();
         var updated = new DateTime(2026, 10, 20, 9, 0, 0, DateTimeKind.Utc); var created = updated.AddDays(-30);
         foreach (var (id, status, isActive, number) in new[] { (archived, 2, false, 1), (active, 1, true, 2) })
@@ -170,13 +170,13 @@ public sealed class PlanAccuracyTests
         Assert.Null((await pg.Db.StudyPlanRevisions.AsNoTracking().SingleAsync(x => x.Id == active)).ArchivedAt);
     }
 
-    private static CoachingManualStudyPlanService Manual(CurriculumManagementTests.Fixture f, CoachingDbContext? db = null)
+    private static CoachingManualStudyPlanService Manual(CoachingFixtures.Fixture f, CoachingDbContext? db = null)
     {
         var access = new CoachingAccessPolicy(f.User); var context = db ?? f.Db;
-        return new(context, access, new CoachingAutomaticStudyPlanPreviewService(context, access, curriculum: CurriculumMirror.ExamsOf(context)), new CurriculumManagementTests.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(context));
+        return new(context, access, new CoachingAutomaticStudyPlanPreviewService(context, access, curriculum: CurriculumMirror.ExamsOf(context)), new CoachingFixtures.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(context));
     }
 
-    private static async Task<AutomaticStudyPreviewRequest> Input(CurriculumManagementTests.Fixture f, StudyCatalogTopic topic, int? minutes = null)
+    private static async Task<AutomaticStudyPreviewRequest> Input(CoachingFixtures.Fixture f, StudyCatalogTopic topic, int? minutes = null)
     {
         var plan = await f.Db.StudyPlanRevisions.FirstAsync(); f.User.UserId = plan.StudentId; f.User.Roles = ["Student"];
         var hours = StudyAvailability.Create(plan.StudentId, "Europe/Istanbul"); hours.ReplacePreferences("Europe/Istanbul", [new(DayOfWeek.Monday, 600, 900)]);
@@ -184,7 +184,7 @@ public sealed class PlanAccuracyTests
         return new(Monday, 1, hours.Version, [new(topic.Id, minutes)]);
     }
 
-    private static Task<AutomaticStudyPreview> Preview(CurriculumManagementTests.Fixture f, AutomaticStudyPreviewRequest input)
+    private static Task<AutomaticStudyPreview> Preview(CoachingFixtures.Fixture f, AutomaticStudyPreviewRequest input)
         => new CoachingAutomaticStudyPlanPreviewService(f.Db, new CoachingAccessPolicy(f.User), curriculum: CurriculumMirror.ExamsOf(f.Db)).PreviewAsync(input);
 
     private sealed class Clock(DateTimeOffset now) : TimeProvider { public override DateTimeOffset GetUtcNow() => now; }

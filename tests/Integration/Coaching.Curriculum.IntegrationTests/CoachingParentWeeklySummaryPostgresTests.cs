@@ -14,10 +14,10 @@ public sealed class CoachingParentWeeklySummaryPostgresTests
 {
     private static readonly DateOnly Monday = new(2026, 11, 2);
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task ParentsGetOneSummaryOfTheChildsWeekOnSundayEvening()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create();
+        await using var pg = await CoachingPostgres.Pg.Create();
         var student = Guid.NewGuid(); var quiet = Guid.NewGuid(); var teacher = Guid.NewGuid(); var parent = Guid.NewGuid();
         var plan = StudyPlanRevision.Create(student, Guid.NewGuid(), 1, "Haftalık plan"); plan.Activate();
         var done = StudyPlanTask.Create(plan, Monday.AddDays(1), "Matematik", 30);
@@ -57,10 +57,10 @@ public sealed class CoachingParentWeeklySummaryPostgresTests
     }
 
     // Roadmap D2: one rule for "done" (submitted or graded) and "overdue" (open work of an active assignment past its due time).
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task GradedWorkCountsAsDoneAndClosedAssignmentsAreNotOverdue()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create();
+        await using var pg = await CoachingPostgres.Pg.Create();
         var student = Guid.NewGuid(); var teacher = Guid.NewGuid(); var parent = Guid.NewGuid();
         var paper = Assignment.Create(teacher, "Kâğıtta teslim", At(Monday.AddDays(1), 18)); paper.AssignToStudents([student]); paper.GradeAssignment(student, 80);
         var closed = Assignment.Create(teacher, "Kapatılan", At(Monday.AddDays(2), 18)); closed.AssignToStudents([student]); closed.Complete();
@@ -74,10 +74,10 @@ public sealed class CoachingParentWeeklySummaryPostgresTests
 
     // Coaching audit K3, E3 #34 (06.11.2026): the summary waits for Sunday 18:00 in Türkiye, the only time zone; a study zone
     // stored before the migration no longer moves it.
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task TheSummaryWaitsForSundayEveningInTurkey()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create();
+        await using var pg = await CoachingPostgres.Pg.Create();
         var student = Guid.NewGuid(); var parent = Guid.NewGuid();
         var plan = StudyPlanRevision.Create(student, Guid.NewGuid(), 1, "Haftalık plan"); plan.Activate();
         var sunday = Monday.AddDays(6);
@@ -97,10 +97,10 @@ public sealed class CoachingParentWeeklySummaryPostgresTests
     }
 
     // Coaching audit K3: two service instances running at the same moment send one summary and neither run fails.
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task TwoInstancesAtOnceSendOneSummary()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create();
+        await using var pg = await CoachingPostgres.Pg.Create();
         var parentIds = Enumerable.Range(0, 20).Select(_ => Guid.NewGuid()).ToArray();
         var recipients = new List<CoachingParentSummaryRecipient>();
         foreach (var parent in parentIds)
@@ -119,10 +119,10 @@ public sealed class CoachingParentWeeklySummaryPostgresTests
     }
 
     // K4 (31.10.2026): the summary goes out from Sunday 18:00; Sunday tasks still ahead of that moment are not missed yet.
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task SundayTasksStillAheadAreNotCountedAsMissed()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create();
+        await using var pg = await CoachingPostgres.Pg.Create();
         var student = Guid.NewGuid(); var parent = Guid.NewGuid();
         var plan = StudyPlanRevision.Create(student, Guid.NewGuid(), 1, "Haftalık plan"); plan.Activate();
         var sunday = Monday.AddDays(6);
@@ -142,10 +142,10 @@ public sealed class CoachingParentWeeklySummaryPostgresTests
 
     // V3: the Coaching section only when the child uses Coaching and left it visible; the speed-reading section from the
     // speed-reading service only when the child uses speed reading and left it visible; nothing to say, no e-mail.
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task EachSectionFollowsTheChildsProductsAndVisibility()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create();
+        await using var pg = await CoachingPostgres.Pg.Create();
         Guid Student()
         {
             var id = Guid.NewGuid();
@@ -193,10 +193,10 @@ public sealed class CoachingParentWeeklySummaryPostgresTests
     }
 
     // V3: a speed-reading outage does not use up the week: the child is tried again in the next cycle.
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task ASpeedReadingOutageIsRetriedInTheNextCycle()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create();
+        await using var pg = await CoachingPostgres.Pg.Create();
         var student = Guid.NewGuid(); var parent = Guid.NewGuid();
         var speedReading = new SpeedReading { Failing = true };
         speedReading.Weeks[student] = new(20, 1, 2, null, null, null, null, null, 0);
@@ -211,10 +211,10 @@ public sealed class CoachingParentWeeklySummaryPostgresTests
     }
 
     // Coaching audit: recipients are read page by page from Identity, never all at once.
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task RecipientsAreReadPageByPage()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create();
+        await using var pg = await CoachingPostgres.Pg.Create();
         var rows = Enumerable.Range(0, 450).Select(_ => new CoachingParentSummaryRecipient(Guid.NewGuid(), "veli@example.test", "Veli",
             Guid.NewGuid(), "Öğrenci")).ToArray();
         var parents = new Parents(rows);
@@ -228,7 +228,7 @@ public sealed class CoachingParentWeeklySummaryPostgresTests
     // Istanbul local time on the given day.
     private static DateTime At(DateOnly day, int hour) => day.ToDateTime(new TimeOnly(hour, 0), DateTimeKind.Utc).AddHours(-3);
 
-    private static async Task Run(CurriculumPostgresTests.Pg pg, Parents parents, Publisher events, DateTime now, SpeedReading? speedReading = null)
+    private static async Task Run(CoachingPostgres.Pg pg, Parents parents, Publisher events, DateTime now, SpeedReading? speedReading = null)
     {
         await using var db = new CoachingDbContext(pg.Options);
         await new CoachingParentWeeklySummaryProcessor(db, parents, events, new Clock(now), speedReading ?? new SpeedReading()).ProcessAsync();

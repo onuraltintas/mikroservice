@@ -10,10 +10,10 @@ using Microsoft.EntityFrameworkCore;
 namespace Coaching.Curriculum.IntegrationTests;
 public sealed class ReflectionBacklogTests
 {
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task OldMissingWeeksStayPagedUntilSubmittedThenMoveToReviewQueueAndSurviveTeacherChange()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create();var student=Guid.NewGuid();var teacher=Guid.NewGuid();
+        await using var pg=await CoachingPostgres.Pg.Create();var student=Guid.NewGuid();var teacher=Guid.NewGuid();
         var reviews=await WeeklyReviewPostgresTests.Setup(pg,student,teacher);var user=pg.Data.User;
         var profile=await pg.Db.CoachingStudentProfiles.SingleAsync();var assignment=await pg.Db.CoachingTeacherStudentAssignments.SingleAsync();
         pg.Db.Entry(profile).Property(x=>x.CreatedAt).CurrentValue=new DateTime(2026,9,29,0,0,0,DateTimeKind.Utc);
@@ -37,10 +37,10 @@ public sealed class ReflectionBacklogTests
         var inherited=await Page(size:25);Assert.Equal(2,inherited.AwaitingReflectionCount);Assert.Equal(new DateOnly(2026,10,5),inherited.Items[0].WeekStart);
         profile.UpdatePersonal(null,null,null,false);await pg.Db.SaveChangesAsync();Assert.Empty((await Page(size:25)).Items);
     }
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task EligibilityDoesNotInventWeeksBeforeEnrollmentOrIncludeTheUnfinishedCurrentWeek()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create();var student=Guid.NewGuid();await WeeklyReviewPostgresTests.Setup(pg,student,Guid.NewGuid());
+        await using var pg=await CoachingPostgres.Pg.Create();var student=Guid.NewGuid();await WeeklyReviewPostgresTests.Setup(pg,student,Guid.NewGuid());
         foreach(var profile in await pg.Db.CoachingStudentProfiles.ToArrayAsync())pg.Db.Entry(profile).Property(x=>x.CreatedAt).CurrentValue=new DateTime(2026,10,19,0,0,0,DateTimeKind.Utc);
         foreach(var assignment in await pg.Db.CoachingTeacherStudentAssignments.ToArrayAsync())pg.Db.Entry(assignment).Property(x=>x.StartDate).CurrentValue=new DateTime(2026,10,19,0,0,0,DateTimeKind.Utc);
         await pg.Db.SaveChangesAsync();
@@ -49,10 +49,10 @@ public sealed class ReflectionBacklogTests
         Assert.Empty(await CoachingReflectionBacklog.MissingAsync(pg.Db,[student],new(2026,10,26),new(2026,10,24),default));
     }
     // Roadmap D1: the backlog starts at the school year (the week of 1 September); older gaps of long-time students no longer pile up.
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task MissingWeeksStartAtTheSchoolYearInsteadOfEnrollment()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create();var student=Guid.NewGuid();await WeeklyReviewPostgresTests.Setup(pg,student,Guid.NewGuid());
+        await using var pg=await CoachingPostgres.Pg.Create();var student=Guid.NewGuid();await WeeklyReviewPostgresTests.Setup(pg,student,Guid.NewGuid());
         foreach(var profile in await pg.Db.CoachingStudentProfiles.ToArrayAsync())pg.Db.Entry(profile).Property(x=>x.CreatedAt).CurrentValue=new DateTime(2025,1,6,0,0,0,DateTimeKind.Utc);
         foreach(var assignment in await pg.Db.CoachingTeacherStudentAssignments.ToArrayAsync())pg.Db.Entry(assignment).Property(x=>x.StartDate).CurrentValue=new DateTime(2025,1,6,0,0,0,DateTimeKind.Utc);
         await pg.Db.SaveChangesAsync();
@@ -63,10 +63,10 @@ public sealed class ReflectionBacklogTests
         Assert.Equal(new DateOnly(2025,9,1),summer[0].WeekStart);
     }
     // Roadmap D7: an ungraded submission stays in the teacher's follow-up even when it is older than the chosen window.
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task UngradedSubmissionsOutsideTheWindowStayInTheReviewQueue()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create();var student=Guid.NewGuid();var teacher=Guid.NewGuid();
+        await using var pg=await CoachingPostgres.Pg.Create();var student=Guid.NewGuid();var teacher=Guid.NewGuid();
         await WeeklyReviewPostgresTests.Setup(pg,student,teacher);var user=pg.Data.User;
         var old=Assignment.Create(teacher,"Eski deneme ödevi",new DateTime(2026,8,20,9,0,0,DateTimeKind.Utc));old.AssignToStudent(student);old.SubmitAssignment(student,"Bitti");
         var graded=Assignment.Create(teacher,"Puanlanmış",new DateTime(2026,8,21,9,0,0,DateTimeKind.Utc));graded.AssignToStudent(student);graded.SubmitAssignment(student);graded.GradeAssignment(student,70);
@@ -80,10 +80,10 @@ public sealed class ReflectionBacklogTests
         var item=Assert.Single(page.Items);Assert.Equal(old.Id,item.RecordId);Assert.Equal(1,page.AwaitingReviewCount);
     }
     // Roadmap D7: a student who has never written a weekly reflection starts with last week, not the oldest gap.
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task AStudentWithoutAnyReflectionStartsWithLastWeek()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create();var student=Guid.NewGuid();var teacher=Guid.NewGuid();
+        await using var pg=await CoachingPostgres.Pg.Create();var student=Guid.NewGuid();var teacher=Guid.NewGuid();
         var reviews=await WeeklyReviewPostgresTests.Setup(pg,student,teacher);var user=pg.Data.User;
         var profile=await pg.Db.CoachingStudentProfiles.SingleAsync();var assignment=await pg.Db.CoachingTeacherStudentAssignments.SingleAsync();
         pg.Db.Entry(profile).Property(x=>x.CreatedAt).CurrentValue=new DateTime(2026,9,29,0,0,0,DateTimeKind.Utc);

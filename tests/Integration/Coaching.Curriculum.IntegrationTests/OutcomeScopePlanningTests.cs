@@ -1,6 +1,5 @@
 using Coaching.Application.StudyPlanning;
 using Coaching.Domain.Entities;
-using Coaching.Infrastructure.Catalogs;
 using Coaching.Infrastructure.StudyPlanning;
 using Coaching.Application.Authorization;
 using Microsoft.EntityFrameworkCore;
@@ -16,7 +15,7 @@ public sealed class OutcomeScopePlanningTests
     [InlineData(true,60,30)]
     public async Task PinnedPortionIsCreditedOnceAndOtherSectionRemains(bool scopedPinnedEstimate,int pinnedMinutes,int expectedNewMinutes)
     {
-        await using var f=new CurriculumManagementTests.Fixture();
+        await using var f=new CoachingFixtures.Fixture();
         await Verify(f,scopedPinnedEstimate,pinnedMinutes,expectedNewMinutes);
     }
 
@@ -27,18 +26,18 @@ public sealed class OutcomeScopePlanningTests
     [InlineData(true,60,30)]
     public async Task CompletedPortionCreditRespectsScopeAndEstimateChanges(bool scopedEstimate,int minutes,int expected)
     {
-        await using var f=new CurriculumManagementTests.Fixture();
+        await using var f=new CoachingFixtures.Fixture();
         await Verify(f,scopedEstimate,minutes,expected,true);
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task PublishedPortionsAndPinnedCreditWorkWithRealPostgresForeignKeys()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create();
+        await using var pg=await CoachingPostgres.Pg.Create();
         await Verify(pg.Data,true,20,30);
     }
 
-    private static async Task Verify(CurriculumManagementTests.Fixture f,bool scopedPinnedEstimate,int pinnedMinutes,int expectedNewMinutes,bool completed=false)
+    private static async Task Verify(CoachingFixtures.Fixture f,bool scopedPinnedEstimate,int pinnedMinutes,int expectedNewMinutes,bool completed=false)
     {
         var service=await WeeklyOutcomePlanTests.Seed(f);
         var topic=await f.Db.StudyCatalogTopics.SingleAsync();
@@ -50,9 +49,9 @@ public sealed class OutcomeScopePlanningTests
         var firstShare=StudyCatalogTopicOutcomeShare.Create(topic.Id,estimate,10,10,0,"Birinci bölüm kapsamı");
         var secondShare=StudyCatalogTopicOutcomeShare.Create(second.Id,estimate,10,20,10,"İkinci bölüm kapsamı");
         f.Db.AddRange(second,mapping,estimate,firstShare,secondShare);await f.Db.SaveChangesAsync();
-        var firstRead=Assert.Single(await CoachingOutcomeCatalogService.ReadPublishedAsync(CurriculumMirror.ExamsOf(f.Db),topic.Id,2026,default));
+        var firstRead=Assert.Single(await StudyOutcomeReader.ReadPublishedAsync(CurriculumMirror.ExamsOf(f.Db),topic.Id,2026,default));
         Assert.Equal(20,firstRead.TotalMinutes);Assert.True(firstRead.IsTopicShare);
-        Assert.Equal(40,Assert.Single(await CoachingOutcomeCatalogService.ReadPublishedAsync(CurriculumMirror.ExamsOf(f.Db),second.Id,2026,default)).TotalMinutes);
+        Assert.Equal(40,Assert.Single(await StudyOutcomeReader.ReadPublishedAsync(CurriculumMirror.ExamsOf(f.Db),second.Id,2026,default)).TotalMinutes);
         var availability=StudyAvailability.Create(f.User.UserId!.Value,"Europe/Istanbul");
         availability.ReplaceWindows([new(DayOfWeek.Monday,1080,1200)]);f.Db.Add(availability);await f.Db.SaveChangesAsync();
         var automatic=new CoachingAutomaticStudyPlanPreviewService(f.Db,new CoachingAccessPolicy(f.User), curriculum: CurriculumMirror.ExamsOf(f.Db));
