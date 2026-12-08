@@ -10,6 +10,7 @@ COPY ["shared/EduPlatform.Shared.Kernel/EduPlatform.Shared.Kernel.csproj", "shar
 COPY ["shared/EduPlatform.Shared.Infrastructure/EduPlatform.Shared.Infrastructure.csproj", "shared/EduPlatform.Shared.Infrastructure/"]
 COPY ["shared/EduPlatform.Shared.Security/EduPlatform.Shared.Security.csproj", "shared/EduPlatform.Shared.Security/"]
 COPY ["shared/EduPlatform.Shared.Contracts/EduPlatform.Shared.Contracts.csproj", "shared/EduPlatform.Shared.Contracts/"]
+COPY ["shared/EduPlatform.Shared.Curriculum/EduPlatform.Shared.Curriculum.csproj", "shared/EduPlatform.Shared.Curriculum/"]
 
 # Package versions are managed centrally for the whole repository.
 COPY ["Directory.Packages.props", "./"]

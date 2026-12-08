@@ -27,6 +27,7 @@
     <ProjectReference Include="..\..\..\shared\EduPlatform.Shared.Kernel\EduPlatform.Shared.Kernel.csproj" />
     <ProjectReference Include="..\..\..\shared\EduPlatform.Shared.Infrastructure\EduPlatform.Shared.Infrastructure.csproj" />
     <ProjectReference Include="..\..\..\shared\EduPlatform.Shared.Security\EduPlatform.Shared.Security.csproj" />
+    <ProjectReference Include="..\..\..\shared\EduPlatform.Shared.Curriculum\EduPlatform.Shared.Curriculum.csproj" />
   </ItemGroup>
 
 </Project>
