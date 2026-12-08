@@ -28,3 +28,14 @@ test('Koçluk tests have an in-memory curriculum service that scores with the cu
   assert.match(read('EduPlatform.sln'), /Shared\.Curriculum\.Testing\.csproj/);
   assert.match(read('.github/workflows/ci.yml'), /node --test tests\/E2E\/coaching-curriculum-client\.contract\.test\.mjs/);
 });
+
+test('B3.2: Koçluk scores through the curriculum service and no longer keeps score model administration', () => {
+  const service = read('services/coaching-service/Coaching.Infrastructure/Management/CoachingScoreEstimateService.cs');
+  assert.match(service, /curriculum\.ListScoreModelsAsync\(ct\)/);
+  assert.match(service, /curriculum\.ScoreAsync\(/);
+  assert.doesNotMatch(service, /Set<CoachingScoreModel>|ApplyAsync\(|PreviewAsync\(|RestoreAsync\(/);
+  assert.doesNotMatch(read('services/coaching-service/Coaching.API/Controllers/CoachingScoreEstimateController.cs'), /CoachingScoreModelsAdminController/);
+  const panel = read('clients/admin-panel/src/app/features/dashboard/pages/coaching-score-models.ts');
+  assert.match(panel, /\/curriculum\/v1\/management\/score-models/);
+  assert.doesNotMatch(panel, /coaching-admin\/score-models/);
+});

@@ -152,7 +152,7 @@ public sealed class TargetManagementTests : IAsyncLifetime
     public async Task Score_models_are_previewed_applied_restored_and_deleted_with_their_history_and_scores_follow()
     {
         var template = await Client().GetStringAsync($"{Root}/score-models/template");
-        Assert.StartsWith("tur;puan_turu;sinav;ders;deger;siralama;yuzdelik", template);
+        Assert.StartsWith("tur;puan_turu;sinav;ders;deger;siralama;yuzdelik", template.TrimStart('\uFEFF'));
 
         static string Csv(int baseScore) => "tur;puan_turu;sinav;ders;deger;siralama;yuzdelik\n" + $"taban;LGS;;;{baseScore};;\n" +
             string.Join("\n", new[] { ("TUR", 4), ("MAT", 4), ("FEN", 4), ("INK", 2), ("DIN", 2), ("ENG", 2) }.Select(x => $"katsayi;LGS;LGS;{x.Item1};{x.Item2};;")) +

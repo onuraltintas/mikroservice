@@ -12,6 +12,8 @@ using EduPlatform.Shared.Kernel.Exceptions;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 
+using Shared.Curriculum.Testing;
+
 namespace Identity.API.IntegrationTests;
 
 // Paket C (#3, user decisions 05.11.2026): the coaching student's mandatory first-login wizard. Each step is saved on its own
@@ -388,7 +390,7 @@ public sealed class CoachingStudentOnboardingTests
         await s.Personal(grade: 8);
         await s.Service.SaveExamAsync(new(LearningPurpose.Lgs, null, null, s.LgsSession, null, null, false), default);
         await s.Service.SaveTargetAsync(new("score", null, [new("LGS", 450)]), default);
-        var estimates = new CoachingScoreEstimateService(s.F.Db, s.F.Scope, TimeProvider.System);
+        var estimates = new CoachingScoreEstimateService(s.F.Db, s.F.Scope, TimeProvider.System, s.Curriculum);
 
         var before = await estimates.EstimateAsync(s.Student, s.Student, null, default);
         before.Target.Should().Match<ScoreTargetGap>(x => x.Kind == "score" && x.ScoreType == "LGS" && x.TargetScore == 450m && x.ScoreGap == null && x.Status == null);
@@ -409,7 +411,7 @@ public sealed class CoachingStudentOnboardingTests
         await s.Service.SaveExamAsync(new(LearningPurpose.Yds, null, null, null, s.LgsYear, null, false), default);
         await s.Service.SaveTargetAsync(new("score", null, [new("YDS_EN", 85)]), default);
         s.LanguageExam(60);
-        var estimate = await new CoachingScoreEstimateService(s.F.Db, s.F.Scope, TimeProvider.System).EstimateAsync(s.Student, s.Student, null, default);
+        var estimate = await new CoachingScoreEstimateService(s.F.Db, s.F.Scope, TimeProvider.System, s.Curriculum).EstimateAsync(s.Student, s.Student, null, default);
         estimate.Target.Should().Match<ScoreTargetGap>(x => x.Kind == "score" && x.ScoreType == "YDS_EN" && x.ScoreGap == 10m && x.NetGap == 8m && x.Status == "below");
         estimate.Goal!.ScoreType.Should().Be("YDS_EN");
         // G2 (#40): no YDS session in the catalog: the chosen year counts down to an estimated date (15 June when none is known).
@@ -443,7 +445,7 @@ public sealed class CoachingStudentOnboardingTests
         profile.SetDiplomaGrade(90, false); await s.F.Db.SaveChangesAsync();
         Assert.Throws<ArgumentException>(() => profile.SetDiplomaGrade(49.99m, false));
         Assert.Throws<ArgumentException>(() => profile.SetDiplomaGrade(80.123m, false));
-        var service = new CoachingScoreEstimateService(s.F.Db, s.F.Scope, TimeProvider.System);
+        var service = new CoachingScoreEstimateService(s.F.Db, s.F.Scope, TimeProvider.System, s.Curriculum);
         // No YKS model in this test; the call must still accept the stored grade (it is validated like the query one).
         (await service.EstimateAsync(s.Student, s.Student, null, default)).Estimates.Should().BeEmpty();
     }
@@ -502,7 +504,7 @@ public sealed class CoachingStudentOnboardingTests
         view.Answers.Target!.Scores.Select(x => (x.ScoreType, x.Score)).Should().Equal(("SAY", 450m), ("TYT", 380m));
         var goal = await s.F.Db.AcademicGoals.AsNoTracking().SingleAsync();
         (goal.TargetScore, goal.TargetExamType).Should().Be(((decimal?)450m, (ExamType?)ExamType.YKS), "the field's score is the main one for older readers");
-        var estimate = await new CoachingScoreEstimateService(s.F.Db, s.F.Scope, TimeProvider.System).EstimateAsync(s.Student, s.Student, null, default);
+        var estimate = await new CoachingScoreEstimateService(s.F.Db, s.F.Scope, TimeProvider.System, s.Curriculum).EstimateAsync(s.Student, s.Student, null, default);
         estimate.ScoreTargets.Select(x => (x.ScoreType, x.TargetScore, x.Kind)).Should().Equal(("SAY", (decimal?)450m, "score"), ("TYT", (decimal?)380m, "score"));
         estimate.Target!.ScoreType.Should().Be("SAY");
         await Assert.ThrowsAnyAsync<ArgumentException>(() => s.Service.SaveTargetAsync(new("score", null, [new("TYT", 380), new("TYT", 390)]), default));
@@ -550,7 +552,7 @@ public sealed class CoachingStudentOnboardingTests
         s.F.Db.Add(goal); await s.F.Db.SaveChangesAsync(); s.F.Db.Add(StudentPrimaryGoal.Create(s.Student, goal.Id)); await s.F.Db.SaveChangesAsync();
         // The parent sees the same target as the student (and the teacher, through the same service).
         var parent = s.F.AddAccount("Parent"); s.F.Accounts.ParentReads.Add((parent, s.Student));
-        var service = new CoachingScoreEstimateService(s.F.Db, s.F.Scope, TimeProvider.System);
+        var service = new CoachingScoreEstimateService(s.F.Db, s.F.Scope, TimeProvider.System, s.Curriculum);
         foreach (var viewer in new[] { s.Student, parent })
         {
             var estimate = await service.EstimateAsync(viewer, s.Student, null, default);
@@ -900,6 +902,8 @@ public sealed class CoachingStudentOnboardingTests
     private sealed class Setup : IAsyncDisposable
     {
         public CoachingOwnedProfilePersistenceTests.Fixture F { get; } = new();
+        /// <summary>ADR-003 B3.2: the curriculum service in memory (score models).</summary>
+        public InMemoryCurriculumClient Curriculum { get; } = new();
         public Guid Student, School, LgsSession;
         public int LgsYear;
         public Dictionary<string, Guid> Programs { get; } = [];
@@ -964,9 +968,7 @@ public sealed class CoachingStudentOnboardingTests
             var root = new DirectoryInfo(AppContext.BaseDirectory);
             while (root is not null && !Directory.Exists(Path.Combine(root.FullName, "content-packs"))) root = root.Parent;
             var csv = await File.ReadAllTextAsync(Path.Combine(root!.FullName, "content-packs", "coaching-score-models", "2026-lgs", "puan-modelleri-2026-lgs.csv"));
-            var admin = F.AddAccount("SystemAdmin");
-            var service = new CoachingScoreEstimateService(F.Db, F.Scope, TimeProvider.System);
-            await service.ApplyAsync(admin, new(2026, csv, (await service.PreviewAsync(admin, new(2026, csv, null), default)).Fingerprint), default);
+            Curriculum.UploadScoreModels(2026, csv);
         }
 
         public void FullLgsExam() => Exam("LGS", PracticeExamRules.Profiles.Single(x => x.Code == "LGS").Sections.ToDictionary(x => x.Code, x => (x.QuestionCount, 0)));

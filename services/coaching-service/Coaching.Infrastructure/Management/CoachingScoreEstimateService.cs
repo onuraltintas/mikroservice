@@ -1,3 +1,4 @@
+using EduPlatform.Shared.Curriculum;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -10,20 +11,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Coaching.Infrastructure.Management;
 
-public sealed record ScoreModelImportRequest(int Year, string Csv, string? Fingerprint, string? Reason = null);
-/// <summary>KM7: one row of the score model history (an upload, restore or delete of one score type).</summary>
-public sealed record ScoreModelHistoryItem(Guid Id, Guid UploadId, int Year, string ScoreType, string Name, string Action, decimal BaseScore, int RankRows,
-    int Coefficients, string? FileSha256, string? Reason, Guid ActorUserId, DateTime CreatedAt, bool IsCurrent);
-public sealed record ScoreModelReasonRequest(string Reason);
-public sealed record ScoreModelPreviewItem(string ScoreType, string Name, decimal BaseScore, int Coefficients, int RankRows, bool Replaces)
-{
-    /// <summary>Paket B: the model's own ± range (share of the distance to the top score, optional cap in points).</summary>
-    public decimal UncertaintyShare { get; init; }
-    public decimal? UncertaintyCap { get; init; }
-}
-public sealed record ScoreModelImportError(int Line, string Message);
-public sealed record ScoreModelPreview(string Fingerprint, int Year, IReadOnlyList<ScoreModelPreviewItem> Models, IReadOnlyList<ScoreModelImportError> Errors);
-public sealed record ScoreModelItem(Guid Id, int Year, string ScoreType, string Name, decimal BaseScore, int RankRows, DateTime ImportedAt);
 /// <summary>
 /// Paket B (05.11.2026): Rank, RankBest and RankWorst are null when the model has no score-to-rank table (LGS and MEB-AGS:
 /// MEB and ÖSYM publish none). Group (LGS, YKS, MEB-AGS), Label, Margin (the model's own ± points; null for YKS) and the
@@ -128,155 +115,15 @@ public sealed record ScoreTargetExam(string Name, DateOnly Date, int DaysLeft, s
 
 /// <summary>
 /// Roadmap O5: LGS and YKS score and rank estimates; Paket B (05.11.2026) adds MEB-AGS (P1, P2, P2-16, P2-17), the LGS
-/// model without a rank table, YDS levels and the student's goal score. The platform administrator uploads each year's models (coefficients and a
-/// score-to-rank table) as one CSV file after a preview. A student's estimate uses the average of their last three practice exams
-/// per exam scope; the range runs from the weakest to the strongest of those exams (at least ±2%).
+/// model without a rank table, YDS levels and the student's goal score. A student's estimate uses the average of their last
+/// three practice exams per exam scope; the range runs from the weakest to the strongest of those exams (at least ±2%).
+/// ADR-003 B3.2: the yearly score models, the score itself and the target catalog belong to the curriculum service; Koçluk
+/// sends the practice exams' section nets and reads the score, range, rank or the reason it is not computed.
 /// </summary>
-public sealed class CoachingScoreEstimateService(CoachingDbContext db, ICoachingIdentityAuthorizationClient authorization, TimeProvider clock)
+public sealed class CoachingScoreEstimateService(CoachingDbContext db, ICoachingIdentityAuthorizationClient authorization, TimeProvider clock,
+    ICurriculumClient curriculum)
 {
-    public const string Header = "tur;puan_turu;sinav;ders;deger;siralama;yuzdelik";
     private const int ExamsPerScope = 3;
-    private const int MaxLines = 5_000;
-
-    public string Template()
-    {
-        var lines = new List<string> { Header, "# taban: puan türünün sabit puanı; katsayi: dersin net başına puanı; obp: YKS'de OBP başına puan (OBP = diploma notu × 5);",
-            "# siralama: deger sütununa puan, siralama sütununa o puanın sıralaması, isteğe bağlı yuzdelik sütununa yüzdelik dilim (LGS ve MEB-AGS'de isteğe bağlı);",
-            "# belirsizlik: modelin ± payı, en yüksek puana olan uzaklığın payı (0–1); belirsizlik_siniri: bu payın puan olarak üst sınırı (isteğe bağlı)." };
-        foreach (var type in ScoreModelRules.Types)
-        {
-            lines.Add($"taban;{type.Code};;;;;");
-            if (type.UsesDiplomaGrade) lines.Add($"obp;{type.Code};;;;;");
-            foreach (var exam in type.Exams)
-                lines.AddRange(PracticeExamRules.Profiles.Single(x => x.Code == exam).Sections.Select(section => $"katsayi;{type.Code};{exam};{section.Code};;;"));
-            if (!type.RanksRequired) lines.Add($"belirsizlik;{type.Code};;;;;");
-            lines.Add($"siralama;{type.Code};;;;;");
-        }
-        return string.Join("\n", lines);
-    }
-
-    public async Task<ScoreModelPreview> PreviewAsync(Guid actor, ScoreModelImportRequest request, CancellationToken ct)
-    {
-        var parsed = Parse(request);
-        var existing = await db.Set<CoachingScoreModel>().AsNoTracking().Where(x => x.Year == request.Year).Select(x => x.ScoreType).ToListAsync(ct);
-        return new(parsed.Fingerprint, request.Year, parsed.Models.Select(x => new ScoreModelPreviewItem(x.ScoreType, ScoreModelRules.Get(x.ScoreType).Name,
-            x.BaseScore, x.Coefficients.Count, x.Ranks.Count, existing.Contains(x.ScoreType)) { UncertaintyShare = x.UncertaintyShare, UncertaintyCap = x.UncertaintyCap })
-            .ToArray(), parsed.Errors);
-    }
-
-    /// <summary>Applies a previewed file: the fingerprint must match and the file must be free of errors.</summary>
-    public async Task<int> ApplyAsync(Guid actor, ScoreModelImportRequest request, CancellationToken ct)
-    {
-        var parsed = Parse(request);
-        if (!string.Equals(parsed.Fingerprint, request.Fingerprint, StringComparison.OrdinalIgnoreCase))
-            throw new BusinessRuleException("ScoreModel.Changed", "Dosya önizlemeden sonra değişti; yeniden önizleyin.");
-        if (parsed.Errors.Count > 0 || parsed.Models.Count == 0) throw new ArgumentException("Dosyadaki hataları düzeltip yeniden yükleyin.");
-        var reason = OptionalReason(request.Reason);
-        var now = clock.GetUtcNow().UtcDateTime;
-        var types = parsed.Models.Select(x => x.ScoreType).ToList();
-        await InTransaction(async () =>
-        {
-            var existing = await db.Set<CoachingScoreModel>().Where(x => x.Year == request.Year && types.Contains(x.ScoreType)).ToListAsync(ct);
-            // KM7: the version being replaced stays restorable; a model from before the history has no version yet.
-            foreach (var old in existing)
-                if (!await db.Set<CoachingScoreModelVersion>().AnyAsync(x => x.Year == old.Year && x.ScoreType == old.ScoreType && x.CoefficientsJson == old.CoefficientsJson
-                        && x.RanksJson == old.RanksJson && x.BaseScore == old.BaseScore && x.DiplomaWeight == old.DiplomaWeight
-                        && x.UncertaintyShare == old.UncertaintyShare && x.UncertaintyCap == old.UncertaintyCap, ct))
-                    db.Add(CoachingScoreModelVersion.Of(old, Guid.NewGuid(), "Upload", null, null, old.ImportedByUserId, DateTime.SpecifyKind(old.ImportedAt, DateTimeKind.Utc)));
-            var upload = Guid.NewGuid();
-            foreach (var model in parsed.Models)
-            {
-                var current = existing.SingleOrDefault(x => x.ScoreType == model.ScoreType);
-                if (current is null) db.Add(current = CoachingScoreModel.Create(request.Year, model.ScoreType, model.BaseScore, model.DiplomaWeight, model.Coefficients, model.Ranks, actor, now,
-                    model.UncertaintyShare, model.UncertaintyCap));
-                else current.Replace(model.BaseScore, model.DiplomaWeight, model.Coefficients, model.Ranks, actor, now, model.UncertaintyShare, model.UncertaintyCap);
-                db.Add(CoachingScoreModelVersion.Of(current, upload, "Upload", parsed.Fingerprint, reason, actor, now));
-            }
-            Audit(actor, "ScoreModelApply", $"{request.Year}", new { reason, year = request.Year, scoreTypes = types, fileSha256 = parsed.Fingerprint.ToLowerInvariant(), uploadId = upload });
-            await db.SaveChangesAsync(ct);
-        }, ct);
-        return parsed.Models.Count;
-    }
-
-    /// <summary>KM7: uploads, restores and deletes, newest first; IsCurrent marks the version in use now.</summary>
-    public async Task<IReadOnlyList<ScoreModelHistoryItem>> HistoryAsync(int? year, CancellationToken ct)
-    {
-        if (year is < 2018 or > 2100) throw new ArgumentException("Yıl 2018 ile 2100 arasında olmalıdır.");
-        var versions = await db.Set<CoachingScoreModelVersion>().AsNoTracking().Where(x => year == null || x.Year == year)
-            .OrderByDescending(x => x.CreatedAt).ThenBy(x => x.ScoreType).Take(500).ToListAsync(ct);
-        var current = await db.Set<CoachingScoreModel>().AsNoTracking().Where(x => year == null || x.Year == year).ToListAsync(ct);
-        // The current version is the newest non-delete version whose content equals the stored model.
-        var currentIds = current.Select(m => versions.Where(v => v.Year == m.Year && v.ScoreType == m.ScoreType && v.Action != "Delete"
-            && v.CoefficientsJson == m.CoefficientsJson && v.RanksJson == m.RanksJson && v.BaseScore == m.BaseScore && v.DiplomaWeight == m.DiplomaWeight
-            && v.UncertaintyShare == m.UncertaintyShare && v.UncertaintyCap == m.UncertaintyCap)
-            .Select(v => (Guid?)v.Id).FirstOrDefault()).Where(x => x.HasValue).Select(x => x!.Value).ToHashSet();
-        return versions.Select(x => new ScoreModelHistoryItem(x.Id, x.UploadId, x.Year, x.ScoreType, ScoreModelRules.Get(x.ScoreType).Name, x.Action, x.BaseScore,
-            x.RankRows, x.Coefficients().Count, x.FileSha256, x.Reason, x.ActorUserId, x.CreatedAt, currentIds.Contains(x.Id))).ToArray();
-    }
-
-    /// <summary>KM7: puts an earlier version back as the year's model for its score type.</summary>
-    public async Task<ScoreModelItem> RestoreAsync(Guid actor, Guid versionId, string reason, CancellationToken ct)
-    {
-        reason = RequiredReason(reason);
-        var now = clock.GetUtcNow().UtcDateTime;
-        CoachingScoreModel? model = null;
-        await InTransaction(async () =>
-        {
-            var version = await db.Set<CoachingScoreModelVersion>().SingleOrDefaultAsync(x => x.Id == versionId, ct) ?? throw new KeyNotFoundException("Puan modeli sürümü bulunamadı.");
-            if (version.Action == "Delete") throw new ArgumentException("Silme kaydı geri yüklenemez; silinmeden önceki yüklemeyi seçin.");
-            model = await db.Set<CoachingScoreModel>().SingleOrDefaultAsync(x => x.Year == version.Year && x.ScoreType == version.ScoreType, ct);
-            if (model is null) db.Add(model = CoachingScoreModel.Create(version.Year, version.ScoreType, version.BaseScore, version.DiplomaWeight, version.Coefficients(), version.Ranks(), actor, now,
-                version.UncertaintyShare, version.UncertaintyCap));
-            else model.Replace(version.BaseScore, version.DiplomaWeight, version.Coefficients(), version.Ranks(), actor, now, version.UncertaintyShare, version.UncertaintyCap);
-            db.Add(CoachingScoreModelVersion.Of(model, Guid.NewGuid(), "Restore", version.FileSha256, reason, actor, now, version.Id));
-            Audit(actor, "ScoreModelRestore", $"{version.Year}:{version.ScoreType}", new { reason, year = version.Year, scoreType = version.ScoreType, restoredFrom = version.Id });
-            await db.SaveChangesAsync(ct);
-        }, ct);
-        return new(model!.Id, model.Year, model.ScoreType, ScoreModelRules.Get(model.ScoreType).Name, model.BaseScore, model.Ranks().Count, model.ImportedAt);
-    }
-
-    /// <summary>KM7: removes a year's model for one score type; the history keeps it for restore.</summary>
-    public async Task DeleteAsync(Guid actor, int year, string scoreType, string reason, CancellationToken ct)
-    {
-        reason = RequiredReason(reason);
-        var type = ScoreModelRules.Normalize(scoreType) ?? throw new ArgumentException("Bilinmeyen puan türü.");
-        var now = clock.GetUtcNow().UtcDateTime;
-        await InTransaction(async () =>
-        {
-            var model = await db.Set<CoachingScoreModel>().SingleOrDefaultAsync(x => x.Year == year && x.ScoreType == type, ct)
-                ?? throw new KeyNotFoundException("Bu yıl ve puan türü için yüklü veri yok.");
-            db.Add(CoachingScoreModelVersion.Of(model, Guid.NewGuid(), "Delete", null, reason, actor, now));
-            db.Remove(model);
-            Audit(actor, "ScoreModelDelete", $"{year}:{type}", new { reason, year, scoreType = type });
-            await db.SaveChangesAsync(ct);
-        }, ct);
-    }
-
-    private async Task InTransaction(Func<Task> action, CancellationToken ct) =>
-        await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
-        {
-            await using var tx = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
-            try
-            {
-                if (db.Database.IsRelational()) await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(4188, 501)", ct);
-                await action();
-                if (tx is not null) await tx.CommitAsync(ct);
-            }
-            catch { db.ChangeTracker.Clear(); throw; }
-        });
-
-    private void Audit(Guid actor, string action, string id, object payload) =>
-        db.AdminAuditRecords.Add(new EduPlatform.Shared.Infrastructure.Middleware.AdminAuditRecord(Guid.NewGuid(), DateTimeOffset.UtcNow, "Coaching", actor.ToString(), "SystemAdmin", null,
-            "COMMAND", "/api/coaching-admin/score-models", 200, Guid.NewGuid().ToString(), null, null, action, "ScoreModel", id,
-            System.Text.Json.JsonSerializer.Serialize(payload, new System.Text.Json.JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping })));
-
-    private static string RequiredReason(string? reason) =>
-        string.IsNullOrWhiteSpace(reason) || reason.Trim().Length is < 5 or > 500 ? throw new ArgumentException("5–500 karakterlik işlem gerekçesi girin.") : reason.Trim();
-    private static string OptionalReason(string? reason) => reason is null ? "Puan modeli dosyası uygulandı." : RequiredReason(reason);
-
-    public async Task<IReadOnlyList<ScoreModelItem>> ListAsync(CancellationToken ct) =>
-        (await db.Set<CoachingScoreModel>().AsNoTracking().OrderByDescending(x => x.Year).ThenBy(x => x.ScoreType).ToListAsync(ct))
-            .Select(x => new ScoreModelItem(x.Id, x.Year, x.ScoreType, ScoreModelRules.Get(x.ScoreType).Name, x.BaseScore, x.Ranks().Count, x.ImportedAt)).ToArray();
 
     public async Task<ScoreEstimate> EstimateAsync(Guid viewer, Guid studentId, decimal? diplomaGrade, CancellationToken ct)
     {
@@ -286,7 +133,8 @@ public sealed class CoachingScoreEstimateService(CoachingDbContext db, ICoaching
         // Paket C (#3): the diploma grade the student saved in the first-login wizard counts unless the caller sends one.
         diplomaGrade ??= await db.CoachingStudentProfiles.AsNoTracking().Where(x => x.UserId == studentId).Select(x => x.DiplomaGrade).FirstOrDefaultAsync(ct);
 
-        var models = (await db.Set<CoachingScoreModel>().AsNoTracking().ToListAsync(ct))
+        // ADR-003 B3.2: the latest model of each score type, from the curriculum service.
+        var models = (await curriculum.ListScoreModelsAsync(ct))
             .GroupBy(x => x.ScoreType).Select(x => x.OrderByDescending(y => y.Year).First()).ToDictionary(x => x.ScoreType);
         var context = await db.StudentLearningContexts.AsNoTracking().Where(x => x.StudentUserId == studentId)
             .Select(x => new { x.Purpose, x.TargetExamDate, x.TargetExamSessionId, x.PrimaryScoreType }).SingleOrDefaultAsync(ct);
@@ -338,30 +186,25 @@ public sealed class CoachingScoreEstimateService(CoachingDbContext db, ICoaching
             // 01.11.2026: ÖSYM computes the score type only with 0,5 ham puan in one of its tests (2026 YKS Kılavuzu, Tablo 1D).
             // The estimate averages the last exams, so the condition is read on each test's average ham puan over the same exams.
             // Paket B: MEB-AGS computes a test's standard score only with 1 net in it (2026 MEB-AGS Kılavuzu 3.10), read the same way.
-            var failed = MinRawScoreRules.Failed(type.Code, test => exams[test.Exam].Average(x => MinRawScoreRules.Raw(test, x.Summary)));
-            if (failed.Count > 0)
+            // The curriculum service computes the score type from the same sittings: ÖSYM's 0,5 ham puan rule (2026 YKS Kılavuzu,
+            // Tablo 1D) and MEB-AGS's 1 net rule (2026 MEB-AGS Kılavuzu 3.10) on the average of the last exams, the range (the
+            // sittings' spread, at least ±2 %, and the model's own ± for LGS and MEB-AGS) and the rank.
+            var sittings = type.Exams.SelectMany(exam => exams[exam].Select(x => new CurriculumScoreSitting(exam,
+                x.Summary.Sections.Select(section => new CurriculumScoreSectionNet(section.SectionCode, section.Net)).ToArray()))).ToArray();
+            var result = await curriculum.ScoreAsync(new(type.Code, sittings, type.UsesDiplomaGrade ? diplomaGrade : null, model.Year), ct);
+            if (result is null) continue;
+            var examsUsed = type.Exams.Min(exam => exams[exam].Length);
+            var lastExam = type.Exams.Max(exam => exams[exam][0].ExamDate);
+            if (!result.Computed)
             {
-                notComputed.Add(new(type.Code, type.Name, model.Year, MinRawScoreRules.Reason, failed,
-                    type.Exams.Min(exam => exams[exam].Length), type.Exams.Max(exam => exams[exam][0].ExamDate))
-                    { MinimumRawScore = MinRawScoreRules.MinimumFor(type.Code), Group = type.Group });
+                notComputed.Add(new(type.Code, type.Name, result.Year, MinRawScoreRules.Reason,
+                    result.FailedConditions.Select(c => new RawScoreCondition(c.AnyOf.Select(v => new RawScoreValue(v.Code, v.Name, v.RawScore)).ToArray())).ToArray(),
+                    examsUsed, lastExam) { MinimumRawScore = result.MinimumRawScore, Group = type.Group });
                 continue;
             }
-            var coefficients = model.Coefficients();
-            decimal Contribution(PracticeExamSummary summary) => summary.Sections.Sum(section =>
-                section.Net * coefficients.Single(x => x.Exam == summary.ExamCode && x.Section == section.SectionCode).Coefficient);
-            var parts = type.Exams.Select(exam => exams[exam].Select(x => Contribution(x.Summary)).ToArray()).ToArray();
-            var diploma = type.UsesDiplomaGrade && diplomaGrade is { } grade ? model.DiplomaWeight * grade * 5 : 0;
-            var score = Clamp(model.BaseScore + parts.Sum(x => x.Average()) + diploma, type);
-            // Paket B: the range covers the spread of the last exams (at least ±2%) and the model's own ± (LGS, MEB-AGS).
-            var margin = model.Margin(score);
-            var low = Clamp(Math.Min(Math.Min(model.BaseScore + parts.Sum(x => x.Min()) + diploma, score * 0.98m), score - margin), type);
-            var high = Clamp(Math.Max(Math.Max(model.BaseScore + parts.Sum(x => x.Max()) + diploma, score * 1.02m), score + margin), type);
-            var (rank, percentile) = model.HasRanks ? model.RankOf(score) : ((int?)null, (decimal?)null);
-            estimates.Add(new(type.Code, type.Name, model.Year, score, low, high, rank, model.HasRanks ? model.RankOf(high).Rank : null,
-                model.HasRanks ? model.RankOf(low).Rank : null, percentile,
-                type.Exams.Min(exam => exams[exam].Length), type.Exams.Max(exam => exams[exam][0].ExamDate),
-                type.UsesDiplomaGrade && diplomaGrade is not null)
-                { Group = type.Group, Margin = model.UncertaintyShare > 0 ? margin : null, ScaleMin = type.MinScore, ScaleMax = type.MaxScore });
+            estimates.Add(new(type.Code, type.Name, result.Year, result.Score!.Value, result.Low!.Value, result.High!.Value, result.Rank, result.RankHigh,
+                result.RankLow, result.Percentile, examsUsed, lastExam, result.UsedDiplomaGrade)
+                { Group = type.Group, Margin = result.Margin, ScaleMin = result.ScaleMin, ScaleMax = result.ScaleMax });
         }
         var (goalTarget, scoreTargets) = await TargetAsync(studentId, estimates, language, models, purpose, context?.PrimaryScoreType, ct);
         ScoreTargetGap? Mark(ScoreTargetGap? gap) => gap is not null && notComputed.Any(x => x.ScoreType == gap.ScoreType) ? gap with { NotComputedReason = MinRawScoreRules.Reason } : gap;
@@ -421,14 +264,20 @@ public sealed class CoachingScoreEstimateService(CoachingDbContext db, ICoaching
     }
 
     private async Task<(ScoreTargetGap? Main, IReadOnlyList<ScoreTargetGap> Scores)> TargetAsync(Guid studentId, IReadOnlyList<ScoreTypeEstimate> estimates,
-        IReadOnlyList<LanguageScoreEstimate> language, IReadOnlyDictionary<string, CoachingScoreModel> models, LearningPurpose? purpose, string? primaryScoreType,
+        IReadOnlyList<LanguageScoreEstimate> language, IReadOnlyDictionary<string, CurriculumScoreModel> models, LearningPurpose? purpose, string? primaryScoreType,
         CancellationToken ct)
     {
         var goalId = await db.Set<StudentPrimaryGoal>().AsNoTracking().Where(x => x.StudentId == studentId).Select(x => (Guid?)x.GoalId).FirstOrDefaultAsync(ct);
         var goal = goalId is null ? null : await db.AcademicGoals.AsNoTracking().SingleOrDefaultAsync(x => x.Id == goalId, ct);
-        TargetCatalogEntry? entry = goal?.TargetSchoolId is { } schoolId ? await db.Set<TargetSchool>().AsNoTracking().SingleOrDefaultAsync(x => x.Id == schoolId, ct)
-            : goal?.TargetUniversityProgramId is { } programId ? await db.Set<TargetUniversityProgram>().AsNoTracking().SingleOrDefaultAsync(x => x.Id == programId, ct)
-            : null;
+        // The target school or programme (B3.2b moves this read to the curriculum service with the other target reads).
+        var entry = goal?.TargetSchoolId is { } schoolId
+            ? await db.Set<TargetSchool>().AsNoTracking().Where(x => x.Id == schoolId)
+                .Select(x => new TargetEntry(x.Name, "school", x.ScoreType, x.MinimumScore, x.Rank, x.Percentile, x.ScoreYear, null)).SingleOrDefaultAsync(ct)
+            : goal?.TargetUniversityProgramId is { } programId
+                ? await db.Set<TargetUniversityProgram>().AsNoTracking().Where(x => x.Id == programId)
+                    .Select(x => new TargetEntry(x.UniversityName + ", " + x.Name, "program", x.ScoreType, x.MinimumScore, x.Rank, x.Percentile, x.ScoreYear,
+                        x.ProgramCode)).SingleOrDefaultAsync(ct)
+                : null;
         var own = goal?.ScoreTargets ?? [];
         if (entry is null)
         {
@@ -439,12 +288,12 @@ public sealed class CoachingScoreEstimateService(CoachingDbContext db, ICoaching
             return (scores.FirstOrDefault(x => x.ScoreType != "TYT") ?? scores.FirstOrDefault(), scores);
         }
         if (ScoreModelRules.Normalize(entry.ScoreType) is not { } scoreType) return (null, []);
-        var name = entry is TargetUniversityProgram program ? $"{program.UniversityName}, {program.Name}" : entry.Name;
-        var kind = entry is TargetSchool ? "school" : "program";
+        var name = entry.Name;
+        var kind = entry.Kind;
         // Paket C (#3): a programme without a published taban uses the target score the student entered for it.
         var ownTaban = entry.MinimumScore is null ? own.FirstOrDefault(x => TargetScoreType(x.ScoreType) == scoreType)?.Score : null;
         var main = Gap(name, scoreType, entry.MinimumScore ?? ownTaban, entry.Rank, entry.Percentile, kind, entry.ScoreYear, ownTaban is not null);
-        return (entry is TargetUniversityProgram { ProgramCode: { Length: > 0 } code } ? main with { ProgramCode = code } : main, []);
+        return (entry.ProgramCode is { Length: > 0 } code ? main with { ProgramCode = code } : main, []);
 
         ScoreTargetGap ScoreGap(string type, decimal wanted)
         {
@@ -464,7 +313,7 @@ public sealed class CoachingScoreEstimateService(CoachingDbContext db, ICoaching
             if (estimate is null) return new(name, scoreType, taban, targetRank, targetPercentile, null, null, null, false) { Kind = kind, ScoreYear = year, OwnTargetScore = own };
             var scoreGap = taban is { } minimum ? Math.Round(minimum - estimate.Score, 2, MidpointRounding.AwayFromZero) : (decimal?)null;
             var type = ScoreModelRules.Get(scoreType);
-            var coefficients = models[scoreType].Coefficients();
+            var coefficients = models[scoreType].Coefficients;
             var questions = type.Exams.SelectMany(exam => PracticeExamRules.Profiles.Single(x => x.Code == exam).Sections
                 .Select(section => (Count: section.QuestionCount, Coefficient: coefficients.Single(x => x.Exam == exam && x.Section == section.Code).Coefficient))).ToArray();
             var perNet = questions.Sum(x => x.Count * x.Coefficient) / questions.Sum(x => x.Count);
@@ -484,6 +333,10 @@ public sealed class CoachingScoreEstimateService(CoachingDbContext db, ICoaching
                 { Status = status, Margin = estimate.Margin, Kind = kind, ScoreYear = year, OwnTargetScore = own };
         }
     }
+
+    /// <summary>The target school or programme as the gap needs it.</summary>
+    private sealed record TargetEntry(string Name, string Kind, string? ScoreType, decimal? MinimumScore, int? Rank, decimal? Percentile, int? ScoreYear,
+        string? ProgramCode);
 
     /// <summary>Paket C (#3): a stored target score type (a model score type or a YDS / YÖKDİL practice scope); unknown values give null.</summary>
     private static string? TargetScoreType(string? stored) =>
@@ -510,111 +363,4 @@ public sealed class CoachingScoreEstimateService(CoachingDbContext db, ICoaching
         var max = LanguageScoreRules.IsLanguageExam(type) ? 100m : ScoreModelRules.Get(type).MaxScore;
         return score <= max && (goal.TargetMaxScore is null || goal.TargetMaxScore == max) ? type : null;
     }
-
-    private static decimal Clamp(decimal value, ScoreTypeDefinition type) => Math.Round(Math.Clamp(value, type.MinScore, type.MaxScore), 2, MidpointRounding.AwayFromZero);
-
-    private sealed record ParsedModel(string ScoreType, decimal BaseScore, decimal DiplomaWeight, IReadOnlyList<ScoreModelCoefficient> Coefficients,
-        IReadOnlyList<ScoreModelRank> Ranks, decimal UncertaintyShare, decimal? UncertaintyCap);
-    private sealed record Parsed(string Fingerprint, IReadOnlyList<ParsedModel> Models, IReadOnlyList<ScoreModelImportError> Errors);
-
-    private static Parsed Parse(ScoreModelImportRequest request)
-    {
-        if (request.Year is < 2018 or > 2100) throw new ArgumentException("Yıl 2018 ile 2100 arasında olmalıdır.");
-        var text = (request.Csv ?? string.Empty).TrimStart('﻿').Replace("\r\n", "\n").Replace('\r', '\n');
-        var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{request.Year}\n{text}")));
-        var lines = text.Split('\n');
-        if (lines.Length > MaxLines) throw new ArgumentException($"Dosya en fazla {MaxLines} satır olabilir.");
-        if (!string.Equals(lines[0].Trim().TrimEnd(';'), Header, StringComparison.OrdinalIgnoreCase))
-            throw new ArgumentException($"İlk satır şu başlık olmalıdır: {Header}");
-        var errors = new List<ScoreModelImportError>();
-        var bases = new Dictionary<string, decimal>(); var diplomas = new Dictionary<string, decimal>();
-        var shares = new Dictionary<string, decimal>(); var caps = new Dictionary<string, decimal>();
-        var coefficients = new Dictionary<string, List<ScoreModelCoefficient>>(); var ranks = new Dictionary<string, List<(int Line, ScoreModelRank Rank)>>();
-        for (var index = 1; index < lines.Length; index++)
-        {
-            var line = index + 1; var raw = lines[index].Trim();
-            if (raw.Length == 0 || raw.StartsWith('#')) continue;
-            var cells = raw.Split(';').Select(x => x.Trim()).ToArray();
-            if (cells.Length < 5) { errors.Add(new(line, "Satırda en az 5 sütun olmalı.")); continue; }
-            var kind = cells[0].ToLowerInvariant();
-            if (ScoreModelRules.Normalize(cells[1]) is not { } type) { errors.Add(new(line, $"Bilinmeyen puan türü: {cells[1]}")); continue; }
-            var definition = ScoreModelRules.Get(type);
-            if (!TryNumber(cells[4], out var value)) { errors.Add(new(line, $"Değer bir sayı olmalı: {cells[4]}")); continue; }
-            switch (kind)
-            {
-                case "taban":
-                    if (!bases.TryAdd(type, value)) errors.Add(new(line, $"{type} için taban puan bir kez yazılmalı."));
-                    break;
-                case "obp":
-                    if (!definition.UsesDiplomaGrade) errors.Add(new(line, "OBP katkısı yalnız YKS puan türlerinde kullanılır."));
-                    else if (value is < 0 or > 1) errors.Add(new(line, "OBP katsayısı 0 ile 1 arasında olmalı."));
-                    else if (!diplomas.TryAdd(type, value)) errors.Add(new(line, $"{type} için OBP katsayısı bir kez yazılmalı."));
-                    break;
-                case "katsayi":
-                    var exam = cells[2].ToUpperInvariant(); var section = cells[3].ToUpperInvariant();
-                    var profile = PracticeExamRules.Profiles.SingleOrDefault(x => x.Code == exam);
-                    if (!definition.Exams.Contains(exam) || profile is null) { errors.Add(new(line, $"{type} puanı {cells[2]} sınavından hesaplanmaz.")); break; }
-                    if (profile.Sections.All(x => x.Code != section)) { errors.Add(new(line, $"{exam} sınavında {cells[3]} dersi yok.")); break; }
-                    if (value is < 0 or > 100) { errors.Add(new(line, "Katsayı 0 ile 100 arasında olmalı.")); break; }
-                    var list = coefficients.TryGetValue(type, out var found) ? found : coefficients[type] = [];
-                    if (list.Any(x => x.Exam == exam && x.Section == section)) errors.Add(new(line, $"{exam} {section} katsayısı bir kez yazılmalı."));
-                    else list.Add(new(exam, section, value));
-                    break;
-                case "belirsizlik" or "belirsizlik_siniri" when definition.RanksRequired:
-                    errors.Add(new(line, "Belirsizlik payı yalnız LGS ve MEB-AGS puan türlerinde kullanılır."));
-                    break;
-                case "belirsizlik":
-                    if (value is < 0 or > 1) errors.Add(new(line, "Belirsizlik payı 0 ile 1 arasında olmalı."));
-                    else if (!shares.TryAdd(type, value)) errors.Add(new(line, $"{type} için belirsizlik payı bir kez yazılmalı."));
-                    break;
-                case "belirsizlik_siniri":
-                    if (value < 0 || value > definition.MaxScore) errors.Add(new(line, $"Belirsizlik sınırı 0 ile {definition.MaxScore:0} arasında olmalı."));
-                    else if (!caps.TryAdd(type, value)) errors.Add(new(line, $"{type} için belirsizlik sınırı bir kez yazılmalı."));
-                    break;
-                case "siralama":
-                    if (cells.Length < 6 || !int.TryParse(cells[5], NumberStyles.Integer, CultureInfo.InvariantCulture, out var rank) || rank < 1)
-                    { errors.Add(new(line, "Sıralama 1 ya da daha büyük bir tam sayı olmalı.")); break; }
-                    decimal? percentile = null;
-                    if (cells.Length > 6 && cells[6].Length > 0)
-                    {
-                        if (!TryNumber(cells[6], out var p) || p is < 0 or > 100) { errors.Add(new(line, "Yüzdelik 0 ile 100 arasında olmalı.")); break; }
-                        percentile = p;
-                    }
-                    (ranks.TryGetValue(type, out var rows) ? rows : ranks[type] = []).Add((line, new(value, rank, percentile)));
-                    break;
-                default:
-                    errors.Add(new(line, $"Bilinmeyen satır türü: {cells[0]} (taban, obp, katsayi, belirsizlik, belirsizlik_siniri ya da siralama olmalı)."));
-                    break;
-            }
-        }
-        var models = new List<ParsedModel>();
-        foreach (var type in ScoreModelRules.Types.Where(x => bases.ContainsKey(x.Code) || coefficients.ContainsKey(x.Code) || ranks.ContainsKey(x.Code)
-            || shares.ContainsKey(x.Code) || caps.ContainsKey(x.Code)))
-        {
-            var ok = true;
-            if (!bases.ContainsKey(type.Code)) { errors.Add(new(0, $"{type.Name}: taban puan satırı eksik.")); ok = false; }
-            foreach (var exam in type.Exams)
-                foreach (var section in PracticeExamRules.Profiles.Single(x => x.Code == exam).Sections)
-                    if (!(coefficients.GetValueOrDefault(type.Code)?.Any(x => x.Exam == exam && x.Section == section.Code) ?? false))
-                    { errors.Add(new(0, $"{type.Name}: {exam} {section.Name} katsayısı eksik.")); ok = false; }
-            var table = ranks.GetValueOrDefault(type.Code) ?? [];
-            // Paket B: LGS and MEB-AGS may come without a rank table (none is published); a table still needs two rows.
-            if (table.Count < 2 && (type.RanksRequired || table.Count == 1))
-            { errors.Add(new(0, type.RanksRequired ? $"{type.Name}: en az iki sıralama satırı gerekli." : $"{type.Name}: sıralama tablosu ya hiç olmamalı ya da en az iki satır içermeli.")); ok = false; }
-            if (caps.ContainsKey(type.Code) && !shares.ContainsKey(type.Code)) { errors.Add(new(0, $"{type.Name}: belirsizlik sınırı belirsizlik payı olmadan yazılamaz.")); ok = false; }
-            var ordered = table.OrderByDescending(x => x.Rank.Score).ToArray();
-            foreach (var (higher, lower) in ordered.Zip(ordered.Skip(1)))
-            {
-                if (higher.Rank.Score == lower.Rank.Score) { errors.Add(new(lower.Line, $"{type.Name}: aynı puan iki kez yazılmış.")); ok = false; }
-                else if (higher.Rank.Rank > lower.Rank.Rank)
-                { errors.Add(new(Math.Max(higher.Line, lower.Line), $"{type.Name}: daha yüksek puanın sıralaması daha kötü olamaz.")); ok = false; }
-            }
-            if (ok) models.Add(new(type.Code, bases[type.Code], diplomas.GetValueOrDefault(type.Code), coefficients[type.Code], ordered.Select(x => x.Rank).ToArray(),
-                shares.GetValueOrDefault(type.Code), caps.TryGetValue(type.Code, out var cap) ? cap : null));
-        }
-        return new(fingerprint, models, errors.OrderBy(x => x.Line).ToArray());
-    }
-
-    private static bool TryNumber(string value, out decimal number) =>
-        decimal.TryParse(value.Replace(',', '.'), NumberStyles.Number, CultureInfo.InvariantCulture, out number);
 }

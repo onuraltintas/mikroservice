@@ -196,7 +196,7 @@ describe('CoachingScoreModelsComponent', () => {
     expect(toaster.confirm).toHaveBeenCalledWith(expect.stringContaining('LGS verisi değiştirilecek'), expect.anything());
     const apply = http.expectOne(api('/score-models/apply'));
     expect(apply.request.body).toEqual(expect.objectContaining({ year: 2024, fingerprint: 'B', reason: '2024 sonuçları yüklendi' }));
-    apply.flush({ applied: 1 }); await flushAll();
+    apply.flush({ models: 1, uploadId: 'u1' }); await flushAll();
     http.expectOne(r => r.url.endsWith('/score-models')).flush([]); await flushAll();
     http.expectOne(r => r.url.endsWith('/score-models/history')).flush([]); await applying;
     expect(component.success()).toContain('2024 yılı için 1 puan türünün');

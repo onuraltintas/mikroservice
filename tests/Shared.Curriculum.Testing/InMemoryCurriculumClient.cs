@@ -190,6 +190,27 @@ public sealed class InMemoryCurriculumClient : ICurriculumClient
         return model;
     }
 
+    /// <summary>
+    /// A yearly score model file applied as the curriculum service's admin would (preview without errors, then apply): each
+    /// score type in the file replaces that year's model. Returns the number of models; a file with errors throws.
+    /// </summary>
+    public int UploadScoreModels(int year, string csv)
+    {
+        var parsed = ScoreModelFile.Parse(year, csv);
+        if (parsed.Errors.Count > 0 || parsed.Models.Count == 0)
+            throw new InvalidOperationException("Puan modeli dosyası hatalı: " + string.Join("; ", parsed.Errors.Select(x => $"{x.Line}: {x.Message}")));
+        foreach (var model in parsed.Models)
+        {
+            ScoreModels.RemoveAll(x => x.Year == year && x.ScoreType == model.ScoreType);
+            ScoreModels.Add(ScoreModel.Create(year, model.ScoreType, model.BaseScore, model.DiplomaWeight, model.Coefficients, model.Ranks, Guid.NewGuid(),
+                DateTime.UtcNow, model.UncertaintyShare, model.UncertaintyCap));
+        }
+        return parsed.Models.Count;
+    }
+
+    /// <summary>The file header of <see cref="UploadScoreModels"/> (Koçluk's tests built their files with it).</summary>
+    public const string ScoreModelHeader = ScoreModelFile.Header;
+
     // ---------------------------------------------------------------- internals
 
     private IEnumerable<CurriculumAdmission> Admissions(CurriculumAdmissionFilter f)

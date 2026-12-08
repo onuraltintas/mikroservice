@@ -13,6 +13,8 @@ using EduPlatform.Shared.Kernel.Exceptions;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 
+using Shared.Curriculum.Testing;
+
 namespace Identity.API.IntegrationTests;
 
 // Paket D (06.11.2026): after the first-login wizard the student edits the same data on Profilim (school, grade, diploma grade),
@@ -646,6 +648,8 @@ public sealed class CoachingProfileConsistencyTests
     private sealed class Setup : IAsyncDisposable
     {
         public CoachingOwnedProfilePersistenceTests.Fixture F { get; } = new();
+        /// <summary>ADR-003 B3.2: the curriculum service in memory (score models).</summary>
+        public InMemoryCurriculumClient Curriculum { get; } = new();
         public Guid Student, School, ClosedSchool, LgsSession;
         public int Year;
         public Dictionary<string, Guid> Programs { get; } = [];
@@ -754,7 +758,7 @@ public sealed class CoachingProfileConsistencyTests
         }
 
         public Task<ScoreEstimate> Estimate() =>
-            new CoachingScoreEstimateService(F.Db, F.Scope, TimeProvider.System).EstimateAsync(Student, Student, null, default);
+            new CoachingScoreEstimateService(F.Db, F.Scope, TimeProvider.System, Curriculum).EstimateAsync(Student, Student, null, default);
 
         public ValueTask DisposeAsync() => F.DisposeAsync();
     }

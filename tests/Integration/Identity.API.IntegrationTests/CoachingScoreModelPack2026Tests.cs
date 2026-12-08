@@ -4,6 +4,8 @@ using Coaching.Infrastructure.Management;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 
+using Shared.Curriculum.Testing;
+
 namespace Identity.API.IntegrationTests;
 
 // KM4 (01.11.2026): the 2026 YKS score models in content-packs/coaching-score-models/2026 go through the real admin import
@@ -17,38 +19,14 @@ public sealed class CoachingScoreModelPack2026Tests
         return Path.Combine(root!.FullName, "content-packs", "coaching-score-models", "2026", "puan-modelleri-2026.csv");
     }
 
-    [Fact]
-    public async Task ThePackPreviewsWithoutErrorsAndApplies()
-    {
-        await using var s = await Setup.CreateAsync();
-        var csv = await File.ReadAllTextAsync(PackFile());
-
-        var preview = await s.Service.PreviewAsync(s.Admin, new(2026, csv, null), default);
-
-        preview.Errors.Should().BeEmpty();
-        preview.Models.Select(x => (x.ScoreType, x.Coefficients)).Should().BeEquivalentTo(new[]
-            { ("TYT", 9), ("SAY", 13), ("EA", 13), ("SOZ", 16), ("DIL", 10) });
-        preview.Models.Should().OnlyContain(x => x.RankRows >= 100);
-        (await s.Service.ApplyAsync(s.Admin, new(2026, csv, preview.Fingerprint), default)).Should().Be(5);
-
-        // ÖSYM 2026-YKS Sayısal Bilgiler, cumulative placement-score distribution (candidates at or above the score).
-        var models = await s.F.Db.Set<CoachingScoreModel>().AsNoTracking().ToDictionaryAsync(x => x.ScoreType);
-        foreach (var (type, score, osym) in new[] { ("TYT", 350m, 412_011), ("SAY", 450m, 63_669), ("EA", 390m, 58_772), ("SOZ", 370m, 45_237), ("DIL", 350m, 43_129) })
-        {
-            models[type].Year.Should().Be(2026);
-            models[type].DiplomaWeight.Should().Be(0.12m);
-            models[type].RankOf(score).Rank.Should().BeCloseTo(osym, (uint)(osym / 100), $"{type} {score}");
-        }
-        models["TYT"].RankOf(560).Rank.Should().Be(1);
-        models["TYT"].RankOf(300).Percentile.Should().BeInRange(30, 50);
-    }
+    // ADR-003 B3.2: the pack's file rules and rank tables are checked where the file is read (Curriculum.IntegrationTests/ScoreModelFileTests).
 
     [Fact]
     public async Task TheEstimateReproducesOsymsAnchorProfiles()
     {
         await using var s = await Setup.CreateAsync();
         var csv = await File.ReadAllTextAsync(PackFile());
-        await s.Service.ApplyAsync(s.Admin, new(2026, csv, (await s.Service.PreviewAsync(s.Admin, new(2026, csv, null), default)).Fingerprint), default);
+        s.Curriculum.UploadScoreModels(2026, csv);
 
         // ÖSYM: 5 net in Türkçe and Temel Matematik and 2,5 in the other TYT tests gives 150 TYT points.
         s.Exam("TYT", new() { ["TUR"] = (5, 0), ["MAT"] = (5, 0), ["TAR"] = (2, 0), ["COG"] = (1, 2), ["FIZ"] = (2, 0), ["KIM"] = (1, 2) });
@@ -73,7 +51,9 @@ public sealed class CoachingScoreModelPack2026Tests
         private int order;
         public CoachingOwnedProfilePersistenceTests.Fixture F { get; } = new();
         public Guid Admin, Student;
-        public CoachingScoreEstimateService Service => new(F.Db, F.Scope, TimeProvider.System);
+        /// <summary>ADR-003 B3.2: the curriculum service in memory; score models are uploaded to it.</summary>
+        public InMemoryCurriculumClient Curriculum { get; } = new();
+        public CoachingScoreEstimateService Service => new(F.Db, F.Scope, TimeProvider.System, Curriculum);
 
         public static async Task<Setup> CreateAsync()
         {

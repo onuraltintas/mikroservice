@@ -89,8 +89,10 @@ public static class CurriculumEndpoints
             CancellationToken cancellationToken) => targets.AuditAsync(kind, entityId, limit ?? 100, cancellationToken));
         management.MapGet("/score-models", ([FromQuery] int? year, ITargetReader targets, CancellationToken cancellationToken) =>
             targets.ScoreModelsAsync(year, cancellationToken));
+        // With a UTF-8 BOM, so spreadsheet programs read the Turkish letters (as Koçluk served it).
         management.MapGet("/score-models/template", (ITargetManagement targets) =>
-            Results.Text(targets.ScoreModelTemplate(), "text/csv; charset=utf-8"));
+            Results.File(System.Text.Encoding.UTF8.GetPreamble().Concat(System.Text.Encoding.UTF8.GetBytes(targets.ScoreModelTemplate() + "\n")).ToArray(),
+                "text/csv; charset=utf-8", "puan-tahmini-sablonu.csv"));
         management.MapPost("/score-models/preview", (ScoreModelFileRequest request, ITargetManagement targets, CancellationToken cancellationToken) =>
             targets.PreviewScoreModelsAsync(request, cancellationToken));
         management.MapPost("/score-models/apply", (ScoreModelFileRequest request, ClaimsPrincipal user, ITargetManagement targets,

@@ -4,6 +4,8 @@ using Coaching.Infrastructure.Management;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 
+using Shared.Curriculum.Testing;
+
 namespace Identity.API.IntegrationTests;
 
 // Paket B (user decision 05.11.2026): score estimates for every exam the coaching product supports.
@@ -85,15 +87,12 @@ public sealed class CoachingScoreEstimatesAllExamsTests
         await using var s = await Setup.CreateAsync();
         var csv = await File.ReadAllTextAsync(Pack("2026-meb-ags", "puan-modelleri-2026-meb-ags.csv"));
 
-        var preview = await s.Service.PreviewAsync(s.Admin, new(2026, csv, null), default);
-
-        preview.Errors.Should().BeEmpty();
-        preview.Models.Should().HaveCount(19);
-        preview.Models.Single(x => x.ScoreType == "P1").Coefficients.Should().Be(6);
-        preview.Models.Where(x => x.ScoreType != "P1").Should().OnlyContain(x => x.Coefficients == 7 && x.ScoreType.StartsWith("P2_"));
-        preview.Models.Should().OnlyContain(x => x.RankRows == 0);
-        (await s.Service.ApplyAsync(s.Admin, new(2026, csv, preview.Fingerprint), default)).Should().Be(19);
-        (await s.F.Db.Set<CoachingScoreModel>().AsNoTracking().ToListAsync()).Should().OnlyContain(x => x.UncertaintyShare > 0 && !x.HasRanks);
+        // ADR-003 B3.2: the file rules are the curriculum service's (Curriculum.IntegrationTests/ScoreModelFileTests); here the pack
+        // reaches the estimate through the curriculum service.
+        s.Curriculum.UploadScoreModels(2026, csv).Should().Be(19);
+        s.Curriculum.ScoreModels.Single(x => x.ScoreType == "P1").Coefficients().Should().HaveCount(6);
+        s.Curriculum.ScoreModels.Where(x => x.ScoreType != "P1").Should().OnlyContain(x => x.Coefficients().Count == 7 && x.ScoreType.StartsWith("P2_"));
+        s.Curriculum.ScoreModels.Should().OnlyContain(x => x.UncertaintyShare > 0 && !x.HasRanks);
     }
 
     [Fact]
@@ -134,7 +133,7 @@ public sealed class CoachingScoreEstimatesAllExamsTests
     public async Task TheWeightsFollowTheGuide()
     {
         await using var s = await Setup.CreateAsync(agsPack: true);
-        var models = await s.F.Db.Set<CoachingScoreModel>().AsNoTracking().ToDictionaryAsync(x => x.ScoreType);
+        var models = s.Curriculum.ScoreModels.ToDictionary(x => x.ScoreType);
         decimal C(string type, string exam, string section) => models[type].Coefficients().Single(x => x.Exam == exam && x.Section == section).Coefficient;
         decimal PerNet(decimal weight, decimal sd) => weight / sd;
 
@@ -220,7 +219,7 @@ public sealed class CoachingScoreEstimatesAllExamsTests
         (estimate.Goal!.ScoreType, estimate.Goal.Label).Should().Be(("LGS", "Yaklaşık tahmin"));
 
         // Monotone: one more right answer (one fewer blank) in any test raises the score; Türkçe / Matematik / Fen count more.
-        var model = await s.F.Db.Set<CoachingScoreModel>().AsNoTracking().SingleAsync(x => x.ScoreType == "LGS");
+        var model = s.Curriculum.ScoreModels.Single(x => x.ScoreType == "LGS");
         var coefficients = model.Coefficients().ToDictionary(x => x.Section, x => x.Coefficient);
         coefficients.Values.Should().OnlyContain(x => x > 0);
         new[] { "TUR", "MAT", "FEN" }.Should().OnlyContain(x => coefficients[x] > 1.5m * new[] { "INK", "DIN", "ENG" }.Max(y => coefficients[y]),
@@ -236,7 +235,7 @@ public sealed class CoachingScoreEstimatesAllExamsTests
     public async Task LgsCalibrationAnchors(double share, double score, double margin)
     {
         await using var s = await Setup.CreateAsync(lgsPack: true);
-        var model = await s.F.Db.Set<CoachingScoreModel>().AsNoTracking().SingleAsync(x => x.ScoreType == "LGS");
+        var model = s.Curriculum.ScoreModels.Single(x => x.ScoreType == "LGS");
         var lgs = PracticeExamRules.Profiles.Single(x => x.Code == "LGS");
         var value = model.BaseScore + model.Coefficients().Sum(x => x.Coefficient * lgs.Sections.Single(y => y.Code == x.Section).QuestionCount * (decimal)share);
         value.Should().BeApproximately((decimal)score, 0.1m);
@@ -254,42 +253,7 @@ public sealed class CoachingScoreEstimatesAllExamsTests
         (estimate.Score, estimate.ScoreLow).Should().Be((100m, 100m), "MSP runs from 100 to 500");
     }
 
-    // ---------- Admin file rules ----------
-
-    [Fact]
-    public async Task OnlyYksNeedsARankTableAndTheRangeRowsAreChecked()
-    {
-        await using var s = await Setup.CreateAsync();
-        string Lgs(string extra) => CoachingScoreEstimateService.Header + "\ntaban;LGS;;;200;;\n" +
-            string.Join("\n", new[] { "TUR", "MAT", "FEN", "INK", "DIN", "ENG" }.Select(x => $"katsayi;LGS;LGS;{x};3;;")) + "\n" + extra;
-        (await s.Service.PreviewAsync(s.Admin, new(2026, Lgs("belirsizlik;LGS;;;0,2;;\nbelirsizlik_siniri;LGS;;;30;;"), null), default)).Errors.Should().BeEmpty();
-        (await s.Service.PreviewAsync(s.Admin, new(2026, Lgs("siralama;LGS;;;500;1;"), null), default)).Errors.Should().ContainSingle()
-            .Which.Message.Should().Contain("ya hiç olmamalı ya da en az iki satır");
-        (await s.Service.PreviewAsync(s.Admin, new(2026, Lgs("belirsizlik;LGS;;;1,5;;"), null), default)).Errors.Should().ContainSingle()
-            .Which.Message.Should().Contain("0 ile 1");
-        (await s.Service.PreviewAsync(s.Admin, new(2026, Lgs("belirsizlik;LGS;;;0,2;;\nbelirsizlik_siniri;LGS;;;600;;"), null), default)).Errors.Should().ContainSingle()
-            .Which.Message.Should().Contain("0 ile 500");
-        var tyt = CoachingScoreEstimateService.Header + "\ntaban;TYT;;;100;;\n" + string.Join("\n",
-            PracticeExamRules.Profiles.Single(x => x.Code == "TYT").Sections.Select(x => $"katsayi;TYT;TYT;{x.Code};3;;"));
-        (await s.Service.PreviewAsync(s.Admin, new(2026, tyt, null), default)).Errors.Should().ContainSingle()
-            .Which.Message.Should().Contain("en az iki sıralama satırı");
-        s.Service.Template().Should().Contain("belirsizlik;P1;;;;;").And.Contain("katsayi;P2_16;OABT_DIN;ALAN;;;");
-    }
-
-    [Fact]
-    public async Task HistoryAndRestoreKeepTheModelsRange()
-    {
-        await using var s = await Setup.CreateAsync(lgsPack: true);
-        var csv = (await File.ReadAllTextAsync(Pack("2026-lgs", "puan-modelleri-2026-lgs.csv"))).Replace("belirsizlik;LGS;;;0.2;;", "belirsizlik;LGS;;;0.3;;");
-        await s.Service.ApplyAsync(s.Admin, new(2026, csv, (await s.Service.PreviewAsync(s.Admin, new(2026, csv, null), default)).Fingerprint, "Aralık genişletildi."), default);
-        (await s.F.Db.Set<CoachingScoreModel>().AsNoTracking().SingleAsync()).UncertaintyShare.Should().Be(0.3m);
-
-        var history = await s.Service.HistoryAsync(2026, default);
-        history.Should().HaveCount(2); history[0].IsCurrent.Should().BeTrue(); history[1].IsCurrent.Should().BeFalse();
-        await s.Service.RestoreAsync(s.Admin, history[1].Id, "İlk sürüme dönülüyor.", default);
-        var restored = await s.F.Db.Set<CoachingScoreModel>().AsNoTracking().SingleAsync();
-        (restored.UncertaintyShare, restored.UncertaintyCap).Should().Be((0.2m, (decimal?)30m));
-    }
+    // ---------- Admin file rules: ADR-003 B3.2 moved them with the score model file to the curriculum service ----------
 
     // ---------- Review fixes (06.11.2026) ----------
 
@@ -384,20 +348,6 @@ public sealed class CoachingScoreEstimatesAllExamsTests
         }
     }
 
-    [Fact]
-    public async Task TheRangeRowsAreOnlyForScoreTypesWithoutARequiredRankTableAndThePreviewShowsThem()
-    {
-        await using var s = await Setup.CreateAsync();
-        var tyt = CoachingScoreEstimateService.Header + "\ntaban;TYT;;;100;;\n" + string.Join("\n",
-            PracticeExamRules.Profiles.Single(x => x.Code == "TYT").Sections.Select(x => $"katsayi;TYT;TYT;{x.Code};3;;")) +
-            "\nsiralama;TYT;;;400;10000;\nsiralama;TYT;;;200;800000;\nbelirsizlik;TYT;;;0,1;;";
-        (await s.Service.PreviewAsync(s.Admin, new(2026, tyt, null), default)).Errors.Should().ContainSingle()
-            .Which.Message.Should().Be("Belirsizlik payı yalnız LGS ve MEB-AGS puan türlerinde kullanılır.");
-        var lgs = await File.ReadAllTextAsync(Pack("2026-lgs", "puan-modelleri-2026-lgs.csv"));
-        var item = (await s.Service.PreviewAsync(s.Admin, new(2026, lgs, null), default)).Models.Single();
-        (item.UncertaintyShare, item.UncertaintyCap).Should().Be((0.2m, (decimal?)30m));
-    }
-
     [Theory]
     // Mixed profiles: (correct, wrong) per section TUR, MAT, FEN, INK, DIN, ENG.
     [InlineData(15, 3, 10, 6, 12, 4, 8, 1, 9, 0, 6, 3)]
@@ -487,7 +437,9 @@ public sealed class CoachingScoreEstimatesAllExamsTests
         private int order;
         public CoachingOwnedProfilePersistenceTests.Fixture F { get; } = new();
         public Guid Admin, Student;
-        public CoachingScoreEstimateService Service => new(F.Db, F.Scope, TimeProvider.System);
+        /// <summary>ADR-003 B3.2: the curriculum service in memory; score models are uploaded to it.</summary>
+        public InMemoryCurriculumClient Curriculum { get; } = new();
+        public CoachingScoreEstimateService Service => new(F.Db, F.Scope, TimeProvider.System, Curriculum);
 
         public static async Task<Setup> CreateAsync(bool agsPack = false, bool lgsPack = false)
         {
@@ -499,7 +451,7 @@ public sealed class CoachingScoreEstimatesAllExamsTests
             {
                 if (!on) continue;
                 var csv = await File.ReadAllTextAsync(Pack(folder, file));
-                await s.Service.ApplyAsync(s.Admin, new(2026, csv, (await s.Service.PreviewAsync(s.Admin, new(2026, csv, null), default)).Fingerprint), default);
+                s.Curriculum.UploadScoreModels(2026, csv);
             }
             return s;
         }
