@@ -274,6 +274,20 @@ Panelin yalnız Koçluk üzerinden yapabildiği işler müfredat servisine taş�
 
 Her yazma tek değişiklik kümesidir (`durationEstimates`, `topicOutcomeShares`, `topics`). A4b'de panel bu uçlara geçer; Koçluk'taki karşılıkları B4a'da silinir.
 
+### A4b: panel yalnız müfredat servisini kullanır (8 Aralık 2026)
+
+Yönetim panelindeki "Müfredat Yönetimi", "Kazanım onayları", "Müfredat ve program sürümleri" ve "Hedef kataloğu > LGS okulları"
+artık bütün okuma ve yazmalarını `api/curriculum/v1/management` uçlarına yapar. Koçluk modu (`CoachingCurriculumOwnerService`) ve
+`curriculum-sync/apply` çağrıları kaldırıldı.
+
+- Kayıtlar, bağlantılar ve süre sürümleri silinmez: kayıt pasife alınır, bağlantı reddedilir, süre yayından kaldırılır.
+- Konunun süresi ve sınav ağırlığı konu kaydıyla birlikte kaydedilir. Satır içi toplu düzenleme, satırın gösterdiği değerleri de gönderir;
+  bu arada değişen konu atlanır.
+- Sınav oturumları, sınav kaydedildikten sonra ayrı uçla bütün olarak değiştirilir.
+- Okullar müfredat servisinin hedef kataloğundandır; "kullanımı incele" ve kalıcı silme kaldırıldı (öğrenci hedefleri kimlikleri tutar).
+- Koçluk'a yazan "Toplu katalog aktarımı" ve "Kazanım paketleri" ekranları kaldırıldı. Müfredat aktarımı müfredat servisinin aktarma
+  paketleriyle yapılır.
+
 ### Koçluk envanteri (7 Aralık 2026)
 - Koçluk'taki müfredat tabloları: `study_catalog_exams`, `study_catalog_lessons`, `study_catalog_units`,
   `study_catalog_topics`, `official_curriculum_editions`, `official_curriculum_topics`, `study_catalog_outcomes`,

@@ -1,8 +1,7 @@
-import { HttpClient } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, effect, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
-import { environment } from '../../../../environments/environment';
+import { CurriculumManagementService, curriculumParams } from '../../../core/services/curriculum-management.service';
 import { CoachingCatalogAdminService, YksScope, YksTestCode, adminErrorMessage } from '../../../core/services/coaching-catalog-admin.service';
 import { ToasterService } from '../../../core/services/toaster.service';
 import { scoreTypeLabel } from './coaching-exam-groups';
@@ -66,7 +65,7 @@ export const YKS_SCORE_TYPES: Record<string, string[]> = { TYT: ['TYT', 'SAY', '
 })
 export class CoachingYksScopeEditorComponent {
   private readonly admin = inject(CoachingCatalogAdminService);
-  private readonly http = inject(HttpClient);
+  private readonly curriculum = inject(CurriculumManagementService);
   private readonly toaster = inject(ToasterService);
   readonly topicId = input.required<string>();
   readonly saved = output<YksScope[]>();
@@ -129,9 +128,9 @@ export class CoachingYksScopeEditorComponent {
     try {
       const [codes, scopes] = await Promise.all([firstValueFrom(this.admin.yksTestCodes()), firstValueFrom(this.admin.yksScopes(topicId))]);
       this.testCodes.set(codes); this.apply(scopes);
-      const page = await firstValueFrom(this.http.get<{ data: { items: OutcomeOption[] } }>(`${environment.apiUrl}/coaching-admin/curriculum-management/children`,
-        { params: { kind: 'outcomes', parentId: topicId, pageSize: '200' } })).catch(() => ({ data: { items: [] } }));
-      this.outcomes.set(page.data.items);
+      const page = await firstValueFrom(this.curriculum.children(curriculumParams({ kind: 'outcomes', parentId: topicId, page: 1, pageSize: 200 })))
+        .catch(() => ({ items: [] as OutcomeOption[] }));
+      this.outcomes.set(page.items.map(x => ({ id: x.id, code: x.code ?? undefined, name: x.name })));
     } catch (error) { this.error.set(adminErrorMessage(error, 'YKS kapsamı yüklenemedi. Sayfayı yenileyip yeniden deneyin.')); }
     finally { this.loading.set(false); }
   }

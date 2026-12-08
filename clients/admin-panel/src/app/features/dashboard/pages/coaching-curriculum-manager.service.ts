@@ -1,10 +1,9 @@
-import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
-import { environment } from '../../../../environments/environment';
+import { CurriculumManagementService } from '../../../core/services/curriculum-management.service';
 import { CoachingCatalogAdminService, MappingFilter } from '../../../core/services/coaching-catalog-admin.service';
 
-/** KM7 (01.11.2026): API contract of the single curriculum editor (Müfredat Yönetimi). Routes live under api/coaching-admin. */
+/** KM7 (01.11.2026): API contract of the single curriculum editor (Müfredat Yönetimi). Since ADR-003 A4b it is the curriculum service's. */
 export type BulkKind = 'lessons' | 'units' | 'topics' | 'outcomes' | 'exams';
 export type MappingStatus = 'pending' | 'approved' | 'rejected' | 'all';
 export type MappingDecision = 'approve' | 'unapprove' | 'reject';
@@ -21,35 +20,32 @@ export interface QualityCounts { [issue: string]: number }
 export interface QualityReport { counts: QualityCounts; byLesson: { lessonId: string; lessonName: string; examCode: string; counts: QualityCounts }[];
   items: { topicId: string; topicPath: string; issue: QualityIssue | string }[]; totalCount?: number }
 export interface QualityQuery { examCode?: string; lessonId?: string; issue?: QualityIssue | ''; page?: number; pageSize?: number }
-export interface TopicPatch { id: string; version: string | number; estimatedMinutes?: number | null; yieldWeight?: number | null }
-export interface TopicPatchResult { changed: number; conflicts: { id: string }[] }
+/** The values the row showed travel with the new ones: a topic changed meanwhile is skipped, not overwritten. */
+export interface TopicPatch { id: string; expectedMinutes: number | null; expectedYieldWeight: number; estimatedMinutes: number | null; yieldWeight: number }
+export interface TopicPatchResult { changed: number; conflicts: { id: string; reason: string }[] }
 export interface OutcomeTopic { topicId: string; topicPath: string; status?: string; isActive?: boolean }
 
 /** Largest batch the bulk endpoints accept; bigger selections are sent in several requests. */
 export const BULK_LIMIT = 500;
 export const PATCH_LIMIT = 200;
 
-function params(query: object) {
-  let p = new HttpParams();
-  for (const [key, value] of Object.entries(query)) if (value !== undefined && value !== null && value !== '') p = p.set(key, String(value));
-  return p;
-}
-const unwrap = <T>(source: Observable<{ data: T }>) => source.pipe(map(r => r.data));
-
 /**
  * Müfredat Yönetimi's API surface. Link review, bulk status and outcome topics go through KM7a's shared
- * CoachingCatalogAdminService; only the calls it does not have (quality report, inline topic patch) are made here.
+ * CoachingCatalogAdminService; the quality report and the inline topic edit are the curriculum service's (ADR-003 A4a).
  */
 @Injectable({ providedIn: 'root' })
 export class CoachingCurriculumManagerService {
-  private readonly http = inject(HttpClient);
   private readonly admin = inject(CoachingCatalogAdminService);
-  private readonly cm = `${environment.apiUrl}/coaching-admin/curriculum-management`;
+  private readonly curriculum = inject(CurriculumManagementService);
 
   bulkStatus(request: BulkStatusRequest): Observable<BulkResult> { return this.admin.bulkStatus(request); }
-  patchTopics(items: TopicPatch[], reason: string) { return unwrap(this.http.patch<{ data: TopicPatchResult }>(`${this.cm}/topics/bulk`, { items, reason })); }
-  quality(query: QualityQuery) { return unwrap(this.http.get<{ data: QualityReport }>(`${this.cm}/quality`, { params: params(query) })); }
-  qualityCsv(query: QualityQuery) { return this.http.get(`${this.cm}/quality/export.csv`, { params: params({ ...query, page: undefined, pageSize: undefined }), responseType: 'blob' }); }
+  patchTopics(items: TopicPatch[], reason: string): Observable<TopicPatchResult> {
+    return this.curriculum.patchTopics(items, reason).pipe(map(r => ({ changed: r.changed, conflicts: r.skipped.map(x => ({ id: x.id, reason: x.reason })) })));
+  }
+  quality(query: QualityQuery): Observable<QualityReport> {
+    return this.curriculum.quality(query).pipe(map(r => ({ counts: r.counts, byLesson: r.lessons.map(x => ({ ...x, examCode: x.examCode ?? '' })), items: r.items, totalCount: r.totalCount })));
+  }
+  qualityCsv(query: QualityQuery) { return this.curriculum.qualityCsv(query); }
   mappings(query: MappingQuery) { return this.admin.mappings(query as MappingFilter); }
   pendingCount() { return this.mappings({ status: 'pending', page: 1, pageSize: 1 }).pipe(map(r => r.totalCount)); }
   reviewMappings(items: MappingKey[], decision: MappingDecision, reason: string): Observable<BulkResult> { return this.admin.reviewMappings(items, decision, reason); }

@@ -49,9 +49,7 @@
   }
   @if (tab === 'imports') {
     <section class="imports-panel" id="catalog-panel" role="tabpanel" aria-labelledby="tab-imports">
-      <details class="panel-block"><summary>Toplu katalog aktarımı ve yayın</summary><app-coaching-catalog-import /></details>
-      <details class="panel-block"><summary>Ders programı sürümleri</summary><app-coaching-curriculum /></details>
-      <details class="panel-block"><summary>Kazanım paketleri ve süre incelemesi</summary><app-coaching-outcomes /></details>
+      <app-coaching-curriculum />
     </section>
   } @else {
   <div class="workspace-grid" [class.wide-list]="tab === 'quality' || isTopicTab()" id="catalog-panel" role="tabpanel" [attr.aria-labelledby]="'tab-' + tab">
@@ -183,7 +181,7 @@
               <button type="button" (click)="approveTopicLinks()" [disabled]="busy() || form.reason.trim().length < 5">Bağlantıları onayla</button>
               <details class="topic-outcomes" (toggle)="$any($event.target).open && !topicOutcomes().length && loadTopicOutcomes()"><summary>Bağlı kazanımları göster</summary>
                 @if (topicOutcomesLoading()) { <p role="status">Kazanımlar yükleniyor…</p> }
-                <ul>@for (o of topicOutcomes(); track o.id) { <li><button type="button" class="link-button" (click)="select(o)" [disabled]="busy()">{{ o.code }}, {{ o.name }}</button><span class="mapping-actions"><button type="button" (click)="rejectTopicLink(o)" [disabled]="busy() || form.reason.trim().length < 5" [attr.aria-label]="o.name + ' bağlantısını reddet'">Reddet</button>@if (!owner.owned()) { <button type="button" class="danger-button" (click)="removeTopicLink(o)" [disabled]="busy() || form.reason.trim().length < 5" [attr.aria-label]="o.name + ' bağlantısını kaldır'">Bağlantıyı kaldır</button> }</span></li> }
+                <ul>@for (o of topicOutcomes(); track o.id) { <li><button type="button" class="link-button" (click)="select(o)" [disabled]="busy()">{{ o.code }}, {{ o.name }}</button><span class="mapping-actions"><button type="button" (click)="rejectTopicLink(o)" [disabled]="busy() || form.reason.trim().length < 5" [attr.aria-label]="o.name + ' bağlantısını reddet'">Reddet</button></span></li> }
                   @empty { @if (!topicOutcomesLoading()) { <li class="empty">Bağlı kazanım yok.</li> } }</ul>
               </details></section>
             <section class="section-block"><h3>YKS kapsamı</h3><app-yks-scope-editor [topicId]="n.id" (saved)="embeddedSaved('YKS kapsamı kaydedildi.')" /></section>
@@ -197,7 +195,6 @@
                   @if (mappingStatus(m) !== 'approved') { <button type="button" [disabled]="busy() || form.reason.trim().length < 5" (click)="reviewMapping(m,'approve')">Onayla</button> }
                   @if (mappingStatus(m) === 'approved') { <button type="button" [disabled]="busy() || form.reason.trim().length < 5" (click)="reviewMapping(m,'unapprove')">Onayı kaldır</button> }
                   @if (mappingStatus(m) !== 'rejected') { <button type="button" [disabled]="busy() || form.reason.trim().length < 5" (click)="reviewMapping(m,'reject')">Reddet</button> }
-                  @if (!owner.owned()) { <button type="button" class="danger-button" [disabled]="busy() || form.reason.trim().length < 5" (click)="removeMapping(m)">Bağlantıyı kaldır</button> }
                 </div><small>{{ m.evidence }}</small></div> } @empty { <p>Bu kazanım henüz bir konuya bağlı değil.</p> }</section>
             <section class="section-block"><h3>Kazanım çalışma süresi</h3><p>Net bireysel çalışma dakikasıdır. Resmî ders saati ve video süresi ayrı kavramlardır. Önceki süreler ve planlar korunur.</p>
               <form #durationForm="ngForm" (ngSubmit)="saveDuration()"><fieldset [disabled]="busy()" class="edit-fields three">
@@ -227,10 +224,9 @@
                     @if (!e.isPublished && e.method === 'ReviewedStudy') { <button type="button" (click)="publish(e)" [disabled]="busy() || form.reason.trim().length < 5">Bu süre sürümünü yayınla</button> }
                     @if (e.method === 'OfficialBudgetDraft') { <p>İlk bütçe dağılımıdır. İnceleyip yukarıdan yeni süre sürümü oluşturun.</p> }
                     <details><summary>Bu süre sürümü için işlemler</summary>
-                      <label class="checkbox"><input type="radio" name="estimateConfirmation" [value]="e.id" [(ngModel)]="estimateConfirmation" (ngModelChange)="deleteConfirmation = ''"> Sürüm {{ e.number }} için işlem yapmayı onaylıyorum.</label>
+                      <label class="checkbox"><input type="radio" name="estimateConfirmation" [value]="e.id" [(ngModel)]="estimateConfirmation"> Sürüm {{ e.number }} için işlem yapmayı onaylıyorum.</label>
                       @if (e.isPublished) { <p>Yayından kaldırıldığında varsa önceki yayınlanmış sürüm önerilir. Eski planlar korunur.</p><button type="button" (click)="withdrawEstimate(e)" [disabled]="busy() || estimateConfirmation !== e.id || form.reason.trim().length < 5">Bu süreyi yayından kaldır</button> }
-                      @if (n.usedEstimateIds?.includes(e.id)) { <p>Bu sürüm öğrenci planında kullanılmış; kalıcı silinemez.</p> }
-                      @else { <p>Bu sürüm hiçbir öğrenci planında kullanılmamış. Kalıcı silme geri alınamaz.</p><label>Bu süreyi silmek için SİL yazın<input [(ngModel)]="deleteConfirmation" autocomplete="off"></label><button type="button" class="danger-button" (click)="deleteEstimate(e)" [disabled]="busy() || estimateConfirmation !== e.id || deleteConfirmation !== 'SİL' || form.reason.trim().length < 5">Kullanılmayan süre sürümünü sil</button> }
+                      <p>Süre sürümleri silinmez; kullanılmayacak sürümü yayından kaldırın.</p>
                     </details>
                   </article>
                 } @empty { <p>Henüz süre sürümü yok.</p> }
@@ -238,20 +234,19 @@
             </section>
           }
           @if (kind === 'lessons' || kind === 'units' || kind === 'topics' || kind === 'outcomes') {
-            <details class="section-block"><summary>Başka konuma taşı</summary><p>Kayıt hiçbir planda, öğrenci kaydında veya yayınlanmış süre payında kullanılmıyorsa aynı kayıt yeni konuma taşınır. Kullanılıyorsa yeni konumda kopyası oluşturulur, eski kayıt pasife alınır ve eski planlar önceki bağlantılarıyla kalır. Sınav, sınıf ve program kapsamı korunur.</p>
+            <details class="section-block"><summary>Başka konuma taşı</summary><p>Ünite ve konular aynı kimlikle taşınır ya da kopyalanır; seçim sizindir. Sınav, sınıf ve program kapsamı korunur.</p>
               @if (kind === 'outcomes') { <label>Taşınacak konu bağlantısı<select [(ngModel)]="sourceTopicId">@for (m of n.mappings; track m.topicId) { <option [value]="m.topicId">{{ m.path }}</option> }</select></label><p>Kazanımın diğer konu bağlantıları korunur. Yeni bağlantı kapsam onayı bekler.</p> }
               @if (kind === 'topics') { <label>Hedef türü<select [(ngModel)]="destinationKind" (ngModelChange)="searchDestinations()"><option value="units">Ünite (ana konu olarak)</option><option value="topics">Konu (alt konu olarak)</option></select></label> }
               <div class="tree-search"><label class="sr-only" for="destination-search">Hedef konum ara</label><input id="destination-search" [(ngModel)]="destinationSearch" maxlength="200" placeholder="Hedef adını ara"><button type="button" (click)="searchDestinations()" [disabled]="busy() || destinationLoading()">Hedefleri ara</button></div>
               <label>Hedef konum<select aria-label="Hedef konum" [(ngModel)]="destinationId" (ngModelChange)="moveConfirmed = false"><option value="">Hedef seçin</option>@for (d of destinations(); track d.id) { <option [value]="d.id">{{ d.path || d.name }}{{ d.isActive ? '' : ' (pasif)' }}</option> }</select></label>
               <div class="pager"><button type="button" (click)="searchDestinations(destinationPage - 1)" [disabled]="destinationPage <= 1 || destinationLoading()">Önceki</button><span>{{ destinationPage }}. sayfa</span><button type="button" (click)="searchDestinations(destinationPage + 1)" [disabled]="destinationPage * 25 >= destinationTotal() || destinationLoading()">Sonraki</button></div>
-              @if (owner.owned() && (kind === 'units' || kind === 'topics')) { <label class="checkbox"><input type="checkbox" [(ngModel)]="moveCopy"> Kopyalayarak taşı: eski kayıt pasife alınır, öğrencilerin geçmiş çalışmaları eski yerinde kalır. Seçmezseniz kayıt aynı kimlikle taşınır ve geçmiş çalışmalar da onunla birlikte yer değiştirir.</label> }
+              @if (kind === 'units' || kind === 'topics') { <label class="checkbox"><input type="checkbox" [(ngModel)]="moveCopy"> Kopyalayarak taşı: eski kayıt pasife alınır, öğrencilerin geçmiş çalışmaları eski yerinde kalır. Seçmezseniz kayıt aynı kimlikle taşınır ve geçmiş çalışmalar da onunla birlikte yer değiştirir.</label> }
               <label class="checkbox"><input type="checkbox" [(ngModel)]="moveConfirmed"> Hedefi ve geçmiş planların korunacağını kontrol ettim.</label><button type="button" class="primary" (click)="move()" [disabled]="busy() || !destinationId || !moveConfirmed || form.reason.trim().length < 5 || dirtyFields() || durationDirty()">Seçilen konuma taşı</button>
             </details>
           }
-          <details class="section-block"><summary>Güvenli silme</summary><p>Aktif alt kayıtlar varsa önce onları pasife alın. Kayıt silinmeden önce güncel kullanım yeniden kontrol edilir.</p>
+          <details class="section-block"><summary>Silme yerine pasife alma</summary>
             @if (durationDirty()) { <p>Süre girişleriniz henüz kaydedilmedi. Taşıma veya kullanım durumu değişikliğinden önce süreyi kaydedin.</p> }
-            @if (owner.owned()) { <div class="deletion"><h4>Kalıcı silme</h4><p>Müfredat kayıtları artık Müfredat servisinde düzenleniyor ve silinmiyor; kullanılmayacak kaydı pasife alın. Konu–kazanım bağlantıları da silinmez, reddedilir.</p></div> } @else {
-            <div class="deletion"><h4>Kalıcı silme</h4>@if (!n.canDelete) { <p>Bu kayıt kullanımda. Geçmişi korumak için silinemez.</p><ul>@for (blocker of n.blockers; track blocker) { <li>{{ blocker }}</li> }</ul>@if (kind === 'topics' && n.topicOutcomeCount) { <p>Kazanım bağlantıları silmeyi engelliyorsa bağlantıları kazanım formundan kaldırabilir veya reddedebilirsiniz.</p> } }@else { <p>Bağlı çalışma veya alt kayıt bulunmuyor. Kalıcı silme geri alınamaz.</p><label>Onaylamak için SİL yazın<input [(ngModel)]="deleteConfirmation" autocomplete="off"></label> }<button type="button" class="danger-button" (click)="remove()" [disabled]="busy() || !n.canDelete || deleteConfirmation !== 'SİL' || form.reason.trim().length < 5">Kalıcı sil</button></div> }
+            <p>Müfredat kayıtları silinmez; kullanılmayacak kaydı pasife alın. Konu–kazanım bağlantıları da silinmez, reddedilir. Öğrencilerin geçmiş çalışmaları korunur.</p>
           </details>
         }
       } @else { <div class="editor-empty"><h2>{{ tab === 'quality' ? 'Eksik kaydı düzenle' : tabLabel() + ' yönetimi' }}</h2><p>{{ tab === 'quality' ? 'Soldaki listeden bir konuyu açın; düzenleme formu burada görünür.' : 'Soldaki listeden düzenlemek istediğiniz kaydı seçin.' }}</p>@if (tab !== 'quality') { <button type="button" class="primary" (click)="createCurrent()" [disabled]="busy()">+ {{ createLabel() }} ekle</button> }</div> }
