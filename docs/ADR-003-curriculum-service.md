@@ -326,6 +326,18 @@ Koçluk modelinden `TargetCatalogEntry`, `TargetSchool`, `TargetUniversityProgra
 B4c'deki gibi silmeden `coaching_curriculum_backup` şemasına taşır. Okul ve program varlık testleri müfredat servisinin
 varlıklarına çevrildi.
 
+### B4 temizliği (8 Aralık 2026)
+
+- Sözleşme testi `PracticeExamFormatsContractTests`: Koçluk'un deneme bölüm kuralları (`PracticeExamRules`, kod içinde) ile
+  müfredat servisinin `exam-formats` çıktısı karşılaştırılır. Kod, ad, yanlış böleni, bölümler ve soru sayıları bire bir aynı
+  olmalıdır. Net hesabı ve dil sınavı ayrımı da iki tarafta aynı olmalıdır.
+- Kaldırılan Koçluk müfredat uçlarını taklit eden ve hiçbir Playwright projesinin çalıştırmadığı
+  `tests/E2E/specs/coaching-curriculum.spec.mjs` silindi.
+- `coaching-admin-catalog.spec.mjs` dosyasından kaldırılan katalog aktarımı testleri çıkarıldı. Öğrenci planı erişim
+  denetimleri dosyada kaldı.
+- Koçluk tablolarına yazan Ekim 2026 hedef aktarım betikleri `tools/archive/target-catalog-2026-10/` altına taşındı.
+  Kaynak ayrıştıran Python betikleri `tools/target-catalog/` altında yerinde kaldı.
+
 ### C: içerik servisi ortak istemciyi kullanır (8 Aralık 2026)
 
 İçerik servisinin kendi HTTP istemcisi (`CurriculumDirectoryClient`) kaldırıldı. `ICurriculumDirectory` artık ortak istemcinin

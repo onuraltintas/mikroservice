@@ -4,62 +4,19 @@ import { planningToken } from '../support/coaching-planning-session.mjs';
 
 const api = 'http://127.0.0.1:5006/api';
 const adminToken = () => planningToken(randomUUID(), ['SystemAdmin']);
-const files = {
-  'lessons.json': '[{"id":"l","name":"Browser Lesson","gradeName":"TYT"}]',
-  'units-derived.json': '[{"id":"u","name":"Unit","lessonId":"l","displayOrder":null}]',
-  'upper-subjects.json': '[{"id":"p","name":"Parent","unitId":"u","lessonId":"l","rank":1}]',
-  'subjects.json': '[{"id":"t","name":"Topic","unitId":"u","upperSubjectId":"p","rank":2}]',
-  'lgs-programs.json': '[{"id":"s1","schoolName":"School","city":"City","town":"District","minScore":350}]'
-};
 async function session(page, token) {
   await page.route('**/api/auth/refresh-token', route => route.fulfill({ json: { accessToken: token, tokenType: 'Bearer', expiresInMinutes: 15 } }));
 }
 
-test('real admin APIs reject anonymous/student access and stale preview', async ({ request }) => {
-  const url = `${api}/coaching-admin/catalog-imports/preview`;
-  const data = { source: `browser-${randomUUID()}`, files };
-  expect((await request.post(url, { data })).status()).toBe(401);
-  expect((await request.post(url, { data, headers: { Authorization: `Bearer ${planningToken()}` } })).status()).toBe(403);
+// ADR-003 B4a (08.12.2026): Koçluk's catalog import (preview, approve, publish) and its screen are removed; the curriculum is
+// managed in the curriculum service. The student-plan access checks that shared this test remain.
+test('student plans of others are closed to students, teachers and institution admins', async ({ request }) => {
   const headers = { Authorization: `Bearer ${adminToken()}` };
-  const reviewed = await request.post(url, { data, headers });
-  expect(reviewed.ok(), await reviewed.text()).toBeTruthy();
-  const review = (await reviewed.json()).data;
-  expect(review.newRecords).toBe(5);
-  const approved = await request.post(`${api}/coaching-admin/catalog-imports/approve`, { headers, data: { ...data, fingerprint: review.fingerprint, reason: 'Browser test approval' } });
-  expect(approved.ok(), await approved.text()).toBeTruthy();
-  const stale = await request.post(`${api}/coaching-admin/catalog-imports/publish`, { headers, data: { ...data, fingerprint: review.fingerprint, reason: 'Stale preview must fail' } });
-  expect(stale.status()).toBe(409);
   expect((await request.get(`${api}/coaching-admin/students/${randomUUID()}/study/plans`, { headers: { Authorization: `Bearer ${planningToken()}` } })).status()).toBe(403);
   for (const role of ['Teacher','InstitutionAdmin']) {
     expect((await request.get(`${api}/coaching-admin/students/${randomUUID()}/study/plans`, { headers:{Authorization:`Bearer ${planningToken(randomUUID(),[role])}`} })).status()).toBe(403);
   }
   expect((await request.get(`${api}/coaching-admin/students/${randomUUID()}/study/plans?pageSize=101`,{headers})).status()).toBe(400);
-  expect((await request.post(url,{headers,data:{source:'invalid',files:{}}})).status()).toBe(400);
-});
-
-test('admin browser previews, imports inactive, reviews again and publishes', async ({ page }) => {
-  await session(page, adminToken());
-  await page.goto('/dashboard/coaching/catalog');
-  await page.getByText('Toplu katalog aktarımı ve yayın', { exact: true }).click();
-  const form = page.locator('app-coaching-catalog-import');
-  await form.getByLabel('Kaynak adı').fill(`browser-ui-${randomUUID()}`);
-  await form.locator('input[type=file]').setInputFiles(Object.entries(files).map(([name, value]) => ({ name, mimeType: 'application/json', buffer: Buffer.from(value) })));
-  await form.getByRole('button', { name: 'Önizle ve doğrula' }).click();
-  await expect(form.getByText(/5 yeni, 0 mevcut/)).toBeVisible();
-  await expect(form.getByRole('button', { name: 'Doğrulanmış kaynağı yayınla' })).toBeDisabled();
-  await form.getByLabel('İşlem gerekçesi').fill('Tarayıcı pasif aktarım testi');
-  await form.getByRole('button', { name: 'Yeni kayıtları pasif aktar' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Onayla', exact: true }).click();
-  await expect(form.getByLabel('İşlem gerekçesi')).toHaveCount(0);
-  await form.getByRole('button', { name: 'Önizle ve doğrula' }).click();
-  await expect(form.getByText(/0 yeni, 5 mevcut/)).toBeVisible();
-  await form.getByLabel('İşlem gerekçesi').fill('Tarayıcı ayrı yayın onayı');
-  await form.getByRole('button', { name: 'Doğrulanmış kaynağı yayınla' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Onayla', exact: true }).click();
-  await expect(form.getByLabel('İşlem gerekçesi')).toHaveCount(0);
-  await page.setViewportSize({ width: 390, height: 844 });
-  await expect(form.getByRole('heading', { name: 'Kontrollü katalog aktarımı' })).toBeVisible();
-  await page.screenshot({ path: '../../artifacts/local-admin-catalog-e2e/catalog-mobile.png', fullPage: true });
 });
 
 test('admin inspects real student revisions and report without student write controls', async ({ page }) => {
