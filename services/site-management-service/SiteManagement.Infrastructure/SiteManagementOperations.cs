@@ -22,10 +22,76 @@ public interface ISiteManagementOperations
     Task<UnitDto?> AddUnitAsync(Guid propertyId, CreateUnitRequest req, Guid actorUserId, CancellationToken ct);
     Task<UnitOccupancyDto?> TransferOccupancyAsync(Guid propertyId, Guid unitId, TransferOccupancyRequest req, Guid actorUserId, CancellationToken ct);
     Task<BulkUnitImportResult> BulkImportUnitsAsync(Guid propertyId, IReadOnlyList<BulkUnitImportRow> rows, Guid actorUserId, CancellationToken ct);
+    Task<StructureDeleteResult> DeleteUnitAsync(Guid propertyId, Guid unitId, Guid actorUserId, CancellationToken ct);
+    Task<StructureDeleteResult> DeleteOccupancyAsync(Guid propertyId, Guid occupancyId, Guid actorUserId, CancellationToken ct);
+    Task<StructureDeleteResult> DeleteBlockAsync(Guid propertyId, Guid blockId, Guid actorUserId, CancellationToken ct);
 }
 
 public sealed class SiteManagementOperations(SiteManagementDbContext db, TimeProvider timeProvider) : ISiteManagementOperations
 {
+    private const string InUseMessage =
+        "Bu kayda bağlı borç, ödeme, üyelik ya da başka bir işlem var; silinemez. Yalnız yeni eklenmiş ve üzerinde işlem olmayan kayıtlar silinebilir.";
+
+    public async Task<StructureDeleteResult> DeleteUnitAsync(Guid propertyId, Guid unitId, Guid actorUserId, CancellationToken ct)
+    {
+        var unit = await db.Units.FirstOrDefaultAsync(x => x.Id == unitId && x.PropertyId == propertyId, ct);
+        if (unit is null) return StructureDeleteResult.NotFound;
+        var occupancies = await db.UnitOccupancies.Where(x => x.UnitId == unitId).ToListAsync(ct);
+        if (occupancies.Any(x => x.IdentityUserId != null))
+            return StructureDeleteResult.Blocked("Unit.HasAccount", "Bu dairede uygulama hesabı bağlı bir sakin var; daire silinemez.");
+        if (await StructureReferences.AnyAsync(db, [unitId], [.. occupancies.Select(x => x.Id)], ct))
+            return StructureDeleteResult.Blocked("Unit.InUse", InUseMessage);
+
+        db.UnitOccupancies.RemoveRange(occupancies);
+        db.Units.Remove(unit);
+        Audit(propertyId, actorUserId, "UnitDeleted", nameof(Unit), unitId, new { unit.BlockId, unit.UnitNumber, Occupancies = occupancies.Count });
+        await db.SaveChangesAsync(ct);
+        return StructureDeleteResult.Deleted;
+    }
+
+    public async Task<StructureDeleteResult> DeleteOccupancyAsync(Guid propertyId, Guid occupancyId, Guid actorUserId, CancellationToken ct)
+    {
+        var occupancy = await db.UnitOccupancies.FirstOrDefaultAsync(x => x.Id == occupancyId && x.PropertyId == propertyId, ct);
+        if (occupancy is null) return StructureDeleteResult.NotFound;
+        if (occupancy.IdentityUserId != null)
+            return StructureDeleteResult.Blocked("Occupancy.HasAccount", "Bu sakinin uygulama hesabı daireye bağlı; kayıt silinemez. Sakin değiştiyse \"Sakin değişikliği\" ile yeni kişiyi girin.");
+        if (await StructureReferences.AnyAsync(db, [], [occupancyId], ct))
+            return StructureDeleteResult.Blocked("Occupancy.InUse", InUseMessage);
+
+        db.UnitOccupancies.Remove(occupancy);
+        Audit(propertyId, actorUserId, "UnitOccupancyDeleted", nameof(UnitOccupancy), occupancyId, new { occupancy.UnitId, occupancy.Role });
+        await db.SaveChangesAsync(ct);
+        return StructureDeleteResult.Deleted;
+    }
+
+    public async Task<StructureDeleteResult> DeleteBlockAsync(Guid propertyId, Guid blockId, Guid actorUserId, CancellationToken ct)
+    {
+        var block = await db.Blocks.FirstOrDefaultAsync(x => x.Id == blockId && x.PropertyId == propertyId, ct);
+        if (block is null) return StructureDeleteResult.NotFound;
+        if (await db.Units.AnyAsync(x => x.BlockId == blockId, ct))
+            return StructureDeleteResult.Blocked("Block.HasUnits", "Blokta daire var; önce daireleri silin.");
+        if (!await db.Blocks.AnyAsync(x => x.PropertyId == propertyId && x.Id != blockId, ct))
+            return StructureDeleteResult.Blocked("Block.Last", "Sitenin son bloğu silinemez.");
+
+        db.Blocks.Remove(block);
+        Audit(propertyId, actorUserId, "BlockDeleted", nameof(Block), blockId, new { block.Name });
+        await db.SaveChangesAsync(ct);
+        return StructureDeleteResult.Deleted;
+    }
+
+    private void Audit(Guid propertyId, Guid actorUserId, string action, string entityType, Guid entityId, object details) =>
+        db.AuditLogEntries.Add(new AuditLogEntry
+        {
+            Id = Guid.NewGuid(),
+            PropertyId = propertyId,
+            ActorUserId = actorUserId,
+            Action = action,
+            EntityType = entityType,
+            EntityId = entityId.ToString(),
+            DetailsJson = System.Text.Json.JsonSerializer.Serialize(details),
+            CreatedAtUtc = timeProvider.GetUtcNow()
+        });
+
     public async Task<IReadOnlyList<AdminCmsSectionDto>> GetAllCmsSectionsAsync(CancellationToken ct)
     {
         return await db.CmsPageContents
@@ -354,12 +420,14 @@ public sealed class SiteManagementOperations(SiteManagementDbContext db, TimePro
             .OrderBy(x => x.CreatedAtUtc)
             .ToListAsync(ct);
 
-        var units = await db.Units
+        // Natural order (07.12.2026): "H-9" before "H-10"; done in memory because the database compares text.
+        var units = (await db.Units
             .AsNoTracking()
             .Where(x => x.PropertyId == propertyId)
+            .ToListAsync(ct))
             .OrderBy(x => x.FloorNumber)
-            .ThenBy(x => x.UnitNumber)
-            .ToListAsync(ct);
+            .ThenBy(x => x.UnitNumber, NaturalComparer.Instance)
+            .ToList();
 
         var occupancies = await db.UnitOccupancies
             .AsNoTracking()
