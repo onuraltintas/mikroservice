@@ -19,6 +19,8 @@ public sealed class CoachingLearningSetupService(CoachingDbContext db, ICoaching
     // ADR-003 B3.2b: the target catalog (for the goal's fit with the exam) is the curriculum service's; GoalExamFit asks for the
     // client only when the goal names a catalog target. B3.3: so are the exam sessions.
     private ICurriculumClient Curriculum => curriculum ?? throw new InvalidOperationException("The curriculum client is not registered.");
+    // (Methods with a local `curriculum`, the curriculum version, use this name for the client.)
+    private ICurriculumClient? CurriculumClient => curriculum;
 
     public async Task<LearningSetupView> GetAsync(CancellationToken ct)
     {
@@ -85,7 +87,7 @@ public sealed class CoachingLearningSetupService(CoachingDbContext db, ICoaching
         if (scopeChanged)
         {
             // Paket D (#9), the wizard's rule: a new exam or field removes what no longer fits from the student's own target.
-            if (!r.SkipGoalAlignment) await GoalExamFit.AlignPrimaryAsync(db, curriculum, profile.UserId, target, events, ct);
+            if (!r.SkipGoalAlignment) await GoalExamFit.AlignPrimaryAsync(db, CurriculumClient, profile.UserId, target, events, ct);
             // The diploma grade belongs to YKS only (the wizard drops it for every other exam).
             if (profile.DiplomaGrade is not null && !LearningPurposes.DiplomaApplies(target.Purpose, profile.EducationStatus, profile.GradeLevel))
                 (await db.CoachingStudentProfiles.SingleAsync(x => x.UserId == profile.UserId, ct)).SetDiplomaGrade(null, false);
@@ -111,8 +113,8 @@ public sealed class CoachingLearningSetupService(CoachingDbContext db, ICoaching
         IReadOnlyList<string> removed = []; var teacherMismatch = false;
         var goalId = await db.Set<StudentPrimaryGoal>().AsNoTracking().Where(x => x.StudentId == profile.UserId).Select(x => (Guid?)x.GoalId).SingleOrDefaultAsync(ct);
         var goal = goalId is null ? null : await db.AcademicGoals.AsNoTracking().SingleOrDefaultAsync(x => x.Id == goalId && x.StudentId == profile.UserId, ct);
-        if (goal is not null && goal.SetByTeacherId is null) removed = await GoalExamFit.DescribeRemovalsAsync(curriculum, goal, candidate, ct);
-        else if (goal is not null) teacherMismatch = !await GoalExamFit.FitsAsync(curriculum, goal, candidate, ct);
+        if (goal is not null && goal.SetByTeacherId is null) removed = await GoalExamFit.DescribeRemovalsAsync(CurriculumClient, goal, candidate, ct);
+        else if (goal is not null) teacherMismatch = !await GoalExamFit.FitsAsync(CurriculumClient, goal, candidate, ct);
         var diploma = profile.DiplomaGrade is { } grade && !LearningPurposes.DiplomaApplies(candidate.Purpose, profile.EducationStatus, profile.GradeLevel) ? grade : (decimal?)null;
         return new(removed, teacherMismatch, diploma);
     }

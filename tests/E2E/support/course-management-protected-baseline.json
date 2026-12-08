@@ -1411,7 +1411,7 @@
     "services/coaching-service/Coaching.Infrastructure/StudyPlanning/CoachingCompletedOutcomeCredits.cs": "f3cb7936acb03bfdf3f628637f87ba5c6b46c28439add36596622186d5cd33f6",
     "services/coaching-service/Coaching.Infrastructure/StudyPlanning/CoachingExamSessions.cs": "09bca485c08c45d2be2ac9c8f033d19a5b6f4ba0fb0758e2e94b14fd75d08660",
     "services/coaching-service/Coaching.Infrastructure/StudyPlanning/CoachingGoalTargetService.cs": "19e822c6ab64ad7e873bd070d0a9efc37e203142c1e215a28ad44b1875c8a3fe",
-    "services/coaching-service/Coaching.Infrastructure/StudyPlanning/CoachingLearningSetupService.cs": "817e458801df49a1f18229cb7081f6665a657fd2f73cdb904a8130b1efb2bd69",
+    "services/coaching-service/Coaching.Infrastructure/StudyPlanning/CoachingLearningSetupService.cs": "15a0367d5a02f93bac9b7feca7193c33a9e13d702b8a5fdbf7ceeaecaabe2767",
     "services/coaching-service/Coaching.Infrastructure/StudyPlanning/CoachingManualStudyPlanService.cs": "ef2df4378bfd593f6a7ac95cfe71f8e9965c8dd936d58586e9c57f5fe120e34e",
     "services/coaching-service/Coaching.Infrastructure/StudyPlanning/CoachingMotivationService.cs": "9b097373dd4b95eee8a5b1dd6198da8ad0c813db8b1b29fc77259fce57d74a93",
     "services/coaching-service/Coaching.Infrastructure/StudyPlanning/CoachingPracticeAdaptationService.cs": "52822b1d242d592afc06029f26145c4afae97635c246fb03e869b4dee21f8bd1",
