@@ -34,15 +34,15 @@ public sealed class StudyRoutinePostgresTests
 
     private const string AvailabilityChanged = "Çalışma saatlerin başka bir yerde değişti; yeniden yükle.", RoutineChanged = "Günlük düzenin başka bir yerde değişti; yeniden yükle.";
 
-    private static CoachingStudyRoutineService Service(CoachingDbContext db, CurriculumManagementTests.Actor user, Guid? readable = null,
+    private static CoachingStudyRoutineService Service(CoachingDbContext db, CoachingFixtures.Actor user, Guid? readable = null,
         ICoachingAdminScopeAuthorization? scope = null, bool sharing = true) =>
         new(db, new CoachingAccessPolicy(user), new CoachingStudyPlanAccess(new CoachingAccessPolicy(user), new Identity(readable ?? Guid.Empty, sharing),
-            scope ?? new CurriculumManagementTests.Scope()));
+            scope ?? new CoachingFixtures.Scope()));
 
-    private static CoachingDbContext Intercepted(CurriculumPostgresTests.Pg pg, int saveCall, Func<Task> action) =>
+    private static CoachingDbContext Intercepted(CoachingPostgres.Pg pg, int saveCall, Func<Task> action) =>
         new(new DbContextOptionsBuilder<CoachingDbContext>(pg.Options).AddInterceptors(new BeforeSave(saveCall, action)).Options);
 
-    private static async Task<(DayOfWeek, int, int)[]> StoredWindows(CurriculumPostgresTests.Pg pg, Guid student)
+    private static async Task<(DayOfWeek, int, int)[]> StoredWindows(CoachingPostgres.Pg pg, Guid student)
     {
         await using var db = new CoachingDbContext(pg.Options);
         return (await db.StudyAvailability.AsNoTracking().SingleAsync(x => x.StudentId == student)).Windows.Select(x => (x.Day, x.StartMinute, x.EndMinute)).ToArray();
@@ -57,7 +57,7 @@ public sealed class StudyRoutinePostgresTests
         Assert.Equal(("StudyPlanning.Conflict", message), (error.Code, error.Message));
     }
 
-    private static async Task<(int Version, int AvailabilityVersion, int StoredAvailabilityVersion, string Answers)> Stored(CurriculumPostgresTests.Pg pg, Guid student)
+    private static async Task<(int Version, int AvailabilityVersion, int StoredAvailabilityVersion, string Answers)> Stored(CoachingPostgres.Pg pg, Guid student)
     {
         await using var db = new CoachingDbContext(pg.Options);
         var profile = await db.Set<StudyRoutineProfile>().AsNoTracking().SingleAsync(x => x.StudentId == student);
@@ -65,10 +65,10 @@ public sealed class StudyRoutinePostgresTests
         return (profile.Version, profile.AvailabilityVersion, hours.Version, profile.AnswersJson);
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task SavingTheRoutineReplacesTheFreeHoursAndChecksBothVersions()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create();
+        await using var pg = await CoachingPostgres.Pg.Create();
         var user = pg.Data.User; user.Roles = ["Student"]; var student = user.UserId!.Value;
         pg.Db.AddRange(Coaching.Domain.Profiles.CoachingStudentProfile.Create(student), StudentLearningContext.Create(student, 2026, LearningPurpose.Yks, 2027, "SAY", null));
         await pg.Db.SaveChangesAsync();
@@ -131,10 +131,10 @@ public sealed class StudyRoutinePostgresTests
         Assert.Equal((2, 3, 3), (stored.Version, stored.AvailabilityVersion, stored.StoredAvailabilityVersion));
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task ARoutineReplacesFreeHoursEnteredBeforeItAndRejectsInvalidAnswers()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create();
+        await using var pg = await CoachingPostgres.Pg.Create();
         var user = pg.Data.User; user.Roles = ["Student"]; var student = user.UserId!.Value;
         await new CoachingStudyAvailabilityService(pg.Db, new CoachingAccessPolicy(user)).ReplaceAsync(new(null, null, [new(DayOfWeek.Monday, 1080, 1200)]));
 
@@ -174,14 +174,14 @@ public sealed class StudyRoutinePostgresTests
         }
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task TeachersReadTheRoutineWithStudyAccessAndCannotWriteIt()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create();
+        await using var pg = await CoachingPostgres.Pg.Create();
         var user = pg.Data.User; user.Roles = ["Student"]; var student = user.UserId!.Value;
         await Service(pg.Db, user).ReplaceAsync(new(null, null, Morning()));
 
-        var teacher = new CurriculumManagementTests.Actor { Roles = ["Teacher"] };
+        var teacher = new CoachingFixtures.Actor { Roles = ["Teacher"] };
         await using var db = new CoachingDbContext(pg.Options);
         var view = await Service(db, teacher, readable: student).GetForStudentAsync(student);
         Assert.NotNull(view); Assert.True(view.AvailabilityMatches); Assert.Equal(StudySchoolShift.Morning, view.Answers.SchoolShift);
@@ -204,22 +204,22 @@ public sealed class StudyRoutinePostgresTests
         // The student turned sharing with teachers off: the teacher's read is forbidden.
         Assert.Equal("Authorization.Forbidden", (await Assert.ThrowsAsync<BusinessRuleException>(() => Service(db, teacher, student, sharing: false).GetForStudentAsync(student))).Code);
         // An institution administrator reads students in her institution only.
-        var admin = new CurriculumManagementTests.Actor { Roles = ["InstitutionAdmin"] };
+        var admin = new CoachingFixtures.Actor { Roles = ["InstitutionAdmin"] };
         Assert.NotNull(await Service(db, admin, scope: new Institution(student)).GetForStudentAsync(student));
         Assert.Equal("Authorization.Forbidden", (await Assert.ThrowsAsync<BusinessRuleException>(() => Service(db, admin, scope: new Institution(Guid.NewGuid())).GetForStudentAsync(student))).Code);
         // The global admin screen shows the routine next to the free hours (read only).
-        Assert.True((await new CoachingAdminStudyReader(db, new CurriculumManagementTests.Scope()).RoutineAsync(student, default))!.AvailabilityMatches);
-        await Assert.ThrowsAsync<BusinessRuleException>(() => new CoachingAdminStudyReader(db, new CurriculumManagementTests.Scope { Global = false }).RoutineAsync(student, default));
+        Assert.True((await new CoachingAdminStudyReader(db, new CoachingFixtures.Scope()).RoutineAsync(student, default))!.AvailabilityMatches);
+        await Assert.ThrowsAsync<BusinessRuleException>(() => new CoachingAdminStudyReader(db, new CoachingFixtures.Scope { Global = false }).RoutineAsync(student, default));
         Assert.Equal(Derived(Morning()), await StoredWindows(pg, student));
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task TheRoutineIsExportedAndErasedWithTheStudentsCoachingData()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create();
+        await using var pg = await CoachingPostgres.Pg.Create();
         var user = pg.Data.User; user.Roles = ["Student"]; var student = user.UserId!.Value;
         await Service(pg.Db, user).ReplaceAsync(new(null, null, Morning()));
-        var other = new CurriculumManagementTests.Actor { Roles = ["Student"] };
+        var other = new CoachingFixtures.Actor { Roles = ["Student"] };
         await using (var db = new CoachingDbContext(pg.Options)) await Service(db, other).ReplaceAsync(new(null, null, NoSchool()));
 
         await using (var db = new CoachingDbContext(pg.Options))
@@ -257,10 +257,10 @@ public sealed class StudyRoutinePostgresTests
     }
 
     // Paket H4a: the tempo is saved with the answers (no new column) and returned.
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task TheTempoIsSavedAndReturned()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create();
+        await using var pg = await CoachingPostgres.Pg.Create();
         var user = pg.Data.User; user.Roles = ["Student"]; var student = user.UserId!.Value;
         pg.Db.AddRange(Coaching.Domain.Profiles.CoachingStudentProfile.Create(student), StudentLearningContext.Create(student, 2026, LearningPurpose.Lgs, 2027, null, null));
         await pg.Db.SaveChangesAsync();
@@ -278,10 +278,10 @@ public sealed class StudyRoutinePostgresTests
         }
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task AFocusLeftFromYksDoesNotBlockSavingAndIsHidden()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create();
+        await using var pg = await CoachingPostgres.Pg.Create();
         var user = pg.Data.User; user.Roles = ["Student"]; var student = user.UserId!.Value;
         pg.Db.AddRange(Coaching.Domain.Profiles.CoachingStudentProfile.Create(student), StudentLearningContext.Create(student, 2026, LearningPurpose.Yks, 2027, "SAY", null));
         await pg.Db.SaveChangesAsync();
@@ -301,10 +301,10 @@ public sealed class StudyRoutinePostgresTests
         Assert.Contains("\"ExamFocus\": null", stored.Answers);
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task EditsBetweenReadingAndSavingAreConflictsAndRollBack()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create();
+        await using var pg = await CoachingPostgres.Pg.Create();
         var user = pg.Data.User; user.Roles = ["Student"]; var student = user.UserId!.Value;
         await Service(pg.Db, user).ReplaceAsync(new(null, null, Morning()));
         (DayOfWeek, int, int)[] handEdit = [(DayOfWeek.Monday, 1080, 1200)];
@@ -338,10 +338,10 @@ public sealed class StudyRoutinePostgresTests
         Assert.Equal((2, 2, 2), (stored.Version, stored.AvailabilityVersion, stored.StoredAvailabilityVersion));
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task TwoFirstSavesAtOnceGiveAConflictNotAnError()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create();
+        await using var pg = await CoachingPostgres.Pg.Create();
         var user = pg.Data.User; user.Roles = ["Student"]; var student = user.UserId!.Value;
 
         // Another tab creates the free hours first.
@@ -369,10 +369,10 @@ public sealed class StudyRoutinePostgresTests
             Assert.Equal(0, (await db.StudyAvailability.AsNoTracking().SingleAsync(x => x.StudentId == student)).Version);
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task MigrationAddsTheTableAndRollsBack()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create(Previous);
+        await using var pg = await CoachingPostgres.Pg.Create(Previous);
         Assert.False(await TableExists(pg.Db));
         await pg.Db.Database.MigrateAsync();
         Assert.False(pg.Db.Database.HasPendingModelChanges());
@@ -398,22 +398,22 @@ public sealed class StudyRoutinePostgresTests
 
     // ---- Paket H4a (H4b review): plan preferences (exam focus K6 and tempo) that never touch the free hours ----
 
-    private static CoachingStudyPlanPreferencesService Preferences(CoachingDbContext db, CurriculumManagementTests.Actor user, Guid? readable = null,
+    private static CoachingStudyPlanPreferencesService Preferences(CoachingDbContext db, CoachingFixtures.Actor user, Guid? readable = null,
         ICoachingAdminScopeAuthorization? scope = null) =>
         new(db, new CoachingAccessPolicy(user), new CoachingStudyPlanAccess(new CoachingAccessPolicy(user), new Identity(readable ?? Guid.Empty),
-            scope ?? new CurriculumManagementTests.Scope()));
+            scope ?? new CoachingFixtures.Scope()));
 
-    private static async Task<(int Version, string Windows)> Hours(CurriculumPostgresTests.Pg pg, Guid student)
+    private static async Task<(int Version, string Windows)> Hours(CoachingPostgres.Pg pg, Guid student)
     {
         await using var db = new CoachingDbContext(pg.Options);
         var hours = await db.StudyAvailability.AsNoTracking().SingleAsync(x => x.StudentId == student);
         return (hours.Version, string.Join(",", hours.Windows.Select(x => $"{x.Day}{x.StartMinute}-{x.EndMinute}")));
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task PlanPreferencesAreSavedWithoutTouchingTheFreeHours()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create();
+        await using var pg = await CoachingPostgres.Pg.Create();
         var user = pg.Data.User; user.Roles = ["Student"]; var student = user.UserId!.Value;
         pg.Db.AddRange(Coaching.Domain.Profiles.CoachingStudentProfile.Create(student), StudentLearningContext.Create(student, 2026, LearningPurpose.Yks, 2027, "SAY", null));
         // Hand-made free hours and no routine: the usual case.
@@ -463,10 +463,10 @@ public sealed class StudyRoutinePostgresTests
             .Cast<Microsoft.AspNetCore.Mvc.Routing.HttpMethodAttribute>(), x => Assert.Equal(new[] { "GET" }, x.HttpMethods));
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task ARoutineAndThePlanPreferencesStayInStep()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create();
+        await using var pg = await CoachingPostgres.Pg.Create();
         var user = pg.Data.User; user.Roles = ["Student"]; var student = user.UserId!.Value;
         pg.Db.AddRange(Coaching.Domain.Profiles.CoachingStudentProfile.Create(student), StudentLearningContext.Create(student, 2026, LearningPurpose.Yks, 2027, "SAY", null));
         await pg.Db.SaveChangesAsync();
@@ -499,7 +499,7 @@ public sealed class StudyRoutinePostgresTests
         }
 
         // Teachers with study access, institution administrators of her institution and the global admin read them; nobody else.
-        var teacher = new CurriculumManagementTests.Actor { Roles = ["Teacher"] };
+        var teacher = new CoachingFixtures.Actor { Roles = ["Teacher"] };
         await using (var db = new CoachingDbContext(pg.Options))
         {
             Assert.Equal(StudyTempo.Relaxed, (await Preferences(db, teacher, readable: student).GetForStudentAsync(student)).Tempo);
@@ -507,8 +507,8 @@ public sealed class StudyRoutinePostgresTests
             Assert.NotNull(ok.Value);
             Assert.Equal(403, Assert.IsType<ObjectResult>(await new CoachingStaffStudyPlanPreferencesController(Preferences(db, teacher)).Get(student)).StatusCode);
             Assert.Equal("Authorization.Forbidden", (await Assert.ThrowsAsync<BusinessRuleException>(() => Preferences(db, teacher, readable: student).ReplaceAsync(new(null, StudyTempo.Intense)))).Code);
-            Assert.Equal(StudyTempo.Relaxed, (await new CoachingAdminStudyReader(db, new CurriculumManagementTests.Scope()).PlanPreferencesAsync(student, default)).Tempo);
-            await Assert.ThrowsAsync<BusinessRuleException>(() => new CoachingAdminStudyReader(db, new CurriculumManagementTests.Scope { Global = false }).PlanPreferencesAsync(student, default));
+            Assert.Equal(StudyTempo.Relaxed, (await new CoachingAdminStudyReader(db, new CoachingFixtures.Scope()).PlanPreferencesAsync(student, default)).Tempo);
+            await Assert.ThrowsAsync<BusinessRuleException>(() => new CoachingAdminStudyReader(db, new CoachingFixtures.Scope { Global = false }).PlanPreferencesAsync(student, default));
         }
 
         // Exported and erased with the student's coaching data.
@@ -530,10 +530,10 @@ public sealed class StudyRoutinePostgresTests
 
     // Review of 48f12c23: a routine saved without a focus or tempo (a first save, or stale values) keeps the saved preferences; only a
     // value overwrites them, and clearing goes through the preferences.
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task ARoutineWithoutFocusOrTempoKeepsTheSavedPreferences()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create();
+        await using var pg = await CoachingPostgres.Pg.Create();
         var user = pg.Data.User; user.Roles = ["Student"]; var student = user.UserId!.Value;
         pg.Db.AddRange(Coaching.Domain.Profiles.CoachingStudentProfile.Create(student), StudentLearningContext.Create(student, 2026, LearningPurpose.Yks, 2027, "SAY", null));
         await pg.Db.SaveChangesAsync();
@@ -564,10 +564,10 @@ public sealed class StudyRoutinePostgresTests
         }
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task PlanPreferencesMigrationAddsTheTableAndRollsBack()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create(Current);
+        await using var pg = await CoachingPostgres.Pg.Create(Current);
         Assert.False(await PreferencesTableExists(pg.Db));
         await pg.Db.Database.MigrateAsync();
         Assert.False(pg.Db.Database.HasPendingModelChanges());

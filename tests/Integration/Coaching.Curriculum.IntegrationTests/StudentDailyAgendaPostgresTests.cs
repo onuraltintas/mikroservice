@@ -14,10 +14,10 @@ public sealed class StudentDailyAgendaPostgresTests
     private static readonly DateOnly Today = new(2026, 10, 21);
     private sealed class Clock : TimeProvider { public override DateTimeOffset GetUtcNow() => Now; }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task CombinesAllKindsWithExactCountsPagingAndLinksWithoutChangingRecords()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create(); var f = pg.Data; await f.Seed();
+        await using var pg = await CoachingPostgres.Pg.Create(); var f = pg.Data; await f.Seed();
         var originalTask = await f.Db.StudyPlanTasks.AsNoTracking().SingleAsync();
         var originalOutcomes = JsonSerializer.Serialize(await f.Db.Set<StudyPlanTaskOutcome>().AsNoTracking().ToArrayAsync());
         var student = Guid.NewGuid(); var teacher = Guid.NewGuid();
@@ -49,10 +49,10 @@ public sealed class StudentDailyAgendaPostgresTests
         Assert.Equal(originalOutcomes, JsonSerializer.Serialize(await f.Db.Set<StudyPlanTaskOutcome>().AsNoTracking().ToArrayAsync()));
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task ExcludesOtherStudentsDraftsCancelledAndSubmittedWorkAndUsesSevenDayHorizon()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create(); var f = pg.Data;
+        await using var pg = await CoachingPostgres.Pg.Create(); var f = pg.Data;
         var student = Guid.NewGuid(); var teacher = Guid.NewGuid(); f.User.UserId = student; f.User.Roles = ["Student"];
         f.Db.Add(CoachingStudentProfile.Create(student));
         foreach (var owner in new[] { student, Guid.NewGuid() })
@@ -79,10 +79,10 @@ public sealed class StudentDailyAgendaPostgresTests
         await f.Db.SaveChangesAsync(); Assert.Equal(403, Assert.IsType<ObjectResult>(await api.Get()).StatusCode);
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task HonorsPlanZoneExactEndMinuteTurkeyDueInstantAndUntimedWork()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create(); var f = pg.Data;
+        await using var pg = await CoachingPostgres.Pg.Create(); var f = pg.Data;
         var student = Guid.NewGuid(); f.User.UserId = student; f.User.Roles = ["Student"]; f.Db.Add(CoachingStudentProfile.Create(student));
         var plan = StudyPlanRevision.Create(student, Guid.NewGuid(), 1, "Saat dilimi");
         plan.SetWeeklySource(new(0, 0, Today, new(2027, 6, 1), false, "test", null, null, "Europe/Istanbul")); plan.Activate(); f.Db.Add(plan);
@@ -98,10 +98,10 @@ public sealed class StudentDailyAgendaPostgresTests
         Assert.Equal(1, (await Page(api, "overdue", 100)).PageNumber);
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task SkippedWorkLeavesEveryAgendaList()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create(); var f = pg.Data;
+        await using var pg = await CoachingPostgres.Pg.Create(); var f = pg.Data;
         var student = Guid.NewGuid(); f.User.UserId = student; f.User.Roles = ["Student"];
         f.Db.Add(CoachingStudentProfile.Create(student));
         var plan = StudyPlanRevision.Create(student, Guid.NewGuid(), 1, "Aktif plan"); plan.Activate(); f.Db.Add(plan);
@@ -114,10 +114,10 @@ public sealed class StudentDailyAgendaPostgresTests
     }
 
     // Roadmap D2, E3 #34 (06.11.2026): assignment days follow Türkiye time for everyone (no own time zone any more).
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task AssignmentDaysFollowTurkeyTime()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create(); var f = pg.Data;
+        await using var pg = await CoachingPostgres.Pg.Create(); var f = pg.Data;
         var student = Guid.NewGuid(); f.User.UserId = student; f.User.Roles = ["Student"];
         f.Db.AddRange(CoachingStudentProfile.Create(student), StudyAvailability.Create(student, "Europe/Istanbul"));
         // 16:00 UTC is 19:00 in Istanbul, still today.
@@ -130,7 +130,7 @@ public sealed class StudentDailyAgendaPostgresTests
 
     private static async Task<StudentDailyAgendaPage> Page(StudentDailyAgendaController api, string mode = "today", int page = 1) =>
         Assert.IsType<StudentDailyAgendaPage>(Assert.IsType<OkObjectResult>(await api.Get(mode, page)).Value);
-    private static async Task<string> Snapshot(CurriculumPostgresTests.Pg pg) => JsonSerializer.Serialize(new {
+    private static async Task<string> Snapshot(CoachingPostgres.Pg pg) => JsonSerializer.Serialize(new {
         Plans = await pg.Db.StudyPlanRevisions.AsNoTracking().OrderBy(x => x.Id).ToArrayAsync(),
         Tasks = await pg.Db.StudyPlanTasks.AsNoTracking().OrderBy(x => x.Id).ToArrayAsync(),
         Decisions = await pg.Db.Set<WeeklyDecision>().AsNoTracking().OrderBy(x => x.Id).ToArrayAsync(),

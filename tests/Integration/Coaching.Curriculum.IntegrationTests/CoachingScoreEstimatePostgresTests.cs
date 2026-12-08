@@ -13,10 +13,10 @@ namespace Coaching.Curriculum.IntegrationTests;
 // (here its in-memory stand-in, which scores with the curriculum service's own calculator).
 public sealed class CoachingScoreEstimatePostgresTests
 {
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task ScoreModelsAndEstimatesRunOnPostgres()
     {
-        await using var f = await CurriculumPostgresTests.Pg.Create();
+        await using var f = await CoachingPostgres.Pg.Create();
         var student = Guid.NewGuid(); var admin = Guid.NewGuid();
         var curriculum = new InMemoryCurriculumClient();
         var service = new CoachingScoreEstimateService(f.Db, new Reader(student), TimeProvider.System, curriculum);
@@ -40,12 +40,12 @@ public sealed class CoachingScoreEstimatePostgresTests
         Assert.Equal(80000, lgs.Rank);
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     // KM1 (01.11.2026): YDS and YÖKDİL scores need no uploaded model: the ÖSYM guides add up the correct answers out of 100
     // (80 questions, so 1.25 points each). AGS has no estimate yet and says so. The countdown uses the session the student chose.
     public async Task LanguageScoresAreTheCorrectAnswersOutOfAHundredAndAgsHasAClearEmptyState()
     {
-        await using var f = await CurriculumPostgresTests.Pg.Create();
+        await using var f = await CoachingPostgres.Pg.Create();
         var student = Guid.NewGuid();
         var curriculum = new InMemoryCurriculumClient();
         var service = new CoachingScoreEstimateService(f.Db, new Reader(student), TimeProvider.System, curriculum);
@@ -80,12 +80,12 @@ public sealed class CoachingScoreEstimatePostgresTests
         Assert.Equal("AGS ve ÖABT için puan tahmini henüz yok. Netlerini Denemeler bölümünden izleyebilirsin.", estimate.Notice);
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     // 01.11.2026: ÖSYM's 0,5 ham puan condition (2026 YKS Kılavuzu, Tablo 1D) on the stored practice exams: TYT is not computed
     // with 0,25 in Türkçe and 0 in Temel Matematik, whatever the other tests.
     public async Task TytWithoutHalfARawPointInTurkceOrTemelMatematikIsNotComputedOnPostgres()
     {
-        await using var f = await CurriculumPostgresTests.Pg.Create();
+        await using var f = await CoachingPostgres.Pg.Create();
         var student = Guid.NewGuid(); var admin = Guid.NewGuid();
         var curriculum = new InMemoryCurriculumClient();
         var service = new CoachingScoreEstimateService(f.Db, new Reader(student), TimeProvider.System, curriculum);
@@ -114,12 +114,12 @@ public sealed class CoachingScoreEstimatePostgresTests
         Assert.Equal(new[] { ("TUR", 0.25m), ("TMAT", 0m) }, item.FailedConditions.Single().AnyOf.Select(x => (x.Code, x.RawScore)).ToArray());
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     // Paket B (05.11.2026): the 2026 MEB-AGS and LGS packs go through the score model file (new score types, no rank
     // table, the model's ± range) and an AGS + ÖABT student gets P1 and P2 with ranges; LGS has no rank.
     public async Task MebAgsAndLgsPacksApplyAndEstimateOnPostgres()
     {
-        await using var f = await CurriculumPostgresTests.Pg.Create();
+        await using var f = await CoachingPostgres.Pg.Create();
         Assert.False(f.Db.Database.HasPendingModelChanges());
         var student = Guid.NewGuid(); var admin = Guid.NewGuid();
         var curriculum = new InMemoryCurriculumClient();

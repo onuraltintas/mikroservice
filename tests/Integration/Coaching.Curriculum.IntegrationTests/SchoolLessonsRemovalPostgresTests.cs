@@ -19,20 +19,20 @@ public sealed class SchoolLessonsRemovalPostgresTests
         return directory?.FullName ?? throw new DirectoryNotFoundException("Repository root not found.");
     }
 
-    private static async Task<NpgsqlConnection> Open(CurriculumPostgresTests.Pg pg)
+    private static async Task<NpgsqlConnection> Open(CoachingPostgres.Pg pg)
     {
         var connection = (NpgsqlConnection)pg.Db.Database.GetDbConnection();
         if (connection.State != System.Data.ConnectionState.Open) await connection.OpenAsync();
         return connection;
     }
 
-    private static async Task<string> Scalar(CurriculumPostgresTests.Pg pg, string sql)
+    private static async Task<string> Scalar(CoachingPostgres.Pg pg, string sql)
     {
         await using var command = new NpgsqlCommand(sql, await Open(pg));
         return Convert.ToString(await command.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture) ?? "";
     }
 
-    private static async Task<List<string>> Rows(CurriculumPostgresTests.Pg pg, string sql)
+    private static async Task<List<string>> Rows(CoachingPostgres.Pg pg, string sql)
     {
         var rows = new List<string>();
         await using var command = new NpgsqlCommand(sql, await Open(pg));
@@ -41,7 +41,7 @@ public sealed class SchoolLessonsRemovalPostgresTests
         return rows;
     }
 
-    private static async Task<List<string>> Run(CurriculumPostgresTests.Pg pg, string sql)
+    private static async Task<List<string>> Run(CoachingPostgres.Pg pg, string sql)
     {
         var connection = await Open(pg);
         var notices = new List<string>();
@@ -57,16 +57,16 @@ public sealed class SchoolLessonsRemovalPostgresTests
         return notices;
     }
 
-    private static Task<string> Catalog(CurriculumPostgresTests.Pg pg) => Scalar(pg, """
+    private static Task<string> Catalog(CoachingPostgres.Pg pg) => Scalar(pg, """
         SELECT md5(string_agg(x, '|' ORDER BY x)) FROM (
             SELECT l::text x FROM coaching.study_catalog_lessons l UNION ALL SELECT u::text FROM coaching.study_catalog_units u
             UNION ALL SELECT t::text FROM coaching.study_catalog_topics t) rows
         """);
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task RemovesUnusedSchoolLessonsDeactivatesUsedOnesAndRestores()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create();
+        await using var pg = await CoachingPostgres.Pg.Create();
         var list = File.ReadAllLines(Path.Combine(Pack, "lessons.csv")).Skip(1).Select(x => (Id: Guid.Parse(x[..36]), Name: x[37..])).ToArray();
         Assert.Equal(141, list.Length);
         // The 141 exam-less lessons, each with one unit and a parent + child topic; one TYT lesson that must stay.

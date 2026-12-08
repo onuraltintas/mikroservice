@@ -17,10 +17,10 @@ namespace Coaching.Curriculum.IntegrationTests;
 
 public sealed class PracticeExamPostgresTests
 {
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task AllProfilesRoundTripAndMigrationPreservesLegacyResultsGoalsAndCompletedWork()
     {
-        await using var f = await CurriculumPostgresTests.Pg.Create("20261024203951_DecisionResponsibilityAndPostponement"); await f.Data.Seed(legacyPlanSchema: true);
+        await using var f = await CoachingPostgres.Pg.Create("20261024203951_DecisionResponsibilityAndPostponement"); await f.Data.Seed(legacyPlanSchema: true);
         var student = await f.Db.StudyPlanTasks.Select(x=>x.StudentId).SingleAsync();
         f.Data.User.UserId = student; f.Data.User.Roles = ["Student"];
         var access = new CoachingAccessPolicy(f.Data.User);
@@ -84,22 +84,22 @@ public sealed class PracticeExamPostgresTests
         Assert.Empty(await f.Db.Database.GetPendingMigrationsAsync());
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task TeacherCreateReplayAndCorrectionAreVisibleInStudentHistoryWithIdentityPreserved()
     {
-        await using var f = await CurriculumPostgresTests.Pg.Create();
+        await using var f = await CoachingPostgres.Pg.Create();
         f.Data.User.Roles = ["Teacher"]; var teacher = f.Data.User.UserId!.Value; var student = Guid.NewGuid();
         var exam = Exam.Create(teacher, "YDT deneme", ExamType.YKS, DateTime.UtcNow, 500); f.Db.Add(exam); await f.Db.SaveChangesAsync();
         var access = new CoachingAccessPolicy(f.Data.User); var repository = new ExamRepository(f.Db); var unit = new UnitOfWork(f.Db);
         var practice = new PracticeExamInput("YDT_EN", [new("ENG", 60, 12, 8)]);
         var create = new AddExamResultCommand(exam.Id, student, 350, 60, 12, 8, null, "Not", "practice-test", PracticeExam: practice);
-        var handler = new AddExamResultCommandHandler(repository, unit, access, new Identity(), new IdempotencyRepository(f.Db), new CurriculumManagementTests.NoopPublisher());
+        var handler = new AddExamResultCommandHandler(repository, unit, access, new Identity(), new IdempotencyRepository(f.Db), new CoachingFixtures.NoopPublisher());
         await handler.Handle(create, default); await handler.Handle(create, default); f.Db.ChangeTracker.Clear();
         var detailHandler = new GetTeacherExamDetailQueryHandler(repository, access, new Identity());
         var result = (await detailHandler.Handle(new(exam.Id), default))!.Results.Single();
         Assert.Equal(57, result.NetSummary!.Net);
         await Assert.ThrowsAsync<EduPlatform.Shared.Kernel.Exceptions.BusinessRuleException>(() => handler.Handle(create with { PracticeExam = practice with { Sections = [new("ENG", 61, 11, 8)] } }, default));
-        var edit = new UpdateExamResultCommandHandler(repository, unit, access, new CurriculumManagementTests.NoopPublisher(), new Identity());
+        var edit = new UpdateExamResultCommandHandler(repository, unit, access, new CoachingFixtures.NoopPublisher(), new Identity());
         var changed = practice with { Sections = [new("ENG", 64, 8, 8)] };
         await edit.Handle(new(exam.Id, result.Id, 370, 64, 8, 8, null, null, "Düzeltildi", changed), default);
         f.Db.ChangeTracker.Clear();

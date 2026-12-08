@@ -12,7 +12,7 @@ namespace Coaching.Curriculum.IntegrationTests;
 
 public sealed class PracticeAdaptationPostgresTests
 {
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task AllSixProfilesUseTheirDynamicCatalogAndCanPreviewAndApplyReviews()
     {
         await using var f = await Fixture.Create();
@@ -51,7 +51,7 @@ public sealed class PracticeAdaptationPostgresTests
 
     // PR #128 review L5 (G5 #42): practice advice lists topics like the catalog and the yearly plan: units in curriculum order
     // (own rank, else the first upper topic's rank), and a sub-topic in its parent's place before its own rank.
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task TopicsComeInCurriculumUnitOrderWithSubTopicsInTheirParentsPlace()
     {
         await using var f = await Fixture.Create();
@@ -73,7 +73,7 @@ public sealed class PracticeAdaptationPostgresTests
         Assert.Equal(new[] { "Denklem ve Eşitsizlikler 1.x", "Denklem ve Eşitsizlikler 5.x", "Mantık 99.x", "Kümeler 7.x", "Veri 16.x", "Üçgenler 18.x", "Uzay Geometri 26.x" }, names);
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task ImportedScopeSuffixesMatchOnlyTheirOfficialSubjectsAndScopes()
     {
         await using var f = await Fixture.Create();
@@ -102,7 +102,7 @@ public sealed class PracticeAdaptationPostgresTests
         }
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task StudentAnalysisPreviewAndConfirmedApplyPreserveAllOldTasksAndLinksAndAreIdempotent()
     {
         await using var f = await Fixture.Create();
@@ -135,7 +135,7 @@ public sealed class PracticeAdaptationPostgresTests
             new(fresh.Fingerprint, new([new("TUR", f.Topic.Id, 0, 1, 0, "Knowledge")])), default));
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task StaleEvidenceAndCalendarChangesRejectApprovalWithoutPartialWrites()
     {
         await using var f = await Fixture.Create(); var request = f.Request();
@@ -151,7 +151,7 @@ public sealed class PracticeAdaptationPostgresTests
         Assert.Equal(2, await f.Db.StudyPlanTasks.CountAsync());
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task InsufficientSpaceAndDeadlineExtensionAreExplicitAndDoNotModifyCompletedWork()
     {
         await using var f = await Fixture.Create(deadline: new(2026, 10, 21));
@@ -167,7 +167,7 @@ public sealed class PracticeAdaptationPostgresTests
         Assert.True(result.Tasks.Single(x => x.Title == "Çarpanlar").IsCompleted);
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task TeacherCanAnalyseAndApproveAssignedStudentButStudentCannotApplyTeacherPlan()
     {
         await using var f = await Fixture.Create(teacherPlan: true);
@@ -186,7 +186,7 @@ public sealed class PracticeAdaptationPostgresTests
         await Assert.ThrowsAsync<BusinessRuleException>(() => f.Plans.ApplyPracticeAsync(new(preview.Fingerprint, f.Request(), true), f.Service, null, default));
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task AnswerCorrectionsInvalidateTopicAnalysisAndForeignOrInactiveTopicsAreRejected()
     {
         await using var f = await Fixture.Create(); var report = await f.Service.GetAsync(null, default);
@@ -207,14 +207,14 @@ public sealed class PracticeAdaptationPostgresTests
 
     private sealed class Fixture : IAsyncDisposable
     {
-        public CurriculumPostgresTests.Pg Pg = null!;
+        public CoachingPostgres.Pg Pg = null!;
         public Coaching.Infrastructure.Data.CoachingDbContext Db => Pg.Db;
         public StudyCatalogTopic Topic = null!; public StudyPlanRevision Plan = null!;
         public Guid Student; public Guid Teacher = Guid.NewGuid(); public Publisher Events = new();
         public CoachingPracticeAdaptationService Service = null!; public CoachingManualStudyPlanService Plans = null!;
         public static async Task<Fixture> Create(DateOnly? deadline = null, bool teacherPlan = false)
         {
-            var f = new Fixture { Pg = await CurriculumPostgresTests.Pg.Create() };
+            var f = new Fixture { Pg = await CoachingPostgres.Pg.Create() };
             f.Topic = await f.Pg.Data.Seed(); var original = await f.Db.StudyPlanRevisions.SingleAsync(); f.Student = original.StudentId;
             if (teacherPlan)
             {

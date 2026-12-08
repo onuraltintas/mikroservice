@@ -7,10 +7,10 @@ namespace Coaching.Curriculum.IntegrationTests;
 
 public sealed class AssignmentInstructionPersistencePostgresTests
 {
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task MigratedSchemaLoadsGradedAssignmentAndRoundTripsTeacherAttachmentsWithoutChangingSubmission()
     {
-        await using var f = await CurriculumPostgresTests.Pg.Create();
+        await using var f = await CoachingPostgres.Pg.Create();
         Assert.False(f.Db.Database.HasPendingModelChanges());
         var student = Guid.NewGuid();
         var assignment = Assignment.Create(Guid.NewGuid(), "Bildirim ödevi", DateTime.UtcNow.AddDays(1));

@@ -42,7 +42,7 @@ public sealed class PlanHistoryAndCompletedCreditTests
     [InlineData(true)]
     public async Task CompletedAllocationsReduceNewLoadAcrossActiveAndArchivedPlansWithoutChangingEvidence(bool archived)
     {
-        await using var f=new CurriculumManagementTests.Fixture();var service=await WeeklyOutcomePlanTests.Seed(f);
+        await using var f=new CoachingFixtures.Fixture();var service=await WeeklyOutcomePlanTests.Seed(f);
         var old=await f.Db.StudyPlanRevisions.SingleAsync();if(archived){old.Archive();await f.Db.SaveChangesAsync();}
         var before=await Evidence(f);
         var preview=await service.PreviewAsync(Input,default);
@@ -56,7 +56,7 @@ public sealed class PlanHistoryAndCompletedCreditTests
     [Fact]
     public async Task CompletedAndPendingPinnedCreditsAreCappedAndOtherStudentsDoNotContribute()
     {
-        await using var f=new CurriculumManagementTests.Fixture();var service=await WeeklyOutcomePlanTests.Seed(f);
+        await using var f=new CoachingFixtures.Fixture();var service=await WeeklyOutcomePlanTests.Seed(f);
         var old=await f.Db.StudyPlanRevisions.SingleAsync();var topic=await f.Db.StudyCatalogTopics.SingleAsync();var outcome=await f.Db.Set<StudyCatalogOutcome>().SingleAsync();var estimate=await f.Db.Set<OutcomeDurationEstimate>().SingleAsync();
         var pinned=StudyPlanTask.Create(old,Input.StartDate,"Pinned",15,topic.Id,true);pinned.SetWeeklyPlacement(topic.LessonId,"Matematik",1080);
         var foreignPlan=StudyPlanRevision.Create(Guid.NewGuid(),Guid.NewGuid(),1,"Foreign");foreignPlan.Activate();
@@ -71,7 +71,7 @@ public sealed class PlanHistoryAndCompletedCreditTests
     [Fact]
     public async Task NewCompletionInvalidatesPreviewAndRepeatedRenewalsNeverCreditTwice()
     {
-        await using var f=new CurriculumManagementTests.Fixture();var service=await WeeklyOutcomePlanTests.Seed(f);
+        await using var f=new CoachingFixtures.Fixture();var service=await WeeklyOutcomePlanTests.Seed(f);
         var old=await f.Db.StudyPlanRevisions.SingleAsync();var topic=await f.Db.StudyCatalogTopics.SingleAsync();var outcome=await f.Db.Set<StudyCatalogOutcome>().SingleAsync();var estimate=await f.Db.Set<OutcomeDurationEstimate>().SingleAsync();
         var task=StudyPlanTask.Create(old,new(2026,10,20),"Remaining",30,topic.Id);
         f.Db.AddRange(task,StudyPlanTaskOutcome.Create(task.Id,outcome.Id,estimate.Id,30,"Catalog"));await f.Db.SaveChangesAsync();
@@ -83,27 +83,27 @@ public sealed class PlanHistoryAndCompletedCreditTests
         Assert.Empty((await service.PreviewAsync(Input,default)).Schedule.Tasks);
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task PublishKeepsStudentAndWeeklyReportsStableAndOldRowsUnchanged()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create();var f=pg.Data;await f.Seed();
+        await using var pg=await CoachingPostgres.Pg.Create();var f=pg.Data;await f.Seed();
         var old=await pg.Db.StudyPlanRevisions.SingleAsync();var task=await pg.Db.StudyPlanTasks.SingleAsync();
         for(var i=0;i<9;i++)pg.Db.Add(StudyPlanTask.Create(old,task.PlannedDate,"Pending "+i,30));await pg.Db.SaveChangesAsync();
         var access=new CoachingAccessPolicy(f.User);var reports=new CoachingStudentStudyReportService(pg.Db,access, CurriculumMirror.ExamsOf(pg.Db));
         var reviews=await WeeklyReviewPostgresTests.Setup(pg,old.StudentId,Guid.NewGuid());f.User.UserId=old.StudentId;f.User.Roles=["Student"];
         var before=await reports.GetAsync(task.PlannedDate,task.PlannedDate);var weeklyBefore=(await reviews.GetAsync(null,task.PlannedDate,1,default)).Summary;
         var evidence=await Evidence(f);var plan=StudyPlanRevision.Create(old.StudentId,Guid.NewGuid(),1,"Next");pg.Db.Add(plan);pg.Db.Add(StudyPlanTask.Create(plan,Input.StartDate,"New",30));await pg.Db.SaveChangesAsync();
-        var manual=new CoachingManualStudyPlanService(pg.Db,access,new CoachingAutomaticStudyPlanPreviewService(pg.Db,access, curriculum: CurriculumMirror.ExamsOf(pg.Db)),new CurriculumManagementTests.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(pg.Db));
+        var manual=new CoachingManualStudyPlanService(pg.Db,access,new CoachingAutomaticStudyPlanPreviewService(pg.Db,access, curriculum: CurriculumMirror.ExamsOf(pg.Db)),new CoachingFixtures.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(pg.Db));
         await StudentPlanningTestSupport.AllowOwnPlanningAsync(pg.Db,old.StudentId);
         await manual.PublishAsync(plan.Id,plan.Version);pg.Db.ChangeTracker.Clear();
         var after=await reports.GetAsync(task.PlannedDate,task.PlannedDate);Assert.Equal(before.ScheduledTasks,after.ScheduledTasks);Assert.Equal(10,after.ScheduledTasks);Assert.Equal(10m,after.CompletionPercentage);
         Assert.Equal(weeklyBefore,(await reviews.GetAsync(null,task.PlannedDate,1,default)).Summary);Assert.Equal(evidence,await Evidence(f,plan.Id));
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task MigrationPreservesEveryOldColumnAndOnlyBackfillsProvenPublication()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create("20261022221241_OverdueStudySummaries");
+        await using var pg=await CoachingPostgres.Pg.Create("20261022221241_OverdueStudySummaries");
         var student=Guid.NewGuid();var active=Guid.NewGuid();var archived=Guid.NewGuid();var unknown=Guid.NewGuid();var referenced=Guid.NewGuid();var draft=Guid.NewGuid();var now=DateTime.UtcNow;
         foreach(var item in new[]{(active,1),(archived,2),(unknown,2),(referenced,2),(draft,0)})
         {
@@ -131,7 +131,7 @@ public sealed class PlanHistoryAndCompletedCreditTests
         Assert.Empty(await pg.Db.Database.GetPendingMigrationsAsync());Assert.False(pg.Db.Database.HasPendingModelChanges());
     }
 
-    private static async Task<string> Evidence(CurriculumManagementTests.Fixture f,Guid? exclude=null)=>JsonSerializer.Serialize(new {
+    private static async Task<string> Evidence(CoachingFixtures.Fixture f,Guid? exclude=null)=>JsonSerializer.Serialize(new {
         Tasks=await f.Db.StudyPlanTasks.AsNoTracking().Where(x=>exclude==null||x.RevisionId!=exclude).OrderBy(x=>x.Id).ToArrayAsync(),
         Links=await f.Db.Set<StudyPlanTaskOutcome>().AsNoTracking().Where(x=>!f.Db.StudyPlanTasks.Any(t=>t.Id==x.TaskId&&t.RevisionId==exclude)).OrderBy(x=>x.TaskId).ThenBy(x=>x.OutcomeId).ToArrayAsync() });
 }

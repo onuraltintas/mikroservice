@@ -14,10 +14,10 @@ public sealed class WeeklyResultEvidenceTests
     private static readonly DateOnly Week=new(2026,10,12);
     private static readonly DateTime At=new(2026,10,16,12,0,0,DateTimeKind.Utc);
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task NextReviewIncludesClosedAndDelayedDecisionsAndFreezesWorkGradesAndEffectsAcrossCorrections()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create();var student=Guid.NewGuid();var teacher=Guid.NewGuid();
+        await using var pg=await CoachingPostgres.Pg.Create();var student=Guid.NewGuid();var teacher=Guid.NewGuid();
         var service=await WeeklyReviewPostgresTests.Setup(pg,student,teacher);var user=pg.Data.User;user.UserId=student;user.Roles=["Student"];
         var plan=StudyPlanRevision.Create(student,Guid.NewGuid(),1,"Plan");plan.Activate();
         var work=StudyPlanTask.Create(plan,Week,"Soru çalışması",60);work.RecordRealization(20,8,false,student,workedOn:Week);
@@ -60,10 +60,10 @@ public sealed class WeeklyResultEvidenceTests
         Assert.NotEqual(frozen,(await pg.Db.Set<WeeklyReflection>().SingleAsync()).ResultsJson);
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task ResultsAreIndependentOfDecisionPagingAndForeignUnknownDuplicateAndStaleEffectsAreRejected()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create();var student=Guid.NewGuid();var teacher=Guid.NewGuid();
+        await using var pg=await CoachingPostgres.Pg.Create();var student=Guid.NewGuid();var teacher=Guid.NewGuid();
         var service=await WeeklyReviewPostgresTests.Setup(pg,student,teacher);pg.Data.User.UserId=student;pg.Data.User.Roles=["Student"];
         for(var i=0;i<25;i++)pg.Db.Add(Decision(student,teacher,Week.AddDays(-7),"Kapalı karar "+i,"Completed"));
         var own=Decision(student,teacher,Week.AddDays(-7),"Açık karar","Planned");pg.Db.Add(own);await pg.Db.SaveChangesAsync();
@@ -80,10 +80,10 @@ public sealed class WeeklyResultEvidenceTests
         await Assert.ThrowsAsync<BusinessRuleException>(()=>service.GetAsync(student,Week,1,default));
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task CarriedStudyKeepsItsRootConnectionAndEarlierWeeksResultsRemainAvailable()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create();var student=Guid.NewGuid();var teacher=Guid.NewGuid();
+        await using var pg=await CoachingPostgres.Pg.Create();var student=Guid.NewGuid();var teacher=Guid.NewGuid();
         var service=await WeeklyReviewPostgresTests.Setup(pg,student,teacher);pg.Data.User.UserId=student;pg.Data.User.Roles=["Student"];
         var oldPlan=StudyPlanRevision.Create(student,Guid.NewGuid(),1,"Eski");oldPlan.Activate();
         var original=StudyPlanTask.Create(oldPlan,Week,"Korunan kaynak",30,isPinned:true);original.RecordRealization(10,2,false,student,workedOn:Week);oldPlan.Archive();
@@ -98,10 +98,10 @@ public sealed class WeeklyResultEvidenceTests
         Assert.Single((await service.GetAsync(null,Week,1,default)).Reflection!.Results!.Decisions);
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task MigrationDoesNotInventEvidenceForOldReflectionAndKeepsItsFirstHistoricalVersionOnRefresh()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create("20261024211012_PartialWorkAndReflectionReviews");
+        await using var pg=await CoachingPostgres.Pg.Create("20261024211012_PartialWorkAndReflectionReviews");
         var student=Guid.NewGuid();var id=Guid.NewGuid();var now=DateTime.UtcNow;
         await pg.Db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO coaching.weekly_reflections ("Id","StudentId","WeekStart","Successes","Obstacles","NextFocus","Rating","CreatedAt","Version")

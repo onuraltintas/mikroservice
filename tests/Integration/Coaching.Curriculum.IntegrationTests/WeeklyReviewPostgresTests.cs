@@ -23,10 +23,10 @@ public sealed class WeeklyReviewPostgresTests
     private static readonly DateOnly Week = new(2026, 10, 12);
     private static readonly DateTimeOffset Now = new(2026, 10, 20, 12, 0, 0, TimeSpan.Zero);
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task StudentReflectionIsVisibleToTeacherAndDecisionsToStudentWithoutChangingExistingRecords()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create(); var f = pg.Data; await f.Seed();
+        await using var pg = await CoachingPostgres.Pg.Create(); var f = pg.Data; await f.Seed();
         var student = (await pg.Db.StudyPlanRevisions.SingleAsync()).StudentId; var teacher = Guid.NewGuid();
         var service = await Setup(pg, student, teacher); var before = await Snapshot(pg);
         f.User.UserId = student; f.User.Roles = ["Student"];
@@ -57,10 +57,10 @@ public sealed class WeeklyReviewPostgresTests
         Assert.Equal(before, await Snapshot(pg));
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task RejectsOtherStudentsUnassignedTeachersConsentRevocationAndEditingAnotherTeachersDecision()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create(); var student = Guid.NewGuid(); var teacher = Guid.NewGuid();
+        await using var pg = await CoachingPostgres.Pg.Create(); var student = Guid.NewGuid(); var teacher = Guid.NewGuid();
         var service = await Setup(pg, student, teacher); var user = pg.Data.User;
         var body = new WeeklyDecisionSave(null, "Tekrar", "", Week.AddDays(7), "Planned");
         user.UserId = teacher; user.Roles = ["Teacher"]; var row = await service.SaveDecisionAsync(student, Week, Guid.NewGuid(), body, default);
@@ -82,10 +82,10 @@ public sealed class WeeklyReviewPostgresTests
         Assert.Single(await pg.Db.Set<WeeklyDecision>().ToArrayAsync());
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task CarriesOnlyOpenOlderDecisionsWithStablePaginationAndKeepsCompletionHistoryOnReopen()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create(); var student = Guid.NewGuid(); var teacher = Guid.NewGuid();
+        await using var pg = await CoachingPostgres.Pg.Create(); var student = Guid.NewGuid(); var teacher = Guid.NewGuid();
         var service = await Setup(pg, student, teacher); pg.Data.User.UserId = teacher; pg.Data.User.Roles = ["Teacher"];
         var body = new WeeklyDecisionSave(null, "Karar", "", Week.AddDays(7), "Planned");
         for (var i = 0; i < 22; i++) await service.SaveDecisionAsync(student, Week, Guid.NewGuid(), body, default);
@@ -103,10 +103,10 @@ public sealed class WeeklyReviewPostgresTests
         await Assert.ThrowsAsync<BusinessRuleException>(() => service.SaveDecisionAsync(student, Week, row.Id, body with { ExpectedVersion = done.Version, Status = "Cancelled" }, default));
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task ValidatesWeeksDatesRequiredTextRatingAndControllerConflictCodes()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create(); var student = Guid.NewGuid(); var teacher = Guid.NewGuid();
+        await using var pg = await CoachingPostgres.Pg.Create(); var student = Guid.NewGuid(); var teacher = Guid.NewGuid();
         var service = await Setup(pg, student, teacher); pg.Data.User.UserId = student; pg.Data.User.Roles = ["Student"];
         var api = new WeeklyReviewController(service);
         Assert.IsType<BadRequestObjectResult>(await api.Own(Week.AddDays(1)));
@@ -125,10 +125,10 @@ public sealed class WeeklyReviewPostgresTests
         Assert.Empty(await pg.Db.Set<WeeklyDecision>().ToArrayAsync());
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task DelayedReviewCreatesTodayOrFutureDecisionsWithoutChangingSourceWeekOrExistingHistory()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create();var student=Guid.NewGuid();var teacher=Guid.NewGuid();
+        await using var pg=await CoachingPostgres.Pg.Create();var student=Guid.NewGuid();var teacher=Guid.NewGuid();
         var service=await Setup(pg,student,teacher);var user=pg.Data.User;var sourceWeek=new DateOnly(2026,10,5);
         user.UserId=student;user.Roles=["Student"];
         await service.SaveReflectionAsync(sourceWeek,new(null,"Korunan başarı","Zaman sorunu","Yeni odak",4),default);
@@ -159,10 +159,10 @@ public sealed class WeeklyReviewPostgresTests
         await Assert.ThrowsAsync<BusinessRuleException>(()=>service.SaveDecisionAsync(student,sourceWeek,Guid.NewGuid(),new(null,"Yetkisiz","",new(2026,10,28),"Planned"),default));
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task MigrationIsAdditiveReversibleAndExportsWeeklyDataForStudentAndTeacher()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create("20261020100033_PracticeTopicAdaptation");
+        await using var pg = await CoachingPostgres.Pg.Create("20261020100033_PracticeTopicAdaptation");
         await pg.Data.Seed(legacyPlanSchema: true); var before = await Snapshot(pg);
         await pg.Db.Database.MigrateAsync(); Assert.False(pg.Db.Database.HasPendingModelChanges()); Assert.Equal(before, await Snapshot(pg));
         var student = (await pg.Db.StudyPlanRevisions.SingleAsync()).StudentId; var teacher = Guid.NewGuid();
@@ -179,13 +179,13 @@ public sealed class WeeklyReviewPostgresTests
         Assert.Single(await pg.Db.Set<WeeklyReflection>().ToArrayAsync()); Assert.Single(await pg.Db.Set<WeeklyDecision>().ToArrayAsync());
     }
 
-    internal static async Task<CoachingWeeklyReviewService> Setup(CurriculumPostgresTests.Pg pg, Guid student, Guid teacher, ICoachingEventPublisher? publisher = null)
+    internal static async Task<CoachingWeeklyReviewService> Setup(CoachingPostgres.Pg pg, Guid student, Guid teacher, ICoachingEventPublisher? publisher = null)
     {
         await LegacyRows.StudentProfileAsync(pg.Db, student);
         pg.Db.AddRange(CoachingTeacherProfile.Create(teacher), CoachingTeacherStudentAssignment.Create(teacher, student, null, null, teacher));
         await pg.Db.SaveChangesAsync(); pg.Db.ChangeTracker.Clear();
         var access = new CoachingAccessPolicy(pg.Data.User); var directory = new OwnedCoachingDirectory(pg.Db, new Accounts(teacher), pg.Data.User);
-        return new(pg.Db, access, new(access, directory, new CurriculumManagementTests.Scope()), directory, new Clock(), publisher ?? new CurriculumManagementTests.NoopPublisher());
+        return new(pg.Db, access, new(access, directory, new CoachingFixtures.Scope()), directory, new Clock(), publisher ?? new CoachingFixtures.NoopPublisher());
     }
     private sealed class Clock : TimeProvider { public override DateTimeOffset GetUtcNow() => Now; }
     private sealed class Accounts(Guid teacher) : ICoachingAccountDirectory
@@ -196,7 +196,7 @@ public sealed class WeeklyReviewPostgresTests
         public Task<bool> IsActiveInstitutionAsync(Guid id, CancellationToken ct) => Task.FromResult(true);
         public Task<CoachingAgreementRepresentativeAuthorization?> AuthorizeRepresentativeAsync(Guid viewer, Guid target, CancellationToken ct) => throw new NotSupportedException();
     }
-    private static async Task<string> Snapshot(CurriculumPostgresTests.Pg pg) => JsonSerializer.Serialize(new {
+    private static async Task<string> Snapshot(CoachingPostgres.Pg pg) => JsonSerializer.Serialize(new {
         Plans = await pg.Db.Database.SqlQueryRaw<string>("""SELECT (to_jsonb(p)-'ArchivedAt'-'WasPublished'-'AutomaticOutcomeEvidence')::text AS "Value" FROM coaching.study_plan_revisions p ORDER BY "Id" """).ToArrayAsync(),
         Tasks = await pg.Db.Database.SqlQueryRaw<string>("""SELECT (to_jsonb(t)-'PlanKind'-'PlanReason'-'SkippedAt'-'ResourceId'-'ResourceFrom'-'ResourceTo'-'AdviceKey'-'OriginalTaskId'-'RealizationHistoryJson'-'RemainingMinutes'-'RemainingQuestions'-'PredecessorTaskId'-'PredecessorVersion'-'ActualWorkJson'-'WorkFromDate'-'WorkToDate'-'CompletionSourceTaskId')::text AS "Value" FROM coaching.study_plan_tasks t ORDER BY "Id" """).ToArrayAsync(),
         Links = await pg.Db.Set<StudyPlanTaskOutcome>().AsNoTracking().OrderBy(x => x.TaskId).ToArrayAsync()

@@ -10,10 +10,10 @@ public sealed class HomeLocationNamesMigrationPostgresTests
 {
     private const string Previous = "20261113090000_StudentOnboarding", Current = "20261114090000_CorrectHomeLocationNames";
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task StoredHomeNamesFollowTheCorrectedDirectory()
     {
-        await using var f = await CurriculumPostgresTests.Pg.Create(Previous);
+        await using var f = await CoachingPostgres.Pg.Create(Previous);
         Guid adiyaman = Guid.NewGuid(), kadikoy = Guid.NewGuid(), afyon = Guid.NewGuid(), typed = Guid.NewGuid(), none = Guid.NewGuid();
         await Profile(f.Db, adiyaman, "TUR002", "Adiyaman", "TUR002001", "Adiyaman");
         await Profile(f.Db, kadikoy, "TUR034", "İstanbul", "TUR034023", "Kadiköy");

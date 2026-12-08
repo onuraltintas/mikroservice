@@ -11,10 +11,10 @@ public sealed class StudentOnboardingMigrationPostgresTests
 {
     private const string Previous = "20261112090000_ScoreModelsAllExams", Current = "20261113090000_StudentOnboarding";
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task ExistingStudentsWithASetUpExamSkipTheWizard()
     {
-        await using var f = await CurriculumPostgresTests.Pg.Create(Previous);
+        await using var f = await CoachingPostgres.Pg.Create(Previous);
         Guid done = Guid.NewGuid(), graduate = Guid.NewGuid(), noContext = Guid.NewGuid(), retired = Guid.NewGuid(), noGrade = Guid.NewGuid();
         await Profile(f.Db, done, 1, 8); await Context(f.Db, done, 1);
         await Profile(f.Db, graduate, 2, null); await Context(f.Db, graduate, 6);

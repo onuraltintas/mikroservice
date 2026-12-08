@@ -3,7 +3,6 @@ using Coaching.Application.CatalogAdministration;
 using Coaching.Domain.Entities;
 using Coaching.Domain.Enums;
 using Coaching.Domain.Profiles;
-using Coaching.Infrastructure.Catalogs;
 using Coaching.Infrastructure.Management;
 using Coaching.Infrastructure.Profiles;
 using Coaching.Infrastructure.StudyPlanning;
@@ -699,12 +698,9 @@ public sealed class CoachingStudentOnboardingTests
         (await Names("karsiyaka anadolu")).Should().BeEquivalentTo("Karşıyaka Cihat Kora Anadolu Lisesi", "Cihat Kora Anadolu Lisesi");
         (await Names("isil kiz")).Should().Equal("Prof.Dr. Işıl Ünal Kız Anadolu Lisesi");
         (await s.Service.SchoolsAsync("İzmir", null, "cigli", 1, default)).Items.Single().District.Should().Be("Çiğli");
-        TurkishSearch.EveryWordStarts("karsiyaka", "KARŞIYAKA").Should().BeTrue();
         // In the own-school list the schools where every word starts a word come first ("lise 7": Lise 7, then Lise 17).
         (await s.Service.SchoolsAsync("Ankara", null, "lise 7", 1, default)).Items.Select(x => x.Name).Should().Equal("Anadolu Lise 7", "Anadolu Lise 17");
         (await s.Service.SchoolsAsync("Ankara", "Anadolu Lisesi", "7 lise", 1, default)).Items.Select(x => x.Name).Should().Equal("Anadolu Lise 7", "Anadolu Lise 17");
-        TurkishSearch.EveryWordStarts("dr işil", "Prof.Dr. Işıl Ünal Kız Anadolu Lisesi").Should().BeTrue();
-        TurkishSearch.EveryWordStarts("lise 7", "Anadolu Lise 17").Should().BeFalse();
         (await Names("anadolu karşıyaka", "Anadolu Lisesi")).Should().HaveCount(2, "the LGS target list searches the same way");
         // Districts are shown as names, in both lists.
         (await s.Service.SchoolsAsync("İzmir", null, "karşıyaka fen", 1, default)).Items.Single().District.Should().Be("Karşıyaka");

@@ -19,10 +19,10 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Coaching.Curriculum.IntegrationTests;
 public sealed class PlanUpdateOutboxTests
 {
- [CurriculumPostgresTests.LocalPostgresFact]
+ [CoachingPostgres.LocalPostgresFact]
  public async Task ChangesAndOutboxCommitTogetherAndNewEventsRemainInStudentPrivacyScope()
  {
-  await using var pg=await CurriculumPostgresTests.Pg.Create();var f=pg.Data;await f.Seed();var plan=await f.Db.StudyPlanRevisions.SingleAsync();var teacher=Guid.NewGuid();f.User.UserId=teacher;f.User.Roles=["Teacher"];
+  await using var pg=await CoachingPostgres.Pg.Create();var f=pg.Data;await f.Seed();var plan=await f.Db.StudyPlanRevisions.SingleAsync();var teacher=Guid.NewGuid();f.User.UserId=teacher;f.User.Roles=["Teacher"];
   f.Db.AddRange(CoachingTeacherProfile.Create(teacher),CoachingStudentProfile.Create(plan.StudentId),CoachingTeacherStudentAssignment.Create(teacher,plan.StudentId,null,null,teacher));
   var work=StudyPlanTask.Create(plan,new(2027,1,5),"Matematik",30);work.Schedule(work.PlannedDate,1080);f.Db.Add(work);await f.Db.SaveChangesAsync();
   var fault=new Failure();var services=new ServiceCollection();services.AddLogging();services.AddDbContext<CoachingDbContext>(o=>o.UseNpgsql(f.Db.Database.GetConnectionString()).AddInterceptors(fault));

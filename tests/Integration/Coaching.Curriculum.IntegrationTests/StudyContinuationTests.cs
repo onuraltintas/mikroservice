@@ -19,13 +19,13 @@ namespace Coaching.Curriculum.IntegrationTests;
 public sealed class StudyContinuationTests
 {
     private static readonly WeeklyOutcomePlanRequest Input=new(new(2027,5,24),new(2027,6,14),0,false);
-    private static CoachingManualStudyPlanService Manual(CurriculumManagementTests.Fixture f) {
-        var policy=new CoachingAccessPolicy(f.User);return new(f.Db,policy,new CoachingAutomaticStudyPlanPreviewService(f.Db,policy, curriculum: CurriculumMirror.ExamsOf(f.Db)),new CurriculumManagementTests.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(f.Db));
+    private static CoachingManualStudyPlanService Manual(CoachingFixtures.Fixture f) {
+        var policy=new CoachingAccessPolicy(f.User);return new(f.Db,policy,new CoachingAutomaticStudyPlanPreviewService(f.Db,policy, curriculum: CurriculumMirror.ExamsOf(f.Db)),new CoachingFixtures.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(f.Db));
     }
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task PartialScopeAndOpenDecisionSurviveRepeatedAnnualRenewalsAndOnlyCompletionGrantsCurriculumCredit()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create();var f=pg.Data;var planner=await WeeklyOutcomePlanTests.Seed(f);
+        await using var pg=await CoachingPostgres.Pg.Create();var f=pg.Data;var planner=await WeeklyOutcomePlanTests.Seed(f);
         var active=await f.Db.StudyPlanRevisions.SingleAsync();var topic=await f.Db.StudyCatalogTopics.SingleAsync();var outcome=await f.Db.Set<StudyCatalogOutcome>().SingleAsync();var estimate=await f.Db.Set<OutcomeDurationEstimate>().SingleAsync();
         var source=StudyPlanTask.Create(active,new(2026,10,19),"Başlanmış çalışma",60,topic.Id,plannedQuestions:30);
         source.RecordRealization(20,8,false,active.StudentId,remainingMinutes:25,remainingQuestions:12);
@@ -50,10 +50,10 @@ public sealed class StudyContinuationTests
         preview=await planner.PreviewAsync(Input,default);Assert.Empty(preview.Schedule.Tasks);Assert.Equal(0,preview.Schedule.Lessons.Single().RequiredMinutes);
         Assert.Equal(30,(await f.Db.Set<StudyPlanTaskOutcome>().SingleAsync(x=>x.TaskId==next.Id)).AllocatedMinutes);
     }
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task LegacyPartialRequiresExplicitScopeAndChangedScopeInvalidatesAnUnpublishedContinuation()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create();var f=pg.Data;var planner=await WeeklyOutcomePlanTests.Seed(f);var active=await f.Db.StudyPlanRevisions.SingleAsync();var topic=await f.Db.StudyCatalogTopics.SingleAsync();
+        await using var pg=await CoachingPostgres.Pg.Create();var f=pg.Data;var planner=await WeeklyOutcomePlanTests.Seed(f);var active=await f.Db.StudyPlanRevisions.SingleAsync();var topic=await f.Db.StudyCatalogTopics.SingleAsync();
         var source=StudyPlanTask.Create(active,new(2026,10,19),"Eski kısmi",60,topic.Id);source.RecordRealization(20,5,false,active.StudentId);f.Db.Add(source);await f.Db.SaveChangesAsync();
         await Assert.ThrowsAsync<BusinessRuleException>(()=>planner.PreviewAsync(Input,default));Assert.Null(source.RemainingMinutes);Assert.Single(await f.Db.StudyPlanRevisions.ToArrayAsync());
         var manual=Manual(f);var view=await manual.RecordRealizationAsync(active.Id,source.Id,new(active.Version,20,5,false,RemainingMinutes:25),false);
@@ -62,10 +62,10 @@ public sealed class StudyContinuationTests
         await Assert.ThrowsAsync<BusinessRuleException>(()=>manual.PublishAsync(created.Id,created.Version));
         Assert.Equal(active.Id,(await f.Db.StudyPlanRevisions.SingleAsync(x=>x.IsActive)).Id);
     }
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task ManualReplacementKeepsUnpinnedDecisionWorkAndHistoryAndRejectsDeletingContinuation()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create();var f=pg.Data;await f.Seed();var active=await f.Db.StudyPlanRevisions.SingleAsync();f.User.UserId=active.StudentId;f.User.Roles=["Student"];
+        await using var pg=await CoachingPostgres.Pg.Create();var f=pg.Data;await f.Seed();var active=await f.Db.StudyPlanRevisions.SingleAsync();f.User.UserId=active.StudentId;f.User.Roles=["Student"];
         var source=StudyPlanTask.Create(active,new(2026,10,19),"Karar işi",30);source.Schedule(source.PlannedDate,1080);
         var decision=WeeklyDecision.Create(Guid.NewGuid(),active.StudentId,Guid.NewGuid(),new(2026,10,12));decision.Edit("Karar","",new(2026,10,20),"Planned",DateTime.UtcNow);decision.LinkWork(source.Id,null,DateTime.UtcNow);
         f.Db.AddRange(source,decision);await f.Db.SaveChangesAsync();var old=JsonSerializer.Serialize(await f.Db.StudyPlanTasks.AsNoTracking().SingleAsync(x=>x.Id==source.Id));var manual=Manual(f);
@@ -76,10 +76,10 @@ public sealed class StudyContinuationTests
         Assert.Equal(copy.Id,(await f.Db.Set<WeeklyDecision>().AsNoTracking().SingleAsync()).StudyTaskId);
         Assert.Equal(old,JsonSerializer.Serialize(await f.Db.StudyPlanTasks.AsNoTracking().SingleAsync(x=>x.Id==source.Id)));
     }
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task AutomaticRenewalReservesOnlyRemainingTimeAndKeepsFullOutcomeAllocationWithoutDuplicatingWork()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create();var f=pg.Data;await f.Seed();var active=await f.Db.StudyPlanRevisions.SingleAsync();var student=active.StudentId;f.User.UserId=student;f.User.Roles=["Student"];
+        await using var pg=await CoachingPostgres.Pg.Create();var f=pg.Data;await f.Seed();var active=await f.Db.StudyPlanRevisions.SingleAsync();var student=active.StudentId;f.User.UserId=student;f.User.Roles=["Student"];
         var topic=await f.Db.StudyCatalogTopics.SingleAsync();var estimate=await f.Db.Set<OutcomeDurationEstimate>().SingleAsync();var outcome=await f.Db.Set<StudyCatalogOutcome>().SingleAsync();
         var source=StudyPlanTask.Create(active,new(2026,10,19),"Kısmi konu",60,topic.Id);source.RecordRealization(20,8,false,student,remainingMinutes:40);source.Schedule(source.PlannedDate,1080);
         var availability=StudyAvailability.Create(student,"Europe/Istanbul");availability.ReplacePreferences("Europe/Istanbul",[new(DayOfWeek.Monday,1080,1200)]);
@@ -91,10 +91,10 @@ public sealed class StudyContinuationTests
         var copy=Assert.Single(draft.Tasks);Assert.Equal(40,copy.PlannedMinutes);Assert.Equal(source.Id,copy.PredecessorTaskId);Assert.Null(copy.ActualMinutes);
         Assert.Equal(60,copy.Outcomes!.Single().AllocatedMinutes);
     }
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task TimedPinnedManualTaskWithoutLessonKeepsItsClockAndFieldsAcrossAnnualAutomaticAndManualPlans()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create();var f=pg.Data;var annual=await WeeklyOutcomePlanTests.Seed(f);
+        await using var pg=await CoachingPostgres.Pg.Create();var f=pg.Data;var annual=await WeeklyOutcomePlanTests.Seed(f);
         var active=await f.Db.StudyPlanRevisions.SingleAsync();var student=active.StudentId;
         var source=StudyPlanTask.Create(active,Input.StartDate,"Saatli manuel çalışma",25,isPinned:true,sourceName:"Soru kitabı",plannedQuestions:15);
         source.Schedule(Input.StartDate,1140);f.Db.Add(source);await f.Db.SaveChangesAsync();
@@ -131,10 +131,10 @@ public sealed class StudyContinuationTests
         Assert.Equal(1,report.ScheduledTasks);Assert.Equal(1,report.CompletedTasks);Assert.Equal(60,report.PlannedMinutes);
         Assert.Equal(30,report.PlannedQuestions);Assert.Equal(42,report.ActualMinutes);Assert.Equal(20,report.ActualQuestions);
     }
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task PublicationAndDecisionContinuationRollbackTogetherWithOutboxAndRetryOnce()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create();var f=pg.Data;await f.Seed();var original=await f.Db.StudyPlanRevisions.SingleAsync();var student=original.StudentId;f.User.UserId=student;f.User.Roles=["Student"];
+        await using var pg=await CoachingPostgres.Pg.Create();var f=pg.Data;await f.Seed();var original=await f.Db.StudyPlanRevisions.SingleAsync();var student=original.StudentId;f.User.UserId=student;f.User.Roles=["Student"];
         var task=StudyPlanTask.Create(original,new(2026,10,19),"Karar işi",30);
         var decision=WeeklyDecision.Create(Guid.NewGuid(),student,Guid.NewGuid(),new(2026,10,12));decision.Edit("Karar","",new(2026,10,20),"Planned",DateTime.UtcNow);decision.LinkWork(task.Id,null,DateTime.UtcNow);
         f.Db.AddRange(task,decision);await f.Db.SaveChangesAsync();var before=decision.History.Count;
@@ -171,10 +171,10 @@ public sealed class StudyContinuationTests
         task.DeclareRemainingScope(40,12,student);Assert.Single(task.RealizationHistory);
         task.Complete(35,12);Assert.Null(task.RemainingMinutes);Assert.True(task.IsCompleted);Assert.Equal(40,task.RealizationHistory.Last().PreviousRemainingMinutes);
     }
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task LegacyContinuationCanDeclareScopeWithoutRewritingItsPredecessorActuals()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create();var f=pg.Data;var planner=await WeeklyOutcomePlanTests.Seed(f);var active=await f.Db.StudyPlanRevisions.SingleAsync();var topic=await f.Db.StudyCatalogTopics.SingleAsync();var outcome=await f.Db.Set<StudyCatalogOutcome>().SingleAsync();var estimate=await f.Db.Set<OutcomeDurationEstimate>().SingleAsync();
+        await using var pg=await CoachingPostgres.Pg.Create();var f=pg.Data;var planner=await WeeklyOutcomePlanTests.Seed(f);var active=await f.Db.StudyPlanRevisions.SingleAsync();var topic=await f.Db.StudyCatalogTopics.SingleAsync();var outcome=await f.Db.Set<StudyCatalogOutcome>().SingleAsync();var estimate=await f.Db.Set<OutcomeDurationEstimate>().SingleAsync();
         var old=StudyPlanRevision.Create(active.StudentId,Guid.NewGuid(),1,"Eski geçmiş");old.Activate();
         var source=StudyPlanTask.Create(old,new(2026,10,19),"Eski kısmi",60,topic.Id);source.RecordRealization(20,8,false,active.StudentId);old.Archive();
         var legacy=StudyPlanTask.Create(active,Input.StartDate,"Eski yöntemle devreden",60,topic.Id,true);legacy.CarryFrom(source);legacy.Schedule(Input.StartDate,1080);
@@ -188,10 +188,10 @@ public sealed class StudyContinuationTests
         var preview=await planner.PreviewAsync(Input,default);Assert.Empty(preview.Schedule.Tasks);Assert.Equal(25,preview.ProtectedTasks!.Single().Minutes);
         Assert.Equal(before,JsonSerializer.Serialize(await f.Db.StudyPlanTasks.AsNoTracking().SingleAsync(x=>x.Id==source.Id)));
     }
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task AdditiveMigrationPreservesOldTaskColumnsAndDoesNotGuessRemainingScope()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create("20261024213209_WeeklyReviewResultEvidence");await pg.Data.Seed(legacyPlanSchema:true);
+        await using var pg=await CoachingPostgres.Pg.Create("20261024213209_WeeklyReviewResultEvidence");await pg.Data.Seed(legacyPlanSchema:true);
         async Task<string> Row()=>await pg.Db.Database.SqlQueryRaw<string>("""SELECT (to_jsonb(t)-'PlanKind'-'PlanReason'-'SkippedAt'-'ResourceId'-'ResourceFrom'-'ResourceTo'-'AdviceKey'-'RemainingMinutes'-'RemainingQuestions'-'PredecessorTaskId'-'PredecessorVersion'-'ActualWorkJson'-'WorkFromDate'-'WorkToDate'-'CompletionSourceTaskId')::text AS "Value" FROM coaching.study_plan_tasks t""").SingleAsync();
         var before=await Row();await pg.Db.Database.MigrateAsync();Assert.Equal(before,await Row());Assert.False(pg.Db.Database.HasPendingModelChanges());
         var task=await pg.Db.StudyPlanTasks.SingleAsync();Assert.Null(task.RemainingMinutes);Assert.Null(task.PredecessorTaskId);

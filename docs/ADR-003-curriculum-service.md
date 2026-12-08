@@ -288,6 +288,21 @@ artık bütün okuma ve yazmalarını `api/curriculum/v1/management` uçlarına 
 - Koçluk'a yazan "Toplu katalog aktarımı" ve "Kazanım paketleri" ekranları kaldırıldı. Müfredat aktarımı müfredat servisinin aktarma
   paketleriyle yapılır.
 
+### B4a: Koçluk'taki müfredat yönetimi kaldırıldı (8 Aralık 2026)
+
+Koçluk'tan silinenler: müfredat/katalog/kazanım/program yönetim uçları ve servisleri (`Catalogs/` klasörünün tamamı), içe aktarıcılar
+ve `tools/Coaching.Catalog` aracı, gölge karşılaştırma ve değişiklik akışı (işçiler, istemciler, `curriculum-shadow` ve
+`curriculum-sync` uçları), 409 koruması (`CurriculumOwnedWrite`) ve okul yönetimi uçları. Gateway'deki katalog/kazanım aktarım rotaları
+kaldırıldı. Öğrencinin kazanım listesi ve otomatik plan `StudyOutcomeReader` ile müfredat servisinden okur.
+
+Kalanlar (B4b/B4c): Koçluk'un eski katalog tabloları ve varlıkları (testler hâlâ `CurriculumMirror` ile bu tablolardan test
+istemcisini dolduruyor), `curriculum_shadow_runs` ve `curriculum_sync_log` tabloları. Deneme bölüm kuralları
+(`PracticeExamRules`) kod içi sabit profillerdir, Koçluk tablosu okumaz; müfredat servisinin `exam-formats` okumasıyla aynı
+kalması B4b'de bir sözleşme testiyle denetlenir.
+
+Yönetimle ilgili Koçluk testleri silindi; aynı kurallar müfredat servisinin testlerindedir. Öğrenci tarafındaki kazanım planlama
+testleri (`CoachingOutcomePlanningTests`) verilerini doğrudan geçiş tablolarına yazacak biçimde yeniden yazıldı.
+
 ### Koçluk envanteri (7 Aralık 2026)
 - Koçluk'taki müfredat tabloları: `study_catalog_exams`, `study_catalog_lessons`, `study_catalog_units`,
   `study_catalog_topics`, `official_curriculum_editions`, `official_curriculum_topics`, `study_catalog_outcomes`,

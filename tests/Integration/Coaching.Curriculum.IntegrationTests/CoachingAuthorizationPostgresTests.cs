@@ -20,10 +20,10 @@ namespace Coaching.Curriculum.IntegrationTests;
 // relationships change.
 public sealed class CoachingAuthorizationPostgresTests
 {
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task TeacherRemovedFromTheInstitutionCannotChangeSessionsOrGradesOfFormerStudents()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create();
+        await using var pg = await CoachingPostgres.Pg.Create();
         var world = await World.Create(pg);
         var session = CoachingSession.Create(world.Teacher, "Hafta görüşmesi", DateTime.UtcNow.Date.AddDays(2).AddHours(9),
             SessionType.OneOnOne, 60, world.Institution);
@@ -49,13 +49,13 @@ public sealed class CoachingAuthorizationPostgresTests
         Assert.Null((await pg.Db.AssignmentStudents.SingleAsync()).Score);
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task StudentWhoStopsSharingProgressHidesStudyPlanningFromAssignedTeacher()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create();
+        await using var pg = await CoachingPostgres.Pg.Create();
         var world = await World.Create(pg);
         world.ActAs(world.Teacher, "Teacher");
-        var access = new CoachingStudyPlanAccess(new CoachingAccessPolicy(pg.Data.User), world.Directory, new CurriculumManagementTests.Scope());
+        var access = new CoachingStudyPlanAccess(new CoachingAccessPolicy(pg.Data.User), world.Directory, new CoachingFixtures.Scope());
 
         Assert.Equal(world.Student, await access.RequireAsync(world.Student, default));
         await pg.Db.Database.ExecuteSqlInterpolatedAsync($"""
@@ -77,10 +77,10 @@ public sealed class CoachingAuthorizationPostgresTests
         Assert.Empty(row.Tasks!);
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task StudentKeepsAccessToOwnRecordsWhenTheInstitutionIsDeactivated()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create();
+        await using var pg = await CoachingPostgres.Pg.Create();
         var world = await World.Create(pg);
         world.Accounts.InstitutionActive = false;
 
@@ -88,11 +88,11 @@ public sealed class CoachingAuthorizationPostgresTests
         Assert.Empty(await world.Directory.AuthorizeStudentReadAsync(world.Teacher, [world.Student], default));
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task NewInstitutionSeesTheStudentsHistoryFromThePreviousInstitution()
     {
         // Product decision (26.10.2026): history follows the student across institutions.
-        await using var pg = await CurriculumPostgresTests.Pg.Create();
+        await using var pg = await CoachingPostgres.Pg.Create();
         var student = Guid.NewGuid(); var previousInstitution = Guid.NewGuid();
         var exam = Exam.Create(Guid.NewGuid(), "Önceki kurum denemesi", ExamType.Mock, new DateTime(2026, 9, 1, 9, 0, 0, DateTimeKind.Utc), 100m, previousInstitution);
         exam.AddResult(ExamResult.Create(exam.Id, student, 75m));
@@ -103,10 +103,10 @@ public sealed class CoachingAuthorizationPostgresTests
         Assert.Equal(exam.Id, Assert.Single(history.Items).Id);
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task TeacherLeavingAnInstitutionLosesInstitutionWideAccess()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create();
+        await using var pg = await CoachingPostgres.Pg.Create();
         var world = await World.Create(pg);
         var profile = await pg.Db.CoachingTeacherProfiles.SingleAsync(x => x.UserId == world.Teacher);
         profile.SetInstitutionWideAccess(true, world.Admin); await pg.Db.SaveChangesAsync();
@@ -120,19 +120,19 @@ public sealed class CoachingAuthorizationPostgresTests
 
     private sealed class World
     {
-        private readonly CurriculumPostgresTests.Pg pg;
+        private readonly CoachingPostgres.Pg pg;
         public Guid Teacher { get; } = Guid.NewGuid();
         public Guid Student { get; } = Guid.NewGuid();
         public Guid Admin { get; } = Guid.NewGuid();
         public Guid Institution { get; } = Guid.NewGuid();
         public Accounts Accounts { get; }
         public OwnedCoachingDirectory Directory { get; }
-        private World(CurriculumPostgresTests.Pg pg)
+        private World(CoachingPostgres.Pg pg)
         {
             this.pg = pg; Accounts = new Accounts(Teacher, Admin, Institution);
             Directory = new OwnedCoachingDirectory(pg.Db, Accounts, pg.Data.User);
         }
-        public static async Task<World> Create(CurriculumPostgresTests.Pg pg)
+        public static async Task<World> Create(CoachingPostgres.Pg pg)
         {
             var world = new World(pg);
             pg.Db.AddRange(CoachingTeacherProfile.Create(world.Teacher), CoachingStudentProfile.Create(world.Student),
@@ -151,12 +151,12 @@ public sealed class CoachingAuthorizationPostgresTests
         private OwnedCoachingDirectory FreshDirectory() => new(pg.Db, Accounts, pg.Data.User);
         public Task UpdateSession(Guid session, string link) =>
             new UpdateSessionCommandHandler(new CoachingSessionRepository(pg.Db), new UnitOfWork(pg.Db), new CoachingAccessPolicy(pg.Data.User),
-                new CurriculumManagementTests.NoopPublisher(), FreshDirectory())
+                new CoachingFixtures.NoopPublisher(), FreshDirectory())
             .Handle(new UpdateSessionCommand(session, "Hafta görüşmesi", null, DateTime.UtcNow.Date.AddDays(2).AddHours(9), 60, link,
                 "Not", CoachingNoteVisibility.StudentVisible), default);
         public Task Grade(Guid assignment, decimal score) =>
             new GradeAssignmentCommandHandler(new AssignmentRepository(pg.Db), new UnitOfWork(pg.Db), new CoachingAccessPolicy(pg.Data.User),
-                new CurriculumManagementTests.NoopPublisher(), FreshDirectory())
+                new CoachingFixtures.NoopPublisher(), FreshDirectory())
             .Handle(new GradeAssignmentCommand(assignment, Student, score, "İyi"), default);
     }
 

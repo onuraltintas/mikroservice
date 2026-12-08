@@ -141,10 +141,6 @@ public static class DependencyInjection
         services.AddScoped<Coaching.Application.StudyPlanning.IWeeklyOutcomePlanService, Coaching.Infrastructure.StudyPlanning.CoachingWeeklyOutcomePlanService>();
         services.AddScoped<Coaching.Application.StudyPlanning.IWeeklyProposalService, Coaching.Infrastructure.StudyPlanning.CoachingWeeklyProposalService>();
         services.AddScoped<Coaching.Application.StudyPlanning.ILearningSetupService, Coaching.Infrastructure.StudyPlanning.CoachingLearningSetupService>();
-        services.AddScoped<Coaching.Infrastructure.Catalogs.CoachingCurriculumService>();
-        services.AddScoped<Coaching.Infrastructure.Catalogs.CoachingOutcomeCatalogService>();
-        services.AddScoped<Coaching.Infrastructure.Catalogs.CoachingCurriculumManagementService>();
-        services.AddScoped<Coaching.Infrastructure.Catalogs.CoachingCatalogAdminToolsService>();
         services.AddScoped<Coaching.Infrastructure.StudyPlanning.CoachingGoalTargetService>();
         services.AddScoped<Coaching.Infrastructure.StudyPlanning.CoachingPracticeProgressService>();
         services.AddScoped<Coaching.Infrastructure.StudyPlanning.CoachingPracticeAdaptationService>();
@@ -233,27 +229,8 @@ public static class DependencyInjection
         // (memory cache, stale fallback, pause after repeated failures). Readers switch to it step by step (B3.2–B3.4); the
         // cache refresher runs only where the curriculum service is deployed (Curriculum:Client:RefreshCache).
         services.AddCurriculumClient(configuration, refreshCache: configuration.GetValue("Curriculum:Client:RefreshCache", false));
-        // ADR-003, step 3 (shadow mode): Koçluk compares its catalog with the curriculum service and only counts the differences.
-        services.AddScoped<Coaching.Infrastructure.Catalogs.CoachingCurriculumCopyReader>();
-        services.AddScoped<Coaching.Infrastructure.Catalogs.CurriculumShadowProcessor>();
-        services.AddHttpClient<Coaching.Application.CatalogAdministration.ICurriculumSnapshotSource, Coaching.Infrastructure.ExternalServices.CurriculumSnapshotClient>(client =>
-        {
-            client.Timeout = TimeSpan.FromSeconds(60);
-        }).AddCorrelationIdPropagation();
-        if (configuration.GetValue("Curriculum:Shadow:Enabled", false))
-            services.AddHostedService<Coaching.Infrastructure.Catalogs.CurriculumShadowWorker>();
-        // ADR-003, step 4a (change feed): Koçluk applies the curriculum service's change sets to its copy, once started.
-        services.AddScoped<Coaching.Infrastructure.Catalogs.CurriculumSyncProcessor>();
-        services.AddScoped<Coaching.Application.CatalogAdministration.ICurriculumOwnership, Coaching.Infrastructure.Catalogs.CurriculumOwnership>();
-        services.AddHttpClient<Coaching.Application.CatalogAdministration.ICurriculumChangeFeed, Coaching.Infrastructure.ExternalServices.CurriculumChangeFeedClient>(client =>
-        {
-            client.Timeout = TimeSpan.FromSeconds(30);
-        }).AddCorrelationIdPropagation();
-        if (configuration.GetValue("Curriculum:Sync:Enabled", false))
-            services.AddHostedService<Coaching.Infrastructure.Catalogs.CurriculumSyncWorker>();
-        services.AddScoped<Coaching.Application.CatalogAdministration.ICoachingAdminCatalogReader, Coaching.Infrastructure.Catalogs.CoachingAdminCatalogReader>();
-        services.AddScoped<Coaching.Application.CatalogAdministration.ICoachingCatalogDeletionService, Coaching.Infrastructure.Catalogs.CoachingCatalogDeletionService>();
-        services.AddScoped<Coaching.Application.CatalogAdministration.ICoachingCatalogManagementService, Coaching.Infrastructure.Catalogs.CoachingCatalogManagementService>();
+        // ADR-003 B4a: the curriculum is managed only in the curriculum service. Koçluk's copy, its change-feed sync, shadow
+        // comparison and administration were removed; Koçluk keeps the student data and reads the curriculum through the client.
         services.AddHttpClient<Coaching.Application.CatalogAdministration.ICoachingLocationDirectory, IdentityLocationDirectoryClient>(client =>
         {
             client.Timeout = TimeSpan.FromSeconds(5);

@@ -9,9 +9,7 @@ Two files, run from the repository root:
   services/curriculum-service/Curriculum.Infrastructure/CurriculumChangeFunctionSql.cs
       the same recording as a PostgreSQL function, curriculum.record_change_set(summary, published_by, upserts, deletes),
       for content packs that edit the curriculum database directly (step 4d); they call it in their own transaction.
-  services/coaching-service/Coaching.Infrastructure/Catalogs/CurriculumApplySql.cs
-      per list, the upsert of the rows of a change set (@rows) into Koçluk's copy, writing only the curriculum-owned
-      columns, and for link lists the delete by key.
+(ADR-003 B4a: Koçluk keeps no copy any more, so the apply queries for Koçluk are no longer written.)
 The files are not edited by hand: change curriculum_tables.py and rerun (curriculum-sync.contract.test.mjs checks them).
 """
 import sys, os
@@ -215,29 +213,4 @@ for key, src, dst, cols, keys in T:
     prepare_cs = cs_string(prepare) if prepare else "null"
     entries.append(f'        new("{key}", "{src}",\n            {cs_string(upsert)},\n            {delete_cs},\n            {prepare_cs}),')
 
-write("services/coaching-service/Coaching.Infrastructure/Catalogs/CurriculumApplySql.cs", f'''{HEADER}
-#nullable enable
-namespace Coaching.Infrastructure.Catalogs;
-
-/// <param name="Upsert">Inserts or updates the rows in @rows (jsonb); only the curriculum-owned columns change, and only
-/// when they differ. Koçluk's own columns (topic minutes, yield weight) keep their values.</param>
-/// <param name="Delete">Deletes the rows with the keys in @rows; null for lists whose rows are never deleted.</param>
-/// <param name="Prepare">Runs with the upsert, on the rows before it: Koçluk's study records keep an outcome's old text.</param>
-public sealed record CurriculumApplyList(string Name, string CoachingTable, string Upsert, string? Delete, string? Prepare);
-
-/// <summary>
-/// How Koçluk applies a curriculum-change/v1 change set to its copy (ADR-003, step 4a), parents first. A change set is applied
-/// as ONE statement (each part a data-modifying CTE): Koçluk's composite keys (a topic points at its unit and lesson together)
-/// are checked when the statement ends, so a unit and its topics can move to another lesson together.
-/// </summary>
-public static class CurriculumApplySql
-{{
-    public const string Format = "curriculum-change/v1";
-
-    public static readonly IReadOnlyList<CurriculumApplyList> Lists =
-    [
-{chr(10).join(entries)}
-    ];
-}}
-''')
 print("ok")

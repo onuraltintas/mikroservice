@@ -44,14 +44,14 @@ public sealed class ActualWorkDatesTests
         task.RecordRealization(0,null,false,student,"Yanlış çalışma kaydı geri alındı");
         Assert.Null(task.ActualMinutes);Assert.Empty(task.WorkDays);Assert.Equal(20,Assert.Single(task.RealizationHistory.Last().PreviousWorkDays!).Minutes);
     }
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task ReportsAndWeeklyEvidenceFindWorkEvenAfterTaskMovesOutsideTheWorkWeek()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create();var f=pg.Data;await f.Seed();var plan=await f.Db.StudyPlanRevisions.SingleAsync();var student=plan.StudentId;
+        await using var pg=await CoachingPostgres.Pg.Create();var f=pg.Data;await f.Seed();var plan=await f.Db.StudyPlanRevisions.SingleAsync();var student=plan.StudentId;
         var reviews=await WeeklyReviewPostgresTests.Setup(pg,student,Guid.NewGuid());f.User.UserId=student;f.User.Roles=["Student"];
         await StudentPlanningTestSupport.AllowOwnPlanningAsync(f.Db,student);
         var task=StudyPlanTask.Create(plan,First,"Tarihli iş",60);f.Db.Add(task);await f.Db.SaveChangesAsync();
-        var access=new CoachingAccessPolicy(f.User);var manual=new CoachingManualStudyPlanService(f.Db,access,new CoachingAutomaticStudyPlanPreviewService(f.Db,access, curriculum: CurriculumMirror.ExamsOf(f.Db)),new CurriculumManagementTests.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(f.Db));
+        var access=new CoachingAccessPolicy(f.User);var manual=new CoachingManualStudyPlanService(f.Db,access,new CoachingAutomaticStudyPlanPreviewService(f.Db,access, curriculum: CurriculumMirror.ExamsOf(f.Db)),new CoachingFixtures.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(f.Db));
         var saved=await manual.RecordRealizationAsync(plan.Id,task.Id,new(plan.Version,20,8,false,RemainingMinutes:40,WorkedOn:First),false);
         var reflection=await reviews.SaveReflectionAsync(First,new(null,"İlk hafta çalıştım","","Devam edeceğim",4),default);var snapshot=JsonSerializer.Serialize(reflection.Results);
         saved=await manual.RescheduleTaskAsync(plan.Id,task.Id,saved.Version,new(2026,10,26));
@@ -72,10 +72,10 @@ public sealed class ActualWorkDatesTests
         Assert.Equal(20,weeks[0].ActualMinutes);Assert.Equal(15,weeks[2].ActualMinutes);
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(()=>reports.GetWeeksAsync(First,13));
     }
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task MigrationFreezesLegacyAttributionWithoutChangingOldColumnsAndBlocksLossyDowngradeAfterDateChange()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create("20261024220155_StudyContinuationScope");await pg.Data.Seed(legacyPlanSchema:true);
+        await using var pg=await CoachingPostgres.Pg.Create("20261024220155_StudyContinuationScope");await pg.Data.Seed(legacyPlanSchema:true);
         async Task<string> Old()=>await pg.Db.Database.SqlQueryRaw<string>("""SELECT (to_jsonb(t)-'PlanKind'-'PlanReason'-'SkippedAt'-'ResourceId'-'ResourceFrom'-'ResourceTo'-'AdviceKey'-'ActualWorkJson'-'WorkFromDate'-'WorkToDate'-'CompletionSourceTaskId')::text AS "Value" FROM coaching.study_plan_tasks t""").SingleAsync();
         var before=await Old();await pg.Db.Database.MigrateAsync();Assert.Equal(before,await Old());Assert.False(pg.Db.Database.HasPendingModelChanges());
         var task=await pg.Db.StudyPlanTasks.SingleAsync();Assert.Null(task.ActualWorkJson);Assert.Equal(task.PlannedDate,task.WorkFromDate);Assert.True(Assert.Single(task.WorkDays).IsLegacyDate);

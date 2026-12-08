@@ -1,5 +1,17 @@
 # Müfredat kesme talimatı (ADR-003, adım 4d)
 
+> **ADR-003 B4a (8 Aralık 2026) sonrası güncelleme.** Koçluk artık müfredatın kopyasını okumuyor (B3) ve Koçluk'taki
+> gölge karşılaştırma, değişiklik akışı ve müfredat yönetim uçları kaldırıldı (B4a). Aşağıdaki 2–4. bölümler
+> (gölge kip, akışın başlatılması, geri dönüş) yalnız B4a'dan **önceki** sürümlerde uygulanabilir; sıralama şöyledir:
+>
+> 1. İlk aktarım (bölüm 1) ve müfredat servisinin üretimde çalışması.
+> 2. B4a'dan önceki sürümde gölge karşılaştırması `Match` (bölüm 2), sonra B3'ün (Koçluk okumaları müfredat servisinden)
+>    ve panelin (A4b) yayına alınması.
+> 3. B3 canlıda sorunsuz çalıştıktan sonra B4a yayına alınır. Bundan sonra müfredat yalnız müfredat servisinde değişir;
+>    içerik paketleri yalnız müfredat veritabanına uygulanır (bölüm 5, Koçluk parçası yoktur) ve Koçluk'ta karşılaştırma
+>    ya da akış ayarı (`CURRICULUM_SHADOW_ENABLED`, `CURRICULUM_SYNC_ENABLED`) yoktur.
+> 4. Koçluk'taki eski katalog tabloları B4c'de yedek şemaya kopyalanıp kaldırılır.
+
 Kazanım ağacının yönetimi Koçluk'tan müfredat servisine (curriculum-service) geçer. Koçluk'taki katalog tabloları
 yerinde kalır ve bundan sonra müfredat servisinin değişiklik paketleriyle güncellenen salt okunur bir kopya olur.
 Konu süresi, verim ağırlığı, sınav oturumları, süre tahminleri ve hedef okullar Koçluk'ta düzenlenmeye devam eder.

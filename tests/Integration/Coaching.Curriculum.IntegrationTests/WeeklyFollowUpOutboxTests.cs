@@ -16,10 +16,10 @@ namespace Coaching.Curriculum.IntegrationTests;
 
 public sealed class WeeklyFollowUpOutboxTests
 {
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task RolledBackPublicationDoesNotLeaveRecordOrNotificationAndSameScopeCanRetry()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create();await pg.Data.Seed();var student=Guid.NewGuid();var teacher=Guid.NewGuid();
+        await using var pg=await CoachingPostgres.Pg.Create();await pg.Data.Seed();var student=Guid.NewGuid();var teacher=Guid.NewGuid();
         await WeeklyReviewPostgresTests.Setup(pg,student,teacher);var user=pg.Data.User;user.UserId=student;user.Roles=["Student"];
         var taskBefore=System.Text.Json.JsonSerializer.Serialize(await pg.Db.StudyPlanTasks.AsNoTracking().ToArrayAsync());
         var failure=new Failure();var services=new ServiceCollection();services.AddLogging();
@@ -27,7 +27,7 @@ public sealed class WeeklyFollowUpOutboxTests
         services.AddMassTransit(x=>{x.AddEntityFrameworkOutbox<CoachingDbContext>(o=>{o.UsePostgres();o.UseBusOutbox();});x.UsingInMemory((ctx,cfg)=>cfg.ConfigureEndpoints(ctx));});
         await using var provider=services.BuildServiceProvider();await using var scope=provider.CreateAsyncScope();var db=scope.ServiceProvider.GetRequiredService<CoachingDbContext>();
         var policy=new CoachingAccessPolicy(user);var directory=new OwnedCoachingDirectory(db,new WeeklyFollowUpPostgresTests.Accounts(teacher),user);
-        var service=new CoachingWeeklyReviewService(db,policy,new(policy,directory,new CurriculumManagementTests.Scope()),directory,new WeeklyFollowUpPostgresTests.Clock(),new MassTransitCoachingEventPublisher(scope.ServiceProvider.GetRequiredService<IPublishEndpoint>()));
+        var service=new CoachingWeeklyReviewService(db,policy,new(policy,directory,new CoachingFixtures.Scope()),directory,new WeeklyFollowUpPostgresTests.Clock(),new MassTransitCoachingEventPublisher(scope.ServiceProvider.GetRequiredService<IPublishEndpoint>()));
         var assessor=new CoachingErasureAssessmentService(db,TimeProvider.System);
         async Task<int> Count(Guid subject)=>(await assessor.AssessAsync(new(Guid.NewGuid(),Guid.NewGuid(),subject,DateTime.UtcNow,true,PersonalDataScope.Coaching),default)).StudyPlanningRecordCount;
         var studentBefore=await Count(student);var teacherBefore=await Count(teacher);var week=new DateOnly(2026,10,12);

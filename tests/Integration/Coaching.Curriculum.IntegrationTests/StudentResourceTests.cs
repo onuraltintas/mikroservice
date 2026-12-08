@@ -86,10 +86,10 @@ public sealed class StudentResourceTests
         Assert.Equal("TEST Kitap", StudentResourceNames.Text("TEST Kitap", StudentResourceUnits.Question, null, null));
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task The_student_keeps_her_resources_and_sees_the_completed_task_range_as_progress()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create(); var db = pg.Db; var topic = await pg.Data.Seed();
+        await using var pg = await CoachingPostgres.Pg.Create(); var db = pg.Db; var topic = await pg.Data.Seed();
         var task = await db.StudyPlanTasks.SingleAsync(); var student = task.StudentId;
         pg.Data.User.UserId = student; pg.Data.User.Roles = ["Student"];
         var access = new CoachingAccessPolicy(pg.Data.User);

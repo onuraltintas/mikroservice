@@ -18,13 +18,13 @@ namespace Coaching.Curriculum.IntegrationTests;
 /// <summary>Paket H5: a Planım task is split into two consecutive halves the student can move on their own.</summary>
 public sealed class CalendarTaskSplitTests
 {
-    private static CoachingManualStudyPlanService Student(CurriculumManagementTests.Fixture f,Guid student)
+    private static CoachingManualStudyPlanService Student(CoachingFixtures.Fixture f,Guid student)
     {
         f.User.UserId=student;f.User.Roles=["Student"];var policy=new CoachingAccessPolicy(f.User);
-        return new(f.Db,policy,new CoachingAutomaticStudyPlanPreviewService(f.Db,policy, curriculum: CurriculumMirror.ExamsOf(f.Db)),new CurriculumManagementTests.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(f.Db));
+        return new(f.Db,policy,new CoachingAutomaticStudyPlanPreviewService(f.Db,policy, curriculum: CurriculumMirror.ExamsOf(f.Db)),new CoachingFixtures.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(f.Db));
     }
 
-    private static async Task<(StudyCatalogOutcome Second,OutcomeDurationEstimate Estimate)> SecondOutcome(CurriculumManagementTests.Fixture f)
+    private static async Task<(StudyCatalogOutcome Second,OutcomeDurationEstimate Estimate)> SecondOutcome(CoachingFixtures.Fixture f)
     {
         var first=await f.Db.Set<StudyCatalogOutcome>().SingleAsync();
         var outcome=StudyCatalogOutcome.Create(first.EditionId,first.OfficialTopicId,"M.8.1.1.2","İkinci kazanım","",74,2);
@@ -32,10 +32,10 @@ public sealed class CalendarTaskSplitTests
         f.Db.AddRange(outcome,estimate);await f.Db.SaveChangesAsync();return (outcome,estimate);
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task SplitsAnEngineTaskIntoTwoHalvesAndConservesOutcomeMinutes()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create();var f=pg.Data;var topic=await f.Seed();
+        await using var pg=await CoachingPostgres.Pg.Create();var f=pg.Data;var topic=await f.Seed();
         var revision=await f.Db.StudyPlanRevisions.SingleAsync();var service=Student(f,revision.StudentId);
         var first=await f.Db.Set<StudyPlanTaskOutcome>().SingleAsync();var (second,estimate)=await SecondOutcome(f);
         var task=StudyPlanTask.Create(revision,new(2027,1,4),"Çarpanlar",90,topic.Id,true,"Kitap",30);task.SetWeeklyPlacement(topic.LessonId,"Matematik",1080);
@@ -70,10 +70,10 @@ public sealed class CalendarTaskSplitTests
         Assert.Equal(1080,moved.Tasks.Single(x=>x.Id==task.Id).PlannedStartMinute);
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task CompletedHalvesStillCreditTheWholeOutcome()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create();var f=pg.Data;var topic=await f.Seed();
+        await using var pg=await CoachingPostgres.Pg.Create();var f=pg.Data;var topic=await f.Seed();
         var revision=await f.Db.StudyPlanRevisions.SingleAsync();var service=Student(f,revision.StudentId);
         var seeded=await f.Db.Set<StudyPlanTaskOutcome>().SingleAsync();var estimate=await f.Db.Set<OutcomeDurationEstimate>().SingleAsync();
         // Only the split work credits the outcome (60 minutes in its estimate).
@@ -95,10 +95,10 @@ public sealed class CalendarTaskSplitTests
         Assert.Equal(60,(await preview.PreviewAsync(input)).CompletedOutcomeMinutes);
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task SplitsAStudentsOwnTaskInADraftOnlyIntoHalfHourPieces()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create();var f=pg.Data;await f.Seed();
+        await using var pg=await CoachingPostgres.Pg.Create();var f=pg.Data;await f.Seed();
         var student=(await f.Db.StudyPlanRevisions.SingleAsync()).StudentId;var service=Student(f,student);
         var draft=await service.CreateDraftAsync(new("Taslak",[new(new(2027,1,8),"Soru çözümü",75,null,false,PlannedStartMinute:1080),new(new(2027,1,9),"Soru çözümü",90,null,false,PlannedStartMinute:1080)]));
         // Each half must be at least 30 minutes and a multiple of 30: 75 minutes cannot be split.
@@ -110,10 +110,10 @@ public sealed class CalendarTaskSplitTests
         Assert.All(halves,x=>{Assert.Equal("Soru çözümü",x.Title);Assert.Null(x.PlanKind);Assert.Null(x.WeeklyLessonId);Assert.Empty(x.Outcomes!);});
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task RefusesWorkThatCannotBeSplitAndAStaleVersion()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create();var f=pg.Data;var topic=await f.Seed();
+        await using var pg=await CoachingPostgres.Pg.Create();var f=pg.Data;var topic=await f.Seed();
         var revision=await f.Db.StudyPlanRevisions.SingleAsync();var service=Student(f,revision.StudentId);
         StudyPlanTask Timed(string title,int minutes,int start){var t=StudyPlanTask.Create(revision,new(2027,1,4),title,minutes);t.SetWeeklyPlacement(topic.LessonId,"Matematik",start);return t;}
         var shortTask=Timed("Kısa",45,480);var untimed=StudyPlanTask.Create(revision,new(2027,1,4),"Saatsiz",60);
@@ -146,10 +146,10 @@ public sealed class CalendarTaskSplitTests
         Assert.Equal("StudyPlanning.Conflict",(await Assert.ThrowsAsync<BusinessRuleException>(()=>service.SplitCalendarTaskAsync(revision.Id,ok.Id,archived.Version))).Code);
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task TeacherSplitNotifiesTheStudentOnlyForAnActivePlan()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create();var f=pg.Data;await f.Seed();var plan=await f.Db.StudyPlanRevisions.SingleAsync();var teacher=Guid.NewGuid();var student=plan.StudentId;
+        await using var pg=await CoachingPostgres.Pg.Create();var f=pg.Data;await f.Seed();var plan=await f.Db.StudyPlanRevisions.SingleAsync();var teacher=Guid.NewGuid();var student=plan.StudentId;
         f.User.UserId=teacher;f.User.Roles=["Teacher"];
         f.Db.AddRange(CoachingTeacherProfile.Create(teacher),CoachingStudentProfile.Create(student),CoachingTeacherStudentAssignment.Create(teacher,student,null,null,teacher));
         var task=StudyPlanTask.Create(plan,new(2027,1,5),"Matematik",60);task.Schedule(task.PlannedDate,1080);f.Db.Add(task);await f.Db.SaveChangesAsync();

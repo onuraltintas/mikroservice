@@ -23,10 +23,10 @@ public sealed class DecisionResponsibilityAndPostponementTests
     private static readonly DateOnly Week=new(2026,10,5);
     private static readonly DateTimeOffset Now=new(2026,10,20,12,0,0,TimeSpan.Zero);
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task InstitutionTeacherReplacementTransfersOnlyOpenSameScopeDecisionsAndKeepsCreatorAndLinkedWork()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create();var s=await Seed(pg.Db);
+        await using var pg=await CoachingPostgres.Pg.Create();var s=await Seed(pg.Db);
         var reviews=Reviews(pg.Db,s.User,s.Accounts);var decision=await reviews.SaveDecisionAsync(s.Student,Week,Guid.NewGuid(),new(null,"Eski karar","Korunan not",Week.AddDays(10),"Planned"),default);
         var plan=StudyPlanRevision.Create(s.Student,Guid.NewGuid(),1,"Korunan plan");plan.Activate();
         var task=StudyPlanTask.Create(plan,Week.AddDays(10),"Korunan çalışma",30);
@@ -58,10 +58,10 @@ public sealed class DecisionResponsibilityAndPostponementTests
         Assert.Contains(page.Items,x=>x.RecordId==row.Id);
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task PostponementRequiresReasonOwnerVersionAndFutureDateAndPreservesInitialDeadlineAndWork()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create();var s=await Seed(pg.Db);var reviews=Reviews(pg.Db,s.User,s.Accounts);
+        await using var pg=await CoachingPostgres.Pg.Create();var s=await Seed(pg.Db);var reviews=Reviews(pg.Db,s.User,s.Accounts);
         var row=await reviews.SaveDecisionAsync(s.Student,Week,Guid.NewGuid(),new(null,"Takip","İlk not",Week.AddDays(10),"Planned"),default);
         var original=await pg.Db.Set<WeeklyDecision>().AsNoTracking().SingleAsync();var oldHistory=original.History.ToArray();
         foreach(var reason in new[]{"","   ","kısa",new string('a',1001)})
@@ -85,10 +85,10 @@ public sealed class DecisionResponsibilityAndPostponementTests
         Assert.Equal("2026-10-28",await pg.Db.Database.SqlQueryRaw<string>("""SELECT "DueOn"::text AS "Value" FROM coaching.weekly_decisions""").SingleAsync());
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task AdditionalTeacherDoesNotStealDecisionsAndNullAssignmentWaitsForExplicitReplacement()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create();var s=await Seed(pg.Db);var reviews=Reviews(pg.Db,s.User,s.Accounts);var store=new CoachingProfileStore(pg.Db,s.Accounts,clock:new Clock());
+        await using var pg=await CoachingPostgres.Pg.Create();var s=await Seed(pg.Db);var reviews=Reviews(pg.Db,s.User,s.Accounts);var store=new CoachingProfileStore(pg.Db,s.Accounts,clock:new Clock());
         var row=await reviews.SaveDecisionAsync(s.Student,Week,Guid.NewGuid(),new(null,"Açık","",Week.AddDays(10),"Planned"),default);
         await store.SetAssignmentAsync(s.Admin,s.Next,s.Student,s.Institution,null,true,default);
         Assert.Equal(s.Old,(await pg.Db.Set<WeeklyDecision>().AsNoTracking().SingleAsync()).ResponsibleTeacherId);
@@ -101,22 +101,22 @@ public sealed class DecisionResponsibilityAndPostponementTests
         Assert.Equal(s.Next,(await pg.Db.Set<WeeklyDecision>().AsNoTracking().SingleAsync()).ResponsibleTeacherId);
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task IndependentInvitationAfterDisconnectionTransfersOpenDecisionAndOldTeacherCannotPostponeIt()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create();var s=await Seed(pg.Db,false);var reviews=Reviews(pg.Db,s.User,s.Accounts);
+        await using var pg=await CoachingPostgres.Pg.Create();var s=await Seed(pg.Db,false);var reviews=Reviews(pg.Db,s.User,s.Accounts);
         var row=await reviews.SaveDecisionAsync(s.Student,Week,Guid.NewGuid(),new(null,"Bağımsız takip","",Week.AddDays(10),"Planned"),default);
         var store=new CoachingProfileStore(pg.Db,s.Accounts,clock:new Clock());await store.EndAssignmentAsync(s.Old,s.Old,s.Student,false,default);
-        var invites=new CoachingInvitationStore(pg.Db,s.Accounts,store,new Clock(),new CurriculumManagementTests.NoopPublisher(),new ConfigurationBuilder().Build());
+        var invites=new CoachingInvitationStore(pg.Db,s.Accounts,store,new Clock(),new CoachingFixtures.NoopPublisher(),new ConfigurationBuilder().Build());
         var invitation=await invites.SendTeacherAsync(s.Next,"test@example.test",null,default);await invites.AcceptAsync(s.Student,invitation.Id,default);
         var updated=await pg.Db.Set<WeeklyDecision>().AsNoTracking().SingleAsync();Assert.Equal(s.Next,updated.ResponsibleTeacherId);Assert.Equal(s.Old,updated.TeacherId);
         await Assert.ThrowsAsync<BusinessRuleException>(()=>reviews.PostponeAsync(s.Student,Week,row.Id,new(updated.Version,new(2026,10,28),"Geçerli gerekçe"),default));
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task MigrationPreservesLegacyHistoryVersionsAndCreatorAndInitializesOnlyProvableScope()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create("20261024202303_PreservePublishedPlanHistory");var s=await Seed(pg.Db);
+        await using var pg=await CoachingPostgres.Pg.Create("20261024202303_PreservePublishedPlanHistory");var s=await Seed(pg.Db);
         var id=Guid.NewGuid();var unknown=Guid.NewGuid();var unrelated=Guid.NewGuid();
         var history=JsonSerializer.Serialize(new[]{new {At=Now.UtcDateTime,Title="Eski başlık",Note="İlk not",DueOn=Week.AddDays(9),Status="Planned"}});
         foreach(var pair in new[]{(id,s.Old),(unknown,unrelated)})
@@ -133,10 +133,10 @@ public sealed class DecisionResponsibilityAndPostponementTests
         await pg.Db.GetService<IMigrator>().MigrateAsync("20261024202303_PreservePublishedPlanHistory");Assert.Equal(before,await Rows());await pg.Db.Database.MigrateAsync();Assert.Equal(before,await Rows());
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task UnexpiredOriginalWeekDeadlineRequiresReasonAndKeepsItsInitialDate()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create();var s=await Seed(pg.Db);var reviews=Reviews(pg.Db,s.User,s.Accounts);var week=new DateOnly(2026,10,12);
+        await using var pg=await CoachingPostgres.Pg.Create();var s=await Seed(pg.Db);var reviews=Reviews(pg.Db,s.User,s.Accounts);var week=new DateOnly(2026,10,12);
         var row=await reviews.SaveDecisionAsync(s.Student,week,Guid.NewGuid(),new(null,"Gelecek karar","",new(2026,10,22),"Planned"),default);
         await Assert.ThrowsAsync<ArgumentException>(()=>reviews.SaveDecisionAsync(s.Student,week,row.Id,new(row.Version,row.Title,row.Note,new(2026,10,24),row.Status),default));
         var changed=await reviews.ChangeDeadlineAsync(s.Student,week,row.Id,new(row.Version,new(2026,10,24),"Çalışma takvimi değişti"),default);
@@ -144,7 +144,7 @@ public sealed class DecisionResponsibilityAndPostponementTests
         await Assert.ThrowsAsync<ArgumentException>(()=>reviews.SaveDecisionAsync(s.Student,week,row.Id,new(changed.Version,row.Title,row.Note,new(2026,10,28),row.Status),default));
     }
 
-    internal sealed record Scenario(Guid Student,Guid Old,Guid Next,Guid Admin,Guid Institution,CurriculumManagementTests.Actor User,Accounts Accounts);
+    internal sealed record Scenario(Guid Student,Guid Old,Guid Next,Guid Admin,Guid Institution,CoachingFixtures.Actor User,Accounts Accounts);
     internal static async Task<Scenario> Seed(CoachingDbContext db,bool institution=true)
     {
         var student=Guid.NewGuid();var old=Guid.NewGuid();var next=Guid.NewGuid();var admin=Guid.NewGuid();var inst=Guid.NewGuid();
@@ -153,8 +153,8 @@ public sealed class DecisionResponsibilityAndPostponementTests
         if(institution)db.AddRange(CoachingInstitutionMembership.Create(inst,student,CoachingMemberRole.Student,admin),CoachingInstitutionMembership.Create(inst,old,CoachingMemberRole.Teacher,admin),CoachingInstitutionMembership.Create(inst,next,CoachingMemberRole.Teacher,admin));
         await db.SaveChangesAsync();db.ChangeTracker.Clear();return new(student,old,next,admin,inst,new(){UserId=old,Roles=["Teacher"]},new());
     }
-    internal static CoachingWeeklyReviewService Reviews(CoachingDbContext db,CurriculumManagementTests.Actor user,Accounts accounts,ICoachingEventPublisher? events=null)
-    {var access=new CoachingAccessPolicy(user);var directory=new OwnedCoachingDirectory(db,accounts,user);return new(db,access,new(access,directory,new CurriculumManagementTests.Scope()),directory,new Clock(),events??new CurriculumManagementTests.NoopPublisher());}
+    internal static CoachingWeeklyReviewService Reviews(CoachingDbContext db,CoachingFixtures.Actor user,Accounts accounts,ICoachingEventPublisher? events=null)
+    {var access=new CoachingAccessPolicy(user);var directory=new OwnedCoachingDirectory(db,accounts,user);return new(db,access,new(access,directory,new CoachingFixtures.Scope()),directory,new Clock(),events??new CoachingFixtures.NoopPublisher());}
     internal sealed class Clock:TimeProvider {public override DateTimeOffset GetUtcNow()=>Now;}
     internal sealed class Accounts:ICoachingAccountDirectory
     {

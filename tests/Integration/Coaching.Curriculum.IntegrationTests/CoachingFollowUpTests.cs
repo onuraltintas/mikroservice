@@ -16,10 +16,10 @@ using Microsoft.EntityFrameworkCore;
 namespace Coaching.Curriculum.IntegrationTests;
 public sealed class CoachingFollowUpTests
 {
- [CurriculumPostgresTests.LocalPostgresFact]
+ [CoachingPostgres.LocalPostgresFact]
  public async Task TeacherChangesNotifyOnceOnlyForPublishedWorkAndPreserveHistory()
  {
-  await using var pg=await CurriculumPostgresTests.Pg.Create();var f=pg.Data;await f.Seed();var plan=await f.Db.StudyPlanRevisions.SingleAsync();var teacher=Guid.NewGuid();var student=plan.StudentId;
+  await using var pg=await CoachingPostgres.Pg.Create();var f=pg.Data;await f.Seed();var plan=await f.Db.StudyPlanRevisions.SingleAsync();var teacher=Guid.NewGuid();var student=plan.StudentId;
   f.User.UserId=teacher;f.User.Roles=["Teacher"];var accounts=new Accounts(teacher);
   f.Db.AddRange(CoachingTeacherProfile.Create(teacher),CoachingStudentProfile.Create(student),CoachingTeacherStudentAssignment.Create(teacher,student,null,null,teacher));
   var task=StudyPlanTask.Create(plan,new(2027,1,5),"Matematik",30);task.Schedule(task.PlannedDate,1080);f.Db.Add(task);await f.Db.SaveChangesAsync();
@@ -42,10 +42,10 @@ public sealed class CoachingFollowUpTests
   f.User.UserId=student;f.User.Roles=["Student"];await service.MoveTasksAsync(plan.Id,new(rescheduled.Version,[task.Id],new(2027,1,8),1080));Assert.Equal(3,publisher.Messages.Count);
   Assert.Equal(history,JsonSerializer.Serialize(await f.Db.StudyPlanTasks.AsNoTracking().Where(x=>x.IsCompleted).ToArrayAsync()));Assert.Equal(outcomes,JsonSerializer.Serialize(await f.Db.Set<StudyPlanTaskOutcome>().AsNoTracking().ToArrayAsync()));
  }
- [CurriculumPostgresTests.LocalPostgresFact]
+ [CoachingPostgres.LocalPostgresFact]
  public async Task FollowUpFiltersBeforePagingAndRespectsTeacherScopeConsentStatusesAndDeadlineBoundary()
  {
-  await using var pg=await CurriculumPostgresTests.Pg.Create();var f=pg.Data;var teacher=Guid.NewGuid();var student=Guid.NewGuid();var hidden=Guid.NewGuid();var now=new DateTime(2027,1,5,12,0,0,DateTimeKind.Utc);
+  await using var pg=await CoachingPostgres.Pg.Create();var f=pg.Data;var teacher=Guid.NewGuid();var student=Guid.NewGuid();var hidden=Guid.NewGuid();var now=new DateTime(2027,1,5,12,0,0,DateTimeKind.Utc);
   f.User.UserId=teacher;f.User.Roles=["Teacher"];var accounts=new Accounts(teacher);
   f.Db.AddRange(CoachingTeacherProfile.Create(teacher),CoachingStudentProfile.Create(student),CoachingStudentProfile.Create(hidden),CoachingTeacherStudentAssignment.Create(teacher,student,null,null,teacher));
   Assignment Add(string title,DateTime due,Guid? owner=null,Guid? target=null){var a=Assignment.Create(owner??teacher,title,due);a.AssignToStudent(target??student);f.Db.Add(a);return a;}

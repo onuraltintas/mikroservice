@@ -12,10 +12,10 @@ namespace Coaching.Curriculum.IntegrationTests;
 
 public sealed class DecisionHandoffOutboxTests
 {
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task HandoffAndPostponementRollbackTogetherWithNotificationsAndRetryWithoutDuplicateHistory()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create();var s=await DecisionResponsibilityAndPostponementTests.Seed(pg.Db);
+        await using var pg=await CoachingPostgres.Pg.Create();var s=await DecisionResponsibilityAndPostponementTests.Seed(pg.Db);
         var week=new DateOnly(2026,10,5);var original=await DecisionResponsibilityAndPostponementTests.Reviews(pg.Db,s.User,s.Accounts).SaveDecisionAsync(s.Student,week,Guid.NewGuid(),new(null,"Korunan karar","",week.AddDays(10),"Planned"),default);
         var failure=new Failure();var services=new ServiceCollection();services.AddLogging();
         services.AddDbContext<CoachingDbContext>(o=>o.UseNpgsql(pg.Db.Database.GetConnectionString()).AddInterceptors(failure));
@@ -48,10 +48,10 @@ public sealed class DecisionHandoffOutboxTests
         Assert.Equal(future.DueOn,(await db.Set<WeeklyDecision>().AsNoTracking().SingleAsync()).DueOn);Assert.Equal(4,await db.Set<OutboxMessage>().CountAsync());
         await reviews.ChangeDeadlineAsync(s.Student,week,saved.Id,future,default);Assert.Equal(4,await db.Set<OutboxMessage>().CountAsync());
     }
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task InvitationHandoffFailureCanRetryInTheSameScopeWithoutLosingThePendingInvitation()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create();var s=await DecisionResponsibilityAndPostponementTests.Seed(pg.Db,false);
+        await using var pg=await CoachingPostgres.Pg.Create();var s=await DecisionResponsibilityAndPostponementTests.Seed(pg.Db,false);
         var week=new DateOnly(2026,10,5);await DecisionResponsibilityAndPostponementTests.Reviews(pg.Db,s.User,s.Accounts).SaveDecisionAsync(s.Student,week,Guid.NewGuid(),new(null,"Açık karar","",week.AddDays(10),"Planned"),default);
         var failure=new Failure();var services=new ServiceCollection();services.AddLogging();
         services.AddDbContext<CoachingDbContext>(o=>o.UseNpgsql(pg.Db.Database.GetConnectionString()).AddInterceptors(failure));

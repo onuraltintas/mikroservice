@@ -19,10 +19,10 @@ namespace Coaching.Curriculum.IntegrationTests;
 
 public sealed class StudentDailyAgendaTransportTests
 {
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task RealHttpRouteAuthorizesStudentBindsFiltersAndSerializesExactDestination()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create(); var student = Guid.NewGuid();
+        await using var pg = await CoachingPostgres.Pg.Create(); var student = Guid.NewGuid();
         pg.Data.User.UserId = student; pg.Data.User.Roles = ["Student"]; pg.Db.Add(CoachingStudentProfile.Create(student));
         var assignment = Assignment.Create(Guid.NewGuid(), "HTTP günlük iş", DateTime.UtcNow.AddDays(1));
         assignment.AssignToStudent(student); pg.Db.Add(assignment); await pg.Db.SaveChangesAsync();

@@ -6,13 +6,13 @@ namespace Coaching.Curriculum.IntegrationTests;
 
 public sealed class HistoricalTargetMigrationTests
 {
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public Task LegacyUniversityMigrationKeepsNullsAndRejectsDuplicates()=>Verify(true);
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public Task LegacySchoolMigrationKeepsNullsAndRejectsDuplicates()=>Verify(false);
     private static async Task Verify(bool university)
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create("0");var db=pg.Db;var migrator=db.GetService<IMigrator>();
+        await using var pg=await CoachingPostgres.Pg.Create("0");var db=pg.Db;var migrator=db.GetService<IMigrator>();
         const string previous="20261002082803_AddCoachingStudyCatalog",current="20261002091400_AddCoachingTargetCatalog";
         await db.Database.ExecuteSqlRawAsync(migrator.GenerateScript(previous,current));
         await db.Database.ExecuteSqlInterpolatedAsync($"""

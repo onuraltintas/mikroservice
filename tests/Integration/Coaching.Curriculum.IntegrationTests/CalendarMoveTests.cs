@@ -12,20 +12,20 @@ namespace Coaching.Curriculum.IntegrationTests;
 
 public sealed class CalendarMoveTests
 {
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task TimedManualMigrationPreservesOldCompletedRecordsAndCanBeAppliedTwice()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create("20261020065330_MebiLgsProgramCatalog");var f=pg.Data;await f.Seed(legacyPlanSchema: true);
+        await using var pg=await CoachingPostgres.Pg.Create("20261020065330_MebiLgsProgramCatalog");var f=pg.Data;await f.Seed(legacyPlanSchema: true);
         await f.Db.GetService<IMigrator>().MigrateAsync("20261017061920_WeeklyOutcomePlans");f.Db.ChangeTracker.Clear();
-        var before=JsonSerializer.Serialize(await CurriculumManagementTests.LegacyStudyTasks(f.Db).AsNoTracking().ToArrayAsync());
+        var before=JsonSerializer.Serialize(await CoachingFixtures.LegacyStudyTasks(f.Db).AsNoTracking().ToArrayAsync());
         await f.Db.Database.MigrateAsync();await f.Db.Database.MigrateAsync();f.Db.ChangeTracker.Clear();
         Assert.Equal(before,JsonSerializer.Serialize(await f.Db.StudyPlanTasks.AsNoTracking().ToArrayAsync()));
         Assert.Empty(await f.Db.Database.GetPendingMigrationsAsync());
     }
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task MoveIsAtomicVersionedAndKeepsOutcomeLinksAndCompletedHistory()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create();var f=pg.Data;await f.Seed();
+        await using var pg=await CoachingPostgres.Pg.Create();var f=pg.Data;await f.Seed();
         var revision=await f.Db.StudyPlanRevisions.SingleAsync();f.User.UserId=revision.StudentId;f.User.Roles=["Student"];
         var before=JsonSerializer.Serialize(await f.Db.StudyPlanTasks.AsNoTracking().SingleAsync());
         var topic=await f.Db.StudyCatalogTopics.SingleAsync();var lesson=topic.LessonId;
@@ -36,7 +36,7 @@ public sealed class CalendarMoveTests
         var original=await f.Db.Set<StudyPlanTaskOutcome>().SingleAsync();
         var link=StudyPlanTaskOutcome.Create(a.Id,original.OutcomeId,original.EstimateId,15,"Catalog");link.CaptureText("TEST.1","Korunan kazanım");
         f.Db.AddRange(a,b,other,link);await f.Db.SaveChangesAsync();f.Db.ChangeTracker.Clear();
-        var policy=new CoachingAccessPolicy(f.User);var service=new CoachingManualStudyPlanService(f.Db,policy,new CoachingAutomaticStudyPlanPreviewService(f.Db,policy, curriculum: CurriculumMirror.ExamsOf(f.Db)),new CurriculumManagementTests.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(f.Db));
+        var policy=new CoachingAccessPolicy(f.User);var service=new CoachingManualStudyPlanService(f.Db,policy,new CoachingAutomaticStudyPlanPreviewService(f.Db,policy, curriculum: CurriculumMirror.ExamsOf(f.Db)),new CoachingFixtures.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(f.Db));
         var plan=(await service.GetAsync(revision.Id))!;
         await Assert.ThrowsAsync<ArgumentNullException>(()=>service.MoveTasksAsync(plan.Id,null!));
         await Assert.ThrowsAsync<BusinessRuleException>(()=>service.MoveTasksAsync(plan.Id,new(plan.Version,[],new(2027,1,5),600)));
@@ -62,12 +62,12 @@ public sealed class CalendarMoveTests
         Assert.Equal(2,await f.Db.Set<StudyPlanTaskOutcome>().CountAsync());
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task ManualTimedDraftRejectsOverlapsAndAdjacentCardsRemainAllowed()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create();var f=pg.Data;await f.Seed();
+        await using var pg=await CoachingPostgres.Pg.Create();var f=pg.Data;await f.Seed();
         f.User.UserId=(await f.Db.StudyPlanRevisions.SingleAsync()).StudentId;f.User.Roles=["Student"];
-        var policy=new CoachingAccessPolicy(f.User);var service=new CoachingManualStudyPlanService(f.Db,policy,new CoachingAutomaticStudyPlanPreviewService(f.Db,policy, curriculum: CurriculumMirror.ExamsOf(f.Db)),new CurriculumManagementTests.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(f.Db));
+        var policy=new CoachingAccessPolicy(f.User);var service=new CoachingManualStudyPlanService(f.Db,policy,new CoachingAutomaticStudyPlanPreviewService(f.Db,policy, curriculum: CurriculumMirror.ExamsOf(f.Db)),new CoachingFixtures.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(f.Db));
         var a=new ManualStudyTaskInput(new(2027,1,4),"Matematik",30,null,false,PlannedStartMinute:1080);
         await Assert.ThrowsAsync<BusinessRuleException>(()=>service.CreateDraftAsync(new("Çakışan",[a,a with {Title="Türkçe"}])));
         var plan=await service.CreateDraftAsync(new("Öğretmenin hazırlayabileceği saatli plan",[a,a with {Title="Türkçe",PlannedStartMinute=1110}]));

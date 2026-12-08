@@ -12,7 +12,7 @@ public sealed class WeeklyReviewPrivacyTests
     [Theory, InlineData(false), InlineData(true)]
     public async Task ErasureIncludesOwnedWeeklyRecordsAndKeepsOtherStudentsAndExistingPlans(bool eraseTeacher)
     {
-        await using var f = new CurriculumManagementTests.Fixture(); await f.Seed();
+        await using var f = new CoachingFixtures.Fixture(); await f.Seed();
         var student = Guid.NewGuid(); var teacher = Guid.NewGuid(); var other = Guid.NewGuid(); var week = new DateOnly(2026, 10, 12);
         var reflection = WeeklyReflection.Create(student, week); reflection.Edit("Başardım", "", "Tekrar", 4);
         var otherReflection = WeeklyReflection.Create(other, week); otherReflection.Edit("Diğer öğrenci", "", "Tekrar", null);

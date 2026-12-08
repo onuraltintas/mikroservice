@@ -54,14 +54,14 @@ public sealed class PartialWorkAndReviewQueueTests
         Assert.Equal(1,report.ScheduledTasks);Assert.Equal(0,report.CompletedTasks);Assert.Equal(25,report.ActualMinutes);
         Assert.Equal(7,report.ActualQuestions);Assert.Equal(1,report.ActualQuestionTasks);Assert.Equal(60,report.PlannedMinutes);
     }
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task PartialSaveCompletionArchivedCorrectionAndExportPreserveAllPlanningAndAudit()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create();var f=pg.Data;await f.Seed();
+        await using var pg=await CoachingPostgres.Pg.Create();var f=pg.Data;await f.Seed();
         var plan=await pg.Db.StudyPlanRevisions.SingleAsync();var old=await pg.Db.StudyPlanTasks.SingleAsync();
         var task=StudyPlanTask.Create(plan,Week,"Kısmi",60);pg.Db.Add(task);await pg.Db.SaveChangesAsync();
         f.User.UserId=plan.StudentId;f.User.Roles=["Student"];
-        var access=new CoachingAccessPolicy(f.User);var service=new CoachingManualStudyPlanService(pg.Db,access,new CoachingAutomaticStudyPlanPreviewService(pg.Db,access, curriculum: CurriculumMirror.ExamsOf(pg.Db)),new CurriculumManagementTests.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(pg.Db));
+        var access=new CoachingAccessPolicy(f.User);var service=new CoachingManualStudyPlanService(pg.Db,access,new CoachingAutomaticStudyPlanPreviewService(pg.Db,access, curriculum: CurriculumMirror.ExamsOf(pg.Db)),new CoachingFixtures.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(pg.Db));
         var initialVersion=plan.Version;
         var view=await service.RecordRealizationAsync(plan.Id,task.Id,new(initialVersion,15,5,false),false);
         Assert.Equal(15,view.Tasks.Single(x=>x.Id==task.Id).ActualMinutes);
@@ -85,10 +85,10 @@ public sealed class PartialWorkAndReviewQueueTests
         Assert.Equal(10,view.Tasks.Single(x=>x.Id==task.Id).ActualMinutes);
         f.User.UserId=Guid.NewGuid();await Assert.ThrowsAsync<BusinessRuleException>(()=>service.RecordRealizationAsync(plan.Id,task.Id,new(view.Version,1,null,false,"Başka öğrenci"),true));
     }
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task QueuePersistsOlderWeeksAcknowledgesOnlyCurrentTeacherVersionAndReopensOnEditAndHandoff()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create();var student=Guid.NewGuid();var teacher=Guid.NewGuid();var next=Guid.NewGuid();
+        await using var pg=await CoachingPostgres.Pg.Create();var student=Guid.NewGuid();var teacher=Guid.NewGuid();var next=Guid.NewGuid();
         var service=await WeeklyReviewPostgresTests.Setup(pg,student,teacher);var user=pg.Data.User;
         user.UserId=student;user.Roles=["Student"];
         var reflection=await service.SaveReflectionAsync(Week.AddDays(-14),new(null,"İyi geçti","","Tekrar",4),default);
@@ -115,10 +115,10 @@ public sealed class PartialWorkAndReviewQueueTests
         var export=await new CoachingDataExportRepository(pg.Db).ExportStudentDataAsync(student,DateTimeOffset.UtcNow,default);Assert.Equal(2,export.WeeklyReflectionReviews!.Count);
         user.UserId=teacher;await Assert.ThrowsAsync<BusinessRuleException>(()=>service.ReviewReflectionAsync(student,week,new(reflection.Version,"Yetkisiz eski öğretmen"),default));
     }
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task MigrationPreservesOldRowsAndRefusesLossyDowngrade()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create("20261024203951_DecisionResponsibilityAndPostponement");
+        await using var pg=await CoachingPostgres.Pg.Create("20261024203951_DecisionResponsibilityAndPostponement");
         var id=Guid.NewGuid();var student=Guid.NewGuid();var planId=Guid.NewGuid();var now=DateTime.UtcNow;
         await pg.Db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO coaching.study_plan_revisions ("Id","StudentId","PlanId","RevisionNumber","Title","Status","IsActive","WasPublished","CreatedAt","Version") VALUES ({id},{student},{planId},1,'Eski',1,true,true,{now},0);
@@ -137,23 +137,23 @@ public sealed class PartialWorkAndReviewQueueTests
         Assert.Equal(1,history.GetArrayLength());Assert.Equal(45,history[0].GetProperty("PreviousMinutes").GetInt32());
         Assert.Equal(DateTime.UnixEpoch.AddTicks((now.Ticks-DateTime.UnixEpoch.Ticks)/10*10),await pg.Db.Database.SqlQueryRaw<DateTime>("""SELECT "CompletedAt" AS "Value" FROM coaching.study_plan_tasks""").SingleAsync());
     }
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task FailedProgressAndReviewWritesRollbackAndRetryInSameScopeWithoutDuplicateHistory()
     {
-        await using var pg=await CurriculumPostgresTests.Pg.Create();var student=Guid.NewGuid();var teacher=Guid.NewGuid();
+        await using var pg=await CoachingPostgres.Pg.Create();var student=Guid.NewGuid();var teacher=Guid.NewGuid();
         var reviews=await WeeklyReviewPostgresTests.Setup(pg,student,teacher);var user=pg.Data.User;user.UserId=student;user.Roles=["Student"];
         var reflection=await reviews.SaveReflectionAsync(Week,new(null,"İyi geçti","","Tekrar",4),default);
         var plan=StudyPlanRevision.Create(student,Guid.NewGuid(),1,"Plan");plan.Activate();var task=StudyPlanTask.Create(plan,Week,"Çalışma",60);
         pg.Db.AddRange(plan,task);await pg.Db.SaveChangesAsync();var version=plan.Version;
         var failure=new Failure();await using var db=new CoachingDbContext(new DbContextOptionsBuilder<CoachingDbContext>()
             .UseNpgsql(pg.Db.Database.GetConnectionString()).AddInterceptors(failure).Options);
-        var access=new CoachingAccessPolicy(user);var manual=new CoachingManualStudyPlanService(db,access,new CoachingAutomaticStudyPlanPreviewService(db,access, curriculum: CurriculumMirror.ExamsOf(db)),new CurriculumManagementTests.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(db));
+        var access=new CoachingAccessPolicy(user);var manual=new CoachingManualStudyPlanService(db,access,new CoachingAutomaticStudyPlanPreviewService(db,access, curriculum: CurriculumMirror.ExamsOf(db)),new CoachingFixtures.NoopPublisher(), curriculum: CurriculumMirror.ExamsOf(db));
         failure.Enabled=true;await Assert.ThrowsAsync<InvalidOperationException>(()=>manual.RecordRealizationAsync(plan.Id,task.Id,new(version,15,4,false),false));
         Assert.Null((await db.StudyPlanTasks.AsNoTracking().SingleAsync()).ActualMinutes);Assert.Equal(version,(await db.StudyPlanRevisions.AsNoTracking().SingleAsync()).Version);
         failure.Enabled=false;await manual.RecordRealizationAsync(plan.Id,task.Id,new(version,15,4,false),false);
         Assert.Single((await db.StudyPlanTasks.AsNoTracking().SingleAsync()).RealizationHistory);
         user.UserId=teacher;user.Roles=["Teacher"];var directory=new OwnedCoachingDirectory(db,new Accounts(),user);
-        var service=new CoachingWeeklyReviewService(db,access,new(access,directory,new CurriculumManagementTests.Scope()),directory,new Clock(),new CurriculumManagementTests.NoopPublisher());
+        var service=new CoachingWeeklyReviewService(db,access,new(access,directory,new CoachingFixtures.Scope()),directory,new Clock(),new CoachingFixtures.NoopPublisher());
         var evidence=(await service.GetAsync(student,Week,1,default)).Results!.Fingerprint;
         failure.Enabled=true;await Assert.ThrowsAsync<InvalidOperationException>(()=>service.ReviewReflectionAsync(student,Week,new(reflection.Version,"İnceleme yapıldı",evidence),default));
         Assert.Empty(await db.Set<WeeklyReflectionReview>().AsNoTracking().ToArrayAsync());

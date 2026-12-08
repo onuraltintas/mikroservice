@@ -1,17 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, mkdtempSync, mkdirSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, mkdtempSync, mkdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { spawnSync } from 'node:child_process';
 
-// ADR-003, step 4a (change feed): the curriculum service records each edit as one change set; Koçluk applies them to its
-// copy in order. The PostgreSQL rehearsal of the queries is tests/E2E/curriculum-import.postgres.test.mjs.
+// ADR-003, step 4a (change feed): the curriculum service records each edit as one change set. Since B4a Koçluk keeps no copy
+// and applies nothing (the shared client empties its cache on new change sets). The PostgreSQL rehearsal of the recording is
+// tests/E2E/curriculum-import.postgres.test.mjs.
 const repo = new URL('../../', import.meta.url);
 const read = path => readFileSync(new URL(path, repo), 'utf8');
 const generated = [
   'services/curriculum-service/Curriculum.Infrastructure/CurriculumChangeSql.cs',
-  'services/coaching-service/Coaching.Infrastructure/Catalogs/CurriculumApplySql.cs',
   'services/curriculum-service/Curriculum.Infrastructure/CurriculumChangeFunctionSql.cs',
 ];
 
@@ -38,35 +38,15 @@ test('the curriculum service records change sets in the edit\'s transaction, one
   assert.match(read('services/curriculum-service/Curriculum.API/Program.cs'), /AddScoped<CurriculumChangeRecorder>\(\)/);
 });
 
-test('Koçluk applies the feed only when turned on and started, in order, under one lock, never touching its own columns', () => {
-  const processor = read('services/coaching-service/Coaching.Infrastructure/Catalogs/CurriculumSyncProcessor.cs');
-  assert.match(processor, /pg_advisory_xact_lock/);
-  assert.match(processor, /CurriculumShadowOutcomes\.Match/);
-  assert.match(processor, /CurriculumApplyStatement\.Build\(upserts, deletes\)/, 'A change set is one statement (composite keys).');
-  const statement = read('services/coaching-service/Coaching.Infrastructure/Catalogs/CurriculumApplyStatement.cs');
-  assert.match(statement, /parts\.Add\(\$"d_\{i\} AS/);
-  assert.match(statement, /if \(list\.Prepare is not null\) parts\.Add/, 'Study records keep an outcome\'s old text.');
-  const apply = read(generated[1]);
-  assert.doesNotMatch(apply, /"ParentOutcomeId"/, 'Koçluk has no micro outcomes.');
-  assert.doesNotMatch(apply, /DELETE FROM coaching\.(study_catalog_topics|study_catalog_lessons|study_catalog_units|study_catalog_outcomes|study_catalog_exams|study_catalog_topic_outcomes)\b/);
-
+test('Koçluk no longer applies the feed: its copy, sync worker, client and admin endpoint are gone (ADR-003 B4a)', () => {
+  for (const path of ['services/coaching-service/Coaching.Infrastructure/Catalogs/CurriculumSyncProcessor.cs',
+    'services/coaching-service/Coaching.Infrastructure/Catalogs/CurriculumApplySql.cs',
+    'services/coaching-service/Coaching.Infrastructure/ExternalServices/CurriculumChangeFeedClient.cs',
+    'services/coaching-service/Coaching.API/Controllers/CoachingCurriculumSyncAdminController.cs'])
+    assert.equal(existsSync(new URL(path, repo)), false, `${path} is removed.`);
   const di = read('services/coaching-service/Coaching.Infrastructure/DependencyInjection.cs');
-  assert.match(di, /if \(configuration\.GetValue\("Curriculum:Sync:Enabled", false\)\)\s*\n\s*services\.AddHostedService<Coaching\.Infrastructure\.Catalogs\.CurriculumSyncWorker>\(\);/);
-  const client = read('services/coaching-service/Coaching.Infrastructure/ExternalServices/CurriculumChangeFeedClient.cs');
-  assert.match(client, /\/internal\/curriculum\/v1\/change-sets\?after=\{afterSequence\}&limit=100/);
-  assert.match(client, /InternalServiceAuthentication\.HeaderName/);
-
-  const controller = read('services/coaching-service/Coaching.API/Controllers/CoachingCurriculumSyncAdminController.cs');
-  assert.match(controller, /\[HasPermission\(PlatformPermissions\.Coaching\.ContentManage\)\]/);
-  assert.match(controller, /\[MfaCategory\(MfaOperationCategories\.Coaching\)\]/);
-  assert.match(controller, /\[Route\("api\/coaching-admin\/curriculum-sync"\)\]/);
-
-  const migration = read('services/coaching-service/Coaching.Infrastructure/Data/Migrations/20261207150000_CurriculumSyncLog.cs');
-  assert.match(migration, /name: "curriculum_sync_log"/);
-  assert.doesNotMatch(migration, /study_catalog|curriculum_versions|official_curriculum/);
-
-  assert.match(read('docker-compose.curriculum.yml'), /- Curriculum__Sync__Enabled=\$\{CURRICULUM_SYNC_ENABLED:-false\}/);
-  for (const file of ['docker-compose.yml', 'docker-compose.production.yml']) assert.doesNotMatch(read(file), /Curriculum__Sync/);
+  assert.doesNotMatch(di, /Curriculum:Sync|CurriculumSyncWorker|ICurriculumChangeFeed/);
+  for (const file of ['docker-compose.curriculum.yml', 'docker-compose.yml', 'docker-compose.production.yml']) assert.doesNotMatch(read(file), /Curriculum__Sync/);
   assert.match(read('.github/workflows/ci.yml'), /node --test tests\/E2E\/curriculum-sync\.contract\.test\.mjs/);
 });
 
@@ -74,7 +54,7 @@ test('content packs have the same recorder as a database function, created by a 
   const migration = read('services/curriculum-service/Curriculum.Infrastructure/Migrations/20261207160000_ChangeSetFunction.cs');
   assert.match(migration, /migrationBuilder\.Sql\(CurriculumChangeFunctionSql\.Create\)/);
   assert.match(migration, /migrationBuilder\.Sql\(CurriculumChangeFunctionSql\.Drop\)/);
-  const fn = read(generated[2]);
+  const fn = read(generated[1]);
   assert.match(fn, /LOCK TABLE curriculum\.change_sets IN SHARE ROW EXCLUSIVE MODE;/);
   assert.match(fn, /k NOT IN \('outcomeSources', 'yksScopes', 'editionLessonBindings', 'examSessions'\)/, 'Packs delete link rows and exam sessions only, never topic–outcome links.');
 });

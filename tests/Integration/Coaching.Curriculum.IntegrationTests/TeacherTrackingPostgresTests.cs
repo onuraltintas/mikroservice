@@ -14,10 +14,10 @@ namespace Coaching.Curriculum.IntegrationTests;
 
 public sealed class TeacherTrackingPostgresTests
 {
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task FiltersKindsBeforePagingAndPreservesCompletedWorkOutcomesAndGradedSubmissions()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create();
+        await using var pg = await CoachingPostgres.Pg.Create();
         var f = pg.Data; await f.Seed();
         var plan = await f.Db.StudyPlanRevisions.SingleAsync();
         var teacher = Guid.NewGuid(); var student = plan.StudentId;
@@ -71,10 +71,10 @@ public sealed class TeacherTrackingPostgresTests
         Assert.Empty((await Page()).Items);
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task HonorsSharingScopeAndValidatesFiltersWithoutWriting()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create(); var f = pg.Data;
+        await using var pg = await CoachingPostgres.Pg.Create(); var f = pg.Data;
         var teacher = Guid.NewGuid(); var student = Guid.NewGuid(); var hidden = Guid.NewGuid();
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         f.User.UserId = teacher; f.User.Roles = ["Teacher"];
@@ -101,10 +101,10 @@ public sealed class TeacherTrackingPostgresTests
         Assert.Equal(403, Assert.IsType<ObjectResult>(await api.Get(today, today)).StatusCode);
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task IncludesStudentsBeyondFirstHundredAndRefreshesAfterSubmissionAndGrade()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create(); var f = pg.Data;
+        await using var pg = await CoachingPostgres.Pg.Create(); var f = pg.Data;
         var teacher = Guid.NewGuid(); f.User.UserId = teacher; f.User.Roles = ["Teacher"];
         f.Db.Add(CoachingTeacherProfile.Create(teacher));
         Assignment? last = null;
@@ -137,10 +137,10 @@ public sealed class TeacherTrackingPostgresTests
         Assert.Equal(95m, (await f.Db.AssignmentStudents.AsNoTracking().SingleAsync(x => x.AssignmentId == last.Id)).Score);
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task UsesTurkeyDaysForStudyAndSubmissionsInsteadOfUtcCalendarDay()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create(); var f = pg.Data;
+        await using var pg = await CoachingPostgres.Pg.Create(); var f = pg.Data;
         var teacher = Guid.NewGuid(); var student = Guid.NewGuid();
         var now = new DateTimeOffset(2027, 1, 5, 21, 30, 0, TimeSpan.Zero); // Jan 6 00:30 in Istanbul.
         f.User.UserId = teacher; f.User.Roles = ["Teacher"];

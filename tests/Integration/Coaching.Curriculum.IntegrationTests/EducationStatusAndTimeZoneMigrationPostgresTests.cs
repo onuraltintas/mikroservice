@@ -15,10 +15,10 @@ public sealed class EducationStatusAndTimeZoneMigrationPostgresTests
 {
     private const string Previous = "20261114090000_CorrectHomeLocationNames", Current = "20261115090000_EducationStatusesAndIstanbulTime";
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task GraduatesPreparingForAgsBecomeUniversityGraduatesAndOthersKeepTheirEducation()
     {
-        await using var f = await CurriculumPostgresTests.Pg.Create(Previous);
+        await using var f = await CoachingPostgres.Pg.Create(Previous);
         Guid ags = Guid.NewGuid(), yds = Guid.NewGuid(), noContext = Guid.NewGuid(), student = Guid.NewGuid(), unknown = Guid.NewGuid(), agsStudent = Guid.NewGuid();
         await Profile(f.Db, ags, 2, null); await Context(f.Db, ags, 5, 2, null);
         await Profile(f.Db, yds, 2, null); await Context(f.Db, yds, 6, 2, null);
@@ -65,10 +65,10 @@ public sealed class EducationStatusAndTimeZoneMigrationPostgresTests
         Assert.Empty(await f.Db.Database.GetPendingMigrationsAsync());
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task EveryStoredZoneBecomesIstanbulAndStaysThere()
     {
-        await using var f = await CurriculumPostgresTests.Pg.Create(Previous);
+        await using var f = await CoachingPostgres.Pg.Create(Previous);
         Guid london = Guid.NewGuid(), istanbul = Guid.NewGuid(), plan = Guid.NewGuid(), oldPlan = Guid.NewGuid();
         var hoursLondon = Coaching.Domain.Entities.StudyAvailability.Create(london, "Europe/Istanbul");
         hoursLondon.ReplaceWindows([new(DayOfWeek.Monday, 1080, 1140)]);

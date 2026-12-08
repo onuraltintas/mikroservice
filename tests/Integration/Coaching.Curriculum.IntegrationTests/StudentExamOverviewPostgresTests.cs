@@ -12,10 +12,10 @@ public sealed class StudentExamOverviewPostgresTests
 {
     private static readonly DateTime Now = new(2026, 10, 31, 12, 0, 0, DateTimeKind.Utc);
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task OneListWithSourcesRanksTrendsAndSubjects()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create();
+        await using var pg = await CoachingPostgres.Pg.Create();
         var student = Guid.NewGuid(); var other = Guid.NewGuid(); var third = Guid.NewGuid(); var teacher = Guid.NewGuid();
         var institution = Guid.NewGuid(); var admin = Guid.NewGuid();
 
@@ -55,10 +55,10 @@ public sealed class StudentExamOverviewPostgresTests
         Assert.Equal("TAR", Assert.Single(subjects, x => x.Weakest).SectionCode); // 1.33 of 5 is the lowest share
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task OnlyViewersAllowedToReadTheStudentGetTheList()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create();
+        await using var pg = await CoachingPostgres.Pg.Create();
         var student = Guid.NewGuid(); var parent = Guid.NewGuid(); var otherParent = Guid.NewGuid();
         pg.Db.Add(Own(student, "Kendi denemem", Now.AddDays(-2), Tyt(20, 15, 1, 4)));
         await pg.Db.SaveChangesAsync(); pg.Db.ChangeTracker.Clear();
@@ -75,10 +75,10 @@ public sealed class StudentExamOverviewPostgresTests
         Assert.Empty(empty.Exams); Assert.Empty(empty.Trends); Assert.Empty(empty.Subjects);
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task BadgesShowHowFarTheStudentIs()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create();
+        await using var pg = await CoachingPostgres.Pg.Create();
         var student = Guid.NewGuid();
         pg.Db.AddRange(Own(student, "Deneme 1", Now.AddDays(-9), Tyt(20, 15, 1, 4)), Own(student, "Deneme 2", Now.AddDays(-5), Tyt(22, 15, 1, 4)),
             Own(student, "Deneme 3", Now.AddDays(-2), Tyt(24, 15, 1, 4)), Own(student, "Gelecek deneme", Now.AddDays(3), Tyt(24, 15, 1, 4)));

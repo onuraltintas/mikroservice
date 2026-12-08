@@ -27,7 +27,7 @@ public sealed class WeeklyProposalServiceTests
     private sealed record World(Guid Student, StudyCatalogLesson Math, StudyCatalogLesson Turkish, StudyCatalogTopic TurkishTopic);
 
     /// <summary>Matematik keeps 30 minutes of work after the seeded completed task; Türkçe has 180. Both are chosen (Derslerim).</summary>
-    private static async Task<World> Seed(CurriculumManagementTests.Fixture f, bool availability = true)
+    private static async Task<World> Seed(CoachingFixtures.Fixture f, bool availability = true)
     {
         await WeeklyOutcomePlanTests.Seed(f);
         var student = f.User.UserId!.Value; var math = await f.Db.StudyCatalogLessons.SingleAsync();
@@ -52,19 +52,19 @@ public sealed class WeeklyProposalServiceTests
         await f.Db.SaveChangesAsync();
         return new(student, math, turkish, topic);
     }
-    private static CoachingWeeklyProposalService Proposals(CurriculumManagementTests.Fixture f, CoachingStudyPlanAccess? staff = null, DateTimeOffset? now = null) =>
+    private static CoachingWeeklyProposalService Proposals(CoachingFixtures.Fixture f, CoachingStudyPlanAccess? staff = null, DateTimeOffset? now = null) =>
         new(f.Db, new CoachingAccessPolicy(f.User), new WeeklyStudyDraftTests.Catalog(f.Db), new FixedClock(now ?? Now), CurriculumMirror.ExamsOf(f.Db), staff);
-    private static CoachingWeeklyOutcomePlanService Plans(CurriculumManagementTests.Fixture f, DateTimeOffset? now = null) =>
+    private static CoachingWeeklyOutcomePlanService Plans(CoachingFixtures.Fixture f, DateTimeOffset? now = null) =>
         new(f.Db, new CoachingAccessPolicy(f.User), new WeeklyStudyDraftTests.Catalog(f.Db), new FixedClock(now ?? Now), CurriculumMirror.ExamsOf(f.Db));
     private static object? Body(IActionResult result, string name) { var value = ((ObjectResult)result).Value!; return value.GetType().GetProperty(name)!.GetValue(value); }
-    private static Coaching.API.Controllers.CoachingStaffStudyController StaffApi(CurriculumManagementTests.Fixture f, CoachingStudyPlanAccess staff) =>
+    private static Coaching.API.Controllers.CoachingStaffStudyController StaffApi(CoachingFixtures.Fixture f, CoachingStudyPlanAccess staff) =>
         new(null!, null!, staff, f.Db, null!, null!, null!, null!);
-    private static async Task<CoachingStudyPlanAccess> BecomeTeacher(CurriculumManagementTests.Fixture f, World world)
+    private static async Task<CoachingStudyPlanAccess> BecomeTeacher(CoachingFixtures.Fixture f, World world)
     {
         f.User.Roles = ["Teacher"]; f.User.UserId = Guid.NewGuid(); await Task.CompletedTask;
         return new(new CoachingAccessPolicy(f.User), new Identity(world.Student), f.Scope);
     }
-    private static async Task Apply(CurriculumManagementTests.Fixture f, WeeklyProposalView proposal)
+    private static async Task Apply(CoachingFixtures.Fixture f, WeeklyProposalView proposal)
     {
         var drafts = WeeklyStudyDraftTests.Service(f, new(f.Db));
         var draft = await f.Db.Set<WeeklyStudyDraft>().AsNoTracking().SingleOrDefaultAsync();
@@ -75,16 +75,16 @@ public sealed class WeeklyProposalServiceTests
     [Fact]
     public async Task ReplaceProposesTheNeededHoursForEveryChosenLesson_AndTheAppliedWeekFitsTheAnnualPreview()
     {
-        await using var f = new CurriculumManagementTests.Fixture(); await ProposeApplyAndPreview(f);
+        await using var f = new CoachingFixtures.Fixture(); await ProposeApplyAndPreview(f);
     }
 
-    [CurriculumPostgresTests.LocalPostgresFact]
+    [CoachingPostgres.LocalPostgresFact]
     public async Task TheAppliedProposalFitsTheAnnualPreviewOnPostgres()
     {
-        await using var pg = await CurriculumPostgresTests.Pg.Create(); await ProposeApplyAndPreview(pg.Data);
+        await using var pg = await CoachingPostgres.Pg.Create(); await ProposeApplyAndPreview(pg.Data);
     }
 
-    private static async Task ProposeApplyAndPreview(CurriculumManagementTests.Fixture f)
+    private static async Task ProposeApplyAndPreview(CoachingFixtures.Fixture f)
     {
         var world = await Seed(f); var before = await f.Db.Set<WeeklyStudyDraft>().AsNoTracking().SingleAsync();
         var proposal = await Proposals(f).ProposeAsync(new(WeeklyProposalMode.Replace), default);
@@ -120,7 +120,7 @@ public sealed class WeeklyProposalServiceTests
     [Fact]
     public async Task FillKeepsTheSavedCardsAndProposesOnlyInFreeTime_NothingIsSaved()
     {
-        await using var f = new CurriculumManagementTests.Fixture(); var world = await Seed(f);
+        await using var f = new CoachingFixtures.Fixture(); var world = await Seed(f);
         var before = await f.Db.Set<WeeklyStudyDraft>().AsNoTracking().SingleAsync();
         var proposal = await Proposals(f).ProposeAsync(new(), default);
 
@@ -137,7 +137,7 @@ public sealed class WeeklyProposalServiceTests
     [Fact]
     public async Task WithoutAvailabilityTheStudentIsAskedForHerHours_AnEmptyDraftIsFine()
     {
-        await using var f = new CurriculumManagementTests.Fixture(); await Seed(f, availability: false);
+        await using var f = new CoachingFixtures.Fixture(); await Seed(f, availability: false);
         var missing = await Assert.ThrowsAsync<StudyAvailabilityMissingException>(() => Proposals(f).ProposeAsync(new(), default));
         Assert.Equal("Önce müsait saatlerini kaydet.", missing.Message);
         var api = new Coaching.API.Controllers.WeeklyStudyDraftController(WeeklyStudyDraftTests.Service(f, new(f.Db)));
@@ -157,7 +157,7 @@ public sealed class WeeklyProposalServiceTests
     [Fact]
     public async Task TheTeacherSeesTheSameProposal()
     {
-        await using var f = new CurriculumManagementTests.Fixture(); var world = await Seed(f);
+        await using var f = new CoachingFixtures.Fixture(); var world = await Seed(f);
         var own = await Proposals(f).ProposeAsync(new(WeeklyProposalMode.Replace), default);
         f.User.Roles = ["Teacher"]; f.User.UserId = Guid.NewGuid();
         var staff = new CoachingStudyPlanAccess(new CoachingAccessPolicy(f.User), new Identity(world.Student), f.Scope);
@@ -172,7 +172,7 @@ public sealed class WeeklyProposalServiceTests
     [Fact]
     public async Task AYksStudentChoosesTheExamFocus_AGraduateGetsTenHoursADay()
     {
-        await using var f = new CurriculumManagementTests.Fixture(); var world = await Seed(f);
+        await using var f = new CoachingFixtures.Fixture(); var world = await Seed(f);
         // A lise graduate preparing for YKS (SAY): Matematik becomes a TYT lesson, Türkçe an AYT lesson she says she has studied
         // (a short refresh: 45 minutes; Matematik needs 30 + one 10-minute review).
         foreach (var (lesson, exam, test) in new[] { (world.Math, "TYT", "TYT.MAT"), (world.Turkish, "AYT", "AYT.EDB") })
@@ -215,7 +215,7 @@ public sealed class WeeklyProposalServiceTests
     [Fact]
     public async Task ATeacherProposesFromHerAnswersForAStudentWithoutStudyTimes_NothingIsSaved()
     {
-        await using var f = new CurriculumManagementTests.Fixture(); var world = await Seed(f, availability: false);
+        await using var f = new CoachingFixtures.Fixture(); var world = await Seed(f, availability: false);
         var studentApi = new Coaching.API.Controllers.WeeklyStudyDraftController(WeeklyStudyDraftTests.Service(f, new(f.Db)));
         // The student's own request has no answers: her saved study times are used, and a 404 has the same shape as the teacher's.
         var mine = await studentApi.Proposal(new(), Proposals(f), default);
@@ -252,7 +252,7 @@ public sealed class WeeklyProposalServiceTests
     [InlineData(WeeklyProposalMode.Fill, 2027, 5, 29)]
     public async Task ThePlanEndIsTheOneTheAppliedWeekGets(WeeklyProposalMode mode, int year, int month, int day)
     {
-        await using var f = new CurriculumManagementTests.Fixture(); var world = await Seed(f);
+        await using var f = new CoachingFixtures.Fixture(); var world = await Seed(f);
         var chemistry = StudyCatalogLesson.Create("test", "h2-chemistry", "Kimya", null, "TYT"); chemistry.SetActive(true); f.Db.Add(chemistry);
         (await f.Db.Set<StudyCatalogExam>().SingleAsync(x => x.Code == "TYT")).ReplaceSessions([new(null, new DateOnly(2027, 5, 30), "2027", null, null)]);
         (await f.Db.Set<StudyCatalogExam>().SingleAsync(x => x.Code == "LGS")).ReplaceSessions([new(null, new DateOnly(2027, 6, 13), "2027", null, null)]);
@@ -281,7 +281,7 @@ public sealed class WeeklyProposalServiceTests
     [InlineData(8)]
     public async Task AWeekWithoutShortageFitsTheAnnualPreview(int daysLater)
     {
-        await using var f = new CurriculumManagementTests.Fixture(); await Seed(f);
+        await using var f = new CoachingFixtures.Fixture(); await Seed(f);
         // The clock stands at 09:00 in Turkey: the study hours start then, so none of today's hours has passed (live test 16.11.2026, #4).
         (await f.Db.StudyAvailability.SingleAsync()).ReplaceWindows(WeeklyProposalEngine.Week.Select(day => new StudyAvailabilityWindow(day, 540, 1320)));
         await f.Db.SaveChangesAsync();
@@ -300,7 +300,7 @@ public sealed class WeeklyProposalServiceTests
     [Fact]
     public async Task InTheEveningTodayIsNotCountedAsAStudyDay()
     {
-        await using var f = new CurriculumManagementTests.Fixture(); await Seed(f);
+        await using var f = new CoachingFixtures.Fixture(); await Seed(f);
         (await f.Db.StudyAvailability.SingleAsync()).ReplaceWindows(WeeklyProposalEngine.Week.Select(day => new StudyAvailabilityWindow(day, 540, 1320)));
         await f.Db.SaveChangesAsync();
         var morning = await Proposals(f, now: Now).ProposeAsync(new(WeeklyProposalMode.Replace), default);
@@ -317,7 +317,7 @@ public sealed class WeeklyProposalServiceTests
     [Fact]
     public async Task OneDayBeforeTheEndTheNeedIsTheRemainingWork()
     {
-        await using var f = new CurriculumManagementTests.Fixture(); var world = await Seed(f);
+        await using var f = new CoachingFixtures.Fixture(); var world = await Seed(f);
         var proposal = await Proposals(f, now: Now.AddDays(8)).ProposeAsync(new(WeeklyProposalMode.Replace), default);
         Assert.Equal(1, proposal.WeeksUntilEnd);
         Assert.Equal((30, 180), (proposal.Lessons.Single(x => x.LessonId == world.Math.Id).NeededMinutes, proposal.Lessons.Single(x => x.LessonId == world.Turkish.Id).NeededMinutes));
@@ -327,7 +327,7 @@ public sealed class WeeklyProposalServiceTests
     [Fact]
     public async Task OnlyMissingStudyTimesGetTheTeachersStudyTimesMessage()
     {
-        await using var f = new CurriculumManagementTests.Fixture(); var world = await Seed(f, availability: false);
+        await using var f = new CoachingFixtures.Fixture(); var world = await Seed(f, availability: false);
         var staff = await BecomeTeacher(f, world); var api = StaffApi(f, staff);
         var missing = await api.WeeklyProposal(world.Student, new(), Proposals(f, staff), default);
         Assert.Equal("Öğrenci henüz çalışabileceği saatleri kaydetmemiş.", Body(missing, "message"));
@@ -346,7 +346,7 @@ public sealed class WeeklyProposalServiceTests
 
     private static (int Math, int Turkish) Need(WeeklyProposalView view, World world) =>
         (view.Lessons.Single(x => x.LessonId == world.Math.Id).NeededMinutes, view.Lessons.Single(x => x.LessonId == world.Turkish.Id).NeededMinutes);
-    private static Coaching.API.Controllers.WeeklyStudyDraftController StudentApi(CurriculumManagementTests.Fixture f) => new(WeeklyStudyDraftTests.Service(f, new(f.Db)));
+    private static Coaching.API.Controllers.WeeklyStudyDraftController StudentApi(CoachingFixtures.Fixture f) => new(WeeklyStudyDraftTests.Service(f, new(f.Db)));
 
     /// <summary>
     /// Review of PR #132 (B1, S4): every tempo option is the proposal the wizard will apply with that finishBy and mode: the same need,
@@ -365,7 +365,7 @@ public sealed class WeeklyProposalServiceTests
             Assert.True(option.FinishBy <= proposal.EndDate);
         }
     }
-    private static async Task FarExam(CurriculumManagementTests.Fixture f)
+    private static async Task FarExam(CoachingFixtures.Fixture f)
     {
         (await f.Db.Set<StudyCatalogExam>().SingleAsync(x => x.Code == "LGS")).ReplaceSessions([new(null, new DateOnly(2027, 8, 2), "2027", null, null)]);
         var context = await f.Db.StudentLearningContexts.SingleAsync(); f.Db.Entry(context).Property(x => x.TargetExamYear).CurrentValue = null;
@@ -377,7 +377,7 @@ public sealed class WeeklyProposalServiceTests
     [Fact]
     public async Task FinishByComputesTheNeedUntilThatDay_AndIsEchoed()
     {
-        await using var f = new CurriculumManagementTests.Fixture(); var world = await Seed(f);
+        await using var f = new CoachingFixtures.Fixture(); var world = await Seed(f);
         (await f.Db.StudyAvailability.SingleAsync()).ReplaceWindows([new(DayOfWeek.Monday, 1020, 1200), new(DayOfWeek.Tuesday, 1020, 1200)]);
         await f.Db.SaveChangesAsync();
         Task<WeeklyProposalView> Propose(DateOnly? finishBy) => Proposals(f).ProposeAsync(new(WeeklyProposalMode.Replace, FinishBy: finishBy), default);
@@ -403,7 +403,7 @@ public sealed class WeeklyProposalServiceTests
     [Fact]
     public async Task FinishByIsAtLeastSixDaysAwayAndNotAfterThePlanEnd()
     {
-        await using var f = new CurriculumManagementTests.Fixture(); var world = await Seed(f);
+        await using var f = new CoachingFixtures.Fixture(); var world = await Seed(f);
         const string Soon = "Bitiş tarihi bugünden en az 6 gün sonra olmalı.";
         foreach (var (day, message) in new[] { (new DateOnly(2027, 5, 29), Soon), (new DateOnly(2027, 5, 24), Soon),
                      (new DateOnly(2027, 6, 2), "Bitiş tarihi en geç 01.06.2027 olabilir; planın o gün bitiyor.") })
@@ -432,7 +432,7 @@ public sealed class WeeklyProposalServiceTests
     [Fact]
     public async Task TempoOptionsGiveThreeEndDatesWithTheirWeeklyNeedAndCapacity()
     {
-        await using var f = new CurriculumManagementTests.Fixture(); var world = await Seed(f); await FarExam(f);
+        await using var f = new CoachingFixtures.Fixture(); var world = await Seed(f); await FarExam(f);
         var draftBefore = await f.Db.Set<WeeklyStudyDraft>().AsNoTracking().SingleAsync();
 
         var view = await Proposals(f).TempoOptionsAsync(new(), default);
@@ -473,7 +473,7 @@ public sealed class WeeklyProposalServiceTests
     {
         // Tuesday 25 May: 7 days to 1 June; Dengeli 25 May + 6 = 31 May, Yoğun 25 May + 5 is raised to today + 6 = 31 May and merged
         // into Dengeli. Later every end is the plan end.
-        await using var f = new CurriculumManagementTests.Fixture(); await Seed(f);
+        await using var f = new CoachingFixtures.Fixture(); await Seed(f);
         var view = await Proposals(f, now: Now.AddDays(daysLater)).TempoOptionsAsync(new(), default);
         Assert.Equal(tempos, view.Options.Select(x => x.Tempo));
         Assert.Equal(days, view.Options.Select(x => x.FinishBy.Day));
@@ -486,7 +486,7 @@ public sealed class WeeklyProposalServiceTests
     [Fact]
     public async Task SavedCardsCountForTheTempoOptionsAsTheProposalCountsThem()
     {
-        await using var f = new CurriculumManagementTests.Fixture(); var world = await Seed(f); await FarExam(f);
+        await using var f = new CoachingFixtures.Fixture(); var world = await Seed(f); await FarExam(f);
         (await f.Db.StudyAvailability.SingleAsync()).ReplaceWindows([.. new[] { DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday }
             .Select(day => new StudyAvailabilityWindow(day, 1020, 1080))]);
         var draft = await f.Db.Set<WeeklyStudyDraft>().SingleAsync();
@@ -513,7 +513,7 @@ public sealed class WeeklyProposalServiceTests
     [Fact]
     public async Task WithSeveralExamsEveryOptionIsTheProposalForItsDate()
     {
-        await using var f = new CurriculumManagementTests.Fixture(); var world = await Seed(f);
+        await using var f = new CoachingFixtures.Fixture(); var world = await Seed(f);
         StudyCatalogLesson Lesson(string key, string name, string exam, int topics, int third)
         {
             var lesson = StudyCatalogLesson.Create("test", key, name, null, exam); lesson.SetActive(true);
@@ -557,7 +557,7 @@ public sealed class WeeklyProposalServiceTests
     [Fact]
     public async Task TempoOptionsSettleThePlanEndLikeTheProposalInEachMode()
     {
-        await using var f = new CurriculumManagementTests.Fixture(); var world = await Seed(f);
+        await using var f = new CoachingFixtures.Fixture(); var world = await Seed(f);
         var chemistry = StudyCatalogLesson.Create("test", "h4-chemistry", "Kimya", null, "TYT"); chemistry.SetActive(true); f.Db.Add(chemistry);
         (await f.Db.Set<StudyCatalogExam>().SingleAsync(x => x.Code == "TYT")).ReplaceSessions([new(null, new DateOnly(2027, 5, 30), "2027", null, null)]);
         (await f.Db.Set<StudyCatalogExam>().SingleAsync(x => x.Code == "LGS")).ReplaceSessions([new(null, new DateOnly(2027, 6, 13), "2027", null, null)]);
@@ -591,7 +591,7 @@ public sealed class WeeklyProposalServiceTests
     [Fact]
     public async Task AMatchingRoutineCapsEachDayAtItsBudget_ANonMatchingOneChangesNothing()
     {
-        await using var f = new CurriculumManagementTests.Fixture(); var world = await Seed(f);
+        await using var f = new CoachingFixtures.Fixture(); var world = await Seed(f);
         var hours = await f.Db.StudyAvailability.SingleAsync();
         // Weekdays 60 minutes, Wednesday off (a busy day), no weekend.
         var answers = StudyRoutineTests.Morning() with { WeekdayMinutes = 60, BusyDays = [DayOfWeek.Wednesday], BusyDaysOff = true,
@@ -628,7 +628,7 @@ public sealed class WeeklyProposalServiceTests
     [Fact]
     public async Task TheTeacherGetsTempoOptions_WithHerAnswersOnlyForAStudentWithoutStudyTimes()
     {
-        await using var f = new CurriculumManagementTests.Fixture(); var world = await Seed(f, availability: false);
+        await using var f = new CoachingFixtures.Fixture(); var world = await Seed(f, availability: false);
         var mine = await StudentApi(f).TempoOptions(new(), Proposals(f), default);
         Assert.Equal((404, (object?)false, (object?)"Önce müsait saatlerini kaydet."), (((ObjectResult)mine).StatusCode, Body(mine, "success"), Body(mine, "message")));
         var sent = await StudentApi(f).TempoOptions(new(Windows: [new(DayOfWeek.Monday, 1020, 1140)]), Proposals(f), default);
@@ -662,7 +662,7 @@ public sealed class WeeklyProposalServiceTests
     // Review of PR #136 (1): in Fill mode the proposal says whether proposing the whole week again (Replace, same inputs and finishBy)
     // would give time to a lesson that has none now, and names those lessons. One free hour a week: Türkçe (210) needs it more than
     // Matematik (60).
-    private static async Task<WeeklyProposalView> OneHourWithSaved(CurriculumManagementTests.Fixture f, StudyCatalogLesson saved, WeeklyProposalMode mode = WeeklyProposalMode.Fill)
+    private static async Task<WeeklyProposalView> OneHourWithSaved(CoachingFixtures.Fixture f, StudyCatalogLesson saved, WeeklyProposalMode mode = WeeklyProposalMode.Fill)
     {
         (await f.Db.StudyAvailability.SingleAsync()).ReplaceWindows([new(DayOfWeek.Monday, 1020, 1080)]);
         var draft = await f.Db.Set<WeeklyStudyDraft>().SingleAsync();
@@ -674,7 +674,7 @@ public sealed class WeeklyProposalServiceTests
     [Fact]
     public async Task AWeekSavedInAnotherOrderSaysTheWeekByNeedWouldGiveTimeToTheLessonsWithout()
     {
-        await using var f = new CurriculumManagementTests.Fixture(); var world = await Seed(f);
+        await using var f = new CoachingFixtures.Fixture(); var world = await Seed(f);
         var legacy = await OneHourWithSaved(f, world.Math);
         Assert.Empty(legacy.Slots);
         Assert.True(legacy.Lessons.Single(x => x.LessonId == world.Turkish.Id).NoTime);
@@ -690,7 +690,7 @@ public sealed class WeeklyProposalServiceTests
     [Fact]
     public async Task AWeekAlreadyByNeedDoesNotOfferTheWeekAgain_AndReplaceNeverDoes()
     {
-        await using var f = new CurriculumManagementTests.Fixture(); var world = await Seed(f);
+        await using var f = new CoachingFixtures.Fixture(); var world = await Seed(f);
         var kept = await OneHourWithSaved(f, world.Turkish);
         Assert.True(kept.Lessons.Single(x => x.LessonId == world.Math.Id).NoTime);
         Assert.False(kept.RebuildWouldHelp);
