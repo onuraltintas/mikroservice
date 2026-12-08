@@ -28,9 +28,8 @@ public sealed class StudentLearningContextConfiguration : IEntityTypeConfigurati
         b.HasKey(x => x.Id); b.HasIndex(x => x.StudentUserId).IsUnique(); b.Property(x => x.Version).IsConcurrencyToken();
         b.Property(x => x.PrimaryScoreType).HasMaxLength(10); b.Property(x => x.ForeignLanguage).HasMaxLength(30);
         b.HasOne<CoachingStudentProfile>().WithMany().HasForeignKey(x => x.StudentUserId).HasPrincipalKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
-        b.HasOne<CurriculumVersion>().WithMany().HasForeignKey(x => x.CurriculumVersionId).OnDelete(DeleteBehavior.Restrict);
-        // KM1: a session a student aims for cannot be deleted under them (the admin editor says how many chose it).
-        b.HasOne<StudyCatalogExamSession>().WithMany().HasForeignKey(x => x.TargetExamSessionId).OnDelete(DeleteBehavior.Restrict);
+        // ADR-003 B3.5: the curriculum is the curriculum service's; Koçluk keeps the id without a database link (the index stays).
+        b.HasIndex(x => x.CurriculumVersionId); b.HasIndex(x => x.TargetExamSessionId);
         b.HasMany(x => x.CoursePreferences).WithOne().HasForeignKey(x => x.ContextId).OnDelete(DeleteBehavior.Cascade);
         b.HasMany(x => x.TopicStates).WithOne().HasForeignKey(x => x.ContextId).OnDelete(DeleteBehavior.Cascade);
     }
@@ -41,7 +40,8 @@ public sealed class StudentCoursePreferenceConfiguration : IEntityTypeConfigurat
     {
         b.ToTable("student_course_preferences", t => t.HasCheckConstraint("ck_course_priority", "\"Priority\" BETWEEN 1 AND 5 AND (\"SelfReportedDifficulty\" IS NULL OR \"SelfReportedDifficulty\" BETWEEN 1 AND 5)"));
         b.HasKey(x => new { x.ContextId, x.LessonId });
-        b.HasOne<StudyCatalogLesson>().WithMany().HasForeignKey(x => x.LessonId).OnDelete(DeleteBehavior.Restrict);
+        // ADR-003 B3.5: the curriculum is the curriculum service's; Koçluk keeps the id without a database link (the index stays).
+        b.HasIndex(x => x.LessonId);
     }
 }
 public sealed class StudentTopicStateConfiguration : IEntityTypeConfiguration<StudentTopicState>
@@ -50,6 +50,7 @@ public sealed class StudentTopicStateConfiguration : IEntityTypeConfiguration<St
     {
         b.ToTable("student_topic_states", t => t.HasCheckConstraint("ck_topic_declaration", "\"DeclaredStatus\" BETWEEN 0 AND 2"));
         b.HasKey(x => new { x.ContextId, x.TopicId }); b.Property(x => x.Source).HasMaxLength(30);
-        b.HasOne<StudyCatalogTopic>().WithMany().HasForeignKey(x => x.TopicId).OnDelete(DeleteBehavior.Restrict);
+        // ADR-003 B3.5: the curriculum is the curriculum service's; Koçluk keeps the id without a database link (the index stays).
+        b.HasIndex(x => x.TopicId);
     }
 }

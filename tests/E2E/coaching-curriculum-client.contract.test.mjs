@@ -145,3 +145,18 @@ test('B3.4c: the weekly plan, the automatic plan and the student outcome list re
   // Plans and the personal export stay readable while the curriculum service is down.
   assert.match(read('services/coaching-service/Coaching.Infrastructure/StudyPlanning/CoachingManualStudyPlanService.cs'), /keepAll: true/);
 });
+
+test('B3.5: the student data keeps curriculum ids without database links to Koçluk\'s old copy', () => {
+  const configs = ['LearningContextConfigurations.cs', 'StudyOutcomeConfigurations.cs', 'StudyPlanConfigurations.cs']
+    .map(name => read(`services/coaching-service/Coaching.Infrastructure/Data/Configurations/${name}`)).join('\n');
+  // Only the old copy's own tables (B4 removes them) still link to each other.
+  for (const owner of ['StudentLearningContext', 'StudentCoursePreference', 'StudentTopicState', 'StudyPlanTaskOutcome'])
+    assert.doesNotMatch(configs.split(`IEntityTypeConfiguration<${owner}>`)[1].split('IEntityTypeConfiguration<')[0],
+      /HasOne<(StudyCatalog\w*|CurriculumVersion|OutcomeDurationEstimate)>/, owner);
+  assert.doesNotMatch(read('services/coaching-service/Coaching.Infrastructure/Data/Configurations/StudyPlanConfigurations.cs'), /HasOne<StudyCatalogTopic>/);
+  const migration = read('services/coaching-service/Coaching.Infrastructure/Data/Migrations/20261208110000_StudentDataWithoutCatalogLinks.cs');
+  assert.match(migration, /c\.contype = 'f'/);
+  for (const table of ['student_course_preferences', 'student_learning_contexts', 'student_topic_states', 'study_plan_tasks', 'study_plan_task_outcomes'])
+    assert.ok(migration.includes(`'coaching.${table}'::regclass`), table);
+  assert.match(migration, /DROP TRIGGER IF EXISTS guard_exam_catalog_references ON coaching\.exam_results/);
+});
