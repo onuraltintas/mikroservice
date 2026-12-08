@@ -199,11 +199,12 @@ public sealed class CoachingDataExportRepository(CoachingDbContext context, ICur
             routineView, routine is not null && routineView is null ? routine.AnswersJson : null,
             await context.Set<Coaching.Domain.Entities.StudyPlanPreferences>().AnyAsync(x => x.StudentId == studentId, cancellationToken)
                 ? await Coaching.Infrastructure.StudyPlanning.CoachingStudyPlanPreferencesService.ReadAsync(context, studentId, cancellationToken) : null,
-            await StudyResourcesAsync(context, studentId, taskRows, cancellationToken));
+            await StudyResourcesAsync(context, curriculum, studentId, taskRows, cancellationToken));
     }
 
     /// <summary>Schema 1.14 (KocApp uyumu, 22.11.2026): the student's resources, archived ones too, with the progress the plan shows.</summary>
-    private static async Task<Coaching.Application.StudyPlanning.StudentResourceView[]> StudyResourcesAsync(CoachingDbContext db, Guid studentId,
+    private static async Task<Coaching.Application.StudyPlanning.StudentResourceView[]> StudyResourcesAsync(CoachingDbContext db,
+        ICurriculumClient? curriculum, Guid studentId,
         IReadOnlyList<Coaching.Domain.Entities.StudyPlanTask> tasks, CancellationToken cancellationToken)
     {
         var resources = await db.Set<Coaching.Domain.Entities.StudentResource>().AsNoTracking().Where(x => x.StudentId == studentId)
@@ -215,12 +216,12 @@ public sealed class CoachingDataExportRepository(CoachingDbContext context, ICur
             x.ResourceId!.Value, x.ResourceFrom, x.ResourceTo, x.IsCompleted, x.SkippedAt != null, x.RevisionId == active)).ToArray();
         var topicIds = resources.SelectMany(x => x.Sections).Where(x => x.TopicId.HasValue).Select(x => x.TopicId!.Value).Distinct().ToArray();
         // ADR-003 B3.4b: topic names are the curriculum service's; the export goes out without them when it cannot answer.
-        var topics = await TopicNamesAsync(topicIds, cancellationToken);
+        var topics = await TopicNamesAsync(curriculum, topicIds, cancellationToken);
         return resources.Select(resource => Coaching.Infrastructure.StudyPlanning.CoachingStudentResourceService.View(resource,
             ranges.Where(x => x.ResourceId == resource.Id).ToArray(), topics)).ToArray();
     }
 
-    private async Task<IReadOnlyDictionary<Guid, string>> TopicNamesAsync(Guid[] ids, CancellationToken cancellationToken)
+    private static async Task<IReadOnlyDictionary<Guid, string>> TopicNamesAsync(ICurriculumClient? curriculum, Guid[] ids, CancellationToken cancellationToken)
     {
         if (curriculum is null || ids.Length == 0) return new Dictionary<Guid, string>();
         try { return await Coaching.Infrastructure.StudyPlanning.CoachingStudyCatalog.TopicNamesAsync(curriculum, ids, cancellationToken); }

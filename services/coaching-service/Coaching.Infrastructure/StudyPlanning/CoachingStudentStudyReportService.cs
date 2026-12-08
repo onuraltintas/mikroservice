@@ -17,13 +17,13 @@ public sealed class CoachingStudentStudyReportService(CoachingDbContext db, ICoa
     {
         if (staffAccess is null) throw new BusinessRuleException("Authorization.Forbidden", "Personel erişimi doğrulanamadı.");
         await staffAccess.RequireAsync(studentId, cancellationToken);
-        return await ReadAsync(db, studentId, fromDate, toDate, cancellationToken);
+        return await ReadAsync(db, curriculum, studentId, fromDate, toDate, cancellationToken);
     }
     public async Task<StudentStudyReport> GetAsync(DateOnly fromDate, DateOnly toDate, CancellationToken cancellationToken = default)
     {
         if (access.CurrentUserId is not { } student || !access.IsCurrentStudent(student))
             throw new BusinessRuleException("Authorization.Forbidden", "Bu rapor yalnız öğrencinin kendi hesabında kullanılabilir.");
-        return await ReadAsync(db, student, fromDate, toDate, cancellationToken);
+        return await ReadAsync(db, curriculum, student, fromDate, toDate, cancellationToken);
     }
 
     public const int MaxWeeks = 12;
@@ -53,7 +53,7 @@ public sealed class CoachingStudentStudyReportService(CoachingDbContext db, ICoa
         }).ToArray();
     }
 
-    internal static async Task<StudentStudyReport> ReadAsync(CoachingDbContext db, Guid student,
+    internal static async Task<StudentStudyReport> ReadAsync(CoachingDbContext db, ICurriculumClient? curriculum, Guid student,
         DateOnly fromDate, DateOnly toDate, CancellationToken cancellationToken)
     {
         StudyReportCalculator.ValidatePeriod(fromDate, toDate);
@@ -68,7 +68,8 @@ public sealed class CoachingStudentStudyReportService(CoachingDbContext db, ICoa
         var rows = await CoachingStudyWorkReports.ReadAsync(db,student,fromDate,toDate,cancellationToken);
         var report = CoachingStudyWorkReports.Calculate(fromDate,toDate,rows);
         var topicIds = report.Topics.Where(x => x.TopicId.HasValue).Select(x => x.TopicId!.Value).ToArray();
-        var names = await CoachingStudyCatalog.TopicNamesAsync(curriculum, topicIds, cancellationToken); // ADR-003 B3.4b
+        // ADR-003 B3.4b: topic names are the curriculum service's (a reader built without the client shows the topics unnamed).
+        var names = curriculum is null ? new Dictionary<Guid, string>() : await CoachingStudyCatalog.TopicNamesAsync(curriculum, topicIds, cancellationToken);
         var start = fromDate.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
         var end = toDate.ToDateTime(TimeOnly.MaxValue, DateTimeKind.Utc);
         var exams = await db.ExamResults.AsNoTracking()
