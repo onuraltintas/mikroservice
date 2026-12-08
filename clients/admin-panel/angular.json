@@ -38,6 +38,11 @@
                 "glob": "fonts/*.woff2",
                 "input": "node_modules/katex/dist",
                 "output": "vendor/katex"
+              },
+              {
+                "glob": "*.woff2",
+                "input": "node_modules/mathlive/fonts",
+                "output": "vendor/mathlive/fonts"
               }
             ],
             "styles": [

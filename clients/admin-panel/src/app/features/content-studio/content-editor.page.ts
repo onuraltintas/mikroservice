@@ -5,13 +5,13 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { firstValueFrom } from 'rxjs';
 import { BodyIssue, Classification, ContentItem, ContentMe, ContentStatus, ContentStudioService, ItemAction, JsonDoc, STATUS_LABELS, emptyClassification } from './content-studio.service';
-import { RichTextComponent } from './rich-text';
-import { INTERACTIONS, Interaction, InteractionEditorComponent, newInteraction } from './interaction-editor';
+import { RichTextComponent, slotsOf } from './rich-text';
+import { INTERACTIONS, Interaction, InteractionEditorComponent, newInteraction, slotKind } from './interaction-editor';
 import { ClassificationPickerComponent } from './classification-picker';
 import { QuestionPreviewComponent } from './question-preview';
 import { STUDIO_STYLES, problemIssues, problemText } from './studio-ui';
 
-type Part = { id: string; points: number; interaction: Interaction };
+type Part = { id: string; points: number; prompt?: JsonDoc; interaction: Interaction };
 type QuestionBody = { stem: JsonDoc; parts: Part[]; solution?: JsonDoc; hint?: JsonDoc } & Record<string, unknown>;
 type Tab = 'question' | 'classification' | 'details' | 'history';
 
@@ -54,7 +54,7 @@ type Tab = 'question' | 'classification' | 'details' | 'history';
               @if (!editable()) { <p class="muted">Bu sürüm {{ statusLabel(status()) }} durumunda; düzenlemek için {{ status() === 'Published' || status() === 'Approved' ? 'yeni taslak açın' : 'incelemeden geri gönderilmesini bekleyin' }}.</p> }
               @if (question(); as q) {
                 <div class="card"><h3>Soru kökü</h3>
-                  <app-rich-text label="Soru kökü" [value]="q.stem" [resolve]="resolver" [imagePicker]="picker" (changed)="patch({ stem: $event })" /></div>
+                  <app-rich-text label="Soru kökü" [value]="q.stem" [resolve]="resolver" [imagePicker]="picker" [slotTools]="q.parts.length === 1 ? kindOf(q.parts[0]) : null" (changed)="patch({ stem: $event })" /></div>
                 @for (p of q.parts; track p.id; let n = $index) {
                   <div class="card">
                     <div class="row"><h3>{{ q.parts.length > 1 ? (n + 1) + '. bölüm' : 'Yanıt' }}</h3><span class="spacer"></span>
@@ -63,7 +63,10 @@ type Tab = 'question' | 'classification' | 'details' | 'history';
                       <label>Puan<input type="number" min="0.5" max="100" step="0.5" [ngModel]="p.points" (ngModelChange)="setPart(n, { points: $event })"></label>
                       @if (q.parts.length > 1) { <button type="button" (click)="removePart(n)">Bölümü kaldır</button> }
                     </div>
-                    <app-interaction-editor [value]="p.interaction" [resolve]="resolver" (changed)="setPart(n, { interaction: $event })" />
+                    @if (q.parts.length > 1) {
+                      <app-rich-text [label]="(n + 1) + '. bölümün sorusu'" [compact]="true" [value]="p.prompt" [resolve]="resolver" [slotTools]="kindOf(p)" (changed)="setPart(n, { prompt: $event })" />
+                    }
+                    <app-interaction-editor [value]="p.interaction" [resolve]="resolver" [slots]="slotsFor(q, n)" [imagePicker]="picker" (changed)="setPart(n, { interaction: $event })" />
                   </div>
                 }
                 <div class="row"><button type="button" (click)="addPart()" [disabled]="q.parts.length >= 10">Bölüm ekle (çok bölümlü soru)</button></div>
@@ -238,6 +241,17 @@ export class ContentEditorPage implements OnInit {
     const q = this.question(); if (!q || !window.confirm('Bu bölüm silinsin mi?')) return;
     this.patch({ parts: q.parts.filter((_, i) => i !== index) });
   }
+  kindOf(part: Part) { return slotKind(part.interaction.type); }
+
+  /** The gaps and hottext a part can use: the stem's too when the question has one part (as the server reads them). */
+  slotsFor(q: QuestionBody, index: number) {
+    const sources = [q.parts.length === 1 ? q.stem : null, q.parts[index]?.prompt];
+    return {
+      gaps: sources.flatMap(d => slotsOf(d, 'gap')).map(x => x.id),
+      hottext: sources.flatMap(d => slotsOf(d, 'hottext'))
+    };
+  }
+
   setRaw(text: string) { try { const parsed = JSON.parse(text); if (parsed && typeof parsed === 'object') this.edit(parsed); } catch { /* keep typing */ } }
 
   private edit(body: Record<string, unknown>) {
