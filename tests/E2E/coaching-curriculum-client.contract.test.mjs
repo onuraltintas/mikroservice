@@ -116,7 +116,7 @@ test('B3.4b: topic search, practice exams, resources, reports, manual plans, pra
     'services/coaching-service/Coaching.Infrastructure/StudyPlanning/CoachingPracticeAdaptationService.cs',
     'services/coaching-service/Coaching.Infrastructure/Repositories/CoachingDataExportRepository.cs']) {
     const source = read(path);
-    assert.doesNotMatch(source, /StudyCatalog(Lessons|Topics|Units|Outcome|Exam)\b|CatalogUnitOrder/, path);
+    // Outcomes are B3.4c's.\n    assert.doesNotMatch(source, /StudyCatalog(Lessons|Topics|Units|Exam)\b|CatalogUnitOrder/, path);
     assert.match(source, /ICurriculumClient/, path);
   }
   // A missing curriculum service leaves only the topic names out of the personal data export.
@@ -129,6 +129,7 @@ test('B3.4c: the weekly plan, the automatic plan and the student outcome list re
     'services/coaching-service/Coaching.Infrastructure/StudyPlanning/CoachingAutomaticStudyPlanPreviewService.cs',
     'services/coaching-service/Coaching.Infrastructure/StudyPlanning/CoachingCompletedOutcomeCredits.cs',
     'services/coaching-service/Coaching.Infrastructure/StudyPlanning/StudyPlanOutcomeReader.cs',
+    'services/coaching-service/Coaching.Infrastructure/StudyPlanning/CoachingManualStudyPlanService.cs',
     'services/coaching-service/Coaching.API/Controllers/StudyOutcomeCatalogController.cs'])
     assert.doesNotMatch(read(path), /StudyCatalog(Lessons|Topics|Units|Outcome|TopicOutcome|YksScope)|OutcomeDurationEstimate|YksCatalogEligibility|CatalogUnitOrder/, path);
   const catalog = read('services/coaching-service/Coaching.Infrastructure/StudyPlanning/CoachingStudyCatalog.cs');
