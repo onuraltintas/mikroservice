@@ -233,6 +233,104 @@ public sealed class ContentApiTests : IAsyncLifetime
         Assert.DoesNotContain(id.ToString(), text);
     }
 
+    private static byte[] Workbook(params string[][] rows)
+    {
+        using var stream = new MemoryStream();
+        using (var document = DocumentFormat.OpenXml.Packaging.SpreadsheetDocument.Create(stream, DocumentFormat.OpenXml.SpreadsheetDocumentType.Workbook))
+        {
+            var workbook = document.AddWorkbookPart();
+            workbook.Workbook = new DocumentFormat.OpenXml.Spreadsheet.Workbook();
+            var sheet = workbook.AddNewPart<DocumentFormat.OpenXml.Packaging.WorksheetPart>();
+            var data = new DocumentFormat.OpenXml.Spreadsheet.SheetData();
+            foreach (var values in rows)
+                data.Append(new DocumentFormat.OpenXml.Spreadsheet.Row(values.Select(v => new DocumentFormat.OpenXml.Spreadsheet.Cell
+                {
+                    DataType = DocumentFormat.OpenXml.Spreadsheet.CellValues.InlineString,
+                    InlineString = new DocumentFormat.OpenXml.Spreadsheet.InlineString(new DocumentFormat.OpenXml.Spreadsheet.Text(v))
+                })));
+            sheet.Worksheet = new DocumentFormat.OpenXml.Spreadsheet.Worksheet(data);
+            workbook.Workbook.AppendChild(new DocumentFormat.OpenXml.Spreadsheet.Sheets(new DocumentFormat.OpenXml.Spreadsheet.Sheet
+            {
+                Id = workbook.GetIdOfPart(sheet), SheetId = 1, Name = "Sorular"
+            }));
+        }
+        return stream.ToArray();
+    }
+
+    private static MultipartFormDataContent ImportForm(byte[] workbook, string? fingerprint = null)
+    {
+        var form = new MultipartFormDataContent
+        {
+            { new ByteArrayContent(workbook), "file", "sorular.xlsx" },
+            { new StringContent(ContentSeed.EduivmeLibraryId.ToString()), "libraryId" },
+            { new StringContent(FakeCurriculum.Lesson.ToString()), "lessonId" },
+            { new StringContent(FakeCurriculum.Unit.ToString()), "unitId" },
+            { new StringContent(FakeCurriculum.Topic.ToString()), "topicId" },
+            { new StringContent("6"), "grade" },
+            { new StringContent("lgs"), "examCodes" }
+        };
+        if (fingerprint is not null) form.Add(new StringContent(fingerprint), "fingerprint");
+        return form;
+    }
+
+    // ADR-002 F1: Excel import (preview, all or nothing) and the student preview without answers.
+    [Fact]
+    public async Task Questions_come_from_a_spreadsheet_as_drafts_and_the_student_preview_has_no_answers()
+    {
+        var author = Client("Staff", "Permissions.Content.Author");
+        var template = await author.GetAsync("/api/content/v1/imports/questions/template");
+        Assert.Equal(HttpStatusCode.OK, template.StatusCode);
+        var templateBytes = await template.Content.ReadAsByteArrayAsync();
+        var fromTemplate = await Json(await author.PostAsync("/api/content/v1/imports/questions/preview", ImportForm(templateBytes)), HttpStatusCode.OK);
+        Assert.True(fromTemplate.GetProperty("canImport").GetBoolean(), fromTemplate.ToString());
+        Assert.Equal(2, fromTemplate.GetProperty("ready").GetInt32());
+
+        string[] header = ["Başlık", "Tür", "Soru", "A", "B", "C", "D", "E", "Doğru yanıt", "Çözüm", "Kazanım kodu", "Zorluk", "Bilişsel düzey", "Amaç"];
+        var good = Workbook(header,
+            ["Kesir 1", "Çoktan seçmeli", "1/2 + 1/4 = ?", "3/4", "2/6", "1/8", "", "", "A", "Paydaları eşitleyin.", "M.6.1.3.2", "2", "Uygulama", "Alıştırma"],
+            ["Kesir 2", "Çoklu seçim", "Hangileri 1/2'ye eşittir?", "2/4", "3/6", "1/3", "", "", "A,B", "", "", "3", "", ""],
+            ["Asal", "Doğru-Yanlış", "2 asal sayıdır.", "", "", "", "", "", "Doğru", "", "", "", "", ""],
+            ["Başkent", "Kısa yanıt", "Türkiye'nin başkenti?", "", "", "", "", "", "Ankara; ankara", "", "", "", "", ""]);
+        var preview = await Json(await author.PostAsync("/api/content/v1/imports/questions/preview", ImportForm(good)), HttpStatusCode.OK);
+        Assert.Equal((4, 4, true), (preview.GetProperty("total").GetInt32(), preview.GetProperty("ready").GetInt32(), preview.GetProperty("canImport").GetBoolean()));
+        var fingerprint = preview.GetProperty("fingerprint").GetString()!;
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await author.PostAsync("/api/content/v1/imports/questions", ImportForm(good, "eski"))).StatusCode);
+        var imported = await Json(await author.PostAsync("/api/content/v1/imports/questions", ImportForm(good, fingerprint)), HttpStatusCode.OK);
+        Assert.Equal(4, imported.GetProperty("created").GetInt32());
+        var first = imported.GetProperty("itemIds")[0].GetGuid();
+
+        var item = await Json(await author.GetAsync($"/api/content/v1/items/{first}"), HttpStatusCode.OK);
+        Assert.Equal("Draft", item.GetProperty("working").GetProperty("version").GetProperty("status").GetString());
+        Assert.Equal("M.6.1.3.2", item.GetProperty("classification").GetProperty("outcomes")[0].GetProperty("node").GetProperty("code").GetString());
+        Assert.Equal(0, item.GetProperty("reviewIssues").GetArrayLength());
+
+        var student = await author.GetStringAsync($"/api/content/v1/items/{first}/preview");
+        Assert.DoesNotContain("\"correct\"", student);
+        Assert.DoesNotContain("Paydaları eşitleyin", student);
+        Assert.Contains("3/4", student);
+        var withAnswers = await author.GetStringAsync($"/api/content/v1/items/{first}/preview?withAnswers=true");
+        Assert.Contains("\"correct\":\"A\"", withAnswers);
+        Assert.Contains("Paydaları eşitleyin", withAnswers);
+
+        var bad = Workbook(header,
+            ["Eksik", "Çoktan seçmeli", "Soru", "x", "", "", "", "", "B", "", "", "", "", ""],
+            ["Yanlış kod", "Doğru-Yanlış", "Soru", "", "", "", "", "", "Doğru", "", "X.9.9", "7", "", ""]);
+        var problems = await Json(await author.PostAsync("/api/content/v1/imports/questions/preview", ImportForm(bad)), HttpStatusCode.OK);
+        Assert.False(problems.GetProperty("canImport").GetBoolean());
+        var rows = problems.GetProperty("rows");
+        Assert.Contains("En az iki şık", rows[0].GetProperty("issues")[0].GetString());
+        Assert.Equal(2, rows[1].GetProperty("issues").GetArrayLength());
+        Assert.Equal(HttpStatusCode.BadRequest, (await author.PostAsync("/api/content/v1/imports/questions",
+            ImportForm(bad, problems.GetProperty("fingerprint").GetString()))).StatusCode);
+
+        var noColumns = await author.PostAsync("/api/content/v1/imports/questions/preview", ImportForm(Workbook(["Başlık", "Soru"], ["a", "b"])));
+        Assert.Equal(HttpStatusCode.BadRequest, noColumns.StatusCode);
+        Assert.Contains("Eksik sütun", await noColumns.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.Forbidden, (await Client("Staff", "Permissions.Content.Review").PostAsync("/api/content/v1/imports/questions/preview",
+            ImportForm(good))).StatusCode);
+    }
+
     private static async Task<JsonElement> Json(HttpResponseMessage response, HttpStatusCode expected)
     {
         var text = await response.Content.ReadAsStringAsync();
@@ -527,6 +625,15 @@ public sealed class ContentApiTests : IAsyncLifetime
                     issues.Add(new PlacementIssue($"outcomes[{i}]", "Curriculum.OutcomeArchived", $"{outcome.Code} kazanımı arşivlenmiş.", false));
             var nodes = classification.NodeIds.Where(Nodes.ContainsKey).Select(id => Nodes[id]).ToArray();
             return Task.FromResult(new PlacementCheck(issues.All(issue => !issue.Blocking), issues, nodes));
+        }
+
+        public Task<IReadOnlyDictionary<string, Guid>> OutcomeCodesAsync(Guid lessonId, CancellationToken cancellationToken)
+        {
+            if (Away) throw new CurriculumUnavailableException();
+            IReadOnlyDictionary<string, Guid> codes = lessonId == Lesson
+                ? new Dictionary<string, Guid>(StringComparer.OrdinalIgnoreCase) { ["M.6.1.3.2"] = Outcome }
+                : new Dictionary<string, Guid>();
+            return Task.FromResult(codes);
         }
     }
 }

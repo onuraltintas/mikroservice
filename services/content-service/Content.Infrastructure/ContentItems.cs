@@ -73,6 +73,15 @@ public sealed class ContentItems(ContentDbContext db, TimeProvider clock, ICurri
             ? ContentVersionResponse.From(version)
             : null;
 
+    public async Task<ContentPreviewResponse?> PreviewAsync(Guid id, int? versionNo, bool withAnswers, CancellationToken cancellationToken)
+    {
+        var item = await db.Items.AsNoTracking().Include(entry => entry.Versions).AsSplitQuery().FirstOrDefaultAsync(entry => entry.Id == id, cancellationToken);
+        if (item is null) return null;
+        var version = versionNo is { } number ? item.Versions.FirstOrDefault(v => v.VersionNo == number)
+            : item.OpenVersion ?? item.PublishedVersion ?? item.Versions.MaxBy(v => v.VersionNo);
+        return version is null ? null : ContentPreview.For(item, version, withAnswers);
+    }
+
     public async Task<ContentItemResponse> CreateAsync(CreateContentItemRequest request, Guid by, CancellationToken cancellationToken)
     {
         var library = await db.Libraries.AsNoTracking().FirstOrDefaultAsync(item => item.Id == request.LibraryId, cancellationToken)

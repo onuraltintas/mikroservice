@@ -21,6 +21,9 @@ public interface ICurriculumDirectory
     Task<IReadOnlyDictionary<Guid, CurriculumNode>> ResolveAsync(IEnumerable<Guid> ids, CancellationToken cancellationToken);
 
     Task<PlacementCheck> CheckAsync(ContentClassification classification, CancellationToken cancellationToken);
+
+    /// <summary>ADR-002 F1: a lesson's outcomes by code (Excel import names outcomes by their code); empty when the lesson is unknown.</summary>
+    Task<IReadOnlyDictionary<string, Guid>> OutcomeCodesAsync(Guid lessonId, CancellationToken cancellationToken);
 }
 
 /// <summary>curriculum-service could not be reached; the request that needed it can be retried later.</summary>

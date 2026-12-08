@@ -140,6 +140,8 @@ public interface IContentItems
     Task<ContentItemPage> ListAsync(ContentItemQuery query, CancellationToken cancellationToken);
     Task<ContentItemResponse?> GetAsync(Guid id, CancellationToken cancellationToken);
     Task<ContentVersionResponse?> GetVersionAsync(Guid id, int versionNo, CancellationToken cancellationToken);
+    /// <summary>The working version (or the given one) as the student sees it, or with its answers for the author.</summary>
+    Task<ContentPreviewResponse?> PreviewAsync(Guid id, int? versionNo, bool withAnswers, CancellationToken cancellationToken);
     Task<ContentItemResponse> CreateAsync(CreateContentItemRequest request, Guid by, CancellationToken cancellationToken);
     Task<ContentItemResponse> EditDraftAsync(Guid id, EditDraftRequest request, Guid by, CancellationToken cancellationToken);
     Task<ContentItemResponse> EditDetailsAsync(Guid id, EditItemDetailsRequest request, CancellationToken cancellationToken);

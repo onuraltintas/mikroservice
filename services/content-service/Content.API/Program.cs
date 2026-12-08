@@ -40,6 +40,7 @@ if (string.Equals(assetOptions.Provider, "S3", StringComparison.OrdinalIgnoreCas
 else
     builder.Services.AddSingleton<IAssetStorage, FileAssetStorage>();
 builder.Services.AddScoped<IContentAssets, ContentAssets>();
+builder.Services.AddScoped<IQuestionImports, QuestionImports>();
 builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(options => options.MultipartBodyLengthLimit = ContentEndpoints.MaxUploadBytes);
 // The curriculum lives in curriculum-service only; this service asks it (ADR-003 amendment, 07.12.2026).
 InternalServiceAuthentication.ValidateConfiguration(builder.Configuration);

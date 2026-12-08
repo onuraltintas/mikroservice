@@ -30,6 +30,18 @@ public sealed class CurriculumDirectory(ICurriculumClient curriculum) : ICurricu
             check.Nodes.Select(Map).ToArray());
     }
 
+    public async Task<IReadOnlyDictionary<string, Guid>> OutcomeCodesAsync(Guid lessonId, CancellationToken cancellationToken)
+    {
+        var bundle = await Ask(() => curriculum.GetLessonBundleAsync(lessonId, cancellationToken));
+        if (bundle is null) return new Dictionary<string, Guid>();
+        // Linked outcomes first: a code that appears in two programmes means the one linked to the lesson's topics.
+        var linked = bundle.Links.Select(x => x.OutcomeId).ToHashSet();
+        return bundle.Outcomes.Where(x => !x.IsArchived)
+            .OrderBy(x => linked.Contains(x.Id) ? 0 : 1)
+            .GroupBy(x => x.Code.Trim(), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First().Id, StringComparer.OrdinalIgnoreCase);
+    }
+
     private static CurriculumNode Map(SharedNode node) => new(node.Id, node.Kind, node.Code, node.Name, node.IsActive, node.Path,
         node.LessonId, node.GradeNumber, node.ExamCode, node.ParentOutcomeId);
 
