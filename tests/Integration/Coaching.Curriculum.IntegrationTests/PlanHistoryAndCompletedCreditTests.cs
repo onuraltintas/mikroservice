@@ -57,7 +57,7 @@ public sealed class PlanHistoryAndCompletedCreditTests
     public async Task CompletedAndPendingPinnedCreditsAreCappedAndOtherStudentsDoNotContribute()
     {
         await using var f=new CoachingFixtures.Fixture();var service=await WeeklyOutcomePlanTests.Seed(f);
-        var old=await f.Db.StudyPlanRevisions.SingleAsync();var topic=await f.Db.StudyCatalogTopics.SingleAsync();var outcome=await f.Db.Set<StudyCatalogOutcome>().SingleAsync();var estimate=await f.Db.Set<OutcomeDurationEstimate>().SingleAsync();
+        var old=await f.Db.StudyPlanRevisions.SingleAsync();var topic=f.Db.Catalog<StudyCatalogTopic>().Single();var outcome=f.Db.Catalog<StudyCatalogOutcome>().Single();var estimate=f.Db.Catalog<OutcomeDurationEstimate>().Single();
         var pinned=StudyPlanTask.Create(old,Input.StartDate,"Pinned",15,topic.Id,true);pinned.SetWeeklyPlacement(topic.LessonId,"Matematik",1080);
         var foreignPlan=StudyPlanRevision.Create(Guid.NewGuid(),Guid.NewGuid(),1,"Foreign");foreignPlan.Activate();
         var foreign=StudyPlanTask.Create(foreignPlan,Input.StartDate,"Foreign",60,topic.Id);foreign.Complete(600);
@@ -72,7 +72,7 @@ public sealed class PlanHistoryAndCompletedCreditTests
     public async Task NewCompletionInvalidatesPreviewAndRepeatedRenewalsNeverCreditTwice()
     {
         await using var f=new CoachingFixtures.Fixture();var service=await WeeklyOutcomePlanTests.Seed(f);
-        var old=await f.Db.StudyPlanRevisions.SingleAsync();var topic=await f.Db.StudyCatalogTopics.SingleAsync();var outcome=await f.Db.Set<StudyCatalogOutcome>().SingleAsync();var estimate=await f.Db.Set<OutcomeDurationEstimate>().SingleAsync();
+        var old=await f.Db.StudyPlanRevisions.SingleAsync();var topic=f.Db.Catalog<StudyCatalogTopic>().Single();var outcome=f.Db.Catalog<StudyCatalogOutcome>().Single();var estimate=f.Db.Catalog<OutcomeDurationEstimate>().Single();
         var task=StudyPlanTask.Create(old,new(2026,10,20),"Remaining",30,topic.Id);
         f.Db.AddRange(task,StudyPlanTaskOutcome.Create(task.Id,outcome.Id,estimate.Id,30,"Catalog"));await f.Db.SaveChangesAsync();
         var preview=await service.PreviewAsync(Input,default);Assert.Equal(30,preview.Schedule.Tasks.Sum(x=>x.Minutes));

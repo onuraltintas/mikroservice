@@ -28,7 +28,7 @@ public sealed class CalendarMoveTests
         await using var pg=await CoachingPostgres.Pg.Create();var f=pg.Data;await f.Seed();
         var revision=await f.Db.StudyPlanRevisions.SingleAsync();f.User.UserId=revision.StudentId;f.User.Roles=["Student"];
         var before=JsonSerializer.Serialize(await f.Db.StudyPlanTasks.AsNoTracking().SingleAsync());
-        var topic=await f.Db.StudyCatalogTopics.SingleAsync();var lesson=topic.LessonId;
+        var topic=f.Db.Catalog<StudyCatalogTopic>().Single();var lesson=topic.LessonId;
         var a=StudyPlanTask.Create(revision,new(2027,1,4),"Kazanım A",15,topic.Id);
         var b=StudyPlanTask.Create(revision,new(2027,1,4),"Kazanım B",45,topic.Id);
         var other=StudyPlanTask.Create(revision,new(2027,1,5),"Diğer ders",30,topic.Id);

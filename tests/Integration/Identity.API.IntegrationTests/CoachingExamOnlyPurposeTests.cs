@@ -1,3 +1,4 @@
+using Coaching.Curriculum.IntegrationTests;
 using Coaching.API.Controllers;
 using Coaching.Application.Authorization;
 using Coaching.Application.StudyPlanning;
@@ -64,7 +65,7 @@ public sealed class CoachingExamOnlyPurposeTests
         var hours = StudyAvailability.Create(f.Student, "Europe/Istanbul"); hours.ReplaceWindows([new(DayOfWeek.Monday, 1020, 1080)]);
         var revision = StudyPlanRevision.Create(f.Student, Guid.NewGuid(), 1, "Okul planım"); revision.Activate();
         var task = StudyPlanTask.Create(revision, new(2026, 10, 19), "Doğal sayılar", 30); task.Complete(25);
-        f.Db.AddRange(catalog, school, unit, topic, lgs, lgsUnit, lgsTopic, context, hours, revision, task);
+        TestCatalog.For(f.Db).AddRange(catalog, school, unit, topic, lgs, lgsUnit, lgsTopic); f.Db.AddRange(context, hours, revision, task);
         await f.Db.SaveChangesAsync(); f.Db.ChangeTracker.Clear();
 
         var view = await f.Service.GetAsync(default);

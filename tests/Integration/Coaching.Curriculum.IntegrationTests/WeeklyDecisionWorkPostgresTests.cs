@@ -125,7 +125,7 @@ public sealed class WeeklyDecisionWorkPostgresTests
     {
         await using var pg=await CoachingPostgres.Pg.Create();var f=await Setup(pg);var original=await pg.Db.Set<StudyPlanTaskOutcome>().AsNoTracking().SingleAsync();
         var task=StudyPlanTask.Create(f.Plan,new(2026,10,21),"Kazanım tekrarı",30,f.Completed.TopicId);task.Schedule(task.PlannedDate,540);
-        var outcome=await pg.Db.Set<StudyCatalogOutcome>().SingleAsync(x=>x.Id==original.OutcomeId);
+        var outcome=pg.Db.Catalog<StudyCatalogOutcome>().Single(x=>x.Id==original.OutcomeId);
         var link=StudyPlanTaskOutcome.Create(task.Id,original.OutcomeId,original.EstimateId,30,original.Origin);link.CaptureText(outcome.Code,outcome.Name);pg.Db.AddRange(task,link);await pg.Db.SaveChangesAsync();
         var row=await f.Service.SaveLinksAsync(f.Student,Week,f.Decision.Id,new(f.Decision.Version,task.Id,null),default);
         var before=JsonSerializer.Serialize(await pg.Db.Set<StudyPlanTaskOutcome>().AsNoTracking().OrderBy(x=>x.TaskId).ToArrayAsync());

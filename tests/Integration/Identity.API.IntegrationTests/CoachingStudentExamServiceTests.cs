@@ -1,3 +1,4 @@
+using Coaching.Curriculum.IntegrationTests;
 using System.Security.Claims;
 using Coaching.Application.Authorization;
 using Coaching.Application.StudyPlanning;
@@ -44,10 +45,10 @@ public sealed class CoachingStudentExamServiceTests(PostgresFixture postgres)
             var lesson = StudyCatalogLesson.Create("test", "l", "Math", 8, "LGS");
             var unit = StudyCatalogUnit.Create("test", "u", lesson.Id, "Unit", 0);
             var topic = StudyCatalogTopic.Create("test", "t", lesson.Id, unit.Id, "Topic", null, 0, 30);
-            db.AddRange(lesson, unit, topic);
-            db.Entry(lesson).Property(x => x.IsActive).CurrentValue = true;
-            db.Entry(unit).Property(x => x.IsActive).CurrentValue = true;
-            db.Entry(topic).Property(x => x.IsActive).CurrentValue = true;
+            TestCatalog.For(db).AddRange(lesson, unit, topic);
+            TestCatalog.Set(lesson, x => x.IsActive, true);
+            TestCatalog.Set(unit, x => x.IsActive, true);
+            TestCatalog.Set(topic, x => x.IsActive, true);
             await db.SaveChangesAsync(); db.ChangeTracker.Clear();
             var service = new CoachingStudentExamService(db, access, Coaching.Curriculum.IntegrationTests.CurriculumMirror.ExamsOf(db));
             var topicPage = await new CoachingTopicSearchService(Coaching.Curriculum.IntegrationTests.CurriculumMirror.ExamsOf(db)).SearchAsync(null, null, null, 1, 20);

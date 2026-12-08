@@ -43,7 +43,7 @@ public sealed class ExamTargetDateTests
         var student = Guid.NewGuid();
         var yds = StudyCatalogExam.Create("YDS", "YDS");
         yds.ReplaceSessions([new(null, new DateOnly(2026, 3, 22), "2026/1"), new(null, new DateOnly(2028, 3, 26), "2028/1")]);
-        f.Db.AddRange(yds, StudentLearningContext.Create(student, 2026, LearningPurpose.Yds, 2027, null, "English"));
+        TestCatalog.For(f.Db).AddRange(yds); f.Db.AddRange(StudentLearningContext.Create(student, 2026, LearningPurpose.Yds, 2027, null, "English"));
         await f.Db.SaveChangesAsync();
         var curriculum = CurriculumMirror.ExamsOf(f.Db); // ADR-003 B3.3: the sessions are the curriculum service's
         var july = new DateOnly(2027, 7, 10);

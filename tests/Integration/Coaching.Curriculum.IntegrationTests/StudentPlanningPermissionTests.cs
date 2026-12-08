@@ -2,6 +2,7 @@ using Coaching.Application.Authorization;
 using Coaching.Application.Interfaces;
 using Coaching.Application.StudyPlanning;
 using Coaching.API.Controllers;
+using Coaching.Domain.Entities;
 using Coaching.Domain.Profiles;
 using Coaching.Infrastructure.StudyPlanning;
 using EduPlatform.Shared.Contracts.Events.Coaching;
@@ -38,7 +39,7 @@ public sealed class StudentPlanningPermissionTests
         f.Db.Add(CoachingStudentProfile.Create(student));
         if (withTeacher) f.Db.Add(CoachingTeacherStudentAssignment.Create(teacher, student, null, null, teacher));
         await f.Db.SaveChangesAsync();
-        return (student, teacher, (await f.Db.StudyCatalogLessons.SingleAsync()).Id);
+        return (student, teacher, (f.Db.Catalog<StudyCatalogLesson>().Single()).Id);
     }
 
     private static CoachingWeeklyStudyDraftService Weekly(CoachingFixtures.Fixture f) => WeeklyStudyDraftTests.Service(f, new(f.Db));

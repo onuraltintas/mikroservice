@@ -96,7 +96,7 @@ public sealed class TeacherCalendarTests
         await Assert.ThrowsAsync<BusinessRuleException>(()=>plans.MoveForStudentAsync(Guid.NewGuid(),original.Id,new(corrected.Version,[future.Id],new(2027,1,6),600)));
         var moved=await plans.MoveForStudentAsync(student,original.Id,new(corrected.Version,[future.Id],new(2027,1,6),600));
         Assert.Equal(600,moved.Tasks.Single(t=>t.Id==future.Id).PlannedStartMinute);
-        var lesson=(await f.Db.StudyCatalogTopics.SingleAsync()).LessonId;
+        var lesson=(f.Db.Catalog<StudyCatalogTopic>().Single()).LessonId;
         var added=await plans.SaveCalendarForStudentAsync(student,original.Id,null,new(moved.Version,"Öğretmen ek çalışması",new(2027,1,8),600,30,lesson));
         var extra=added.Tasks.Single(t=>t.Title=="Öğretmen ek çalışması");
         var edited=await plans.SaveCalendarForStudentAsync(student,original.Id,extra.Id,new(added.Version,"Düzenlenen ek çalışma",new(2027,1,8),630,60,lesson));

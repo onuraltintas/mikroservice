@@ -1,3 +1,4 @@
+using Coaching.Curriculum.IntegrationTests;
 using Coaching.Application.Authorization;
 using Coaching.Application.StudyPlanning;
 using Coaching.Domain.Entities;
@@ -53,7 +54,7 @@ public sealed class CoachingLearningSetupTests
         wrongGrade.AssignCurriculum(catalog.Id); wrongGrade.SetActive(true);
         var unit = StudyCatalogUnit.Create("test", "unit", lesson.Id, "Sayılar", 1); unit.SetActive(true);
         var topic = StudyCatalogTopic.Create("test", "topic", lesson.Id, unit.Id, "Doğal sayılar", null, 1); topic.SetActive(true);
-        f.Db.AddRange(catalog, lesson, wrongGrade, unit, topic); await f.Db.SaveChangesAsync();
+        TestCatalog.For(f.Db).AddRange(catalog, lesson, wrongGrade, unit, topic); await f.Db.SaveChangesAsync();
         var saved = await f.Service.SaveAsync(new(null, 2026, LearningPurpose.Lgs, 2027, null, null, [], [], false), default);
         var choices = await f.Service.GetCatalogAsync(lesson.Id, 1, default);
         Assert.Single(choices.Lessons); Assert.Equal(1, choices.MissingDurationCount);
@@ -103,22 +104,22 @@ public sealed class CoachingLearningSetupTests
         await f.Grade(8);
         var catalog = CurriculumVersion.Create("test-2026", "Test programı", "v1", 2026, 2026, "Test kaynağı", null); catalog.SetPublished(true);
         var lesson = StudyCatalogLesson.Create("test", "math", "Matematik", 8, "LGS"); lesson.AssignCurriculum(catalog.Id); lesson.SetActive(true);
-        f.Db.AddRange(catalog, lesson);
+        TestCatalog.For(f.Db).AddRange(catalog, lesson);
         // (unit, the unit's own rank, its upper topics' ranks): only an admin-made unit has its own rank.
         foreach (var (name, own, ranks) in new (string, int?, int[])[] { ("Veri", null, [16, 17]), ("Uzay Geometri", null, [26]),
                      ("Kümeler", null, [7, 8]), ("Üçgenler", null, [18, 22]), ("Mantık", 6, [99]), ("Denklem ve Eşitsizlikler", null, [1, 5]) })
         {
-            var unit = StudyCatalogUnit.Create("test", name, lesson.Id, name, own); unit.SetActive(true); f.Db.Add(unit);
+            var unit = StudyCatalogUnit.Create("test", name, lesson.Id, name, own); unit.SetActive(true); TestCatalog.For(f.Db).Add(unit);
             foreach (var rank in ranks.Reverse())
             {
                 var parent = StudyCatalogTopic.Create("test", $"{name}-{rank}", lesson.Id, unit.Id, $"{name} {rank}", null, rank); parent.SetActive(true);
                 var child = StudyCatalogTopic.Create("test", $"{name}-{rank}-1", lesson.Id, unit.Id, $"{name} {rank}.1", parent.Id, 1, 20); child.SetActive(true);
-                f.Db.AddRange(parent, child);
+                TestCatalog.For(f.Db).AddRange(parent, child);
             }
         }
         // Review L4: a passive upper topic does not move its unit (Uzay Geometri stays last).
-        var uzay = f.Db.StudyCatalogUnits.Local.Single(x => x.Name == "Uzay Geometri");
-        f.Db.Add(StudyCatalogTopic.Create("test", "passive", lesson.Id, uzay.Id, "Pasif üst konu", null, 0));
+        var uzay = f.Db.Catalog<StudyCatalogUnit>().Single(x => x.Name == "Uzay Geometri");
+        TestCatalog.For(f.Db).Add(StudyCatalogTopic.Create("test", "passive", lesson.Id, uzay.Id, "Pasif üst konu", null, 0));
         await f.Db.SaveChangesAsync();
         await f.Service.SaveAsync(new(null, 2026, LearningPurpose.Lgs, 2027, null, null, [], [], false), default);
         var topics = (await f.Service.GetCatalogAsync(lesson.Id, 1, default)).Topics.Items;
@@ -136,7 +137,7 @@ public sealed class CoachingLearningSetupTests
         var catalog = CurriculumVersion.Create("test-2026", "Test programı", "v1", 2026, 2026, "Test kaynağı", null); catalog.SetPublished(true);
         var lesson = StudyCatalogLesson.Create("test", "math", "Matematik", 8, "LGS"); lesson.AssignCurriculum(catalog.Id); lesson.SetActive(true);
         var other = StudyCatalogLesson.Create("test", "turkish", "Türkçe", 8, "LGS"); other.AssignCurriculum(catalog.Id); other.SetActive(true);
-        f.Db.AddRange(catalog, lesson, other); await f.Db.SaveChangesAsync();
+        TestCatalog.For(f.Db).AddRange(catalog, lesson, other); await f.Db.SaveChangesAsync();
         var saved = await f.Service.SaveAsync(new(null, 2026, LearningPurpose.Lgs, 2027, null, null, [], [], false), default);
         var priority = await Assert.ThrowsAsync<LearningCourseException>(() => f.Service.SaveAsync(new(saved.Context!.Version, 2026, LearningPurpose.Lgs, 2027,
             null, null, [new(lesson.Id, 1, null), new(other.Id, 9, null)], [], false), default));
