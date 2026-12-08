@@ -57,10 +57,11 @@ public sealed class CoachingLearningSetupService(CoachingDbContext db, ICoaching
         if ((context is null || context.Purpose != r.Purpose) && !LearningPurposes.FitsEducation(r.Purpose, profile.EducationStatus, profile.GradeLevel))
             throw new ArgumentException(LearningPurposes.PurposeNotForEducationNotice);
         await ValidateSessionAsync(r, context, ct);
-        var curriculum = await ResolveCurriculum(candidate, ct);
-        var lessonQuery = Lessons(candidate).Where(x => x.CurriculumVersionId == (curriculum == null ? (Guid?)null : curriculum.Id) && x.CurriculumVersionId != null);
+        var catalog = Catalog;
+        var curriculum = await catalog.VersionAsync(candidate, ct);
+        var lessonList = await catalog.LessonsAsync(candidate, curriculum?.Id, ct);
         var ids = r.Courses.Select(x => x.LessonId).ToArray();
-        var fitting = await lessonQuery.Where(x => Enumerable.Contains(ids, x.Id)).Select(x => x.Id).ToArrayAsync(ct);
+        var fitting = lessonList.Where(x => ids.Contains(x.Id)).Select(x => x.Id).ToArray();
         if (fitting.Length != ids.Length)
         {
             // PR #128 review M2: one course that does not fit is named (Derslerim opens its row).
@@ -69,7 +70,7 @@ public sealed class CoachingLearningSetupService(CoachingDbContext db, ICoaching
             throw unfit.Length == 1 ? new LearningCourseException(unfit[0], message) : new ArgumentException(message);
         }
         var topicIds = r.Topics.Select(x => x.TopicId).ToArray();
-        if (await Topics(lessonQuery,candidate).CountAsync(x => Enumerable.Contains(topicIds, x.Id) && Enumerable.Contains(ids, x.LessonId), ct) != topicIds.Length)
+        if ((await catalog.TopicsAsync(lessonList, candidate, ct)).Count(x => topicIds.Contains(x.Id) && ids.Contains(x.LessonId)) != topicIds.Length)
             throw new ArgumentException("Seçilen derslere ait aktif konuları belirtin.");
         // Validate every selection before mutating tracked state.
         var target = context ?? candidate;
@@ -141,27 +142,24 @@ public sealed class CoachingLearningSetupService(CoachingDbContext db, ICoaching
     {
         if (context is null) return new(null, [], new([], 0, pageNumber, 50), 0, ["Önce çalışma amacınızı kaydedin."]);
         if (LearningPurposes.IsRetired(context.Purpose)) return new(null, [], new([], 0, pageNumber, 50), 0, [LearningPurposes.RetiredPurposeNotice]);
-        var curriculum = await ResolveCurriculum(context, ct);
-        var curriculumId = curriculum?.Id;
-        var lessons = Lessons(context).Where(x => curriculumId != null && x.CurriculumVersionId == curriculumId);
-        var eligibleTopics = Topics(lessons,context);
-        var choices = await lessons.OrderBy(x => x.Name).ThenBy(x => x.Id).Select(x => new LearningLessonView(x.Id, x.Name, x.GradeNumber, x.ExamCode,
-            eligibleTopics.Count(t => t.LessonId == x.Id), eligibleTopics.Count(t => t.LessonId == x.Id && t.EstimatedMinutes == null))).ToArrayAsync(ct);
-        var topicQuery = eligibleTopics.Where(x => lessonId != null && x.LessonId == lessonId);
-        var count = await topicQuery.CountAsync(ct);
+        // ADR-003 B3.4: the programme, lessons and topics are the curriculum service's (CoachingStudyCatalog keeps the old rules).
+        var catalog = Catalog;
+        var curriculum = await catalog.VersionAsync(context, ct);
+        var lessons = await catalog.LessonsAsync(context, curriculum?.Id, ct);
+        var eligibleTopics = await catalog.TopicsAsync(lessons, context, ct);
+        var choices = lessons.OrderBy(x => x.Name, CoachingStudyCatalog.TurkishOrder).ThenBy(x => x.Id).Select(x => new LearningLessonView(x.Id, x.Name,
+            x.GradeNumber, x.ExamCode, eligibleTopics.Count(t => t.LessonId == x.Id),
+            eligibleTopics.Count(t => t.LessonId == x.Id && t.Topic.EstimatedMinutes == null))).ToArray();
+        var topicQuery = eligibleTopics.Where(x => lessonId != null && x.LessonId == lessonId).ToArray();
+        var count = topicQuery.Length;
         // F2 #28: curriculum order. A sub-topic's rank counts within its parent, so it takes its parent's place in the unit first.
-        // G5 (#42): units in curriculum order (Catalogs.CatalogUnitOrder: own rank, else the first upper topic's rank).
-        var topicViews = await (from t in topicQuery
-            join l in db.StudyCatalogLessons on t.LessonId equals l.Id
-            join u in db.StudyCatalogUnits on t.UnitId equals u.Id
-            join r in Catalogs.CatalogUnitOrder.Ranks(db) on u.Id equals r.UnitId
-            join p in db.StudyCatalogTopics on t.ParentId equals (Guid?)p.Id into parents
-            from p in parents.DefaultIfEmpty()
-            orderby r.Unranked, r.Rank, r.Name, u.Id, p == null ? t.DisplayOrder : p.DisplayOrder, p == null ? t.Id : p.Id, t.DisplayOrder, t.Id
-            select new StudyTopicView(t.Id, t.Name, l.Name, u.Name, l.GradeNumber, l.ExamCode, t.EstimatedMinutes, l.Id))
-            .Skip((pageNumber - 1) * 50).Take(50).ToArrayAsync(ct);
+        // G5 (#42): units in curriculum order (own rank, else the first upper topic's rank).
+        var topicViews = CoachingStudyCatalog.InCurriculumOrder(topicQuery)
+            .Select(x => new StudyTopicView(x.Id, x.Topic.Name, x.Lesson.Name, x.Unit.Name, x.Lesson.GradeNumber, x.Lesson.ExamCode,
+                x.Topic.EstimatedMinutes, x.LessonId))
+            .Skip((pageNumber - 1) * 50).Take(50).ToArray();
         var missing = choices.Sum(x => x.MissingDurationCount);
-        return new(curriculum, choices, new(topicViews, count, pageNumber, 50), missing,
+        return new(View(curriculum), choices, new(topicViews, count, pageNumber, 50), missing,
             curriculum is null ? ["Bu eğitim yılı ve kapsam için yayımlanmış ders kataloğu bulunamadı. Mevcut planlarınızı kullanabilirsiniz."]
             : missing > 0 ? ["Bazı konuların tahmini çalışma süresi eksik. Plan önizlemesinde süre belirtmeniz gerekecek."] : []);
     }
@@ -169,26 +167,11 @@ public sealed class CoachingLearningSetupService(CoachingDbContext db, ICoaching
     private IQueryable<StudentLearningContext> Context(Guid student) => db.StudentLearningContexts
         .Include(x => x.CoursePreferences).Include(x => x.TopicStates).Where(x => x.StudentUserId == student);
 
-    // KM8: only exam purposes have lessons; the grade-based School/General branches are gone with the school lessons.
-    private IQueryable<StudyCatalogLesson> Lessons(StudentLearningContext c) => Lessons(db, c);
-    private static IQueryable<StudyCatalogLesson> Lessons(CoachingDbContext db, StudentLearningContext c)
-    {
-        var query = db.StudyCatalogLessons.AsNoTracking().Where(x => x.IsActive);
-        var yksTopics=YksCatalogEligibility.Topics(db,c);
-        return c.Purpose switch
-        {
-            LearningPurpose.Lgs => query.Where(x => x.ExamCode == "LGS"),
-            LearningPurpose.Yks => query.Where(x => yksTopics.Any(t=>t.LessonId==x.Id&&t.IsActive)),
-            LearningPurpose.Ags or LearningPurpose.Yds => ByExam(query, LearningPurposes.LessonExamCodes(c.Purpose, c.PrimaryScoreType)),
-            // KM6: a YÖKDİL student sees the lesson of their own field (source id = field code) and any shared lesson.
-            LearningPurpose.Yokdil => ByExam(query, LearningPurposes.LessonExamCodes(c.Purpose))
-                .Where(x => c.PrimaryScoreType == null || x.SourceId == c.PrimaryScoreType || !x.SourceId.StartsWith("YOKDIL_")),
-            _ => query.Where(x => false)
-        };
-    }
+    /// <summary>ADR-003 B3.4: the study catalog of this request, read from the curriculum service.</summary>
+    private CoachingStudyCatalog Catalog => new(Curriculum);
 
-    private static IQueryable<StudyCatalogLesson> ByExam(IQueryable<StudyCatalogLesson> query, IReadOnlyList<string> codes)
-    { var exams = codes.ToArray(); return query.Where(x => x.ExamCode != null && Enumerable.Contains(exams, x.ExamCode)); }
+    private static LearningCurriculumView? View(CurriculumVersionInfo? x) => x is null ? null
+        : new(x.Id, x.Code, x.Name, x.VersionLabel, x.ValidFromYear, x.ValidToYear, x.Source, x.SourceUrl, x.IsPublished);
 
     /// <summary>
     /// KM1: the chosen session must be an upcoming session of the purpose's own, active exam in the target year. G2 (#40): without a
@@ -232,23 +215,6 @@ public sealed class CoachingLearningSetupService(CoachingDbContext db, ICoaching
             .Select(x => new LearningExamSessionView(x.Id, x.ExamCode, x.ExamName, x.Date, x.Label, x.ApplicationStart, x.ApplicationEnd)).ToArray();
     }
 
-    private IQueryable<StudyCatalogTopic> Topics(IQueryable<StudyCatalogLesson> lessons,StudentLearningContext? context) =>
-        from t in YksCatalogEligibility.Topics(db,context).AsNoTracking()
-        join u in db.StudyCatalogUnits on new { t.UnitId, t.LessonId } equals new { UnitId = u.Id, u.LessonId }
-        where t.IsActive && u.IsActive && lessons.Any(l => l.Id == t.LessonId)
-            && !db.StudyCatalogTopics.Any(child => child.ParentId == t.Id)
-            && (t.ParentId == null || db.StudyCatalogTopics.Any(parent => parent.Id == t.ParentId && parent.IsActive))
-        select t;
-
-    private Task<CurriculumVersion?> ResolveCurriculum(StudentLearningContext c, CancellationToken ct) => ResolveCurriculum(db, c, ct);
-    private static Task<CurriculumVersion?> ResolveCurriculum(CoachingDbContext db, StudentLearningContext c, CancellationToken ct)
-    {
-        var lessons = Lessons(db, c);
-        return db.CurriculumVersions.AsNoTracking().Where(x => x.IsPublished && x.ValidFromYear <= c.AcademicYearStart
-            && x.ValidToYear >= c.AcademicYearStart && lessons.Any(l => l.CurriculumVersionId == x.Id))
-            .OrderByDescending(x => x.ValidFromYear).ThenBy(x => x.Code).FirstOrDefaultAsync(ct);
-    }
-
     private async Task<LearningSetupView> View(StudentLearningContext? c, CoachingStudentProfile p, CancellationToken ct)
     {
         var missing = new List<string>(); var warnings = new List<string>();
@@ -261,15 +227,16 @@ public sealed class CoachingLearningSetupService(CoachingDbContext db, ICoaching
         if (LearningPurposes.IsRetired(c.Purpose) || !fits || p.EducationStatus != c.EducationStatus || p.GradeLevel != c.GradeLevel) missing.Add("Purpose");
         var hours = await db.StudyAvailability.AsNoTracking().SingleOrDefaultAsync(x => x.StudentId == p.UserId, ct);
         if (hours is null || hours.Windows.Count == 0) missing.Add("Availability");
-        var curriculum = await ResolveCurriculum(c, ct);
+        var catalog = Catalog;
+        var curriculum = await catalog.VersionAsync(c, ct);
         if (curriculum is null || curriculum.Id != c.CurriculumVersionId) missing.Add("Catalog");
-        var lessonQuery = Lessons(c).Where(x => x.CurriculumVersionId == c.CurriculumVersionId && x.CurriculumVersionId != null);
+        var lessonList = await catalog.LessonsAsync(c, c.CurriculumVersionId, ct);
         var ids = c.CoursePreferences.Select(x => x.LessonId).ToArray();
-        var eligibleTopics = Topics(lessonQuery,c);
-        if (ids.Length == 0 || await lessonQuery.CountAsync(x => Enumerable.Contains(ids, x.Id), ct) != ids.Length
-            || await lessonQuery.AnyAsync(x => Enumerable.Contains(ids, x.Id) && !eligibleTopics.Any(t => t.LessonId == x.Id), ct)) missing.Add("Courses");
+        var eligibleTopics = await catalog.TopicsAsync(lessonList, c, ct);
+        if (ids.Length == 0 || lessonList.Count(x => ids.Contains(x.Id)) != ids.Length
+            || lessonList.Any(x => ids.Contains(x.Id) && !eligibleTopics.Any(t => t.LessonId == x.Id))) missing.Add("Courses");
         if (!c.StartingStatusReviewed) missing.Add("Starting");
-        if (await Topics(lessonQuery,c).AnyAsync(x => Enumerable.Contains(ids, x.LessonId) && x.EstimatedMinutes == null, ct))
+        if (eligibleTopics.Any(x => ids.Contains(x.LessonId) && x.Topic.EstimatedMinutes == null))
             warnings.Add("Seçilen derslerde çalışma süresi eksik konular var; önizlemede süre girin.");
         if (missing.Contains("Catalog")) warnings.Add("Uygun yayımlanmış katalog eksik veya değişmiş. Mevcut planlarınıza erişebilirsiniz.");
         return new(c, missing.FirstOrDefault() ?? "Preview", missing.Count == 0, missing, warnings)
@@ -282,12 +249,14 @@ public sealed class CoachingLearningSetupService(CoachingDbContext db, ICoaching
     /// curriculum is resolved again as a save of the settings would. Whether the exam still fits is shown by the settings
     /// (<see cref="LearningSetupView.PurposeNotForEducation"/>); nothing is saved here.
     /// </summary>
-    public static async Task SyncEducationAsync(CoachingDbContext db, CoachingStudentProfile profile, CancellationToken ct)
+    public static async Task SyncEducationAsync(CoachingDbContext db, ICurriculumClient? curriculum, CoachingStudentProfile profile, CancellationToken ct)
     {
         var context = await db.StudentLearningContexts.SingleOrDefaultAsync(x => x.StudentUserId == profile.UserId, ct);
         if (context is null || context.EducationStatus == profile.EducationStatus && context.GradeLevel == profile.GradeLevel) return;
         context.SetEducation(profile.EducationStatus, profile.GradeLevel, LearningPurposes.IsRetired(context.Purpose)
-            ? context.CurriculumVersionId : (await ResolveCurriculum(db, context, ct))?.Id);
+            ? context.CurriculumVersionId
+            : (await new CoachingStudyCatalog(curriculum ?? throw new InvalidOperationException("The curriculum client is not registered."))
+                .VersionAsync(context, ct))?.Id);
     }
 
     private async Task<CoachingStudentProfile> RequireStudent(CancellationToken ct)

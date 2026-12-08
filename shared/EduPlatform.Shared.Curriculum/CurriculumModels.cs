@@ -5,7 +5,13 @@ namespace EduPlatform.Shared.Curriculum;
 
 public sealed record CurriculumExam(Guid Id, string Code, string Name, int DisplayOrder, bool IsActive);
 
-public sealed record CurriculumLesson(Guid Id, string Name, int? GradeNumber, string? ExamCode, Guid? CurriculumVersionId, bool IsActive);
+/// <param name="SourceId">The lesson's id at its source (a YÖKDİL lesson's field code, e.g. YOKDIL_SAGLIK).</param>
+public sealed record CurriculumLesson(Guid Id, string Name, int? GradeNumber, string? ExamCode, Guid? CurriculumVersionId, bool IsActive,
+    string? SourceId = null);
+
+/// <summary>A curriculum programme with the academic years it is valid for.</summary>
+public sealed record CurriculumVersionInfo(Guid Id, string Code, string Name, string VersionLabel, int ValidFromYear, int ValidToYear,
+    string Source, string? SourceUrl, bool IsPublished);
 
 /// <summary>A node by id: lesson, unit, topic or outcome, with its human-readable path.</summary>
 public sealed record CurriculumNode(Guid Id, string Kind, string? Code, string Name, bool IsActive, string Path, Guid? LessonId,

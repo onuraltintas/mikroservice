@@ -235,6 +235,11 @@ CI'da).
      servisindeki `ExamFormats` ile aynı. Koçluk'un kopyası B4'te `exam-formats` okumasına geçerek kalkar (açık iş).
 5. **B3.4 (çalışma planı):** konu, kazanım, süre tahmini ve paylar ders paketinden (`bundle`) okunur; haftalık plan,
    otomatik plan önizleme, elle plan, öğrenme kurulumu, alıştırma uyarlama, konu arama, öğrenci kaynakları ve raporlar.
+   - **B3.4a (yapıldı, öğrenme kurulumu):** program sürümleri (`curriculum-versions`, yeni), dersler (`lessons`, artık
+     kaynak kimliğiyle) ve ders paketleri; `CoachingStudyCatalog` Koçluk'taki kuralları taşır (amaçlara göre dersler, YKS
+     puan türü kapsamı, YÖKDİL alanı, yaprak konular, ünite sırası). Öğrenme kurulumunun kaydı, kataloğu ve görünümü ile
+     profil değişince program seçimi buradan. Ad sıralaması Türkçe alfabe (önce veritabanının harmanlaması belirliyordu).
+     Testler Koçluk'un katalog kopyasını `CurriculumMirror` ile istemciye yansıtır.
 6. **B3.5:** Koçluk'ta müfredat tablolarına giden yabancı anahtarlar kalkar (kimlikler kalır).
 
 **Sıra koşulu:** B3.2 ve sonrası üretime alınmadan önce müfredat servisi üretimde çalışıyor ve iki aktarma paketi

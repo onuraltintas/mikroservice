@@ -13,6 +13,12 @@ public sealed class CurriculumReader(CurriculumDbContext db) : ICurriculumReader
             .Select(exam => new ExamResponse(exam.Id, exam.Code, exam.Name, exam.DisplayOrder, exam.IsActive))
             .ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<CurriculumVersionResponse>> ListVersionsAsync(CancellationToken cancellationToken) =>
+        await db.Versions.AsNoTracking().OrderByDescending(version => version.ValidFromYear).ThenBy(version => version.Code)
+            .Select(version => new CurriculumVersionResponse(version.Id, version.Code, version.Name, version.VersionLabel, version.ValidFromYear,
+                version.ValidToYear, version.Source, version.SourceUrl, version.IsPublished))
+            .ToListAsync(cancellationToken);
+
     public async Task<IReadOnlyList<LessonResponse>> ListLessonsAsync(string? examCode, int? gradeNumber, CancellationToken cancellationToken)
     {
         var lessons = db.Lessons.AsNoTracking();
@@ -24,14 +30,14 @@ public sealed class CurriculumReader(CurriculumDbContext db) : ICurriculumReader
 
         if (gradeNumber.HasValue) lessons = lessons.Where(lesson => lesson.GradeNumber == gradeNumber);
         return await lessons.OrderBy(lesson => lesson.ExamCode).ThenBy(lesson => lesson.GradeNumber).ThenBy(lesson => lesson.Name)
-            .Select(lesson => new LessonResponse(lesson.Id, lesson.Name, lesson.GradeNumber, lesson.ExamCode, lesson.CurriculumVersionId, lesson.IsActive))
+            .Select(lesson => new LessonResponse(lesson.Id, lesson.Name, lesson.GradeNumber, lesson.ExamCode, lesson.CurriculumVersionId, lesson.IsActive, lesson.SourceId))
             .ToListAsync(cancellationToken);
     }
 
     public async Task<LessonTreeResponse?> GetLessonTreeAsync(Guid lessonId, CancellationToken cancellationToken)
     {
         var lesson = await db.Lessons.AsNoTracking().Where(item => item.Id == lessonId)
-            .Select(item => new LessonResponse(item.Id, item.Name, item.GradeNumber, item.ExamCode, item.CurriculumVersionId, item.IsActive))
+            .Select(item => new LessonResponse(item.Id, item.Name, item.GradeNumber, item.ExamCode, item.CurriculumVersionId, item.IsActive, item.SourceId))
             .FirstOrDefaultAsync(cancellationToken);
         if (lesson is null) return null;
 
@@ -223,7 +229,7 @@ public sealed class CurriculumReader(CurriculumDbContext db) : ICurriculumReader
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken);
         await db.Database.ExecuteSqlRawAsync("SET TRANSACTION READ ONLY", cancellationToken);
         var lesson = await db.Lessons.AsNoTracking().Where(item => item.Id == lessonId)
-            .Select(item => new LessonResponse(item.Id, item.Name, item.GradeNumber, item.ExamCode, item.CurriculumVersionId, item.IsActive))
+            .Select(item => new LessonResponse(item.Id, item.Name, item.GradeNumber, item.ExamCode, item.CurriculumVersionId, item.IsActive, item.SourceId))
             .FirstOrDefaultAsync(cancellationToken);
         if (lesson is null) return null;
 

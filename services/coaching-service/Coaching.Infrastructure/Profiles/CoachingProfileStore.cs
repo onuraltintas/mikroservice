@@ -121,7 +121,7 @@ public sealed partial class CoachingProfileStore(CoachingDbContext db, ICoaching
         if ((educationChanged || diplomaSent) && profile.DiplomaGrade is not null && !LearningPurposes.DiplomaApplies(purpose, profile.EducationStatus, profile.GradeLevel))
             profile.SetDiplomaGrade(null, false);
         if (!educationChanged) return;
-        await Coaching.Infrastructure.StudyPlanning.CoachingLearningSetupService.SyncEducationAsync(db, profile, ct);
+        await Coaching.Infrastructure.StudyPlanning.CoachingLearningSetupService.SyncEducationAsync(db, curriculum, profile, ct);
         if (profile.OnboardingCompletedAt is null && profile.HasOnboardingStep(2)) profile.ReopenOnboardingStep(2);
     }
 

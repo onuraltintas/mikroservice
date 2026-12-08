@@ -87,6 +87,21 @@ test('B3.3: Koçluk reads exams and their sessions from the curriculum service',
     'services/coaching-service/Coaching.API/Controllers/CoachingCatalogLookupsController.cs'])
     assert.doesNotMatch(read(path), /StudyCatalogExamSession\b|Include\(x ?=> ?x\.Sessions\)/, path);
   assert.doesNotMatch(read('services/coaching-service/Coaching.API/Controllers/CoachingCatalogLookupsController.cs'), /CoachingDbContext/);
-  // Tests still seeding Koçluk's exam table read it through the in-memory curriculum service until B4 removes the table.
-  assert.match(read('tests/Integration/Coaching.Curriculum.IntegrationTests/CurriculumMirror.cs'), /BeforeRead = \(\) => curriculum\.SyncExamsFrom\(db\)/);
+  // Tests still seeding Koçluk's exam and catalog tables read them through the in-memory curriculum service until B4 removes the table.
+  assert.match(read('tests/Integration/Coaching.Curriculum.IntegrationTests/CurriculumMirror.cs'), /BeforeRead = \(\) => curriculum\.SyncCatalogFrom\(db\)/);
+});
+
+test('B3.4a: the study settings read programmes, lessons and topics from the curriculum service', () => {
+  const setup = read('services/coaching-service/Coaching.Infrastructure/StudyPlanning/CoachingLearningSetupService.cs');
+  assert.doesNotMatch(setup, /StudyCatalogLessons|StudyCatalogTopics|StudyCatalogUnits|CurriculumVersions|YksCatalogEligibility|CatalogUnitOrder/);
+  assert.match(setup, /new CoachingStudyCatalog\(/);
+  const catalog = read('services/coaching-service/Coaching.Infrastructure/StudyPlanning/CoachingStudyCatalog.cs');
+  for (const call of ['ListLessonsAsync(null, null, ct)', 'GetLessonBundleAsync(lessonId, ct)', 'ListCurriculumVersionsAsync(ct)'])
+    assert.ok(catalog.includes(`curriculum.${call}`), call);
+  // The old rules: YÖKDİL by field, YKS by score-type scope, leaf topics under active units and upper topics, unit ranks.
+  assert.match(catalog, /StartsWith\("YOKDIL_"/);
+  assert.match(catalog, /s\.ScoreType == c\.PrimaryScoreType/);
+  assert.match(catalog, /parents\.Contains\(t\.Id\)/);
+  assert.match(read('services/curriculum-service/Curriculum.API/CurriculumEndpoints.cs'), /service\.MapGet\("\/curriculum-versions"/);
+  assert.match(read('shared/EduPlatform.Shared.Curriculum/CurriculumModels.cs'), /string\? SourceId = null\)/);
 });

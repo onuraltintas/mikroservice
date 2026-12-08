@@ -2,7 +2,13 @@ namespace Curriculum.Application;
 
 public sealed record ExamResponse(Guid Id, string Code, string Name, int DisplayOrder, bool IsActive);
 
-public sealed record LessonResponse(Guid Id, string Name, int? GradeNumber, string? ExamCode, Guid? CurriculumVersionId, bool IsActive);
+/// <param name="SourceId">The lesson's id at its source (ADR-003 B3.4: Koçluk shows a YÖKDİL student their own field's lesson).</param>
+public sealed record LessonResponse(Guid Id, string Name, int? GradeNumber, string? ExamCode, Guid? CurriculumVersionId, bool IsActive,
+    string SourceId);
+
+/// <summary>A curriculum programme (ADR-003 B3.4: Koçluk picks the published one valid for the student's academic year).</summary>
+public sealed record CurriculumVersionResponse(Guid Id, string Code, string Name, string VersionLabel, int ValidFromYear, int ValidToYear,
+    string Source, string? SourceUrl, bool IsPublished);
 
 public sealed record TopicNode(Guid Id, string Name, int? DisplayOrder, bool IsActive, IReadOnlyList<TopicNode> Children);
 
@@ -105,6 +111,7 @@ public interface ICurriculumReader
 
     Task<IReadOnlyList<ExamResponse>> ListExamsAsync(CancellationToken cancellationToken);
     Task<IReadOnlyList<LessonResponse>> ListLessonsAsync(string? examCode, int? gradeNumber, CancellationToken cancellationToken);
+    Task<IReadOnlyList<CurriculumVersionResponse>> ListVersionsAsync(CancellationToken cancellationToken);
     Task<LessonTreeResponse?> GetLessonTreeAsync(Guid lessonId, CancellationToken cancellationToken);
     /// <summary>The outcomes linked to a topic by an approved link; null when the topic does not exist.</summary>
     Task<IReadOnlyList<OutcomeResponse>?> ListTopicOutcomesAsync(Guid topicId, CancellationToken cancellationToken);

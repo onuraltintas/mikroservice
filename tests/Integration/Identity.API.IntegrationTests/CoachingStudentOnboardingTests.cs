@@ -950,7 +950,7 @@ public sealed class CoachingStudentOnboardingTests
             s.Program("1003", "Ankara Üniversitesi", "Hukuk", "Bachelor", "EA", "ANKARA", 450, 20000);
             s.Program("1004", "İstanbul Üniversitesi", "Matematik", "Bachelor", "SAY", "İSTANBUL", 420, 50000);
             s.Program("1005", "Ankara Üniversitesi", "Bilgisayar Programcılığı", "Associate", "TYT", "ANKARA", 300, 400000);
-            await s.F.Db.SaveChangesAsync(); Coaching.Curriculum.IntegrationTests.CurriculumMirror.SyncExamsFrom(s.Curriculum, s.F.Db); // ADR-003 B3.3: sessions are the curriculum service's
+            await s.F.Db.SaveChangesAsync(); Coaching.Curriculum.IntegrationTests.CurriculumMirror.Follow(s.Curriculum, s.F.Db); // ADR-003 B3.3: sessions are the curriculum service's
             s.LgsSession = lgs.Sessions.Single().Id;
             s.F.Db.ChangeTracker.Clear();
             return s;
