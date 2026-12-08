@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using CurriculumExam = EduPlatform.Shared.Curriculum.CurriculumExam;
 using CurriculumExamSession = EduPlatform.Shared.Curriculum.CurriculumExamSession;
 using CurriculumLesson = EduPlatform.Shared.Curriculum.CurriculumLesson;
+using CurriculumNode = EduPlatform.Shared.Curriculum.CurriculumNode;
 
 namespace Shared.Curriculum.Testing;
 
