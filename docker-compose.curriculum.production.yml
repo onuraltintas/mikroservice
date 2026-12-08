@@ -1,0 +1,76 @@
+# Production overlay for the curriculum service ("Müfredat", ADR-003 A5, 09.12.2026). Koçluk and the admin panel read the
+# curriculum, the study data (topic minutes, estimates, exam sessions) and the targets (LGS schools, university programmes,
+# score models) only from this service, so it is part of every production stack: list it after docker-compose.production.yml.
+# Provision a dedicated database and least-privilege role on the shared PostgreSQL and set CURRICULUM_CONNECTION_STRING before
+# the migration job runs; then run the two transfer packs (content-packs/curriculum-import/v1, content-packs/target-import/v1)
+# BEFORE Koçluk's B4c migrations move its old tables to the backup schema (docs/CURRICULUM_CUTOVER_RUNBOOK.md, section 0).
+services:
+  curriculum-migrations:
+    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/curriculum-service:${RELEASE_TAG:?RELEASE_TAG must be set for production}
+    build:
+      context: .
+      dockerfile: services/curriculum-service/Dockerfile
+    command: ["--migrate-only"]
+    restart: "no"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      CURRICULUM_CONNECTION_STRING: ${CURRICULUM_CONNECTION_STRING:?CURRICULUM_CONNECTION_STRING must target the dedicated curriculum database and role}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - edu-network
+
+  curriculum-service:
+    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/curriculum-service:${RELEASE_TAG:?RELEASE_TAG must be set for production}
+    build:
+      context: .
+      dockerfile: services/curriculum-service/Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      CURRICULUM_CONNECTION_STRING: ${CURRICULUM_CONNECTION_STRING:?CURRICULUM_CONNECTION_STRING must target the dedicated curriculum database and role}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set}
+      JWT_ISSUER: ${JWT_ISSUER:?JWT_ISSUER must be set}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:?JWT_AUDIENCE must be set}
+      JWT_KEY_ID: ${JWT_KEY_ID:-}
+      JWT_PREVIOUS_SECRETS: ${JWT_PREVIOUS_SECRETS:-}
+      JWT_PREVIOUS_KEY_IDS: ${JWT_PREVIOUS_KEY_IDS:-}
+      # Koçluk and the content service read with the shared key (internal routes; never through the gateway).
+      INTERNAL_SERVICE_API_KEY: ${INTERNAL_SERVICE_API_KEY:?INTERNAL_SERVICE_API_KEY must be set}
+      # Schools are placed with the shared province/district directory (ADR-003 B2).
+      Services__IdentityService: http://identity-service:8080
+      OTEL_SERVICE_NAME: EduPlatform.Curriculum
+      OTEL_TRACES_SAMPLER_ARG: ${OTEL_TRACES_SAMPLER_ARG:-0.1}
+      AllowedHosts: ${CURRICULUM_ALLOWED_HOSTS:-curriculum-service}
+    depends_on:
+      curriculum-migrations:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /health/ready HTTP/1.0\\r\\nHost: curriculum-service\\r\\n\\r\\n' >&3 && head -n 1 <&3 | grep -q ' 200 '"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+    networks:
+      - edu-network
+
+  # ADR-003 B3–B4: Koçluk keeps student data only and reads the curriculum through the shared client.
+  coaching-service:
+    environment:
+      Services__CurriculumService: http://curriculum-service:8080
+      # The shared client forgets cached answers within seconds of a curriculum change.
+      Curriculum__Client__RefreshCache: "true"
+    depends_on:
+      curriculum-service:
+        condition: service_healthy
+
+  api-gateway:
+    environment:
+      Curriculum__Enabled: "true"
+      ReverseProxy__Clusters__curriculum-cluster__Destinations__destination1__Address: http://curriculum-service:8080
+    depends_on:
+      curriculum-service:
+        condition: service_started

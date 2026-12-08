@@ -12,9 +12,11 @@ case "$tag" in *[!0-9a-f]*) echo "Tag must be a lowercase hexadecimal commit id"
 cd "${EDUIVME_DIR:-/opt/eduivme}"
 repo=$(sed -n 's/^PRODUCTION_IMAGE_REPOSITORY=//p' .env | tr -d '"' | tail -n 1)
 case "$repo" in ghcr.io/*) ;; *) echo "PRODUCTION_IMAGE_REPOSITORY in .env must point to ghcr.io" >&2; exit 3 ;; esac
-services="identity-service coaching-service speed-reading-service notification-service billing-service site-service api-gateway speed-reading-frontend admin-panel staff-portal maxkampus"
+services="identity-service curriculum-service coaching-service speed-reading-service notification-service billing-service site-service api-gateway speed-reading-frontend admin-panel staff-portal maxkampus"
 # Kurs Yönetimi (19.11.2026) runs only where its database is configured; until then its image is not pulled.
-overlays="-f docker-compose.yml -f docker-compose.production.yml -f docker-compose.production.litespeed.yml -f docker-compose.billing.production.yml"
+# The curriculum service (ADR-003 A5, 09.12.2026) is part of every stack: Koçluk reads the curriculum and the targets from it.
+grep -q '^CURRICULUM_CONNECTION_STRING=' .env || { echo "Koçluk needs the curriculum service: set CURRICULUM_CONNECTION_STRING in .env (docs/CURRICULUM_CUTOVER_RUNBOOK.md)" >&2; exit 3; }
+overlays="-f docker-compose.yml -f docker-compose.production.yml -f docker-compose.curriculum.production.yml -f docker-compose.production.litespeed.yml -f docker-compose.billing.production.yml"
 if grep -q '^COURSE_MANAGEMENT_CONNECTION_STRING=' .env; then
   services="$services course-management-service"
   overlays="$overlays -f docker-compose.course-management.production.yml"

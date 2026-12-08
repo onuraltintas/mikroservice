@@ -1073,9 +1073,10 @@ jobs:
           docker compose --env-file .env.example -f docker-compose.yml -f docker-compose.production.yml config --format json |
             node -e 'const config=JSON.parse(require("fs").readFileSync(0,"utf8")); if (config.services["content-service"] || config.services["api-gateway"].environment.Content__Enabled) throw new Error("Production must not run the content service before its release.");'
 
-      - name: Validate the optional curriculum development overlay
+      - name: Validate the curriculum development and production overlays
         env:
           CURRICULUM_DB_PASSWORD: ci-curriculum-only
+          CURRICULUM_CONNECTION_STRING: 'Host=postgres;Port=5432;Database=curriculum_ci;Username=ci;Password=ci-only'
           # The production check below reads docker-compose.production.yml, which needs these.
           DATAPROTECTION_CERTIFICATE_HOST_PATH: ${{ runner.temp }}/dataprotection-ci.pfx
           DATAPROTECTION_CERTIFICATE_PASSWORD: ci-config-only
@@ -1090,7 +1091,9 @@ jobs:
           docker compose --env-file .env.example -f docker-compose.yml -f docker-compose.curriculum.yml config --format json |
             node -e 'const config=JSON.parse(require("fs").readFileSync(0,"utf8")); const env=config.services["api-gateway"].environment; if (env.Curriculum__Enabled!=="true" || env["ReverseProxy__Clusters__curriculum-cluster__Destinations__destination1__Address"]!=="http://curriculum-service:8080" || !config.services["curriculum-service"].depends_on["curriculum-migrations"]) throw new Error("The curriculum overlay must switch the gateway on, point it at the service and migrate first.");'
           docker compose --env-file .env.example -f docker-compose.yml -f docker-compose.production.yml config --format json |
-            node -e 'const config=JSON.parse(require("fs").readFileSync(0,"utf8")); if (config.services["curriculum-service"] || config.services["api-gateway"].environment.Curriculum__Enabled) throw new Error("Production must not run the curriculum service before its cut-over.");'
+            node -e 'const config=JSON.parse(require("fs").readFileSync(0,"utf8")); if (config.services["curriculum-service"] || config.services["api-gateway"].environment.Curriculum__Enabled) throw new Error("Production must not run the curriculum service without its overlay.");'
+          docker compose --env-file .env.example -f docker-compose.yml -f docker-compose.production.yml -f docker-compose.curriculum.production.yml config --format json |
+            node -e 'const config=JSON.parse(require("fs").readFileSync(0,"utf8")); const service=config.services["curriculum-service"]; const coaching=config.services["coaching-service"]; if (!service || service.environment.ASPNETCORE_ENVIRONMENT!=="Production" || !service.depends_on["curriculum-migrations"] || service.ports || config.services["api-gateway"].environment.Curriculum__Enabled!=="true" || coaching.environment.Services__CurriculumService!=="http://curriculum-service:8080" || coaching.environment.Curriculum__Client__RefreshCache!=="true" || !coaching.depends_on["curriculum-service"]) throw new Error("The curriculum production overlay must run the service with its migrations, point Koçluk and the gateway at it and refresh the cache.");'
 
       - name: Validate the optional Billing overlays
         env:

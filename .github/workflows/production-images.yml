@@ -83,6 +83,7 @@ jobs:
       matrix:
         include:
           - { name: identity-service, context: ., dockerfile: services/identity-service/Dockerfile }
+          - { name: curriculum-service, context: ., dockerfile: services/curriculum-service/Dockerfile }
           - { name: coaching-service, context: ., dockerfile: services/coaching-service/Dockerfile }
           - { name: speed-reading-service, context: ., dockerfile: services/speed-reading-service/Dockerfile }
           - { name: notification-service, context: ., dockerfile: services/notification-service/Dockerfile }

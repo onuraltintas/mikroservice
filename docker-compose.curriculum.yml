@@ -1,6 +1,5 @@
-# Optional development overlay for the curriculum service ("Müfredat", ADR-003); existing services keep their
-# configuration. The outcome tree moves out of Koçluk in steps (skeleton, first import, shadow mode, cut-over); no
-# environment runs the service unless this overlay is used.
+# Development overlay for the curriculum service ("Müfredat", ADR-003). Koçluk reads the curriculum only from it, so local
+# Koçluk work needs this overlay; production uses docker-compose.curriculum.production.yml (ADR-003 A5, 09.12.2026).
 #   docker compose --env-file .env -f docker-compose.yml -f docker-compose.curriculum.yml up -d
 services:
   curriculum-db:
