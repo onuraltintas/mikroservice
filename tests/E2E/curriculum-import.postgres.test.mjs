@@ -76,16 +76,20 @@ after(() => {
   rmSync(work, { recursive: true, force: true });
 });
 
-test('the export is one line of JSON with Koçluk ids and without Koçluk-only data', { skip }, () => {
+test('the export is one line of JSON with Koçluk ids, the curriculum study data and no student data', { skip }, () => {
   const text = exportCatalog();
   assert.equal(text.trim().split('\n').length, 1);
   const catalog = JSON.parse(text);
   assert.equal(catalog.format, 'curriculum-import/v1');
   assert.equal(catalog.topics.find(x => x.Id === id(7)).ParentId, id(6));
   assert.ok(catalog.outcomes.every(x => x.ParentOutcomeId === null), 'Koçluk has no micro outcomes yet.');
-  for (const field of ['EstimatedMinutes', 'YieldWeight', 'CreatedAt', 'Version', 'Date', 'ApplicationStart'])
-    assert.doesNotMatch(text, new RegExp(`"${field}"`), `${field} stays in Koçluk.`);
-  assert.equal(catalog.examSessions, undefined, 'Exam sessions stay in Koçluk.');
+  for (const field of ['CreatedAt', 'Version'])
+    assert.doesNotMatch(text, new RegExp(`"${field}"`), `${field} is Koçluk bookkeeping.`);
+  // Decision 07.12.2026: topic minutes and yield, exam sessions, estimates and shares describe the curriculum.
+  assert.ok(catalog.topics.every(x => 'EstimatedMinutes' in x && 'YieldWeight' in x));
+  assert.equal(catalog.examSessions.length, 1);
+  assert.deepEqual([catalog.durationEstimates, catalog.topicOutcomeShares], [[], []]);
+  assert.doesNotMatch(text, /"(TaskId|CodeSnapshot)"/, 'Student records stay in Koçluk.');
 });
 
 test('the first import inserts everything with the same ids and records one baseline change set; the second changes nothing', { skip }, () => {
@@ -94,7 +98,7 @@ test('the first import inserts everything with the same ids and records one base
   assert.equal(first.status, 0, first.stderr);
   assert.ok(notices(first).includes('exams: 6 exported, 1 inserted, 0 updated, 6 matching'), notices(first).join('\n'));
   assert.ok(notices(first).includes('topics: 2 exported, 2 inserted, 0 updated, 2 matching'));
-  assert.ok(notices(first).includes('curriculum-import/v1: 15 inserted, 0 updated; change set 1'), notices(first).join('\n'));
+  assert.ok(notices(first).includes('curriculum-import/v1: 16 inserted, 0 updated; change set 1'), notices(first).join('\n'));
   assert.equal(run(`SELECT "Name" FROM curriculum.exams WHERE "Id" = '${id(1)}'`), 'Akademi Giriş "Sınavı" \\ MEB');
   assert.equal(run(`SELECT "Notes" FROM curriculum.outcomes WHERE "Id" = '${id(10)}'`), 'Not\nikinci satır');
   assert.equal(run(`SELECT "ExcludedOutcomeIds"::text FROM curriculum.yks_scopes`), `{${id(11)}}`);
@@ -189,7 +193,8 @@ test('shadow mode: a change made in Koçluk after the import shows as a differen
   run(`UPDATE coaching.study_catalog_topics SET "Name" = 'Rakamlar', "EstimatedMinutes" = 45 WHERE "Id" = '${id(7)}';
        UPDATE coaching.study_catalog_topic_outcomes SET "ReviewedAt" = "ReviewedAt" + interval '1 second' WHERE "OutcomeId" = '${id(10)}';`);
   assert.deepEqual(compare(readAs(snapshotQuery(), 'UTC'), readAs(copyQuery(), 'UTC')),
-    [`topics ${id(7)} Name`, `topicOutcomes ${id(7)}/${id(10)} ReviewedAt`], 'Koçluk-only columns (EstimatedMinutes) are not compared.');
+    [`topics ${id(7)} Name,EstimatedMinutes`, `topicOutcomes ${id(7)}/${id(10)} ReviewedAt`],
+    'Topic minutes are curriculum study data now (07.12.2026) and are compared too.');
   assert.equal(run('SELECT md5(string_agg(t::text, \'|\' ORDER BY t::text)) FROM curriculum.topics t'), before);
   for (const sql of [snapshotQuery(), copyQuery()]) assert.doesNotMatch(sql, /\b(INSERT|UPDATE|DELETE|TRUNCATE|DROP|ALTER)\b/i);
 });
@@ -220,6 +225,7 @@ const applyChange = ({ upserts = {}, deletes = {} }) => {
 
 test('change feed: edited rows are recorded in the snapshot shape and applied to Koçluk\'s copy without touching Koçluk\'s columns', { skip }, () => {
   run(`UPDATE coaching.study_catalog_topics SET "Name" = 'Rakam, Sayı ve Basamak' WHERE "Id" = '${id(7)}';
+       UPDATE coaching.study_catalog_topics k SET "EstimatedMinutes" = c."EstimatedMinutes" FROM curriculum.topics c WHERE k."Id" = c."Id";
        UPDATE coaching.study_catalog_topic_outcomes SET "ReviewedAt" = '2026-11-01 07:00:00+00' WHERE "OutcomeId" = '${id(10)}';
        INSERT INTO coaching.study_plan_task_outcomes VALUES ('${id(50)}','${id(10)}',null,null), ('${id(51)}','${id(10)}','ESKİ','Önceki metin');`);
   assert.deepEqual(compare(readAs(snapshotQuery(), 'UTC'), readAs(copyQuery(), 'UTC')), [], 'Start from a matching copy.');
@@ -228,7 +234,7 @@ test('change feed: edited rows are recorded in the snapshot shape and applied to
   // Edits in the curriculum service: a renamed and deactivated topic, a new sub topic, a new version name, a rejected link
   // (links are never deleted), a removed edition–lesson binding, a reworded outcome.
   run(`UPDATE curriculum.topics SET "Name" = 'Rakamlar', "IsActive" = false WHERE "Id" = '${id(7)}';
-       INSERT INTO curriculum.topics VALUES ('${id(40)}','km','tyt-mat-t1-2','${id(4)}','${id(5)}','${id(6)}','Basamak Değeri',2,true);
+       INSERT INTO curriculum.topics VALUES ('${id(40)}','km','tyt-mat-t1-2','${id(4)}','${id(5)}','${id(6)}','Basamak Değeri',2,true,null,3);
        UPDATE curriculum.versions SET "Name" = 'Onaylı katalog 2026' WHERE "Id" = '${id(3)}';
        UPDATE curriculum.topic_outcomes SET "IsRejected" = true WHERE "TopicId" = '${id(7)}' AND "OutcomeId" = '${id(11)}';
        DELETE FROM curriculum.edition_lesson_bindings WHERE "EditionId" = '${id(8)}' AND "LessonId" = '${id(4)}';
@@ -245,15 +251,15 @@ test('change feed: edited rows are recorded in the snapshot shape and applied to
   assert.equal(applyChange(change), '0/0', 'Applying the same change set again changes nothing.');
   assert.deepEqual(compare(readAs(snapshotQuery(), 'UTC'), readAs(copyQuery(), 'Asia/Tokyo')), []);
   assert.equal(run(`SELECT "EstimatedMinutes" || '/' || "YieldWeight" FROM coaching.study_catalog_topics WHERE "Id" = '${id(7)}'`), minutes,
-    'Koçluk keeps its own topic minutes and yield weight.');
+    'Topic minutes and yield weight come from curriculum-service, unchanged here.');
   assert.equal(run(`SELECT coalesce("EstimatedMinutes"::text, '-') || '/' || "YieldWeight" FROM coaching.study_catalog_topics WHERE "Id" = '${id(40)}'`), '-/3');
   assert.equal(run(`SELECT "Version" || '/' || "UpdatedBy" FROM coaching.curriculum_versions WHERE "Id" = '${id(3)}'`), '2/curriculum-service');
   assert.equal(run(`SELECT string_agg("CodeSnapshot" || ': ' || "NameSnapshot", ' | ' ORDER BY "TaskId") FROM coaching.study_plan_task_outcomes`),
     'MAT.1.1: Rakam ile sayıyı ayırt eder. | ESKİ: Önceki metin', 'A study record keeps the text the student saw; an earlier capture stays.');
   for (const { upsert, del } of applyLists()) {
     assert.match(upsert, /^INSERT INTO coaching\.\w+ AS t /);
-    assert.doesNotMatch(upsert, /"(EstimatedMinutes|ParentOutcomeId)"/);
-    if (del) assert.match(del, /^DELETE FROM coaching\.(study_catalog_outcome_sources|study_catalog_yks_scopes|official_curriculum_lesson_bindings) AS t/);
+    assert.doesNotMatch(upsert, /"ParentOutcomeId"/);
+    if (del) assert.match(del, /^DELETE FROM coaching\.(study_catalog_outcome_sources|study_catalog_yks_scopes|official_curriculum_lesson_bindings|study_catalog_exam_sessions) AS t/);
   }
 });
 

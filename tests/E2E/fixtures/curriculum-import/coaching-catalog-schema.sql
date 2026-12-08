@@ -47,3 +47,13 @@ CREATE TABLE coaching.study_catalog_yks_scopes ("TopicId" uuid NOT NULL REFERENC
   "ExcludedOutcomeIds" uuid[] NOT NULL, PRIMARY KEY ("TopicId", "ScoreType", "TestCode"));
 CREATE TABLE coaching.official_curriculum_lesson_bindings ("EditionId" uuid NOT NULL REFERENCES coaching.official_curriculum_editions ("Id"),
   "LessonId" uuid NOT NULL REFERENCES coaching.study_catalog_lessons ("Id"), PRIMARY KEY ("EditionId", "LessonId"));
+-- Study data that describes the curriculum (decision 07.12.2026): exported to curriculum-service with the same ids.
+CREATE TABLE coaching.outcome_duration_estimates ("Id" uuid PRIMARY KEY, "OutcomeId" uuid NOT NULL REFERENCES coaching.study_catalog_outcomes ("Id"),
+  "Number" integer NOT NULL, "LearningMinutes" integer NOT NULL, "PracticeMinutes" integer NOT NULL, "CheckMinutes" integer NOT NULL,
+  "Method" varchar(40) NOT NULL, "Confidence" varchar(20) NOT NULL, "Evidence" varchar(2000) NOT NULL, "ReviewedBy" uuid,
+  "ReviewedAt" timestamp with time zone, "IsPublished" boolean NOT NULL, UNIQUE ("OutcomeId", "Number"), UNIQUE ("Id", "OutcomeId"));
+CREATE TABLE coaching.study_catalog_topic_outcome_shares ("TopicId" uuid NOT NULL, "OutcomeId" uuid NOT NULL, "EstimateId" uuid NOT NULL,
+  "LearningMinutes" integer NOT NULL, "PracticeMinutes" integer NOT NULL, "CheckMinutes" integer NOT NULL, "ScopeDescription" varchar(2000) NOT NULL,
+  PRIMARY KEY ("TopicId", "OutcomeId", "EstimateId"),
+  FOREIGN KEY ("TopicId", "OutcomeId") REFERENCES coaching.study_catalog_topic_outcomes ("TopicId", "OutcomeId") ON DELETE RESTRICT,
+  FOREIGN KEY ("EstimateId", "OutcomeId") REFERENCES coaching.outcome_duration_estimates ("Id", "OutcomeId") ON DELETE RESTRICT);

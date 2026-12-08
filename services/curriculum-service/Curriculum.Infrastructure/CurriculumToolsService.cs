@@ -192,6 +192,55 @@ public sealed class CurriculumToolsService(CurriculumDbContext db, CurriculumCha
             .OrderBy(x => Array.IndexOf(YksExams, x.ExamCode)).ThenBy(x => x.ScoreType).ThenBy(x => x.TestCode)
             .Select(x => new CurriculumYksScopeItem(x.ScoreType, x.TestCode, x.ExamCode, x.ForeignLanguage, x.ExcludedOutcomeIds)).ToArray();
 
+    public async Task<CurriculumExamSessionsView> ExamSessionsAsync(Guid examId, CancellationToken ct)
+    {
+        var exam = await db.Exams.AsNoTracking().FirstOrDefaultAsync(x => x.Id == examId, ct) ?? throw new KeyNotFoundException("Sınav bulunamadı.");
+        var sessions = await db.ExamSessions.AsNoTracking().Where(x => x.ExamId == examId).OrderBy(x => x.Date)
+            .Select(x => new CurriculumExamSessionView(x.Id, x.Date, x.Label, x.ApplicationStart, x.ApplicationEnd)).ToListAsync(ct);
+        return new CurriculumExamSessionsView(exam.Id, exam.Code, sessions);
+    }
+
+    public async Task<CurriculumExamSessionsView> SaveExamSessionsAsync(Guid examId, CurriculumExamSessionsRequest r, Guid user, CancellationToken ct)
+    {
+        if (r.Sessions is null || r.Sessions.Count > 50 || r.Sessions.Any(x => x is null)) throw Invalid("En fazla 50 sınav oturumu girin.");
+        var result = await WriteAsync(r.Reason, user, "Sınav oturumları", async changes =>
+        {
+            if (!await db.Exams.AnyAsync(x => x.Id == examId, ct)) throw new KeyNotFoundException("Sınav bulunamadı.");
+            var current = await db.ExamSessions.Where(x => x.ExamId == examId).ToListAsync(ct);
+            var kept = r.Sessions.Where(x => x.Id is not null).Select(x => x.Id!.Value).ToHashSet();
+            if (kept.Any(id => current.All(c => c.Id != id))) throw Invalid("Bu sınavda olmayan bir oturum düzenlenemez.");
+            var changed = 0;
+            foreach (var gone in current.Where(c => !kept.Contains(c.Id)))
+            {
+                db.ExamSessions.Remove(gone);
+                changes.Delete("examSessions", new { gone.Id });
+                changed++;
+            }
+            // Removed first, so a kept sitting may take a freed date or label.
+            await db.SaveChangesAsync(ct);
+            foreach (var input in r.Sessions)
+            {
+                if (input.Id is { } id)
+                {
+                    var session = current.Single(c => c.Id == id);
+                    if ((session.Date, session.Label, session.ApplicationStart, session.ApplicationEnd)
+                        == (input.Date, (input.Label ?? "").Trim(), input.ApplicationStart, input.ApplicationEnd)) continue;
+                    session.Update(input.Date, input.Label ?? "", input.ApplicationStart, input.ApplicationEnd);
+                    changes.Upsert("examSessions", new { session.Id });
+                }
+                else
+                {
+                    var added = CurriculumExamSession.Create(Guid.NewGuid(), examId, input.Date, input.Label ?? "", input.ApplicationStart, input.ApplicationEnd);
+                    db.ExamSessions.Add(added);
+                    changes.Upsert("examSessions", new { added.Id });
+                }
+                changed++;
+            }
+            return (changed, (IReadOnlyList<CurriculumSkip>)[]);
+        }, ct);
+        return await ExamSessionsAsync(examId, ct) with { ChangeSet = result.ChangeSet };
+    }
+
     public async Task<CurriculumYksScopeView> SaveYksScopesAsync(Guid topicId, CurriculumYksScopeRequest r, Guid user, CancellationToken ct)
     {
         if (r.Scopes is null || r.Scopes.Count > 30 || r.Scopes.Any(x => x is null)) throw Invalid("En fazla 30 YKS kapsamı girin.");

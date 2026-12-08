@@ -18,7 +18,7 @@ BEGIN
   END IF;
 END $$;
 CREATE TEMP TABLE curriculum_import_counts (position integer, name text, exported integer, inserted integer, updated integer, matching integer) ON COMMIT DROP;
-LOCK TABLE curriculum.exams, curriculum.versions, curriculum.lessons, curriculum.units, curriculum.topics, curriculum.official_editions, curriculum.official_topics, curriculum.outcomes, curriculum.outcome_sources, curriculum.topic_outcomes, curriculum.yks_scopes, curriculum.edition_lesson_bindings IN SHARE ROW EXCLUSIVE MODE;
+LOCK TABLE curriculum.exams, curriculum.versions, curriculum.lessons, curriculum.units, curriculum.topics, curriculum.official_editions, curriculum.official_topics, curriculum.outcomes, curriculum.outcome_sources, curriculum.topic_outcomes, curriculum.yks_scopes, curriculum.edition_lesson_bindings, curriculum.exam_sessions, curriculum.outcome_duration_estimates, curriculum.topic_outcome_shares IN SHARE ROW EXCLUSIVE MODE;
 
 -- 1. exams
 WITH src AS (SELECT r.* FROM curriculum_import_json, jsonb_to_recordset(j -> 'exams') AS r("Id" uuid, "Code" varchar, "Name" varchar, "DisplayOrder" integer, "IsActive" boolean)),
@@ -81,18 +81,18 @@ UPDATE curriculum_import_counts SET matching = (
 WHERE name = 'units';
 
 -- 5. topics
-WITH src AS (SELECT r.* FROM curriculum_import_json, jsonb_to_recordset(j -> 'topics') AS r("Id" uuid, "Source" varchar, "SourceId" varchar, "LessonId" uuid, "UnitId" uuid, "ParentId" uuid, "Name" varchar, "DisplayOrder" integer, "IsActive" boolean)),
+WITH src AS (SELECT r.* FROM curriculum_import_json, jsonb_to_recordset(j -> 'topics') AS r("Id" uuid, "Source" varchar, "SourceId" varchar, "LessonId" uuid, "UnitId" uuid, "ParentId" uuid, "Name" varchar, "DisplayOrder" integer, "IsActive" boolean, "EstimatedMinutes" integer, "YieldWeight" integer)),
 up AS (
-  INSERT INTO curriculum.topics AS t ("Id", "Source", "SourceId", "LessonId", "UnitId", "ParentId", "Name", "DisplayOrder", "IsActive")
-  SELECT "Id", "Source", "SourceId", "LessonId", "UnitId", "ParentId", "Name", "DisplayOrder", "IsActive" FROM src
-  ON CONFLICT ("Id") DO UPDATE SET "Source" = excluded."Source", "SourceId" = excluded."SourceId", "LessonId" = excluded."LessonId", "UnitId" = excluded."UnitId", "ParentId" = excluded."ParentId", "Name" = excluded."Name", "DisplayOrder" = excluded."DisplayOrder", "IsActive" = excluded."IsActive"
-    WHERE (t."Source", t."SourceId", t."LessonId", t."UnitId", t."ParentId", t."Name", t."DisplayOrder", t."IsActive") IS DISTINCT FROM (excluded."Source", excluded."SourceId", excluded."LessonId", excluded."UnitId", excluded."ParentId", excluded."Name", excluded."DisplayOrder", excluded."IsActive")
+  INSERT INTO curriculum.topics AS t ("Id", "Source", "SourceId", "LessonId", "UnitId", "ParentId", "Name", "DisplayOrder", "IsActive", "EstimatedMinutes", "YieldWeight")
+  SELECT "Id", "Source", "SourceId", "LessonId", "UnitId", "ParentId", "Name", "DisplayOrder", "IsActive", "EstimatedMinutes", "YieldWeight" FROM src
+  ON CONFLICT ("Id") DO UPDATE SET "Source" = excluded."Source", "SourceId" = excluded."SourceId", "LessonId" = excluded."LessonId", "UnitId" = excluded."UnitId", "ParentId" = excluded."ParentId", "Name" = excluded."Name", "DisplayOrder" = excluded."DisplayOrder", "IsActive" = excluded."IsActive", "EstimatedMinutes" = excluded."EstimatedMinutes", "YieldWeight" = excluded."YieldWeight"
+    WHERE (t."Source", t."SourceId", t."LessonId", t."UnitId", t."ParentId", t."Name", t."DisplayOrder", t."IsActive", t."EstimatedMinutes", t."YieldWeight") IS DISTINCT FROM (excluded."Source", excluded."SourceId", excluded."LessonId", excluded."UnitId", excluded."ParentId", excluded."Name", excluded."DisplayOrder", excluded."IsActive", excluded."EstimatedMinutes", excluded."YieldWeight")
   RETURNING (xmax = 0) AS inserted)
 INSERT INTO curriculum_import_counts (position, name, exported, inserted, updated)
 SELECT 5, 'topics', (SELECT count(*) FROM src), count(*) FILTER (WHERE inserted), count(*) FILTER (WHERE NOT inserted) FROM up;
-WITH src AS (SELECT r.* FROM curriculum_import_json, jsonb_to_recordset(j -> 'topics') AS r("Id" uuid, "Source" varchar, "SourceId" varchar, "LessonId" uuid, "UnitId" uuid, "ParentId" uuid, "Name" varchar, "DisplayOrder" integer, "IsActive" boolean))
+WITH src AS (SELECT r.* FROM curriculum_import_json, jsonb_to_recordset(j -> 'topics') AS r("Id" uuid, "Source" varchar, "SourceId" varchar, "LessonId" uuid, "UnitId" uuid, "ParentId" uuid, "Name" varchar, "DisplayOrder" integer, "IsActive" boolean, "EstimatedMinutes" integer, "YieldWeight" integer))
 UPDATE curriculum_import_counts SET matching = (
-  SELECT count(*) FROM src s JOIN curriculum.topics t ON t."Id" IS NOT DISTINCT FROM s."Id" AND t."Source" IS NOT DISTINCT FROM s."Source" AND t."SourceId" IS NOT DISTINCT FROM s."SourceId" AND t."LessonId" IS NOT DISTINCT FROM s."LessonId" AND t."UnitId" IS NOT DISTINCT FROM s."UnitId" AND t."ParentId" IS NOT DISTINCT FROM s."ParentId" AND t."Name" IS NOT DISTINCT FROM s."Name" AND t."DisplayOrder" IS NOT DISTINCT FROM s."DisplayOrder" AND t."IsActive" IS NOT DISTINCT FROM s."IsActive")
+  SELECT count(*) FROM src s JOIN curriculum.topics t ON t."Id" IS NOT DISTINCT FROM s."Id" AND t."Source" IS NOT DISTINCT FROM s."Source" AND t."SourceId" IS NOT DISTINCT FROM s."SourceId" AND t."LessonId" IS NOT DISTINCT FROM s."LessonId" AND t."UnitId" IS NOT DISTINCT FROM s."UnitId" AND t."ParentId" IS NOT DISTINCT FROM s."ParentId" AND t."Name" IS NOT DISTINCT FROM s."Name" AND t."DisplayOrder" IS NOT DISTINCT FROM s."DisplayOrder" AND t."IsActive" IS NOT DISTINCT FROM s."IsActive" AND t."EstimatedMinutes" IS NOT DISTINCT FROM s."EstimatedMinutes" AND t."YieldWeight" IS NOT DISTINCT FROM s."YieldWeight")
 WHERE name = 'topics';
 
 -- 6. official_editions
@@ -198,6 +198,51 @@ WITH src AS (SELECT r.* FROM curriculum_import_json, jsonb_to_recordset(j -> 'ed
 UPDATE curriculum_import_counts SET matching = (
   SELECT count(*) FROM src s JOIN curriculum.edition_lesson_bindings t ON t."EditionId" IS NOT DISTINCT FROM s."EditionId" AND t."LessonId" IS NOT DISTINCT FROM s."LessonId")
 WHERE name = 'edition_lesson_bindings';
+
+-- 13. exam_sessions
+WITH src AS (SELECT r.* FROM curriculum_import_json, jsonb_to_recordset(j -> 'examSessions') AS r("Id" uuid, "ExamId" uuid, "Date" date, "Label" varchar, "ApplicationStart" date, "ApplicationEnd" date)),
+up AS (
+  INSERT INTO curriculum.exam_sessions AS t ("Id", "ExamId", "Date", "Label", "ApplicationStart", "ApplicationEnd")
+  SELECT "Id", "ExamId", "Date", "Label", "ApplicationStart", "ApplicationEnd" FROM src
+  ON CONFLICT ("Id") DO UPDATE SET "ExamId" = excluded."ExamId", "Date" = excluded."Date", "Label" = excluded."Label", "ApplicationStart" = excluded."ApplicationStart", "ApplicationEnd" = excluded."ApplicationEnd"
+    WHERE (t."ExamId", t."Date", t."Label", t."ApplicationStart", t."ApplicationEnd") IS DISTINCT FROM (excluded."ExamId", excluded."Date", excluded."Label", excluded."ApplicationStart", excluded."ApplicationEnd")
+  RETURNING (xmax = 0) AS inserted)
+INSERT INTO curriculum_import_counts (position, name, exported, inserted, updated)
+SELECT 13, 'exam_sessions', (SELECT count(*) FROM src), count(*) FILTER (WHERE inserted), count(*) FILTER (WHERE NOT inserted) FROM up;
+WITH src AS (SELECT r.* FROM curriculum_import_json, jsonb_to_recordset(j -> 'examSessions') AS r("Id" uuid, "ExamId" uuid, "Date" date, "Label" varchar, "ApplicationStart" date, "ApplicationEnd" date))
+UPDATE curriculum_import_counts SET matching = (
+  SELECT count(*) FROM src s JOIN curriculum.exam_sessions t ON t."Id" IS NOT DISTINCT FROM s."Id" AND t."ExamId" IS NOT DISTINCT FROM s."ExamId" AND t."Date" IS NOT DISTINCT FROM s."Date" AND t."Label" IS NOT DISTINCT FROM s."Label" AND t."ApplicationStart" IS NOT DISTINCT FROM s."ApplicationStart" AND t."ApplicationEnd" IS NOT DISTINCT FROM s."ApplicationEnd")
+WHERE name = 'exam_sessions';
+
+-- 14. outcome_duration_estimates
+WITH src AS (SELECT r.* FROM curriculum_import_json, jsonb_to_recordset(j -> 'durationEstimates') AS r("Id" uuid, "OutcomeId" uuid, "Number" integer, "LearningMinutes" integer, "PracticeMinutes" integer, "CheckMinutes" integer, "Method" varchar, "Confidence" varchar, "Evidence" varchar, "ReviewedBy" uuid, "ReviewedAt" timestamptz, "IsPublished" boolean)),
+up AS (
+  INSERT INTO curriculum.outcome_duration_estimates AS t ("Id", "OutcomeId", "Number", "LearningMinutes", "PracticeMinutes", "CheckMinutes", "Method", "Confidence", "Evidence", "ReviewedBy", "ReviewedAt", "IsPublished")
+  SELECT "Id", "OutcomeId", "Number", "LearningMinutes", "PracticeMinutes", "CheckMinutes", "Method", "Confidence", "Evidence", "ReviewedBy", "ReviewedAt", "IsPublished" FROM src
+  ON CONFLICT ("Id") DO UPDATE SET "OutcomeId" = excluded."OutcomeId", "Number" = excluded."Number", "LearningMinutes" = excluded."LearningMinutes", "PracticeMinutes" = excluded."PracticeMinutes", "CheckMinutes" = excluded."CheckMinutes", "Method" = excluded."Method", "Confidence" = excluded."Confidence", "Evidence" = excluded."Evidence", "ReviewedBy" = excluded."ReviewedBy", "ReviewedAt" = excluded."ReviewedAt", "IsPublished" = excluded."IsPublished"
+    WHERE (t."OutcomeId", t."Number", t."LearningMinutes", t."PracticeMinutes", t."CheckMinutes", t."Method", t."Confidence", t."Evidence", t."ReviewedBy", t."ReviewedAt", t."IsPublished") IS DISTINCT FROM (excluded."OutcomeId", excluded."Number", excluded."LearningMinutes", excluded."PracticeMinutes", excluded."CheckMinutes", excluded."Method", excluded."Confidence", excluded."Evidence", excluded."ReviewedBy", excluded."ReviewedAt", excluded."IsPublished")
+  RETURNING (xmax = 0) AS inserted)
+INSERT INTO curriculum_import_counts (position, name, exported, inserted, updated)
+SELECT 14, 'outcome_duration_estimates', (SELECT count(*) FROM src), count(*) FILTER (WHERE inserted), count(*) FILTER (WHERE NOT inserted) FROM up;
+WITH src AS (SELECT r.* FROM curriculum_import_json, jsonb_to_recordset(j -> 'durationEstimates') AS r("Id" uuid, "OutcomeId" uuid, "Number" integer, "LearningMinutes" integer, "PracticeMinutes" integer, "CheckMinutes" integer, "Method" varchar, "Confidence" varchar, "Evidence" varchar, "ReviewedBy" uuid, "ReviewedAt" timestamptz, "IsPublished" boolean))
+UPDATE curriculum_import_counts SET matching = (
+  SELECT count(*) FROM src s JOIN curriculum.outcome_duration_estimates t ON t."Id" IS NOT DISTINCT FROM s."Id" AND t."OutcomeId" IS NOT DISTINCT FROM s."OutcomeId" AND t."Number" IS NOT DISTINCT FROM s."Number" AND t."LearningMinutes" IS NOT DISTINCT FROM s."LearningMinutes" AND t."PracticeMinutes" IS NOT DISTINCT FROM s."PracticeMinutes" AND t."CheckMinutes" IS NOT DISTINCT FROM s."CheckMinutes" AND t."Method" IS NOT DISTINCT FROM s."Method" AND t."Confidence" IS NOT DISTINCT FROM s."Confidence" AND t."Evidence" IS NOT DISTINCT FROM s."Evidence" AND t."ReviewedBy" IS NOT DISTINCT FROM s."ReviewedBy" AND t."ReviewedAt" IS NOT DISTINCT FROM s."ReviewedAt" AND t."IsPublished" IS NOT DISTINCT FROM s."IsPublished")
+WHERE name = 'outcome_duration_estimates';
+
+-- 15. topic_outcome_shares
+WITH src AS (SELECT r.* FROM curriculum_import_json, jsonb_to_recordset(j -> 'topicOutcomeShares') AS r("TopicId" uuid, "OutcomeId" uuid, "EstimateId" uuid, "LearningMinutes" integer, "PracticeMinutes" integer, "CheckMinutes" integer, "ScopeDescription" varchar)),
+up AS (
+  INSERT INTO curriculum.topic_outcome_shares AS t ("TopicId", "OutcomeId", "EstimateId", "LearningMinutes", "PracticeMinutes", "CheckMinutes", "ScopeDescription")
+  SELECT "TopicId", "OutcomeId", "EstimateId", "LearningMinutes", "PracticeMinutes", "CheckMinutes", "ScopeDescription" FROM src
+  ON CONFLICT ("TopicId", "OutcomeId", "EstimateId") DO UPDATE SET "LearningMinutes" = excluded."LearningMinutes", "PracticeMinutes" = excluded."PracticeMinutes", "CheckMinutes" = excluded."CheckMinutes", "ScopeDescription" = excluded."ScopeDescription"
+    WHERE (t."LearningMinutes", t."PracticeMinutes", t."CheckMinutes", t."ScopeDescription") IS DISTINCT FROM (excluded."LearningMinutes", excluded."PracticeMinutes", excluded."CheckMinutes", excluded."ScopeDescription")
+  RETURNING (xmax = 0) AS inserted)
+INSERT INTO curriculum_import_counts (position, name, exported, inserted, updated)
+SELECT 15, 'topic_outcome_shares', (SELECT count(*) FROM src), count(*) FILTER (WHERE inserted), count(*) FILTER (WHERE NOT inserted) FROM up;
+WITH src AS (SELECT r.* FROM curriculum_import_json, jsonb_to_recordset(j -> 'topicOutcomeShares') AS r("TopicId" uuid, "OutcomeId" uuid, "EstimateId" uuid, "LearningMinutes" integer, "PracticeMinutes" integer, "CheckMinutes" integer, "ScopeDescription" varchar))
+UPDATE curriculum_import_counts SET matching = (
+  SELECT count(*) FROM src s JOIN curriculum.topic_outcome_shares t ON t."TopicId" IS NOT DISTINCT FROM s."TopicId" AND t."OutcomeId" IS NOT DISTINCT FROM s."OutcomeId" AND t."EstimateId" IS NOT DISTINCT FROM s."EstimateId" AND t."LearningMinutes" IS NOT DISTINCT FROM s."LearningMinutes" AND t."PracticeMinutes" IS NOT DISTINCT FROM s."PracticeMinutes" AND t."CheckMinutes" IS NOT DISTINCT FROM s."CheckMinutes" AND t."ScopeDescription" IS NOT DISTINCT FROM s."ScopeDescription")
+WHERE name = 'topic_outcome_shares';
 
 DO $$
 DECLARE row record; total_inserted integer; total_updated integer; change_set bigint;

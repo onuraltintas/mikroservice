@@ -27,11 +27,11 @@ BEGIN
   IF coalesce(length(trim(p_summary)), 0) NOT BETWEEN 1 AND 500 THEN
     RAISE EXCEPTION 'record_change_set: the summary is 1-500 characters';
   END IF;
-  IF EXISTS (SELECT 1 FROM jsonb_object_keys(p_upserts) k WHERE k NOT IN ('exams', 'versions', 'lessons', 'units', 'topics', 'officialEditions', 'officialTopics', 'outcomes', 'outcomeSources', 'topicOutcomes', 'yksScopes', 'editionLessonBindings')) THEN
+  IF EXISTS (SELECT 1 FROM jsonb_object_keys(p_upserts) k WHERE k NOT IN ('exams', 'versions', 'lessons', 'units', 'topics', 'officialEditions', 'officialTopics', 'outcomes', 'outcomeSources', 'topicOutcomes', 'yksScopes', 'editionLessonBindings', 'examSessions', 'durationEstimates', 'topicOutcomeShares')) THEN
     RAISE EXCEPTION 'record_change_set: unknown list in upserts';
   END IF;
-  IF EXISTS (SELECT 1 FROM jsonb_object_keys(p_deletes) k WHERE k NOT IN ('outcomeSources', 'yksScopes', 'editionLessonBindings')) THEN
-    RAISE EXCEPTION 'record_change_set: only outcomeSources, yksScopes, editionLessonBindings rows are deleted; nodes are deactivated, topic-outcome links rejected';
+  IF EXISTS (SELECT 1 FROM jsonb_object_keys(p_deletes) k WHERE k NOT IN ('outcomeSources', 'yksScopes', 'editionLessonBindings', 'examSessions')) THEN
+    RAISE EXCEPTION 'record_change_set: only outcomeSources, yksScopes, editionLessonBindings, examSessions rows are deleted; nodes are deactivated, topic-outcome links rejected';
   END IF;
   -- Change sets are written one at a time, so their sequence numbers become visible in order.
   LOCK TABLE curriculum.change_sets IN SHARE ROW EXCLUSIVE MODE;
@@ -68,7 +68,7 @@ BEGIN
     v_upserts := v_upserts || jsonb_build_object('units', v_rows);
   END IF;
   IF p_upserts ? 'topics' THEN
-    v_rows := (SELECT coalesce(jsonb_agg(to_jsonb(y) ORDER BY y."Id"), '[]'::jsonb) FROM (SELECT DISTINCT x."Id", x."Source", x."SourceId", x."LessonId", x."UnitId", x."ParentId", x."Name", x."DisplayOrder", x."IsActive"
+    v_rows := (SELECT coalesce(jsonb_agg(to_jsonb(y) ORDER BY y."Id"), '[]'::jsonb) FROM (SELECT DISTINCT x."Id", x."Source", x."SourceId", x."LessonId", x."UnitId", x."ParentId", x."Name", x."DisplayOrder", x."IsActive", x."EstimatedMinutes", x."YieldWeight"
       FROM curriculum.topics x JOIN jsonb_to_recordset(p_upserts -> 'topics') AS k("Id" text) ON x."Id"::text = k."Id") y);
     IF jsonb_array_length(v_rows) <> (SELECT count(*) FROM (SELECT DISTINCT k."Id" FROM jsonb_to_recordset(p_upserts -> 'topics') AS k("Id" text)) d) THEN
       RAISE EXCEPTION 'record_change_set: topics: % of the recorded rows do not exist', (SELECT count(*) FROM (SELECT DISTINCT k."Id" FROM jsonb_to_recordset(p_upserts -> 'topics') AS k("Id" text)) d) - jsonb_array_length(v_rows);
@@ -151,6 +151,37 @@ BEGIN
       RAISE EXCEPTION 'record_change_set: editionLessonBindings: a row recorded as deleted still exists';
     END IF;
     v_deletes := v_deletes || jsonb_build_object('editionLessonBindings', (SELECT jsonb_agg(DISTINCT jsonb_build_object('EditionId', k."EditionId", 'LessonId', k."LessonId")) FROM jsonb_to_recordset(p_deletes -> 'editionLessonBindings') AS k("EditionId" text, "LessonId" text)));
+  END IF;
+  IF p_upserts ? 'examSessions' THEN
+    v_rows := (SELECT coalesce(jsonb_agg(to_jsonb(y) ORDER BY y."Id"), '[]'::jsonb) FROM (SELECT DISTINCT x."Id", x."ExamId", x."Date", x."Label", x."ApplicationStart", x."ApplicationEnd"
+      FROM curriculum.exam_sessions x JOIN jsonb_to_recordset(p_upserts -> 'examSessions') AS k("Id" text) ON x."Id"::text = k."Id") y);
+    IF jsonb_array_length(v_rows) <> (SELECT count(*) FROM (SELECT DISTINCT k."Id" FROM jsonb_to_recordset(p_upserts -> 'examSessions') AS k("Id" text)) d) THEN
+      RAISE EXCEPTION 'record_change_set: examSessions: % of the recorded rows do not exist', (SELECT count(*) FROM (SELECT DISTINCT k."Id" FROM jsonb_to_recordset(p_upserts -> 'examSessions') AS k("Id" text)) d) - jsonb_array_length(v_rows);
+    END IF;
+    v_upserts := v_upserts || jsonb_build_object('examSessions', v_rows);
+  END IF;
+  IF p_deletes ? 'examSessions' THEN
+    IF jsonb_array_length((SELECT coalesce(jsonb_agg(to_jsonb(y) ORDER BY y."Id"), '[]'::jsonb) FROM (SELECT DISTINCT x."Id", x."ExamId", x."Date", x."Label", x."ApplicationStart", x."ApplicationEnd"
+      FROM curriculum.exam_sessions x JOIN jsonb_to_recordset(p_deletes -> 'examSessions') AS k("Id" text) ON x."Id"::text = k."Id") y)) > 0 THEN
+      RAISE EXCEPTION 'record_change_set: examSessions: a row recorded as deleted still exists';
+    END IF;
+    v_deletes := v_deletes || jsonb_build_object('examSessions', (SELECT jsonb_agg(DISTINCT jsonb_build_object('Id', k."Id")) FROM jsonb_to_recordset(p_deletes -> 'examSessions') AS k("Id" text)));
+  END IF;
+  IF p_upserts ? 'durationEstimates' THEN
+    v_rows := (SELECT coalesce(jsonb_agg(to_jsonb(y) ORDER BY y."Id"), '[]'::jsonb) FROM (SELECT DISTINCT x."Id", x."OutcomeId", x."Number", x."LearningMinutes", x."PracticeMinutes", x."CheckMinutes", x."Method", x."Confidence", x."Evidence", x."ReviewedBy", to_char(x."ReviewedAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "ReviewedAt", x."IsPublished"
+      FROM curriculum.outcome_duration_estimates x JOIN jsonb_to_recordset(p_upserts -> 'durationEstimates') AS k("Id" text) ON x."Id"::text = k."Id") y);
+    IF jsonb_array_length(v_rows) <> (SELECT count(*) FROM (SELECT DISTINCT k."Id" FROM jsonb_to_recordset(p_upserts -> 'durationEstimates') AS k("Id" text)) d) THEN
+      RAISE EXCEPTION 'record_change_set: durationEstimates: % of the recorded rows do not exist', (SELECT count(*) FROM (SELECT DISTINCT k."Id" FROM jsonb_to_recordset(p_upserts -> 'durationEstimates') AS k("Id" text)) d) - jsonb_array_length(v_rows);
+    END IF;
+    v_upserts := v_upserts || jsonb_build_object('durationEstimates', v_rows);
+  END IF;
+  IF p_upserts ? 'topicOutcomeShares' THEN
+    v_rows := (SELECT coalesce(jsonb_agg(to_jsonb(y) ORDER BY y."TopicId", y."OutcomeId", y."EstimateId"), '[]'::jsonb) FROM (SELECT DISTINCT x."TopicId", x."OutcomeId", x."EstimateId", x."LearningMinutes", x."PracticeMinutes", x."CheckMinutes", x."ScopeDescription"
+      FROM curriculum.topic_outcome_shares x JOIN jsonb_to_recordset(p_upserts -> 'topicOutcomeShares') AS k("TopicId" text, "OutcomeId" text, "EstimateId" text) ON x."TopicId"::text = k."TopicId" AND x."OutcomeId"::text = k."OutcomeId" AND x."EstimateId"::text = k."EstimateId") y);
+    IF jsonb_array_length(v_rows) <> (SELECT count(*) FROM (SELECT DISTINCT k."TopicId", k."OutcomeId", k."EstimateId" FROM jsonb_to_recordset(p_upserts -> 'topicOutcomeShares') AS k("TopicId" text, "OutcomeId" text, "EstimateId" text)) d) THEN
+      RAISE EXCEPTION 'record_change_set: topicOutcomeShares: % of the recorded rows do not exist', (SELECT count(*) FROM (SELECT DISTINCT k."TopicId", k."OutcomeId", k."EstimateId" FROM jsonb_to_recordset(p_upserts -> 'topicOutcomeShares') AS k("TopicId" text, "OutcomeId" text, "EstimateId" text)) d) - jsonb_array_length(v_rows);
+    END IF;
+    v_upserts := v_upserts || jsonb_build_object('topicOutcomeShares', v_rows);
   END IF;
   IF v_upserts = '{}'::jsonb AND v_deletes = '{}'::jsonb THEN
     RETURN NULL;

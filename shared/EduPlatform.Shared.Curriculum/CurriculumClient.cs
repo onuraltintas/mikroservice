@@ -25,6 +25,7 @@ public interface ICurriculumClient
 {
     Task<IReadOnlyList<CurriculumExam>> ListExamsAsync(CancellationToken cancellationToken);
     Task<IReadOnlyList<CurriculumLesson>> ListLessonsAsync(string? examCode, int? grade, CancellationToken cancellationToken);
+    Task<IReadOnlyList<CurriculumExamSession>> ListExamSessionsAsync(CancellationToken cancellationToken);
     /// <summary>The lesson's bundle; null when curriculum-service has no such lesson.</summary>
     Task<CurriculumLessonBundle?> GetLessonBundleAsync(Guid lessonId, CancellationToken cancellationToken);
     Task<IReadOnlyDictionary<Guid, CurriculumNode>> ResolveAsync(IEnumerable<Guid> ids, CancellationToken cancellationToken);
@@ -71,6 +72,10 @@ public sealed class CurriculumClient(
     public async Task<IReadOnlyList<CurriculumExam>> ListExamsAsync(CancellationToken cancellationToken) =>
         await CachedAsync<IReadOnlyList<CurriculumExam>>("exams", async () => await GetAsync<CurriculumExam[]>("exams", cancellationToken), cancellationToken)
         ?? [];
+
+    public async Task<IReadOnlyList<CurriculumExamSession>> ListExamSessionsAsync(CancellationToken cancellationToken) =>
+        await CachedAsync<IReadOnlyList<CurriculumExamSession>>("exam-sessions",
+            async () => await GetAsync<CurriculumExamSession[]>("exam-sessions", cancellationToken), cancellationToken) ?? [];
 
     public async Task<IReadOnlyList<CurriculumLesson>> ListLessonsAsync(string? examCode, int? grade, CancellationToken cancellationToken)
     {

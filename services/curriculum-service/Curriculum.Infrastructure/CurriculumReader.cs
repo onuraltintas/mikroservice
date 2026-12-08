@@ -207,6 +207,13 @@ public sealed class CurriculumReader(CurriculumDbContext db) : ICurriculumReader
         return new PlacementResponse(issues.All(issue => !issue.Blocking), issues, nodes);
     }
 
+    public async Task<IReadOnlyList<ExamSessionResponse>> ListExamSessionsAsync(CancellationToken cancellationToken) =>
+        await (from session in db.ExamSessions.AsNoTracking()
+               join exam in db.Exams.AsNoTracking() on session.ExamId equals exam.Id
+               orderby exam.DisplayOrder, exam.Code, session.Date
+               select new ExamSessionResponse(session.Id, exam.Id, exam.Code, session.Date, session.Label, session.ApplicationStart, session.ApplicationEnd))
+            .ToListAsync(cancellationToken);
+
     public async Task<long> CurrentSequenceAsync(CancellationToken cancellationToken) =>
         await db.ChangeSets.AsNoTracking().MaxAsync(set => (long?)set.Sequence, cancellationToken) ?? 0;
 
@@ -225,7 +232,8 @@ public sealed class CurriculumReader(CurriculumDbContext db) : ICurriculumReader
             .Select(unit => new BundleUnit(unit.Id, unit.Name, unit.DisplayOrder, unit.IsActive)).ToListAsync(cancellationToken);
         var topics = await db.Topics.AsNoTracking().Where(topic => topic.LessonId == lessonId)
             .OrderBy(topic => topic.DisplayOrder ?? int.MaxValue).ThenBy(topic => topic.Name)
-            .Select(topic => new BundleTopic(topic.Id, topic.UnitId, topic.ParentId, topic.Name, topic.DisplayOrder, topic.IsActive))
+            .Select(topic => new BundleTopic(topic.Id, topic.UnitId, topic.ParentId, topic.Name, topic.DisplayOrder, topic.IsActive,
+                topic.EstimatedMinutes, topic.YieldWeight))
             .ToListAsync(cancellationToken);
         var topicIds = topics.Select(topic => topic.Id).ToArray();
         var editionIds = await db.EditionLessonBindings.AsNoTracking().Where(binding => binding.LessonId == lessonId)
@@ -250,8 +258,19 @@ public sealed class CurriculumReader(CurriculumDbContext db) : ICurriculumReader
             .Select(scope => new BundleYksScope(scope.TopicId, scope.ExamCode, scope.ScoreType, scope.TestCode, scope.ForeignLanguage,
                 scope.ExcludedOutcomeIds))
             .ToArray();
+        var outcomeIds = outcomes.Select(outcome => outcome.Id).ToArray();
+        var estimates = await db.DurationEstimates.AsNoTracking().Where(estimate => outcomeIds.Contains(estimate.OutcomeId))
+            .OrderBy(estimate => estimate.OutcomeId).ThenBy(estimate => estimate.Number)
+            .Select(estimate => new BundleEstimate(estimate.Id, estimate.OutcomeId, estimate.Number, estimate.LearningMinutes, estimate.PracticeMinutes,
+                estimate.CheckMinutes, estimate.Method, estimate.Confidence, estimate.IsPublished))
+            .ToListAsync(cancellationToken);
+        var shares = await db.TopicOutcomeShares.AsNoTracking().Where(share => topicIds.Contains(share.TopicId))
+            .OrderBy(share => share.TopicId).ThenBy(share => share.OutcomeId).ThenBy(share => share.EstimateId)
+            .Select(share => new BundleShare(share.TopicId, share.OutcomeId, share.EstimateId, share.LearningMinutes, share.PracticeMinutes,
+                share.CheckMinutes, share.ScopeDescription))
+            .ToListAsync(cancellationToken);
         var sequence = await db.ChangeSets.AsNoTracking().MaxAsync(set => (long?)set.Sequence, cancellationToken) ?? 0;
         await transaction.CommitAsync(cancellationToken);
-        return new LessonBundle(lesson, units, topics, editions, outcomes, links, scopes, sequence);
+        return new LessonBundle(lesson, units, topics, editions, outcomes, links, scopes, estimates, shares, sequence);
     }
 }

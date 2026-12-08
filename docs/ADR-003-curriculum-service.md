@@ -149,10 +149,12 @@ ve ölçme sistemleri kazanımın kalıcı kimliğini saklar, çerçeveyi yayım
 ### Kurallar
 1. **Sahiplik:** sınavlar, resmî programlar ve konuları, ders, ünite, konu, alt konu, kazanım, alt kazanım, kaynak
    kimlikleri, konu–kazanım bağlantıları, YKS kapsamı, baskı–ders bağlantıları, ders programı sürümleri yalnız
-   curriculum-service'te.
+   curriculum-service'te. **Müfredatı anlatan çalışma verisi de** (kullanıcı kararı, 7 Aralık 2026, 21:40) orada:
+   konu süresi (`EstimatedMinutes`) ve verim ağırlığı (`YieldWeight`), kazanım süre tahminleri, konu–kazanım süre
+   payları, sınav oturumları (tarih, başvuru aralığı). **Hedef ve yerleştirme** (üniversite programları, LGS okulları,
+   puan modelleri ve sürümleri, puan hesaplama ucu) da müfredat servisinde ayrı bir modül olarak durur (21:42).
 2. **Tüketiciler kimlik saklar.** Bir servisin kendi iş verisi müfredat kimlikleriyle o serviste durur ve kopya sayılmaz:
-   Koçluk'ta konu süresi ve verim ağırlığı, kazanım süre tahminleri ve konu payları, sınav oturumları, öğrenci
-   bağlamı ve planları; İçerik'te sorunun yeri. Tarihsel kayıtlar (görevde o gün planlanan kazanımın kodu ve adı) da
+   Koçluk'ta öğrenci bağlamı, öğrencinin seçtiği oturum ve hedef, planlar ve görevler; İçerik'te sorunun yeri. Tarihsel kayıtlar (görevde o gün planlanan kazanımın kodu ve adı) da
    kopya değil, yapılan işin kaydıdır.
 3. **Veritabanı bağı yok.** Tüketicilerde müfredat tablolarına yabancı anahtar olmaz; geçerlilik müfredat servisinin
    yer denetimiyle sağlanır. Müfredatta silme yok (pasife alma, arşivleme, bağlantıyı reddetme), bu yüzden kopuk kimlik
@@ -160,24 +162,28 @@ ve ölçme sistemleri kazanımın kalıcı kimliğini saklar, çerçeveyi yayım
 4. **Okuma sözleşmesi:**
    - Panel ve uygulamalar: ağ geçidinden `/api/curriculum/v1` (yetkili).
    - Servisler (servis anahtarı, ağ geçidinden geçmez): `/internal/curriculum/v1` altında `exams`, `lessons`,
-     `lessons/{id}/bundle` (dersin ağacı, onaylı konu–kazanım bağlantıları, kazanımlar, YKS kapsamı, baskı
-     bağlantıları tek cevapta), `resolve`, `placements/check`.
+     `lessons/{id}/bundle` (dersin ağacı, konu süresi ve verimi, onaylı konu–kazanım bağlantıları, kazanımlar, süre
+     tahminleri ve payları, YKS kapsamı, baskı bağlantıları tek cevapta), `exam-sessions`, `resolve`,
+     `placements/check`, `sequence`.
 5. **Ortak istemci:** `shared/EduPlatform.Shared.Curriculum`. Bütün servisler müfredat servisini yalnız bununla çağırır:
    zaman aşımı, kısa yeniden deneme, devre kesici, bellek önbelleği ve müfredat servisi geçici olarak kapalıyken
    son bilinen değerle cevap (bayat önbellek). Önbellek kopya değildir: süreli, yalnız bellekte, sahibi her zaman
    müfredat servisi.
 6. **Değişiklik bildirimi:** değişiklik paketleri (`change_sets`) kalır; tüketiciler bunu yalnız önbelleklerini
    tazelemek için okur ("şu kimlikler değişti"), veriyi saklamak için değil. RabbitMQ ile bildirim sonraki adımdır.
-7. **Yönetim:** admin panelinde Koçluk'tan bağımsız "Müfredat" bölümü; yalnız müfredat servisine bağlı. Koçluk'a ait
-   alanlar (süre, verim, tahminler, sınav oturumları) Koçluk menüsünde kendi ekranında.
+7. **Yönetim:** admin panelinde Koçluk'tan bağımsız "Müfredat" bölümü; yalnız müfredat servisine bağlı. Konu süresi ve
+   verim, süre tahminleri, sınav oturumları ve "Hedefler ve puan modelleri" de bu bölümde düzenlenir; Koçluk'ta
+   müfredatla ilgili düzenleme ekranı kalmaz.
 
 ### Geçiş planı
 - **A (müfredat servisi):** A1 iç okuma uçları; A2 ortak istemci; A3 değişiklik bildirimiyle önbellek tazeleme;
   A4 panelde Müfredat bölümü (toplu içe aktarma, değişiklik geçmişi, kullanım bilgisi); A5 üretime alma.
-- **B (Koçluk):** B1 Koçluk'a ait alanlar kimlik anahtarlı Koçluk tablolarına taşınır, müfredat tablolarına giden
-  yabancı anahtarlar kaldırılır; B2 Koçluk'un müfredat okumaları ortak istemciye geçer (bellekte birleştirme);
-  B3 Koçluk'taki müfredat tabloları, eşitleme/gölge/uygulama kodu, 409 katmanı, eski içe aktarıcılar ve Koçluk içindeki
-  müfredat yönetim uçları ve ekranı kaldırılır.
+- **B (Koçluk'u kopyadan kurtarma):** B1 çalışma verisi (konu süresi ve verim, süre tahminleri ve paylar, sınav
+  oturumları) müfredat servisine taşınır, yönetimi ve iç okuması orada; B2 hedef ve yerleştirme modülü (programlar,
+  LGS okulları, puan modelleri, `POST /internal/curriculum/v1/score`) müfredat servisine taşınır; B3 Koçluk'un bütün
+  okumaları ortak istemciye geçer (bellekte birleştirme), Koçluk'ta müfredata giden yabancı anahtarlar kalkar;
+  B4 Koçluk'taki müfredat ve hedef tabloları, eşitleme/gölge/uygulama kodu, 409 katmanı, eski içe aktarıcılar ve Koçluk
+  içindeki müfredat yönetim uçları ve ekranları kaldırılır.
 - **C (İçerik):** zaten kimlik saklıyor (#286); ortak istemciye geçer.
 - Bu karardan önce yazılan adım 3 (gölge kip), 4a (değişiklik akışının uygulanması) ve 4c'nin 409 katmanı B3'te
   kaldırılır; yerlerine yukarıdaki kurallar geçer.
@@ -187,11 +193,13 @@ ve ölçme sistemleri kazanımın kalıcı kimliğini saklar, çerçeveyi yayım
   `study_catalog_topics`, `official_curriculum_editions`, `official_curriculum_topics`, `study_catalog_outcomes`,
   `study_catalog_outcome_sources`, `study_catalog_topic_outcomes`, `study_catalog_yks_scopes`,
   `official_curriculum_lesson_bindings`, `curriculum_versions`.
-- Bu tablolarda duran Koçluk verisi (B1'de Koçluk tablosuna): konu `EstimatedMinutes`, `YieldWeight`.
-- Koçluk'un kendi tabloları, bugün müfredata yabancı anahtarla bağlı (B1'de bağ kalkar, kimlik kalır):
-  `study_catalog_exam_sessions` (sınav kodu), `outcome_duration_estimates` (kazanım),
-  `study_catalog_topic_outcome_shares` (konu, kazanım), `study_plan_tasks` (konu), `study_plan_task_outcomes`
-  (kazanım), öğrenci bağlamı (`curriculum_version`, ders, konu), öğrenci konu durumu (konu).
+- Müfredat servisine taşınan çalışma verisi (B1): konu `EstimatedMinutes`, `YieldWeight`,
+  `study_catalog_exam_sessions`, `outcome_duration_estimates`, `study_catalog_topic_outcome_shares`. Müfredat
+  servisinde aynı kimliklerle `topics` sütunları, `exam_sessions`, `outcome_duration_estimates`,
+  `topic_outcome_shares`; içe aktarma paketi ve değişiklik paketleri bunları da taşır.
+- Koçluk'ta kalan, müfredata yabancı anahtarla bağlı iş verisi (B3'te bağ kalkar, kimlik kalır): `study_plan_tasks`
+  (konu), `study_plan_task_outcomes` (kazanım), öğrenci bağlamı (`curriculum_version`, ders, konu, sınav oturumu),
+  öğrenci konu durumu (konu).
 - Müfredatı okuyan Koçluk kodu (B2): `StudyPlanning` altında 15 dosya (en yoğunları haftalık kazanım planı, öğrenme
   kurulumu, alıştırma uyarlama, sınav oturumları, konu arama, otomatik plan önizleme, elle plan), `OutcomeScopeBudget`,
   `YksCatalogEligibility`, veri dışa aktarma.

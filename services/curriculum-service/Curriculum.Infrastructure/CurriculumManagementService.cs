@@ -94,7 +94,8 @@ public sealed class CurriculumManagementService(CurriculumDbContext db, Curricul
                         {
                             Kind = CurriculumKinds.Topics, Id = x.Id, Name = x.Name, ParentId = x.ParentId ?? x.UnitId,
                             ParentKind = x.ParentId == null ? CurriculumKinds.Units : CurriculumKinds.Topics, IsActive = x.IsActive, DisplayOrder = x.DisplayOrder,
-                            ExamCode = l.ExamCode, OutcomeCount = links.Count(m => m.TopicId == x.Id), PendingLinkCount = links.Count(m => m.TopicId == x.Id && !m.IsApproved)
+                            ExamCode = l.ExamCode, OutcomeCount = links.Count(m => m.TopicId == x.Id), PendingLinkCount = links.Count(m => m.TopicId == x.Id && !m.IsApproved),
+                            EstimatedMinutes = x.EstimatedMinutes, YieldWeight = x.YieldWeight
                         };
                 break;
             default:
@@ -152,7 +153,10 @@ public sealed class CurriculumManagementService(CurriculumDbContext db, Curricul
                         await AssignVersionAsync(lesson, r.CurriculumVersionId, ct);
                         break;
                     case CurriculumUnit unit: unit.Edit(r.Name, r.DisplayOrder); break;
-                    case CurriculumTopic topic: topic.Edit(r.Name, r.DisplayOrder); break;
+                    case CurriculumTopic topic:
+                        topic.Edit(r.Name, r.DisplayOrder);
+                        if (r.YieldWeight is { } yieldWeight) topic.SetStudy(r.EstimatedMinutes, yieldWeight);
+                        break;
                     case CurriculumOutcome outcome:
                         if (r.OfficialTopicId.HasValue && r.OfficialTopicId != outcome.OfficialTopicId)
                             throw Invalid("Resmî program bağlantısını değiştirmek için yeni kazanım oluşturun.");
@@ -194,8 +198,10 @@ public sealed class CurriculumManagementService(CurriculumDbContext db, Curricul
                     return Add(changes, CurriculumUnit.Create(Guid.NewGuid(), Manual, Guid.NewGuid().ToString("N"), unitLesson.Id, r.Name, r.DisplayOrder, false));
                 case CurriculumKinds.Topics:
                     var place = await TopicParentAsync(Required(r.ParentId), r.MoveParentOutcomes, ct);
-                    var added = Add(changes, CurriculumTopic.Create(Guid.NewGuid(), Manual, Guid.NewGuid().ToString("N"), place.LessonId, place.UnitId, place.ParentId,
-                        r.Name, r.DisplayOrder, false));
+                    var created = CurriculumTopic.Create(Guid.NewGuid(), Manual, Guid.NewGuid().ToString("N"), place.LessonId, place.UnitId, place.ParentId,
+                        r.Name, r.DisplayOrder, false);
+                    created.SetStudy(r.EstimatedMinutes, r.YieldWeight ?? CurriculumTopic.DefaultYieldWeight);
+                    var added = Add(changes, created);
                     if (place.ParentId is { } upper && r.MoveParentOutcomes)
                         foreach (var link in await db.TopicOutcomes.Where(x => x.TopicId == upper && !x.IsRejected).ToArrayAsync(ct))
                         {
@@ -377,7 +383,7 @@ public sealed class CurriculumManagementService(CurriculumDbContext db, Curricul
             CurriculumTopic t => new CurriculumNode
             {
                 Kind = CurriculumKinds.Topics, Id = t.Id, Name = t.Name, ParentId = t.ParentId ?? t.UnitId, ParentKind = t.ParentId.HasValue ? CurriculumKinds.Topics : CurriculumKinds.Units,
-                IsActive = t.IsActive, DisplayOrder = t.DisplayOrder,
+                IsActive = t.IsActive, DisplayOrder = t.DisplayOrder, EstimatedMinutes = t.EstimatedMinutes, YieldWeight = t.YieldWeight,
                 OutcomeCount = await db.TopicOutcomes.CountAsync(x => x.TopicId == t.Id && !x.IsRejected, ct),
                 PendingLinkCount = await db.TopicOutcomes.CountAsync(x => x.TopicId == t.Id && !x.IsRejected && !x.IsApproved, ct)
             },
