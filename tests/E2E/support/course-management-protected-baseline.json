@@ -1141,14 +1141,14 @@
     "services/coaching-service/Coaching.Infrastructure/Data/Configurations/CoachingFeeConfigurations.cs": "b47e2ea14b3c223a9e999d5538cd52b2b8556a1776bd21e61d5dd9b59890193b",
     "services/coaching-service/Coaching.Infrastructure/Data/Configurations/CoachingProfileConfigurations.cs": "bcf594dfaa2817a27338763cdedc12fb95ef77fd390c4d771ad9ff8e0b6f9e1f",
     "services/coaching-service/Coaching.Infrastructure/Data/Configurations/CoachingReminderReceiptConfiguration.cs": "06d62ddd8532f91dbd5a114e6fdd52819f1400a18412657fba69848cb0036feb",
-    "services/coaching-service/Coaching.Infrastructure/Data/Configurations/LearningContextConfigurations.cs": "41948265d75069068c3833e62ae65a8dc2043e7e68f4ffb2421217477496a929",
+    "services/coaching-service/Coaching.Infrastructure/Data/Configurations/LearningContextConfigurations.cs": "5c0514fdc6cc3d7eec1ed3d1cdafed5164f290fd57a3aa9345b69378f181c301",
     "services/coaching-service/Coaching.Infrastructure/Data/Configurations/StudentPrimaryGoalConfiguration.cs": "9f3c46f55370d11ef6caa739d825b28f18af4b8674c5ca54ad7df6ebb7218dc7",
     "services/coaching-service/Coaching.Infrastructure/Data/Configurations/StudyAvailabilityConfiguration.cs": "4314f38bdb6409f83b986a65a905bb123f551bae22ed7b342cc226643544e9cd",
     "services/coaching-service/Coaching.Infrastructure/Data/Configurations/StudyCatalogConfigurations.cs": "953aa77a308ff9b2b485dd24b36e9cfb9dc668896415b0203ef1d57dc4674569",
     "services/coaching-service/Coaching.Infrastructure/Data/Configurations/StudyCatalogTopicOutcomeShareConfiguration.cs": "da44ecbbae2e1c502fb1e67d91752bf514cc8ea56728ff51dc2ce7964282df00",
     "services/coaching-service/Coaching.Infrastructure/Data/Configurations/StudyCatalogYksScopeConfiguration.cs": "230ee540e6cce8dc47c8092239e1088e30f5a2afd83d06c659d3f072d244cb67",
-    "services/coaching-service/Coaching.Infrastructure/Data/Configurations/StudyOutcomeConfigurations.cs": "597f375292ee02366b344f1bf18d4fd9d38a3de45a55a72213a463fdca18574a",
-    "services/coaching-service/Coaching.Infrastructure/Data/Configurations/StudyPlanConfigurations.cs": "de91ef0388006efb29e15f3a25df4e3b76b89d75a75d0da7991e68407b13a85c",
+    "services/coaching-service/Coaching.Infrastructure/Data/Configurations/StudyOutcomeConfigurations.cs": "62a0cd965e5c586d25a669310c69e1de1406846d9185ca8ce32f6eabf482528b",
+    "services/coaching-service/Coaching.Infrastructure/Data/Configurations/StudyPlanConfigurations.cs": "bf51d3177b2ec2637a35155a6570547f35e4735bb531c2c814a138f4ff480c6a",
     "services/coaching-service/Coaching.Infrastructure/Data/Configurations/StudyPlanPreferencesConfiguration.cs": "e4e2b4288d0c1df2ccb2404980dbdab8a2f9306b6f4e343368b3caca1c6734bd",
     "services/coaching-service/Coaching.Infrastructure/Data/Configurations/StudyRoutineProfileConfiguration.cs": "459f477d5b153f76c0fc517f3c4e6d092af0db8ec2cdf62fe71d78ee9cd497ba",
     "services/coaching-service/Coaching.Infrastructure/Data/Configurations/TargetCatalogConfigurations.cs": "37c452f9f348d985c6e5606bc47655ab3e4d6c56a97e52139efd2132b93e6e97",
@@ -1359,7 +1359,7 @@
     "services/coaching-service/Coaching.Infrastructure/Data/Migrations/20261124090000_StudentCanPlanOwnStudy.cs": "e5ccbbcb5d7883df99bd39ff42b6c81862e6c4ba5a120d2770934035f8d8cff9",
     "services/coaching-service/Coaching.Infrastructure/Data/Migrations/20261125090000_PlanEndingReminder.Designer.cs": "f9795e8cff80444e92eda821be832d683752a679c99fd8dfff597fef4f6dc04a",
     "services/coaching-service/Coaching.Infrastructure/Data/Migrations/20261125090000_PlanEndingReminder.cs": "e034e7e8cd30211b2ee146ffc3b71be760789213920fa5fbdba838d4b6db641f",
-    "services/coaching-service/Coaching.Infrastructure/Data/Migrations/CoachingDbContextModelSnapshot.cs": "4c4677321594e8d507ceb87fbb72b9ced520165db661d0942959909df1fe1da2",
+    "services/coaching-service/Coaching.Infrastructure/Data/Migrations/CoachingDbContextModelSnapshot.cs": "28246fe886452ef9c84f5656838a4aab155fe3a1e1a71cd9469c02989936648f",
     "services/coaching-service/Coaching.Infrastructure/DependencyInjection.cs": "9aa46d1073a70351dfd8810a1109d6253b00da0cc4f1f1aa93dd3f79fe821f06",
     "services/coaching-service/Coaching.Infrastructure/ExternalServices/CoachingAccountDirectoryClient.cs": "f9d226b4bf1a55d5e12a301e3d69d625bdc99775ec62c627ff0aaa4e8d82f278",
     "services/coaching-service/Coaching.Infrastructure/ExternalServices/CoachingBillingAccessClient.cs": "0baa4674dbcd8a51a04fce2790890f9ae8b97ae45a3e06258bf6f308b0c41161",
@@ -1940,7 +1940,9 @@
     "services/coaching-service/Coaching.Infrastructure/Catalogs/CurriculumOwnership.cs": "78e750018aa2a9ff0fabad591c3da05c00a742d84b57a31b80a821d3f1d5ec28",
     "services/coaching-service/Coaching.Infrastructure/Data/Migrations/20261208100000_GoalTargetsWithoutCatalogLinks.Designer.cs": "8ec4078fa9315e0d4fc504a650caf847b1ff71112b612173dc4768a8c614a19f",
     "services/coaching-service/Coaching.Infrastructure/Data/Migrations/20261208100000_GoalTargetsWithoutCatalogLinks.cs": "48ab99dad87b03f0aeda2c3420237d44dd2a029910befd42186b48fdbd05e9d5",
-    "services/coaching-service/Coaching.Infrastructure/StudyPlanning/CoachingStudyCatalog.cs": "6c474f08c4c707452056caf0326a7081675ccd0b80400f01f41225dcebb1de0e"
+    "services/coaching-service/Coaching.Infrastructure/StudyPlanning/CoachingStudyCatalog.cs": "6c474f08c4c707452056caf0326a7081675ccd0b80400f01f41225dcebb1de0e",
+    "services/coaching-service/Coaching.Infrastructure/Data/Migrations/20261208110000_StudentDataWithoutCatalogLinks.Designer.cs": "b0f6105ee94f3ba9fae0e874eeacc64fd6cc4c2e83ea716c806d70c8f8dda3b5",
+    "services/coaching-service/Coaching.Infrastructure/Data/Migrations/20261208110000_StudentDataWithoutCatalogLinks.cs": "6b752033c8993f424543d5c64aacec1ba234622e51b2962ba500aad880b527da"
   },
   "routes": {
     "identity-platform-legal-pages-admin-route": {

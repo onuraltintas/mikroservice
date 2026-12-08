@@ -62,7 +62,8 @@ public sealed class StudyPlanTaskConfiguration : IEntityTypeConfiguration<StudyP
         builder.Property(x => x.Version).IsConcurrencyToken();
         builder.HasOne<StudyPlanRevision>().WithMany().HasForeignKey(x => new { x.RevisionId, x.StudentId })
             .HasPrincipalKey(x => new { x.Id, x.StudentId }).OnDelete(DeleteBehavior.Restrict);
-        builder.HasOne<StudyCatalogTopic>().WithMany().HasForeignKey(x => x.TopicId).OnDelete(DeleteBehavior.Restrict);
+        // ADR-003 B3.5: the curriculum is the curriculum service's; Koçluk keeps the id without a database link (the index stays).
+        builder.HasIndex(x => x.TopicId);
         builder.HasIndex(x => new { x.StudentId, x.PlannedDate });
     }
 }

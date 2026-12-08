@@ -5903,20 +5903,10 @@ namespace Coaching.Infrastructure.Data.Migrations
                         .HasForeignKey("ContextId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
-
-                    b.HasOne("Coaching.Domain.Entities.StudyCatalogLesson", null)
-                        .WithMany()
-                        .HasForeignKey("LessonId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
                 });
 
             modelBuilder.Entity("Coaching.Domain.Entities.StudentLearningContext", b =>
                 {
-                    b.HasOne("Coaching.Domain.Entities.CurriculumVersion", null)
-                        .WithMany()
-                        .HasForeignKey("CurriculumVersionId")
-                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("Coaching.Domain.Profiles.CoachingStudentProfile", null)
                         .WithMany()
@@ -5924,11 +5914,6 @@ namespace Coaching.Infrastructure.Data.Migrations
                         .HasPrincipalKey("UserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
-
-                    b.HasOne("Coaching.Domain.Entities.StudyCatalogExamSession", null)
-                        .WithMany()
-                        .HasForeignKey("TargetExamSessionId")
-                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("Coaching.Domain.Entities.StudentPrimaryGoal", b =>
@@ -5946,12 +5931,6 @@ namespace Coaching.Infrastructure.Data.Migrations
                         .WithMany("TopicStates")
                         .HasForeignKey("ContextId")
                         .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("Coaching.Domain.Entities.StudyCatalogTopic", null)
-                        .WithMany()
-                        .HasForeignKey("TopicId")
-                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 
@@ -6071,10 +6050,6 @@ namespace Coaching.Infrastructure.Data.Migrations
 
             modelBuilder.Entity("Coaching.Domain.Entities.StudyPlanTask", b =>
                 {
-                    b.HasOne("Coaching.Domain.Entities.StudyCatalogTopic", null)
-                        .WithMany()
-                        .HasForeignKey("TopicId")
-                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("Coaching.Domain.Entities.StudyPlanRevision", null)
                         .WithMany()
@@ -6090,13 +6065,6 @@ namespace Coaching.Infrastructure.Data.Migrations
                         .WithMany()
                         .HasForeignKey("TaskId")
                         .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("Coaching.Domain.Entities.OutcomeDurationEstimate", null)
-                        .WithMany()
-                        .HasForeignKey("EstimateId", "OutcomeId")
-                        .HasPrincipalKey("Id", "OutcomeId")
-                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 

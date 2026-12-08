@@ -251,6 +251,11 @@ CI'da).
      için yeni `outcomes/resolve`. Plan görünümü ve kişisel veri dışa aktarma müfredat servisi cevap vermezse bağlantıları
      anlık kopyalarıyla gösterir. Koçluk'un `YksCatalogEligibility` ve `CatalogUnitOrder` yardımcıları kalktı.
 6. **B3.5:** Koçluk'ta müfredat tablolarına giden yabancı anahtarlar kalkar (kimlikler kalır).
+   - **B3.5 (yapıldı):** öğrenme bağlamı (program, hedef oturum), ders tercihleri, konu durumları, plan görevleri ve görevlerin
+     kazanım bağlantıları kimlikleri tutar; Koçluk'taki eski kopyaya yabancı anahtar yok (`StudentDataWithoutCatalogLinks`;
+     adı ne olursa olsun bu tablolardan kopyaya giden her anahtar düşer, dizinler kalır). Deneme sonuçlarını kopyaya bağlayan
+     tetikleyiciler (`guard_exam_catalog_references`, `guard_catalog_exam_history`) da kalktı; denemelerin ders ve konu
+     denetimi müfredat servisiyle yapılır. Hedeflerin bağı B3.2b'de kalkmıştı.
 
 **Sıra koşulu:** B3.2 ve sonrası üretime alınmadan önce müfredat servisi üretimde çalışıyor ve iki aktarma paketi
 (`curriculum-import/v1`, `target-import/v1`) uygulanmış olmalı (A5). Aksi halde Koçluk okuyacak veri bulamaz.
