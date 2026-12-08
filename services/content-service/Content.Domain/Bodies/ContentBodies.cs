@@ -23,6 +23,12 @@ public static class ContentBodies
                 return AssessmentBody.Check(node);
             case (ContentType.AssessmentForm, _):
                 return Unknown(type, schemaVersion);
+            case (ContentType.Video, 1): return MediaBodies.Video(node);
+            case (ContentType.Audio, 1): return MediaBodies.Audio(node);
+            case (ContentType.Document, 1): return MediaBodies.Document(node);
+            case (ContentType.Lesson, 1): return MediaBodies.Lesson(node);
+            case (ContentType.Video or ContentType.Audio or ContentType.Document or ContentType.Lesson, _):
+                return Unknown(type, schemaVersion);
             default:
                 return new BodyIssueList();
         }

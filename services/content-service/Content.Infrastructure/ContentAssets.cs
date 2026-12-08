@@ -47,7 +47,7 @@ public sealed class ContentAssets(ContentDbContext db, IAssetStorage storage, Ti
             }
 
             var sniffed = ContentAssetRules.Sniff(head)
-                ?? throw new BusinessRuleException("Content.AssetType", "Yalnız PNG, JPEG, GIF, WebP görsel, MP3 ses ve PDF yüklenebilir.");
+                ?? throw new BusinessRuleException("Content.AssetType", "Yalnız PNG, JPEG, GIF, WebP görsel, MP3/M4A ses, MP4 video, WebVTT altyazı ve PDF yüklenebilir.");
             var existing = await db.Assets.AsNoTracking().FirstOrDefaultAsync(x => x.LibraryId == libraryId && x.Sha256 == sha, ct);
             if (existing is not null) return (AssetResponse.From(existing), false);
 
@@ -59,6 +59,8 @@ public sealed class ContentAssets(ContentDbContext db, IAssetStorage storage, Ti
                 await storage.PutAsync(asset.StorageKey, stored, size, asset.MediaType, ct);
             }
             db.Assets.Add(asset);
+            // ADR-002 F3: a video goes to the content worker for HLS.
+            if (ContentAssetRules.IsVideo(asset.MediaType)) db.MediaJobs.Add(MediaJob.ForVideo(asset.Id, clock.GetUtcNow().UtcDateTime));
             try { await db.SaveChangesAsync(ct); }
             catch (DbUpdateException)
             {

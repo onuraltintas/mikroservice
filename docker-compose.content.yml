@@ -81,6 +81,31 @@ services:
         condition: service_started
     networks: [edu-network]
 
+  # ADR-002 F3: the content worker turns uploaded videos into HLS (ffmpeg) in the same object storage.
+  content-worker:
+    build:
+      context: .
+      dockerfile: services/content-service/Dockerfile
+      target: worker
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      CONTENT_CONNECTION_STRING: "Host=content-db;Database=content;Username=content;Password=${CONTENT_DB_PASSWORD};GSS Encryption Mode=Disable"
+      JWT_SECRET: ${JWT_SECRET:?Set Identity JWT secret}
+      JWT_ISSUER: ${JWT_ISSUER:?Set Identity JWT issuer}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:?Set Identity JWT audience}
+      INTERNAL_SERVICE_API_KEY: ${INTERNAL_SERVICE_API_KEY:?Set the shared internal service key}
+      Content__Assets__Provider: S3
+      Content__Assets__Endpoint: http://content-minio:9000
+      Content__Assets__Bucket: content-assets
+      Content__Assets__AccessKey: content
+      Content__Assets__SecretKey: ${CONTENT_MINIO_PASSWORD:?Set a separate content object storage password}
+    depends_on:
+      content-migrations:
+        condition: service_completed_successfully
+      content-minio:
+        condition: service_started
+    networks: [edu-network]
+
   api-gateway:
     environment:
       - Content__Enabled=true

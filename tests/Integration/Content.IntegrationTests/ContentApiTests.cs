@@ -233,6 +233,87 @@ public sealed class ContentApiTests : IAsyncLifetime
         Assert.DoesNotContain(id.ToString(), text);
     }
 
+    /// <summary>The start of an MP4 file: what the upload sniffs (an "ftyp" box). The fake transcoder never reads further.</summary>
+    private static byte[] Mp4(byte seed = 0) => [0, 0, 0, 0x18, (byte)'f', (byte)'t', (byte)'y', (byte)'p', (byte)'i', (byte)'s', (byte)'o', (byte)'m', 0, 0, 2, 0, seed, 1, 2, 3, 4, 5, 6, 7];
+
+    private sealed class FakeTranscoder : IMediaTranscoder
+    {
+        public bool Fail { get; set; }
+        public async Task<TranscodeResult> TranscodeAsync(string inputPath, string outputFolder, CancellationToken cancellationToken)
+        {
+            if (Fail) throw new InvalidOperationException("bozuk dosya");
+            Directory.CreateDirectory(Path.Combine(outputFolder, "360p"));
+            await File.WriteAllTextAsync(Path.Combine(outputFolder, "360p", "index.m3u8"), "#EXTM3U\nseg_0000.ts\n", cancellationToken);
+            await File.WriteAllBytesAsync(Path.Combine(outputFolder, "360p", "seg_0000.ts"), [0x47, 1, 2], cancellationToken);
+            await File.WriteAllTextAsync(Path.Combine(outputFolder, "master.m3u8"), "#EXTM3U\n360p/index.m3u8\n", cancellationToken);
+            return new TranscodeResult(12.5, ["360p"]);
+        }
+    }
+
+    // ADR-002 F3: a video is queued for the worker, made into HLS, served to the studio's player, and only then goes to review.
+    [Fact]
+    public async Task A_video_goes_through_the_worker_to_HLS_and_a_lesson_page_shows_only_published_content()
+    {
+        var author = Client("Staff", "Permissions.Content.Author");
+        var asset = await Json(await author.PostAsync("/api/content/v1/assets", Upload(Mp4(), "ders 1.mp4")), HttpStatusCode.Created);
+        Assert.Equal("video/mp4", asset.GetProperty("mediaType").GetString());
+        var assetId = asset.GetProperty("id").GetGuid();
+        var job = await Json(await author.GetAsync($"/api/content/v1/assets/{assetId}/media-job"), HttpStatusCode.OK);
+        Assert.Equal("Queued", job.GetProperty("status").GetString());
+        var vtt = await Json(await author.PostAsync("/api/content/v1/assets", Upload("WEBVTT\n\n00:00.000 --> 00:01.000\nMerhaba\n"u8.ToArray(), "tr.vtt")), HttpStatusCode.Created);
+        Assert.Equal("text/vtt", vtt.GetProperty("mediaType").GetString());
+
+        var video = await Json(await author.PostAsJsonAsync("/api/content/v1/items", new
+        {
+            libraryId = ContentSeed.EduivmeLibraryId, type = "Video", title = "Kesirler anlatımı", schemaVersion = 1, classification = Placed(),
+            body = new { assetId, captions = new[] { new { lang = "tr", label = "Türkçe", assetId = vtt.GetProperty("id").GetGuid() } },
+                chapters = new[] { new { at = 0, title = "Giriş" }, new { at = 5, title = "Örnek" } } }
+        }), HttpStatusCode.Created);
+        var videoId = video.GetProperty("id").GetGuid();
+        var early = await author.PostAsJsonAsync($"/api/content/v1/items/{videoId}/actions/submit", new { revision = video.GetProperty("revision").GetInt32() });
+        Assert.Equal(HttpStatusCode.BadRequest, early.StatusCode);
+        Assert.Contains("Video.NotReady", await early.Content.ReadAsStringAsync());
+
+        var transcoder = new FakeTranscoder { Fail = true };
+        var worker = new Content.API.Media.MediaWorker(_factory.Services.GetRequiredService<IServiceScopeFactory>(),
+            _factory.Services.GetRequiredService<IAssetStorage>(), transcoder, Microsoft.Extensions.Logging.Abstractions.NullLogger<Content.API.Media.MediaWorker>.Instance);
+        Assert.True(await worker.RunOnceAsync(CancellationToken.None));
+        job = await Json(await author.GetAsync($"/api/content/v1/assets/{assetId}/media-job"), HttpStatusCode.OK);
+        Assert.Equal("Queued", job.GetProperty("status").GetString());
+        Assert.Equal("bozuk dosya", job.GetProperty("error").GetString());
+
+        transcoder.Fail = false;
+        Assert.True(await worker.RunOnceAsync(CancellationToken.None));
+        Assert.False(await worker.RunOnceAsync(CancellationToken.None));
+        job = await Json(await author.GetAsync($"/api/content/v1/assets/{assetId}/media-job"), HttpStatusCode.OK);
+        Assert.Equal("Done", job.GetProperty("status").GetString());
+        Assert.Equal(12.5, job.GetProperty("durationSeconds").GetDouble());
+        var master = await author.GetAsync($"/api/content/v1/assets/{assetId}/hls/master.m3u8");
+        Assert.Equal(HttpStatusCode.OK, master.StatusCode);
+        Assert.Equal("application/vnd.apple.mpegurl", master.Content.Headers.ContentType!.MediaType);
+        Assert.Equal(HttpStatusCode.OK, (await author.GetAsync($"/api/content/v1/assets/{assetId}/hls/360p/seg_0000.ts")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await author.GetAsync($"/api/content/v1/assets/{assetId}/hls/..%2F..%2Fsecret")).StatusCode);
+
+        var revision = video.GetProperty("revision").GetInt32();
+        foreach (var action in new[] { "submit", "approve", "publish" })
+            revision = (await Json(await (action == "approve" ? Client("SystemAdmin") : Client("SystemAdmin")).PostAsJsonAsync($"/api/content/v1/items/{videoId}/actions/{action}", new { revision }), HttpStatusCode.OK))
+                .GetProperty("revision").GetInt32();
+
+        var lesson = await Json(await author.PostAsJsonAsync("/api/content/v1/items", new
+        {
+            libraryId = ContentSeed.EduivmeLibraryId, type = "Lesson", title = "Kesirler dersi", schemaVersion = 1, classification = Placed(),
+            body = new { blocks = new object[] { new { id = "b1", type = "text", content = Doc("Bugün kesirleri öğreniyoruz.") },
+                new { id = "b2", type = "content", contentId = videoId, versionNo = 1 }, new { id = "b3", type = "content", contentId = assetId, versionNo = 1 } } }
+        }), HttpStatusCode.Created);
+        var lessonSubmit = await author.PostAsJsonAsync($"/api/content/v1/items/{lesson.GetProperty("id").GetGuid()}/actions/submit",
+            new { revision = lesson.GetProperty("revision").GetInt32() });
+        Assert.Equal(HttpStatusCode.BadRequest, lessonSubmit.StatusCode);
+        var lessonIssues = await lessonSubmit.Content.ReadAsStringAsync();
+        Assert.Contains("Lesson.ContentNotPublished", lessonIssues);
+        Assert.Contains(assetId.ToString(), lessonIssues);
+        Assert.DoesNotContain(videoId.ToString(), lessonIssues);
+    }
+
     private static byte[] Workbook(params string[][] rows)
     {
         using var stream = new MemoryStream();

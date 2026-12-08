@@ -32,3 +32,34 @@ public interface IContentAssets
     /// <summary>Asset ids a body points at that do not exist in the item's library.</summary>
     Task<IReadOnlyList<Guid>> MissingAsync(Guid libraryId, IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
 }
+
+public sealed record MediaJobResponse(Guid AssetId, MediaJobStatus Status, int Attempts, string? Error, double? DurationSeconds,
+    IReadOnlyList<string> Renditions, DateTime CreatedAt, DateTime? FinishedAt, string? HlsUrl)
+{
+    public static MediaJobResponse From(MediaJob job) => new(job.AssetId, job.Status, job.Attempts, job.Error, job.DurationSeconds,
+        string.IsNullOrEmpty(job.Renditions) ? [] : job.Renditions.Split(','), job.CreatedAt, job.FinishedAt,
+        job.Status == MediaJobStatus.Done ? $"/api/content/v1/assets/{job.AssetId}/hls/master.m3u8" : null);
+}
+
+/// <summary>A claimed video job: the source to read and where the renditions go.</summary>
+public sealed record ClaimedMediaJob(Guid JobId, Guid AssetId, string SourceKey, string OutputFolder);
+
+/// <summary>ADR-002 F3: the video jobs of the content worker.</summary>
+public interface IMediaJobs
+{
+    Task<MediaJobResponse?> ForAssetAsync(Guid assetId, CancellationToken cancellationToken);
+    Task<MediaJobResponse?> RetryAsync(Guid assetId, CancellationToken cancellationToken);
+    /// <summary>Takes the oldest queued job (or one whose worker's lease ran out), or null when there is none.</summary>
+    Task<ClaimedMediaJob?> ClaimAsync(TimeSpan lease, CancellationToken cancellationToken);
+    Task FinishAsync(Guid jobId, double? durationSeconds, IReadOnlyList<string> renditions, CancellationToken cancellationToken);
+    Task FailAsync(Guid jobId, string error, CancellationToken cancellationToken);
+}
+
+/// <summary>Result of turning one video into HLS.</summary>
+public sealed record TranscodeResult(double? DurationSeconds, IReadOnlyList<string> Renditions);
+
+/// <summary>Turns a video file into HLS renditions and a master playlist in a folder (ffmpeg in production).</summary>
+public interface IMediaTranscoder
+{
+    Task<TranscodeResult> TranscodeAsync(string inputPath, string outputFolder, CancellationToken cancellationToken);
+}

@@ -15,6 +15,8 @@ using Microsoft.EntityFrameworkCore;
 var builder = WebApplication.CreateBuilder(args);
 var migrationOnly = args.Any(argument =>
     string.Equals(argument, "--migrate-only", StringComparison.OrdinalIgnoreCase));
+// ADR-002 F3: the same image runs the content worker (video to HLS with ffmpeg) when started with --worker.
+var workerOnly = args.Any(argument => string.Equals(argument, "--worker", StringComparison.OrdinalIgnoreCase));
 var connectionString = builder.Configuration["CONTENT_CONNECTION_STRING"]
     ?? builder.Configuration.GetConnectionString("Content")
     ?? throw new InvalidOperationException("Content database connection is not configured.");
@@ -40,6 +42,18 @@ if (string.Equals(assetOptions.Provider, "S3", StringComparison.OrdinalIgnoreCas
 else
     builder.Services.AddSingleton<IAssetStorage, FileAssetStorage>();
 builder.Services.AddScoped<IContentAssets, ContentAssets>();
+builder.Services.AddScoped<IMediaJobs, MediaJobs>();
+if (workerOnly)
+{
+    builder.Services.AddSingleton<IMediaTranscoder, Content.API.Media.FfmpegTranscoder>();
+    builder.Services.AddHostedService<Content.API.Media.MediaWorker>();
+    builder.Services.AddHealthChecks().AddDbContextCheck<ContentDbContext>("content-db", tags: ["ready"]);
+    var worker = builder.Build();
+    worker.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
+    worker.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") });
+    await worker.RunAsync();
+    return;
+}
 builder.Services.AddScoped<IQuestionImports, QuestionImports>();
 builder.Services.AddScoped<IAssessmentTemplates, AssessmentTemplates>();
 builder.Services.AddScoped<IAssessmentAssembly, AssessmentAssembly>();

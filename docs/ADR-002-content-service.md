@@ -107,3 +107,17 @@ her yerde ayrı ayrı çözülüyor.
 - **PDF çıktısı**: `GET /items/{id}/booklet?withAnswers=` bir testi bütün sorularıyla (cevapsız ya da cevaplı) verir; panel A4 kitapçığı
   (kapak, bölümler, iki sütun, isteğe bağlı cevap anahtarı) tarayıcının yazdırma penceresiyle PDF'e çevirir. Formüller ekrandaki KaTeX
   çizimiyle basılır. Sunucu tarafında PDF üretimi gerekirse sonra eklenir.
+
+## F3 notları (09.12.2026)
+
+- **Yükleme türleri:** MP4 video (4 GB), M4A ses (200 MB), WebVTT altyazı (2 MB); tür dosyanın ilk baytlarından anlaşılır. Gateway'de
+  `/api/content/v1/assets` için 4 GB kuralı var; `/api/content` yolları gateway zaman aşımından muaf (büyük yüklemeler).
+- **content-worker:** içerik imajının `--worker` ile başlatılan hâli (Dockerfile `worker` aşaması, ffmpeg). Yüklenen her video için
+  `media_jobs` satırı açılır; işçi işi satır kilidiyle (SKIP LOCKED) ve 3 saatlik kirayla alır, 360p/720p/1080p (kaynağı aşmadan)
+  H.264 + AAC, 6 sn'lik HLS parçaları ve ana oynatma listesi üretip `hls/{asset}/` altına yazar. Üç başarısız denemeden sonra iş durur;
+  yazar düzenleyiciden yeniden başlatabilir. Video ancak HLS'i hazırsa incelemeye gider (`Video.NotReady`).
+- **Gövdeler:** `video/1` (dosya, kapak, altyazılar, bölümler, açıklama, döküm), `audio/1`, `document/1` (PDF), `lesson/1`
+  (amaç; metin ve yayımlanmış içerik blokları, ders sayfası içinde ders sayfası yok).
+- **Panel:** video düzenleyicisi hls.js ile oynatır (her istek oturum belirteciyle), işçinin durumunu 5 sn'de bir sorar; ses ve PDF
+  önizlemesi; ders sayfası düzenleyicisi.
+- Sonraya kalan: CDN, imzalı adresler ve öğrenci oynatıcısı (learning-service, F5), sunucu dışı asıl yedeği.

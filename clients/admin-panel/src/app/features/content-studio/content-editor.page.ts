@@ -10,6 +10,8 @@ import { INTERACTIONS, Interaction, InteractionEditorComponent, newInteraction, 
 import { ClassificationPickerComponent } from './classification-picker';
 import { QuestionPreviewComponent } from './question-preview';
 import { AssessmentEditorComponent } from './assessment-editor';
+import { MediaEditorComponent } from './media-editor';
+import { LessonEditorComponent } from './lesson-editor';
 import { STUDIO_STYLES, problemIssues, problemText } from './studio-ui';
 
 type Part = { id: string; points: number; prompt?: JsonDoc; interaction: Interaction };
@@ -24,7 +26,7 @@ type Tab = 'question' | 'classification' | 'details' | 'history';
  */
 @Component({
   selector: 'app-content-editor', standalone: true,
-  imports: [FormsModule, RouterLink, DatePipe, RichTextComponent, RichViewComponent, InteractionEditorComponent, ClassificationPickerComponent, QuestionPreviewComponent, AssessmentEditorComponent],
+  imports: [FormsModule, RouterLink, DatePipe, RichTextComponent, RichViewComponent, InteractionEditorComponent, ClassificationPickerComponent, QuestionPreviewComponent, AssessmentEditorComponent, MediaEditorComponent, LessonEditorComponent],
   template: `<section class="studio" aria-labelledby="editor-title">
     @if (item(); as it) {
       <header class="row">
@@ -100,6 +102,10 @@ type Tab = 'question' | 'classification' | 'details' | 'history';
                   <app-rich-text label="Çözüm" [value]="q.solution" [resolve]="resolver" [imagePicker]="picker" (changed)="patch({ solution: $event })" /></div>
                 <div class="card"><h3>İpucu <small>(isteğe bağlı)</small></h3>
                   <app-rich-text label="İpucu" [compact]="true" [value]="q.hint" [resolve]="resolver" (changed)="patch({ hint: $event })" /></div>
+              } @else if ((it.type === 'Video' || it.type === 'Audio' || it.type === 'Document') && body()) {
+                <app-media-editor [kind]="$any(it.type)" [value]="$any(body())" [libraryId]="it.libraryId" [resolve]="resolver" (changed)="edit($any($event))" />
+              } @else if (it.type === 'Lesson' && body()) {
+                <app-lesson-editor [value]="$any(body())" [resolve]="resolver" [knownTitles]="formTitles()" (changed)="edit($any($event))" />
               } @else if (it.type === 'AssessmentForm' && body()) {
                 <app-assessment-editor [value]="$any(body())" [libraryId]="it.libraryId" [resolve]="resolver" [knownTitles]="formTitles()" (changed)="edit($any($event))" />
               } @else if (it.type === 'Stimulus' && body()) {
@@ -116,7 +122,9 @@ type Tab = 'question' | 'classification' | 'details' | 'history';
               <aside class="card preview" aria-label="Önizleme">
                 <div class="row"><h3>Öğrenci önizlemesi</h3><span class="spacer"></span>
                   <label class="check"><input type="checkbox" [checked]="previewAnswers()" (change)="previewAnswers.set($any($event.target).checked)">Yanıtları göster</label></div>
-                @if (it.type === 'AssessmentForm') {
+                @if (it.type === 'Video' || it.type === 'Audio' || it.type === 'Document' || it.type === 'Lesson') {
+                  <p class="muted">Bu türün önizlemesi düzenleyicinin içinde (oynatıcı, PDF görüntüleyici, bloklar).</p>
+                } @else if (it.type === 'AssessmentForm') {
                   <p>{{ formSummary() }}</p>
                   <p class="muted">Kitapçık kaydedilmiş sürümden basılır; önce kaydedin.</p>
                   <div class="row"><a class="button" [routerLink]="['/dashboard/icerik', it.id, 'yazdir']">Kitapçığı yazdır / PDF</a>
@@ -326,6 +334,13 @@ export class ContentEditorPage implements OnInit {
     });
   }
 
+  /** The titles of the content a lesson page shows (one read each; a page has at most 100 blocks). */
+  private loadLessonTitles(body: Record<string, unknown>) {
+    const ids = [...new Set(((body['blocks'] as { type: string; contentId?: string }[] | undefined) ?? []).filter(b => b.type === 'content' && b.contentId).map(b => b.contentId!))];
+    for (const id of ids)
+      this.studio.item(id).pipe(takeUntilDestroyed(this.destroy)).subscribe({ next: x => this.formTitles.update(t => ({ ...t, [id]: x.title })), error: () => undefined });
+  }
+
   setParameter(index: number, change: Partial<Parameter>) {
     this.patch({ parameters: (this.question()?.parameters ?? []).map((p, i) => i === index ? { ...p, ...change } : p) });
   }
@@ -404,6 +419,7 @@ export class ContentEditorPage implements OnInit {
 
   private apply(item: ContentItem) {
     if (item.type === 'AssessmentForm') this.loadFormTitles(item.id);
+    if (item.type === 'Lesson') this.loadLessonTitles(item.working.body);
     this.item.set(item); this.body.set(item.working.body); this.dirty.set(false); this.loadStimulus();
     this.classification.set(item.classification.classification); this.classificationDirty.set(false);
     this.details = { title: item.title, sourceKind: item.sourceKind, sourceUrl: item.sourceUrl, license: item.license };
