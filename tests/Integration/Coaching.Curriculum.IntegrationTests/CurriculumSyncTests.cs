@@ -72,7 +72,8 @@ public sealed class CurriculumSyncPostgresTests
 
         var copy = JsonNode.Parse(await new CoachingCurriculumCopyReader(f.Db).ReadAsync(default))!.AsObject();
         var row = copy["topics"]!.AsArray().Single(item => item!["Id"]!.GetValue<Guid>() == topic.Id)!.AsObject();
-        var link = copy["topicOutcomes"]!.AsArray().Single()!.AsObject();
+        var link = (JsonObject)copy["topicOutcomes"]!.AsArray().Single()!.DeepClone();
+        link["IsApproved"] = false; link["IsRejected"] = true; // links are rejected, never deleted
         var renamed = (JsonObject)row.DeepClone(); renamed["Name"] = "Çarpanlar ve Katlar"; renamed["IsActive"] = false;
         var added = (JsonObject)row.DeepClone(); var addedId = Guid.NewGuid();
         added["Id"] = addedId.ToString(); added["SourceId"] = "topic:math:2"; added["ParentId"] = topic.Id.ToString(); added["Name"] = "Ortak Bölenler";
@@ -81,8 +82,8 @@ public sealed class CurriculumSyncPostgresTests
         await f.Db.SaveChangesAsync();
         await processor.StartAsync(1, null, default);
 
-        feed.Sets.Add(new(2, Now, "Konu adı ve yeni alt konu", Change(new JsonObject { ["topics"] = new JsonArray(renamed, added) },
-            new JsonObject { ["topicOutcomes"] = new JsonArray(new JsonObject { ["TopicId"] = link["TopicId"]!.DeepClone(), ["OutcomeId"] = link["OutcomeId"]!.DeepClone() }) })));
+        feed.Sets.Add(new(2, Now, "Konu adı, yeni alt konu, reddedilen bağlantı",
+            Change(new JsonObject { ["topics"] = new JsonArray(renamed, added), ["topicOutcomes"] = new JsonArray(link.DeepClone()) })));
         feed.Sets.Add(new(3, Now, "Aynı paket yeniden", Change(new JsonObject { ["topics"] = new JsonArray(renamed.DeepClone()) })));
         feed.Sets.Add(new(5, Now, "Yeni aktarım", """{"kind":"baseline","format":"curriculum-import/v1"}"""));
 
@@ -92,7 +93,7 @@ public sealed class CurriculumSyncPostgresTests
         Assert.Equal(3, status.AppliedSequence);
         var entries = status.Recent.OrderBy(entry => entry.Sequence).ToArray();
         Assert.Equal(new[] { 1L, 2, 3 }, entries.Select(entry => entry.Sequence));
-        Assert.Equal((2, 1), (entries[1].Upserted, entries[1].Deleted)); // the renamed and the new topic; the deleted link
+        Assert.Equal((3, 0), (entries[1].Upserted, entries[1].Deleted)); // the renamed and the new topic, the rejected link
         Assert.Equal(0, entries[2].Upserted); // nothing differed
 
         f.Db.ChangeTracker.Clear();
@@ -100,13 +101,13 @@ public sealed class CurriculumSyncPostgresTests
         Assert.Equal(("Çarpanlar ve Katlar", false, topic.EstimatedMinutes), (updated.Name, updated.IsActive, updated.EstimatedMinutes));
         var inserted = await f.Db.StudyCatalogTopics.AsNoTracking().SingleAsync(item => item.Id == addedId);
         Assert.Equal((topic.Id, (int?)null, 3), (inserted.ParentId, inserted.EstimatedMinutes, inserted.YieldWeight));
-        Assert.Empty(await f.Db.Set<StudyCatalogTopicOutcome>().AsNoTracking().ToListAsync());
+        Assert.True(Assert.Single(await f.Db.Set<StudyCatalogTopicOutcome>().AsNoTracking().ToListAsync()).IsRejected);
 
         // The copy now matches the curriculum the change sets describe.
         var expected = (JsonObject)copy.DeepClone();
         expected["topics"] = new JsonArray(copy["topics"]!.AsArray().Select(item => item!["Id"]!.GetValue<Guid>() == topic.Id ? renamed.DeepClone() : item!.DeepClone())
             .Append(added.DeepClone()).ToArray());
-        expected["topicOutcomes"] = new JsonArray();
+        expected["topicOutcomes"] = new JsonArray(link.DeepClone());
         expected["sequence"] = 3;
         var comparison = CurriculumShadowComparer.Compare(expected.ToJsonString(), await new CoachingCurriculumCopyReader(f.Db).ReadAsync(default));
         Assert.Equal(0, comparison.DifferenceCount);

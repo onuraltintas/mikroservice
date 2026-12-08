@@ -126,11 +126,7 @@ FROM jsonb_to_recordset(@rows) AS r("TopicId" uuid, "OutcomeId" uuid, "IsApprove
 ON CONFLICT ("TopicId", "OutcomeId") DO UPDATE SET "IsApproved" = excluded."IsApproved", "IsRejected" = excluded."IsRejected", "Evidence" = excluded."Evidence", "ReviewedBy" = excluded."ReviewedBy", "ReviewedAt" = excluded."ReviewedAt"
   WHERE (t."IsApproved", t."IsRejected", t."Evidence", t."ReviewedBy", t."ReviewedAt") IS DISTINCT FROM (excluded."IsApproved", excluded."IsRejected", excluded."Evidence", excluded."ReviewedBy", excluded."ReviewedAt")
 """,
-            """
-DELETE FROM coaching.study_catalog_topic_outcomes AS t
-USING jsonb_to_recordset(@rows) AS r("TopicId" uuid, "OutcomeId" uuid)
-WHERE t."TopicId" = r."TopicId" AND t."OutcomeId" = r."OutcomeId"
-""",
+            null,
             null),
         new("yksScopes", "study_catalog_yks_scopes",
             """

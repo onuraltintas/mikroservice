@@ -32,6 +32,15 @@ public sealed class OfficialEdition
         };
     }
 
+    public void Edit(string code, string examCode, int? gradeNumber, string subjectName, int yearStart, int yearEnd,
+        string sourceUrl, string documentSha256, string scopeEvidenceUrl)
+    {
+        var valid = Create(Id, code, examCode, gradeNumber, subjectName, yearStart, yearEnd, sourceUrl, documentSha256, scopeEvidenceUrl, PackageSha256);
+        Code = valid.Code; ExamCode = valid.ExamCode; GradeNumber = valid.GradeNumber; SubjectName = valid.SubjectName;
+        AcademicYearStart = valid.AcademicYearStart; AcademicYearEnd = valid.AcademicYearEnd; SourceUrl = valid.SourceUrl;
+        DocumentSha256 = valid.DocumentSha256; ScopeEvidenceUrl = valid.ScopeEvidenceUrl;
+    }
+
     private static string Sha256(string? value, string error) =>
         value is { Length: 64 } && value.All(Uri.IsHexDigit) ? value.ToLowerInvariant() : throw Rule.Invalid(error, "Belge SHA-256 özeti gereklidir.");
 }
@@ -56,6 +65,12 @@ public sealed class OfficialTopic
             Id = Rule.Id(id), EditionId = editionId, Code = Rule.Text(code, 100, "Curriculum.OfficialTopicInvalid"),
             Name = Rule.Text(name, 300, "Curriculum.OfficialTopicInvalid"), OutcomeCount = outcomeCount, LessonPeriods = lessonPeriods
         };
+    }
+
+    public void Edit(string code, string name, int outcomeCount, int? lessonPeriods)
+    {
+        var valid = Create(Id, EditionId, code, name, outcomeCount, lessonPeriods);
+        Code = valid.Code; Name = valid.Name; OutcomeCount = valid.OutcomeCount; LessonPeriods = valid.LessonPeriods;
     }
 }
 
@@ -114,6 +129,24 @@ public sealed class CurriculumOutcome
     }
 
     public void Archive() => IsArchived = true;
+
+    public void SetArchived(bool archived) => IsArchived = archived;
+
+    /// <summary>Sets or clears the source link; an exam-skill outcome always keeps one (Koçluk's rule).</summary>
+    public void SetSourceUrl(string? url)
+    {
+        var value = Rule.OptionalHttps(url, "Curriculum.OutcomeInvalid");
+        if (value is null && SourceKind == OutcomeSourceKinds.ExamSkill)
+            throw Rule.Invalid("Curriculum.OutcomeInvalid", "Sınav becerisi kazanımlarının kaynak adresi boş bırakılamaz.");
+        SourceUrl = value;
+    }
+
+    /// <summary>The programme and kind stay; a new programme link is a new outcome (same rule as Koçluk).</summary>
+    public void Edit(string code, string name, string? notes, int? sourcePage, int displayOrder)
+    {
+        var valid = Create(Id, EditionId, OfficialTopicId, ParentOutcomeId, code, name, notes, sourcePage, SourceKind, SourceUrl, displayOrder, IsArchived);
+        Code = valid.Code; Name = valid.Name; Notes = valid.Notes; SourcePage = valid.SourcePage; DisplayOrder = valid.DisplayOrder;
+    }
 }
 
 /// <summary>An outside identifier of an outcome (for example the old catalog's key).</summary>
@@ -153,15 +186,34 @@ public sealed class TopicOutcome
             ? throw Rule.Invalid("Curriculum.TopicOutcomeInvalid", "Konu ve kazanım gereklidir.")
             : new TopicOutcome { TopicId = topicId, OutcomeId = outcomeId, Evidence = Rule.Text(evidence, 2000, "Curriculum.TopicOutcomeInvalid") };
 
-    public void Approve(Guid reviewer, DateTime now) => Review(true, reviewer, now);
+    public void Approve(Guid reviewer, DateTime now) => Review(true, false, reviewer, now);
 
-    public void Reject(Guid reviewer, DateTime now) => Review(false, reviewer, now);
+    /// <summary>
+    /// The link no longer counts; the record and its evidence stay. A link is never deleted (decision 07.12.2026): Koçluk's
+    /// duration shares point at it, and its read copy could not delete it.
+    /// </summary>
+    public void Reject(Guid reviewer, DateTime now) => Review(false, true, reviewer, now);
 
-    private void Review(bool approved, Guid reviewer, DateTime now)
+    /// <summary>Back to the review queue (Koçluk's "onayı kaldır").</summary>
+    public void Unapprove(Guid reviewer, DateTime now) => Review(false, false, reviewer, now);
+
+    /// <summary>A rejected link made again (an outcome moved back): pending, with the new evidence.</summary>
+    public void Reopen(string evidence)
+    {
+        Evidence = Rule.Text(evidence, 2000, "Curriculum.TopicOutcomeInvalid");
+        IsApproved = false;
+        IsRejected = false;
+        ReviewedBy = null;
+        ReviewedAt = null;
+    }
+
+    public string Status => IsRejected ? "rejected" : IsApproved ? "approved" : "pending";
+
+    private void Review(bool approved, bool rejected, Guid reviewer, DateTime now)
     {
         if (reviewer == Guid.Empty) throw Rule.Invalid("Curriculum.ReviewerRequired", "İnceleyen kişi gereklidir.");
         IsApproved = approved;
-        IsRejected = !approved;
+        IsRejected = rejected;
         ReviewedBy = reviewer;
         ReviewedAt = now;
     }
@@ -196,6 +248,13 @@ public sealed class YksScope
             TopicId = topicId, ExamCode = exam, ScoreType = scoreType, TestCode = Rule.Text(testCode, 40, "Curriculum.YksScopeInvalid"),
             ForeignLanguage = foreignLanguage, Evidence = Rule.Text(evidence, 2000, "Curriculum.YksScopeInvalid"), ExcludedOutcomeIds = excluded
         };
+    }
+
+    public void ExcludeOutcomes(IEnumerable<Guid> outcomeIds)
+    {
+        var ids = outcomeIds.Distinct().Order().ToArray();
+        if (ids.Any(id => id == Guid.Empty)) throw Rule.Invalid("Curriculum.YksScopeInvalid", "Geçerli kapsam dışı kazanım kimlikleri belirtin.");
+        ExcludedOutcomeIds = ids;
     }
 }
 

@@ -98,6 +98,7 @@ jobs:
           node --test content-packs/curriculum-import/v1/pack.test.mjs
           node --test tests/E2E/curriculum-shadow.contract.test.mjs
           node --test tests/E2E/curriculum-sync.contract.test.mjs
+          node --test tests/E2E/curriculum-management.contract.test.mjs
           node --test tests/E2E/site-takip-wiring.contract.test.mjs
           node --test tests/E2E/site-takip-phone-links.contract.test.mjs
           node --test tests/E2E/site-takip-content.contract.test.mjs

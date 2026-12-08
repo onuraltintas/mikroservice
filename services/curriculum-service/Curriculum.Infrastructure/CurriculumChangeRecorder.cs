@@ -20,7 +20,7 @@ public sealed class CurriculumChanges
 
     public CurriculumChanges Upsert(string list, object key) => Add(upserts, deletes, list, key, deleting: false);
 
-    /// <summary>Link rows only (outcome sources, topic–outcome links, YKS scopes, edition–lesson bindings).</summary>
+    /// <summary>Link rows only (outcome sources, YKS scopes, edition–lesson bindings); a topic–outcome link is rejected instead.</summary>
     public CurriculumChanges Delete(string list, object key) => Add(deletes, upserts, list, key, deleting: true);
 
     internal IReadOnlyDictionary<string, JsonObject>? UpsertsOf(string list) => upserts.GetValueOrDefault(list);

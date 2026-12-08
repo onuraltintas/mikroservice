@@ -1932,7 +1932,7 @@
     "services/coaching-service/Coaching.API/Controllers/CoachingCurriculumSyncAdminController.cs": "db3381b720f1c6a3fe6e1590515d8d305cc0811d670593a8bc8615099655e63e",
     "services/coaching-service/Coaching.Application/CatalogAdministration/CurriculumSync.cs": "b7232a72baa6f1103fc1cc3cd5e60ab7e50ccdbe6768f813dfc764dde518d9e0",
     "services/coaching-service/Coaching.Domain/Entities/CurriculumSyncEntry.cs": "bd6015875c5818bd7e715f580ce32e5293127e6e545a38ff374e05c63d3417f8",
-    "services/coaching-service/Coaching.Infrastructure/Catalogs/CurriculumApplySql.cs": "3eca55a84558f09bb46e433f953066f260489559d2604ea32ceca12d09012c97",
+    "services/coaching-service/Coaching.Infrastructure/Catalogs/CurriculumApplySql.cs": "d299d606d77198de10668b527b584baa31e3a099b98bc7eb800a6922d8c7a5d3",
     "services/coaching-service/Coaching.Infrastructure/Catalogs/CurriculumSyncProcessor.cs": "42decdf2dba0d541a97ff26799afc302f300f9be175b2e634ced44031e4b457e",
     "services/coaching-service/Coaching.Infrastructure/Catalogs/CurriculumSyncWorker.cs": "ab12e74f36f3d67fc32eeaf639514b0cb4f5ce7a53742d62d09fd64a28053bc6",
     "services/coaching-service/Coaching.Infrastructure/Data/Configurations/CurriculumSyncEntryConfiguration.cs": "2e5a8fa48e151cf6392049e5b77d43d538c60da0fb9a570f8eca4a2b9d2e5e4c",
