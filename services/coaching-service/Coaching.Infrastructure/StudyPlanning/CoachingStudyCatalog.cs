@@ -117,13 +117,19 @@ public sealed class CoachingStudyCatalog(ICurriculumClient curriculum)
     /// F2 #28, G5 (#42): curriculum order: units by rank (then name), topics by their place, a sub-topic in its upper topic's place
     /// first; a missing order comes last.
     /// </summary>
-    public static IOrderedEnumerable<StudyTopic> InCurriculumOrder(IEnumerable<StudyTopic> topics) => ThenInCurriculumOrder(topics.OrderBy(_ => 0));
+    /// <param name="parentFirst">The catalog and the practice advice keep a sub-topic with its upper topic (the upper topic's id
+    /// before the sub-topic's own place); the weekly plan, as before, does not.</param>
+    public static IOrderedEnumerable<StudyTopic> InCurriculumOrder(IEnumerable<StudyTopic> topics, bool parentFirst = true) =>
+        ThenInCurriculumOrder(topics.OrderBy(_ => 0), parentFirst);
 
     /// <summary><see cref="InCurriculumOrder"/> after an order already given (e.g. by lesson name).</summary>
-    public static IOrderedEnumerable<StudyTopic> ThenInCurriculumOrder(IOrderedEnumerable<StudyTopic> topics) => topics
-        .ThenBy(x => x.Rank.Unranked).ThenBy(x => x.Rank.Rank ?? int.MaxValue).ThenBy(x => x.Rank.Name, TurkishOrder).ThenBy(x => x.Unit.Id)
-        .ThenBy(x => (x.Parent ?? x.Topic).DisplayOrder ?? int.MaxValue).ThenBy(x => (x.Parent ?? x.Topic).Id)
-        .ThenBy(x => x.Topic.DisplayOrder ?? int.MaxValue).ThenBy(x => x.Topic.Id);
+    public static IOrderedEnumerable<StudyTopic> ThenInCurriculumOrder(IOrderedEnumerable<StudyTopic> topics, bool parentFirst = true)
+    {
+        var ordered = topics.ThenBy(x => x.Rank.Unranked).ThenBy(x => x.Rank.Rank ?? int.MaxValue).ThenBy(x => x.Rank.Name, TurkishOrder)
+            .ThenBy(x => x.Unit.Id).ThenBy(x => (x.Parent ?? x.Topic).DisplayOrder ?? int.MaxValue);
+        if (parentFirst) ordered = ordered.ThenBy(x => (x.Parent ?? x.Topic).Id);
+        return ordered.ThenBy(x => x.Topic.DisplayOrder ?? int.MaxValue).ThenBy(x => x.Topic.Id);
+    }
 
     /// <summary>
     /// An approved topic–outcome link with the outcome's programme, its latest published estimate (if any) and the topic's share of

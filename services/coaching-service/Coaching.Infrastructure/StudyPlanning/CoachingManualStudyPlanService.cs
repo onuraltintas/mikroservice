@@ -88,10 +88,10 @@ public sealed class CoachingManualStudyPlanService(CoachingDbContext db, ICoachi
             if(questions!=task.PlannedQuestions)task.CorrectPlannedQuestions(questions);
             db.StudyPlanTasks.Add(second);
             var stored=await db.Set<StudyPlanTaskOutcome>().Where(x=>x.TaskId==task.Id).ToArrayAsync(ct);
-            // Outcomes in their programme order (the lesson's bundle), as before.
-            var order=task.WeeklyLessonId is {} lessonId&&stored.Length>0&&await Curriculum.GetLessonBundleAsync(lessonId,ct) is {} bundle
-                ?bundle.Outcomes.ToDictionary(x=>x.Id,x=>x.DisplayOrder):new Dictionary<Guid,int>();
-            var links=stored.OrderBy(x=>order.TryGetValue(x.OutcomeId,out var rank)?rank:int.MaxValue).ThenBy(x=>x.OutcomeId).ToArray();
+            // Outcomes in their programme order, as before (ADR-003 B3.4c: from the curriculum service; one it no longer has is left out).
+            var order=stored.Length==0?new Dictionary<Guid,int>()
+                :(await Curriculum.ResolveOutcomesAsync(stored.Select(x=>x.OutcomeId),[],ct)).Outcomes.ToDictionary(x=>x.Id,x=>x.DisplayOrder);
+            var links=stored.Where(x=>order.ContainsKey(x.OutcomeId)).OrderBy(x=>order[x.OutcomeId]).ThenBy(x=>x.OutcomeId).ToArray();
             var linked=links.Sum(x=>x.AllocatedMinutes);
             // The boundary is at the first half's share of the linked minutes (the same minute when the links fill the task).
             var boundary=(int)Math.Round(linked*(double)first/total,MidpointRounding.AwayFromZero);var used=0;

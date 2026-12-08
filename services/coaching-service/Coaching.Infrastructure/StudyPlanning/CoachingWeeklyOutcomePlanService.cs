@@ -11,11 +11,10 @@ using Microsoft.EntityFrameworkCore;
 namespace Coaching.Infrastructure.StudyPlanning;
 
 public sealed class CoachingWeeklyOutcomePlanService(CoachingDbContext db,ICoachingAccessPolicy access,ILearningSetupService setup,TimeProvider clock,ICurriculumClient curriculum,CoachingStudyPlanAccess? staffAccess=null):IWeeklyOutcomePlanService
-{    // ADR-003 B3.4c: topics, outcomes, estimates and shares are the curriculum service's (one catalog per request; methods
-    // with a local `curriculum` use these names).
-    private CoachingStudyCatalog? studyCatalog;
+{    // ADR-003 B3.4c: topics, outcomes, estimates and shares are the curriculum service's (a fresh view at each use: the client
+    // caches; methods with a local `curriculum` use these names).
     private ICurriculumClient Client => curriculum;
-    private CoachingStudyCatalog Catalog => studyCatalog ??= new(curriculum);
+    private CoachingStudyCatalog Catalog => new(curriculum);
 
     private Guid Student()=>access.CurrentUserId is {} id&&access.IsCurrentStudent(id)?id:throw new BusinessRuleException("Authorization.Forbidden","Yalnız kendi öğrenci hesabınızla kullanabilirsiniz.");
     private async Task<WeeklyStudyDraft> Draft(Guid student,CancellationToken ct)=>await db.Set<WeeklyStudyDraft>().AsNoTracking().SingleOrDefaultAsync(x=>x.StudentId==student,ct)
@@ -263,7 +262,7 @@ public sealed class CoachingWeeklyOutcomePlanService(CoachingDbContext db,ICoach
     {
         var year=context?.AcademicYearStart??(clock.GetUtcNow().Month>=9?clock.GetUtcNow().Year:clock.GetUtcNow().Year-1);
         // G5 (#42): units in curriculum order.
-        var catalogTopics=CoachingStudyCatalog.InCurriculumOrder(await Catalog.TopicsAsync(
+        var catalogTopics=CoachingStudyCatalog.InCurriculumOrder(parentFirst:false,topics:await Catalog.TopicsAsync(
             (await Catalog.AllLessonsAsync(ct)).Where(x=>lessonIds.Contains(x.Id)).ToArray(),context,ct)).ToArray();
         var topicStates=context is null?new Dictionary<Guid,DeclaredTopicStatus>():await db.Set<StudentTopicState>().AsNoTracking()
             .Where(x=>x.ContextId==context.Id).ToDictionaryAsync(x=>x.TopicId,x=>x.DeclaredStatus,ct);
