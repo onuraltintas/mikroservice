@@ -119,7 +119,7 @@ public sealed class WeeklyOutcomePlanTests
     {
         await using var f=new CurriculumManagementTests.Fixture();await Seed(f);
         CoachingWeeklyOutcomePlanService At(int utcHour,int minute)=>new(f.Db,new CoachingAccessPolicy(f.User),new WeeklyStudyDraftTests.Catalog(f.Db),
-            new FixedClock(new(2027,5,24,utcHour,minute,0,TimeSpan.Zero)));
+            new FixedClock(new(2027,5,24,utcHour,minute,0,TimeSpan.Zero)),CurriculumMirror.ExamsOf(f.Db));
         // The only weekly lesson is Monday 18:00–18:30 (Europe/Istanbul); 24.05.2027 is a Monday.
         var noon=await At(9,0).PreviewAsync(Input,default);
         Assert.Contains(noon.Schedule.Tasks,x=>x.Date==new DateOnly(2027,5,24)&&x.StartMinute==1080);
