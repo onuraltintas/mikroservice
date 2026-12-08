@@ -10,9 +10,10 @@ public sealed class S3AssetStorageTests : IAsyncLifetime
 {
     private const string User = "content-tests";
     private const string Secret = "content-tests-secret-0123456789";
-    private readonly IContainer _minio = new ContainerBuilder()
-        .WithImage("minio/minio:latest")
-        .WithCommand("server", "/data")
+    // MinIO withdrew its own images from Docker Hub and quay.io in September 2026; Chainguard publishes a free, patched build
+    // (runs as a non-root user, so the data folder is one that user can write).
+    private readonly IContainer _minio = new ContainerBuilder("cgr.dev/chainguard/minio:latest")
+        .WithCommand("server", "/tmp/minio-data")
         .WithEnvironment("MINIO_ROOT_USER", User)
         .WithEnvironment("MINIO_ROOT_PASSWORD", Secret)
         .WithPortBinding(9000, true)

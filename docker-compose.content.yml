@@ -22,20 +22,18 @@ services:
 
   # ADR-002 F1: uploaded files (images, audio, PDF) in S3-compatible object storage, as in production.
   content-minio:
-    image: minio/minio:latest
-    command: ["server", "/data", "--console-address", ":9001"]
+    # MinIO withdrew its own images from Docker Hub and quay.io (September 2026); Chainguard's free build is patched. It has no
+    # shell or mc, so there is no in-container health check: the bucket is made on the first upload, and an upload sent before
+    # the storage is up fails with an error the author can retry.
+    # The image runs as a non-root user; root here only so a fresh named volume is writable (local development).
+    image: cgr.dev/chainguard/minio:latest
+    user: "0:0"
+    command: ["server", "/data"]
     environment:
       MINIO_ROOT_USER: content
       MINIO_ROOT_PASSWORD: ${CONTENT_MINIO_PASSWORD:?Set a separate content object storage password}
-    ports:
-      - "127.0.0.1:${CONTENT_MINIO_CONSOLE_PORT:-9011}:9001"
     volumes:
       - content_assets:/data
-    healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
     networks: [edu-network]
 
   content-migrations:
@@ -80,7 +78,7 @@ services:
       content-migrations:
         condition: service_completed_successfully
       content-minio:
-        condition: service_healthy
+        condition: service_started
     networks: [edu-network]
 
   api-gateway:
