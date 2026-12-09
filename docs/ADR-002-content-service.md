@@ -153,3 +153,8 @@ her yerde ayrı ayrı çözülüyor.
   **kaydedilmez**. Yazar seçtiği taslağı "YZ taslağı:" başlığıyla normal taslak olarak oluşturur; inceleme aynen işler. Anahtar yoksa
   özellik kapalıdır (503 `Ai.NotConfigured`).
 - **LTI 1.3:** kapsam dışında bırakıldı; öğrenci tarafı learning-service'te olacağı için araç sağlayıcılığı orada kurulmalı.
+- **Hızlı Okuma metinleri:** `POST /imports/reading-texts` (içerik yöneticisi) metinleri ortak metin, anlama sorularını metne bağlı
+  tek seçimli soru olarak **hizli-okuma** kütüphanesine yayımlanmış hâlde alır (`ContentItem.ImportPublished`: canlıda incelenmiş
+  içerik, sürüm notunda kaynağı; müfredat yeri gerekmez). Köken kimlikleriyle tekrarlanabilir. Yük dosyası
+  `content-packs/content-transfer/reading-texts/build.mjs` ile hazırlanır. speed-reading'in okuma ekranlarını içerik servisinden
+  okuyacak biçimde değiştirmek ayrı bir geçiş adımıdır.

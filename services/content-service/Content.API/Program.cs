@@ -63,6 +63,7 @@ builder.Services.AddScoped<IAssessmentTemplates, AssessmentTemplates>();
 builder.Services.AddScoped<IAssessmentAssembly, AssessmentAssembly>();
 builder.Services.AddScoped<IContentDelivery, ContentDelivery>();
 builder.Services.AddScoped<IQtiTransfer, QtiTransfer>();
+builder.Services.AddScoped<IReadingTextTransfer, ReadingTextTransfer>();
 // ADR-002 F5: AI question drafts (off unless Content:Ai:ApiKey is set).
 var aiOptions = builder.Configuration.GetSection(AiOptions.Section).Get<AiOptions>() ?? new AiOptions();
 builder.Services.AddSingleton(aiOptions);
