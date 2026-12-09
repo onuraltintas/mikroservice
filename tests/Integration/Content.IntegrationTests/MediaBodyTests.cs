@@ -26,7 +26,7 @@ public sealed class MediaBodyTests
     public void A_lesson_page_has_text_and_content_blocks()
     {
         var id = Guid.NewGuid();
-        var lesson = JsonNode.Parse($$"""{"blocks":[{"id":"a","type":"text","content":{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"x"}]}]}},{"id":"b","type":"content","contentId":"{{id}}","versionNo":2}]}""");
+        var lesson = JsonNode.Parse($$$"""{"blocks":[{"id":"a","type":"text","content":{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"x"}]}]}},{"id":"b","type":"content","contentId":"{{{id}}}","versionNo":2}]}""");
         Assert.Empty(MediaBodies.Lesson(lesson).Items);
         Assert.Equal(new[] { (id, 2) }, MediaBodies.LessonItems(lesson).ToArray());
         Assert.Equal(new[] { "Lesson.Empty" }, Codes(MediaBodies.Lesson(JsonNode.Parse("""{"blocks":[]}""")), BodyIssueLevel.Completeness));
