@@ -1,0 +1,19 @@
+import { Routes } from '@angular/router';
+import { signedInGuard } from './session';
+
+export const routes: Routes = [
+  { path: 'giris', title: 'Giriş · maxöğren', loadComponent: () => import('./pages/login.page').then(m => m.LoginPage) },
+  {
+    path: '', canActivate: [signedInGuard], children: [
+      { path: '', title: 'Ana sayfa · maxöğren', loadComponent: () => import('./pages/home.page').then(m => m.HomePage) },
+      { path: 'ders/:id', title: 'Ders · maxöğren', loadComponent: () => import('./pages/lesson.page').then(m => m.LessonPageComponent) },
+      { path: 'konu/:id', title: 'Konu · maxöğren', loadComponent: () => import('./pages/topic.page').then(m => m.TopicPageComponent) },
+      { path: 'icerik/:id', title: 'İçerik · maxöğren', loadComponent: () => import('./pages/item.page').then(m => m.ItemPage) },
+      { path: 'test/:id', title: 'Test · maxöğren', loadComponent: () => import('./pages/test.page').then(m => m.TestPage) },
+      { path: 'test/:id/sonuc', title: 'Test sonucu · maxöğren', loadComponent: () => import('./pages/result.page').then(m => m.ResultPage) },
+      { path: 'raporlarim', title: 'Raporlarım · maxöğren', loadComponent: () => import('./pages/reports.page').then(m => m.ReportsPage) },
+      { path: 'takibimdekiler', title: 'Takibimdekiler · maxöğren', loadComponent: () => import('./pages/saved.page').then(m => m.SavedPage) }
+    ]
+  },
+  { path: '**', redirectTo: '' }
+];

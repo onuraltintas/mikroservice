@@ -1,5 +1,5 @@
 import { Component, computed, input } from '@angular/core';
-import { AssetResolver, RichViewComponent } from './rich-text';
+import { AssetResolver, RichViewComponent } from './rich-view';
 
 type Part = { id: string; points?: number; interaction: Record<string, unknown> & { type: string } };
 type Body = { stem?: unknown; parts?: Part[]; solution?: unknown; hint?: unknown };

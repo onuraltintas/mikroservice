@@ -78,6 +78,42 @@ public sealed record AiClaim(string Text, bool Supported, string? SourceId);
 /// <param name="Unsupported">Sentences of the answer that no source backs.</param>
 public sealed record AiGroundingResult(IReadOnlyList<AiClaim> Claims, IReadOnlyList<string> Unsupported, string Provider, string Model, string Hosting);
 
+/// <param name="TopicId">The curriculum node of the document, to narrow a search.</param>
+public sealed record AiIndexDocument(string Version, string? TopicId, string? Name, string Text);
+
+public sealed record AiIndexedDocument(string DocumentId, string Version, int Chunks);
+
+public sealed record AiSearchHit(double Score, double? Similarity, string DocumentId, string Version, int Order, string? TopicId, string? DocumentName, string HeadingPath,
+    string Text, string Kind, int? PageFrom, int? PageTo);
+
+/// <param name="Speaker">"A" or "B": two Turkish voices.</param>
+public sealed record AiSpeechSegment(string? Speaker, string Text);
+
+/// <param name="Source">"model" when the local model answered; "rules" when only the word rules ran.</param>
+public sealed record AiModerationResult(bool Flagged, IReadOnlyList<string> Categories, string Source);
+
+/// <summary>
+/// ADR-005 A3: abilities that run beside the models on our own server. Each is refused with Ai.CapabilityOff (503)
+/// where its worker is not configured, and Ai.WorkerUnreachable when the GPU server is away.
+/// </summary>
+public interface IAiTools
+{
+    /// <summary>Normalised Turkish embeddings, one vector per text (for example to find near-duplicate questions).</summary>
+    Task<IReadOnlyList<float[]>> EmbedAsync(IReadOnlyList<string> texts, CancellationToken cancellationToken);
+    Task<IReadOnlyList<AiSearchHit>> SearchAsync(string query, int take, IReadOnlyList<string>? topicIds, IReadOnlyList<string>? documentIds, CancellationToken cancellationToken);
+    /// <summary>Puts one published document into the search index, replacing its earlier version.</summary>
+    Task<AiIndexedDocument> IndexDocumentAsync(string documentId, AiIndexDocument document, CancellationToken cancellationToken);
+    /// <summary>What the index holds: compare with your own published documents and send what differs.</summary>
+    Task<IReadOnlyList<AiIndexedDocument>> IndexedDocumentsAsync(CancellationToken cancellationToken);
+    Task RemoveDocumentAsync(string documentId, CancellationToken cancellationToken);
+    /// <summary>PDF or Office file to Markdown; the answer carries markdown, images and quality warnings.</summary>
+    Task<JsonElement> ConvertDocumentAsync(Stream file, string fileName, string? contentType, CancellationToken cancellationToken);
+    /// <summary>An MP3 of the segments.</summary>
+    Task<byte[]> SpeakAsync(IReadOnlyList<AiSpeechSegment> segments, CancellationToken cancellationToken);
+    /// <summary>Checks a student's text on our own server only. Not to be called before ADR-005 A4 (legal package).</summary>
+    Task<AiModerationResult> ModerateAsync(string text, CancellationToken cancellationToken);
+}
+
 /// <summary>ai-service refused the request or no model could answer; <see cref="Code"/> is ai-service's stable code.</summary>
 public sealed class AiClientException(string code, string message, int status) : Exception(message)
 {
@@ -125,7 +161,7 @@ public sealed class AiClientOptions
     public TimeSpan Timeout { get; set; } = TimeSpan.FromMinutes(5);
 }
 
-public sealed class AiClient(HttpClient http, IConfiguration configuration, AiClientOptions options) : IAiClient
+public sealed class AiClient(HttpClient http, IConfiguration configuration, AiClientOptions options) : IAiClient, IAiTools
 {
     public const string ServiceKeyHeader = "X-Internal-Service-Key";
     public const string CallerHeader = "X-Caller-Service";
@@ -166,6 +202,42 @@ public sealed class AiClient(HttpClient http, IConfiguration configuration, AiCl
     public Task<AiGroundingResult> CheckGroundingAsync(string answer, IReadOnlyList<AiSource> sources, string? producedOn, CancellationToken cancellationToken) =>
         ReadAsync<AiGroundingResult>(HttpMethod.Post, "verify/grounding", new { answer, sources, producedOn }, cancellationToken);
 
+    public async Task<IReadOnlyList<float[]>> EmbedAsync(IReadOnlyList<string> texts, CancellationToken cancellationToken) =>
+        (await ReadAsync<Embeddings>(HttpMethod.Post, "embeddings", new { texts }, cancellationToken)).Vectors;
+
+    public async Task<IReadOnlyList<AiSearchHit>> SearchAsync(string query, int take, IReadOnlyList<string>? topicIds, IReadOnlyList<string>? documentIds, CancellationToken cancellationToken) =>
+        await ReadAsync<List<AiSearchHit>>(HttpMethod.Post, "search", new { query, take, topicIds, documentIds }, cancellationToken);
+
+    public Task<AiIndexedDocument> IndexDocumentAsync(string documentId, AiIndexDocument document, CancellationToken cancellationToken) =>
+        ReadAsync<AiIndexedDocument>(HttpMethod.Put, $"index/documents/{Uri.EscapeDataString(documentId)}", document, cancellationToken);
+
+    public async Task<IReadOnlyList<AiIndexedDocument>> IndexedDocumentsAsync(CancellationToken cancellationToken) =>
+        await ReadAsync<List<AiIndexedDocument>>(HttpMethod.Get, "index/documents", null, cancellationToken);
+
+    public async Task RemoveDocumentAsync(string documentId, CancellationToken cancellationToken)
+    {
+        using var response = await SendAsync(HttpMethod.Delete, $"index/documents/{Uri.EscapeDataString(documentId)}", null, cancellationToken);
+    }
+
+    public async Task<JsonElement> ConvertDocumentAsync(Stream file, string fileName, string? contentType, CancellationToken cancellationToken)
+    {
+        var part = new StreamContent(file);
+        part.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(string.IsNullOrWhiteSpace(contentType) ? "application/octet-stream" : contentType);
+        using var form = new MultipartFormDataContent { { part, "file", Path.GetFileName(fileName) } };
+        return await ReadAsync<JsonElement>(HttpMethod.Post, "convert", form, cancellationToken);
+    }
+
+    public async Task<byte[]> SpeakAsync(IReadOnlyList<AiSpeechSegment> segments, CancellationToken cancellationToken)
+    {
+        using var response = await SendAsync(HttpMethod.Post, "speech", new { segments }, cancellationToken);
+        return await response.Content.ReadAsByteArrayAsync(cancellationToken);
+    }
+
+    public Task<AiModerationResult> ModerateAsync(string text, CancellationToken cancellationToken) =>
+        ReadAsync<AiModerationResult>(HttpMethod.Post, "moderate", new { text }, cancellationToken);
+
+    private sealed record Embeddings(IReadOnlyList<float[]> Vectors);
+
     private async Task<T> ReadAsync<T>(HttpMethod method, string path, object? body, CancellationToken cancellationToken, string? idempotencyKey = null)
     {
         using var response = await SendAsync(method, path, body, cancellationToken, idempotencyKey);
@@ -179,7 +251,7 @@ public sealed class AiClient(HttpClient http, IConfiguration configuration, AiCl
         var baseAddress = BaseAddress!;
         var uri = new Uri(new Uri(baseAddress.EndsWith('/') ? baseAddress : baseAddress + "/"), "internal/ai/v1/" + path);
         using var message = new HttpRequestMessage(method, uri);
-        if (body is not null) message.Content = JsonContent.Create(body, body.GetType(), options: Json);
+        if (body is not null) message.Content = body as HttpContent ?? JsonContent.Create(body, body.GetType(), options: Json);
         message.Headers.Add(ServiceKeyHeader, Environment.GetEnvironmentVariable("INTERNAL_SERVICE_API_KEY") ?? configuration["INTERNAL_SERVICE_API_KEY"]);
         message.Headers.Add(CallerHeader, options.CallerService);
         // An idempotency key lets ai-service recognise a retried write (ADR-005); a model call is not replayed.
@@ -237,6 +309,7 @@ public static class AiClientRegistration
         options.CallerService = callerService;
         services.TryAddSingleton(options);
         services.AddHttpClient<IAiClient, AiClient>(client => client.Timeout = Timeout.InfiniteTimeSpan);
+        services.AddHttpClient<IAiTools, AiClient>(client => client.Timeout = Timeout.InfiniteTimeSpan);
         return services;
     }
 }

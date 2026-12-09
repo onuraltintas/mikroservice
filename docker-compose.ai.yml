@@ -61,6 +61,10 @@ services:
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS}
       # ADR-005 decision 12: the first monthly budget for cloud APIs, in Turkish lira; afterwards it is set in the panel.
       Ai__MonthlyApiBudget: ${AI_MONTHLY_API_BUDGET:-10000}
+      # A3: workers on the GPU server, over the WireGuard tunnel (docs/AI_GPU_SERVER_KURULUM.md); empty switches the ability off.
+      Ai__Workers__Search: ${AI_WORKER_SEARCH_URL:-}
+      Ai__Workers__Convert: ${AI_WORKER_CONVERT_URL:-}
+      Ai__Workers__Speech: ${AI_WORKER_SPEECH_URL:-}
       AllowedHosts: "localhost;127.0.0.1;ai-service"
     ports:
       - "127.0.0.1:${AI_PORT:-5015}:8080"

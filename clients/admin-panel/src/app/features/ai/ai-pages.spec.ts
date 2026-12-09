@@ -25,9 +25,11 @@ function setup<T>(component: Type<T>) {
 describe('Yapay Zekâ pages (ADR-005)', () => {
   it('lists providers and models, never shows a key, and sends a new key only when one is typed', () => {
     const { fixture, http } = setup(AiModelsPage);
+    http.expectOne(r => r.url.endsWith('/ai/v1/workers')).flush([{ name: 'Arama ve gömme', configured: true, ready: false, detail: 'Ulaşılamadı.' }]);
     http.expectOne(r => r.url.endsWith('/ai/v1/providers')).flush([provider]);
     http.expectOne(r => r.url.endsWith('/ai/v1/models')).flush([model]);
     fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Yanıt vermiyor');
     const text = fixture.nativeElement.textContent as string;
     expect(text).toContain('Anahtar kayıtlı');
     expect(text).toContain('Bulut API');
@@ -41,6 +43,7 @@ describe('Yapay Zekâ pages (ADR-005)', () => {
     expect(save.request.body.apiKey).toBeNull();
     expect(save.request.body.name).toBe('Claude (ana)');
     save.flush({ ...provider, name: 'Claude (ana)' });
+    http.expectOne(r => r.url.endsWith('/ai/v1/workers')).flush([]);
     http.expectOne(r => r.url.endsWith('/ai/v1/providers')).flush([provider]);
     http.expectOne(r => r.url.endsWith('/ai/v1/models')).flush([model]);
 

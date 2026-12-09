@@ -130,6 +130,7 @@ public static class AiEndpoints
         admin.MapPost("/jobs/{id:guid}/cancel", (Guid id, IAiJobs jobs, CancellationToken cancellationToken) => jobs.CancelAsync(id, cancellationToken));
 
         // Budget, the local server's limit and the worker's pace (ADR-005 decisions 7 and 12).
+        admin.MapGet("/workers", (IAiWorkers workers, CancellationToken cancellationToken) => workers.StatusAsync(cancellationToken));
         admin.MapGet("/settings", (IAiManagement management, CancellationToken cancellationToken) => management.SettingsAsync(cancellationToken));
         admin.MapPut("/settings", (SettingsRequest request, ClaimsPrincipal user, IAiManagement management, CancellationToken cancellationToken) =>
             management.UpdateSettingsAsync(request, AiAccess.UserId(user), cancellationToken));
@@ -170,6 +171,27 @@ public static class AiEndpoints
             verifiers.BlindSolveAsync(CallerOf(http)!, request, Activity.Current?.TraceId.ToString(), cancellationToken));
         services.MapPost("/verify/grounding", (GroundingRequest request, HttpRequest http, IAiVerifiers verifiers, CancellationToken cancellationToken) =>
             verifiers.GroundingAsync(CallerOf(http)!, request, Activity.Current?.TraceId.ToString(), cancellationToken));
+        // A3: Turkish embeddings and source search, the index's documents, document conversion, speech (workers on our own server).
+        services.MapPost("/embeddings", (EmbeddingsRequest request, IAiWorkers workers, CancellationToken cancellationToken) => workers.EmbedAsync(request, cancellationToken));
+        services.MapPost("/search", (SearchRequest request, IAiWorkers workers, CancellationToken cancellationToken) => workers.SearchAsync(request, cancellationToken));
+        services.MapGet("/index/documents", (IAiWorkers workers, CancellationToken cancellationToken) => workers.IndexedAsync(cancellationToken));
+        services.MapPut("/index/documents/{documentId}", (string documentId, IndexDocumentRequest request, IAiWorkers workers, CancellationToken cancellationToken) =>
+            workers.IndexAsync(documentId, request, cancellationToken));
+        services.MapDelete("/index/documents/{documentId}", async (string documentId, IAiWorkers workers, CancellationToken cancellationToken) =>
+        {
+            await workers.RemoveAsync(documentId, cancellationToken);
+            return Results.NoContent();
+        });
+        services.MapPost("/convert", async (IFormFile file, IAiWorkers workers, CancellationToken cancellationToken) =>
+        {
+            await using var stream = file.OpenReadStream();
+            return Results.Ok(await workers.ConvertAsync(stream, file.FileName, file.ContentType, cancellationToken));
+        }).DisableAntiforgery();
+        services.MapPost("/speech", async (SpeechRequest request, IAiWorkers workers, CancellationToken cancellationToken) =>
+            Results.File(await workers.SpeakAsync(request, cancellationToken), "audio/mpeg"));
+        // Groundwork for A4: nobody sends a student's words here until the legal package is in place.
+        services.MapPost("/moderate", (ModerationRequest request, HttpRequest http, IAiModeration moderation, CancellationToken cancellationToken) =>
+            moderation.CheckAsync(CallerOf(http)!, request, Activity.Current?.TraceId.ToString(), cancellationToken));
         services.MapPut("/uses/{useKey}/contract", (string useKey, DeclareContractRequest request, HttpRequest http, IAiManagement management, CancellationToken cancellationToken) =>
             management.DeclareContractAsync(CallerOf(http)!, useKey, request.RequiredPaths ?? [], cancellationToken));
     }
