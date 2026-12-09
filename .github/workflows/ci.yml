@@ -340,6 +340,8 @@ jobs:
             project: services/content-service/Content.API/Content.API.csproj
           - name: curriculum
             project: services/curriculum-service/Curriculum.API/Curriculum.API.csproj
+          - name: learning
+            project: services/learning-service/Learning.API/Learning.API.csproj
           - name: gateway
             project: services/api-gateway/EduPlatform.Gateway.csproj
     steps:
@@ -573,6 +575,36 @@ jobs:
         with:
           name: curriculum-test-results
           path: tests/Integration/Curriculum.IntegrationTests/TestResults/
+          if-no-files-found: warn
+
+  learning-tests:
+    name: maxöğren learning-service PostgreSQL and host tests
+    runs-on: ubuntu-latest
+    needs: [source-safety, dotnet]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Restore learning test project
+        run: dotnet restore tests/Integration/Learning.IntegrationTests/Learning.IntegrationTests.csproj
+
+      # Testcontainers starts PostgreSQL; the tests run the real host on the migrated schema.
+      - name: Run learning tests
+        run: >-
+          dotnet test tests/Integration/Learning.IntegrationTests/Learning.IntegrationTests.csproj
+          --configuration Release --no-restore --logger "trx;LogFileName=learning-tests.trx"
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: learning-test-results
+          path: tests/Integration/Learning.IntegrationTests/TestResults/
           if-no-files-found: warn
 
   site-management-tests:
@@ -1063,6 +1095,13 @@ jobs:
           COURSE_MANAGEMENT_DB_PASSWORD: ci-course-management-only
         run: docker compose --env-file .env.example -f docker-compose.yml -f docker-compose.course-management.yml config --quiet
 
+      - name: Validate the maxöğren development overlay
+        env:
+          LEARNING_DB_PASSWORD: ci-learning-only
+        run: |
+          docker compose --env-file .env.example -f docker-compose.yml -f docker-compose.learning.yml config --format json |
+            node -e 'const config=JSON.parse(require("fs").readFileSync(0,"utf8")); const env=config.services["api-gateway"].environment; const service=config.services["learning-service"]; if (env.Learning__Enabled!=="true" || env["ReverseProxy__Clusters__learning-cluster__Destinations__destination1__Address"]!=="http://learning-service:8080" || !service.depends_on["learning-migrations"] || service.ports[0].host_ip!=="127.0.0.1") throw new Error("The learning overlay must switch the gateway on, point it at the service, migrate first and publish only on localhost.");'
+
       - name: Validate the optional content development overlay
         env:
           CONTENT_DB_PASSWORD: ci-content-only
@@ -1291,7 +1330,7 @@ jobs:
   container-build:
     name: Container build (${{ matrix.name }})
     runs-on: ubuntu-latest
-    needs: [dotnet, tests, course-management-postgres-smoke, billing-tests, site-tests, content-tests, curriculum-tests, privacy-erasure-e2e, migration-drift, gateway-smoke, compose, vulnerabilities, frontend, speed-reading-frontend, coaching-development-regression]
+    needs: [dotnet, tests, course-management-postgres-smoke, billing-tests, site-tests, content-tests, curriculum-tests, learning-tests, privacy-erasure-e2e, migration-drift, gateway-smoke, compose, vulnerabilities, frontend, speed-reading-frontend, coaching-development-regression]
     strategy:
       fail-fast: false
       matrix:
@@ -1344,6 +1383,9 @@ jobs:
           - name: curriculum-service
             context: .
             dockerfile: services/curriculum-service/Dockerfile
+          - name: learning-service
+            context: .
+            dockerfile: services/learning-service/Dockerfile
           - name: site-management-web
             context: clients
             dockerfile: clients/site-management/Dockerfile

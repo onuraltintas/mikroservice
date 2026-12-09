@@ -279,6 +279,55 @@ public sealed class GatewayContractTests
         (await EchoResponse.ReadAsync(signedInResponse)).Path.Should().Be("/curriculum/api/curriculum/v1/exams");
     }
 
+    // maxöğren (ADR-004, 09.12.2026): off until its overlay sets Learning:Enabled; then it needs a signed-in user and
+    // its internal endpoints are never routed.
+    [Theory]
+    [InlineData("/api/learning/v1/catalog", "false", HttpStatusCode.NotFound)]
+    [InlineData("/internal/learning/v1/anything", "true", HttpStatusCode.NotFound)]
+    public async Task Learning_is_not_routed_when_disabled_and_its_internal_endpoints_never_are(string path, string enabled, HttpStatusCode expected)
+    {
+        await using var gateway = _fixture.CreateGateway(new Dictionary<string, string?>
+        {
+            ["Learning:Enabled"] = enabled,
+            ["ReverseProxy:Clusters:learning-cluster:Destinations:destination1:Address"] = $"{_fixture.Backend.BaseAddress}/learning"
+        });
+        using var client = gateway.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Get, path);
+        request.Headers.Authorization = new AuthenticationHeaderValue(
+            "Bearer",
+            GatewayFactory.CreateToken(Guid.NewGuid().ToString(), roles: ["Student"]));
+        request.Headers.Add(GatewayFactory.TestRemoteIpHeader, GatewayFactory.RandomClientIp());
+
+        using var response = await client.SendAsync(request);
+
+        response.StatusCode.Should().Be(expected);
+    }
+
+    [Fact]
+    public async Task Learning_needs_a_signed_in_user_when_its_overlay_enables_it()
+    {
+        await using var gateway = _fixture.CreateGateway(new Dictionary<string, string?>
+        {
+            ["Learning:Enabled"] = "true",
+            ["ReverseProxy:Clusters:learning-cluster:Destinations:destination1:Address"] = $"{_fixture.Backend.BaseAddress}/learning"
+        });
+        using var client = gateway.CreateClient();
+
+        using var anonymous = new HttpRequestMessage(HttpMethod.Get, "/api/learning/v1/catalog");
+        anonymous.Headers.Add(GatewayFactory.TestRemoteIpHeader, GatewayFactory.RandomClientIp());
+        using var anonymousResponse = await client.SendAsync(anonymous);
+        anonymousResponse.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+
+        using var signedIn = new HttpRequestMessage(HttpMethod.Get, "/api/learning/v1/catalog");
+        signedIn.Headers.Authorization = new AuthenticationHeaderValue(
+            "Bearer",
+            GatewayFactory.CreateToken(Guid.NewGuid().ToString(), roles: ["Student"]));
+        signedIn.Headers.Add(GatewayFactory.TestRemoteIpHeader, GatewayFactory.RandomClientIp());
+        using var signedInResponse = await client.SendAsync(signedIn);
+        signedInResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await EchoResponse.ReadAsync(signedInResponse)).Path.Should().Be("/learning/api/learning/v1/catalog");
+    }
+
     // eduivme.com (19.11.2026): visitors read the site without signing in; editing it needs a signed-in user (the
     // service itself admits only the system admin).
     [Fact]
