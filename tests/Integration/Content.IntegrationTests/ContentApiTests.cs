@@ -177,6 +177,60 @@ public sealed class ContentApiTests : IAsyncLifetime
         Assert.Equal(1, published.GetProperty("publishedVersionNo").GetInt32());
     }
 
+    // ADR-004 L4.1: a teacher's own library: written, published without review, kept out of the platform, offered to the editors.
+    [Fact]
+    public async Task A_teacher_publishes_in_their_own_library_without_review_and_offers_an_item_to_the_platform()
+    {
+        var teacher = Client("Teacher", "Permissions.Learning.Teach");
+        var other = Client("Teacher", "Permissions.Learning.Teach");
+        Assert.Equal(HttpStatusCode.Forbidden, (await Client("Teacher").GetAsync("/api/content/v1/teacher/library")).StatusCode);
+        var library = await Json(await teacher.GetAsync("/api/content/v1/teacher/library"), HttpStatusCode.OK);
+        var libraryId = library.GetProperty("library").GetProperty("id").GetGuid();
+        var teacherId = library.GetProperty("library").GetProperty("ownerUserId").GetGuid();
+        Assert.Equal("Teacher", library.GetProperty("library").GetProperty("ownerType").GetString());
+        Assert.Equal(libraryId, (await Json(await teacher.GetAsync("/api/content/v1/teacher/library"), HttpStatusCode.OK)).GetProperty("library").GetProperty("id").GetGuid());
+
+        // The library the request names does not matter: the item goes to the teacher's own.
+        var created = await Json(await teacher.PostAsJsonAsync("/api/content/v1/teacher/items", new
+        {
+            libraryId = ContentSeed.EduivmeLibraryId, type = "Question", title = "Öğretmenden kesir", schemaVersion = 1, body = QuestionJson("3/4", "2/6"), classification = Placed()
+        }), HttpStatusCode.Created);
+        var id = created.GetProperty("id").GetGuid();
+        Assert.Equal(libraryId, created.GetProperty("libraryId").GetGuid());
+        Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync($"/api/content/v1/teacher/items/{id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await other.PostAsJsonAsync($"/api/content/v1/teacher/items/{id}/actions/publish",
+            new { revision = created.GetProperty("revision").GetInt32() })).StatusCode);
+        Assert.Contains("Content.SuggestNeedsPublished", await (await teacher.PostAsJsonAsync($"/api/content/v1/teacher/items/{id}/actions/suggest",
+            new { revision = created.GetProperty("revision").GetInt32() })).Content.ReadAsStringAsync());
+
+        var published = await Json(await teacher.PostAsJsonAsync($"/api/content/v1/teacher/items/{id}/actions/publish",
+            new { revision = created.GetProperty("revision").GetInt32() }), HttpStatusCode.OK);
+        Assert.Equal(1, published.GetProperty("publishedVersionNo").GetInt32());
+
+        // Not on the platform's topic list; on the teacher's for their students.
+        var service = Client(null);
+        service.DefaultRequestHeaders.Add("X-Internal-Service-Key", "content-tests-internal-service-key-0123456789");
+        Assert.DoesNotContain((await Json(await service.GetAsync($"/internal/content/v1/topics/{FakeCurriculum.Topic}/items"), HttpStatusCode.OK))
+            .EnumerateArray(), item => item.GetProperty("contentId").GetGuid() == id);
+        var theirs = await Json(await service.PostAsJsonAsync("/internal/content/v1/teacher-items",
+            new { topicId = FakeCurriculum.Topic, teacherIds = new[] { teacherId } }), HttpStatusCode.OK);
+        Assert.Equal((id, teacherId), (Assert.Single(theirs.EnumerateArray()).GetProperty("contentId").GetGuid(), theirs[0].GetProperty("teacherId").GetGuid()));
+        Assert.Equal(1, (await Json(await service.GetAsync($"/internal/content/v1/items/{id}/versions/1"), HttpStatusCode.OK)).GetProperty("versionNo").GetInt32());
+
+        // A platform item is never published without review, even by its publisher.
+        var platform = await Json(await Client("Staff", "Permissions.Content.Author").PostAsJsonAsync("/api/content/v1/items", new
+        {
+            libraryId = ContentSeed.EduivmeLibraryId, type = "Question", title = "Platform", schemaVersion = 1, body = QuestionJson("a", "b"), classification = Placed()
+        }), HttpStatusCode.Created);
+        Assert.Contains("Content.ReviewRequired", await (await Client("Staff", "Permissions.Content.Publish").PostAsJsonAsync(
+            $"/api/content/v1/items/{platform.GetProperty("id").GetGuid()}/actions/publish-own", new { revision = platform.GetProperty("revision").GetInt32() })).Content.ReadAsStringAsync());
+
+        await Json(await teacher.PostAsJsonAsync($"/api/content/v1/teacher/items/{id}/actions/suggest",
+            new { revision = published.GetProperty("revision").GetInt32() }), HttpStatusCode.OK);
+        var queue = await Json(await Client("Staff", "Permissions.Content.Review").GetAsync("/api/content/v1/suggestions"), HttpStatusCode.OK);
+        Assert.Contains(queue.EnumerateArray(), row => row.GetProperty("id").GetGuid() == id);
+    }
+
     /// <summary>A 2×3 PNG (signature, IHDR with width and height).</summary>
     internal static byte[] Png(byte seed = 0) =>
     [

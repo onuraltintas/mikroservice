@@ -10,10 +10,12 @@ public sealed record LibraryResponse(
     Guid? InstitutionId,
     bool IsActive,
     DateTime CreatedAt,
-    DateTime? UpdatedAt)
+    DateTime? UpdatedAt,
+    Guid? OwnerUserId = null,
+    DateTime? ClosedAt = null)
 {
     public static LibraryResponse From(ContentLibrary library) => new(library.Id, library.Code, library.Name, library.OwnerType,
-        library.InstitutionId, library.IsActive, library.CreatedAt, library.UpdatedAt);
+        library.InstitutionId, library.IsActive, library.CreatedAt, library.UpdatedAt, library.OwnerUserId, library.ClosedAt);
 }
 
 /// <summary>Creates a platform library. Institution libraries open later (decision 07.12.2026).</summary>

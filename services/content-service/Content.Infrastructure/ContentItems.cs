@@ -126,6 +126,22 @@ public sealed class ContentItems(ContentDbContext db, TimeProvider clock, ICurri
         {
             switch (action)
             {
+                case ContentItemAction.PublishOwn:
+                    if (!await OwnLibraryAsync(item, cancellationToken))
+                        throw new BusinessRuleException("Content.ReviewRequired", "Platform içerikleri incelemeden yayımlanamaz.");
+                    if (item.OpenVersion is { Status: ContentStatus.Draft })
+                    {
+                        await EnsureReadyAsync(item, cancellationToken);
+                        item.SubmitForReview(by, now);
+                    }
+                    item.Approve(by, allowSelfApproval: true, null, now);
+                    item.Publish(by, now);
+                    break;
+                case ContentItemAction.Suggest:
+                    if (!await OwnLibraryAsync(item, cancellationToken))
+                        throw new BusinessRuleException("Content.SuggestOnlyOwn", "Yalnız öğretmen ve kurum içerikleri platforma önerilir.");
+                    item.SuggestToPlatform(by, now);
+                    break;
                 case ContentItemAction.Submit:
                     // A place that went passive since it was chosen keeps the question out of review.
                     var placement = await PlacementIssuesAsync(item.Classification, cancellationToken);
@@ -148,6 +164,21 @@ public sealed class ContentItems(ContentDbContext db, TimeProvider clock, ICurri
                 default: throw new BusinessRuleException("Content.ActionUnknown", "Bilinmeyen içerik işlemi.");
             }
         }, cancellationToken);
+
+    private async Task<bool> OwnLibraryAsync(ContentItem item, CancellationToken cancellationToken) =>
+        await db.Libraries.AsNoTracking().Where(library => library.Id == item.LibraryId)
+            .Select(library => library.OwnerType).SingleAsync(cancellationToken) != LibraryOwnerType.Platform;
+
+    /// <summary>The checks of Submit, for a version that skips the review.</summary>
+    private async Task EnsureReadyAsync(ContentItem item, CancellationToken cancellationToken)
+    {
+        var issues = await PlacementIssuesAsync(item.Classification, cancellationToken);
+        issues = [.. issues, .. await AssetIssuesAsync(item, cancellationToken), .. await StimulusIssuesAsync(item, cancellationToken),
+            .. await FormItemIssuesAsync(item, cancellationToken), .. await MediaIssuesAsync(item, cancellationToken)];
+        var all = item.ReviewIssues().Concat(issues).ToArray();
+        if (all.Length > 0)
+            throw new ContentBodyRejectedException("Content.NotReadyToPublish", $"Yayımlamadan önce {all.Length} eksik tamamlanmalı.", all);
+    }
 
     private async Task<ContentItemResponse> ChangeAsync(Guid id, int revision, Func<ContentItem, DateTime, Task> change,
         CancellationToken cancellationToken)

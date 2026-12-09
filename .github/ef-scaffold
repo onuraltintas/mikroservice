@@ -1,0 +1,3 @@
+name=TeacherLibraries
+project=services/content-service/Content.Infrastructure/Content.Infrastructure.csproj
+startup=services/content-service/Content.Infrastructure/Content.Infrastructure.csproj

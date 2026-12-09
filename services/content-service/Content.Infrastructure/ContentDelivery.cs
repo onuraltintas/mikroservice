@@ -22,6 +22,24 @@ public sealed class ContentDelivery(ContentDbContext db, TimeProvider clock, San
             item.UpdatedAt ?? item.CreatedAt)).ToArray();
     }
 
+    public const int MaxTeachers = 50;
+
+    public async Task<IReadOnlyList<TeacherTopicItemResponse>> ListTeacherTopicAsync(Guid topicId, IReadOnlyCollection<Guid> teacherIds,
+        CancellationToken cancellationToken)
+    {
+        var ids = teacherIds.Where(id => id != Guid.Empty).Distinct().Take(MaxTeachers).ToArray();
+        if (ids.Length == 0) return [];
+        var rows = await (from item in db.Items.AsNoTracking()
+                          join library in db.Libraries.AsNoTracking() on item.LibraryId equals library.Id
+                          where library.OwnerType == LibraryOwnerType.Teacher && library.IsActive && library.ClosedAt == null
+                              && library.OwnerUserId != null && ids.Contains(library.OwnerUserId.Value)
+                              && !item.IsRetired && item.PublishedVersionNo != null && item.TopicId == topicId
+                          orderby item.Title
+                          select new { item, Teacher = library.OwnerUserId!.Value }).ToListAsync(cancellationToken);
+        return rows.Select(row => new TeacherTopicItemResponse(row.item.Id, row.item.PublishedVersionNo!.Value, row.item.Type, row.item.Title,
+            row.Teacher, row.item.UpdatedAt ?? row.item.CreatedAt)).ToArray();
+    }
+
     public async Task<IReadOnlyList<TopicSummaryResponse>> SummarizeTopicsAsync(IReadOnlyCollection<Guid> topicIds, CancellationToken cancellationToken)
     {
         var ids = topicIds.Where(id => id != Guid.Empty).Distinct().Take(MaxSummaryTopics).ToArray();

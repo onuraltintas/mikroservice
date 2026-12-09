@@ -88,6 +88,8 @@ builder.Services.AddAuthorization(options =>
         .RequireAssertion(context => ContentAccess.HasUser(context.User)));
     options.AddPolicy(ContentPolicies.Studio, policy => policy.RequireAuthenticatedUser()
         .RequireAssertion(context => ContentAccess.HasUser(context.User) && ContentAccess.InStudio(context.User)));
+    options.AddPolicy(ContentPolicies.Teacher, policy => policy.RequireAuthenticatedUser()
+        .RequireAssertion(context => ContentAccess.HasUser(context.User) && ContentAccess.Has(context.User, TeacherContentEndpoints.TeachPermission)));
 });
 builder.Services.AddSingleton(new ContentReviewOptions(builder.Configuration.GetValue("Content:Review:AllowSelfApproval", false)));
 builder.Services.AddGlobalExceptionHandler();
@@ -100,6 +102,7 @@ app.UseAuthorization();
 app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false }).AllowAnonymous();
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") }).AllowAnonymous();
 app.MapContentEndpoints();
+app.MapTeacherContentEndpoints();
 app.MapSandboxEndpoints();
 app.MapMediaEndpoints();
 app.MapLearningEndpoints();

@@ -7,7 +7,9 @@ public enum LibraryOwnerType
     /// <summary>eduivme's own content (the only kind open in the first release, decision 07.12.2026).</summary>
     Platform,
     /// <summary>An institution's own content; the model is ready, the screens open later.</summary>
-    Institution
+    Institution,
+    /// <summary>ADR-004 L4.1: a teacher's own library; published without review, seen only by the teacher's students.</summary>
+    Teacher
 }
 
 /// <summary>
@@ -27,6 +29,15 @@ public sealed class ContentLibrary
     public string Name { get; private set; } = string.Empty;
     public LibraryOwnerType OwnerType { get; private set; }
     public Guid? InstitutionId { get; private set; }
+    /// <summary>ADR-004 L4.1: the teacher who owns a teacher library.</summary>
+    public Guid? OwnerUserId { get; private set; }
+    /// <summary>ADR-004 decision 8: when the owner's maxöğren package ended; the content is kept 90 days after it.</summary>
+    public DateTime? ClosedAt { get; private set; }
+
+    /// <summary>Teacher and institution libraries publish without the editors' review (ADR-004 decision 8).</summary>
+    public bool PublishesWithoutReview => OwnerType != LibraryOwnerType.Platform;
+
+    public const int RetentionDays = 90;
     public bool IsActive { get; private set; } = true;
     public DateTime CreatedAt { get; private set; }
     public DateTime? UpdatedAt { get; private set; }
@@ -44,6 +55,34 @@ public sealed class ContentLibrary
             InstitutionId = institutionId, CreatedAt = now
         };
     }
+
+    /// <summary>ADR-004 L4.1: the one library of a teacher, made the first time they write.</summary>
+    public static ContentLibrary CreateForTeacher(Guid teacherId, DateTime now)
+    {
+        if (teacherId == Guid.Empty)
+            throw new BusinessRuleException("Content.LibraryOwnerRequired", "Öğretmen kütüphanesi bir öğretmene bağlı olmalıdır.");
+        return new ContentLibrary
+        {
+            Code = "ogretmen-" + teacherId.ToString("N")[..20], Name = "Öğretmen kütüphanesi", OwnerType = LibraryOwnerType.Teacher,
+            OwnerUserId = teacherId, CreatedAt = now
+        };
+    }
+
+    /// <summary>The owner's package ended: the content stays hidden from students and is erased 90 days later.</summary>
+    public void Close(DateTime now)
+    {
+        ClosedAt ??= now;
+        UpdatedAt = now;
+    }
+
+    /// <summary>A package bought again within the 90 days brings everything back.</summary>
+    public void Reopen(DateTime now)
+    {
+        ClosedAt = null;
+        UpdatedAt = now;
+    }
+
+    public bool ErasableAt(DateTime now) => ClosedAt is { } closed && closed.AddDays(RetentionDays) <= now;
 
     public void Rename(string name, DateTime now)
     {

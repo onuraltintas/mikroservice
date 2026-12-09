@@ -13,6 +13,8 @@ public static class ContentPolicies
     public const string Admin = "ContentAdmin";
     /// <summary>ADR-002 F1: anyone with a content permission (or the system admin) reads the studio; each write checks its own.</summary>
     public const string Studio = "ContentStudio";
+    /// <summary>ADR-004 L4.1: teachers, kurs and kurum staff who may teach in maxöğren write in their own library.</summary>
+    public const string Teacher = "ContentTeacher";
 }
 
 /// <summary>
@@ -84,6 +86,13 @@ public static class ContentEndpoints
                 Guid? outcomeId, int? grade, int? difficulty, int? page, int? pageSize, IContentItems items, CancellationToken cancellationToken) =>
             items.ListAsync(new ContentItemQuery(libraryId, type, status, search, lessonId, topicId, outcomeId, grade, difficulty, page ?? 1,
                 pageSize ?? 50), cancellationToken));
+        // ADR-004 L4.1: the editors' queue of teacher and kurum items offered to the platform, oldest first.
+        studio.MapGet("/suggestions", async (ContentDbContext db, CancellationToken cancellationToken) => Results.Ok(
+            await (from item in db.Items.AsNoTracking() join library in db.Libraries.AsNoTracking() on item.LibraryId equals library.Id
+                   where item.SuggestedAt != null && !item.IsRetired && library.OwnerType != LibraryOwnerType.Platform
+                   orderby item.SuggestedAt
+                   select new { item.Id, item.Title, item.Type, item.PublishedVersionNo, library.OwnerType, libraryName = library.Name, item.SuggestedAt, item.SuggestedBy })
+                .Take(200).ToListAsync(cancellationToken)));
         studio.MapGet("/items/{id:guid}", async (Guid id, IContentItems items, CancellationToken cancellationToken) =>
             await items.GetAsync(id, cancellationToken) is { } item ? Results.Ok(item) : Results.NotFound());
         studio.MapGet("/items/{id:guid}/versions/{versionNo:int}", async (Guid id, int versionNo, IContentItems items,
@@ -271,14 +280,17 @@ public static class ContentEndpoints
         ["approve"] = ContentItemAction.Approve,
         ["publish"] = ContentItemAction.Publish,
         ["new-draft"] = ContentItemAction.NewDraft,
-        ["retire"] = ContentItemAction.Retire
+        ["retire"] = ContentItemAction.Retire,
+        // ADR-004 L4.1: an editor may also publish or offer a teacher's item for them (the service refuses platform items).
+        ["publish-own"] = ContentItemAction.PublishOwn,
+        ["suggest"] = ContentItemAction.Suggest
     };
 
     /// <summary>
     /// A body or classification the rules turned down comes back as a 400 with every issue (path, code, message),
     /// so the editor can mark each field; the shared exception handler would only give the first message.
     /// </summary>
-    private static async ValueTask<object?> BodyIssuesFilter(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
+    internal static async ValueTask<object?> BodyIssuesFilter(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {
         try
         {
