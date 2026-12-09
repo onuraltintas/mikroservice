@@ -29,6 +29,16 @@ public static class LearningAccess
     public static bool IsStudent(ClaimsPrincipal user) =>
         user.IsInRole("Student") && string.Equals(user.FindFirstValue("platform_product"), LearningProduct.Code, StringComparison.Ordinal);
 
+    /// <summary>The name a teacher sees for a student who joins a class.</summary>
+    public static string DisplayName(ClaimsPrincipal user)
+    {
+        var name = string.Join(' ', new[] { user.FindFirstValue("given_name") ?? user.FindFirstValue(ClaimTypes.GivenName),
+            user.FindFirstValue("family_name") ?? user.FindFirstValue(ClaimTypes.Surname) }.Where(part => !string.IsNullOrWhiteSpace(part)));
+        return !string.IsNullOrWhiteSpace(name) ? name : user.FindFirstValue("email") ?? user.FindFirstValue(ClaimTypes.Email) ?? "Öğrenci";
+    }
+
+    public static string Product(ClaimsPrincipal user) => user.FindFirstValue("platform_product") ?? "";
+
     /// <summary>The signed-in user's id; the policies have already checked it is there.</summary>
     public static Guid Id(ClaimsPrincipal user) => UserId(user) ?? throw new InvalidOperationException("No user id.");
 }
@@ -101,6 +111,71 @@ public static class LearningEndpoints
         student.MapGet("/me/export", async (ClaimsPrincipal user, Learning.Infrastructure.LearningPrivacy privacy, CancellationToken cancellationToken) =>
             Results.Json(await privacy.ExportAsync(LearningAccess.Id(user), cancellationToken), contentType: "application/json",
                 statusCode: StatusCodes.Status200OK));
+
+        // ADR-004 L2.1–L2.2: the student's classes and assignments.
+        student.MapPost("/classes/join", (JoinClassRequest request, ClaimsPrincipal user, IStudentAssignments assignments, CancellationToken cancellationToken) =>
+            assignments.JoinAsync(LearningAccess.Id(user), LearningAccess.DisplayName(user), request, cancellationToken));
+        student.MapGet("/classes", (ClaimsPrincipal user, IStudentAssignments assignments, CancellationToken cancellationToken) =>
+            assignments.MyClassesAsync(LearningAccess.Id(user), cancellationToken));
+        student.MapGet("/assignments", (ClaimsPrincipal user, IStudentAssignments assignments, CancellationToken cancellationToken) =>
+            assignments.AssignmentsAsync(LearningAccess.Id(user), cancellationToken));
+        student.MapGet("/assignments/{assignmentId:guid}", async (Guid assignmentId, ClaimsPrincipal user, IStudentAssignments assignments,
+            CancellationToken cancellationToken) =>
+            await assignments.AssignmentAsync(LearningAccess.Id(user), assignmentId, cancellationToken) is { } view ? Results.Ok(view) : Results.NotFound());
+        student.MapPost("/assignments/{assignmentId:guid}/items/{itemId:guid}/tests", async (Guid assignmentId, Guid itemId, ClaimsPrincipal user,
+            IStudentAssignments assignments, CancellationToken cancellationToken) =>
+            await assignments.StartTestAsync(LearningAccess.Id(user), assignmentId, itemId, cancellationToken) is { } view ? Results.Ok(view) : Results.NotFound());
+        student.MapPost("/assignments/{assignmentId:guid}/submit", async (Guid assignmentId, ClaimsPrincipal user, IStudentAssignments assignments,
+            CancellationToken cancellationToken) =>
+            await assignments.SubmitAsync(LearningAccess.Id(user), assignmentId, cancellationToken) is { } view ? Results.Ok(view) : Results.NotFound());
+
+        // ADR-004 L2.1 and L2.3: teachers, kurs and kurum staff (any product) keep classes and assignments of their own.
+        var teacher = app.MapGroup(Prefix + "/teacher").RequireAuthorization(LearningPolicies.Teacher);
+        teacher.MapGet("/lessons", (ITeacherAssignments assignments, CancellationToken cancellationToken) => assignments.LessonsAsync(cancellationToken));
+        teacher.MapGet("/lessons/{lessonId:guid}", async (Guid lessonId, ITeacherAssignments assignments, CancellationToken cancellationToken) =>
+            await assignments.LessonAsync(lessonId, cancellationToken) is { } view ? Results.Ok(view) : Results.NotFound());
+        teacher.MapGet("/classes", (ClaimsPrincipal user, ITeacherAssignments assignments, CancellationToken cancellationToken) =>
+            assignments.ClassesAsync(LearningAccess.Id(user), cancellationToken));
+        teacher.MapPost("/classes", (ClassRequest request, ClaimsPrincipal user, ITeacherAssignments assignments, CancellationToken cancellationToken) =>
+            assignments.CreateClassAsync(LearningAccess.Id(user), LearningAccess.Product(user), request, cancellationToken));
+        teacher.MapPut("/classes/{classId:guid}", async (Guid classId, ClassRequest request, ClaimsPrincipal user, ITeacherAssignments assignments,
+            CancellationToken cancellationToken) =>
+            await assignments.RenameClassAsync(LearningAccess.Id(user), classId, request, cancellationToken) is { } view ? Results.Ok(view) : Results.NotFound());
+        teacher.MapPost("/classes/{classId:guid}/code", async (Guid classId, ClaimsPrincipal user, ITeacherAssignments assignments,
+            CancellationToken cancellationToken) =>
+            await assignments.NewCodeAsync(LearningAccess.Id(user), classId, cancellationToken) is { } view ? Results.Ok(view) : Results.NotFound());
+        teacher.MapDelete("/classes/{classId:guid}", async (Guid classId, ClaimsPrincipal user, ITeacherAssignments assignments,
+            CancellationToken cancellationToken) =>
+            await assignments.ArchiveClassAsync(LearningAccess.Id(user), classId, cancellationToken) ? Results.NoContent() : Results.NotFound());
+        teacher.MapGet("/classes/{classId:guid}/members", async (Guid classId, ClaimsPrincipal user, ITeacherAssignments assignments,
+            CancellationToken cancellationToken) =>
+            await assignments.MembersAsync(LearningAccess.Id(user), classId, cancellationToken) is { } view ? Results.Ok(view) : Results.NotFound());
+        teacher.MapDelete("/classes/{classId:guid}/members/{studentId:guid}", async (Guid classId, Guid studentId, ClaimsPrincipal user,
+            ITeacherAssignments assignments, CancellationToken cancellationToken) =>
+            await assignments.RemoveMemberAsync(LearningAccess.Id(user), classId, studentId, cancellationToken) ? Results.NoContent() : Results.NotFound());
+        teacher.MapGet("/assignments", (Guid? classId, ClaimsPrincipal user, ITeacherAssignments assignments, CancellationToken cancellationToken) =>
+            assignments.AssignmentsAsync(LearningAccess.Id(user), classId, cancellationToken));
+        teacher.MapPost("/assignments", async (AssignmentRequest request, ClaimsPrincipal user, ITeacherAssignments assignments,
+            CancellationToken cancellationToken) =>
+            await assignments.CreateAsync(LearningAccess.Id(user), request, cancellationToken) is { } view ? Results.Ok(view) : Results.NotFound());
+        teacher.MapPut("/assignments/{assignmentId:guid}", async (Guid assignmentId, AssignmentRequest request, ClaimsPrincipal user,
+            ITeacherAssignments assignments, CancellationToken cancellationToken) =>
+            await assignments.EditAsync(LearningAccess.Id(user), assignmentId, request, cancellationToken) is { } view ? Results.Ok(view) : Results.NotFound());
+        teacher.MapPost("/assignments/{assignmentId:guid}/publish", async (Guid assignmentId, ClaimsPrincipal user, ITeacherAssignments assignments,
+            CancellationToken cancellationToken) =>
+            await assignments.PublishAsync(LearningAccess.Id(user), assignmentId, cancellationToken) is { } view ? Results.Ok(view) : Results.NotFound());
+        teacher.MapPost("/assignments/{assignmentId:guid}/close", async (Guid assignmentId, ClaimsPrincipal user, ITeacherAssignments assignments,
+            CancellationToken cancellationToken) =>
+            await assignments.CloseAsync(LearningAccess.Id(user), assignmentId, cancellationToken) is { } view ? Results.Ok(view) : Results.NotFound());
+        teacher.MapGet("/assignments/{assignmentId:guid}/report", async (Guid assignmentId, ClaimsPrincipal user, ITeacherAssignments assignments,
+            CancellationToken cancellationToken) =>
+            await assignments.ReportAsync(LearningAccess.Id(user), assignmentId, cancellationToken) is { } view ? Results.Ok(view) : Results.NotFound());
+        teacher.MapGet("/assignments/{assignmentId:guid}/students/{studentId:guid}", async (Guid assignmentId, Guid studentId, ClaimsPrincipal user,
+            ITeacherAssignments assignments, CancellationToken cancellationToken) =>
+            await assignments.WorkAsync(LearningAccess.Id(user), assignmentId, studentId, cancellationToken) is { } view ? Results.Ok(view) : Results.NotFound());
+        teacher.MapPost("/assignments/{assignmentId:guid}/students/{studentId:guid}/grade", async (Guid assignmentId, Guid studentId, GradeRequest request,
+            ClaimsPrincipal user, ITeacherAssignments assignments, CancellationToken cancellationToken) =>
+            await assignments.GradeAsync(LearningAccess.Id(user), assignmentId, studentId, request, cancellationToken) is { } view ? Results.Ok(view) : Results.NotFound());
 
         // ADR-004 L1.2: editors keep the topic packages and see which topics still lack content.
         var editor = app.MapGroup(Prefix + "/editor").RequireAuthorization(LearningPolicies.Manager);

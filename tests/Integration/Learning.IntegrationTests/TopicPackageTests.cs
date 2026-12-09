@@ -293,6 +293,79 @@ public sealed class TopicPackageTests : IAsyncLifetime
         Assert.Equal(1, (await privacy.CountAsync(other, CancellationToken.None))["Notes"]);
     }
 
+    private HttpClient Teacher(Guid id) => Client(id, new Claim(ClaimTypes.Role, "Teacher"), new Claim("permission", LearningProduct.TeachPermission),
+        new Claim("platform_product", "coaching"));
+
+    // ADR-004 L2.1–L2.2: a teacher's class, an assignment of topic items, the student's work and the teacher's follow-up.
+    [Fact]
+    public async Task A_teacher_assigns_topic_items_to_a_class_and_follows_the_students_work()
+    {
+        var (video, test) = await PublishedFractionsAsync();
+        var teacherId = Guid.NewGuid();
+        var teacher = Teacher(teacherId);
+        var created = await Json(await teacher.PostAsJsonAsync("/api/learning/v1/teacher/classes", new { name = "8-A Matematik" }), HttpStatusCode.OK);
+        var classId = created.GetProperty("id").GetGuid();
+        var code = created.GetProperty("code").GetString()!;
+        Assert.Equal(8, code.Length);
+
+        // The student holds no package of their own: the assignment opens its items.
+        var studentId = Guid.NewGuid();
+        var student = Client(studentId, new Claim(ClaimTypes.Role, "Student"), new Claim("platform_product", "learning"), new Claim("given_name", "Ece"),
+            new Claim("family_name", "Kaya"));
+        Assert.Equal(HttpStatusCode.NotFound, (await student.GetAsync($"/api/learning/v1/items/{video}")).StatusCode);
+        Assert.Contains("Learning.ClassCode", await (await student.PostAsJsonAsync("/api/learning/v1/classes/join", new { code = "YANLIS99" })).Content.ReadAsStringAsync());
+        await Json(await student.PostAsJsonAsync("/api/learning/v1/classes/join", new { code = code.ToLowerInvariant()[..4] + "-" + code[4..] }), HttpStatusCode.OK);
+        var members = await Json(await teacher.GetAsync($"/api/learning/v1/teacher/classes/{classId}/members"), HttpStatusCode.OK);
+        Assert.Equal("Ece Kaya", Assert.Single(members.EnumerateArray()).GetProperty("displayName").GetString());
+
+        var lessons = await Json(await teacher.GetAsync("/api/learning/v1/teacher/lessons"), HttpStatusCode.OK);
+        Assert.Equal(FakeCurriculum.Lgs, Assert.Single(lessons.EnumerateArray()).GetProperty("id").GetGuid());
+        var lesson = await Json(await teacher.GetAsync($"/api/learning/v1/teacher/lessons/{FakeCurriculum.Lgs}"), HttpStatusCode.OK);
+        Assert.Equal(2, Assert.Single(lesson.GetProperty("topics").EnumerateArray()).GetProperty("items").GetArrayLength());
+
+        var assignment = await Json(await teacher.PostAsJsonAsync("/api/learning/v1/teacher/assignments", new
+        {
+            classId, title = "Kesirler ödevi", instructions = "Videoyu izle, testi çöz.", availableFrom = (DateTime?)null,
+            dueAt = DateTime.UtcNow.AddDays(7), allowLate = false, packageItemIds = new[] { video, test }, studentIds = (Guid[]?)null
+        }), HttpStatusCode.OK);
+        var assignmentId = assignment.GetProperty("id").GetGuid();
+        Assert.Empty((await Json(await student.GetAsync("/api/learning/v1/assignments"), HttpStatusCode.OK)).EnumerateArray());
+        await Json(await teacher.PostAsync($"/api/learning/v1/teacher/assignments/{assignmentId}/publish", null), HttpStatusCode.OK);
+        Assert.Contains("Learning.AssignmentPublished", await (await teacher.PutAsJsonAsync($"/api/learning/v1/teacher/assignments/{assignmentId}", new
+        {
+            classId, title = "Değişti", dueAt = DateTime.UtcNow.AddDays(7), allowLate = false, packageItemIds = new[] { video }
+        })).Content.ReadAsStringAsync());
+
+        var mine = Assert.Single((await Json(await student.GetAsync("/api/learning/v1/assignments"), HttpStatusCode.OK)).EnumerateArray());
+        Assert.Equal(("Kesirler ödevi", "8-A Matematik", 2, 0), (mine.GetProperty("title").GetString(), mine.GetProperty("className").GetString(),
+            mine.GetProperty("items").GetInt32(), mine.GetProperty("itemsDone").GetInt32()));
+        var detail = await Json(await student.GetAsync($"/api/learning/v1/assignments/{assignmentId}"), HttpStatusCode.OK);
+        var items = detail.GetProperty("items").EnumerateArray().ToArray();
+        await Json(await student.GetAsync($"/api/learning/v1/items/{video}"), HttpStatusCode.OK);
+        await Json(await student.PostAsJsonAsync($"/api/learning/v1/items/{video}/study", new { positionSeconds = (int?)null, secondsSpent = 60, completed = true }), HttpStatusCode.OK);
+        var session = await Json(await student.PostAsync($"/api/learning/v1/assignments/{assignmentId}/items/{items[1].GetProperty("id").GetGuid()}/tests", null), HttpStatusCode.OK);
+        await student.PutAsJsonAsync($"/api/learning/v1/tests/{session.GetProperty("id").GetGuid()}/answers/1", new { response = new { parts = new { a = "c0" } } });
+
+        var submitted = await Json(await student.PostAsync($"/api/learning/v1/assignments/{assignmentId}/submit", null), HttpStatusCode.OK);
+        Assert.Equal(("Graded", 100.0, 2, false), (submitted.GetProperty("status").GetString(), submitted.GetProperty("percent").GetDouble(),
+            submitted.GetProperty("itemsDone").GetInt32(), submitted.GetProperty("late").GetBoolean()));
+        Assert.Contains("Learning.AssignmentSubmitted", await (await student.PostAsync($"/api/learning/v1/assignments/{assignmentId}/submit", null)).Content.ReadAsStringAsync());
+
+        var report = await Json(await teacher.GetAsync($"/api/learning/v1/teacher/assignments/{assignmentId}/report"), HttpStatusCode.OK);
+        var row = Assert.Single(report.GetProperty("students").EnumerateArray());
+        Assert.Equal(("Ece Kaya", "Graded", 100.0, 2), (row.GetProperty("displayName").GetString(), row.GetProperty("status").GetString(),
+            row.GetProperty("percent").GetDouble(), row.GetProperty("itemsDone").GetInt32()));
+        var work = await Json(await teacher.GetAsync($"/api/learning/v1/teacher/assignments/{assignmentId}/students/{studentId}"), HttpStatusCode.OK);
+        Assert.Single(work.GetProperty("answers").EnumerateArray());
+
+        // Another teacher sees nothing of it; a student outside the class does not get the items.
+        var other = Teacher(Guid.NewGuid());
+        Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync($"/api/learning/v1/teacher/assignments/{assignmentId}/report")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync($"/api/learning/v1/teacher/classes/{classId}/members")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Student(Guid.NewGuid()).GetAsync($"/api/learning/v1/items/{video}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await student.GetAsync("/api/learning/v1/teacher/classes")).StatusCode);
+    }
+
     [Fact]
     public async Task Students_do_not_edit_and_editors_do_not_study_without_the_student_role()
     {

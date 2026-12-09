@@ -62,6 +62,8 @@ jobs:
           dotnet tool install --tool-path "$RUNNER_TEMP/dotnet-tools" dotnet-ef --version 10.0.12
           dotnet restore "$PROJECT"
           dotnet restore "$STARTUP"
+          # The EF tools only say "Build failed"; a plain build shows the compiler's errors.
+          dotnet build "$STARTUP" --configuration Release --no-restore -v q -clp:ErrorsOnly
           "$RUNNER_TEMP/dotnet-tools/dotnet-ef" migrations add "$NAME" --project "$PROJECT" --startup-project "$STARTUP" --configuration Release
           git rm -q .github/ef-scaffold
           git add -A services

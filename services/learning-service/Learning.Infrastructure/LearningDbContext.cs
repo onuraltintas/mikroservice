@@ -21,6 +21,11 @@ public sealed class LearningDbContext(DbContextOptions<LearningDbContext> option
     public DbSet<Favorite> Favorites => Set<Favorite>();
     public DbSet<StudyNote> Notes => Set<StudyNote>();
     public DbSet<ContentRating> Ratings => Set<ContentRating>();
+    public DbSet<LearningClass> Classes => Set<LearningClass>();
+    public DbSet<ClassMember> ClassMembers => Set<ClassMember>();
+    public DbSet<Assignment> Assignments => Set<Assignment>();
+    public DbSet<AssignmentItem> AssignmentItems => Set<AssignmentItem>();
+    public DbSet<AssignmentRecipient> AssignmentRecipients => Set<AssignmentRecipient>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -81,6 +86,7 @@ public sealed class LearningDbContext(DbContextOptions<LearningDbContext> option
             entity.Ignore(item => item.Net);
             entity.HasIndex(item => new { item.StudentId, item.PackageItemId, item.Status });
             entity.HasIndex(item => new { item.StudentId, item.SubmittedAt });
+            entity.HasIndex(item => new { item.AssignmentId, item.StudentId });
             entity.HasMany(item => item.Answers).WithOne().HasForeignKey(item => item.SessionId).OnDelete(DeleteBehavior.Cascade);
             entity.Navigation(item => item.Answers).UsePropertyAccessMode(PropertyAccessMode.Field).HasField("_answers");
         });
@@ -113,6 +119,70 @@ public sealed class LearningDbContext(DbContextOptions<LearningDbContext> option
             entity.Property(item => item.Text).HasMaxLength(StudyNote.MaxLength).IsRequired();
             entity.HasIndex(item => new { item.StudentId, item.PackageItemId });
             entity.HasIndex(item => new { item.StudentId, item.TopicId });
+        });
+
+        modelBuilder.Entity<LearningClass>(entity =>
+        {
+            entity.ToTable("classes");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Id).ValueGeneratedNever();
+            entity.Property(item => item.OwnerProduct).HasMaxLength(40).IsRequired();
+            entity.Property(item => item.Name).HasMaxLength(80).IsRequired();
+            entity.Property(item => item.Code).HasMaxLength(12).IsRequired();
+            entity.HasIndex(item => item.Code).IsUnique();
+            entity.HasIndex(item => item.OwnerId);
+        });
+
+        modelBuilder.Entity<ClassMember>(entity =>
+        {
+            entity.ToTable("class_members");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Id).ValueGeneratedNever();
+            entity.Property(item => item.DisplayName).HasMaxLength(120).IsRequired();
+            entity.HasIndex(item => new { item.ClassId, item.StudentId }).IsUnique();
+            entity.HasIndex(item => item.StudentId);
+            entity.HasOne<LearningClass>().WithMany().HasForeignKey(item => item.ClassId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Assignment>(entity =>
+        {
+            entity.ToTable("assignments");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Id).ValueGeneratedNever();
+            entity.Property(item => item.Title).HasMaxLength(150).IsRequired();
+            entity.Property(item => item.Instructions).HasMaxLength(4_000);
+            entity.Property(item => item.Status).HasConversion<string>().HasMaxLength(20);
+            entity.HasIndex(item => new { item.ClassId, item.Status });
+            entity.HasIndex(item => item.OwnerId);
+            entity.HasOne<LearningClass>().WithMany().HasForeignKey(item => item.ClassId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasMany(item => item.Items).WithOne().HasForeignKey(item => item.AssignmentId).OnDelete(DeleteBehavior.Cascade);
+            entity.Navigation(item => item.Items).UsePropertyAccessMode(PropertyAccessMode.Field).HasField("_items");
+        });
+
+        modelBuilder.Entity<AssignmentItem>(entity =>
+        {
+            entity.ToTable("assignment_items");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Id).ValueGeneratedNever();
+            entity.Property(item => item.ContentType).HasMaxLength(40).IsRequired();
+            entity.Property(item => item.Title).HasMaxLength(300).IsRequired();
+            entity.Property(item => item.Role).HasConversion<string>().HasMaxLength(30);
+            entity.Ignore(item => item.IsTest);
+            entity.HasIndex(item => new { item.AssignmentId, item.PackageItemId }).IsUnique();
+            entity.HasIndex(item => item.PackageItemId);
+        });
+
+        modelBuilder.Entity<AssignmentRecipient>(entity =>
+        {
+            entity.ToTable("assignment_recipients");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Id).ValueGeneratedNever();
+            entity.Property(item => item.Status).HasConversion<string>().HasMaxLength(20);
+            entity.Property(item => item.TeacherNote).HasMaxLength(2_000);
+            entity.Ignore(item => item.Percent);
+            entity.HasIndex(item => new { item.AssignmentId, item.StudentId }).IsUnique();
+            entity.HasIndex(item => item.StudentId);
+            entity.HasOne<Assignment>().WithMany().HasForeignKey(item => item.AssignmentId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<ContentRating>(entity =>

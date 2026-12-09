@@ -14,7 +14,11 @@ public sealed class TestService(LearningDbContext db, PackageItemAccess items, I
 {
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
 
-    public async Task<TestSessionView?> StartAsync(Guid studentId, Guid itemId, CancellationToken cancellationToken)
+    public Task<TestSessionView?> StartAsync(Guid studentId, Guid itemId, CancellationToken cancellationToken) =>
+        StartAsync(studentId, itemId, null, cancellationToken);
+
+    /// <summary>A test for an assignment is its own session, kept apart from the student's own practice on the same item.</summary>
+    public async Task<TestSessionView?> StartAsync(Guid studentId, Guid itemId, Guid? assignmentId, CancellationToken cancellationToken)
     {
         if (await items.FindAsync(studentId, itemId, cancellationToken) is not { } found) return null;
         var kind = found.Item.Role switch
@@ -25,7 +29,8 @@ public sealed class TestService(LearningDbContext db, PackageItemAccess items, I
             _ => throw new BusinessRuleException("Learning.NotATest", "Bu içerik bir test değil.")
         };
         var open = await db.TestSessions.AsNoTracking().Include(session => session.Answers)
-            .FirstOrDefaultAsync(session => session.StudentId == studentId && session.PackageItemId == itemId && session.Status == TestStatus.InProgress, cancellationToken);
+            .FirstOrDefaultAsync(session => session.StudentId == studentId && session.PackageItemId == itemId && session.AssignmentId == assignmentId
+                && session.Status == TestStatus.InProgress, cancellationToken);
         if (open is not null) return await ViewAsync(open, cancellationToken);
 
         List<(Guid, int, double?)> questions;
@@ -46,7 +51,7 @@ public sealed class TestService(LearningDbContext db, PackageItemAccess items, I
                 .Select(item => (item.ContentId, item.VersionNo, (double?)null)).ToList();
         }
 
-        var created = TestSession.Start(studentId, found.TopicId, found.LessonId, itemId, kind, questions, timeLimit, penalty, Now);
+        var created = TestSession.Start(studentId, found.TopicId, found.LessonId, itemId, kind, questions, timeLimit, penalty, Now, assignmentId);
         db.TestSessions.Add(created);
         await study.ProgressAsync(studentId, found.TopicId, found.LessonId, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);

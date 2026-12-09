@@ -8,7 +8,8 @@ namespace Learning.Infrastructure;
 /// ADR-004 L1.4: what a student may study. Lessons come from the curriculum, filtered by the student's entitlements; a
 /// topic is shown only with a published package, and a lesson only with at least one such topic.
 /// </summary>
-public sealed class StudentCatalogService(LearningDbContext db, IContentCatalog content, ICurriculumTree curriculum, ILearningAccess access)
+public sealed class StudentCatalogService(LearningDbContext db, IContentCatalog content, ICurriculumTree curriculum, ILearningAccess access,
+    PackageItemAccess items)
     : IStudentCatalog
 {
     public async Task<StudentCatalog> GetCatalogAsync(Guid studentId, CancellationToken cancellationToken)
@@ -60,15 +61,11 @@ public sealed class StudentCatalogService(LearningDbContext db, IContentCatalog 
 
     public async Task<StudentItemDelivery?> OpenItemAsync(Guid studentId, Guid itemId, CancellationToken cancellationToken)
     {
-        var row = await (from item in db.PackageItems.AsNoTracking()
-                         join package in db.Packages.AsNoTracking() on item.PackageId equals package.Id
-                         where item.Id == itemId && package.Status == PackageStatus.Published
-                         select new { item.ContentId, item.VersionNo, package.TopicId, package.LessonId }).FirstOrDefaultAsync(cancellationToken);
-        if (row is null || await AllowedLessonAsync(studentId, row.LessonId, cancellationToken) is null) return null;
-        var delivered = await content.GetAsync(row.ContentId, row.VersionNo, cancellationToken);
+        if (await items.FindAsync(studentId, itemId, cancellationToken) is not { } found) return null;
+        var delivered = await content.GetAsync(found.Item.ContentId, found.Item.VersionNo, cancellationToken);
         if (delivered is null) return null;
-        var media = await content.MediaAsync(row.ContentId, row.VersionNo, cancellationToken);
-        return new StudentItemDelivery(itemId, row.TopicId, delivered, media?.Assets ?? Array.Empty<ContentMediaLink>());
+        var media = await content.MediaAsync(found.Item.ContentId, found.Item.VersionNo, cancellationToken);
+        return new StudentItemDelivery(itemId, found.TopicId, delivered, media?.Assets ?? Array.Empty<ContentMediaLink>());
     }
 
     /// <summary>The lesson's tree when the student may study it; null otherwise (the same answer as a lesson that is not there).</summary>
