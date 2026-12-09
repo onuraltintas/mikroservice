@@ -135,6 +135,12 @@ public static class ContentEndpoints
                 ? Results.Ok(await drafter.DraftAsync(request, cancellationToken))
                 : Results.Json(new { success = false, code = "Ai.NotConfigured", message = "Yapay zekâ taslakları bu ortamda açık değil." }, statusCode: StatusCodes.Status503ServiceUnavailable)));
 
+        // ADR-005: before asking, the author sees where the drafts would be written, how long it takes and what it costs.
+        studio.MapGet("/ai/question-drafts/estimate", async (string? route, ClaimsPrincipal user, IQuestionDrafter drafter, CancellationToken cancellationToken) =>
+            ContentAccess.Refuse(user, ContentAccess.Author) ?? (drafter.Enabled
+                ? Results.Ok(await drafter.EstimateAsync(route, cancellationToken))
+                : Results.Json(new { success = false, code = "Ai.NotConfigured", message = "Yapay zekâ taslakları bu ortamda açık değil." }, statusCode: StatusCodes.Status503ServiceUnavailable)));
+
         // F5 (09.12.2026): the studio's view of the item statistics.
         studio.MapGet("/items/{id:guid}/statistics", (Guid id, IContentDelivery delivery, CancellationToken cancellationToken) =>
             delivery.StatisticsAsync(id, cancellationToken));

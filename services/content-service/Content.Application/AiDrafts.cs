@@ -5,18 +5,27 @@ using Content.Domain.Bodies;
 namespace Content.Application;
 
 /// <param name="Type">single, multiple, trueFalse or shortText.</param>
-public sealed record QuestionDraftRequest(Guid LessonId, Guid? TopicId, IReadOnlyList<Guid>? OutcomeIds, string Type, int Count, int? Difficulty, int? Grade, string? Notes);
+/// <param name="Route">ADR-005 decision 6: "Local" (our own server), "Api" (a cloud model) or "Auto"; left out, the panel's setting for this job decides.</param>
+public sealed record QuestionDraftRequest(Guid LessonId, Guid? TopicId, IReadOnlyList<Guid>? OutcomeIds, string Type, int Count, int? Difficulty, int? Grade, string? Notes,
+    string? Route = null);
+
+/// <param name="Seconds">Null when this job has not run on that model yet.</param>
+/// <param name="Hosting">"SelfHosted" or "Cloud": where the drafts would be written.</param>
+public sealed record QuestionDraftEstimate(int QueueAhead, int? Seconds, decimal? Cost, string? Model, string? Hosting);
 
 /// <summary>A drafted question body (question/1), not saved: the author reads it, edits it and saves it as a draft that still goes through review.</summary>
 public sealed record QuestionDraft(string Title, JsonElement Body, IReadOnlyList<string> Issues);
 
-public sealed record QuestionDraftResult(string Model, IReadOnlyList<QuestionDraft> Drafts);
+/// <param name="Hosting">"SelfHosted" or "Cloud": where the drafts were written.</param>
+public sealed record QuestionDraftResult(string Model, IReadOnlyList<QuestionDraft> Drafts, string? Hosting = null, decimal? Cost = null);
 
 /// <summary>ADR-002 F5 (decision 07.12.2026): AI writes drafts only; a person checks, edits and sends them to review.</summary>
 public interface IQuestionDrafter
 {
     bool Enabled { get; }
     Task<QuestionDraftResult> DraftAsync(QuestionDraftRequest request, CancellationToken cancellationToken);
+    /// <summary>How long and how much a draft would take on the chosen route, before the author asks for it.</summary>
+    Task<QuestionDraftEstimate> EstimateAsync(string? route, CancellationToken cancellationToken);
 }
 
 /// <summary>The model's answer, as JSON, turned into question/1 bodies; anything malformed is reported, not guessed.</summary>

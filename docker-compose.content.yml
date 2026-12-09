@@ -81,6 +81,8 @@ services:
       # ADR-002 F5 + ADR-005: AI question drafts come from ai-service (docker-compose.ai.yml); off unless
       # AI_SERVICE_URL=http://ai-service:8080 is set in .env.
       Services__AiService: ${AI_SERVICE_URL:-}
+      # ADR-005 A3: keep published lesson pages in ai-service's search index (needs the search worker on the GPU server).
+      Content__SearchIndex__Enabled: ${CONTENT_SEARCH_INDEX:-false}
     ports:
       - "127.0.0.1:${CONTENT_PORT:-5012}:8080"
     depends_on:

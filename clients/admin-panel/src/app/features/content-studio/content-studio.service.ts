@@ -164,8 +164,13 @@ export class ContentStudioService {
   qti(id: string) { return this.http.get(`${this.root}/items/${id}/qti`, { responseType: 'blob' }); }
   importQti(form: FormData) { return this.http.post<{ created: number; itemIds: string[]; skipped: { title: string; problem: string }[] }>(`${this.root}/imports/qti`, form); }
   aiStatus() { return this.http.get<{ enabled: boolean }>(`${this.root}/ai/status`); }
-  aiDrafts(body: { lessonId: string; topicId: string | null; outcomeIds: string[]; type: string; count: number; difficulty: number | null; grade: number | null; notes: string }) {
-    return this.http.post<{ model: string; drafts: { title: string; body: Record<string, unknown>; issues: string[] }[] }>(`${this.root}/ai/question-drafts`, body);
+  aiEstimate(route: string | null) {
+    return this.http.get<{ queueAhead: number; seconds: number | null; cost: number | null; model: string | null; hosting: string | null }>(
+      `${this.root}/ai/question-drafts/estimate`, { params: route ? { route } : {} });
+  }
+  aiDrafts(body: { lessonId: string; topicId: string | null; outcomeIds: string[]; type: string; count: number; difficulty: number | null; grade: number | null; notes: string;
+    route?: string | null }) {
+    return this.http.post<{ model: string; hosting?: string | null; cost?: number | null; drafts: { title: string; body: Record<string, unknown>; issues: string[] }[] }>(`${this.root}/ai/question-drafts`, body);
   }
   statistics(id: string) { return this.http.get<ItemStatistic[]>(`${this.root}/items/${id}/statistics`); }
   mediaJob(assetId: string) { return this.http.get<MediaJob>(`${this.root}/assets/${assetId}/media-job`); }

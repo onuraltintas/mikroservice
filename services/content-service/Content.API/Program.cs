@@ -69,6 +69,9 @@ builder.Services.AddScoped<IReadingTextTransfer, ReadingTextTransfer>();
 // ADR-002 F5 + ADR-005: AI question drafts come from ai-service through the shared client (off unless Services:AiService is set).
 builder.Services.AddAiClient(builder.Configuration, "content");
 builder.Services.AddScoped<IQuestionDrafter, AiQuestionDrafter>();
+// ADR-005 A3: published lesson pages are kept in ai-service's search index (off unless Content:SearchIndex:Enabled).
+builder.Services.AddScoped<SearchIndexSync>();
+if (builder.Configuration.GetValue("Content:SearchIndex:Enabled", false)) builder.Services.AddHostedService<SearchIndexWorker>();
 builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(options => options.MultipartBodyLengthLimit = ContentEndpoints.MaxUploadBytes);
 // The curriculum lives in curriculum-service only; this service asks it (ADR-003 amendment, 07.12.2026).
 InternalServiceAuthentication.ValidateConfiguration(builder.Configuration);

@@ -450,6 +450,7 @@ public sealed class ContentApiTests : IAsyncLifetime
         public bool Enabled => true;
         public Task<QuestionDraftResult> DraftAsync(QuestionDraftRequest request, CancellationToken cancellationToken) =>
             Task.FromResult(new QuestionDraftResult("test-model", AiDraftParser.Parse("""{"questions":[{"title":"YZ","stem":"Soru","choices":["a","b"],"correct":"A"}]}""", request.Type)));
+        public Task<QuestionDraftEstimate> EstimateAsync(string? route, CancellationToken cancellationToken) => Task.FromResult(new QuestionDraftEstimate(0, null, null, "test-model", "SelfHosted"));
     }
 
     private sealed class FakeAiClient : EduPlatform.Shared.Ai.IAiClient
@@ -479,7 +480,12 @@ public sealed class ContentApiTests : IAsyncLifetime
             EduPlatform.Shared.Ai.AiJobPriority priority = EduPlatform.Shared.Ai.AiJobPriority.Batch, string? correlationId = null) => throw new NotSupportedException();
         public Task<EduPlatform.Shared.Ai.AiJob> GetJobAsync(Guid id, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<IReadOnlyList<EduPlatform.Shared.Ai.AiJob>> FinishedJobsAsync(DateTimeOffset? after, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<EduPlatform.Shared.Ai.AiEstimate> EstimateAsync(string useKey, EduPlatform.Shared.Ai.AiRequest? request, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<EduPlatform.Shared.Ai.AiEstimate> EstimateAsync(string useKey, EduPlatform.Shared.Ai.AiRequest? request, CancellationToken cancellationToken)
+        {
+            Estimated = request;
+            return Task.FromResult(new EduPlatform.Shared.Ai.AiEstimate(2, 16, 1.5m, "Claude", "Cloud", 20));
+        }
+        public EduPlatform.Shared.Ai.AiRequest? Estimated;
         public Task<EduPlatform.Shared.Ai.AiBlindSolveResult> BlindSolveAsync(IReadOnlyList<EduPlatform.Shared.Ai.AiBlindQuestion> questions, string? producedOn, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<EduPlatform.Shared.Ai.AiGroundingResult> CheckGroundingAsync(string answer, IReadOnlyList<EduPlatform.Shared.Ai.AiSource> sources, string? producedOn, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
@@ -517,6 +523,17 @@ public sealed class ContentApiTests : IAsyncLifetime
             Assert.Equal("Yazarın notları: Günlük hayattan", ai.Request.Variables["notes"]);
             Assert.Equal(EduPlatform.Shared.Ai.AiDataClass.D0, ai.Request.DataClass);
             Assert.Equal(["questions", "questions[].stem"], ai.Contract);
+            Assert.Equal("Local", drafts.GetProperty("hosting").GetString());
+            Assert.Null(ai.Request.Route);
+
+            // ADR-005 decision 6: the author may choose where this one request runs, and sees time and cost first.
+            var estimate = await Json(await client.GetAsync("/api/content/v1/ai/question-drafts/estimate?route=Api"), HttpStatusCode.OK);
+            Assert.Equal((2, 16, 1.5m, "Claude", "Cloud"), (estimate.GetProperty("queueAhead").GetInt32(), estimate.GetProperty("seconds").GetInt32(), estimate.GetProperty("cost").GetDecimal(),
+                estimate.GetProperty("model").GetString(), estimate.GetProperty("hosting").GetString()));
+            Assert.Equal(EduPlatform.Shared.Ai.AiRoute.Api, ai.Estimated!.Route);
+            await Json(await client.PostAsJsonAsync("/api/content/v1/ai/question-drafts", new { lessonId = FakeCurriculum.Lesson, type = "single", count = 1, route = "local" }), HttpStatusCode.OK);
+            Assert.Equal(EduPlatform.Shared.Ai.AiRoute.Local, ai.Request.Route);
+            Assert.False((await client.PostAsJsonAsync("/api/content/v1/ai/question-drafts", new { lessonId = FakeCurriculum.Lesson, type = "single", count = 1, route = "Mars" })).IsSuccessStatusCode);
 
             // What ai-service refuses (here: the monthly budget) reaches the author with its own code and message.
             ai.Failure = new EduPlatform.Shared.Ai.AiClientException("Ai.BudgetSpent", "Bu ayın API bütçesi doldu.", 409);
@@ -861,6 +878,79 @@ public sealed class ContentApiTests : IAsyncLifetime
 
         var stimuli = await Json(await admin.GetAsync("/api/content/v1/items?type=Stimulus&status=Published"), HttpStatusCode.OK);
         Assert.Contains(stimuli.GetProperty("items").EnumerateArray(), row => row.GetProperty("id").GetGuid() == stimulusId);
+    }
+
+    private sealed class FakeIndex : EduPlatform.Shared.Ai.IAiTools
+    {
+        public Dictionary<string, (string Version, string? TopicId, string Text)> Held = [];
+        public Task<EduPlatform.Shared.Ai.AiIndexedDocument> IndexDocumentAsync(string documentId, EduPlatform.Shared.Ai.AiIndexDocument document, CancellationToken cancellationToken)
+        {
+            Held[documentId] = (document.Version, document.TopicId, document.Text);
+            return Task.FromResult(new EduPlatform.Shared.Ai.AiIndexedDocument(documentId, document.Version, 1));
+        }
+        public Task<IReadOnlyList<EduPlatform.Shared.Ai.AiIndexedDocument>> IndexedDocumentsAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<EduPlatform.Shared.Ai.AiIndexedDocument>>([.. Held.Select(pair => new EduPlatform.Shared.Ai.AiIndexedDocument(pair.Key, pair.Value.Version, 1))]);
+        public Task RemoveDocumentAsync(string documentId, CancellationToken cancellationToken) { Held.Remove(documentId); return Task.CompletedTask; }
+        public Task<IReadOnlyList<float[]>> EmbedAsync(IReadOnlyList<string> texts, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<EduPlatform.Shared.Ai.AiSearchHit>> SearchAsync(string query, int take, IReadOnlyList<string>? topicIds, IReadOnlyList<string>? documentIds, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<JsonElement> ConvertDocumentAsync(Stream file, string fileName, string? contentType, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<byte[]> SpeakAsync(IReadOnlyList<EduPlatform.Shared.Ai.AiSpeechSegment> segments, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<EduPlatform.Shared.Ai.AiModerationResult> ModerateAsync(string text, CancellationToken cancellationToken) => throw new NotSupportedException();
+    }
+
+    // ADR-005 A3: the search index follows what is published; this service is the source of truth.
+    [Fact]
+    public async Task Published_lesson_pages_are_kept_in_the_search_index_and_nothing_else_is()
+    {
+        var admin = Client("SystemAdmin");
+        var (questionId, _) = await PublishedQuestionAsync(admin, "İndekse girmeyen soru");
+        var created = await Json(await admin.PostAsJsonAsync("/api/content/v1/items", new
+        {
+            libraryId = ContentSeed.EduivmeLibraryId, type = "Lesson", title = "Kesirlerde toplama", schemaVersion = 1, classification = Placed(),
+            body = new { blocks = new object[] { new { id = "b1", type = "text", content = new { type = "doc", content = new object[] {
+                new { type = "heading", attrs = new { level = 2 }, content = new[] { new { type = "text", text = "Paydalar eşitse" } } },
+                new { type = "paragraph", content = new object[] { new { type = "text", text = "Paylar toplanır: " }, new { type = "inlineMath", attrs = new { latex = "\\frac{1}{4}+\\frac{2}{4}" } } } } } } },
+                new { id = "b2", type = "content", contentId = questionId, versionNo = 1 } } }
+        }), HttpStatusCode.Created);
+        var lessonId = created.GetProperty("id").GetGuid();
+        var draft = await Json(await admin.PostAsJsonAsync("/api/content/v1/items", new
+        {
+            libraryId = ContentSeed.EduivmeLibraryId, type = "Lesson", title = "Taslak ders", schemaVersion = 1, classification = Placed(),
+            body = new { blocks = new object[] { new { id = "b1", type = "text", content = Doc("Yayımlanmadı.") } } }
+        }), HttpStatusCode.Created);
+
+        var index = new FakeIndex();
+        index.Held["content-" + Guid.NewGuid().ToString("N")] = ("eski@1", null, "Artık yayında olmayan ders");
+        index.Held["learning-ozet-1"] = ("1", null, "Başka bir servisin belgesi");
+        async Task<Content.API.SearchIndexResult> SyncAsync()
+        {
+            await using var scope = _factory.Services.CreateAsyncScope();
+            return await new Content.API.SearchIndexSync(scope.ServiceProvider.GetRequiredService<ContentDbContext>(), index,
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<Content.API.SearchIndexSync>.Instance).RunOnceAsync(CancellationToken.None);
+        }
+
+        // Nothing published yet: only the stale document of this service goes; another owner's document stays.
+        var first = await SyncAsync();
+        Assert.Equal(1, first.Removed);
+        Assert.Contains("learning-ozet-1", index.Held.Keys);
+        Assert.DoesNotContain(index.Held.Values, document => document.Version == "eski@1");
+        Assert.DoesNotContain(Content.API.SearchIndexSync.DocumentId(lessonId), index.Held.Keys);
+
+        var revision = created.GetProperty("revision").GetInt32();
+        foreach (var action in new[] { "submit", "approve", "publish" })
+            revision = (await Json(await admin.PostAsJsonAsync($"/api/content/v1/items/{lessonId}/actions/{action}", new { revision }), HttpStatusCode.OK)).GetProperty("revision").GetInt32();
+        var second = await SyncAsync();
+        Assert.True(second.Indexed >= 1);
+        Assert.Equal(0, second.Removed);
+        var held = index.Held[Content.API.SearchIndexSync.DocumentId(lessonId)];
+        Assert.Equal(($"{lessonId:N}@1", FakeCurriculum.Topic.ToString()), (held.Version, held.TopicId));
+        Assert.Equal("# Kesirlerde toplama\n\n### Paydalar eşitse\n\nPaylar toplanır: $\\frac{1}{4}+\\frac{2}{4}$\n", held.Text);
+        // The embedded question, its answer and the unpublished page are not in the index.
+        Assert.DoesNotContain(index.Held.Keys, key => key.Contains(questionId.ToString("N")) || key.Contains(draft.GetProperty("id").GetGuid().ToString("N")));
+
+        var third = await SyncAsync();
+        Assert.Equal((0, 0), (third.Indexed, third.Removed));
+        Assert.True(third.Unchanged >= 1);
     }
 
     private async Task<(Guid Id, int Version)> PublishedQuestionAsync(HttpClient author, string title)

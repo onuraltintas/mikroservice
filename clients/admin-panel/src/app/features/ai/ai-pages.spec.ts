@@ -62,6 +62,7 @@ describe('Yapay Zekâ pages (ADR-005)', () => {
     const page = fixture.componentInstance;
     page.open(use as never);
     http.expectOne(r => r.url.endsWith('/ai/v1/uses/u1/eval-cases')).flush([]);
+    http.expectOne(r => r.url.endsWith('/ai/v1/uses/u1/models')).flush([{ id: 'm1', name: 'Claude Sonnet', hosting: 'Cloud' }, { id: 'm2', name: 'Yerel model', hosting: 'SelfHosted' }]);
     http.expectOne(r => r.url.endsWith('/ai/v1/uses/u1/prompts')).flush([prompt(2, 'Draft'), prompt(1, 'Published')]);
     fixture.detectChanges();
     const text = fixture.nativeElement.textContent as string;
@@ -71,10 +72,17 @@ describe('Yapay Zekâ pages (ADR-005)', () => {
     expect(text).toContain('{count}');
     expect(page.draft.userTemplate).toBe('{count} soru yaz, sürüm 2');
 
+    // A variant starts from the main text, for the first model that has none; an unfinished one is not sent.
+    page.addVariant();
+    expect(page.variants[0].modelId).toBe('m1');
+    page.variants[0].userTemplate = ' ';
+    page.saveDraft(use as never);
+    http.expectNone(r => r.url.endsWith('/ai/v1/uses/u1/prompts/draft'));
+    page.variants[0].userTemplate = 'Kısa: {count}';
     page.draft.userTemplate = '{count} soru yaz'; page.draft.note = ' daha kısa ';
     page.saveDraft(use as never);
     const save = http.expectOne(r => r.method === 'PUT' && r.url.endsWith('/ai/v1/uses/u1/prompts/draft'));
-    expect(save.request.body).toEqual({ systemText: 'Rol', userTemplate: '{count} soru yaz', note: 'daha kısa' });
+    expect(save.request.body).toEqual({ systemText: 'Rol', userTemplate: '{count} soru yaz', note: 'daha kısa', variants: [{ modelId: 'm1', systemText: 'Rol', userTemplate: 'Kısa: {count}' }] });
     save.flush({ title: 'Bad Request', detail: 'Bu istem sahibi servisin beklediği değişkeni kullanmıyor.', code: 'Ai.PromptVariables' }, { status: 400, statusText: 'Bad Request' });
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('[role=alert]').textContent).toContain('Bu istem sahibi servisin beklediği değişkeni kullanmıyor.');
@@ -88,6 +96,7 @@ describe('Yapay Zekâ pages (ADR-005)', () => {
     const page = fixture.componentInstance;
     page.open(use as never);
     http.expectOne(r => r.url.endsWith('/ai/v1/uses/u1/eval-cases')).flush([{ id: 'c1', name: 'Fizik', variables: { count: '1' }, mustContain: ['basınç'], mustNotContain: [], isActive: true }]);
+    http.expectOne(r => r.url.endsWith('/ai/v1/uses/u1/models')).flush([{ id: 'm1', name: 'Claude Sonnet', hosting: 'Cloud' }, { id: 'm2', name: 'Yerel model', hosting: 'SelfHosted' }]);
     http.expectOne(r => r.url.endsWith('/ai/v1/uses/u1/prompts')).flush([prompt(2, 'Draft'), prompt(1, 'Published')]);
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Nerede ve nasıl çalışır');

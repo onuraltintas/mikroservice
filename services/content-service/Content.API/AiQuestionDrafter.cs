@@ -41,6 +41,7 @@ public sealed class AiQuestionDrafter(IAiClient ai, ICurriculumDirectory curricu
         var typeName = request.Type switch { "single" => "tek doğru cevaplı çoktan seçmeli (4 şık)", "multiple" => "birden çok doğru cevaplı çoktan seçmeli (4–5 şık)",
             "trueFalse" => "doğru-yanlış", _ => "kısa yanıtlı (kabul edilen yanıtların listesiyle)" };
 
+        var route = RouteOf(request.Route);
         await DeclareContractOnceAsync(cancellationToken);
         AiResponse response;
         try
@@ -53,7 +54,7 @@ public sealed class AiQuestionDrafter(IAiClient ai, ICurriculumDirectory curricu
                 ["place"] = place.ToString().TrimEnd(),
                 ["notes"] = string.IsNullOrWhiteSpace(request.Notes) ? "" : "Yazarın notları: " + request.Notes.Trim(),
                 ["format"] = AiDraftParser.Format
-            }), cancellationToken);
+            }, route), cancellationToken);
         }
         catch (AiClientException error)
         {
@@ -63,8 +64,27 @@ public sealed class AiQuestionDrafter(IAiClient ai, ICurriculumDirectory curricu
         }
         var drafts = AiDraftParser.Parse(response.Text, request.Type);
         if (drafts.Count == 0) throw new BusinessRuleException("Ai.Unreadable", "Yapay zekânın yanıtı okunamadı; yeniden deneyin.");
-        return new QuestionDraftResult(response.Model, drafts);
+        return new QuestionDraftResult(response.Model, drafts, response.Hosting, response.Cost);
     }
+
+    public async Task<QuestionDraftEstimate> EstimateAsync(string? route, CancellationToken cancellationToken)
+    {
+        if (!Enabled) throw new BusinessRuleException("Ai.NotConfigured", "Yapay zekâ taslakları bu ortamda açık değil (yapay zekâ servisi bağlı değil).");
+        try
+        {
+            var estimate = await ai.EstimateAsync(UseKey, new AiRequest(new Dictionary<string, string>(), RouteOf(route)), cancellationToken);
+            return new QuestionDraftEstimate(estimate.QueueAhead, estimate.Seconds, estimate.Cost, estimate.Model, estimate.Hosting);
+        }
+        catch (AiClientException error)
+        {
+            // The refusal is the answer: "the budget is spent", "our server has no model for this job".
+            throw new BusinessRuleException(error.Code, error.Status >= 500 ? "Yapay zekâ servisi şu an yanıt vermedi; biraz sonra yeniden deneyin." : error.Message);
+        }
+    }
+
+    private static AiRoute? RouteOf(string? route) => string.IsNullOrWhiteSpace(route) ? null
+        : Enum.TryParse<AiRoute>(route, ignoreCase: true, out var value) && Enum.IsDefined(value) ? value
+        : throw new BusinessRuleException("Ai.Route", "Çalışma yeri Local, Api ya da Auto olmalı.");
 
     /// <summary>Once per process, and never in the way of a draft: the seed already carries the same paths.</summary>
     private async Task DeclareContractOnceAsync(CancellationToken cancellationToken)

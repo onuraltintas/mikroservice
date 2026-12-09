@@ -138,6 +138,7 @@ public sealed partial class AiUse
 public sealed class AiPromptVersion
 {
     public const int MaxTextLength = 40_000;
+    public const int MaxVariants = 10;
 
     private AiPromptVersion() { }
 
@@ -148,6 +149,11 @@ public sealed class AiPromptVersion
     /// <summary>The user message with {variables}.</summary>
     public string UserTemplate { get; private set; } = "";
     public PromptStatus Status { get; private set; }
+    /// <summary>
+    /// ADR-005 decision 8: the same job worded differently for one model (a small local model often needs a shorter, stricter
+    /// prompt than a cloud model). A JSON list of <see cref="PromptVariant"/>; a model without a variant gets the main text.
+    /// </summary>
+    public string VariantsJson { get; private set; } = "[]";
     public string? Note { get; private set; }
     public Guid? CreatedBy { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
@@ -174,6 +180,32 @@ public sealed class AiPromptVersion
         Note = string.IsNullOrWhiteSpace(note) ? null : note.Trim()[..Math.Min(note.Trim().Length, 500)];
     }
 
+    public IReadOnlyList<PromptVariant> Variants => System.Text.Json.JsonSerializer.Deserialize<List<PromptVariant>>(VariantsJson) ?? [];
+
+    public void SetVariants(IReadOnlyList<PromptVariant>? variants)
+    {
+        if (Status != PromptStatus.Draft) throw AiProblem.Conflict("Ai.PromptNotDraft", "Yalnız taslak sürüm düzenlenir; yayımlanan sürüm değişmez.");
+        var list = (variants ?? []).Select(variant => new PromptVariant(variant.ModelId, (variant.SystemText ?? "").Trim(), (variant.UserTemplate ?? "").Trim())).ToList();
+        if (list.Count > MaxVariants) throw AiProblem.Invalid("Ai.PromptVariants", $"Bir istemin en çok {MaxVariants} model varyantı olabilir.");
+        if (list.Any(variant => variant.ModelId == Guid.Empty) || list.Select(variant => variant.ModelId).Distinct().Count() != list.Count)
+            throw AiProblem.Invalid("Ai.PromptVariants", "Her varyant ayrı bir modele ait olmalı.");
+        var known = PromptTemplate.Variables(SystemText).Concat(PromptTemplate.Variables(UserTemplate)).ToHashSet();
+        foreach (var variant in list)
+        {
+            if (variant.UserTemplate.Length == 0) throw AiProblem.Invalid("Ai.PromptEmpty", "Varyantın istem metni boş olamaz.");
+            if (variant.SystemText.Length > MaxTextLength || variant.UserTemplate.Length > MaxTextLength)
+                throw AiProblem.Invalid("Ai.PromptLong", $"İstem metni en çok {MaxTextLength} karakter olabilir.");
+            // The caller sends the main text's variables; a variant cannot ask for one nobody sends.
+            var extra = PromptTemplate.Variables(variant.SystemText).Concat(PromptTemplate.Variables(variant.UserTemplate)).Where(name => !known.Contains(name)).Distinct().ToList();
+            if (extra.Count > 0) throw AiProblem.Invalid("Ai.PromptVariantVariables", $"Varyant, ana istemde olmayan değişken kullanıyor: {string.Join(", ", extra)}.");
+        }
+        VariantsJson = System.Text.Json.JsonSerializer.Serialize(list);
+    }
+
+    /// <summary>The text one model is given: its own variant, or the main text.</summary>
+    public (string SystemText, string UserTemplate) TextFor(Guid modelId) =>
+        VariantsJson.Length > 2 && Variants.FirstOrDefault(variant => variant.ModelId == modelId) is { } own ? (own.SystemText, own.UserTemplate) : (SystemText, UserTemplate);
+
     public void Publish(Guid? by, DateTimeOffset now)
     {
         if (Status != PromptStatus.Draft) throw AiProblem.Conflict("Ai.PromptNotDraft", "Yalnız taslak sürüm yayımlanır.");
@@ -196,6 +228,8 @@ public sealed class AiPromptVersion
         PublishedAt = now;
     }
 }
+
+public sealed record PromptVariant(Guid ModelId, string SystemText, string UserTemplate);
 
 public enum PromptStatus
 {

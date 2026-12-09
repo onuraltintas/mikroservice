@@ -121,6 +121,7 @@ public static class AiEndpoints
         prompts.MapGet("/uses/{id:guid}/prompts/{version:int}/evaluation", async (Guid id, int version, IAiEvals evals, CancellationToken cancellationToken) =>
             await evals.LatestAsync(id, version, cancellationToken) is { } run ? Results.Ok(run) : Results.NoContent());
 
+        prompts.MapGet("/uses/{id:guid}/models", (Guid id, IAiManagement management, CancellationToken cancellationToken) => management.UseModelsAsync(id, cancellationToken));
         prompts.MapGet("/uses/{id:guid}/export", (Guid id, IAiManagement management, CancellationToken cancellationToken) => management.ExportAsync(id, cancellationToken));
         admin.MapPost("/uses/import", (UseExport file, ClaimsPrincipal user, IAiManagement management, CancellationToken cancellationToken) =>
             management.ImportAsync(file, AiAccess.UserId(user), cancellationToken));

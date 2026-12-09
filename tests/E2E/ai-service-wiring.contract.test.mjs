@@ -181,3 +181,21 @@ test('A3: workers sit behind ai-service on the GPU server, reachable only over t
   assert.deepEqual([moderation.dataClass, moderation.defaultRoute], ['D2', 'Local']);
   assert.match(read('docs/AI_GPU_SERVER_KURULUM.md'), /PersistentKeepalive = 25/);
 });
+
+test('the studio offers the route and an estimate, lesson pages reach the index, and a prompt may vary by model', () => {
+  const drafter = read('services/content-service/Content.API/AiQuestionDrafter.cs');
+  assert.match(drafter, /ai\.EstimateAsync\(UseKey/);
+  assert.match(read('services/content-service/Content.API/ContentEndpoints.cs'), /studio\.MapGet\("\/ai\/question-drafts\/estimate"/);
+  const page = read('clients/admin-panel/src/app/features/content-studio/content-new.page.ts');
+  for (const option of ['value="Local"', 'value="Api"', 'value="Auto"']) assert.ok(page.includes(option));
+
+  // The index follows published platform lesson pages only; questions and their answers never go in.
+  const sync = read('services/content-service/Content.API/SearchIndexSync.cs');
+  assert.match(sync, /item\.Type == ContentType\.Lesson && item\.PublishedVersionNo != null && !item\.IsRetired/);
+  assert.match(sync, /library\.OwnerType == LibraryOwnerType\.Platform/);
+  assert.match(read('services/content-service/Content.API/Program.cs'), /GetValue\("Content:SearchIndex:Enabled", false\)\) builder\.Services\.AddHostedService<SearchIndexWorker>\(\)/);
+  assert.match(read('services/content-service/Content.Domain/Bodies/SearchText.cs'), /if \(RichText\.Str\(block, "type"\) == "text"\) Blocks\(/, 'Only the page\'s own text blocks.');
+
+  assert.match(read('services/ai-service/Ai.Domain/AiUse.cs'), /public \(string SystemText, string UserTemplate\) TextFor\(Guid modelId\)/);
+  assert.match(read('services/ai-service/Ai.API/AiEndpoints.cs'), /prompts\.MapGet\("\/uses\/\{id:guid\}\/models"/);
+});
