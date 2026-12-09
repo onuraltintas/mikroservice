@@ -75,6 +75,8 @@ export class LearningApi {
   private readonly http = inject(HttpClient);
   private readonly root = `${environment.apiUrl}/learning/v1`;
 
+  // ADR-004 L5.2: "Bana göre soru çöz".
+  adaptiveTest(topicId: string): Observable<TestSession> { return this.http.post<TestSession>(`${this.root}/topics/${topicId}/adaptive-test`, null); }
   // ADR-004 L5.1: outcome mastery and "Eksiklerim".
   mastery(): Observable<OutcomeMastery[]> { return this.http.get<OutcomeMastery[]>(`${this.root}/mastery`); }
   // ADR-004 L4.3: "Öğretmeninden" and "Bildir".
