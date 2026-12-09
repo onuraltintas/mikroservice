@@ -61,6 +61,46 @@ public static class LearningEndpoints
             await catalog.GetLessonAsync(LearningAccess.Id(user), lessonId, cancellationToken) is { } page ? Results.Ok(page) : Results.NotFound());
         student.MapGet("/topics/{topicId:guid}", async (Guid topicId, ClaimsPrincipal user, IStudentCatalog catalog, CancellationToken cancellationToken) =>
             await catalog.GetTopicAsync(LearningAccess.Id(user), topicId, cancellationToken) is { } page ? Results.Ok(page) : Results.NotFound());
+        // ADR-005 A4: "Çalışma yardımcısı". The reply streams as server-sent events: delta {text}, then done {reply, blocked};
+        // a failure after the first piece is an error {code, message} event (Learning.TutorBroken: drop what was shown).
+        student.MapGet("/tutor", (ClaimsPrincipal user, ITutor tutor, CancellationToken cancellationToken) => tutor.StatusAsync(LearningAccess.Id(user), cancellationToken));
+        student.MapPost("/tutor/consent", (TutorConsentRequest request, ClaimsPrincipal user, ITutor tutor, CancellationToken cancellationToken) =>
+            Tutor(() => tutor.ConsentAsync(LearningAccess.Id(user), request.Version ?? "", cancellationToken)));
+        student.MapDelete("/tutor/consent", (ClaimsPrincipal user, ITutor tutor, CancellationToken cancellationToken) => tutor.WithdrawAsync(LearningAccess.Id(user), cancellationToken));
+        student.MapPost("/tutor/conversations", (TutorStartRequest request, ClaimsPrincipal user, ITutor tutor, CancellationToken cancellationToken) =>
+            Tutor(async () => await tutor.StartAsync(LearningAccess.Id(user), request, cancellationToken)));
+        student.MapPost("/tutor/conversations/{conversationId:guid}/messages", async (Guid conversationId, TutorMessageRequest request, ClaimsPrincipal user,
+            ITutor tutor, HttpContext http) =>
+        {
+            var started = false;
+            async ValueTask Send(string name, object data)
+            {
+                if (!started)
+                {
+                    started = true;
+                    http.Response.ContentType = "text/event-stream";
+                    http.Response.Headers.CacheControl = "no-cache";
+                    http.Response.Headers["X-Accel-Buffering"] = "no";
+                }
+                await http.Response.WriteAsync($"event: {name}\ndata: {System.Text.Json.JsonSerializer.Serialize(data, TutorJson)}\n\n", http.RequestAborted);
+                await http.Response.Body.FlushAsync(http.RequestAborted);
+            }
+            var names = new[] { user.FindFirstValue("given_name"), user.FindFirstValue("family_name") }.Where(name => !string.IsNullOrWhiteSpace(name)).Select(name => name!).ToArray();
+            try
+            {
+                var reply = await tutor.SayAsync(LearningAccess.Id(user), conversationId, request.Text, names, text => Send("delta", new { text }), http.RequestAborted);
+                if (reply is null) { if (!started) return Results.NotFound(); return Results.Empty; }
+                await Send("done", reply);
+                return Results.Empty;
+            }
+            catch (TutorException exception)
+            {
+                if (!started) return Results.Json(new { success = false, code = exception.Code, message = exception.Message }, statusCode: exception.Status);
+                await Send("error", new { code = exception.Code, message = exception.Message });
+                return Results.Empty;
+            }
+        });
+
         // ADR-004 L5.2: "Bana göre soru çöz".
         student.MapPost("/topics/{topicId:guid}/adaptive-test", async (Guid topicId, ClaimsPrincipal user, ITests tests, CancellationToken cancellationToken) =>
             await tests.StartAdaptiveAsync(LearningAccess.Id(user), topicId, cancellationToken) is { } view ? Results.Ok(view) : Results.NotFound());
@@ -172,6 +212,9 @@ public static class LearningEndpoints
         teacher.MapDelete("/classes/{classId:guid}/members/{studentId:guid}", async (Guid classId, Guid studentId, ClaimsPrincipal user,
             ITeacherAssignments assignments, CancellationToken cancellationToken) =>
             await assignments.RemoveMemberAsync(LearningAccess.Id(user), classId, studentId, cancellationToken) ? Results.NoContent() : Results.NotFound());
+        // ADR-005 A4: the kurum's AI setting, read only (only the platform admin changes it, in ai-service).
+        teacher.MapGet("/ai-setting", (ClaimsPrincipal user, InstitutionAiSettings settings, CancellationToken cancellationToken) =>
+            settings.ForManagerAsync(LearningAccess.Id(user), cancellationToken));
         // ADR-004 L3.3: seats from the teacher's (or their kurum's) maxöğren package.
         teacher.MapGet("/seats", (ClaimsPrincipal user, ITeacherSeats seats, CancellationToken cancellationToken) =>
             seats.SeatsAsync(LearningAccess.Id(user), cancellationToken));
@@ -241,4 +284,15 @@ public static class LearningEndpoints
             ITopicPackages packages, CancellationToken cancellationToken) =>
             await packages.UnpublishAsync(topicId, request.Revision, LearningAccess.Id(user), cancellationToken) is { } view ? Results.Ok(view) : Results.NotFound());
     }
+
+    private static readonly System.Text.Json.JsonSerializerOptions TutorJson = new(System.Text.Json.JsonSerializerDefaults.Web);
+
+    /// <summary>A tutor refusal before anything was sent: the status and the Turkish reason; null answers 404.</summary>
+    private static async Task<IResult> Tutor<T>(Func<Task<T?>> call) where T : class
+    {
+        try { return await call() is { } value ? Results.Ok(value) : Results.NotFound(); }
+        catch (TutorException exception) { return Results.Json(new { success = false, code = exception.Code, message = exception.Message }, statusCode: exception.Status); }
+    }
 }
+
+public sealed record TutorConsentRequest(string? Version);

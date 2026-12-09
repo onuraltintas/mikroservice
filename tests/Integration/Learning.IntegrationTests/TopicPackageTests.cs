@@ -22,6 +22,7 @@ public sealed class TopicPackageTests : IAsyncLifetime
     private readonly FakeAccess _access = new();
     private readonly FakeParents _parents = new();
     private readonly FakeSeats _seats = new();
+    private readonly FakeChat _chat = new();
     private WebApplicationFactory<Program> _factory = null!;
 
     public async Task InitializeAsync()
@@ -40,6 +41,9 @@ public sealed class TopicPackageTests : IAsyncLifetime
             builder.UseSetting("AllowedHosts", "*");
             builder.UseSetting("Learning:Reminders", "false");
             builder.UseSetting("INTERNAL_SERVICE_API_KEY", LearningHostTests.ServiceKey);
+            // ADR-005 A4: the AI client is on (the conversation itself is the fake below); Identity is not reachable here.
+            builder.UseSetting("Services:AiService", "http://ai.invalid");
+            builder.UseSetting("Services:IdentityService", "http://127.0.0.1:1");
             builder.ConfigureTestServices(services =>
             {
                 services.AddSingleton<ICurriculumTree>(new FakeCurriculum());
@@ -47,6 +51,7 @@ public sealed class TopicPackageTests : IAsyncLifetime
                 services.AddSingleton<ILearningAccess>(_access);
                 services.AddSingleton<ILearningParentAccess>(_parents);
                 services.AddSingleton<ILearningSeatPools>(_seats);
+                services.AddSingleton<EduPlatform.Shared.Ai.IAiChat>(_chat);
             });
         });
     }
@@ -490,6 +495,98 @@ public sealed class TopicPackageTests : IAsyncLifetime
         Assert.Equal("Closed", closed.GetProperty("status").GetString());
         Assert.DoesNotContain((await Json(await Editor().GetAsync("/api/learning/v1/editor/reports"), HttpStatusCode.OK)).EnumerateArray(),
             row => row.GetProperty("id").GetGuid() == report.GetProperty("id").GetGuid());
+    }
+
+    // ADR-005 A4: "Çalışma yardımcısı": consent first, the same access as other study screens, the reply streamed piece by piece.
+    [Fact]
+    public async Task The_study_helper_needs_consent_and_access_and_streams_the_reply()
+    {
+        await PublishedFractionsAsync();
+        var studentId = Guid.NewGuid();
+        _access.Scopes[studentId] = LearningAccessScope.FromEntitlements(["learning.lgs"]);
+        var student = Client(studentId, new Claim(ClaimTypes.Role, "Student"), new Claim("platform_product", "learning"), new Claim("given_name", "Defne"),
+            new Claim("family_name", "Arslan"));
+        var status = await Json(await student.GetAsync("/api/learning/v1/tutor"), HttpStatusCode.OK);
+        Assert.Equal((true, false), (status.GetProperty("enabled").GetBoolean(), status.GetProperty("consented").GetBoolean()));
+        Assert.Contains("Learning.TutorConsent", await (await student.PostAsJsonAsync("/api/learning/v1/tutor/conversations",
+            new { topicId = FakeCurriculum.Fractions })).Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.BadRequest, (await student.PostAsJsonAsync("/api/learning/v1/tutor/consent", new { version = "eski" })).StatusCode);
+        var version = status.GetProperty("consentVersion").GetString();
+        Assert.True((await Json(await student.PostAsJsonAsync("/api/learning/v1/tutor/consent", new { version }), HttpStatusCode.OK)).GetProperty("consented").GetBoolean());
+
+        var started = await Json(await student.PostAsJsonAsync("/api/learning/v1/tutor/conversations", new { topicId = FakeCurriculum.Fractions }), HttpStatusCode.OK);
+        var conversation = started.GetProperty("conversationId").GetGuid();
+        Assert.Equal(studentId, _chat.Subjects[conversation]);
+        // A student without the lesson does not start one; another student cannot write in this one.
+        var stranger = Guid.NewGuid();
+        await student.PostAsJsonAsync("/api/learning/v1/tutor/consent", new { version });
+        var other = Client(stranger, new Claim(ClaimTypes.Role, "Student"), new Claim("platform_product", "learning"));
+        await other.PostAsJsonAsync("/api/learning/v1/tutor/consent", new { version });
+        Assert.Equal(HttpStatusCode.NotFound, (await other.PostAsJsonAsync("/api/learning/v1/tutor/conversations", new { topicId = FakeCurriculum.Fractions })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await other.PostAsJsonAsync($"/api/learning/v1/tutor/conversations/{conversation}/messages", new { text = "Merhaba" })).StatusCode);
+
+        var answer = await student.PostAsJsonAsync($"/api/learning/v1/tutor/conversations/{conversation}/messages", new { text = "Kesir nedir?" });
+        Assert.Equal("text/event-stream", answer.Content.Headers.ContentType?.MediaType);
+        var events = await answer.Content.ReadAsStringAsync();
+        Assert.Contains("event: delta", events);
+        Assert.Contains("event: done", events);
+        Assert.Contains("Pay ve payda", events);
+        Assert.Contains("Kesirlerle toplama", _chat.LastVariables!["topic"]);
+        Assert.Contains("Defne", _chat.LastMask!);
+        Assert.Contains("Arslan", _chat.LastMask!);
+
+        var blocked = await (await student.PostAsJsonAsync($"/api/learning/v1/tutor/conversations/{conversation}/messages", new { text = "BLOCK" })).Content.ReadAsStringAsync();
+        Assert.Contains("\"blocked\":true", blocked);
+        var broken = await (await student.PostAsJsonAsync($"/api/learning/v1/tutor/conversations/{conversation}/messages", new { text = "BREAK" })).Content.ReadAsStringAsync();
+        Assert.Contains("event: error", broken);
+        Assert.Contains("Learning.TutorBroken", broken);
+        var down = await student.PostAsJsonAsync($"/api/learning/v1/tutor/conversations/{conversation}/messages", new { text = "DOWN" });
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, down.StatusCode);
+        Assert.Contains("Learning.TutorUnavailable", await down.Content.ReadAsStringAsync());
+
+        Assert.False((await Json(await student.DeleteAsync("/api/learning/v1/tutor/consent"), HttpStatusCode.OK)).GetProperty("consented").GetBoolean());
+        Assert.Equal(HttpStatusCode.Forbidden, (await student.PostAsJsonAsync($"/api/learning/v1/tutor/conversations/{conversation}/messages", new { text = "Tekrar" })).StatusCode);
+    }
+
+    private sealed class FakeChat : EduPlatform.Shared.Ai.IAiChat
+    {
+        public readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, Guid> Subjects = new();
+        public IReadOnlyDictionary<string, string>? LastVariables;
+        public IReadOnlyList<string>? LastMask;
+
+        public Task<Guid> StartAsync(string useKey, Guid subjectUserId, Guid? institutionId, CancellationToken cancellationToken)
+        {
+            Assert.Equal("learning.tutor", useKey);
+            var id = Guid.NewGuid();
+            Subjects[id] = subjectUserId;
+            return Task.FromResult(id);
+        }
+
+        public Task<EduPlatform.Shared.Ai.AiChatReply> SayAsync(Guid conversationId, string text, IReadOnlyDictionary<string, string>? variables,
+            IReadOnlyList<string>? maskTerms, CancellationToken cancellationToken, EduPlatform.Shared.Ai.AiRoute? route = null) =>
+            SayStreamingAsync(conversationId, text, variables, maskTerms, _ => ValueTask.CompletedTask, cancellationToken, route);
+
+        public async Task<EduPlatform.Shared.Ai.AiChatReply> SayStreamingAsync(Guid conversationId, string text, IReadOnlyDictionary<string, string>? variables,
+            IReadOnlyList<string>? maskTerms, Func<string, ValueTask> onText, CancellationToken cancellationToken, EduPlatform.Shared.Ai.AiRoute? route = null)
+        {
+            LastVariables = variables; LastMask = maskTerms;
+            switch (text)
+            {
+                case "BLOCK":
+                    return new(conversationId, Guid.NewGuid(), "Bu konuda bir yetişkinle konuşmanı öneririm. ALO 183", true, ["kendine-zarar"], null, null, false);
+                case "DOWN":
+                    throw new EduPlatform.Shared.Ai.AiClientException("Ai.NoLocalModel", "Yerel model yok.", 503);
+                case "BREAK":
+                    await onText("Yarım ");
+                    throw new EduPlatform.Shared.Ai.AiClientException("Ai.StreamBroken", "Kesildi.", 502);
+            }
+            await onText("Pay ve payda ");
+            await onText("ile yazılır.");
+            return new(conversationId, Guid.NewGuid(), "Pay ve payda ile yazılır.", false, [], "yerel", "Local", false);
+        }
+
+        public Task<EduPlatform.Shared.Ai.AiResponse> StreamAsync(string useKey, EduPlatform.Shared.Ai.AiRequest request, Func<string, ValueTask> onText,
+            CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 
     [Fact]
