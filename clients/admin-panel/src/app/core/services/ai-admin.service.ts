@@ -1,0 +1,99 @@
+import { HttpClient, HttpParams } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
+import { Observable } from 'rxjs';
+import { environment } from '../../../environments/environment';
+
+/**
+ * ADR-005 (09.12.2026): the "Yapay Zekâ" section talks only to ai-service (api/ai/v1). Providers, models, uses, prompts and
+ * the usage record live there; nothing about a model is kept in another service or in the panel.
+ */
+export type AiProviderKind = 'OpenAiCompatible' | 'OpenAi' | 'Gemini' | 'Anthropic';
+export type AiHosting = 'SelfHosted' | 'Cloud';
+export type AiRoute = 'Local' | 'Api' | 'Auto';
+export type AiDataClass = 'D0' | 'D1' | 'D2' | 'D3';
+export type AiJsonSupport = 'None' | 'Limited' | 'Full';
+export type AiPromptStatus = 'Draft' | 'Published' | 'Retired';
+
+export interface AiMe { canManage: boolean; canEditPrompts: boolean; canPublishPrompts: boolean; canSeeUsage: boolean }
+export interface AiProvider { id: string; name: string; kind: AiProviderKind; hosting: AiHosting; baseUrl: string; hasApiKey: boolean; isActive: boolean; updatedAt: string }
+export interface AiProviderRequest { name: string; kind: AiProviderKind; baseUrl: string; apiKey: string | null; removeApiKey: boolean; isActive: boolean }
+export interface AiModel {
+  id: string; providerId: string; providerName: string; hosting: AiHosting; name: string; modelId: string; json: AiJsonSupport; canDisableThinking: boolean;
+  promptCache: boolean; vision: boolean; inputPricePerMillion: number; outputPricePerMillion: number; cachedInputPricePerMillion: number;
+  allowedDataClasses: AiDataClass[]; maxOutputTokens: number; isActive: boolean;
+}
+export type AiModelRequest = Omit<AiModel, 'id' | 'providerName' | 'hosting'>;
+export interface AiModelTest { ok: boolean; text: string | null; durationMs: number | null; error: string | null }
+export interface AiUse {
+  id: string; key: string; name: string; ownerService: string; dataClass: AiDataClass; defaultRoute: AiRoute; models: string[]; maxOutputTokens: number;
+  temperature: number; thinkingOff: boolean; jsonOutput: boolean; requiredPaths: string[]; ownerPaths: string[]; isActive: boolean; publishedPromptVersion: number | null;
+}
+export interface AiUseSettings {
+  name: string; defaultRoute: AiRoute; models: string[]; maxOutputTokens: number; temperature: number; thinkingOff: boolean; jsonOutput: boolean;
+  requiredPaths: string[]; isActive: boolean;
+}
+export interface AiPrompt {
+  id: string; version: number; status: AiPromptStatus; systemText: string; userTemplate: string; variables: string[]; note: string | null;
+  createdAt: string; publishedAt: string | null;
+}
+export interface AiUsageRow {
+  useKey: string; callerService: string; provider: string; model: string; hosting: AiHosting | null; calls: number; failed: number;
+  inputTokens: number; outputTokens: number; cost: number;
+}
+export interface AiUsage {
+  from: string; to: string; calls: number; failed: number; refused: number; inputTokens: number; outputTokens: number; cost: number; apiCost: number; rows: AiUsageRow[];
+}
+
+export interface AiBudget { monthStart: string; monthlyApiBudget: number; spent: number }
+
+/** ai-service answers a refusal as problem+json; "detail" is already a Turkish sentence for the person. */
+export function aiError(error: unknown, fallback: string): string {
+  const body = (error as { error?: { detail?: string; message?: string } } | null)?.error;
+  return body?.detail ?? body?.message ?? fallback;
+}
+
+export const AI_HOSTING_NAMES: Record<AiHosting, string> = { SelfHosted: 'Kendi sunucumuz', Cloud: 'Bulut API' };
+export const AI_ROUTE_NAMES: Record<AiRoute, string> = { Local: 'Yalnız kendi sunucumuz', Api: 'Yalnız bulut API', Auto: 'Otomatik (önce kendi sunucumuz)' };
+export const AI_KIND_NAMES: Record<AiProviderKind, string> = {
+  OpenAiCompatible: 'Yerel model sunucusu (vLLM, Ollama)', OpenAi: 'OpenAI (ChatGPT)', Gemini: 'Google Gemini', Anthropic: 'Anthropic Claude'
+};
+export const AI_DATA_CLASS_NAMES: Record<AiDataClass, string> = {
+  D0: 'Kişisel veri yok', D1: 'Takma adlı veri', D2: 'Öğrencinin yazdığı metin', D3: 'Özel nitelikli veri (gönderilmez)'
+};
+
+@Injectable({ providedIn: 'root' })
+export class AiAdminService {
+  private readonly http = inject(HttpClient);
+  private readonly root = `${environment.apiUrl}/ai/v1`;
+
+  me(): Observable<AiMe> { return this.http.get<AiMe>(`${this.root}/me`); }
+
+  providers(): Observable<AiProvider[]> { return this.http.get<AiProvider[]>(`${this.root}/providers`); }
+  saveProvider(id: string | null, request: AiProviderRequest): Observable<AiProvider> {
+    return id ? this.http.put<AiProvider>(`${this.root}/providers/${id}`, request) : this.http.post<AiProvider>(`${this.root}/providers`, request);
+  }
+
+  models(): Observable<AiModel[]> { return this.http.get<AiModel[]>(`${this.root}/models`); }
+  saveModel(id: string | null, request: AiModelRequest): Observable<AiModel> {
+    return id ? this.http.put<AiModel>(`${this.root}/models/${id}`, request) : this.http.post<AiModel>(`${this.root}/models`, request);
+  }
+  testModel(id: string): Observable<AiModelTest> { return this.http.post<AiModelTest>(`${this.root}/models/${id}/test`, {}); }
+
+  uses(): Observable<AiUse[]> { return this.http.get<AiUse[]>(`${this.root}/uses`); }
+  configureUse(id: string, settings: AiUseSettings): Observable<AiUse> { return this.http.put<AiUse>(`${this.root}/uses/${id}`, settings); }
+
+  prompts(useId: string): Observable<AiPrompt[]> { return this.http.get<AiPrompt[]>(`${this.root}/uses/${useId}/prompts`); }
+  saveDraft(useId: string, draft: { systemText: string; userTemplate: string; note: string | null }): Observable<AiPrompt> {
+    return this.http.put<AiPrompt>(`${this.root}/uses/${useId}/prompts/draft`, draft);
+  }
+  publish(useId: string, version: number): Observable<AiPrompt> { return this.http.post<AiPrompt>(`${this.root}/uses/${useId}/prompts/${version}/publish`, {}); }
+
+  budget(): Observable<AiBudget> { return this.http.get<AiBudget>(`${this.root}/budget`); }
+
+  usage(from: string | null, to: string | null): Observable<AiUsage> {
+    let params = new HttpParams();
+    if (from) params = params.set('from', from);
+    if (to) params = params.set('to', to);
+    return this.http.get<AiUsage>(`${this.root}/usage`, { params });
+  }
+}

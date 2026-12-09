@@ -98,6 +98,14 @@ public static class Permissions
         public const string Manage = PlatformPermissions.Learning.Manage;
         public const string Teach = PlatformPermissions.Learning.Teach;
     }
+
+    public static class Ai
+    {
+        public const string Manage = PlatformPermissions.Ai.Manage;
+        public const string Prompts = PlatformPermissions.Ai.Prompts;
+        public const string Usage = PlatformPermissions.Ai.Usage;
+        public const string Conversations = PlatformPermissions.Ai.Conversations;
+    }
     
     // Helper to get all permissions
     public static List<string> GetAll()

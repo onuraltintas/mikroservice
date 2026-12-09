@@ -1,0 +1,16 @@
+[
+  {
+    "key": "content.question-draft",
+    "name": "Soru taslağı (İçerik Stüdyosu)",
+    "ownerService": "content",
+    "dataClass": "D0",
+    "defaultRoute": "Auto",
+    "maxOutputTokens": 4000,
+    "temperature": 0.4,
+    "thinkingOff": false,
+    "ownerPaths": ["questions", "questions[].stem"],
+    "systemText": "Sen deneyimli bir ölçme-değerlendirme uzmanı ve soru yazarısın. Yazdıkların taslaktır; bir öğretmen inceleyecek.",
+    "userTemplate": "Türkiye'deki öğrenciler için {count} adet {type_name} soru taslağı yaz. Müfredattaki yeri:\n{place}\n{notes}\nKurallar: Türkçe yaz; sorular yalnız verilen kazanımı ölçsün; çeldiriciler yaygın öğrenci yanılgılarından gelsin; tek bir doğru yanıt açıkça savunulabilir olsun; \"hepsi/hiçbiri\" şıkkı kullanma; formülleri $...$ içinde LaTeX ile yaz; her soruya kısa bir çözüm ekle.\nYalnız şu biçimde JSON ver, başka metin yazma:\n{format}",
+    "note": "content-service F5 isteminden aktarıldı (ADR-005, 09.12.2026)."
+  }
+]

@@ -279,6 +279,55 @@ public sealed class GatewayContractTests
         (await EchoResponse.ReadAsync(signedInResponse)).Path.Should().Be("/curriculum/api/curriculum/v1/exams");
     }
 
+    // Yapay zekâ servisi (ADR-005, 09.12.2026): off until its overlay sets Ai:Enabled; the internal API that services
+    // call with the shared key is never routed, only /api/ai (the panel).
+    [Theory]
+    [InlineData("/api/ai/v1/uses", "false", HttpStatusCode.NotFound)]
+    [InlineData("/internal/ai/v1/uses/content.question-draft/complete", "true", HttpStatusCode.NotFound)]
+    public async Task Ai_is_not_routed_when_disabled_and_its_internal_api_never_is(string path, string enabled, HttpStatusCode expected)
+    {
+        await using var gateway = _fixture.CreateGateway(new Dictionary<string, string?>
+        {
+            ["Ai:Enabled"] = enabled,
+            ["ReverseProxy:Clusters:ai-cluster:Destinations:destination1:Address"] = $"{_fixture.Backend.BaseAddress}/ai"
+        });
+        using var client = gateway.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Get, path);
+        request.Headers.Authorization = new AuthenticationHeaderValue(
+            "Bearer",
+            GatewayFactory.CreateToken(Guid.NewGuid().ToString(), roles: ["SystemAdmin"]));
+        request.Headers.Add(GatewayFactory.TestRemoteIpHeader, GatewayFactory.RandomClientIp());
+
+        using var response = await client.SendAsync(request);
+
+        response.StatusCode.Should().Be(expected);
+    }
+
+    [Fact]
+    public async Task Ai_needs_a_signed_in_user_when_its_overlay_enables_it()
+    {
+        await using var gateway = _fixture.CreateGateway(new Dictionary<string, string?>
+        {
+            ["Ai:Enabled"] = "true",
+            ["ReverseProxy:Clusters:ai-cluster:Destinations:destination1:Address"] = $"{_fixture.Backend.BaseAddress}/ai"
+        });
+        using var client = gateway.CreateClient();
+
+        using var anonymous = new HttpRequestMessage(HttpMethod.Get, "/api/ai/v1/uses");
+        anonymous.Headers.Add(GatewayFactory.TestRemoteIpHeader, GatewayFactory.RandomClientIp());
+        using var anonymousResponse = await client.SendAsync(anonymous);
+        anonymousResponse.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+
+        using var signedIn = new HttpRequestMessage(HttpMethod.Get, "/api/ai/v1/uses");
+        signedIn.Headers.Authorization = new AuthenticationHeaderValue(
+            "Bearer",
+            GatewayFactory.CreateToken(Guid.NewGuid().ToString(), roles: ["SystemAdmin"]));
+        signedIn.Headers.Add(GatewayFactory.TestRemoteIpHeader, GatewayFactory.RandomClientIp());
+        using var signedInResponse = await client.SendAsync(signedIn);
+        signedInResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await EchoResponse.ReadAsync(signedInResponse)).Path.Should().Be("/ai/api/ai/v1/uses");
+    }
+
     // maxöğren (ADR-004, 09.12.2026): off until its overlay sets Learning:Enabled; then it needs a signed-in user and
     // its internal endpoints are never routed.
     [Theory]

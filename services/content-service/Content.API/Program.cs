@@ -1,3 +1,4 @@
+using EduPlatform.Shared.Ai;
 using System.Security.Claims;
 using System.Text.Json.Serialization;
 using Content.API;
@@ -64,10 +65,9 @@ builder.Services.AddScoped<IAssessmentAssembly, AssessmentAssembly>();
 builder.Services.AddScoped<IContentDelivery, ContentDelivery>();
 builder.Services.AddScoped<IQtiTransfer, QtiTransfer>();
 builder.Services.AddScoped<IReadingTextTransfer, ReadingTextTransfer>();
-// ADR-002 F5: AI question drafts (off unless Content:Ai:ApiKey is set).
-var aiOptions = builder.Configuration.GetSection(AiOptions.Section).Get<AiOptions>() ?? new AiOptions();
-builder.Services.AddSingleton(aiOptions);
-builder.Services.AddHttpClient<IQuestionDrafter, AnthropicQuestionDrafter>(client => client.Timeout = TimeSpan.FromSeconds(Math.Clamp(aiOptions.TimeoutSeconds, 10, 300)));
+// ADR-002 F5 + ADR-005: AI question drafts come from ai-service through the shared client (off unless Services:AiService is set).
+builder.Services.AddAiClient(builder.Configuration, "content");
+builder.Services.AddScoped<IQuestionDrafter, AiQuestionDrafter>();
 builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(options => options.MultipartBodyLengthLimit = ContentEndpoints.MaxUploadBytes);
 // The curriculum lives in curriculum-service only; this service asks it (ADR-003 amendment, 07.12.2026).
 InternalServiceAuthentication.ValidateConfiguration(builder.Configuration);

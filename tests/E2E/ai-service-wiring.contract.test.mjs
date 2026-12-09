@@ -1,0 +1,124 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+
+// Yapay zekâ servisi (ADR-005, 09.12.2026): the one door to every model, ours and the clouds'. It is built in stages
+// (A0–A4) behind its development overlay; no production stack runs it until its release.
+const root = new URL('../../', import.meta.url);
+const read = file => readFileSync(new URL(file, root), 'utf8');
+
+test('the gateway routes only the management API, and only where Ai:Enabled is true', () => {
+  const proxy = JSON.parse(read('services/api-gateway/appsettings.json')).ReverseProxy;
+  assert.equal(proxy.Clusters['ai-cluster']?.Destinations.destination1.Address, 'http://localhost:5015');
+  assert.deepEqual(proxy.Routes['ai-route'], { ClusterId: 'ai-cluster', Match: { Path: '/api/ai/{**catch-all}' } });
+  const routes = Object.entries(proxy.Routes).filter(([, route]) => route.ClusterId === 'ai-cluster').map(([name]) => name);
+  assert.deepEqual(routes, ['ai-route'], 'Nothing in the AI service is open to visitors, and /internal/ai is never routed.');
+
+  const routing = read('services/api-gateway/Configuration/OptionalProductRouting.cs');
+  assert.match(routing, /new\("Ai:Enabled", "ai-cluster", "\/api\/ai"\)/);
+  assert.match(routing, /Products = \[[^\]]*\bAi\b[^\]]*\]/);
+});
+
+test('the panel API needs a signed-in admin or editor; services need the shared key and say who they are', () => {
+  const program = read('services/ai-service/Ai.API/Program.cs');
+  assert.match(program, /AddPolicy\(AiPolicies\.Admin, policy => policy\.RequireAuthenticatedUser\(\)\s*\.RequireRole\("SystemAdmin"\)/);
+  assert.match(program, /--migrate-only/);
+  assert.equal((program.match(/AllowAnonymous\(\)/g) ?? []).length, 2, 'Only /health/live and /health/ready are open.');
+  const endpoints = read('services/ai-service/Ai.API/AiEndpoints.cs');
+  assert.equal((endpoints.match(/AllowAnonymous\(\)/g) ?? []).length, 1, 'Only the internal group, which checks the service key itself.');
+  assert.match(endpoints, /MapGroup\(InternalPrefix\)\.AllowAnonymous\(\)[\s\S]*?if \(!isInternalCall\(context\.HttpContext\.Request\)\) return Results\.Unauthorized\(\);/);
+  assert.match(endpoints, /InternalPrefix = "\/internal\/ai\/v1"/);
+  assert.match(endpoints, /Ai\.CallerMissing/);
+  assert.equal([...endpoints.matchAll(/\bapp\.Map(Get|Post|Put|Delete)\(/g)].length, 0, 'Every endpoint hangs off a protected group.');
+});
+
+test('provider keys are stored encrypted and never leave the service', () => {
+  const contracts = read('services/ai-service/Ai.Application/AiContracts.cs');
+  assert.match(contracts, /record ProviderResponse\([^)]*bool HasApiKey[^)]*\)/);
+  assert.doesNotMatch(contracts.match(/record ProviderResponse\([^)]*\)/)[0], /string\?? ApiKey/);
+  assert.match(read('services/ai-service/Ai.Application/ApiKeyProtector.cs'), /AesGcm/);
+  assert.match(read('docker-compose.ai.yml'), /AI_KEY_ENCRYPTION_KEY: \$\{AI_KEY_ENCRYPTION_KEY:\?/);
+});
+
+test('no service keeps a prompt or calls a model itself: the content service asks through the shared client', () => {
+  const api = 'services/content-service/Content.API/';
+  assert.equal(existsSync(new URL(`${api}AnthropicQuestionDrafter.cs`, root)), false, 'The direct Claude call is gone (ADR-005).');
+  const program = read(`${api}Program.cs`);
+  assert.match(program, /AddAiClient\(builder\.Configuration, "content"\)/);
+  assert.match(program, /AddScoped<IQuestionDrafter, AiQuestionDrafter>\(\)/);
+  const drafter = read(`${api}AiQuestionDrafter.cs`);
+  assert.match(drafter, /UseKey = "content\.question-draft"/);
+  assert.doesNotMatch(drafter, /HttpClient|api\.anthropic\.com|x-api-key|soru taslağı yaz/, 'No provider address, key or prompt text in the service.');
+  assert.doesNotMatch(read('services/content-service/Content.Application/AiDrafts.cs'), /class AiOptions|ApiKey/);
+  for (const file of ['docker-compose.content.yml', 'docker-compose.content.production.yml']) {
+    assert.doesNotMatch(read(file), /Content__Ai__|CONTENT_AI_/, `${file}: the content service holds no provider key.`);
+    assert.match(read(file), /Services__AiService: \$\{AI_SERVICE_URL:-\}/);
+  }
+  // Provider hosts appear only in ai-service's adapters (and the panel's address hints).
+  const offenders = [];
+  const walk = dir => {
+    for (const entry of readdirSync(new URL(dir, root), { withFileTypes: true })) {
+      if (entry.name === 'bin' || entry.name === 'obj' || entry.name === 'ai-service') continue;
+      const path = `${dir}${entry.name}`;
+      if (entry.isDirectory()) walk(`${path}/`);
+      else if (entry.name.endsWith('.cs') && /api\.anthropic\.com|api\.openai\.com|generativelanguage\.googleapis\.com/.test(read(path))) offenders.push(path);
+    }
+  };
+  walk('services/'); walk('shared/');
+  assert.deepEqual(offenders, [], 'Only ai-service talks to a model provider.');
+});
+
+test('the first use and its prompt are seeded as data, with the paths its owner relies on', () => {
+  const uses = JSON.parse(read('services/ai-service/Ai.Infrastructure/Seed/uses.json'));
+  const draft = uses.find(use => use.key === 'content.question-draft');
+  assert.equal(draft.ownerService, 'content');
+  assert.equal(draft.dataClass, 'D0');
+  assert.deepEqual(draft.ownerPaths, ['questions', 'questions[].stem']);
+  for (const variable of ['count', 'type_name', 'place', 'notes', 'format']) assert.match(draft.userTemplate, new RegExp(`\\{${variable}\\}`));
+  const drafter = read('services/content-service/Content.API/AiQuestionDrafter.cs');
+  for (const variable of ['count', 'type_name', 'place', 'notes', 'format']) assert.match(drafter, new RegExp(`\\["${variable}"\\]`));
+  assert.match(drafter, /RequiredPaths = \["questions", "questions\[\]\.stem"\]/);
+});
+
+test('the AI service runs only from its development overlay until its release', () => {
+  for (const file of ['docker-compose.yml', 'docker-compose.production.yml', 'docker-compose.staging.yml'])
+    assert.doesNotMatch(read(file), /ai-service|Ai__Enabled/, `${file}: the AI service stays in its own overlay.`);
+  assert.doesNotMatch(read('infrastructure/scripts/pull-release-images.sh'), /ai-service/, 'Not released yet.');
+  assert.doesNotMatch(read('.github/workflows/production-images.yml'), /ai-service/, 'Not released yet.');
+
+  const overlay = read('docker-compose.ai.yml');
+  assert.match(overlay, /ai-migrations:[\s\S]*?command: \["--migrate-only"\]/);
+  assert.match(overlay, /ai-service:[\s\S]*?ai-migrations:\s*\n\s+condition: service_completed_successfully/);
+  assert.match(overlay, /POSTGRES_PASSWORD: \$\{AI_DB_PASSWORD:\?/, 'The AI database has its own required password.');
+  assert.match(overlay, /INTERNAL_SERVICE_API_KEY: \$\{INTERNAL_SERVICE_API_KEY:\?/);
+  assert.match(overlay, /Ai__MonthlyApiBudget: \$\{AI_MONTHLY_API_BUDGET:-10000\}/, 'Decision 09.12.2026: 10.000 TL a month for cloud APIs.');
+  assert.match(overlay, /Ai__Enabled=true/);
+  assert.match(overlay, /ReverseProxy__Clusters__ai-cluster__Destinations__destination1__Address=http:\/\/ai-service:8080/);
+  assert.match(overlay, /127\.0\.0\.1:\$\{AI_PORT:-5015\}:8080/);
+});
+
+test('CI builds, tests and checks the migrations of the AI service', () => {
+  const ci = read('.github/workflows/ci.yml');
+  assert.match(ci, /- name: ai\s*\n\s*project: services\/ai-service\/Ai\.API\/Ai\.API\.csproj/);
+  assert.match(ci, /dotnet test tests\/Integration\/Ai\.IntegrationTests\/Ai\.IntegrationTests\.csproj/);
+  assert.match(ci, /--project services\/ai-service\/Ai\.Infrastructure\/Ai\.Infrastructure\.csproj/);
+  assert.match(ci, /dockerfile: services\/ai-service\/Dockerfile/);
+  assert.match(ci, /node --test tests\/E2E\/ai-service-wiring\.contract\.test\.mjs/);
+  assert.match(ci, /needs: \[[^\]]*\bai-tests\b[^\]]*\]/);
+});
+
+test('the panel has the Yapay Zekâ section: prompts for editors, the rest for the system admin', () => {
+  const routes = read('clients/admin-panel/src/app/features/ai/ai.routes.ts');
+  assert.match(routes, /path: 'kullanim-alanlari'[^\n]*permissions: AI_PROMPT_PERMISSIONS/);
+  for (const path of ['modeller', 'kullanim']) assert.match(routes, new RegExp(`path: '${path}'[^\\n]*permission: ADMIN_PERMISSIONS\\.aiManage, role: 'SystemAdmin'`));
+  assert.match(read('clients/admin-panel/src/app/features/dashboard/dashboard.routes.ts'), /path: 'yapay-zeka',\s*\n\s*loadChildren/);
+  assert.match(read('clients/admin-panel/src/app/features/dashboard/layout/sidebar/sidebar.ts'), /label: 'Yapay Zekâ'/);
+  const permissions = read('shared/EduPlatform.Shared.Contracts/PlatformPermissions.cs');
+  for (const name of ['Manage', 'Prompts', 'Usage', 'Conversations']) {
+    assert.match(permissions, new RegExp(`"Permissions\\.Ai\\.${name}"`));
+    assert.match(read('clients/admin-panel/src/app/core/auth/permissions.ts'), new RegExp(`'Permissions\\.Ai\\.${name}'`));
+  }
+  // The panel never holds a prompt or a provider key of its own.
+  for (const file of readdirSync(new URL('clients/admin-panel/src/app/features/ai/', root)).filter(name => name.endsWith('.ts') && !name.endsWith('.spec.ts')))
+    assert.doesNotMatch(read(`clients/admin-panel/src/app/features/ai/${file}`), /#[0-9a-fA-F]{6}\b/, `${file}: no fixed colours (design rules).`);
+});

@@ -1,4 +1,4 @@
-# Yapay zekâ işlemleri — yasal metin taslakları (ai-service, ADR-004)
+# Yapay zekâ işlemleri — yasal metin taslakları (ai-service, ADR-005)
 
 Hazırlama tarihi: 9 Aralık 2026. Durum: **inceleme taslağı, yayımlanmamıştır.** Hukuk görüşü değildir; işletmenin hukuk
 ekibi inceleyip düzeltecektir. Yayın, hukuk onayından sonra önceki metinlerdeki gibi sürüm numaralı, md5 korumalı bir
