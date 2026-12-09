@@ -12,6 +12,7 @@ import { ThemeService } from './theme';
       @if (session.signedIn()) {
         <nav aria-label="Ana menü">
           <a routerLink="/" routerLinkActive="active" ariaCurrentWhenActive="page" [routerLinkActiveOptions]="{ exact: true }">Derslerim</a>
+          <a routerLink="/odevlerim" routerLinkActive="active" ariaCurrentWhenActive="page">Ödevlerim</a>
           <a routerLink="/raporlarim" routerLinkActive="active" ariaCurrentWhenActive="page">Raporlarım</a>
           <a routerLink="/takibimdekiler" routerLinkActive="active" ariaCurrentWhenActive="page">Takibimdekiler</a>
         </nav>

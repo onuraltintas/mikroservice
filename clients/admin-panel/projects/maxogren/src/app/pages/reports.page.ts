@@ -38,6 +38,11 @@ import { problem } from '../session';
             <li><a [routerLink]="['/test', t.id, 'sonuc']">{{ date(t.submittedAt) }}</a> · {{ t.correct }} doğru, {{ t.wrong }} yanlış, {{ t.empty }} boş · {{ percent(t.percent) }}</li> }</ul>
         </section>
       }
+      <section class="card" aria-labelledby="my-data">
+        <h2 id="my-data">Verilerin</h2>
+        <p class="muted">maxöğren'in senin hakkında tuttuğu her şeyi (çalışmalar, testler, notlar) bir dosya olarak indirebilirsin.</p>
+        <button type="button" (click)="download()" [disabled]="downloading()">{{ downloading() ? 'Hazırlanıyor…' : 'Verilerimi indir' }}</button>
+      </section>
     } @else if (error()) { <p class="alert" role="alert">{{ error() }}</p> } @else { <p class="muted" role="status">Rapor yükleniyor…</p> }`,
   styles: [`.summary{grid-template-columns:repeat(auto-fill,minmax(200px,1fr));margin-bottom:16px}.summary .card{display:grid;gap:4px}
     .summary strong{font-size:26px;color:var(--ds-primary)}.stack,section{margin-top:16px}
@@ -55,5 +60,21 @@ export class ReportsPage {
 
   constructor() { this.api.report().subscribe({ next: r => this.report.set(r), error: e => this.error.set(problem(e, 'Rapor yüklenemedi.')) }); }
 
+  readonly downloading = signal(false);
+
   date(value: string): string { return new Date(value).toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' }); }
+
+  download(): void {
+    this.downloading.set(true);
+    this.api.exportData().subscribe({
+      next: blob => {
+        this.downloading.set(false);
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url; link.download = 'maxogren-verilerim.json'; link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      },
+      error: e => { this.downloading.set(false); this.error.set(problem(e, 'Verilerin indirilemedi.')); }
+    });
+  }
 }
