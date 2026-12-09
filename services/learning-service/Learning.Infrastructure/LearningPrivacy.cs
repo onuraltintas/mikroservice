@@ -16,6 +16,7 @@ public sealed class LearningPrivacy(LearningDbContext db, TimeProvider clock)
         ["Favorites"] = await db.Favorites.CountAsync(row => row.StudentId == userId, cancellationToken),
         ["Notes"] = await db.Notes.CountAsync(row => row.StudentId == userId, cancellationToken),
         ["Ratings"] = await db.Ratings.CountAsync(row => row.StudentId == userId, cancellationToken),
+        ["Reports"] = await db.Reports.CountAsync(row => row.StudentId == userId, cancellationToken),
         ["PackagesEdited"] = await db.Packages.CountAsync(row => row.CreatedBy == userId || row.UpdatedBy == userId, cancellationToken),
         ["ClassMemberships"] = await db.ClassMembers.CountAsync(row => row.StudentId == userId, cancellationToken),
         ["AssignmentsReceived"] = await db.AssignmentRecipients.CountAsync(row => row.StudentId == userId, cancellationToken),
@@ -35,6 +36,7 @@ public sealed class LearningPrivacy(LearningDbContext db, TimeProvider clock)
         deleted += await db.Favorites.Where(row => row.StudentId == userId).ExecuteDeleteAsync(cancellationToken);
         deleted += await db.Notes.Where(row => row.StudentId == userId).ExecuteDeleteAsync(cancellationToken);
         deleted += await db.Ratings.Where(row => row.StudentId == userId).ExecuteDeleteAsync(cancellationToken);
+        deleted += await db.Reports.Where(row => row.StudentId == userId).ExecuteDeleteAsync(cancellationToken);
         deleted += await db.AssignmentRecipients.Where(row => row.StudentId == userId).ExecuteDeleteAsync(cancellationToken);
         deleted += await db.ClassMembers.Where(row => row.StudentId == userId).ExecuteDeleteAsync(cancellationToken);
         // A teacher's classes go with the account (with their members and assignments; the students' own test results stay theirs).

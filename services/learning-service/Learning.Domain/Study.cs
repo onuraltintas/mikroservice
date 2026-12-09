@@ -351,3 +351,50 @@ public sealed class ContentRating
         RatedAt = now;
     }
 }
+
+public enum ContentReportStatus { Open, Closed }
+
+/// <summary>
+/// ADR-004 L4.3: "Bildir": a student points out a mistake or something unsuitable in an item. The editors' queue lists the
+/// open reports; one open report per student and item.
+/// </summary>
+public sealed class ContentReport
+{
+    public const int MaxNoteLength = 1_000;
+    public static readonly string[] Reasons = ["Hatalı bilgi", "Yanlış cevap anahtarı", "Uygunsuz içerik", "Açılmıyor", "Diğer"];
+
+    private ContentReport() { }
+
+    public Guid Id { get; private set; } = Guid.NewGuid();
+    public Guid StudentId { get; private set; }
+    public Guid ContentId { get; private set; }
+    public int VersionNo { get; private set; }
+    public string Reason { get; private set; } = string.Empty;
+    public string? Note { get; private set; }
+    public ContentReportStatus Status { get; private set; }
+    public DateTime CreatedAt { get; private set; }
+    public Guid? ClosedBy { get; private set; }
+    public DateTime? ClosedAt { get; private set; }
+    public string? Resolution { get; private set; }
+
+    public static ContentReport Create(Guid studentId, Guid contentId, int versionNo, string? reason, string? note, DateTime now)
+    {
+        var why = (reason ?? "").Trim();
+        if (!Reasons.Contains(why))
+            throw new EduPlatform.Shared.Kernel.Exceptions.BusinessRuleException("Learning.ReportReason", "Bildirmenin nedenini listeden seç.");
+        var text = (note ?? "").Trim();
+        if (text.Length > MaxNoteLength)
+            throw new EduPlatform.Shared.Kernel.Exceptions.BusinessRuleException("Learning.ReportNote", $"Açıklama en çok {MaxNoteLength} karakter olabilir.");
+        return new ContentReport { StudentId = studentId, ContentId = contentId, VersionNo = versionNo, Reason = why,
+            Note = text.Length == 0 ? null : text, Status = ContentReportStatus.Open, CreatedAt = now };
+    }
+
+    public void Close(Guid by, string? resolution, DateTime now)
+    {
+        Status = ContentReportStatus.Closed;
+        ClosedBy = by;
+        ClosedAt = now;
+        var text = (resolution ?? "").Trim();
+        Resolution = text.Length == 0 ? null : text.Length <= MaxNoteLength ? text : text[..MaxNoteLength];
+    }
+}

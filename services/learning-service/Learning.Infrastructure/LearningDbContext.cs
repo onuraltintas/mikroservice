@@ -19,6 +19,7 @@ public sealed class LearningDbContext(DbContextOptions<LearningDbContext> option
     public DbSet<TestSession> TestSessions => Set<TestSession>();
     public DbSet<TestAnswer> TestAnswers => Set<TestAnswer>();
     public DbSet<Favorite> Favorites => Set<Favorite>();
+    public DbSet<ContentReport> Reports => Set<ContentReport>();
     public DbSet<StudyNote> Notes => Set<StudyNote>();
     public DbSet<ContentRating> Ratings => Set<ContentRating>();
     public DbSet<LearningClass> Classes => Set<LearningClass>();
@@ -100,6 +101,19 @@ public sealed class LearningDbContext(DbContextOptions<LearningDbContext> option
             entity.Property(item => item.Outcome).HasConversion<string>().HasMaxLength(20);
             entity.HasIndex(item => new { item.SessionId, item.Index }).IsUnique();
             entity.HasIndex(item => item.ContentId);
+        });
+
+        modelBuilder.Entity<ContentReport>(entity =>
+        {
+            entity.ToTable("content_reports");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Id).ValueGeneratedNever();
+            entity.Property(item => item.Reason).HasMaxLength(60).IsRequired();
+            entity.Property(item => item.Note).HasMaxLength(ContentReport.MaxNoteLength);
+            entity.Property(item => item.Resolution).HasMaxLength(ContentReport.MaxNoteLength);
+            entity.Property(item => item.Status).HasConversion<string>().HasMaxLength(10);
+            entity.HasIndex(item => new { item.Status, item.CreatedAt });
+            entity.HasIndex(item => new { item.StudentId, item.ContentId }).IsUnique().HasFilter("\"Status\" = 'Open'");
         });
 
         modelBuilder.Entity<Favorite>(entity =>

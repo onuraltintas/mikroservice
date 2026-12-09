@@ -13,6 +13,8 @@ public sealed record ContentTopicSummary(Guid TopicId, IReadOnlyDictionary<strin
 /// <summary>A published version without its answer key.</summary>
 public sealed record ContentDelivery(Guid ContentId, int VersionNo, string Type, string Title, JsonElement Body);
 
+public sealed record ContentTeacherItem(Guid ContentId, int VersionNo, string Type, string Title, Guid TeacherId, DateTime UpdatedAt);
+
 public sealed record ContentMediaLink(Guid AssetId, string Kind, string Url, string MediaType, DateTime ExpiresAt);
 
 public sealed record ContentMedia(Guid ContentId, int VersionNo, IReadOnlyList<ContentMediaLink> Assets);
@@ -26,6 +28,8 @@ public interface IContentCatalog
 {
     Task<IReadOnlyList<ContentTopicItem>> ListTopicAsync(Guid topicId, CancellationToken cancellationToken);
     Task<IReadOnlyList<ContentTopicSummary>> SummarizeTopicsAsync(IReadOnlyCollection<Guid> topicIds, CancellationToken cancellationToken);
+    /// <summary>ADR-004 L4.3: the published items of these teachers' own libraries on the topic.</summary>
+    Task<IReadOnlyList<ContentTeacherItem>> TeacherItemsAsync(Guid topicId, IReadOnlyCollection<Guid> teacherIds, CancellationToken cancellationToken);
     Task<ContentDelivery?> GetAsync(Guid contentId, int versionNo, CancellationToken cancellationToken);
     Task<ContentMedia?> MediaAsync(Guid contentId, int versionNo, CancellationToken cancellationToken);
     /// <summary>The question with its key; shown only after a test is submitted.</summary>
