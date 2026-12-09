@@ -1,6 +1,6 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, map } from 'rxjs';
 import { environment } from '../environments/environment';
 
 // ADR-004 L1.4–L1.6: what the maxöğren student app reads and writes (learning-service, api/learning/v1).
@@ -8,6 +8,8 @@ export type PackageRole = 'Lecture' | 'Summary' | 'AudioSummary' | 'Activity' | 
 export type TopicStatus = 'NotStarted' | 'InProgress' | 'Completed';
 export type AnswerOutcome = 'Empty' | 'Correct' | 'Wrong' | 'Partial' | 'Manual';
 
+export interface TeacherItem { contentId: string; versionNo: number; type: string; title: string; className: string }
+export const REPORT_REASONS = ['Hatalı bilgi', 'Yanlış cevap anahtarı', 'Uygunsuz içerik', 'Açılmıyor', 'Diğer'] as const;
 export interface Lesson { id: string; name: string; examCode: string | null; grade: number | null; topicCount: number }
 export interface Catalog { hasAccess: boolean; exams: string[]; grades: number[]; lessons: Lesson[] }
 export interface Topic { id: string; name: string; order: number; itemCount: number; estimatedMinutes: number | null }
@@ -71,6 +73,15 @@ export class LearningApi {
   private readonly http = inject(HttpClient);
   private readonly root = `${environment.apiUrl}/learning/v1`;
 
+  // ADR-004 L4.3: "Öğretmeninden" and "Bildir".
+  teacherItems(topicId: string): Observable<TeacherItem[]> { return this.http.get<TeacherItem[]>(`${this.root}/topics/${topicId}/teacher-items`); }
+  teacherItem(topicId: string, contentId: string): Observable<ItemDelivery> {
+    return this.http.get<{ topicId: string; content: Delivery; media: MediaLink[] }>(`${this.root}/topics/${topicId}/teacher-items/${contentId}`)
+      .pipe(map(r => ({ itemId: r.content.contentId, topicId: r.topicId, content: r.content, media: r.media })));
+  }
+  reportContent(contentId: string, versionNo: number, reason: string, note: string): Observable<{ id: string }> {
+    return this.http.post<{ id: string }>(`${this.root}/reports`, { contentId, versionNo, reason, note: note || null });
+  }
   catalog(): Observable<Catalog> { return this.http.get<Catalog>(`${this.root}/catalog`); }
   lesson(id: string): Observable<LessonPage> { return this.http.get<LessonPage>(`${this.root}/lessons/${id}`); }
   lessonProgress(id: string): Observable<LessonProgressRow[]> { return this.http.get<LessonProgressRow[]>(`${this.root}/lessons/${id}/progress`); }

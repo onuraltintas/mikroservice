@@ -3,7 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { RouterLink } from '@angular/router';
 import { RichViewComponent } from '../../../../../src/app/features/content-studio/rich-view';
-import { ItemDelivery, LearningApi, MediaLink, Note } from '../learning-api';
+import { ItemDelivery, LearningApi, MediaLink, Note, REPORT_REASONS } from '../learning-api';
 import { problem } from '../session';
 
 /** Seconds counted between two study reports (the server counts at most five minutes of one). */
@@ -18,7 +18,20 @@ const REPORT_EVERY_MS = 30_000;
   template: `@if (item(); as it) {
       <nav class="crumbs" aria-label="Konum"><a [routerLink]="['/konu', it.topicId]">Konuya dön</a></nav>
       <div class="row head"><h1>{{ it.content.title }}</h1><span class="spacer"></span>
-        <button type="button" (click)="toggleFavorite()" [attr.aria-pressed]="!!favoriteId()">{{ favoriteId() ? 'Takipten çıkar' : 'Takibe al' }}</button></div>
+        @if (!ogretmen()) { <button type="button" (click)="toggleFavorite()" [attr.aria-pressed]="!!favoriteId()">{{ favoriteId() ? 'Takipten çıkar' : 'Takibe al' }}</button> }
+        <button type="button" class="ghost" (click)="reporting.set(!reporting())" [attr.aria-expanded]="reporting()">Bildir</button></div>
+      @if (ogretmen()) { <p class="muted">Öğretmeninin hazırladığı içerik.</p> }
+      @if (reporting()) {
+        <form class="card report" (ngSubmit)="sendReport(it)" aria-labelledby="report-title">
+          <h2 id="report-title">Bu içerikte bir sorun mu var?</h2>
+          <label>Neden<select name="reason" [(ngModel)]="reportReason" required>
+            <option value="" disabled>Seç</option>@for (r of reasons; track r) { <option [value]="r">{{ r }}</option> }</select></label>
+          <label>Açıklama (isteğe bağlı)<textarea name="reportNote" rows="3" maxlength="1000" [(ngModel)]="reportNote"></textarea></label>
+          <div class="row"><button type="submit" class="primary" [disabled]="!reportReason">Gönder</button>
+            <button type="button" (click)="reporting.set(false)">Vazgeç</button></div>
+        </form>
+      }
+      @if (reported()) { <p class="ok" role="status">Bildirimin editörlere ulaştı. Teşekkürler!</p> }
       @if (error()) { <p class="alert" role="alert">{{ error() }}</p> }
       <div class="layout">
         <div class="player card">
@@ -65,6 +78,7 @@ const REPORT_EVERY_MS = 30_000;
               <button type="button" class="primary" (click)="report(true)" [disabled]="completed()">{{ completed() ? 'Bitirdin' : 'Bitirdim' }}</button>
             } @else if (completed()) { <span class="chip done">Bitirdin</span> }
             <span class="spacer"></span>
+            @if (!ogretmen()) {
             <span class="muted" id="rate-label">Bu içeriği puanla</span>
             <div class="stars" role="radiogroup" aria-labelledby="rate-label">
               @for (n of [1, 2, 3, 4, 5]; track n) {
@@ -72,8 +86,10 @@ const REPORT_EVERY_MS = 30_000;
                   [class.on]="stars() >= n" (click)="rate(n)">★</button>
               }
             </div>
+            }
           </div>
         </div>
+        @if (!ogretmen()) {
         <aside class="card notes" aria-labelledby="notes-title">
           <h2 id="notes-title">Notlarım</h2>
           <form (ngSubmit)="addNote()" class="note-form">
@@ -88,6 +104,7 @@ const REPORT_EVERY_MS = 30_000;
             } @empty { <li class="muted">Henüz notun yok.</li> }
           </ul>
         </aside>
+        }
       </div>
     } @else if (error()) { <p class="alert" role="alert">{{ error() }}</p> } @else { <p class="muted" role="status">İçerik yükleniyor…</p> }`,
   styles: [`.head h1{margin:0}.layout{display:grid;gap:16px;grid-template-columns:minmax(0,1fr) 320px;align-items:start;margin-top:16px}
@@ -95,6 +112,7 @@ const REPORT_EVERY_MS = 30_000;
     video,audio{width:100%;border-radius:var(--ds-radius-control);background:#000}audio{background:transparent}
     .doc{width:100%;height:75vh;border:0;border-radius:var(--ds-radius-control)}.activity{width:100%;aspect-ratio:16/9;border:0;border-radius:var(--ds-radius-control)}
     .chapters{display:flex;flex-wrap:wrap;gap:4px;padding:0;list-style:none}.actions{margin-top:16px}.description{margin-top:16px}
+    .report{display:grid;gap:10px;margin-top:12px;max-width:560px}
     .star{font-size:22px;color:var(--ds-field);padding:4px 8px;min-width:44px}.star.on{color:var(--ds-accent)}
     .notes h2{margin-top:0}.note-list{list-style:none;padding:0;margin:12px 0 0;display:grid;gap:8px}.note-list li{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
     .note-list li span{flex:1}.flash{display:grid;gap:12px;justify-items:center}.flip{min-height:180px;width:min(100%,460px);font-size:22px;justify-content:center}`]
@@ -104,7 +122,13 @@ export class ItemPage {
   private readonly sanitizer = inject(DomSanitizer);
   private readonly destroyRef = inject(DestroyRef);
   readonly id = input.required<string>();
+  /** ADR-004 L4.3: ?ogretmen=<topic>: an item a teacher wrote for the topic (no study record, notes or rating). */
+  readonly ogretmen = input<string | undefined>();
   readonly item = signal<ItemDelivery | null>(null);
+  readonly reporting = signal(false);
+  readonly reported = signal(false);
+  readonly reasons = REPORT_REASONS;
+  reportReason = ''; reportNote = '';
   readonly error = signal('');
   readonly notes = signal<Note[]>([]);
   readonly stars = signal(0);
@@ -179,7 +203,15 @@ export class ItemPage {
   }
 
   /** Reports time spent since the last report, the position, and whether the student finished. */
+  sendReport(it: ItemDelivery): void {
+    this.api.reportContent(it.content.contentId, it.content.versionNo, this.reportReason, this.reportNote.trim()).subscribe({
+      next: () => { this.reporting.set(false); this.reported.set(true); this.reportReason = ''; this.reportNote = ''; },
+      error: e => this.error.set(problem(e, 'Bildirim gönderilemedi.'))
+    });
+  }
+
   report(completed: boolean): void {
+    if (this.ogretmen()) return;
     const it = this.item();
     if (!it) return;
     const element = this.media();
@@ -225,6 +257,11 @@ export class ItemPage {
   private load(id: string): void {
     this.item.set(null); this.error.set(''); this.completed.set(false); this.documentUrl.set(null); this.card.set(0);
     this.lastReport = Date.now();
+    const teacherTopic = this.ogretmen();
+    if (teacherTopic) {
+      this.api.teacherItem(teacherTopic, id).subscribe({ next: it => this.item.set(it), error: e => this.error.set(problem(e, 'İçerik açılamadı.')) });
+      return;
+    }
     this.api.item(id).subscribe({
       next: it => {
         this.item.set(it);

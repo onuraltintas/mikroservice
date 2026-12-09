@@ -1,7 +1,7 @@
 import { Component, effect, inject, input, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
-import { Favorite, LearningApi, TestHistoryRow, TopicItem, TopicPage, TopicProgress, minutesText, percentText } from '../learning-api';
+import { Favorite, LearningApi, TeacherItem, TestHistoryRow, TopicItem, TopicPage, TopicProgress, minutesText, percentText } from '../learning-api';
 import { problem } from '../session';
 
 const TESTS = new Set(['TopicTest', 'Practice', 'PastQuestions']);
@@ -43,6 +43,14 @@ const TESTS = new Set(['TopicTest', 'Practice', 'PastQuestions']);
             </ul>
           </section>
         }
+        @if (teacherItems().length) {
+          <section class="card reveal" aria-labelledby="from-teacher">
+            <h2 id="from-teacher">Öğretmeninden</h2>
+            <ul class="items">@for (t of teacherItems(); track t.contentId) {
+              <li><a class="item" [routerLink]="['/icerik', t.contentId]" [queryParams]="{ ogretmen: p.topicId }">
+                <span class="name">{{ t.title }}</span><span class="muted">{{ typeName(t.type) }}, {{ t.className }}</span></a></li> }</ul>
+          </section>
+        }
         @if (history().length) {
           <section class="card" aria-labelledby="hist">
             <h2 id="hist">Bu konudaki testlerin</h2>
@@ -66,6 +74,7 @@ export class TopicPageComponent {
   readonly progress = signal<TopicProgress | null>(null);
   readonly history = signal<TestHistoryRow[]>([]);
   readonly favorite = signal<Favorite | null>(null);
+  readonly teacherItems = signal<TeacherItem[]>([]);
   readonly busy = signal(false);
   readonly error = signal('');
   readonly percent = percentText;
@@ -82,6 +91,8 @@ export class TopicPageComponent {
         },
         error: e => this.error.set(problem(e, 'Konu yüklenemedi.'))
       });
+      this.teacherItems.set([]);
+      this.api.teacherItems(id).subscribe({ next: list => this.teacherItems.set(list), error: () => undefined });
     });
   }
 
