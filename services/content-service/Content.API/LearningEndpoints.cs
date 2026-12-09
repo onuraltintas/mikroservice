@@ -27,6 +27,11 @@ public static class LearningEndpoints
             request.TopicId == Guid.Empty || request.TeacherIds is not { Count: > 0 and <= ContentDelivery.MaxTeachers }
                 ? Results.BadRequest(new { success = false, code = "Content.TeacherItems", message = $"Bir konu ve 1 ile {ContentDelivery.MaxTeachers} arasında öğretmen gönderin." })
                 : Results.Ok(await delivery.ListTeacherTopicAsync(request.TopicId, request.TeacherIds, cancellationToken)));
+        // ADR-004 L5.1: the outcomes of answered questions, for mastery and "Eksiklerim".
+        learning.MapPost("/outcomes", async (ContentOutcomesRequest request, IContentDelivery delivery, CancellationToken cancellationToken) =>
+            request.ContentIds is not { Count: > 0 and <= ContentDelivery.MaxOutcomeItems }
+                ? Results.BadRequest(new { success = false, code = "Content.Outcomes", message = $"1 ile {ContentDelivery.MaxOutcomeItems} arasında içerik gönderin." })
+                : Results.Ok(await delivery.OutcomesAsync(request.ContentIds, cancellationToken)));
         learning.MapPost("/topics/summary", async (TopicSummaryRequest request, IContentDelivery delivery, CancellationToken cancellationToken) =>
             request.TopicIds is not { Count: > 0 and <= ContentDelivery.MaxSummaryTopics }
                 ? Results.BadRequest(new { success = false, code = "Content.TopicSummary", message = $"1 ile {ContentDelivery.MaxSummaryTopics} arasında konu gönderin." })

@@ -41,6 +41,14 @@ public sealed class ContentCatalogClient(HttpClient http, IConfiguration configu
         CancellationToken cancellationToken) =>
         SendAsync<ContentScore>(HttpMethod.Post, "/score", new { contentId, versionNo, response, durationMs, record }, cancellationToken);
 
+    public async Task<IReadOnlyList<ContentOutcome>> OutcomesAsync(IReadOnlyCollection<Guid> contentIds, CancellationToken cancellationToken)
+    {
+        var all = new List<ContentOutcome>();
+        foreach (var chunk in contentIds.Distinct().Chunk(500))
+            all.AddRange(await SendAsync<ContentOutcome[]>(HttpMethod.Post, "/outcomes", new { contentIds = chunk }, cancellationToken) ?? Array.Empty<ContentOutcome>());
+        return all;
+    }
+
     public async Task<IReadOnlyList<ContentTeacherItem>> TeacherItemsAsync(Guid topicId, IReadOnlyCollection<Guid> teacherIds, CancellationToken cancellationToken) =>
         teacherIds.Count == 0 ? Array.Empty<ContentTeacherItem>()
             : await SendAsync<ContentTeacherItem[]>(HttpMethod.Post, "/teacher-items", new { topicId, teacherIds = teacherIds.Take(50).ToArray() }, cancellationToken)
@@ -64,6 +72,10 @@ public sealed class CurriculumTreeAdapter(ICurriculumClient client) : ICurriculu
 {
     public async Task<IReadOnlyList<CurriculumLessonInfo>> ListLessonsAsync(CancellationToken cancellationToken) =>
         (await client.ListLessonsAsync(null, null, cancellationToken)).Select(Lesson).ToArray();
+
+    public async Task<IReadOnlyList<CurriculumOutcomeName>> OutcomeNamesAsync(IReadOnlyCollection<Guid> outcomeIds, CancellationToken cancellationToken) =>
+        outcomeIds.Count == 0 ? Array.Empty<CurriculumOutcomeName>()
+            : (await client.ResolveOutcomesAsync(outcomeIds, [], cancellationToken)).Outcomes.Select(outcome => new CurriculumOutcomeName(outcome.Id, outcome.Code, outcome.Name)).ToArray();
 
     public async Task<CurriculumLessonTree?> GetLessonAsync(Guid lessonId, CancellationToken cancellationToken)
     {
