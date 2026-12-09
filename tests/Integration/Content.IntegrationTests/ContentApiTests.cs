@@ -470,6 +470,15 @@ public sealed class ContentApiTests : IAsyncLifetime
             Contract = requiredPaths;
             return Task.CompletedTask;
         }
+
+        // Not used by the content service yet (ADR-005 A2).
+        public Task<EduPlatform.Shared.Ai.AiJob> SubmitJobAsync(string useKey, EduPlatform.Shared.Ai.AiRequest request, string idempotencyKey, CancellationToken cancellationToken,
+            EduPlatform.Shared.Ai.AiJobPriority priority = EduPlatform.Shared.Ai.AiJobPriority.Batch, string? correlationId = null) => throw new NotSupportedException();
+        public Task<EduPlatform.Shared.Ai.AiJob> GetJobAsync(Guid id, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<EduPlatform.Shared.Ai.AiJob>> FinishedJobsAsync(DateTimeOffset? after, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<EduPlatform.Shared.Ai.AiEstimate> EstimateAsync(string useKey, EduPlatform.Shared.Ai.AiRequest? request, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<EduPlatform.Shared.Ai.AiBlindSolveResult> BlindSolveAsync(IReadOnlyList<EduPlatform.Shared.Ai.AiBlindQuestion> questions, string? producedOn, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<EduPlatform.Shared.Ai.AiGroundingResult> CheckGroundingAsync(string answer, IReadOnlyList<EduPlatform.Shared.Ai.AiSource> sources, string? producedOn, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 
     // ADR-002 F5: AI drafts are off unless configured, and come back unsaved; QTI 3.0 goes out as a package and comes back as drafts.

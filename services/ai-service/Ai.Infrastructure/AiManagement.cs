@@ -7,7 +7,7 @@ using Npgsql;
 namespace Ai.Infrastructure;
 
 /// <summary>ADR-005 decision 8: everything the panel manages: providers, models, uses, prompts, and the usage report.</summary>
-public sealed class AiManagement(AiDbContext db, IApiKeyProtector keys, IEnumerable<IChatModel> chatModels, TimeProvider clock) : IAiManagement
+public sealed class AiManagement(AiDbContext db, IApiKeyProtector keys, IEnumerable<IChatModel> chatModels, TimeProvider clock, AiOptions options, LocalLoad load) : IAiManagement
 {
     // ----- Providers -----
 
@@ -122,6 +122,8 @@ public sealed class AiManagement(AiDbContext db, IApiKeyProtector keys, IEnumera
         use.Rename(request.Name, now);
         use.Configure(request.DefaultRoute, models, request.MaxOutputTokens, request.Temperature, request.ThinkingOff, request.JsonOutput,
             request.RequiredPaths ?? [], request.IsActive, now);
+        use.SetQuota(request.MonthlyApiBudget, now);
+        use.LockPrompt(request.PromptLocked, now);
         await db.SaveChangesAsync(cancellationToken);
         return ToResponse(use, await PublishedVersionAsync(use.Id, cancellationToken));
     }
@@ -207,6 +209,73 @@ public sealed class AiManagement(AiDbContext db, IApiKeyProtector keys, IEnumera
             attempts.Sum(row => row.Cost), attempts.Where(row => row.Hosting == ProviderHosting.Cloud).Sum(row => row.Cost), table);
     }
 
+    // ----- Settings -----
+
+    public async Task<SettingsResponse> SettingsAsync(CancellationToken cancellationToken) =>
+        await ToResponseAsync(await db.Settings.AsNoTracking().FirstOrDefaultAsync(cancellationToken) ?? AiSettings.Default(options.MonthlyApiBudget), cancellationToken);
+
+    public async Task<SettingsResponse> UpdateSettingsAsync(SettingsRequest request, Guid? by, CancellationToken cancellationToken)
+    {
+        var settings = await db.Settings.FirstOrDefaultAsync(cancellationToken);
+        if (settings is null)
+        {
+            settings = AiSettings.Default(options.MonthlyApiBudget);
+            db.Settings.Add(settings);
+        }
+        settings.Change(request.MonthlyApiBudget, request.LocalQueueLimit, request.JobConcurrency, by, clock.GetUtcNow());
+        await db.SaveChangesAsync(cancellationToken);
+        return await ToResponseAsync(settings, cancellationToken);
+    }
+
+    private async Task<SettingsResponse> ToResponseAsync(AiSettings settings, CancellationToken cancellationToken)
+    {
+        var monthStart = CompletionEngine.MonthStart(clock.GetUtcNow());
+        var spent = await db.Usage.AsNoTracking().Where(item => item.At >= monthStart && item.Hosting == ProviderHosting.Cloud).SumAsync(item => (decimal?)item.Cost, cancellationToken) ?? 0m;
+        return new SettingsResponse(settings.MonthlyApiBudget, settings.LocalQueueLimit, settings.JobConcurrency, monthStart, spent, load.InFlight);
+    }
+
+    // ----- Export and import -----
+
+    public async Task<UseExport> ExportAsync(Guid useId, CancellationToken cancellationToken)
+    {
+        var use = await db.Uses.AsNoTracking().FirstOrDefaultAsync(item => item.Id == useId, cancellationToken)
+            ?? throw AiProblem.NotFound("Ai.UseUnknown", "Kullanım alanı bulunamadı.");
+        var prompts = await db.Prompts.AsNoTracking().Where(item => item.UseId == useId).OrderBy(item => item.Version).ToListAsync(cancellationToken);
+        return new UseExport(UseExport.CurrentFormat, use.Key, use.Name, use.OwnerService, use.DataClass, use.DefaultRoute, use.MaxOutputTokens, use.Temperature,
+            use.ThinkingOff, use.JsonOutput, use.RequiredPaths, [.. prompts.Select(item => new PromptExport(item.Version, item.Status, item.SystemText, item.UserTemplate, item.Note))]);
+    }
+
+    public async Task<UseResponse> ImportAsync(UseExport file, Guid? by, CancellationToken cancellationToken)
+    {
+        if (file.Format != UseExport.CurrentFormat) throw AiProblem.Invalid("Ai.ImportFormat", "Bu dosya bir kullanım alanı dışa aktarımı değil.");
+        var prompts = file.Prompts ?? [];
+        var source = prompts.FirstOrDefault(item => item.Status == PromptStatus.Published) ?? prompts.OrderByDescending(item => item.Version).FirstOrDefault()
+            ?? throw AiProblem.Invalid("Ai.ImportEmpty", "Dosyada istem yok.");
+        var now = clock.GetUtcNow();
+        var key = (file.Key ?? "").Trim().ToLowerInvariant();
+        var use = await db.Uses.FirstOrDefaultAsync(item => item.Key == key, cancellationToken);
+        if (use is null)
+        {
+            use = AiUse.Create(file.Key!, file.Name, file.OwnerService, file.DataClass, now);
+            // Models are this environment's own: the admin picks them after the import.
+            use.Configure(file.DefaultRoute, [], file.MaxOutputTokens, file.Temperature, file.ThinkingOff, file.JsonOutput, file.RequiredPaths ?? [], true, now);
+            db.Uses.Add(use);
+        }
+        var note = $"İçe aktarıldı (kaynak sürüm {source.Version})";
+        var draft = await db.Prompts.FirstOrDefaultAsync(item => item.UseId == use.Id && item.Status == PromptStatus.Draft, cancellationToken);
+        if (draft is null)
+        {
+            var last = await db.Prompts.Where(item => item.UseId == use.Id).MaxAsync(item => (int?)item.Version, cancellationToken) ?? 0;
+            db.Prompts.Add(AiPromptVersion.Draft(use.Id, last + 1, source.SystemText ?? "", source.UserTemplate, note, by, now));
+        }
+        else
+        {
+            draft.Edit(source.SystemText ?? "", source.UserTemplate, note);
+        }
+        await SaveAsync("Ai.UseKeyTaken", "Bu anahtarla bir kullanım alanı zaten var.", cancellationToken);
+        return ToResponse(use, await PublishedVersionAsync(use.Id, cancellationToken));
+    }
+
     // ----- Helpers -----
 
     private async Task<AiProvider> RequireProviderAsync(Guid id, CancellationToken cancellationToken) =>
@@ -249,7 +318,7 @@ public sealed class AiManagement(AiDbContext db, IApiKeyProtector keys, IEnumera
 
     private static UseResponse ToResponse(AiUse item, int? publishedVersion) =>
         new(item.Id, item.Key, item.Name, item.OwnerService, item.DataClass, item.DefaultRoute, item.Models, item.MaxOutputTokens, item.Temperature, item.ThinkingOff,
-            item.JsonOutput, item.RequiredPaths, item.OwnerPaths, item.IsActive, publishedVersion);
+            item.JsonOutput, item.RequiredPaths, item.OwnerPaths, item.IsActive, publishedVersion, item.MonthlyApiBudget, item.PromptLocked);
 
     private static PromptResponse ToResponse(AiPromptVersion item) =>
         new(item.Id, item.Version, item.Status, item.SystemText, item.UserTemplate,

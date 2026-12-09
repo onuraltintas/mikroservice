@@ -131,20 +131,20 @@ public sealed class ProviderAdapterTests
 
 public sealed class CompletionEngineTests
 {
-    private static readonly DateTimeOffset Now = new(2026, 12, 9, 10, 0, 0, TimeSpan.Zero);
+    internal static readonly DateTimeOffset Now = new(2026, 12, 9, 10, 0, 0, TimeSpan.Zero);
 
-    private sealed class FixedClock : TimeProvider
+    internal sealed class FixedClock : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => Now;
     }
 
-    private sealed class PlainKeys : IApiKeyProtector
+    internal sealed class PlainKeys : IApiKeyProtector
     {
         public string Protect(string apiKey) => "plain:" + apiKey;
         public string? Unprotect(string? cipher) => cipher?["plain:".Length..];
     }
 
-    private sealed class FakeStore : IAiStore
+    internal sealed class FakeStore : IAiStore
     {
         public AiUse? Use;
         public AiPromptVersion? Prompt;
@@ -157,11 +157,15 @@ public sealed class CompletionEngineTests
         public Task<IReadOnlyList<ModelWithProvider>> ModelsAsync(IReadOnlyList<Guid> modelIds, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<ModelWithProvider>>(Models.Where(item => modelIds.Contains(item.Model.Id)).ToList());
         public Task<decimal> ApiCostSinceAsync(DateTimeOffset from, CancellationToken cancellationToken) => Task.FromResult(ApiCost);
+        public decimal UseApiCost;
+        public AiSettings? Settings;
+        public Task<decimal> ApiCostSinceAsync(DateTimeOffset from, string useKey, CancellationToken cancellationToken) => Task.FromResult(UseApiCost);
+        public Task<AiSettings?> SettingsAsync(CancellationToken cancellationToken) => Task.FromResult(Settings);
         public Task RecordAsync(AiUsageRecord record, CancellationToken cancellationToken) { Ledger.Add(record); return Task.CompletedTask; }
     }
 
     /// <summary>An adapter that answers per model id, so a test can script "the GPU is down, Claude answers".</summary>
-    private sealed class FakeChat(Func<ChatRequest, ChatResult> answer) : IChatModel
+    internal sealed class FakeChat(Func<ChatRequest, ChatResult> answer) : IChatModel
     {
         public List<(ProviderConnection Connection, ChatRequest Request)> Calls { get; } = [];
         public bool Handles(ProviderKind kind) => true;
@@ -172,7 +176,7 @@ public sealed class CompletionEngineTests
         }
     }
 
-    private static (FakeStore Store, AiModel Local, AiModel Claude) World(DataClass useClass = DataClass.D0, bool json = true)
+    internal static (FakeStore Store, AiModel Local, AiModel Claude) World(DataClass useClass = DataClass.D0, bool json = true)
     {
         var gpu = AiProvider.Create("GX10", ProviderKind.OpenAiCompatible, "http://10.8.0.2:8000/v1", null, Now);
         var anthropic = AiProvider.Create("Anthropic", ProviderKind.Anthropic, "https://api.anthropic.com/v1", "plain:sk-test", Now);
@@ -186,13 +190,13 @@ public sealed class CompletionEngineTests
         return (new FakeStore { Use = use, Prompt = prompt, Models = [new(local, gpu), new(claude, anthropic)] }, local, claude);
     }
 
-    private static CompletionEngine Engine(FakeStore store, IChatModel chat, AiOptions? options = null) =>
-        new(store, [chat], new PlainKeys(), options ?? new AiOptions(), new FixedClock(), NullLogger<CompletionEngine>.Instance);
+    internal static CompletionEngine Engine(FakeStore store, IChatModel chat, AiOptions? options = null, LocalLoad? load = null) =>
+        new(store, [chat], new PlainKeys(), options ?? new AiOptions(), new FixedClock(), NullLogger<CompletionEngine>.Instance, load);
 
-    private static CompleteRequest Request(RouteMode? route = null, DataClass? dataClass = null, Guid? model = null) =>
+    internal static CompleteRequest Request(RouteMode? route = null, DataClass? dataClass = null, Guid? model = null) =>
         new(new Dictionary<string, string> { ["count"] = "2", ["lesson"] = "Fizik" }, route, model, dataClass, null, null, null);
 
-    private const string Good = "{\"questions\":[{\"stem\":\"Basınç nedir?\"}]}";
+    internal const string Good = "{\"questions\":[{\"stem\":\"Basınç nedir?\"}]}";
 
     [Fact]
     public async Task A_request_fills_the_published_prompt_goes_to_our_server_first_and_lands_in_the_ledger()

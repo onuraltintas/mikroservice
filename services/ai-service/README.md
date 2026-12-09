@@ -41,8 +41,20 @@ Yerel port 5015, veritabanı 5441, şema `ai`.
 `tests/Integration/Ai.IntegrationTests`: yönlendirme ve istem kuralları, adaptörlerin tel biçimi (gerçek sağlayıcı
 çağrılmaz), PostgreSQL şeması ve gerçek host. Migration'lar elle yazılır; CI `has-pending-model-changes` ile denetler.
 
+## İşler, tahmin ve doğrulayıcılar (A2)
+
+- **İş:** `ai.SubmitJobAsync(useKey, request, idempotencyKey, ct, priority, correlationId)` hemen döner (202). Bitince
+  RabbitMQ'da `AiJobCompletedV1` / `AiJobFailedV1` yayımlanır (yanıt olayda yoktur); sonuç `GetJobAsync(id)` ile okunur.
+  Olay dinlemeyen servis `FinishedJobsAsync(after)` ile sorar. Bekleyen kişi için `Live`, toplu iş için `Batch`.
+- **Tahmin:** `EstimateAsync` sıradaki iş sayısını, tahmini süreyi ve maliyeti verir (o işin son 50 çağrısından).
+- **Doğrulayıcılar:** `BlindSolveAsync` (ikinci model soruları anahtarı görmeden çözer; uyuşmayanları listeler) ve
+  `CheckGroundingAsync` (yanıtın cümlelerini kaynaklara göre denetler). İkisi de panelden yönetilen kullanım alanlarıdır
+  (`ai.verify.*`); `producedOn` verilirse öbür dünyadaki (yerel ↔ bulut) model yeğlenir.
+- **Panel:** bütçe ve sıra ayarları, iş kuyruğu, ölçüm örnekleri ve yayın kapısı (editör, bütün örnekleri geçen taslağı
+  yayımlar; yönetici her zaman yayımlar, geri alır, istemi kilitler), kullanım alanını JSON olarak dışa/içe aktarma.
+
 ## Aşamalar
 
-A1 (bu sürüm): çekirdek, dört sağlayıcı türü, kullanım alanları, sürümlü istemler, kullanım kaydı ve bütçe, panelin ilk
-sayfaları, içerik servisinin geçişi. A2: iş kuyruğu ve olaylar, ölçüm setleri ve yayın kapısı, doğrulayıcılar. A3: arama
-ve dönüştürme işçileri, GPU sunucusu ve WireGuard talimatı. A4: sohbet, moderasyon, saklama ve silme.
+A1: çekirdek, dört sağlayıcı türü, kullanım alanları, sürümlü istemler, kullanım kaydı ve bütçe, panelin ilk sayfaları,
+içerik servisinin geçişi. A2: iş kuyruğu ve olaylar, ölçüm setleri ve yayın kapısı, doğrulayıcılar, kota ve ayarlar.
+A3: arama ve dönüştürme işçileri, GPU sunucusu ve WireGuard talimatı. A4: sohbet, moderasyon, saklama ve silme.

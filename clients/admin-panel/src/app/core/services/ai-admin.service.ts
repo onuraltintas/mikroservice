@@ -14,7 +14,7 @@ export type AiDataClass = 'D0' | 'D1' | 'D2' | 'D3';
 export type AiJsonSupport = 'None' | 'Limited' | 'Full';
 export type AiPromptStatus = 'Draft' | 'Published' | 'Retired';
 
-export interface AiMe { canManage: boolean; canEditPrompts: boolean; canPublishPrompts: boolean; canSeeUsage: boolean }
+export interface AiMe { canManage: boolean; canEditPrompts: boolean; canPublishPrompts: boolean; canPublishMeasured?: boolean; canSeeUsage: boolean }
 export interface AiProvider { id: string; name: string; kind: AiProviderKind; hosting: AiHosting; baseUrl: string; hasApiKey: boolean; isActive: boolean; updatedAt: string }
 export interface AiProviderRequest { name: string; kind: AiProviderKind; baseUrl: string; apiKey: string | null; removeApiKey: boolean; isActive: boolean }
 export interface AiModel {
@@ -27,10 +27,11 @@ export interface AiModelTest { ok: boolean; text: string | null; durationMs: num
 export interface AiUse {
   id: string; key: string; name: string; ownerService: string; dataClass: AiDataClass; defaultRoute: AiRoute; models: string[]; maxOutputTokens: number;
   temperature: number; thinkingOff: boolean; jsonOutput: boolean; requiredPaths: string[]; ownerPaths: string[]; isActive: boolean; publishedPromptVersion: number | null;
+  monthlyApiBudget: number | null; promptLocked: boolean;
 }
 export interface AiUseSettings {
   name: string; defaultRoute: AiRoute; models: string[]; maxOutputTokens: number; temperature: number; thinkingOff: boolean; jsonOutput: boolean;
-  requiredPaths: string[]; isActive: boolean;
+  requiredPaths: string[]; isActive: boolean; monthlyApiBudget: number | null; promptLocked: boolean;
 }
 export interface AiPrompt {
   id: string; version: number; status: AiPromptStatus; systemText: string; userTemplate: string; variables: string[]; note: string | null;
@@ -44,7 +45,19 @@ export interface AiUsage {
   from: string; to: string; calls: number; failed: number; refused: number; inputTokens: number; outputTokens: number; cost: number; apiCost: number; rows: AiUsageRow[];
 }
 
-export interface AiBudget { monthStart: string; monthlyApiBudget: number; spent: number }
+export interface AiSettings { monthlyApiBudget: number; localQueueLimit: number; jobConcurrency: number; monthStart: string; spent: number; localInFlight: number }
+export type AiJobStatus = 'Queued' | 'Running' | 'Completed' | 'Failed' | 'Cancelled';
+export interface AiJob {
+  id: string; useKey: string; callerService: string; priority: 'Live' | 'Batch'; status: AiJobStatus; correlationId: string | null; createdAt: string;
+  startedAt: string | null; finishedAt: string | null; errorCode: string | null; errorMessage: string | null;
+}
+export interface AiJobPage { items: AiJob[]; queued: number; running: number }
+export interface AiEvalCase { id: string; name: string; variables: Record<string, string>; mustContain: string[]; mustNotContain: string[]; isActive: boolean }
+export interface AiEvalCaseRequest { name: string; variables: Record<string, string>; mustContain: string; mustNotContain: string; isActive: boolean }
+export interface AiEvalRun {
+  id: string; promptVersion: number; at: string; total: number; passed: number; allPassed: boolean; currentText: boolean; model: string;
+  cases: { name: string; passed: boolean; problems: string[] }[];
+}
 
 /** ai-service answers a refusal as problem+json; "detail" is already a Turkish sentence for the person. */
 export function aiError(error: unknown, fallback: string): string {
@@ -88,7 +101,24 @@ export class AiAdminService {
   }
   publish(useId: string, version: number): Observable<AiPrompt> { return this.http.post<AiPrompt>(`${this.root}/uses/${useId}/prompts/${version}/publish`, {}); }
 
-  budget(): Observable<AiBudget> { return this.http.get<AiBudget>(`${this.root}/budget`); }
+  settings(): Observable<AiSettings> { return this.http.get<AiSettings>(`${this.root}/settings`); }
+  saveSettings(request: { monthlyApiBudget: number; localQueueLimit: number; jobConcurrency: number }): Observable<AiSettings> {
+    return this.http.put<AiSettings>(`${this.root}/settings`, request);
+  }
+
+  jobs(status: AiJobStatus | null): Observable<AiJobPage> {
+    return this.http.get<AiJobPage>(`${this.root}/jobs`, { params: status ? new HttpParams().set('status', status) : new HttpParams() });
+  }
+  cancelJob(id: string): Observable<AiJob> { return this.http.post<AiJob>(`${this.root}/jobs/${id}/cancel`, {}); }
+
+  evalCases(useId: string): Observable<AiEvalCase[]> { return this.http.get<AiEvalCase[]>(`${this.root}/uses/${useId}/eval-cases`); }
+  saveEvalCase(useId: string, id: string | null, request: AiEvalCaseRequest): Observable<AiEvalCase> {
+    return id ? this.http.put<AiEvalCase>(`${this.root}/uses/${useId}/eval-cases/${id}`, request) : this.http.post<AiEvalCase>(`${this.root}/uses/${useId}/eval-cases`, request);
+  }
+  deleteEvalCase(useId: string, id: string): Observable<void> { return this.http.delete<void>(`${this.root}/uses/${useId}/eval-cases/${id}`); }
+  evaluate(useId: string, version: number): Observable<AiEvalRun> { return this.http.post<AiEvalRun>(`${this.root}/uses/${useId}/prompts/${version}/evaluate`, {}); }
+  exportUse(useId: string): Observable<unknown> { return this.http.get<unknown>(`${this.root}/uses/${useId}/export`); }
+  importUse(file: unknown): Observable<AiUse> { return this.http.post<AiUse>(`${this.root}/uses/import`, file); }
 
   usage(from: string | null, to: string | null): Observable<AiUsage> {
     let params = new HttpParams();

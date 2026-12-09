@@ -14,5 +14,6 @@ export const AI_ROUTES: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'kullanim-alanlari' },
   { path: 'kullanim-alanlari', canActivate: [permissionGuard], data: { permissions: AI_PROMPT_PERMISSIONS }, loadComponent: () => import('./ai-uses.page').then(m => m.AiUsesPage) },
   { path: 'modeller', canActivate: [permissionGuard], data: { permission: ADMIN_PERMISSIONS.aiManage, role: 'SystemAdmin' }, loadComponent: () => import('./ai-models.page').then(m => m.AiModelsPage) },
+  { path: 'isler', canActivate: [permissionGuard], data: { permission: ADMIN_PERMISSIONS.aiManage, role: 'SystemAdmin' }, loadComponent: () => import('./ai-jobs.page').then(m => m.AiJobsPage) },
   { path: 'kullanim', canActivate: [permissionGuard], data: { permission: ADMIN_PERMISSIONS.aiManage, role: 'SystemAdmin' }, loadComponent: () => import('./ai-usage.page').then(m => m.AiUsagePage) }
 ];

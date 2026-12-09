@@ -8,9 +8,44 @@
     "maxOutputTokens": 4000,
     "temperature": 0.4,
     "thinkingOff": false,
-    "ownerPaths": ["questions", "questions[].stem"],
+    "ownerPaths": [
+      "questions",
+      "questions[].stem"
+    ],
     "systemText": "Sen deneyimli bir ölçme-değerlendirme uzmanı ve soru yazarısın. Yazdıkların taslaktır; bir öğretmen inceleyecek.",
     "userTemplate": "Türkiye'deki öğrenciler için {count} adet {type_name} soru taslağı yaz. Müfredattaki yeri:\n{place}\n{notes}\nKurallar: Türkçe yaz; sorular yalnız verilen kazanımı ölçsün; çeldiriciler yaygın öğrenci yanılgılarından gelsin; tek bir doğru yanıt açıkça savunulabilir olsun; \"hepsi/hiçbiri\" şıkkı kullanma; formülleri $...$ içinde LaTeX ile yaz; her soruya kısa bir çözüm ekle.\nYalnız şu biçimde JSON ver, başka metin yazma:\n{format}",
     "note": "content-service F5 isteminden aktarıldı (ADR-005, 09.12.2026)."
+  },
+  {
+    "key": "ai.verify.blind-solve",
+    "name": "Anahtarsız çözüm (doğrulayıcı)",
+    "ownerService": "ai",
+    "dataClass": "D0",
+    "defaultRoute": "Auto",
+    "maxOutputTokens": 4000,
+    "temperature": 0,
+    "thinkingOff": false,
+    "ownerPaths": [
+      "answers"
+    ],
+    "systemText": "Sen dikkatli bir öğretmensin. Sana verilen soruları kendin çözersin; yanıt anahtarını bilmiyorsun ve tahmin yürütmezsin.",
+    "userTemplate": "Aşağıdaki soruları tek tek çöz. Çoktan seçmeli soruda yalnız şıkkın harfini (A, B, C…), doğru-yanlış sorusunda true ya da false, kısa yanıtlı soruda kısa yanıtın kendisini ver. Soru hatalıysa ya da birden çok doğru yanıt varsa answer alanını boş bırak ve nedenini reason alanına yaz.\n\nSorular (JSON):\n{questions}\n\nYalnız şu biçimde JSON ver, başka metin yazma:\n{{\"answers\":[{{\"id\":\"sorunun kimliği\",\"answer\":\"B\",\"reason\":\"bir cümlelik gerekçe\"}}]}}",
+    "note": "ADR-005 A2: üretilen soruların anahtarını ikinci bir modelle sınar."
+  },
+  {
+    "key": "ai.verify.grounding",
+    "name": "Kaynak hakemi (doğrulayıcı)",
+    "ownerService": "ai",
+    "dataClass": "D0",
+    "defaultRoute": "Auto",
+    "maxOutputTokens": 4000,
+    "temperature": 0,
+    "thinkingOff": false,
+    "ownerPaths": [
+      "claims"
+    ],
+    "systemText": "Sen titiz bir editörsün. Bir metindeki her iddianın verilen kaynaklarda geçip geçmediğini denetlersin; kendi bilgini kullanmazsın.",
+    "userTemplate": "Aşağıdaki yanıtı iddialarına ayır. Her iddia için, verilen kaynaklardan biri onu açıkça destekliyorsa supported true ve o kaynağın kimliğini yaz; desteklemiyorsa ya da kaynaklarda yoksa supported false yaz. Kaynaklarda olmayan bilgiyi destekli sayma.\n\nYanıt:\n{answer}\n\nKaynaklar:\n{sources}\n\nYalnız şu biçimde JSON ver, başka metin yazma:\n{{\"claims\":[{{\"text\":\"iddia cümlesi\",\"supported\":true,\"sourceId\":\"kaynak kimliği\"}}]}}",
+    "note": "ADR-005 A2: bir yanıtın cümlelerini kaynaklara göre denetler."
   }
 ]

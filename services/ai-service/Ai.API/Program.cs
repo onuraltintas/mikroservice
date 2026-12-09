@@ -46,6 +46,15 @@ builder.Services.AddTransient<IChatModel>(services => services.GetRequiredServic
 builder.Services.AddScoped<IAiStore, AiStore>();
 builder.Services.AddScoped<IAiCompletions, CompletionEngine>();
 builder.Services.AddScoped<IAiManagement, AiManagement>();
+// A2: one counter of local calls for the whole service; jobs, evaluation and verifiers.
+builder.Services.AddSingleton<LocalLoad>();
+builder.Services.AddScoped<IAiJobStore, AiJobStore>();
+builder.Services.AddScoped<IAiJobs, AiJobs>();
+builder.Services.AddScoped<IAiEvalStore, AiEvalStore>();
+builder.Services.AddScoped<IAiEvals, AiEvals>();
+builder.Services.AddScoped<IAiVerifiers, AiVerifiers>();
+builder.Services.AddAiJobEvents(builder.Configuration, builder.Environment);
+builder.Services.AddHostedService<AiJobWorker>();
 // Other services call the internal API with the shared key; there is no fallback value.
 InternalServiceAuthentication.ValidateConfiguration(builder.Configuration);
 builder.Services.AddEduPlatformOpenTelemetry(builder.Configuration, builder.Environment, "EduPlatform.Ai");
