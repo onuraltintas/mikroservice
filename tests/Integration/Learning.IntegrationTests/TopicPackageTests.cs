@@ -528,6 +528,13 @@ public sealed class TopicPackageTests : IAsyncLifetime
         Assert.Empty((await Json(await Teacher(teacherId).GetAsync("/api/learning/v1/teacher/item-answers?pending=true"), HttpStatusCode.OK)).EnumerateArray());
         mine = (await Json(await Student(member).GetAsync(essayPath), HttpStatusCode.OK)).GetProperty("answer");
         Assert.Equal((80, "İyi, bir örnek ekle."), (mine.GetProperty("gradePercent").GetInt32(), mine.GetProperty("gradeNote").GetString()));
+        // The list narrows to one class; another teacher's class or an empty one gives nothing. A grade can be corrected.
+        var classId = created.GetProperty("id").GetGuid();
+        Assert.Equal(2, (await Json(await Teacher(teacherId).GetAsync($"/api/learning/v1/teacher/item-answers?classId={classId}"), HttpStatusCode.OK)).GetArrayLength());
+        var empty = await Json(await Teacher(teacherId).PostAsJsonAsync("/api/learning/v1/teacher/classes", new { name = "8-A Fen" }), HttpStatusCode.OK);
+        Assert.Empty((await Json(await Teacher(teacherId).GetAsync($"/api/learning/v1/teacher/item-answers?classId={empty.GetProperty("id").GetGuid()}"), HttpStatusCode.OK)).EnumerateArray());
+        Assert.Empty((await Json(await Teacher(Guid.NewGuid()).GetAsync($"/api/learning/v1/teacher/item-answers?classId={classId}"), HttpStatusCode.OK)).EnumerateArray());
+        Assert.Equal(90, (await Json(await Teacher(teacherId).PostAsJsonAsync(gradePath, new { percent = 90 }), HttpStatusCode.OK)).GetProperty("gradePercent").GetInt32());
         // A graded answer is closed.
         Assert.Contains("Learning.AnswerGraded", await (await Student(member).PostAsJsonAsync(essayPath + "/check",
             new { response = new { parts = new { a = "Yeni cevap" } } })).Content.ReadAsStringAsync());

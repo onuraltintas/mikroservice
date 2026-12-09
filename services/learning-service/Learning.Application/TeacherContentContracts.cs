@@ -35,8 +35,12 @@ public interface ITeacherContent
     Task<TeacherItemDelivery?> OpenAsync(Guid studentId, Guid topicId, Guid contentId, CancellationToken cancellationToken);
     /// <summary>Checks an answer to a teacher's question and keeps it for the teacher. Null when the item is not the student's to open.</summary>
     Task<TeacherAnswerCheck?> CheckAsync(Guid studentId, Guid topicId, Guid contentId, TeacherAnswerRequest request, CancellationToken cancellationToken);
-    /// <summary>The answers to the teacher's questions, newest first; <paramref name="pending"/>: only open-ended ones waiting for a grade.</summary>
-    Task<IReadOnlyList<TeacherAnswerRow>> AnswersAsync(Guid teacherId, bool pending, CancellationToken cancellationToken);
+    /// <summary>
+    /// The answers to the teacher's questions, newest first (at most <see cref="MaxAnswers"/>); <paramref name="pending"/>: only
+    /// open-ended ones waiting for a grade; <paramref name="classId"/>: only the students of that class of the teacher.
+    /// </summary>
+    Task<IReadOnlyList<TeacherAnswerRow>> AnswersAsync(Guid teacherId, bool pending, Guid? classId, CancellationToken cancellationToken);
+    public const int MaxAnswers = 500;
     Task<TeacherAnswerRow?> GradeAsync(Guid teacherId, Guid answerId, GradeAnswerRequest request, CancellationToken cancellationToken);
     Task<ReportView> ReportAsync(Guid studentId, ReportRequest request, CancellationToken cancellationToken);
     Task<IReadOnlyList<ReportView>> ReportsAsync(bool open, CancellationToken cancellationToken);

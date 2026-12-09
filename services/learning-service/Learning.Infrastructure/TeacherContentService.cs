@@ -42,11 +42,14 @@ public sealed class TeacherContentService(LearningDbContext db, IContentCatalog 
         return new TeacherAnswerCheck(score.Score, score.Max, score.NeedsManual, answer.Correct);
     }
 
-    public async Task<IReadOnlyList<TeacherAnswerRow>> AnswersAsync(Guid teacherId, bool pending, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<TeacherAnswerRow>> AnswersAsync(Guid teacherId, bool pending, Guid? classId, CancellationToken cancellationToken)
     {
         var query = db.TeacherAnswers.AsNoTracking().Where(row => row.TeacherId == teacherId);
         if (pending) query = query.Where(row => row.NeedsManual && row.GradedAt == null);
-        var rows = await query.OrderByDescending(row => row.AnsweredAt).Take(500).ToListAsync(cancellationToken);
+        if (classId is { } id)
+            query = query.Where(row => db.ClassMembers.Any(member => member.ClassId == id && member.StudentId == row.StudentId)
+                && db.Classes.Any(klass => klass.Id == id && klass.OwnerId == teacherId));
+        var rows = await query.OrderByDescending(row => row.AnsweredAt).Take(ITeacherContent.MaxAnswers).ToListAsync(cancellationToken);
         var names = await NamesAsync(teacherId, rows.Select(row => row.StudentId).Distinct().ToArray(), cancellationToken);
         return rows.Select(row => Row(row, names)).ToArray();
     }
@@ -55,9 +58,11 @@ public sealed class TeacherContentService(LearningDbContext db, IContentCatalog 
     {
         var answer = await db.TeacherAnswers.FirstOrDefaultAsync(row => row.Id == answerId && row.TeacherId == teacherId, cancellationToken);
         if (answer is null) return null;
+        // The teacher may correct a grade later; the answer itself stays closed.
+        var again = answer.GradedAt is not null;
         answer.Grade(request.Percent, request.Note, clock.GetUtcNow().UtcDateTime);
         await db.SaveChangesAsync(cancellationToken);
-        await notifier.NotifyAsync([answer.StudentId], "teacher-answer-graded", "Öğretmenin cevabını değerlendirdi: " + answer.Title,
+        await notifier.NotifyAsync([answer.StudentId], "teacher-answer-graded", (again ? "Öğretmenin puanını güncelledi: " : "Öğretmenin cevabını değerlendirdi: ") + answer.Title,
             $"Puanın %{request.Percent}.", $"/icerik/{answer.ContentId}?ogretmen={answer.TopicId}", cancellationToken);
         return Row(answer, await NamesAsync(teacherId, [answer.StudentId], cancellationToken));
     }

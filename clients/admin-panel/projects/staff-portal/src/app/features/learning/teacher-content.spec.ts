@@ -23,6 +23,10 @@ describe('İçeriklerim', () => {
     expect(page.blocks.map(block => block.id)).toEqual(['b1', 'b2', 'b3']);
     expect(readBody('Lesson', page)).toEqual(expect.objectContaining({ kind: 'lesson', objectives: 'Toplarsın.', sections }));
     expect(lessonBody('', sections)).not.toHaveProperty('objectives');
+    // More than one right choice: written as a "multiple" interaction and read back with every right choice.
+    const many = questionBody('Hangileri asal?', ['2', '4', '5'], [2, 0]);
+    expect(many.parts[0].interaction).toEqual(expect.objectContaining({ type: 'multiple', correct: ['c0', 'c2'], scoring: 'allOrNothing' }));
+    expect(readBody('Question', many)).toEqual(expect.objectContaining({ kind: 'choice', multiple: true, corrects: [0, 2], choices: ['2', '4', '5'] }));
     // Bodies written in the studio with more than this form knows are not edited here.
     expect(readBody('Question', { stem: {}, parts: [{ interaction: { type: 'match' } }] })).toBeNull();
     expect(readBody('Lesson', { blocks: [{ type: 'content' }] })).toBeNull();
@@ -39,6 +43,11 @@ describe('İçeriklerim', () => {
     c.form.sections[2].picture!.alt = 'Pasta dilimleri';
     expect(c.ready()).toBe(true);
     c.moveSection(1, -1); c.moveSection(0, -1);
+    // A question with several right choices needs at least one marked.
+    c.form = { ...c.form, kind: 'choice', text: 'Hangileri asal?', choices: ['2', '4'], multiple: true, corrects: [] }; c.outcomeId = 'o1';
+    expect(c.ready()).toBe(false);
+    c.toggleCorrect(1); c.toggleCorrect(0); c.toggleCorrect(1);
+    expect([c.form.corrects, c.ready()]).toEqual([[0], true]);
     expect(c.form.sections.map(part => part.text)).toEqual(['Birinci', 'İkinci', '']);
   });
 
@@ -81,7 +90,7 @@ describe('İçeriklerim', () => {
     http.expectOne(`${base}/items`).flush({ items: [row], total: 1 });
     expect(c.editing()).toBeNull();
     expect(c.message()).toContain('Yayımlandı');
-    http.match('/api/learning/v1/teacher/item-answers').forEach(request => request.flush([]));
+    http.match(request => request.url.startsWith('/api/learning/v1/teacher/')).forEach(request => request.flush([]));
     http.verify();
   });
 
@@ -115,7 +124,7 @@ describe('İçeriklerim', () => {
     fixture.detectChanges();
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('Yayında');
     expect(c.message()).toContain('Yayımlandı');
-    http.match('/api/learning/v1/teacher/item-answers').forEach(request => request.flush([]));
+    http.match(request => request.url.startsWith('/api/learning/v1/teacher/')).forEach(request => request.flush([]));
     http.verify();
   });
 });
