@@ -116,6 +116,9 @@ public static class LearningEndpoints
         student.MapGet("/topics/{topicId:guid}/teacher-items/{contentId:guid}", async (Guid topicId, Guid contentId, ClaimsPrincipal user,
             ITeacherContent teacherContent, CancellationToken cancellationToken) =>
             await teacherContent.OpenAsync(LearningAccess.Id(user), topicId, contentId, cancellationToken) is { } item ? Results.Ok(item) : Results.NotFound());
+        student.MapPost("/topics/{topicId:guid}/teacher-items/{contentId:guid}/check", async (Guid topicId, Guid contentId, TeacherAnswerRequest request,
+            ClaimsPrincipal user, ITeacherContent teacherContent, CancellationToken cancellationToken) =>
+            await teacherContent.CheckAsync(LearningAccess.Id(user), topicId, contentId, request, cancellationToken) is { } check ? Results.Ok(check) : Results.NotFound());
         student.MapPost("/reports", (ReportRequest request, ClaimsPrincipal user, ITeacherContent teacherContent, CancellationToken cancellationToken) =>
             teacherContent.ReportAsync(LearningAccess.Id(user), request, cancellationToken));
         student.MapGet("/items/{itemId:guid}", async (Guid itemId, ClaimsPrincipal user, IStudentCatalog catalog, CancellationToken cancellationToken) =>

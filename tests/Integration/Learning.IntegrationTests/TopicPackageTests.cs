@@ -485,8 +485,17 @@ public sealed class TopicPackageTests : IAsyncLifetime
         await Json(await Student(member).PostAsJsonAsync("/api/learning/v1/classes/join", new { code = created.GetProperty("code").GetString() }), HttpStatusCode.OK);
 
         var listed = await Json(await Student(member).GetAsync($"/api/learning/v1/topics/{FakeCurriculum.Fractions}/teacher-items"), HttpStatusCode.OK);
-        var item = Assert.Single(listed.EnumerateArray());
+        Assert.Equal(2, listed.GetArrayLength());
+        var item = listed.EnumerateArray().Single(row => row.GetProperty("type").GetString() == "Lesson");
         Assert.Equal(("Öğretmenin notu", "7-C Fen"), (item.GetProperty("title").GetString(), item.GetProperty("className").GetString()));
+        // A teacher's question is checked on the content service; a lesson page has nothing to check; a stranger gets nothing.
+        var checkPath = $"/api/learning/v1/topics/{FakeCurriculum.Fractions}/teacher-items/{FakeContent.TeacherQuestion}/check";
+        var right = await Json(await Student(member).PostAsJsonAsync(checkPath, new { response = new { parts = new { a = "c0" } } }), HttpStatusCode.OK);
+        Assert.True(right.GetProperty("correct").GetBoolean());
+        Assert.False((await Json(await Student(member).PostAsJsonAsync(checkPath, new { response = new { parts = new { a = "c1" } } }), HttpStatusCode.OK)).GetProperty("correct").GetBoolean());
+        Assert.Equal(HttpStatusCode.NotFound, (await Student(stranger).PostAsJsonAsync(checkPath, new { response = new { parts = new { a = "c0" } } })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Student(member).PostAsJsonAsync(
+            $"/api/learning/v1/topics/{FakeCurriculum.Fractions}/teacher-items/{FakeContent.TeacherNote}/check", new { response = new { parts = new { a = "c0" } } })).StatusCode);
         Assert.Empty((await Json(await Student(stranger).GetAsync($"/api/learning/v1/topics/{FakeCurriculum.Fractions}/teacher-items"), HttpStatusCode.OK)).EnumerateArray());
         Assert.Equal(HttpStatusCode.OK, (await Student(member).GetAsync($"/api/learning/v1/topics/{FakeCurriculum.Fractions}/teacher-items/{FakeContent.TeacherNote}")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await Student(stranger).GetAsync($"/api/learning/v1/topics/{FakeCurriculum.Fractions}/teacher-items/{FakeContent.TeacherNote}")).StatusCode);
@@ -717,6 +726,7 @@ public sealed class TopicPackageTests : IAsyncLifetime
         public static readonly Guid TeacherNote = Guid.Parse("2e000000-0000-4000-8000-000000000009");
         /// <summary>ADR-004 L4.3: the teachers who wrote <see cref="TeacherNote"/> on the fractions topic.</summary>
         public static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, bool> Writers = new();
+        public static readonly Guid TeacherQuestion = Guid.Parse("2e000000-0000-4000-8000-00000000000a");
 
         public static readonly Guid Outcome = Guid.Parse("4e000000-0000-4000-8000-000000000001");
         /// <summary>ADR-004 L4.1: teacher libraries and whether they are closed.</summary>
@@ -737,7 +747,8 @@ public sealed class TopicPackageTests : IAsyncLifetime
 
         public Task<IReadOnlyList<ContentTeacherItem>> TeacherItemsAsync(Guid topicId, IReadOnlyCollection<Guid> teacherIds, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<ContentTeacherItem>>(topicId != FakeCurriculum.Fractions ? []
-                : teacherIds.Where(Writers.ContainsKey).Select(id => new ContentTeacherItem(TeacherNote, 1, "Lesson", "Öğretmenin notu", id, DateTime.UtcNow)).ToArray());
+                : teacherIds.Where(Writers.ContainsKey).SelectMany(id => new[] { new ContentTeacherItem(TeacherNote, 1, "Lesson", "Öğretmenin notu", id, DateTime.UtcNow),
+                    new ContentTeacherItem(TeacherQuestion, 1, "Question", "Öğretmenin sorusu", id, DateTime.UtcNow) }).ToArray());
 
         public Task<IReadOnlyList<ContentTopicItem>> ListTopicAsync(Guid topicId, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<ContentTopicItem>>(topicId == FakeCurriculum.Fractions

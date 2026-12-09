@@ -227,6 +227,42 @@ public sealed class ContentApiTests : IAsyncLifetime
         Assert.Equal((id, teacherId), (Assert.Single(theirs.EnumerateArray()).GetProperty("contentId").GetGuid(), theirs[0].GetProperty("teacherId").GetGuid()));
         Assert.Equal(1, (await Json(await service.GetAsync($"/internal/content/v1/items/{id}/versions/1"), HttpStatusCode.OK)).GetProperty("versionNo").GetInt32());
 
+        // İçeriklerim: a lesson page (no outcome) and an open-ended question are written and published the same way.
+        var page = await Json(await teacher.PostAsJsonAsync("/api/content/v1/teacher/items", new
+        {
+            libraryId = Guid.Empty, type = "Lesson", title = "Kesir özeti", schemaVersion = 1,
+            body = new { objectives = Doc("Kesirleri toplarsın."), blocks = new[] { new { id = "b1", type = "text", content = Doc("Paydalar eşitse paylar toplanır.") } } },
+            classification = new { examCodes = new[] { "LGS" }, grade = 6, lessonId = FakeCurriculum.Lesson, unitId = FakeCurriculum.Unit, topicId = FakeCurriculum.Topic,
+                outcomes = Array.Empty<object>(), keywords = Array.Empty<string>() }
+        }), HttpStatusCode.Created);
+        await Json(await teacher.PostAsJsonAsync($"/api/content/v1/teacher/items/{page.GetProperty("id").GetGuid()}/actions/publish",
+            new { revision = page.GetProperty("revision").GetInt32() }), HttpStatusCode.OK);
+        var essay = await Json(await teacher.PostAsJsonAsync("/api/content/v1/teacher/items", new
+        {
+            libraryId = Guid.Empty, type = "Question", title = "Açıkla", schemaVersion = 1, classification = Placed(),
+            body = new { stem = Doc("Kesir nedir? Açıkla."), parts = new[] { new { id = "a", points = 1, interaction = new { type = "essay", maxWords = 80 } } } }
+        }), HttpStatusCode.Created);
+        await Json(await teacher.PostAsJsonAsync($"/api/content/v1/teacher/items/{essay.GetProperty("id").GetGuid()}/actions/publish",
+            new { revision = essay.GetProperty("revision").GetInt32() }), HttpStatusCode.OK);
+
+        // Editing a published question: a new draft, the new body, published as version 2; version 1 stays readable.
+        var draft = await Json(await teacher.PostAsJsonAsync($"/api/content/v1/teacher/items/{id}/actions/new-draft",
+            new { revision = published.GetProperty("revision").GetInt32() }), HttpStatusCode.OK);
+        var edited = await Json(await teacher.PutAsJsonAsync($"/api/content/v1/teacher/items/{id}/draft",
+            new { revision = draft.GetProperty("revision").GetInt32(), schemaVersion = 1, body = QuestionJson("3/4", "2/6", "1/8") }), HttpStatusCode.OK);
+        edited = await Json(await teacher.PutAsJsonAsync($"/api/content/v1/teacher/items/{id}/details", new
+        {
+            revision = edited.GetProperty("revision").GetInt32(), title = "Öğretmenden kesir (düzeltildi)", sourceKind = edited.GetProperty("sourceKind").GetString(),
+            sourceUrl = (string?)null, license = edited.GetProperty("license").GetString()
+        }), HttpStatusCode.OK);
+        published = await Json(await teacher.PostAsJsonAsync($"/api/content/v1/teacher/items/{id}/actions/publish",
+            new { revision = edited.GetProperty("revision").GetInt32() }), HttpStatusCode.OK);
+        Assert.Equal(2, published.GetProperty("publishedVersionNo").GetInt32());
+        theirs = await Json(await service.PostAsJsonAsync("/internal/content/v1/teacher-items",
+            new { topicId = FakeCurriculum.Topic, teacherIds = new[] { teacherId } }), HttpStatusCode.OK);
+        Assert.Equal(3, theirs.GetArrayLength());
+        Assert.Contains(theirs.EnumerateArray(), row => row.GetProperty("contentId").GetGuid() == id && row.GetProperty("versionNo").GetInt32() == 2);
+
         // A platform item is never published without review, even by its publisher.
         var platform = await Json(await Client("Staff", "Permissions.Content.Author").PostAsJsonAsync("/api/content/v1/items", new
         {
@@ -248,8 +284,8 @@ public sealed class ContentApiTests : IAsyncLifetime
         Assert.Empty((await Json(await service.PostAsJsonAsync("/internal/content/v1/teacher-items",
             new { topicId = FakeCurriculum.Topic, teacherIds = new[] { teacherId } }), HttpStatusCode.OK)).EnumerateArray());
         await Json(await service.PostAsync($"/internal/content/v1/teacher-libraries/{teacherId}/reopen", null), HttpStatusCode.OK);
-        Assert.Single((await Json(await service.PostAsJsonAsync("/internal/content/v1/teacher-items",
-            new { topicId = FakeCurriculum.Topic, teacherIds = new[] { teacherId } }), HttpStatusCode.OK)).EnumerateArray());
+        Assert.Equal(3, (await Json(await service.PostAsJsonAsync("/internal/content/v1/teacher-items",
+            new { topicId = FakeCurriculum.Topic, teacherIds = new[] { teacherId } }), HttpStatusCode.OK)).GetArrayLength());
 
         // Closed again and 90 days on: the library and its items are erased.
         await Json(await service.PostAsync($"/internal/content/v1/teacher-libraries/{teacherId}/close", null), HttpStatusCode.OK);

@@ -95,7 +95,11 @@ async function withApp(action) {
       if (p === '/mastery') return json([
         { outcomeId: 'o1', code: 'M.8.1.1', name: 'Kesirlerle toplama yapar.', topicId: 't1', topicName: 'Kesirlerle toplama', lessonName: 'LGS Matematik', answered: 5, percent: 40, level: 'Gap', lastAnsweredAt: '2026-12-09T09:00:00Z' },
         { outcomeId: 'o2', code: 'M.8.1.2', name: 'Kesirleri karşılaştırır.', topicId: 't1', topicName: 'Kesirlerle toplama', lessonName: 'LGS Matematik', answered: 4, percent: 90, level: 'Mastered', lastAnsweredAt: '2026-12-09T09:00:00Z' }]);
-      if (p === '/topics/t1/teacher-items') return json([{ contentId: 'tc1', versionNo: 1, type: 'Lesson', title: 'Öğretmenimin özeti', className: '8-A Matematik' }]);
+      if (p === '/topics/t1/teacher-items') return json([{ contentId: 'tc1', versionNo: 1, type: 'Lesson', title: 'Öğretmenimin özeti', className: '8-A Matematik' },
+        { contentId: 'tq1', versionNo: 1, type: 'Question', title: 'Öğretmenimin sorusu', className: '8-A Matematik' }]);
+      if (p === '/topics/t1/teacher-items/tq1') return json({ topicId: 't1', media: [], content: { contentId: 'tq1', versionNo: 1, type: 'Question', title: 'Öğretmenimin sorusu', body: question } });
+      if (p === '/topics/t1/teacher-items/tq1/check') { const picked = request.postDataJSON().response.parts; state.checked = picked; const ok = Object.values(picked)[0] === 'A';
+        return json({ score: ok ? 1 : 0, max: 1, needsManual: false, correct: ok }); }
       if (p === '/topics/t1/teacher-items/tc1') return json({ topicId: 't1', media: [], content: { contentId: 'tc1', versionNo: 1, type: 'Lesson', title: 'Öğretmenimin özeti',
         body: { objectives: doc('Kesirleri hatırla.'), blocks: [{ id: 'b1', type: 'text', content: doc('Paydalar eşitse paylar toplanır.') }] } } });
       if (p === '/reports' && method === 'POST') { state.reported = request.postDataJSON(); return json({ id: 'r1' }); }
@@ -295,6 +299,17 @@ test('a student opens a teacher item on the topic and reports a mistake (L4.3)',
     await page.locator('button', { hasText: 'Gönder' }).click();
     await page.getByText('Bildirimin editörlere ulaştı').waitFor();
     assert.deepEqual(state.reported, { contentId: 'tc1', versionNo: 1, reason: 'Hatalı bilgi', note: 'Örnek yanlış.' });
+
+    // A teacher's question is solved on its page and checked on the server.
+    await page.goto(`${base}/konu/t1`);
+    await page.locator('a.item', { hasText: 'Öğretmenimin sorusu' }).click();
+    await page.locator('mo-question input[type=radio]').nth(1).check();
+    await page.locator('button', { hasText: 'Cevabımı kontrol et' }).click();
+    await page.locator('[data-testid=answer-check]', { hasText: 'Olmadı' }).waitFor();
+    await page.locator('mo-question input[type=radio]').first().check();
+    await page.locator('button', { hasText: 'Cevabımı kontrol et' }).click();
+    await page.locator('[data-testid=answer-check]', { hasText: 'Doğru!' }).waitFor();
+    await axe(page, 'öğretmen sorusu');
   });
 });
 

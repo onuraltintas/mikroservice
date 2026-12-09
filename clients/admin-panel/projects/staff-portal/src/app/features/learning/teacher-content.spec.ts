@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { TeacherContentComponent, questionBody } from './teacher-content.component';
+import { TeacherContentComponent, essayBody, lessonBody, questionBody, readBody } from './teacher-content.component';
 
 // ADR-004 L4.2: İçeriklerim.
 describe('İçeriklerim', () => {
@@ -13,7 +13,62 @@ describe('İçeriklerim', () => {
     expect(body.stem.content).toContainEqual({ type: 'image', attrs: { assetId: 'a1', alt: 'Pasta', width: 100 } });
   });
 
-  it('writes a question on a topic and outcome and publishes it', () => {
+  it('reads back what it writes: a question, an open-ended question and a lesson page', () => {
+    const picture = { assetId: 'a1', alt: 'Pasta' };
+    expect(readBody('Question', questionBody('Soru\n\nİkinci paragraf', ['3/4', '2/6', '1'], 2, picture)))
+      .toEqual(expect.objectContaining({ kind: 'choice', text: 'Soru\n\nİkinci paragraf', choices: ['3/4', '2/6', '1'], correct: 2, picture }));
+    expect(readBody('Question', essayBody('Açıkla.', 80))).toEqual(expect.objectContaining({ kind: 'essay', text: 'Açıkla.', maxWords: 80, picture: null }));
+    expect(readBody('Lesson', lessonBody('Toplarsın.', 'Paydalar eşitse paylar toplanır.', picture)))
+      .toEqual(expect.objectContaining({ kind: 'lesson', objectives: 'Toplarsın.', text: 'Paydalar eşitse paylar toplanır.', picture }));
+    expect(lessonBody('', 'Metin')).not.toHaveProperty('objectives');
+    // Bodies written in the studio with more than this form knows are not edited here.
+    expect(readBody('Question', { stem: {}, parts: [{ interaction: { type: 'match' } }] })).toBeNull();
+    expect(readBody('Lesson', { blocks: [{ type: 'content' }] })).toBeNull();
+  });
+
+  it('edits a published question: a new draft, the body, the title and the place, then publishes', async () => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    const http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(TeacherContentComponent);
+    const row = { id: 'i1', title: 'Kesir 1', type: 'Question', latestStatus: 'Published', isRetired: false, publishedVersionNo: 1, revision: 4 };
+    http.expectOne(`${base}/library`).flush({ library: { id: 'l1', closedAt: null }, items: 1, maxItems: 500, bytes: 0, maxBytes: 314572800 });
+    http.expectOne(`${base}/items`).flush({ items: [row], total: 1 });
+    http.expectOne(`${base}/curriculum/lessons`).flush([{ id: 'les', name: 'Matematik', grade: 8, examCode: 'LGS' }]);
+    const c = fixture.componentInstance;
+    const detail = (revision: number, status: string, title = 'Kesir 1') => ({ id: 'i1', type: 'Question', title, revision, publishedVersionNo: 1, isRetired: false,
+      sourceKind: 'Original', sourceUrl: null, license: 'eduivme', working: { version: { status }, body: questionBody('1/2 + 1/4 = ?', ['3/4', '2/6'], 0) },
+      classification: { classification: { lessonId: 'les', topicId: 't1', difficulty: 2, outcomes: [{ nodeId: 'o1', role: 'Primary' }] } } });
+    const tick = () => new Promise(resolve => setTimeout(resolve));
+    const opening = c.edit(row);
+    http.expectOne(`${base}/items/i1`).flush(detail(4, 'Published'));
+    await tick();
+    http.expectOne(`${base}/curriculum/lessons/les/tree`).flush({ lesson: { id: 'les', name: 'Matematik', grade: 8, examCode: 'LGS' },
+      units: [{ id: 'u1', name: 'Kesirler' }], topics: [{ id: 't1', unitId: 'u1', name: 'Toplama' }], outcomes: [{ id: 'o1', code: 'M.8.1', name: 'Toplar.', topicIds: ['t1'] }] });
+    await opening;
+    expect([c.title, c.form.text, c.form.choices, c.topicId(), c.outcomeId, c.difficulty]).toEqual(['Kesir 1', '1/2 + 1/4 = ?', ['3/4', '2/6'], 't1', 'o1', 2]);
+
+    c.title = 'Kesir 1 (düzeltildi)'; c.form.choices = ['3/4', '2/6', '1/8'];
+    const saving = c.save(true);
+    http.expectOne(`${base}/items/i1/actions/new-draft`).flush(detail(5, 'Draft')); await tick();
+    const draft = http.expectOne(`${base}/items/i1/draft`);
+    expect(draft.request.body.revision).toBe(5);
+    expect(draft.request.body.body.parts[0].interaction.choices.length).toBe(3);
+    draft.flush(detail(6, 'Draft')); await tick();
+    const details = http.expectOne(`${base}/items/i1/details`);
+    expect(details.request.body).toEqual({ revision: 6, title: 'Kesir 1 (düzeltildi)', sourceKind: 'Original', sourceUrl: null, license: 'eduivme' });
+    details.flush(detail(7, 'Draft', 'Kesir 1 (düzeltildi)')); await tick();
+    http.expectOne(`${base}/items/i1/classification`).flush(detail(8, 'Draft', 'Kesir 1 (düzeltildi)')); await tick();
+    const publish = http.expectOne(`${base}/items/i1/actions/publish`);
+    expect(publish.request.body).toEqual({ revision: 8 });
+    publish.flush(detail(11, 'Published')); await saving;
+    http.expectOne(`${base}/library`).flush({ library: { id: 'l1', closedAt: null }, items: 1, maxItems: 500, bytes: 0, maxBytes: 314572800 });
+    http.expectOne(`${base}/items`).flush({ items: [row], total: 1 });
+    expect(c.editing()).toBeNull();
+    expect(c.message()).toContain('Yayımlandı');
+    http.verify();
+  });
+
+  it('writes a question on a topic and outcome and publishes it', async () => {
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
     const http = TestBed.inject(HttpTestingController);
     const fixture = TestBed.createComponent(TeacherContentComponent);
@@ -21,20 +76,23 @@ describe('İçeriklerim', () => {
     http.expectOne(`${base}/items`).flush({ items: [], total: 0 });
     http.expectOne(`${base}/curriculum/lessons`).flush([{ id: 'les', name: 'Matematik', grade: 8, examCode: 'LGS' }]);
     const c = fixture.componentInstance;
-    c.openLesson('les');
+    const opened = c.openLesson('les');
     http.expectOne(`${base}/curriculum/lessons/les/tree`).flush({ lesson: { id: 'les', name: 'Matematik', grade: 8, examCode: 'LGS' },
       units: [{ id: 'u1', name: 'Kesirler' }], topics: [{ id: 't1', unitId: 'u1', name: 'Toplama' }],
       outcomes: [{ id: 'o1', code: 'M.8.1', name: 'Toplar.', topicIds: ['t1'] }, { id: 'o2', code: 'M.8.2', name: 'Başka.', topicIds: ['t9'] }] });
+    await opened;
     c.topicId.set('t1');
     expect(c.outcomes().map(o => o.id)).toEqual(['o1']);
-    c.outcomeId = 'o1'; c.title = 'Kesir 1'; c.stem = '1/2 + 1/4 = ?'; c.choices = ['3/4', '2/6']; c.correct = 0;
+    c.outcomeId = 'o1'; c.title = 'Kesir 1'; c.form.text = '1/2 + 1/4 = ?'; c.form.choices = ['3/4', '2/6']; c.form.correct = 0;
     expect(c.ready()).toBe(true);
-    c.create(true);
+    const saving = c.save(true);
     const created = http.expectOne(`${base}/items`);
     expect(created.request.body.classification).toEqual(expect.objectContaining({ lessonId: 'les', unitId: 'u1', topicId: 't1', examCodes: ['LGS'],
       outcomes: [{ nodeId: 'o1', role: 'Primary' }] }));
-    created.flush({ id: 'i1', revision: 1, title: 'Kesir 1', type: 'Question', latestStatus: 'Draft', isRetired: false, publishedVersionNo: null });
+    created.flush({ id: 'i1', revision: 1, title: 'Kesir 1', type: 'Question', working: { version: { status: 'Draft' }, body: {} } });
+    await new Promise(resolve => setTimeout(resolve));
     http.expectOne(`${base}/items/i1/actions/publish`).flush({});
+    await saving;
     http.expectOne(`${base}/library`).flush({ library: { id: 'l1', closedAt: null }, items: 1, maxItems: 500, bytes: 0, maxBytes: 314572800 });
     http.expectOne(`${base}/items`).flush({ items: [{ id: 'i1', title: 'Kesir 1', type: 'Question', latestStatus: 'Published', isRetired: false, publishedVersionNo: 1, revision: 4 }], total: 1 });
     fixture.detectChanges();
