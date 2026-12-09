@@ -38,6 +38,8 @@ public sealed class ContentDelivery(ContentDbContext db, TimeProvider clock, San
                           select new { item, Teacher = library.OwnerUserId!.Value }).ToListAsync(cancellationToken);
         return rows.Select(row => new TeacherTopicItemResponse(row.item.Id, row.item.PublishedVersionNo!.Value, row.item.Type, row.item.Title,
             row.Teacher, row.item.UpdatedAt ?? row.item.CreatedAt)).ToArray();
+    }
+
     public const int MaxOutcomeItems = 500;
 
     public async Task<IReadOnlyList<ContentOutcomeResponse>> OutcomesAsync(IReadOnlyCollection<Guid> contentIds, CancellationToken cancellationToken)
