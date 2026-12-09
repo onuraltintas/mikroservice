@@ -75,6 +75,11 @@ async function withApp(action) {
       if (path === '/api/billing/v1/orders') return json([]);
       if (path === '/api/billing/v1/organizations') return json([]);
       const p = path.replace('/api/learning/v1', '');
+      // ADR-004 L4.3: "Öğretmeninden" and "Bildir".
+      if (p === '/topics/t1/teacher-items') return json([{ contentId: 'tc1', versionNo: 1, type: 'Lesson', title: 'Öğretmenimin özeti', className: '8-A Matematik' }]);
+      if (p === '/topics/t1/teacher-items/tc1') return json({ topicId: 't1', media: [], content: { contentId: 'tc1', versionNo: 1, type: 'Lesson', title: 'Öğretmenimin özeti',
+        body: { objectives: doc('Kesirleri hatırla.'), blocks: [{ id: 'b1', type: 'text', content: doc('Paydalar eşitse paylar toplanır.') }] } } });
+      if (p === '/reports' && method === 'POST') { state.reported = request.postDataJSON(); return json({ id: 'r1' }); }
       if (p === '/catalog') return json({ hasAccess: true, exams: ['LGS'], grades: [8], lessons: [lesson] });
       if (p === '/reports') return json({ topicsCompleted: state.submitted ? 1 : 0, topicsStarted: 1, studyMinutes: 12, tests: state.submitted ? 1 : 0,
         averagePercent: state.submitted ? 100 : null, correct: state.submitted ? 1 : 0, wrong: 0, empty: 0,
@@ -245,5 +250,22 @@ test('a student reads a notification and decides what their parent sees (L2.4)',
     await page.locator('nav a', { hasText: 'Paketlerim' }).click();
     await page.getByText('maxöğren LGS (1 yıl)').waitFor();
     await axe(page, 'paketlerim');
+  });
+});
+
+test('a student opens a teacher item on the topic and reports a mistake (L4.3)', { timeout: 120000 }, async () => {
+  await withApp(async (page, base, state) => {
+    state.signedIn = true;
+    await page.goto(`${base}/konu/t1`);
+    await page.locator('h2', { hasText: 'Öğretmeninden' }).waitFor();
+    await page.locator('a.item', { hasText: 'Öğretmenimin özeti' }).click();
+    await page.getByText('Öğretmeninin hazırladığı içerik.').waitFor();
+    await page.locator('button', { hasText: 'Bildir' }).click();
+    await page.locator('select[name=reason]').selectOption('Hatalı bilgi');
+    await page.locator('textarea[name=reportNote]').fill('Örnek yanlış.');
+    await axe(page, 'bildir');
+    await page.locator('button', { hasText: 'Gönder' }).click();
+    await page.getByText('Bildirimin editörlere ulaştı').waitFor();
+    assert.deepEqual(state.reported, { contentId: 'tc1', versionNo: 1, reason: 'Hatalı bilgi', note: 'Örnek yanlış.' });
   });
 });
