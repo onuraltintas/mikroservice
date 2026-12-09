@@ -7,9 +7,9 @@ namespace Content.IntegrationTests;
 public sealed class QuestionScoringTests
 {
     private static JsonNode Body(string interaction, double points = 2) =>
-        JsonNode.Parse($$"""{"stem":{"type":"doc","content":[]},"parts":[{"id":"p1","points":{{points}},"interaction":{{interaction}}}]}""")!;
+        JsonNode.Parse($$$"""{"stem":{"type":"doc","content":[]},"parts":[{"id":"p1","points":{{{points}}},"interaction":{{{interaction}}}}]}""")!;
     private static QuestionScore Score(string interaction, string answer, double points = 2) =>
-        QuestionScoring.Score(Body(interaction, points), JsonNode.Parse($$"""{"parts":{"p1":{{answer}}}}"""));
+        QuestionScoring.Score(Body(interaction, points), JsonNode.Parse($$$"""{"parts":{"p1":{{{answer}}}}}"""));
 
     [Fact]
     public void Choices_true_false_and_tables()
