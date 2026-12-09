@@ -10,6 +10,8 @@ export const CONTENT_STUDIO_ROUTES: Routes = [
   { path: 'yeni', canActivate: [permissionGuard], data: { permissions: [ADMIN_PERMISSIONS.contentAuthor] }, loadComponent: () => import('./content-new.page').then(m => m.ContentNewPage) },
   { path: 'ice-aktar', canActivate: [permissionGuard], data: { permissions: [ADMIN_PERMISSIONS.contentAuthor] }, loadComponent: () => import('./content-import.page').then(m => m.ContentImportPage) },
   { path: 'sablonlar', canActivate: [permissionGuard], data: { permissions: ANY_CONTENT, role: 'SystemAdmin' }, loadComponent: () => import('./content-templates.page').then(m => m.ContentTemplatesPage) },
+  // ADR-004 L1.7: maxöğren topic packages, for the editors (Permissions.Learning.Manage).
+  { path: 'konu-paketleri', canActivate: [permissionGuard], data: { permissions: [ADMIN_PERMISSIONS.learningManage] }, loadComponent: () => import('./topic-packages.page').then(m => m.TopicPackagesPage) },
   { path: ':id/yazdir', canActivate: [permissionGuard], data: { permissions: ANY_CONTENT }, loadComponent: () => import('./content-print.page').then(m => m.ContentPrintPage) },
   { path: ':id', canActivate: [permissionGuard], data: { permissions: ANY_CONTENT }, loadComponent: () => import('./content-editor.page').then(m => m.ContentEditorPage) }
 ];
