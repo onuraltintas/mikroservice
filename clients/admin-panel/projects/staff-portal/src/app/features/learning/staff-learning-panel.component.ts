@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Observable } from 'rxjs';
+import { Debounce, PagerComponent } from './pager.component';
 import { TeacherContentComponent } from './teacher-content.component';
 import { LEARNING_PANEL_STYLES } from './panel-styles';
 import {
@@ -27,7 +28,7 @@ export function learningProblem(error: unknown, fallback = 'İşlem tamamlanamad
  * code, assignments of maxöğren topic items, follow-up and grading of open-ended answers.
  */
 @Component({
-  selector: 'staff-learning-panel', standalone: true, imports: [FormsModule, TeacherContentComponent],
+  selector: 'staff-learning-panel', standalone: true, imports: [FormsModule, TeacherContentComponent, PagerComponent],
   template: `<section class="lp" aria-labelledby="lp-title">
     <header class="lp-head"><div class="lp-actions"><h2 id="lp-title">maxöğren</h2><span class="lp-space"></span>
         <button type="button" [attr.aria-pressed]="view() === 'assignments'" [class.lp-primary]="view() === 'assignments'" (click)="view.set('assignments')">Ödevler</button>
@@ -97,6 +98,15 @@ export function learningProblem(error: unknown, fallback = 'İşlem tamamlanamad
     @if (selected(); as c) {
       <div class="lp-card">
         <div class="lp-actions"><h3>Ödevler</h3><span class="lp-space"></span><button type="button" class="lp-primary" (click)="startDraft()">Yeni ödev</button></div>
+        @if (assignmentTotal() || assignmentFiltered()) {
+          <form class="lp-inline" role="search" aria-label="Ödevleri süz" (ngSubmit)="loadAssignments(1)">
+            <label class="lp-field">Başlıkta ara<input type="search" name="assignmentSearch" maxlength="100" autocomplete="off" placeholder="Başlığın bir parçası"
+              [ngModel]="assignmentSearch()" (ngModelChange)="setAssignmentSearch($event)"></label>
+            <label class="lp-field">Durum<select name="assignmentStatus" [ngModel]="assignmentStatus()" (ngModelChange)="assignmentStatus.set($event); loadAssignments(1)">
+              <option value="">Bütün durumlar</option><option value="Draft">Taslak</option><option value="Published">Yayında</option><option value="Closed">Kapandı</option></select></label>
+            @if (assignmentFiltered()) { <button type="button" (click)="clearAssignmentFilters()">Süzgeçleri temizle</button> }
+          </form>
+        }
         <table class="lp-table"><thead><tr><th scope="col">Ödev</th><th scope="col">Teslim</th><th scope="col">Durum</th><th scope="col">Teslim eden</th><th scope="col"></th></tr></thead><tbody>
           @for (a of assignments(); track a.id) { <tr>
             <td>{{ a.title }}<br><small>{{ a.items.length }} içerik</small></td><td>{{ date(a.dueAt) }}</td><td>{{ statusName(a.status) }}</td>
@@ -106,8 +116,9 @@ export function learningProblem(error: unknown, fallback = 'İşlem tamamlanamad
               @if (a.status !== 'Draft') { <button type="button" (click)="openReport(a)">Takip</button> }
               @if (a.status === 'Published') { <button type="button" (click)="close(a)">Kapat</button> }
             </td></tr>
-          } @empty { <tr><td colspan="5" class="lp-muted">Bu sınıfa henüz ödev vermediniz.</td></tr> }
+          } @empty { <tr><td colspan="5" class="lp-muted">{{ assignmentFiltered() ? 'Bu süzgeçlere uyan ödev yok.' : 'Bu sınıfa henüz ödev vermediniz.' }}</td></tr> }
         </tbody></table>
+        <staff-pager [page]="assignmentPage()" [pageSize]="assignmentPageSize" [total]="assignmentTotal()" label="Ödev" (go)="loadAssignments($event)" />
       </div>
     }
 
@@ -179,6 +190,14 @@ export class StaffLearningPanelComponent {
   readonly classId = signal<string | null>(null);
   readonly members = signal<LearningMember[]>([]);
   readonly assignments = signal<AssignmentView[]>([]);
+  /** The class's assignments: a page at a time, narrowed by status and a part of the title. */
+  readonly assignmentTotal = signal(0);
+  readonly assignmentPage = signal(1);
+  readonly assignmentPageSize = 20;
+  readonly assignmentSearch = signal('');
+  readonly assignmentStatus = signal('');
+  readonly assignmentFiltered = computed(() => !!(this.assignmentSearch().trim() || this.assignmentStatus()));
+  private readonly typing = new Debounce();
   readonly lessons = signal<LearningLessonInfo[]>([]);
   readonly lessonId = signal<string | null>(null);
   readonly lesson = signal<TeacherLesson | null>(null);
@@ -235,7 +254,8 @@ export class StaffLearningPanelComponent {
   openClass(c: LearningClassView): void {
     this.classId.set(c.id); this.report.set(null); this.work.set(null); this.draft.set(false);
     this.call(this.api.members(c.id), m => this.members.set(m));
-    this.call(this.api.assignments(c.id), a => this.assignments.set(a));
+    this.assignmentSearch.set(''); this.assignmentStatus.set('');
+    this.loadAssignments(1);
   }
 
   createClass(): void {
@@ -277,7 +297,7 @@ export class StaffLearningPanelComponent {
     if (!classId) return;
     this.call(this.api.create({ classId, title: this.title.trim(), instructions: this.instructions.trim() || null, availableFrom: null,
       dueAt: new Date(this.due).toISOString(), allowLate: this.allowLate, packageItemIds: [...this.picked()], studentIds: null }), created => {
-      this.draft.set(false); this.assignments.update(list => [created, ...list]);
+      this.draft.set(false); this.assignmentSearch.set(''); this.assignmentStatus.set(''); this.loadAssignments(1);
       this.message.set('Ödev taslak olarak kaydedildi. Yayımlayınca öğrencilerinize görünür.');
     });
   }
@@ -305,6 +325,16 @@ export class StaffLearningPanelComponent {
       .map(([key, score]) => { const [sessionId, index] = key.split(':'); return { sessionId, index: Number(index), score: Number(score) }; });
     this.call(this.api.grade(r.assignment.id, w.student.studentId, answers, this.note.trim() || null), () => {
       this.work.set(null); this.openReport(r.assignment); this.message.set('Puan kaydedildi.');
+    });
+  }
+
+  setAssignmentSearch(text: string): void { this.assignmentSearch.set(text); this.typing.run(() => this.loadAssignments(1)); }
+  clearAssignmentFilters(): void { this.assignmentSearch.set(''); this.assignmentStatus.set(''); this.loadAssignments(1); }
+  loadAssignments(page: number): void {
+    const c = this.selected();
+    if (!c) return;
+    this.call(this.api.assignments(c.id, { status: this.assignmentStatus(), search: this.assignmentSearch(), page, pageSize: this.assignmentPageSize }), result => {
+      this.assignments.set(result.items); this.assignmentTotal.set(result.total); this.assignmentPage.set(result.page);
     });
   }
 

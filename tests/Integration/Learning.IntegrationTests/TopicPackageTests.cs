@@ -358,6 +358,12 @@ public sealed class TopicPackageTests : IAsyncLifetime
         }), HttpStatusCode.OK);
         var assignmentId = assignment.GetProperty("id").GetGuid();
         Assert.Empty((await Json(await student.GetAsync("/api/learning/v1/assignments"), HttpStatusCode.OK)).EnumerateArray());
+        // The teacher's list is paged and narrowed by class, status and a part of the title.
+        async Task<int> Listed(string query) => (await Json(await teacher.GetAsync("/api/learning/v1/teacher/assignments?" + query), HttpStatusCode.OK)).GetProperty("total").GetInt32();
+        Assert.Equal((1, 1, 0, 1, 0), (await Listed($"classId={classId}"), await Listed("status=Draft"), await Listed("status=Published"), await Listed("search=KESİR"),
+            await Listed("search=olmayan")));
+        var firstPage = await Json(await teacher.GetAsync("/api/learning/v1/teacher/assignments?pageSize=1"), HttpStatusCode.OK);
+        Assert.Equal((assignmentId, 1, 1), (firstPage.GetProperty("items")[0].GetProperty("id").GetGuid(), firstPage.GetProperty("page").GetInt32(), firstPage.GetProperty("pageSize").GetInt32()));
         await Json(await teacher.PostAsync($"/api/learning/v1/teacher/assignments/{assignmentId}/publish", null), HttpStatusCode.OK);
         Assert.Contains("Learning.AssignmentPublished", await (await teacher.PutAsJsonAsync($"/api/learning/v1/teacher/assignments/{assignmentId}", new
         {
@@ -482,7 +488,8 @@ public sealed class TopicPackageTests : IAsyncLifetime
         FakeContent.Writers[teacherId] = true;
         var created = await Json(await Teacher(teacherId).PostAsJsonAsync("/api/learning/v1/teacher/classes", new { name = "7-C Fen" }), HttpStatusCode.OK);
         var (member, stranger) = (Guid.NewGuid(), Guid.NewGuid());
-        await Json(await Student(member).PostAsJsonAsync("/api/learning/v1/classes/join", new { code = created.GetProperty("code").GetString() }), HttpStatusCode.OK);
+        await Json(await Client(member, new Claim(ClaimTypes.Role, "Student"), new Claim("platform_product", "learning"), new Claim("given_name", "Deniz"),
+            new Claim("family_name", "Acar")).PostAsJsonAsync("/api/learning/v1/classes/join", new { code = created.GetProperty("code").GetString() }), HttpStatusCode.OK);
 
         var listed = await Json(await Student(member).GetAsync($"/api/learning/v1/topics/{FakeCurriculum.Fractions}/teacher-items"), HttpStatusCode.OK);
         Assert.Equal(3, listed.GetArrayLength());
@@ -509,12 +516,25 @@ public sealed class TopicPackageTests : IAsyncLifetime
         Assert.Equal(JsonValueKind.Null, mine.GetProperty("gradedAt").ValueKind);
 
         Assert.Equal(HttpStatusCode.Forbidden, (await Student(member).GetAsync("/api/learning/v1/teacher/item-answers")).StatusCode);
-        Assert.Empty((await Json(await Teacher(Guid.NewGuid()).GetAsync("/api/learning/v1/teacher/item-answers"), HttpStatusCode.OK)).EnumerateArray());
+        Assert.Equal(0, (await Json(await Teacher(Guid.NewGuid()).GetAsync("/api/learning/v1/teacher/item-answers"), HttpStatusCode.OK)).GetProperty("total").GetInt32());
         var answers = await Json(await Teacher(teacherId).GetAsync("/api/learning/v1/teacher/item-answers"), HttpStatusCode.OK);
-        Assert.Equal(2, answers.GetArrayLength());
-        var solved = answers.EnumerateArray().Single(row => row.GetProperty("contentId").GetGuid() == FakeContent.TeacherQuestion);
+        Assert.Equal((2, 1, 20), (answers.GetProperty("total").GetInt32(), answers.GetProperty("page").GetInt32(), answers.GetProperty("pageSize").GetInt32()));
+        var solved = answers.GetProperty("items").EnumerateArray().Single(row => row.GetProperty("contentId").GetGuid() == FakeContent.TeacherQuestion);
         Assert.Equal((2, true, false), (solved.GetProperty("attempts").GetInt32(), solved.GetProperty("firstCorrect").GetBoolean(), solved.GetProperty("correct").GetBoolean()));
-        var waiting = Assert.Single((await Json(await Teacher(teacherId).GetAsync("/api/learning/v1/teacher/item-answers?pending=true"), HttpStatusCode.OK)).EnumerateArray());
+        var waiting = Assert.Single((await Json(await Teacher(teacherId).GetAsync("/api/learning/v1/teacher/item-answers?status=pending"), HttpStatusCode.OK)).GetProperty("items").EnumerateArray());
+        // Pages, the other filters and the summary by question.
+        async Task<int> Count(string query) => (await Json(await Teacher(teacherId).GetAsync("/api/learning/v1/teacher/item-answers?" + query), HttpStatusCode.OK)).GetProperty("total").GetInt32();
+        Assert.Equal((1, 0, 0, 1), (await Count("status=wrong"), await Count("status=correct"), await Count("status=graded"), await Count($"contentId={FakeContent.TeacherEssay}")));
+        Assert.Contains("Learning.AnswerStatus", await (await Teacher(teacherId).GetAsync("/api/learning/v1/teacher/item-answers?status=nope")).Content.ReadAsStringAsync());
+        var second = await Json(await Teacher(teacherId).GetAsync("/api/learning/v1/teacher/item-answers?pageSize=1&page=2"), HttpStatusCode.OK);
+        Assert.Equal((1, 2, 2), (second.GetProperty("items").GetArrayLength(), second.GetProperty("total").GetInt32(), second.GetProperty("page").GetInt32()));
+        Assert.Equal("Deniz Acar", waiting.GetProperty("studentName").GetString());
+        Assert.Equal((2, 2, 0, 0), (await Count("search=DEN"), await Count("search=acar"), await Count("search=Zeynep"), await Count("search=%25")));
+        var summary = await Json(await Teacher(teacherId).GetAsync("/api/learning/v1/teacher/item-answers/summary"), HttpStatusCode.OK);
+        var essayRow = summary.EnumerateArray().Single(row => row.GetProperty("contentId").GetGuid() == FakeContent.TeacherEssay);
+        Assert.Equal((2, true, 1, 1), (summary.GetArrayLength(), essayRow.GetProperty("manual").GetBoolean(), essayRow.GetProperty("answered").GetInt32(), essayRow.GetProperty("waiting").GetInt32()));
+        var solvedRow = summary.EnumerateArray().Single(row => row.GetProperty("contentId").GetGuid() == FakeContent.TeacherQuestion);
+        Assert.Equal((1, 0), (solvedRow.GetProperty("firstCorrect").GetInt32(), solvedRow.GetProperty("correct").GetInt32()));
         Assert.Equal(("Açıkla", "Kesir bir bütünün parçasıdır."), (waiting.GetProperty("title").GetString(), waiting.GetProperty("text").GetString()));
 
         // The teacher grades the open-ended answer; an auto-scored one is not graded by hand, another teacher's answer is not found.
@@ -525,15 +545,16 @@ public sealed class TopicPackageTests : IAsyncLifetime
             $"/api/learning/v1/teacher/item-answers/{solved.GetProperty("id").GetGuid()}/grade", new { percent = 80 })).Content.ReadAsStringAsync());
         var graded = await Json(await Teacher(teacherId).PostAsJsonAsync(gradePath, new { percent = 80, note = "İyi, bir örnek ekle." }), HttpStatusCode.OK);
         Assert.Equal(80, graded.GetProperty("gradePercent").GetInt32());
-        Assert.Empty((await Json(await Teacher(teacherId).GetAsync("/api/learning/v1/teacher/item-answers?pending=true"), HttpStatusCode.OK)).EnumerateArray());
+        Assert.Equal((0, 1), (await Count("status=pending"), await Count("status=graded")));
         mine = (await Json(await Student(member).GetAsync(essayPath), HttpStatusCode.OK)).GetProperty("answer");
         Assert.Equal((80, "İyi, bir örnek ekle."), (mine.GetProperty("gradePercent").GetInt32(), mine.GetProperty("gradeNote").GetString()));
         // The list narrows to one class; another teacher's class or an empty one gives nothing. A grade can be corrected.
         var classId = created.GetProperty("id").GetGuid();
-        Assert.Equal(2, (await Json(await Teacher(teacherId).GetAsync($"/api/learning/v1/teacher/item-answers?classId={classId}"), HttpStatusCode.OK)).GetArrayLength());
+        Assert.Equal(2, await Count($"classId={classId}"));
         var empty = await Json(await Teacher(teacherId).PostAsJsonAsync("/api/learning/v1/teacher/classes", new { name = "8-A Fen" }), HttpStatusCode.OK);
-        Assert.Empty((await Json(await Teacher(teacherId).GetAsync($"/api/learning/v1/teacher/item-answers?classId={empty.GetProperty("id").GetGuid()}"), HttpStatusCode.OK)).EnumerateArray());
-        Assert.Empty((await Json(await Teacher(Guid.NewGuid()).GetAsync($"/api/learning/v1/teacher/item-answers?classId={classId}"), HttpStatusCode.OK)).EnumerateArray());
+        Assert.Equal(0, await Count($"classId={empty.GetProperty("id").GetGuid()}"));
+        Assert.Empty((await Json(await Teacher(teacherId).GetAsync($"/api/learning/v1/teacher/item-answers/summary?classId={empty.GetProperty("id").GetGuid()}"), HttpStatusCode.OK)).EnumerateArray());
+        Assert.Equal(0, (await Json(await Teacher(Guid.NewGuid()).GetAsync($"/api/learning/v1/teacher/item-answers?classId={classId}"), HttpStatusCode.OK)).GetProperty("total").GetInt32());
         Assert.Equal(90, (await Json(await Teacher(teacherId).PostAsJsonAsync(gradePath, new { percent = 90 }), HttpStatusCode.OK)).GetProperty("gradePercent").GetInt32());
         // A graded answer is closed.
         Assert.Contains("Learning.AnswerGraded", await (await Student(member).PostAsJsonAsync(essayPath + "/check",
@@ -549,11 +570,19 @@ public sealed class TopicPackageTests : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.Forbidden, (await Student(member).GetAsync("/api/learning/v1/editor/reports")).StatusCode);
         var queue = await Json(await Editor().GetAsync("/api/learning/v1/editor/reports"), HttpStatusCode.OK);
-        Assert.Contains(queue.EnumerateArray(), row => row.GetProperty("id").GetGuid() == report.GetProperty("id").GetGuid());
+        Assert.Contains(queue.GetProperty("items").EnumerateArray(), row => row.GetProperty("id").GetGuid() == report.GetProperty("id").GetGuid());
+        // The queue narrows by reason and by a part of the note.
+        async Task<int> Reports(string query) => (await Json(await Editor().GetAsync("/api/learning/v1/editor/reports?" + query), HttpStatusCode.OK)).GetProperty("total").GetInt32();
+        var before = await Reports("reason=" + Uri.EscapeDataString("Hatalı bilgi") + "&search=TOPLAMA");
+        Assert.True(before >= 1);
+        Assert.Equal(0, await Reports("search=boyle-bir-not-yok"));
         var closed = await Json(await Editor().PostAsJsonAsync($"/api/learning/v1/editor/reports/{report.GetProperty("id").GetGuid()}/close",
             new { resolution = "Düzeltildi." }), HttpStatusCode.OK);
         Assert.Equal("Closed", closed.GetProperty("status").GetString());
-        Assert.DoesNotContain((await Json(await Editor().GetAsync("/api/learning/v1/editor/reports"), HttpStatusCode.OK)).EnumerateArray(),
+        Assert.DoesNotContain((await Json(await Editor().GetAsync("/api/learning/v1/editor/reports?pageSize=100"), HttpStatusCode.OK)).GetProperty("items").EnumerateArray(),
+            row => row.GetProperty("id").GetGuid() == report.GetProperty("id").GetGuid());
+        Assert.Equal(before - 1, await Reports("reason=" + Uri.EscapeDataString("Hatalı bilgi") + "&search=TOPLAMA"));
+        Assert.Contains((await Json(await Editor().GetAsync("/api/learning/v1/editor/reports?closed=true&pageSize=100"), HttpStatusCode.OK)).GetProperty("items").EnumerateArray(),
             row => row.GetProperty("id").GetGuid() == report.GetProperty("id").GetGuid());
     }
 

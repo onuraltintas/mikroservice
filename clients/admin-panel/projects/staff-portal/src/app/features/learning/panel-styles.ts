@@ -7,7 +7,7 @@ export const LEARNING_PANEL_STYLES = `.lp{display:grid;gap:16px;margin-top:16px}
     .lp-row.on{background:var(--ds-soft);border-color:var(--ds-primary)}.lp-row small,.lp-muted{color:var(--ds-muted)}
     .lp-member{display:flex;justify-content:space-between;gap:8px;align-items:center}
     .lp-inline,.lp-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:end}.lp-space{flex:1}
-    .lp-form{display:grid;gap:12px}.lp-form label{display:grid;gap:4px;font-weight:500}
+    .lp-form{display:grid;gap:12px}.lp-field{display:grid;gap:4px;font-weight:500}.lp-form label{display:grid;gap:4px;font-weight:500}
     input,select,textarea{font:inherit;min-height:44px;padding:8px 10px;border:1px solid var(--ds-field);border-radius:8px;background:var(--ds-surface);color:var(--ds-text)}
     button{font:inherit;min-height:44px;padding:8px 14px;border:1px solid var(--ds-field);border-radius:8px;background:var(--ds-surface);color:var(--ds-text);cursor:pointer}
     .lp-primary{background:var(--ds-primary);border-color:var(--ds-primary);color:var(--ds-on-primary);font-weight:600}

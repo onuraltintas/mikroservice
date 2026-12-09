@@ -23,6 +23,9 @@ public sealed record AssignmentView(Guid Id, Guid ClassId, string ClassName, str
     bool AllowLate, bool AllMembers, AssignmentStatus Status, DateTime CreatedAt, DateTime? PublishedAt, IReadOnlyList<AssignmentItemView> Items,
     int Recipients, int Submitted, int NeedsGrading);
 
+/// <summary>Which assignments the teacher lists; <paramref name="Search"/> looks in the title.</summary>
+public sealed record AssignmentQuery(Guid? ClassId, AssignmentStatus? Status, string? Search, int? Page, int? PageSize);
+
 public sealed record RecipientRow(Guid StudentId, string DisplayName, RecipientStatus Status, DateTime? SubmittedAt, bool Late, double? Score,
     double? Max, double? Percent, bool NeedsGrading, string? TeacherNote, int ItemsDone);
 
@@ -66,7 +69,8 @@ public interface ITeacherAssignments
     Task<bool> ArchiveClassAsync(Guid ownerId, Guid classId, CancellationToken cancellationToken);
     Task<IReadOnlyList<MemberView>?> MembersAsync(Guid ownerId, Guid classId, CancellationToken cancellationToken);
     Task<bool> RemoveMemberAsync(Guid ownerId, Guid classId, Guid studentId, CancellationToken cancellationToken);
-    Task<IReadOnlyList<AssignmentView>> AssignmentsAsync(Guid ownerId, Guid? classId, CancellationToken cancellationToken);
+    /// <summary>The teacher's assignments, a page at a time, the latest due date first.</summary>
+    Task<Paged<AssignmentView>> AssignmentsAsync(Guid ownerId, AssignmentQuery query, CancellationToken cancellationToken);
     Task<AssignmentView?> CreateAsync(Guid ownerId, AssignmentRequest request, CancellationToken cancellationToken);
     Task<AssignmentView?> EditAsync(Guid ownerId, Guid assignmentId, AssignmentRequest request, CancellationToken cancellationToken);
     Task<AssignmentView?> PublishAsync(Guid ownerId, Guid assignmentId, CancellationToken cancellationToken);

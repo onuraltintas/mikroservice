@@ -283,7 +283,13 @@ public sealed class ContentApiTests : IAsyncLifetime
         await Json(await teacher.PostAsJsonAsync($"/api/content/v1/teacher/items/{id}/actions/suggest",
             new { revision = published.GetProperty("revision").GetInt32() }), HttpStatusCode.OK);
         var queue = await Json(await Client("Staff", "Permissions.Content.Review").GetAsync("/api/content/v1/suggestions"), HttpStatusCode.OK);
-        Assert.Contains(queue.EnumerateArray(), row => row.GetProperty("id").GetGuid() == id);
+        Assert.Contains(queue.GetProperty("items").EnumerateArray(), row => row.GetProperty("id").GetGuid() == id);
+        // The queue is paged and narrowed by owner, type and a part of the title or the library's name.
+        var reviewer = Client("Staff", "Permissions.Content.Review");
+        var narrowed = await Json(await reviewer.GetAsync("/api/content/v1/suggestions?ownerType=Teacher&type=Question&search=düzeltildi&pageSize=1"), HttpStatusCode.OK);
+        Assert.Equal((id, 1, 1), (narrowed.GetProperty("items")[0].GetProperty("id").GetGuid(), narrowed.GetProperty("total").GetInt32(), narrowed.GetProperty("pageSize").GetInt32()));
+        Assert.Equal(0, (await Json(await reviewer.GetAsync("/api/content/v1/suggestions?type=Lesson"), HttpStatusCode.OK)).GetProperty("total").GetInt32());
+        Assert.Equal(0, (await Json(await reviewer.GetAsync("/api/content/v1/suggestions?search=100%25"), HttpStatusCode.OK)).GetProperty("total").GetInt32());
 
         // ADR-004 L4.1: the package ended: the library closes and its items leave the topic; bought again within 90 days, they are back.
         Assert.Contains((await Json(await service.GetAsync("/internal/content/v1/teacher-libraries"), HttpStatusCode.OK)).EnumerateArray(),

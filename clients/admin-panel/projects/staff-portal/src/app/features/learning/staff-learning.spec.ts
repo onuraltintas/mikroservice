@@ -33,7 +33,7 @@ describe('maxöğren seats in the staff portal', () => {
     // ADR-005 A4: the kurum's setting, read only (no button changes it).
     http.expectOne(`${base}/ai-setting`).flush({ enabled: true, institutions: [{ institutionId: 'k1', name: 'Deneme Kurs', studentTextToCloud: false, updatedAt: null }] });
     http.expectOne(`${base}/classes/c1/members`).flush([{ studentId: 's1', displayName: 'Ece Kaya', joinedAt: '2026-12-01T00:00:00Z' }]);
-    http.expectOne(r => r.url === `${base}/assignments`).flush([]);
+    http.expectOne(r => r.url === `${base}/assignments` && r.params.get('page') === '1').flush({ items: [], total: 0, page: 1, pageSize: 20 });
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
     expect(root.querySelector('[data-testid="learning-seats"]')?.textContent).toContain('0/10');
@@ -46,6 +46,33 @@ describe('maxöğren seats in the staff portal', () => {
     fixture.detectChanges();
     expect(root.textContent).toContain('Koltuğu var');
     expect(root.querySelector('[data-testid="learning-seats"]')?.textContent).toContain('1/10');
+    http.verify();
+  });
+  it('lists a class\u2019s assignments a page at a time and narrows them by status and title', async () => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    const http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(StaffLearningPanelComponent);
+    const c = fixture.componentInstance;
+    const listed = (match: Record<string, string | null>) => http.expectOne(r => r.method === 'GET' && r.url === `${base}/assignments`
+      && Object.entries(match).every(([key, value]) => r.params.get(key) === value));
+    const work = (id: string) => ({ id, classId: 'c1', className: '8-A', title: 'Ödev ' + id, instructions: null, availableFrom: null, dueAt: '2026-12-20T00:00:00Z',
+      allowLate: false, allMembers: true, status: 'Published', createdAt: '2026-12-01T00:00:00Z', publishedAt: '2026-12-01T00:00:00Z', items: [], recipients: 1, submitted: 0, needsGrading: 0 });
+    http.expectOne(`${base}/classes`).flush([{ id: 'c1', name: '8-A', code: 'ABCD2345', memberCount: 1, createdAt: '2026-12-01T00:00:00Z', archivedAt: null }]);
+    http.expectOne(`${base}/seats`).flush(seats(true));
+    http.expectOne(`${base}/ai-setting`).flush({ enabled: false, institutions: [] });
+    http.expectOne(`${base}/classes/c1/members`).flush([]);
+    listed({ classId: 'c1', page: '1', pageSize: '20', status: null, search: null }).flush({ items: [work('1')], total: 41, page: 1, pageSize: 20 });
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('1–20 / 41 kayıt, sayfa 1 / 3');
+
+    c.loadAssignments(3); listed({ page: '3' }).flush({ items: [work('41')], total: 41, page: 3, pageSize: 20 });
+    c.assignmentStatus.set('Closed'); c.setAssignmentSearch(' kesir ');
+    http.expectNone(r => r.url === `${base}/assignments`);
+    await new Promise(resolve => setTimeout(resolve, 350));
+    listed({ page: '1', status: 'Closed', search: 'kesir' }).flush({ items: [], total: 0, page: 1, pageSize: 20 });
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Bu süzgeçlere uyan ödev yok.');
+    c.clearAssignmentFilters(); listed({ page: '1', status: null, search: null }).flush({ items: [work('1')], total: 41, page: 1, pageSize: 20 });
     http.verify();
   });
 });

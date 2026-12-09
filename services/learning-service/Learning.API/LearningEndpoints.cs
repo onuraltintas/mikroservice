@@ -198,8 +198,11 @@ public static class LearningEndpoints
         teacher.MapGet("/lessons/{lessonId:guid}", async (Guid lessonId, ITeacherAssignments assignments, CancellationToken cancellationToken) =>
             await assignments.LessonAsync(lessonId, cancellationToken) is { } view ? Results.Ok(view) : Results.NotFound());
         // ADR-004 L4.3: answers to the teacher's own questions; open-ended ones are graded by hand.
-        teacher.MapGet("/item-answers", (bool? pending, Guid? classId, ClaimsPrincipal user, ITeacherContent teacherContent, CancellationToken cancellationToken) =>
-            teacherContent.AnswersAsync(LearningAccess.Id(user), pending == true, classId, cancellationToken));
+        teacher.MapGet("/item-answers", (string? status, Guid? classId, Guid? contentId, string? search, int? page, int? pageSize, ClaimsPrincipal user,
+            ITeacherContent teacherContent, CancellationToken cancellationToken) =>
+            teacherContent.AnswersAsync(LearningAccess.Id(user), new TeacherAnswerQuery(status, classId, contentId, search, page, pageSize), cancellationToken));
+        teacher.MapGet("/item-answers/summary", (Guid? classId, ClaimsPrincipal user, ITeacherContent teacherContent, CancellationToken cancellationToken) =>
+            teacherContent.AnswerSummaryAsync(LearningAccess.Id(user), classId, cancellationToken));
         teacher.MapPost("/item-answers/{answerId:guid}/grade", async (Guid answerId, GradeAnswerRequest request, ClaimsPrincipal user,
             ITeacherContent teacherContent, CancellationToken cancellationToken) =>
             await teacherContent.GradeAsync(LearningAccess.Id(user), answerId, request, cancellationToken) is { } row ? Results.Ok(row) : Results.NotFound());
@@ -234,8 +237,9 @@ public static class LearningEndpoints
             seats.TakeBackAsync(LearningAccess.Id(user), studentId, cancellationToken));
         teacher.MapPost("/classes/{classId:guid}/seats", async (Guid classId, ClaimsPrincipal user, ITeacherSeats seats, CancellationToken cancellationToken) =>
             await seats.GiveClassAsync(LearningAccess.Id(user), classId, cancellationToken) is { } result ? Results.Ok(result) : Results.NotFound());
-        teacher.MapGet("/assignments", (Guid? classId, ClaimsPrincipal user, ITeacherAssignments assignments, CancellationToken cancellationToken) =>
-            assignments.AssignmentsAsync(LearningAccess.Id(user), classId, cancellationToken));
+        teacher.MapGet("/assignments", (Guid? classId, AssignmentStatus? status, string? search, int? page, int? pageSize, ClaimsPrincipal user,
+            ITeacherAssignments assignments, CancellationToken cancellationToken) =>
+            assignments.AssignmentsAsync(LearningAccess.Id(user), new AssignmentQuery(classId, status, search, page, pageSize), cancellationToken));
         teacher.MapPost("/assignments", async (AssignmentRequest request, ClaimsPrincipal user, ITeacherAssignments assignments,
             CancellationToken cancellationToken) =>
             await assignments.CreateAsync(LearningAccess.Id(user), request, cancellationToken) is { } view ? Results.Ok(view) : Results.NotFound());
@@ -275,8 +279,8 @@ public static class LearningEndpoints
         // ADR-004 L5.3: a question's discrimination index from maxöğren's tests.
         editor.MapGet("/items/{contentId:guid}/discrimination", (Guid contentId, IMastery mastery, CancellationToken cancellationToken) =>
             mastery.DiscriminationAsync(contentId, cancellationToken));
-        editor.MapGet("/reports", (bool? closed, ITeacherContent teacherContent, CancellationToken cancellationToken) =>
-            teacherContent.ReportsAsync(closed != true, cancellationToken));
+        editor.MapGet("/reports", (bool? closed, string? reason, string? search, int? page, int? pageSize, ITeacherContent teacherContent,
+            CancellationToken cancellationToken) => teacherContent.ReportsAsync(new ReportQuery(closed == true, reason, search, page, pageSize), cancellationToken));
         editor.MapPost("/reports/{reportId:guid}/close", async (Guid reportId, CloseReportRequest request, ClaimsPrincipal user,
             ITeacherContent teacherContent, CancellationToken cancellationToken) =>
             await teacherContent.CloseAsync(reportId, LearningAccess.Id(user), request, cancellationToken) is { } view ? Results.Ok(view) : Results.NotFound());

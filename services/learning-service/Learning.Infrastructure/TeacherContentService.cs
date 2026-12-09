@@ -42,17 +42,50 @@ public sealed class TeacherContentService(LearningDbContext db, IContentCatalog 
         return new TeacherAnswerCheck(score.Score, score.Max, score.NeedsManual, answer.Correct);
     }
 
-    public async Task<IReadOnlyList<TeacherAnswerRow>> AnswersAsync(Guid teacherId, bool pending, Guid? classId, CancellationToken cancellationToken)
+    public async Task<Paged<TeacherAnswerRow>> AnswersAsync(Guid teacherId, TeacherAnswerQuery filter, CancellationToken cancellationToken)
     {
-        var query = db.TeacherAnswers.AsNoTracking().Where(row => row.TeacherId == teacherId);
-        if (pending) query = query.Where(row => row.NeedsManual && row.GradedAt == null);
-        if (classId is { } id)
-            query = query.Where(row => db.ClassMembers.Any(member => member.ClassId == id && member.StudentId == row.StudentId)
-                && db.Classes.Any(klass => klass.Id == id && klass.OwnerId == teacherId));
-        var rows = await query.OrderByDescending(row => row.AnsweredAt).Take(ITeacherContent.MaxAnswers).ToListAsync(cancellationToken);
+        var query = OfClass(db.TeacherAnswers.AsNoTracking().Where(row => row.TeacherId == teacherId), teacherId, filter.ClassId);
+        if (filter.ContentId is { } contentId) query = query.Where(row => row.ContentId == contentId);
+        query = filter.Status switch
+        {
+            null or "" => query,
+            "pending" => query.Where(row => row.NeedsManual && row.GradedAt == null),
+            "graded" => query.Where(row => row.NeedsManual && row.GradedAt != null),
+            "correct" => query.Where(row => !row.NeedsManual && row.Max > 0 && row.Score >= row.Max),
+            "wrong" => query.Where(row => !row.NeedsManual && !(row.Max > 0 && row.Score >= row.Max)),
+            _ => throw new EduPlatform.Shared.Kernel.Exceptions.BusinessRuleException("Learning.AnswerStatus", "Durum süzgeci tanınmadı.")
+        };
+        if (Paging.Pattern(filter.Search) is { } pattern)
+            query = query.Where(row => (from member in db.ClassMembers join klass in db.Classes on member.ClassId equals klass.Id
+                                        where klass.OwnerId == teacherId && member.StudentId == row.StudentId && EF.Functions.ILike(member.DisplayName.Replace("İ", "i").Replace("I", "i").Replace("ı", "i"), pattern, "\\")
+                                        select member.StudentId).Any());
+        var (page, size) = Paging.Clamp(filter.Page, filter.PageSize);
+        var total = await query.CountAsync(cancellationToken);
+        // The queue of answers to grade is read oldest first; everything else newest first.
+        var ordered = filter.Status == "pending" ? query.OrderBy(row => row.AnsweredAt).ThenBy(row => row.Id) : query.OrderByDescending(row => row.AnsweredAt).ThenBy(row => row.Id);
+        var rows = await ordered.Skip((page - 1) * size).Take(size).ToListAsync(cancellationToken);
         var names = await NamesAsync(teacherId, rows.Select(row => row.StudentId).Distinct().ToArray(), cancellationToken);
-        return rows.Select(row => Row(row, names)).ToArray();
+        return new Paged<TeacherAnswerRow>(rows.Select(row => Row(row, names)).ToArray(), total, page, size);
     }
+
+    public async Task<IReadOnlyList<TeacherQuestionSummary>> AnswerSummaryAsync(Guid teacherId, Guid? classId, CancellationToken cancellationToken)
+    {
+        var groups = await OfClass(db.TeacherAnswers.AsNoTracking().Where(row => row.TeacherId == teacherId), teacherId, classId)
+            .GroupBy(row => row.ContentId)
+            .Select(group => new
+            {
+                ContentId = group.Key, Title = group.Max(row => row.Title), Manual = group.Count(row => row.NeedsManual), Answered = group.Count(),
+                FirstCorrect = group.Count(row => row.FirstCorrect), Correct = group.Count(row => !row.NeedsManual && row.Max > 0 && row.Score >= row.Max),
+                Waiting = group.Count(row => row.NeedsManual && row.GradedAt == null), Last = group.Max(row => row.AnsweredAt)
+            }).OrderByDescending(group => group.Last).Take(500).ToListAsync(cancellationToken);
+        return groups.Select(group => new TeacherQuestionSummary(group.ContentId, group.Title ?? "", group.Manual > 0, group.Answered, group.FirstCorrect,
+            group.Correct, group.Waiting, group.Last)).ToArray();
+    }
+
+    /// <summary>Only the answers of the students of one class of the teacher (every answer when no class is given).</summary>
+    private IQueryable<TeacherItemAnswer> OfClass(IQueryable<TeacherItemAnswer> query, Guid teacherId, Guid? classId) => classId is not { } id ? query
+        : query.Where(row => db.ClassMembers.Any(member => member.ClassId == id && member.StudentId == row.StudentId)
+            && db.Classes.Any(klass => klass.Id == id && klass.OwnerId == teacherId));
 
     public async Task<TeacherAnswerRow?> GradeAsync(Guid teacherId, Guid answerId, GradeAnswerRequest request, CancellationToken cancellationToken)
     {
@@ -118,12 +151,17 @@ public sealed class TeacherContentService(LearningDbContext db, IContentCatalog 
         return View(report);
     }
 
-    public async Task<IReadOnlyList<ReportView>> ReportsAsync(bool open, CancellationToken cancellationToken)
+    public async Task<Paged<ReportView>> ReportsAsync(ReportQuery filter, CancellationToken cancellationToken)
     {
-        var status = open ? ContentReportStatus.Open : ContentReportStatus.Closed;
+        var status = filter.Closed ? ContentReportStatus.Closed : ContentReportStatus.Open;
         var query = db.Reports.AsNoTracking().Where(row => row.Status == status);
-        var rows = await (open ? query.OrderBy(row => row.CreatedAt) : query.OrderByDescending(row => row.ClosedAt)).Take(200).ToListAsync(cancellationToken);
-        return rows.Select(View).ToArray();
+        if (!string.IsNullOrWhiteSpace(filter.Reason)) { var reason = filter.Reason.Trim(); query = query.Where(row => row.Reason == reason); }
+        if (Paging.Pattern(filter.Search) is { } pattern) query = query.Where(row => row.Note != null && EF.Functions.ILike(row.Note.Replace("İ", "i").Replace("I", "i").Replace("ı", "i"), pattern, "\\"));
+        var (page, size) = Paging.Clamp(filter.Page, filter.PageSize);
+        var total = await query.CountAsync(cancellationToken);
+        var ordered = filter.Closed ? query.OrderByDescending(row => row.ClosedAt).ThenBy(row => row.Id) : query.OrderBy(row => row.CreatedAt).ThenBy(row => row.Id);
+        var rows = await ordered.Skip((page - 1) * size).Take(size).ToListAsync(cancellationToken);
+        return new Paged<ReportView>(rows.Select(View).ToArray(), total, page, size);
     }
 
     public async Task<ReportView?> CloseAsync(Guid reportId, Guid by, CloseReportRequest request, CancellationToken cancellationToken)
