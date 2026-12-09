@@ -199,6 +199,11 @@ jobs:
       - name: Verify the student coaching portal (accessibility and photo submission)
         run: node --test ../../tests/E2E/coaching-student.smoke.test.mjs
 
+      # ADR-002 F1/F4 (09.12.2026): Ketcher from the production build gives back SMILES, and an HTML5 activity runs in the
+      # preview frame without access to the panel.
+      - name: Verify the content studio drawing editor and activity preview
+        run: node --test ../../tests/E2E/content-studio.smoke.test.mjs
+
   coaching-development-regression:
     name: Coaching development regression
     runs-on: ubuntu-latest
@@ -518,6 +523,10 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      # The real transcoder tests (FfmpegTranscoderTests) need ffmpeg and ffprobe, as in the content worker image.
+      - name: Install ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg && ffmpeg -version | head -n 1
 
       - name: Restore content test project
         run: dotnet restore tests/Integration/Content.IntegrationTests/Content.IntegrationTests.csproj
