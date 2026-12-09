@@ -156,6 +156,15 @@ public static class LearningEndpoints
         teacher.MapDelete("/classes/{classId:guid}/members/{studentId:guid}", async (Guid classId, Guid studentId, ClaimsPrincipal user,
             ITeacherAssignments assignments, CancellationToken cancellationToken) =>
             await assignments.RemoveMemberAsync(LearningAccess.Id(user), classId, studentId, cancellationToken) ? Results.NoContent() : Results.NotFound());
+        // ADR-004 L3.3: seats from the teacher's (or their kurum's) maxöğren package.
+        teacher.MapGet("/seats", (ClaimsPrincipal user, ITeacherSeats seats, CancellationToken cancellationToken) =>
+            seats.SeatsAsync(LearningAccess.Id(user), cancellationToken));
+        teacher.MapPost("/seats/{studentId:guid}", (Guid studentId, ClaimsPrincipal user, ITeacherSeats seats, CancellationToken cancellationToken) =>
+            seats.GiveAsync(LearningAccess.Id(user), studentId, cancellationToken));
+        teacher.MapDelete("/seats/{studentId:guid}", (Guid studentId, ClaimsPrincipal user, ITeacherSeats seats, CancellationToken cancellationToken) =>
+            seats.TakeBackAsync(LearningAccess.Id(user), studentId, cancellationToken));
+        teacher.MapPost("/classes/{classId:guid}/seats", async (Guid classId, ClaimsPrincipal user, ITeacherSeats seats, CancellationToken cancellationToken) =>
+            await seats.GiveClassAsync(LearningAccess.Id(user), classId, cancellationToken) is { } result ? Results.Ok(result) : Results.NotFound());
         teacher.MapGet("/assignments", (Guid? classId, ClaimsPrincipal user, ITeacherAssignments assignments, CancellationToken cancellationToken) =>
             assignments.AssignmentsAsync(LearningAccess.Id(user), classId, cancellationToken));
         teacher.MapPost("/assignments", async (AssignmentRequest request, ClaimsPrincipal user, ITeacherAssignments assignments,
