@@ -26,8 +26,8 @@ public static class SearchText
             switch (RichText.Str(item, "type"))
             {
                 case "heading":
-                    // The page title is level 1; a page's own headings start below it.
-                    var level = Math.Clamp((RichText.Int(item["attrs"]?["level"]) ?? 2) + 1, 2, 6);
+                    // The page title is level 1; the editor's headings are levels 3 and 4, which sit right below it here.
+                    var level = Math.Clamp((RichText.Int(item["attrs"]?["level"]) ?? 3) - 1, 2, 6);
                     text.Append(new string('#', level)).Append(' ').AppendLine(Inline(item)).AppendLine();
                     break;
                 case "paragraph":

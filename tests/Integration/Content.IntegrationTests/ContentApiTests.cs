@@ -908,7 +908,7 @@ public sealed class ContentApiTests : IAsyncLifetime
         {
             libraryId = ContentSeed.EduivmeLibraryId, type = "Lesson", title = "Kesirlerde toplama", schemaVersion = 1, classification = Placed(),
             body = new { blocks = new object[] { new { id = "b1", type = "text", content = new { type = "doc", content = new object[] {
-                new { type = "heading", attrs = new { level = 2 }, content = new[] { new { type = "text", text = "Paydalar eşitse" } } },
+                new { type = "heading", attrs = new { level = 3 }, content = new[] { new { type = "text", text = "Paydalar eşitse" } } },
                 new { type = "paragraph", content = new object[] { new { type = "text", text = "Paylar toplanır: " }, new { type = "inlineMath", attrs = new { latex = "\\frac{1}{4}+\\frac{2}{4}" } } } } } } },
                 new { id = "b2", type = "content", contentId = questionId, versionNo = 1 } } }
         }), HttpStatusCode.Created);
@@ -937,14 +937,17 @@ public sealed class ContentApiTests : IAsyncLifetime
         Assert.DoesNotContain(Content.API.SearchIndexSync.DocumentId(lessonId), index.Held.Keys);
 
         var revision = created.GetProperty("revision").GetInt32();
+        // The writer cannot approve their own version: another admin does.
+        var other = Client("SystemAdmin");
         foreach (var action in new[] { "submit", "approve", "publish" })
-            revision = (await Json(await admin.PostAsJsonAsync($"/api/content/v1/items/{lessonId}/actions/{action}", new { revision }), HttpStatusCode.OK)).GetProperty("revision").GetInt32();
+            revision = (await Json(await (action == "approve" ? other : admin).PostAsJsonAsync($"/api/content/v1/items/{lessonId}/actions/{action}", new { revision }), HttpStatusCode.OK))
+                .GetProperty("revision").GetInt32();
         var second = await SyncAsync();
         Assert.True(second.Indexed >= 1);
         Assert.Equal(0, second.Removed);
         var held = index.Held[Content.API.SearchIndexSync.DocumentId(lessonId)];
         Assert.Equal(($"{lessonId:N}@1", FakeCurriculum.Topic.ToString()), (held.Version, held.TopicId));
-        Assert.Equal("# Kesirlerde toplama\n\n### Paydalar eşitse\n\nPaylar toplanır: $\\frac{1}{4}+\\frac{2}{4}$\n", held.Text);
+        Assert.Equal("# Kesirlerde toplama\n\n## Paydalar eşitse\n\nPaylar toplanır: $\\frac{1}{4}+\\frac{2}{4}$\n", held.Text);
         // The embedded question, its answer and the unpublished page are not in the index.
         Assert.DoesNotContain(index.Held.Keys, key => key.Contains(questionId.ToString("N")) || key.Contains(draft.GetProperty("id").GetGuid().ToString("N")));
 
