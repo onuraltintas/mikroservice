@@ -72,6 +72,16 @@ public static class PlatformPermissions
         public const string Publish = "Permissions.Content.Publish";
     }
 
+    /// <summary>
+    /// ADR-004 (09.12.2026): maxöğren. Manage: topic packages and the content-missing list (editors, admins).
+    /// Teach: assignments, follow-up and class reports for one's own students (teachers, kurs and kurum staff).
+    /// </summary>
+    public static class Learning
+    {
+        public const string Manage = "Permissions.Learning.Manage";
+        public const string Teach = "Permissions.Learning.Teach";
+    }
+
     public static IReadOnlyList<string> GetAll() =>
     [
         Institutions.View,
@@ -102,6 +112,8 @@ public static class PlatformPermissions
         Privacy.Manage,
         Content.Author,
         Content.Review,
-        Content.Publish
+        Content.Publish,
+        Learning.Manage,
+        Learning.Teach
     ];
 }

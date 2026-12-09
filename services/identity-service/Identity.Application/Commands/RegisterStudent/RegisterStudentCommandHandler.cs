@@ -71,7 +71,7 @@ public class RegisterStudentCommandHandler : IRequestHandler<RegisterStudentComm
 
         if (identityResult.IsFailure)
         {
-            if (product is PlatformProduct.Coaching or PlatformProduct.SpeedReading && identityResult.Error.Code == "Identity.UserExists")
+            if (product is PlatformProduct.Coaching or PlatformProduct.SpeedReading or PlatformProduct.Learning && identityResult.Error.Code == "Identity.UserExists")
                 return await _enrollment.JoinAsync(request.Email, request.Password, product, "student",
                     legalValidation.Value, null, cancellationToken);
 

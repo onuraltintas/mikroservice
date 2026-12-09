@@ -112,6 +112,30 @@ public sealed class CrossProductEnrollmentTests
         }
     }
 
+    // ADR-004: a maxöğren student joins with the account of another product; staff and parents do not join maxöğren.
+    [Fact]
+    public async Task LearningStudentJoinsFromAnotherProduct()
+    {
+        var fixture = new Fixture(PlatformProduct.Learning, "student");
+        var result = await fixture.Join();
+        Assert.True(result.IsSuccess, result.IsFailure ? result.Error.Description : "");
+        Assert.True(fixture.User.HasProductAccess(PlatformProduct.Learning));
+        Assert.True(fixture.User.HasProductAccess(PlatformProduct.Coaching));
+        Assert.Equal(1, fixture.Consents);
+    }
+
+    [Theory]
+    [InlineData("teacher")]
+    [InlineData("institution")]
+    [InlineData("parent")]
+    public async Task LearningAcceptsOnlyStudents(string account)
+    {
+        var fixture = new Fixture(PlatformProduct.Learning, "student");
+        var result = await fixture.Join(role: account);
+        Assert.Equal("Auth.InvalidProduct", result.Error.Code);
+        Assert.False(fixture.User.HasProductAccess(PlatformProduct.Learning));
+    }
+
     [Theory]
     [InlineData("password", "Auth.ExistingAccountPasswordRequired")]
     [InlineData("inactive", "Auth.ExistingAccountNotEligible")]

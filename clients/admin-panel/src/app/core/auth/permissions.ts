@@ -44,5 +44,7 @@ export const ADMIN_PERMISSIONS = {
   // ADR-002 F1: content studio roles.
   contentAuthor: 'Permissions.Content.Author',
   contentReview: 'Permissions.Content.Review',
-  contentPublish: 'Permissions.Content.Publish'
+  contentPublish: 'Permissions.Content.Publish',
+  learningManage: 'Permissions.Learning.Manage',
+  learningTeach: 'Permissions.Learning.Teach'
 } as const;

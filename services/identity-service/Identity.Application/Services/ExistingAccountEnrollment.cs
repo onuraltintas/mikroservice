@@ -24,7 +24,8 @@ public sealed class ExistingAccountEnrollment(
         string account, IReadOnlyList<PlatformLegalPageDto> documents, string? mfaCode,
         CancellationToken cancellationToken, Guid? institutionId = null)
     {
-        if (target is not (PlatformProduct.Coaching or PlatformProduct.SpeedReading)
+        if (target is not (PlatformProduct.Coaching or PlatformProduct.SpeedReading or PlatformProduct.Learning)
+            || target == PlatformProduct.Learning && account != "student"
             || account is not ("student" or "teacher" or "institution" or "parent")
             || account == "parent" && target != PlatformProduct.Coaching
             || institutionId.HasValue && (account != "institution" || institutionId == Guid.Empty))
@@ -73,12 +74,21 @@ public sealed class ExistingAccountEnrollment(
         var targetRoles = new List<Role>();
         if (!alreadyJoined)
         {
-            var source = target == PlatformProduct.Coaching ? PlatformProduct.SpeedReading : PlatformProduct.Coaching;
-            bool HasSourceRole(string name) => user.Roles.Any(r => r.Product == source
+            // ADR-004: a maxöğren student joins from any product where the account is an active student.
+            PlatformProduct[] sources = target switch
+            {
+                PlatformProduct.Coaching => [PlatformProduct.SpeedReading],
+                PlatformProduct.SpeedReading => [PlatformProduct.Coaching],
+                _ => [PlatformProduct.Coaching, PlatformProduct.SpeedReading, PlatformProduct.CourseManagement]
+            };
+            var source = sources[0];
+            bool HasSourceRoleIn(PlatformProduct product, string name) => user.Roles.Any(r => r.Product == product
                 && r.Role is not null && !r.Role.IsDeleted && r.Role.Name == name);
+            bool HasSourceRole(string name) => HasSourceRoleIn(source, name);
+            bool Eligible(PlatformProduct product) => user.HasProductAccess(product)
+                && (HasSourceRoleIn(product, sourceRole) || account == "institution" && HasSourceRoleIn(product, "InstitutionOwner"));
             // Review #1: a Coaching parent needs no parent role elsewhere; the verified password (and MFA) is the proof.
-            if (account != "parent" && (!user.HasProductAccess(source)
-                || !(HasSourceRole(sourceRole) || account == "institution" && HasSourceRole("InstitutionOwner"))))
+            if (account != "parent" && !sources.Any(Eligible))
                 return Failure("Auth.SourceRoleRequired", "Diğer serviste bu hesap türüne ait aktif yetkiniz bulunmuyor. Yetki değişikliği için yöneticinizle görüşün.");
 
             var targetRoleNames = new List<string> { sourceRole };
