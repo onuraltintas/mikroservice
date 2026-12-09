@@ -96,6 +96,8 @@ jobs:
           - { name: content-service, context: ., dockerfile: services/content-service/Dockerfile }
           - { name: content-worker, context: ., dockerfile: services/content-service/Dockerfile, target: worker }
           - { name: learning-service, context: ., dockerfile: services/learning-service/Dockerfile }
+          # Yapay zekâ servisi (ADR-005): built with every merge; a server runs it only where AI_CONNECTION_STRING is set.
+          - { name: ai-service, context: ., dockerfile: services/ai-service/Dockerfile }
           - { name: api-gateway, context: ., dockerfile: services/api-gateway/Dockerfile }
           - { name: speed-reading-frontend, context: ./clients, dockerfile: speed-reading/Dockerfile }
           - { name: admin-panel, context: ./clients, dockerfile: admin-panel/Dockerfile }

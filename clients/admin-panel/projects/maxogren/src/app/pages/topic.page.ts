@@ -13,6 +13,7 @@ const TESTS = new Set(['TopicTest', 'Practice', 'PastQuestions']);
       <nav class="crumbs" aria-label="Konum"><a routerLink="/">Derslerim</a><span aria-hidden="true">›</span>
         <a [routerLink]="['/ders', p.lessonId]">{{ p.lessonName }}</a><span aria-hidden="true">›</span><span>{{ p.unitName }}</span></nav>
       <div class="row head"><h1>{{ p.name }}</h1><span class="spacer"></span>
+        <button type="button" class="primary" (click)="adaptive()" [disabled]="busy()">Bana göre soru çöz</button>
         <button type="button" (click)="toggleFavorite()" [attr.aria-pressed]="!!favorite()">{{ favorite() ? 'Takipten çıkar' : 'Takibe al' }}</button></div>
       @if (progress(); as pr) {
         <p class="lead">
@@ -108,6 +109,15 @@ export class TopicPageComponent {
     this.api.startTest(item.id).subscribe({
       next: session => { this.busy.set(false); void this.router.navigate(['/test', session.id]); },
       error: e => { this.busy.set(false); this.error.set(problem(e, 'Test başlatılamadı.')); }
+    });
+  }
+
+  /** ADR-004 L5.2: up to ten questions of the topic at the student's level. */
+  adaptive(): void {
+    this.busy.set(true); this.error.set('');
+    this.api.adaptiveTest(this.id()).subscribe({
+      next: session => { this.busy.set(false); void this.router.navigate(['/test', session.id]); },
+      error: e => { this.busy.set(false); this.error.set(problem(e, 'Sorular hazırlanamadı.')); }
     });
   }
 

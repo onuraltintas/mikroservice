@@ -12,6 +12,8 @@ export const CONTENT_STUDIO_ROUTES: Routes = [
   { path: 'sablonlar', canActivate: [permissionGuard], data: { permissions: ANY_CONTENT, role: 'SystemAdmin' }, loadComponent: () => import('./content-templates.page').then(m => m.ContentTemplatesPage) },
   // ADR-004 L1.7: maxöğren topic packages, for the editors (Permissions.Learning.Manage).
   { path: 'konu-paketleri', canActivate: [permissionGuard], data: { permissions: [ADMIN_PERMISSIONS.learningManage] }, loadComponent: () => import('./topic-packages.page').then(m => m.TopicPackagesPage) },
+  // ADR-004 L4.1–L4.3: students' reports and items offered to the platform.
+  { path: 'kuyruk', canActivate: [permissionGuard], data: { permissions: [ADMIN_PERMISSIONS.learningManage] }, loadComponent: () => import('./content-queue.page').then(m => m.ContentQueuePage) },
   { path: ':id/yazdir', canActivate: [permissionGuard], data: { permissions: ANY_CONTENT }, loadComponent: () => import('./content-print.page').then(m => m.ContentPrintPage) },
   { path: ':id', canActivate: [permissionGuard], data: { permissions: ANY_CONTENT }, loadComponent: () => import('./content-editor.page').then(m => m.ContentEditorPage) }
 ];

@@ -50,6 +50,13 @@ if grep -q '^LEARNING_CONNECTION_STRING=' .env; then
   services="$services learning-service maxogren"
   overlays="$overlays -f docker-compose.learning.production.yml"
 fi
+# Yapay zekâ servisi (ADR-005, docs/AI_RELEASE_RUNBOOK.md) runs where its database is configured; provider keys are
+# encrypted with AI_KEY_ENCRYPTION_KEY, so it must be there before the first start and never change afterwards.
+if grep -q '^AI_CONNECTION_STRING=' .env; then
+  grep -q '^AI_KEY_ENCRYPTION_KEY=.' .env || { echo "The AI service needs AI_KEY_ENCRYPTION_KEY in .env (docs/AI_RELEASE_RUNBOOK.md)" >&2; exit 3; }
+  services="$services ai-service"
+  overlays="$overlays -f docker-compose.ai.production.yml"
+fi
 # shellcheck disable=SC2086
 RELEASE_TAG="$tag" docker compose --env-file .env -p "${EDUIVME_PROJECT:-eduivme-production}" $overlays pull --quiet $services
 # Images that do not come from this repository (no commit label to check), pulled with the release.
