@@ -78,9 +78,9 @@ services:
       Content__Sandbox__Host: ${CONTENT_SANDBOX_HOST:-127.0.0.1}
       Content__Sandbox__H5PPlayerBase: ${CONTENT_H5P_PLAYER_BASE:-http://localhost:4200/vendor/h5p/}
       Content__Sandbox__FrameAncestors: ${CONTENT_SANDBOX_FRAME_ANCESTORS:-http://localhost:4200}
-      # ADR-002 F5: AI question drafts stay off without a key.
-      Content__Ai__ApiKey: ${CONTENT_AI_API_KEY:-}
-      Content__Ai__Model: ${CONTENT_AI_MODEL:-claude-sonnet-5-5}
+      # ADR-002 F5 + ADR-005: AI question drafts come from ai-service (docker-compose.ai.yml); off unless
+      # AI_SERVICE_URL=http://ai-service:8080 is set in .env.
+      Services__AiService: ${AI_SERVICE_URL:-}
     ports:
       - "127.0.0.1:${CONTENT_PORT:-5012}:8080"
     depends_on:

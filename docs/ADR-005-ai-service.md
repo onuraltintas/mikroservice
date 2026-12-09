@@ -1,6 +1,9 @@
-# ADR-004: Yapay zekâ altyapı servisi (ai-service)
+# ADR-005: Yapay zekâ altyapı servisi (ai-service)
 
 **Durum:** Kabul edildi, 9 Aralık 2026 (kullanıcı kararları, aynı gün)
+
+> Numara notu: bu karar ilk olarak ADR-004 adıyla yazıldı; aynı gün maxöğren kararı (`ADR-004-learning-service.md`) aynı numarayla
+> önce birleşti. Karışmasın diye bu belge ADR-005 oldu. Proje notlarında ve o günkü yazışmalarda "ADR-004 (ai-service)" bu belgedir.
 
 Ayrıntılı inceleme ve araştırma: "AI Altyapı Servisi (ai-service): ai_teach İncelemesi ve Mimari Öneri"
 (Claude Docs) ve proje notu `ai-service-analiz-2026-12-09.md`. Taşıma haritası: `docs/AI_SERVICE_MIGRATION_MAP.md`.
@@ -82,7 +85,7 @@ Hukuk taslakları: `docs/legal/YAPAY_ZEKA_YASAL_TASLAKLAR_2026-12-09.md`.
 | --- | --- |
 | Dizin | `services/ai-service` (`Ai.Domain`, `Ai.Application`, `Ai.Infrastructure`, `Ai.API`) |
 | Veritabanı | kendi veritabanı, şema `ai` |
-| Yerel port | 5014 (veritabanı 5440) |
+| Yerel port | 5015 (veritabanı 5441) |
 | Gateway | `/api/ai/**` (yönetim), `Ai:Enabled` anahtarıyla açılır |
 | İç uçlar | `/internal/ai/v1/**`, iç servis anahtarıyla; gateway'den geçmez |
 | Kimlik | yönetim uçları `SystemAdmin` ya da `Permissions.Ai.*`; iç uçlar `X-Internal-Service-Key` + `X-Caller-Service` |

@@ -46,5 +46,10 @@ export const ADMIN_PERMISSIONS = {
   contentReview: 'Permissions.Content.Review',
   contentPublish: 'Permissions.Content.Publish',
   learningManage: 'Permissions.Learning.Manage',
-  learningTeach: 'Permissions.Learning.Teach'
+  learningTeach: 'Permissions.Learning.Teach',
+  // ADR-005: the "Yapay Zekâ" section (providers, models, routing, usage; prompts; conversations).
+  aiManage: 'Permissions.Ai.Manage',
+  aiPrompts: 'Permissions.Ai.Prompts',
+  aiUsage: 'Permissions.Ai.Usage',
+  aiConversations: 'Permissions.Ai.Conversations'
 } as const;

@@ -149,6 +149,9 @@ her yerde ayrı ayrı çözülüyor.
   seçim, D/Y, kısa yanıt, sayısal, sıralama ve eşleştirme dışa aktarılır. `POST /imports/qti` QTI 3.0 item ya da paketindeki seçmeli
   ve yazılı yanıtlı soruları seçilen yere taslak olarak alır; alınamayanlar nedeniyle listelenir. XML DTD ve dış varlıklar kapalı okunur.
 - **Yapay zekâ taslakları:** `POST /ai/question-drafts` (yazar) Claude'a (Anthropic Messages API, `Content:Ai:ApiKey`, varsayılan
+  **Güncelleme (ADR-005, 09.12.2026):** taslaklar artık ai-service üzerinden üretilir (`content.question-draft` kullanım alanı, ortak
+  `IAiClient`); içerik servisinde sağlayıcı anahtarı, model adı ya da istem metni yoktur. `Content:Ai:*` ayarları kaldırıldı;
+  `Services:AiService` tanımlı değilse taslaklar kapalıdır.
   model `claude-sonnet-5-5`) müfredat yerini ve kazanım adlarını verip JSON taslak ister; yanıt question/1'e çevrilip denetlenir,
   **kaydedilmez**. Yazar seçtiği taslağı "YZ taslağı:" başlığıyla normal taslak olarak oluşturur; inceleme aynen işler. Anahtar yoksa
   özellik kapalıdır (503 `Ai.NotConfigured`).

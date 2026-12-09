@@ -110,6 +110,11 @@ export const DASHBOARD_ROUTES: Routes = [
         loadChildren: () => import('../content-studio/content-studio.routes').then(m => m.CONTENT_STUDIO_ROUTES)
     },
     {
+        // ADR-005: Yapay Zekâ (providers, models, uses and prompts, usage and cost); each page checks its own permission.
+        path: 'yapay-zeka',
+        loadChildren: () => import('../ai/ai.routes').then(m => m.AI_ROUTES)
+    },
+    {
         // ADR-003 A4 (09.12.2026): the curriculum's change history and bulk import of the lesson–unit–topic tree.
         path: 'coaching/curriculum-history',
         canActivate: [permissionGuard],

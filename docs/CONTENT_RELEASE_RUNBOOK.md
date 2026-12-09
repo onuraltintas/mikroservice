@@ -13,7 +13,7 @@ Anahtarlar yoksa hiçbir şey değişmez.
    `/api/content/sandbox/` ve `/api/content/media/` yolları sunulur (gateway bu iki yolu oturumsuz geçirir; anahtar adresteki
    imzalı jetondur), panel ve API oturum çerezleri bu alan adına gönderilmez (ayrı alan adı olduğu için gitmez).
    `.env`: `CONTENT_SANDBOX_HOST`, `CONTENT_SANDBOX_KEY` (32+ karakter, başka hiçbir yerde kullanılmayan).
-4. İsteğe bağlı: `CONTENT_AI_API_KEY` (yapay zekâ taslakları; boşsa kapalı).
+4. Yapay zekâ taslakları ai-service yayına alınana kadar kapalıdır (ADR-005); `CONTENT_AI_API_KEY` artık kullanılmaz, `.env` dosyasından silinebilir.
 
 ## 2. Yayın PR'ı (kod) — tamam (09.12.2026)
 - `.github/workflows/production-images.yml`: `content-service` ve `target: worker` ile `content-worker` imajları her

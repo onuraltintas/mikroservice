@@ -36,7 +36,13 @@ public static class OptionalProductRouting
     /// <summary>maxöğren (ADR-004, 09.12.2026): routed only where its overlay sets Learning:Enabled.</summary>
     public static readonly Product Learning = new("Learning:Enabled", "learning-cluster", "/api/learning");
 
-    public static readonly IReadOnlyList<Product> Products = [CourseManagement, Billing, SiteManagement, Payments, Content, Curriculum, Learning];
+    /// <summary>
+    /// Yapay zekâ servisi (ADR-005, 09.12.2026): only its management API is routed, where its overlay sets Ai:Enabled;
+    /// services call its internal API on the network, never through the gateway.
+    /// </summary>
+    public static readonly Product Ai = new("Ai:Enabled", "ai-cluster", "/api/ai");
+
+    public static readonly IReadOnlyList<Product> Products = [CourseManagement, Billing, SiteManagement, Payments, Content, Curriculum, Learning, Ai];
 
     public static bool IsEnabled(IConfiguration configuration, Product product) =>
         configuration.GetValue(product.EnabledKey, false);

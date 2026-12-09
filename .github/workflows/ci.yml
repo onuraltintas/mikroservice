@@ -95,6 +95,7 @@ jobs:
           node --test tests/E2E/billing-service-wiring.contract.test.mjs
           node --test tests/E2E/content-service-wiring.contract.test.mjs
           node --test tests/E2E/curriculum-service-wiring.contract.test.mjs
+          node --test tests/E2E/ai-service-wiring.contract.test.mjs
           node --test content-packs/curriculum-import/v1/pack.test.mjs
           node --test tests/E2E/curriculum-shadow.contract.test.mjs
           node --test tests/E2E/curriculum-sync.contract.test.mjs
@@ -342,6 +343,8 @@ jobs:
             project: services/curriculum-service/Curriculum.API/Curriculum.API.csproj
           - name: learning
             project: services/learning-service/Learning.API/Learning.API.csproj
+          - name: ai
+            project: services/ai-service/Ai.API/Ai.API.csproj
           - name: gateway
             project: services/api-gateway/EduPlatform.Gateway.csproj
     steps:
@@ -605,6 +608,37 @@ jobs:
         with:
           name: learning-test-results
           path: tests/Integration/Learning.IntegrationTests/TestResults/
+          if-no-files-found: warn
+
+  ai-tests:
+    name: Yapay zekâ servisi domain, PostgreSQL and host tests
+    runs-on: ubuntu-latest
+    needs: [source-safety, dotnet]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Restore AI test project
+        run: dotnet restore tests/Integration/Ai.IntegrationTests/Ai.IntegrationTests.csproj
+
+      # Testcontainers starts PostgreSQL; the tests cover routing, prompts, the adapters' wire format (no real provider
+      # is called), the migrated schema and the real host.
+      - name: Run AI tests
+        run: >-
+          dotnet test tests/Integration/Ai.IntegrationTests/Ai.IntegrationTests.csproj
+          --configuration Release --no-restore --logger "trx;LogFileName=ai-tests.trx"
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-test-results
+          path: tests/Integration/Ai.IntegrationTests/TestResults/
           if-no-files-found: warn
 
   site-management-tests:
@@ -951,6 +985,7 @@ jobs:
           dotnet restore services/payment-service/Payment.API/Payment.API.csproj
           dotnet restore services/content-service/Content.API/Content.API.csproj
           dotnet restore services/curriculum-service/Curriculum.API/Curriculum.API.csproj
+          dotnet restore services/ai-service/Ai.API/Ai.API.csproj
 
       - name: Fail when EF models have unapplied changes
         shell: bash
@@ -1001,6 +1036,10 @@ jobs:
           "$ef" migrations has-pending-model-changes \
             --project services/curriculum-service/Curriculum.Infrastructure/Curriculum.Infrastructure.csproj \
             --startup-project services/curriculum-service/Curriculum.Infrastructure/Curriculum.Infrastructure.csproj \
+            --configuration Release
+          "$ef" migrations has-pending-model-changes \
+            --project services/ai-service/Ai.Infrastructure/Ai.Infrastructure.csproj \
+            --startup-project services/ai-service/Ai.Infrastructure/Ai.Infrastructure.csproj \
             --configuration Release
 
   gateway-smoke:
@@ -1128,6 +1167,25 @@ jobs:
           CONTENT_MEDIA_PATH="$RUNNER_TEMP/content-media" CONTENT_SANDBOX_HOST=sandbox.example.invalid \
           docker compose --env-file .env.example -f docker-compose.yml -f docker-compose.production.yml -f docker-compose.curriculum.production.yml -f docker-compose.content.production.yml config --format json |
             node -e 'const config=JSON.parse(require("fs").readFileSync(0,"utf8")); const s=config.services; const service=s["content-service"], worker=s["content-worker"]; if (!service || !worker || !service.image.endsWith("/content-service:ci") || !worker.image.endsWith("/content-worker:ci") || worker.healthcheck?.disable!==true || !service.depends_on["content-migrations"] || !service.depends_on["curriculum-service"] || service.ports || worker.ports || s["content-minio"].ports || service.environment.Content__Sandbox__Host!=="sandbox.example.invalid" || s["api-gateway"].environment.Content__Enabled!=="true") throw new Error("The content production overlay must run the service and worker images of the release with migrations, the curriculum, the sandbox host and no published ports.");'
+
+      - name: Validate the AI development overlay
+        env:
+          AI_DB_PASSWORD: ci-ai-only
+          AI_KEY_ENCRYPTION_KEY: ci-only-key-encryption-key-0123456789
+          DATAPROTECTION_CERTIFICATE_HOST_PATH: ${{ runner.temp }}/dataprotection-ci.pfx
+          DATAPROTECTION_CERTIFICATE_PASSWORD: ci-config-only
+          RELEASE_TAG: ci
+          SMTP_HOST: smtp-ci.invalid
+          SMTP_PORT: 25
+          SMTP_FROM_EMAIL: ci@example.invalid
+          SMTP_USERNAME: ci-only
+          SMTP_PASSWORD: ci-only
+          SPEED_READING_CONNECTION_STRING: 'Host=ci-speed-reading;Port=5432;Database=speedreading;Username=ci;Password=ci-only'
+        run: |
+          docker compose --env-file .env.example -f docker-compose.yml -f docker-compose.ai.yml config --format json |
+            node -e 'const config=JSON.parse(require("fs").readFileSync(0,"utf8")); const env=config.services["api-gateway"].environment; const ai=config.services["ai-service"]; if (env.Ai__Enabled!=="true" || env["ReverseProxy__Clusters__ai-cluster__Destinations__destination1__Address"]!=="http://ai-service:8080" || !ai.depends_on["ai-migrations"] || !ai.environment.INTERNAL_SERVICE_API_KEY || !ai.environment.AI_KEY_ENCRYPTION_KEY) throw new Error("The AI overlay must switch the gateway on, point it at the service, migrate first and carry the service and encryption keys.");'
+          docker compose --env-file .env.example -f docker-compose.yml -f docker-compose.production.yml config --format json |
+            node -e 'const config=JSON.parse(require("fs").readFileSync(0,"utf8")); if (config.services["ai-service"] || config.services["api-gateway"].environment.Ai__Enabled) throw new Error("Production must not run the AI service before its release.");'
 
       - name: Validate the curriculum development and production overlays
         env:
@@ -1330,7 +1388,7 @@ jobs:
   container-build:
     name: Container build (${{ matrix.name }})
     runs-on: ubuntu-latest
-    needs: [dotnet, tests, course-management-postgres-smoke, billing-tests, site-tests, content-tests, curriculum-tests, learning-tests, privacy-erasure-e2e, migration-drift, gateway-smoke, compose, vulnerabilities, frontend, speed-reading-frontend, coaching-development-regression]
+    needs: [dotnet, tests, course-management-postgres-smoke, billing-tests, site-tests, content-tests, curriculum-tests, learning-tests, ai-tests, privacy-erasure-e2e, migration-drift, gateway-smoke, compose, vulnerabilities, frontend, speed-reading-frontend, coaching-development-regression]
     strategy:
       fail-fast: false
       matrix:
@@ -1386,6 +1444,9 @@ jobs:
           - name: learning-service
             context: .
             dockerfile: services/learning-service/Dockerfile
+          - name: ai-service
+            context: .
+            dockerfile: services/ai-service/Dockerfile
           - name: site-management-web
             context: clients
             dockerfile: clients/site-management/Dockerfile
