@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Learning.Application;
 using Learning.Domain;
+using Learning.Infrastructure;
 
 namespace Learning.API;
 
@@ -65,10 +66,10 @@ public static class LearningEndpoints
         // a failure after the first piece is an error {code, message} event (Learning.TutorBroken: drop what was shown).
         student.MapGet("/tutor", (ClaimsPrincipal user, ITutor tutor, CancellationToken cancellationToken) => tutor.StatusAsync(LearningAccess.Id(user), cancellationToken));
         student.MapPost("/tutor/consent", (TutorConsentRequest request, ClaimsPrincipal user, ITutor tutor, CancellationToken cancellationToken) =>
-            Tutor(() => tutor.ConsentAsync(LearningAccess.Id(user), request.Version ?? "", cancellationToken)));
+            Tutor<TutorStatus>(async () => await tutor.ConsentAsync(LearningAccess.Id(user), request.Version ?? "", cancellationToken)));
         student.MapDelete("/tutor/consent", (ClaimsPrincipal user, ITutor tutor, CancellationToken cancellationToken) => tutor.WithdrawAsync(LearningAccess.Id(user), cancellationToken));
         student.MapPost("/tutor/conversations", (TutorStartRequest request, ClaimsPrincipal user, ITutor tutor, CancellationToken cancellationToken) =>
-            Tutor(async () => await tutor.StartAsync(LearningAccess.Id(user), request, cancellationToken)));
+            Tutor<TutorStarted>(async () => await tutor.StartAsync(LearningAccess.Id(user), request, cancellationToken)));
         student.MapPost("/tutor/conversations/{conversationId:guid}/messages", async (Guid conversationId, TutorMessageRequest request, ClaimsPrincipal user,
             ITutor tutor, HttpContext http) =>
         {
