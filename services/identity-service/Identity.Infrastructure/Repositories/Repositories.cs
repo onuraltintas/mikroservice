@@ -924,6 +924,17 @@ public class InstitutionRepository : IInstitutionRepository
             cancellationToken);
     }
 
+    public async Task<IReadOnlyList<EduPlatform.Shared.Contracts.Billing.BillingInstitution>> GetStudentInstitutionsAsync(
+        Guid userId, CancellationToken cancellationToken) =>
+        await _context.StudentProfiles
+            .AsNoTracking()
+            .Where(student => student.UserId == userId && student.InstitutionId != null && student.User.IsActive && student.Institution!.IsActive)
+            .Select(student => new { InstitutionId = student.InstitutionId!.Value, student.Institution!.Name })
+            .Distinct()
+            .OrderBy(item => item.Name)
+            .Select(item => new EduPlatform.Shared.Contracts.Billing.BillingInstitution(item.InstitutionId, item.Name))
+            .ToListAsync(cancellationToken);
+
     public async Task<IReadOnlyList<EduPlatform.Shared.Contracts.Billing.BillingInstitution>> GetTeachingInstitutionsAsync(
         Guid userId, CancellationToken cancellationToken) =>
         await _context.TeacherProfiles

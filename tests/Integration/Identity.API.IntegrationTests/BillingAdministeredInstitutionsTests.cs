@@ -66,6 +66,24 @@ public sealed class BillingAdministeredInstitutionsTests
     }
 
     [Fact]
+    public async Task A_student_is_named_with_the_active_institution_of_their_profile()
+    {
+        await using var context = new IdentityDbContext(
+            new DbContextOptionsBuilder<IdentityDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        var school = Institution.Create("D Okulu", InstitutionType.School);
+        var student = User.Create(Guid.NewGuid(), "ogrenci@billing.test", "Ada", "Öğrenci");
+        var alone = User.Create(Guid.NewGuid(), "yalniz@billing.test", "Ece", "Öğrenci");
+        context.Institutions.Add(school);
+        context.Users.AddRange(student, alone);
+        context.StudentProfiles.AddRange(StudentProfile.Create(student.Id, "Ada", "Öğrenci", school.Id), StudentProfile.Create(alone.Id, "Ece", "Öğrenci"));
+        await context.SaveChangesAsync();
+        var repository = new InstitutionRepository(context);
+
+        Assert.Equal([(school.Id, "D Okulu")], (await repository.GetStudentInstitutionsAsync(student.Id, CancellationToken.None)).Select(item => (item.Id, item.Name)));
+        Assert.Empty(await repository.GetStudentInstitutionsAsync(alone.Id, CancellationToken.None));
+    }
+
+    [Fact]
     public void The_endpoint_is_reachable_only_with_the_internal_service_key()
     {
         var action = typeof(Identity.API.Controllers.InternalBillingController).GetMethod(nameof(Identity.API.Controllers.InternalBillingController.AdministeredInstitutions))!;

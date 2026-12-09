@@ -1,3 +1,4 @@
+using EduPlatform.Shared.Ai;
 using System.Text.Json.Serialization;
 using EduPlatform.Shared.Curriculum;
 using Learning.API;
@@ -43,6 +44,12 @@ builder.Services.AddScoped<TeacherSeatService>();
 builder.Services.AddScoped<ITeacherSeats>(services => services.GetRequiredService<TeacherSeatService>());
 builder.Services.AddScoped<ITeacherContent, TeacherContentService>();
 builder.Services.AddScoped<IMastery, MasteryService>();
+// ADR-005 A4: the study helper through ai-service (use learning.tutor). Without Services:AiService (or Ai:Client:BaseAddress)
+// the client reports itself off and the app shows no helper.
+builder.Services.AddAiClient(builder.Configuration, "learning");
+builder.Services.AddHttpClient("identity", client => client.Timeout = TimeSpan.FromSeconds(5));
+builder.Services.AddScoped<ITutor, TutorService>();
+builder.Services.AddScoped<InstitutionAiSettings>();
 builder.Services.AddScoped<ITopicPackages, TopicPackageService>();
 builder.Services.AddScoped<IStudentCatalog, StudentCatalogService>();
 builder.Services.AddScoped<PackageItemAccess>();

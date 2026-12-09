@@ -1,6 +1,7 @@
 import { Component, DestroyRef, effect, inject } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AccountApi } from './account-api';
+import { TutorApi } from './tutor-api';
 import { LearningSession } from './session';
 import { ThemeService } from './theme';
 
@@ -16,6 +17,7 @@ import { ThemeService } from './theme';
           <a routerLink="/odevlerim" routerLinkActive="active" ariaCurrentWhenActive="page">Ödevlerim</a>
           <a routerLink="/raporlarim" routerLinkActive="active" ariaCurrentWhenActive="page">Raporlarım</a>
           <a routerLink="/takibimdekiler" routerLinkActive="active" ariaCurrentWhenActive="page">Takibimdekiler</a>
+          @if (tutor.enabled()) { <a routerLink="/yardimci" routerLinkActive="active" ariaCurrentWhenActive="page">Çalışma yardımcısı</a> }
           <a routerLink="/velim" routerLinkActive="active" ariaCurrentWhenActive="page">Velim</a>
           <a routerLink="/paketlerim" routerLinkActive="active" ariaCurrentWhenActive="page">Paketlerim</a>
         </nav>
@@ -41,12 +43,14 @@ export class AppComponent {
   readonly session = inject(LearningSession);
   readonly theme = inject(ThemeService);
   readonly account = inject(AccountApi);
+  /** ADR-005 A4: the helper's menu item shows only where ai-service is configured. */
+  readonly tutor = inject(TutorApi);
   private readonly router = inject(Router);
 
   constructor() {
     // ADR-004 L2.4: the badge is asked when the student signs in and every two minutes after; a failure waits for the next turn.
     const ask = () => { if (this.session.signedIn() && globalThis.document?.visibilityState !== 'hidden') this.account.inbox().subscribe({ error: () => undefined }); };
-    effect(() => { if (this.session.signedIn()) ask(); });
+    effect(() => { if (this.session.signedIn()) { ask(); this.tutor.load().subscribe({ error: () => undefined }); } });
     const timer = setInterval(ask, 120_000);
     inject(DestroyRef).onDestroy(() => clearInterval(timer));
   }

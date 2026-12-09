@@ -55,6 +55,11 @@ maxöğren yayımlanmış içeriği okur. Bu yüzden içerik servisinin (docs/CO
    - Veli panelinde "maxöğren" sekmesi görünür.
    - Hesap silme zinciri Identity'de "Learning" yanıtını bekler.
 
+## Çalışma yardımcısı (yapay zekâ)
+- maxöğren'deki "Çalışma yardımcısı", `.env` dosyasında `AI_SERVICE_URL` (örn. `http://ai-service:8080`) varsa açılır. Değer yoksa menüde hiç görünmez.
+- ai-service yayını ayrıdır: `docs/AI_RELEASE_RUNBOOK.md`. Kullanım alanı `learning.tutor` yalnız kendi sunucumuzdaki modelle çalışır; yerel model yoksa öğrenci "şu an kullanılamıyor" görür.
+- Öğrenci, bilgilendirme metnini onaylamadan konuşma başlatamaz. Metin hukuk taslağıdır (`docs/legal/YAPAY_ZEKA_YASAL_TASLAKLAR_2026-12-09.md`); hukuk onayından sonra metin ve sürümü (`TutorService.ConsentVersion`) güncellenir, öğrencilerden yeniden onay istenir.
+
 ## 5. Geri dönüş
 - Overlay listeden çıkarılıp `identity-service`, `api-gateway` ve `production-edge` yeniden başlatılır. Bu durumda gateway `/api/learning` yolunu kapatır.
 - Veritabanı yerinde kalır. Başka hiçbir servisin verisi maxöğren'e bağlı değildir.

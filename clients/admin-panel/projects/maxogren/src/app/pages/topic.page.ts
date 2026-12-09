@@ -3,6 +3,7 @@ import { Router, RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
 import { Favorite, LearningApi, TeacherItem, TestHistoryRow, TopicItem, TopicPage, TopicProgress, minutesText, percentText } from '../learning-api';
 import { problem } from '../session';
+import { TutorApi } from '../tutor-api';
 
 const TESTS = new Set(['TopicTest', 'Practice', 'PastQuestions']);
 
@@ -14,6 +15,7 @@ const TESTS = new Set(['TopicTest', 'Practice', 'PastQuestions']);
         <a [routerLink]="['/ders', p.lessonId]">{{ p.lessonName }}</a><span aria-hidden="true">›</span><span>{{ p.unitName }}</span></nav>
       <div class="row head"><h1>{{ p.name }}</h1><span class="spacer"></span>
         <button type="button" class="primary" (click)="adaptive()" [disabled]="busy()">Bana göre soru çöz</button>
+        @if (tutor.enabled()) { <a class="button" [routerLink]="['/yardimci', p.topicId]">Çalışma yardımcısına sor</a> }
         <button type="button" (click)="toggleFavorite()" [attr.aria-pressed]="!!favorite()">{{ favorite() ? 'Takipten çıkar' : 'Takibe al' }}</button></div>
       @if (progress(); as pr) {
         <p class="lead">
@@ -70,6 +72,7 @@ const TESTS = new Set(['TopicTest', 'Practice', 'PastQuestions']);
 export class TopicPageComponent {
   private readonly api = inject(LearningApi);
   private readonly router = inject(Router);
+  readonly tutor = inject(TutorApi);
   readonly id = input.required<string>();
   readonly page = signal<TopicPage | null>(null);
   readonly progress = signal<TopicProgress | null>(null);

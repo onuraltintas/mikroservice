@@ -20,6 +20,8 @@ public sealed class LearningDbContext(DbContextOptions<LearningDbContext> option
     public DbSet<TestAnswer> TestAnswers => Set<TestAnswer>();
     public DbSet<Favorite> Favorites => Set<Favorite>();
     public DbSet<ContentReport> Reports => Set<ContentReport>();
+    public DbSet<TutorConsent> TutorConsents => Set<TutorConsent>();
+    public DbSet<TutorConversation> TutorConversations => Set<TutorConversation>();
     public DbSet<StudyNote> Notes => Set<StudyNote>();
     public DbSet<ContentRating> Ratings => Set<ContentRating>();
     public DbSet<LearningClass> Classes => Set<LearningClass>();
@@ -101,6 +103,21 @@ public sealed class LearningDbContext(DbContextOptions<LearningDbContext> option
             entity.Property(item => item.Outcome).HasConversion<string>().HasMaxLength(20);
             entity.HasIndex(item => new { item.SessionId, item.Index }).IsUnique();
             entity.HasIndex(item => item.ContentId);
+        });
+
+        modelBuilder.Entity<TutorConsent>(entity =>
+        {
+            entity.ToTable("tutor_consents");
+            entity.HasKey(item => item.StudentId);
+            entity.Property(item => item.Version).HasMaxLength(40).IsRequired();
+        });
+
+        modelBuilder.Entity<TutorConversation>(entity =>
+        {
+            entity.ToTable("tutor_conversations");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Id).ValueGeneratedNever();
+            entity.HasIndex(item => new { item.StudentId, item.StartedAt });
         });
 
         modelBuilder.Entity<ContentReport>(entity =>

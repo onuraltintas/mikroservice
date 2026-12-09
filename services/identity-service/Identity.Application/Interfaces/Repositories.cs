@@ -132,6 +132,8 @@ public interface IInstitutionRepository
     /// The active institutions a user is an active admin of, in any product: the billing service keeps one account
     /// per institution and lets its admins buy for it.
     /// </summary>
+    /// <summary>ADR-005 A4 / ADR-004: the active institution of a student's profile (the AI setting and the school name to mask).</summary>
+    Task<IReadOnlyList<EduPlatform.Shared.Contracts.Billing.BillingInstitution>> GetStudentInstitutionsAsync(Guid userId, CancellationToken cancellationToken);
     /// <summary>ADR-004 L3.3: the active institutions a teacher works in (their teacher profile), for maxöğren seat pools.</summary>
     Task<IReadOnlyList<EduPlatform.Shared.Contracts.Billing.BillingInstitution>> GetTeachingInstitutionsAsync(Guid userId, CancellationToken cancellationToken);
     Task<IReadOnlyList<EduPlatform.Shared.Contracts.Billing.BillingInstitution>> GetAdministeredInstitutionsAsync(
