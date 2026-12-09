@@ -691,6 +691,46 @@ namespace Learning.Infrastructure.Migrations
                     b.ToTable("topic_progress", "learning");
                 });
 
+            modelBuilder.Entity("Learning.Domain.TutorConsent", b =>
+                {
+                    b.Property<Guid>("StudentId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("AcceptedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Version")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.HasKey("StudentId");
+
+                    b.ToTable("tutor_consents", "learning");
+                });
+
+            modelBuilder.Entity("Learning.Domain.TutorConversation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("StartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("StudentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TopicId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StudentId", "StartedAt");
+
+                    b.ToTable("tutor_conversations", "learning");
+                });
+
             modelBuilder.Entity("Learning.Domain.Assignment", b =>
                 {
                     b.HasOne("Learning.Domain.LearningClass", null)
