@@ -41,9 +41,13 @@ public sealed record ModelRequest(Guid ProviderId, string Name, string ModelId, 
     int MaxOutputTokens = 4000, bool IsActive = true);
 
 public sealed record PromptResponse(Guid Id, int Version, PromptStatus Status, string SystemText, string UserTemplate, IReadOnlyList<string> Variables,
-    string? Note, DateTimeOffset CreatedAt, DateTimeOffset? PublishedAt);
+    string? Note, DateTimeOffset CreatedAt, DateTimeOffset? PublishedAt, IReadOnlyList<PromptVariant>? Variants = null);
 
-public sealed record PromptRequest(string? SystemText, string UserTemplate, string? Note);
+/// <param name="Variants">Left out (null), the draft's variants stay as they are; an empty list removes them.</param>
+public sealed record PromptRequest(string? SystemText, string UserTemplate, string? Note, IReadOnlyList<PromptVariant>? Variants = null);
+
+/// <summary>A model of a use, by name: what an editor needs to write a variant without seeing providers or keys.</summary>
+public sealed record UseModel(Guid Id, string Name, ProviderHosting Hosting);
 
 public sealed record UseResponse(Guid Id, string Key, string Name, string OwnerService, DataClass DataClass, RouteMode DefaultRoute, IReadOnlyList<Guid> Models,
     int MaxOutputTokens, double Temperature, bool ThinkingOff, bool JsonOutput, IReadOnlyList<string> RequiredPaths, IReadOnlyList<string> OwnerPaths,
@@ -98,6 +102,8 @@ public interface IAiManagement
     Task<PromptResponse> PublishAsync(Guid useId, int version, Guid? by, CancellationToken cancellationToken);
 
     Task<UsageSummary> UsageAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<UseModel>> UseModelsAsync(Guid useId, CancellationToken cancellationToken);
 
     Task<SettingsResponse> SettingsAsync(CancellationToken cancellationToken);
     Task<SettingsResponse> UpdateSettingsAsync(SettingsRequest request, Guid? by, CancellationToken cancellationToken);

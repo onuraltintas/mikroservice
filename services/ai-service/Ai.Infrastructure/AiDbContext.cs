@@ -82,6 +82,8 @@ public sealed class AiDbContext(DbContextOptions<AiDbContext> options) : DbConte
 
         modelBuilder.Entity<AiPromptVersion>(entity =>
         {
+            entity.Property(item => item.VariantsJson).IsRequired();
+            entity.Ignore(item => item.Variants);
             entity.ToTable("prompt_versions");
             entity.HasKey(item => item.Id);
             entity.Property(item => item.Id).ValueGeneratedNever();

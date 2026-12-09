@@ -88,7 +88,7 @@ public sealed class AiEvalRun
     };
 
     public static string HashOf(AiPromptVersion prompt) =>
-        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(prompt.SystemText + "\u001f" + prompt.UserTemplate)));
+        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(prompt.SystemText + "\u001f" + prompt.UserTemplate + (prompt.VariantsJson.Length > 2 ? "\u001f" + prompt.VariantsJson : ""))));
 
     /// <summary>ADR-005 decision 8: an editor may publish only a prompt whose current text passed every example.</summary>
     public bool Allows(AiPromptVersion prompt) => AllPassed && PromptVersion == prompt.Version && PromptHash == HashOf(prompt);

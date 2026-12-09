@@ -4,7 +4,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Observable, catchError, finalize, forkJoin, of } from 'rxjs';
 import {
-  AI_DATA_CLASS_NAMES, AI_HOSTING_NAMES, AI_ROUTE_NAMES, AiAdminService, AiEvalCase, AiEvalRun, AiMe, AiModel, AiPrompt, AiRoute, AiUse, AiUseSettings, aiError
+  AI_DATA_CLASS_NAMES, AI_HOSTING_NAMES, AI_ROUTE_NAMES, AiAdminService, AiEvalCase, AiEvalRun, AiMe, AiModel, AiPrompt, AiPromptVariant, AiRoute, AiUse, AiUseModel, AiUseSettings, aiError
 } from '../../core/services/ai-admin.service';
 
 const STATUS_NAMES: Record<string, string> = { Draft: 'Taslak', Published: 'Yayında', Retired: 'Eski sürüm' };
@@ -71,6 +71,20 @@ const STATUS_NAMES: Record<string, string> = { Draft: 'Taslak', Published: 'Yay�
         <label class="wide">İstem metni<textarea name="puser" required maxlength="60000" [(ngModel)]="draft.userTemplate" aria-describedby="prompt-help"></textarea></label>
         <p id="prompt-help" class="muted wide">Servisin gönderdiği değerler süslü parantezle yazılır, örneğin {{ '{' }}count{{ '}' }}. Yayındaki sürümde kullanılanlar:
           {{ publishedVariables() || 'yok' }}.</p>
+        <fieldset class="wide"><legend>Model varyantları (isteğe bağlı)</legend>
+          <p class="muted">Bir model aynı işi farklı bir anlatımla daha iyi yapıyorsa, yalnız o model için ayrı metin yazın. Varyantı olmayan model ana metni alır.</p>
+          @for (variant of variants; track $index; let i = $index) {
+            <div class="form">
+              <label>Model<select [name]="'vmodel' + i" required [(ngModel)]="variant.modelId">
+                @for (model of useModels(); track model.id) { <option [value]="model.id">{{ model.name }} ({{ hostingNames[model.hosting] }})</option> }</select></label>
+              <label class="wide">Sistem metni<textarea [name]="'vsystem' + i" maxlength="20000" [(ngModel)]="variant.systemText"></textarea></label>
+              <label class="wide">İstem metni<textarea [name]="'vuser' + i" required maxlength="60000" [(ngModel)]="variant.userTemplate"></textarea></label>
+              <div class="actions"><button type="button" (click)="removeVariant(i)">Bu varyantı kaldır</button></div>
+            </div>
+          }
+          @if (!useModels().length) { <p class="muted">Bu işe henüz model atanmadı; varyant yazmak için yönetici model atamalı.</p> }
+          @else { <div class="actions"><button type="button" (click)="addVariant()">Model varyantı ekle</button></div> }
+        </fieldset>
         <label class="wide">Değişiklik notu<input name="pnote" maxlength="500" [(ngModel)]="draft.note"></label>
         <div class="actions"><button type="submit" class="primary" [disabled]="saving()">Taslağı kaydet</button></div>
       </form>
@@ -131,6 +145,8 @@ export class AiUsesPage implements OnInit {
   readonly models = signal<AiModel[]>([]);
   readonly selected = signal<AiUse | null>(null);
   readonly prompts = signal<AiPrompt[]>([]);
+  readonly useModels = signal<AiUseModel[]>([]);
+  variants: AiPromptVariant[] = [];
   readonly cases = signal<AiEvalCase[]>([]);
   readonly run = signal<AiEvalRun | null>(null);
   caseId: string | null = null;
@@ -163,11 +179,14 @@ export class AiUsesPage implements OnInit {
     this.selected.set(use); this.settings = this.settingsOf(use); this.requiredPaths = use.requiredPaths.join('\n');
     this.error.set(null); this.notice.set(null); this.prompts.set([]); this.cases.set([]); this.run.set(null); this.resetCase();
     this.ai.evalCases(use.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: cases => this.cases.set(cases), error: () => undefined });
+    this.useModels.set([]); this.variants = [];
+    this.ai.useModels(use.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: models => this.useModels.set(models), error: () => undefined });
     this.ai.prompts(use.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: prompts => {
         this.prompts.set(prompts);
         const start = prompts.find(p => p.status === 'Draft') ?? prompts.find(p => p.status === 'Published') ?? prompts[0];
         this.draft = { systemText: start?.systemText ?? '', userTemplate: start?.userTemplate ?? '', note: start?.status === 'Draft' ? start.note ?? '' : '' };
+        this.variants = (start?.variants ?? []).map(variant => ({ ...variant }));
       },
       error: e => this.error.set(aiError(e, 'İstem sürümleri yüklenemedi.'))
     });
@@ -188,7 +207,8 @@ export class AiUsesPage implements OnInit {
 
   saveDraft(use: AiUse) {
     if (!this.draft.userTemplate.trim()) { this.error.set('İstem metnini yazın.'); return; }
-    this.run_(this.ai.saveDraft(use.id, { systemText: this.draft.systemText, userTemplate: this.draft.userTemplate, note: this.draft.note.trim() || null }),
+    if (this.variants.some(variant => !variant.modelId || !variant.userTemplate.trim())) { this.error.set('Her varyant için modeli seçin ve istem metnini yazın.'); return; }
+    this.run_(this.ai.saveDraft(use.id, { systemText: this.draft.systemText, userTemplate: this.draft.userTemplate, note: this.draft.note.trim() || null, variants: this.variants }),
       'Taslak kaydedilemedi.', saved => { this.reloadPrompts(use); return `Taslak kaydedildi (sürüm ${saved.version}).`; });
   }
 
@@ -243,7 +263,17 @@ export class AiUsesPage implements OnInit {
     this.ai.evalCases(use.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: cases => this.cases.set(cases), error: () => undefined });
   }
 
-  copy(prompt: AiPrompt) { this.draft = { systemText: prompt.systemText, userTemplate: prompt.userTemplate, note: `Sürüm ${prompt.version} temel alındı` }; }
+  copy(prompt: AiPrompt) {
+    this.draft = { systemText: prompt.systemText, userTemplate: prompt.userTemplate, note: `Sürüm ${prompt.version} temel alındı` };
+    this.variants = (prompt.variants ?? []).map(variant => ({ ...variant }));
+  }
+
+  addVariant() {
+    const free = this.useModels().find(model => !this.variants.some(variant => variant.modelId === model.id));
+    this.variants = [...this.variants, { modelId: free?.id ?? '', systemText: this.draft.systemText, userTemplate: this.draft.userTemplate }];
+  }
+
+  removeVariant(index: number) { this.variants = this.variants.filter((_, i) => i !== index); }
 
   private run_<T>(call: Observable<T>, fallback: string, done: (value: T) => string) {
     this.saving.set(true); this.error.set(null); this.notice.set(null);
