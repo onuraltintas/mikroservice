@@ -1,0 +1,79 @@
+# Production overlay for the AI service ("Yapay Zekâ", ADR-005). List it after docker-compose.production.yml where
+# AI_CONNECTION_STRING is set in .env (infrastructure/scripts/pull-release-images.sh does). Steps: docs/AI_RELEASE_RUNBOOK.md.
+# Provision a dedicated database and least-privilege role on the shared PostgreSQL first. The models and workers on the GPU
+# server are reached over the WireGuard tunnel (docs/AI_GPU_SERVER_KURULUM.md); without them cloud providers still work.
+services:
+  ai-migrations:
+    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/ai-service:${RELEASE_TAG:?RELEASE_TAG must be set for production}
+    build:
+      context: .
+      dockerfile: services/ai-service/Dockerfile
+    command: ["--migrate-only"]
+    restart: "no"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      AI_CONNECTION_STRING: ${AI_CONNECTION_STRING:?AI_CONNECTION_STRING must target the dedicated AI database and role}
+      AI_KEY_ENCRYPTION_KEY: ${AI_KEY_ENCRYPTION_KEY:?AI_KEY_ENCRYPTION_KEY must be set (32+ characters; it encrypts provider keys)}
+      # Only on the first start: registers Claude with this key. Afterwards providers are managed in the panel.
+      Ai__Bootstrap__AnthropicApiKey: ${AI_BOOTSTRAP_ANTHROPIC_API_KEY:-}
+      Ai__Bootstrap__AnthropicModel: ${AI_BOOTSTRAP_ANTHROPIC_MODEL:-claude-sonnet-5-5}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - edu-network
+
+  ai-service:
+    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/ai-service:${RELEASE_TAG:?RELEASE_TAG must be set for production}
+    build:
+      context: .
+      dockerfile: services/ai-service/Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      AI_CONNECTION_STRING: ${AI_CONNECTION_STRING:?AI_CONNECTION_STRING must target the dedicated AI database and role}
+      AI_KEY_ENCRYPTION_KEY: ${AI_KEY_ENCRYPTION_KEY:?AI_KEY_ENCRYPTION_KEY must be set (32+ characters; it encrypts provider keys)}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set}
+      JWT_ISSUER: ${JWT_ISSUER:?JWT_ISSUER must be set}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:?JWT_AUDIENCE must be set}
+      JWT_KEY_ID: ${JWT_KEY_ID:-}
+      JWT_PREVIOUS_SECRETS: ${JWT_PREVIOUS_SECRETS:-}
+      JWT_PREVIOUS_KEY_IDS: ${JWT_PREVIOUS_KEY_IDS:-}
+      # Other services call /internal/ai/v1 with the shared key; that API is never routed by the gateway.
+      INTERNAL_SERVICE_API_KEY: ${INTERNAL_SERVICE_API_KEY:?INTERNAL_SERVICE_API_KEY must be set}
+      # Finished jobs are announced on the bus (ai.job.completed.v1 / ai.job.failed.v1).
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:?RABBITMQ_DEFAULT_USER must be set}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:?RABBITMQ_DEFAULT_PASS must be set}
+      # The first monthly budget for cloud APIs, in Turkish lira (decision 09.12.2026); afterwards it is set in the panel.
+      Ai__MonthlyApiBudget: ${AI_MONTHLY_API_BUDGET:-10000}
+      # Workers on the GPU server, over the tunnel; an empty address switches that ability off.
+      Ai__Workers__Search: ${AI_WORKER_SEARCH_URL:-}
+      Ai__Workers__Convert: ${AI_WORKER_CONVERT_URL:-}
+      Ai__Workers__Speech: ${AI_WORKER_SPEECH_URL:-}
+      OTEL_SERVICE_NAME: EduPlatform.Ai
+      OTEL_TRACES_SAMPLER_ARG: ${OTEL_TRACES_SAMPLER_ARG:-0.1}
+      AllowedHosts: ${AI_ALLOWED_HOSTS:-ai-service}
+    depends_on:
+      ai-migrations:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /health/ready HTTP/1.0\\r\\nHost: ai-service\\r\\n\\r\\n' >&3 && head -n 1 <&3 | grep -q ' 200 '"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+    networks:
+      - edu-network
+
+  api-gateway:
+    environment:
+      Ai__Enabled: "true"
+      ReverseProxy__Clusters__ai-cluster__Destinations__destination1__Address: http://ai-service:8080
+    depends_on:
+      ai-service:
+        condition: service_started

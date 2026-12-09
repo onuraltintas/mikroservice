@@ -1210,7 +1210,12 @@ jobs:
           docker compose --env-file .env.example -f docker-compose.yml -f docker-compose.ai.yml config --format json |
             node -e 'const config=JSON.parse(require("fs").readFileSync(0,"utf8")); const env=config.services["api-gateway"].environment; const ai=config.services["ai-service"]; if (env.Ai__Enabled!=="true" || env["ReverseProxy__Clusters__ai-cluster__Destinations__destination1__Address"]!=="http://ai-service:8080" || !ai.depends_on["ai-migrations"] || !ai.environment.INTERNAL_SERVICE_API_KEY || !ai.environment.AI_KEY_ENCRYPTION_KEY) throw new Error("The AI overlay must switch the gateway on, point it at the service, migrate first and carry the service and encryption keys.");'
           docker compose --env-file .env.example -f docker-compose.yml -f docker-compose.production.yml config --format json |
-            node -e 'const config=JSON.parse(require("fs").readFileSync(0,"utf8")); if (config.services["ai-service"] || config.services["api-gateway"].environment.Ai__Enabled) throw new Error("Production must not run the AI service before its release.");'
+            node -e 'const config=JSON.parse(require("fs").readFileSync(0,"utf8")); if (config.services["ai-service"] || config.services["api-gateway"].environment.Ai__Enabled) throw new Error("Without its overlay production must not run the AI service.");'
+          # The release overlay, listed as pull-release-images.sh lists it.
+          CURRICULUM_CONNECTION_STRING='Host=postgres;Port=5432;Database=curriculum_ci;Username=ci;Password=ci-only' \
+          AI_CONNECTION_STRING='Host=postgres;Port=5432;Database=ai_ci;Username=ci;Password=ci-only' \
+          docker compose --env-file .env.example -f docker-compose.yml -f docker-compose.production.yml -f docker-compose.curriculum.production.yml -f docker-compose.ai.production.yml config --format json |
+            node -e 'const config=JSON.parse(require("fs").readFileSync(0,"utf8")); const s=config.services; const service=s["ai-service"]; if (!service || !service.image.endsWith("/ai-service:ci") || !service.depends_on["ai-migrations"] || service.ports || !service.environment.AI_KEY_ENCRYPTION_KEY || service.environment.RABBITMQ_HOST!=="rabbitmq" || s["api-gateway"].environment.Ai__Enabled!=="true") throw new Error("The AI production overlay must run the image of the release after its migrations, with the encryption key and the bus, and publish no port.");'
 
       - name: Validate the curriculum development and production overlays
         env:
