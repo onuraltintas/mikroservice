@@ -10,7 +10,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { StaffAuthService } from './auth/staff-auth.service';
 import { StaffProduct, StaffProductAccess } from './auth/staff-auth.models';
 import { StaffLearningPanelComponent } from './features/learning/staff-learning-panel.component';
-import { canTeachLearning as tokenCanTeachLearning } from './features/learning/staff-learning.service';
+import { canTeachLearning as tokenCanTeachLearning } from './features/learning/learning-access';
 import { CoachingTeacherWorkspaceComponent } from './features/coaching/coaching-teacher-workspace.component';
 import { CoachingInstitutionWorkspaceComponent } from './features/coaching/coaching-institution-workspace.component';
 import { SpeedReadingTeacherWorkspaceComponent } from './features/speed-reading/speed-reading-teacher-workspace.component';

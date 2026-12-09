@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { firstValueFrom } from 'rxjs';
-import { BodyIssue, Classification, ContentItem, ContentMe, ContentItemRow, ContentStatus, ContentStudioService, ItemAction, ItemStatistic, JsonDoc, STATUS_LABELS, emptyClassification } from './content-studio.service';
+import { BodyIssue, Classification, ContentItem, ContentMe, ContentItemRow, ContentStatus, ContentStudioService, ItemAction, ItemDiscrimination, ItemStatistic, JsonDoc, STATUS_LABELS, emptyClassification } from './content-studio.service';
 import { RichTextComponent, RichViewComponent, slotsOf } from './rich-text';
 import { INTERACTIONS, Interaction, InteractionEditorComponent, newInteraction, slotKind } from './interaction-editor';
 import { ClassificationPickerComponent } from './classification-picker';
@@ -180,6 +180,12 @@ type Tab = 'question' | 'classification' | 'details' | 'history' | 'stats';
                 </tbody></table>
               }
             } @empty { <p>Henüz yanıt yok. Soru yayımlanıp öğrencilere gittiğinde istatistik burada görünür.</p> }
+            @if (discrimination(); as d) {
+              <h3>Ayırt edicilik (maxöğren)</h3>
+              <p data-testid="discrimination">@if (d.index !== null) { D = {{ trNum(d.index) }}: {{ d.label }}. Başarılı %27'lik grupta doğru payı {{ trNum(d.upper!) }}, zayıf grupta {{ trNum(d.lower!) }} ({{ d.answered }} yanıt). }
+                @else { {{ d.label }} ({{ d.answered }} yanıt). }</p>
+              <p class="muted">D, testte başarılı öğrencilerin bu soruyu zayıflardan ne kadar daha çok doğru yaptığını gösterir: 0,40 ve üstü çok iyi, 0,20 altı gözden geçirilmeli.</p>
+            }
           </div>
         }
         @case ('history') {
@@ -263,6 +269,8 @@ export class ContentEditorPage implements OnInit {
   readonly parameterNames = computed(() => (this.question()?.parameters ?? []).map(p => p.name).filter(Boolean));
   readonly formTitles = signal<Record<string, string>>({});
   readonly stats = signal<ItemStatistic[]>([]);
+  readonly discrimination = signal<ItemDiscrimination | null>(null);
+  trNum(value: number): string { return value.toLocaleString('tr-TR', { maximumFractionDigits: 2 }); }
   readonly formSummary = computed(() => {
     const b = this.body() as { sections?: { items?: unknown[] }[]; timeLimitMinutes?: number } | null;
     const sections = b?.sections ?? []; const count = sections.reduce((n, s) => n + (s.items?.length ?? 0), 0);
@@ -461,7 +469,10 @@ export class ContentEditorPage implements OnInit {
     if (item.type === 'AssessmentForm') this.loadFormTitles(item.id);
     if (item.type === 'Lesson') this.loadLessonTitles(item.working.body);
     if (item.type === 'Question' && item.publishedVersionNo)
+    {
       this.studio.statistics(item.id).pipe(takeUntilDestroyed(this.destroy)).subscribe({ next: x => this.stats.set(x), error: () => undefined });
+      this.studio.discrimination(item.id).pipe(takeUntilDestroyed(this.destroy)).subscribe({ next: x => this.discrimination.set(x), error: () => this.discrimination.set(null) });
+    }
     this.item.set(item); this.body.set(item.working.body); this.dirty.set(false); this.loadStimulus();
     this.classification.set(item.classification.classification); this.classificationDirty.set(false);
     this.details = { title: item.title, sourceKind: item.sourceKind, sourceUrl: item.sourceUrl, license: item.license };
