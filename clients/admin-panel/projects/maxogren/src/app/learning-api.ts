@@ -10,6 +10,7 @@ export type AnswerOutcome = 'Empty' | 'Correct' | 'Wrong' | 'Partial' | 'Manual'
 
 export type MasteryLevel = 'Mastered' | 'Developing' | 'Gap' | 'TooFew';
 export interface OutcomeMastery { outcomeId: string; code: string; name: string; topicId: string | null; topicName: string; lessonName: string; answered: number; percent: number; level: MasteryLevel; lastAnsweredAt: string }
+export interface TeacherAnswerCheck { score: number; max: number; needsManual: boolean; correct: boolean }
 export interface TeacherItem { contentId: string; versionNo: number; type: string; title: string; className: string }
 export const REPORT_REASONS = ['Hatalı bilgi', 'Yanlış cevap anahtarı', 'Uygunsuz içerik', 'Açılmıyor', 'Diğer'] as const;
 export interface Lesson { id: string; name: string; examCode: string | null; grade: number | null; topicCount: number }
@@ -84,6 +85,10 @@ export class LearningApi {
   teacherItem(topicId: string, contentId: string): Observable<ItemDelivery> {
     return this.http.get<{ topicId: string; content: Delivery; media: MediaLink[] }>(`${this.root}/topics/${topicId}/teacher-items/${contentId}`)
       .pipe(map(r => ({ itemId: r.content.contentId, topicId: r.topicId, content: r.content, media: r.media })));
+  }
+  /** Checks an answer to a teacher's question (scored on the server; nothing is recorded). */
+  checkTeacherAnswer(topicId: string, contentId: string, parts: Record<string, unknown>): Observable<TeacherAnswerCheck> {
+    return this.http.post<TeacherAnswerCheck>(`${this.root}/topics/${topicId}/teacher-items/${contentId}/check`, { response: { parts } });
   }
   reportContent(contentId: string, versionNo: number, reason: string, note: string): Observable<{ id: string }> {
     return this.http.post<{ id: string }>(`${this.root}/reports`, { contentId, versionNo, reason, note: note || null });

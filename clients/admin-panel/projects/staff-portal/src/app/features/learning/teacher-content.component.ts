@@ -1,50 +1,100 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Observable } from 'rxjs';
+import { Observable, firstValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { LEARNING_PANEL_STYLES } from './panel-styles';
 
 interface LibrarySummary { library: { id: string; closedAt: string | null }; items: number; maxItems: number; bytes: number; maxBytes: number }
 interface ItemRow { id: string; title: string; type: string; latestStatus: string; isRetired: boolean; publishedVersionNo: number | null; revision: number }
 interface ItemPage { items: ItemRow[]; total: number }
+/** The item as the service returns it after a change or for editing. */
+interface ItemDetail {
+  id: string; type: string; title: string; revision: number; publishedVersionNo: number | null; isRetired: boolean;
+  sourceKind: string; sourceUrl: string | null; license: string;
+  working: { version: { status: string }; body: unknown };
+  classification: { classification: { lessonId: string | null; topicId: string | null; difficulty: number | null; outcomes: { nodeId: string; role: string }[] } };
+}
 interface LessonOption { id: string; name: string; grade: number | null; examCode: string | null }
 interface LessonTree {
   lesson: LessonOption; units: { id: string; name: string }[]; topics: { id: string; unitId: string; name: string }[];
   outcomes: { id: string; code: string; name: string; topicIds: string[] }[];
 }
-interface Asset { id: string; mediaType: string; originalName: string }
 type Doc = { type: 'doc'; content: unknown[] };
+export type Picture = { assetId: string; alt: string };
+export type ContentKind = 'choice' | 'essay' | 'lesson';
+/** What the form holds; also what an existing body is read back into. */
+export interface ContentForm { kind: ContentKind; text: string; picture: Picture | null; choices: string[]; correct: number; maxWords: number | null; objectives: string }
 
-const STATUS: Record<string, string> = { Draft: 'Taslak', InReview: 'İncelemede', Approved: 'Onaylandı', Published: 'Yayında', Retired: 'Emekli' };
+const STATUS: Record<string, string> = { Draft: 'Taslak', InReview: 'İncelemede', Approved: 'Onaylandı', Published: 'Yayında', Retired: 'Yayından kaldırıldı' };
 const TYPE: Record<string, string> = { Question: 'Soru', Lesson: 'Ders sayfası', Stimulus: 'Okuma metni', Video: 'Video', Document: 'Belge' };
+const KIND: Record<ContentKind, string> = { choice: 'Çoktan seçmeli soru', essay: 'Açık uçlu soru', lesson: 'Ders sayfası' };
 
 /** Plain text and an optional picture as a rich-text document (the studio's format). */
-export function textDoc(text: string, picture?: { assetId: string; alt: string } | null): Doc {
+export function textDoc(text: string, picture?: Picture | null): Doc {
   const paragraphs = text.split(/\n{2,}/).map(part => part.trim()).filter(Boolean)
     .map(part => ({ type: 'paragraph', content: [{ type: 'text', text: part }] }));
   return { type: 'doc', content: [...paragraphs, ...(picture ? [{ type: 'image', attrs: { assetId: picture.assetId, alt: picture.alt, width: 100 } }] : [])] };
 }
 
+type Node = { type?: string; text?: string; attrs?: Record<string, unknown>; content?: Node[] };
+/** The text of a document written here (paragraphs separated by an empty line). */
+export function docText(doc: unknown): string {
+  const flat = (node: Node): string => node.text ?? (node.content ?? []).map(flat).join('');
+  return ((doc as Node | null)?.content ?? []).filter(node => node.type !== 'image').map(flat).filter(Boolean).join('\n\n');
+}
+export function docPicture(doc: unknown): Picture | null {
+  const image = ((doc as Node | null)?.content ?? []).find(node => node.type === 'image');
+  return image?.attrs?.['assetId'] ? { assetId: String(image.attrs['assetId']), alt: String(image.attrs['alt'] ?? '') } : null;
+}
+
 /** One multiple-choice question in the content service's body format (one part, single answer). */
-export function questionBody(stem: string, choices: string[], correct: number, picture?: { assetId: string; alt: string } | null) {
+export function questionBody(stem: string, choices: string[], correct: number, picture?: Picture | null) {
   return {
     stem: textDoc(stem, picture),
     parts: [{ id: 'a', points: 1, interaction: { type: 'single', correct: `c${correct}`,
       choices: choices.map((text, i) => ({ id: `c${i}`, content: textDoc(text) })) } }]
   };
 }
+/** An open-ended question: the teacher reads and scores the answer. */
+export function essayBody(stem: string, maxWords: number | null, picture?: Picture | null) {
+  return { stem: textDoc(stem, picture), parts: [{ id: 'a', points: 1, interaction: { type: 'essay', ...(maxWords ? { maxWords } : {}) } }] };
+}
+/** A lesson page of one text block (with an optional picture) and what the student learns in it. */
+export function lessonBody(objectives: string, text: string, picture?: Picture | null) {
+  return { ...(objectives.trim() ? { objectives: textDoc(objectives) } : {}), blocks: [{ id: 'b1', type: 'text', content: textDoc(text, picture) }] };
+}
+
+/** Reads a body written here back into the form; null for anything richer (written in the studio). */
+export function readBody(type: string, body: unknown): ContentForm | null {
+  const empty: ContentForm = { kind: 'choice', text: '', picture: null, choices: ['', '', '', ''], correct: 0, maxWords: null, objectives: '' };
+  const value = (body ?? {}) as { stem?: unknown; parts?: { interaction?: { type?: string; correct?: string; maxWords?: number; choices?: { id: string; content: unknown }[] } }[];
+    objectives?: unknown; blocks?: { type?: string; content?: unknown }[] };
+  if (type === 'Lesson') {
+    const blocks = value.blocks ?? [];
+    if (blocks.some(block => block.type !== 'text')) return null;
+    return { ...empty, kind: 'lesson', text: blocks.map(block => docText(block.content)).filter(Boolean).join('\n\n'),
+      picture: blocks.map(block => docPicture(block.content)).find(Boolean) ?? null, objectives: docText(value.objectives) };
+  }
+  if (type !== 'Question' || value.parts?.length !== 1) return null;
+  const interaction = value.parts[0].interaction ?? {};
+  const base = { ...empty, text: docText(value.stem), picture: docPicture(value.stem) };
+  if (interaction.type === 'essay') return { ...base, kind: 'essay', maxWords: interaction.maxWords ?? null };
+  if (interaction.type !== 'single' || !interaction.choices?.length) return null;
+  return { ...base, kind: 'choice', choices: interaction.choices.map(choice => docText(choice.content)),
+    correct: Math.max(0, interaction.choices.findIndex(choice => choice.id === interaction.correct)) };
+}
 
 /**
- * ADR-004 L4.2: İçeriklerim. A teacher writes multiple-choice questions in their own library, places them on a topic and an
- * outcome, publishes them without review (their students see them on the topic as "Öğretmeninden"), offers them to the
- * platform, and uploads pictures and PDF documents. Everything goes to /api/content/v1/teacher (only the teacher's library).
+ * ADR-004 L4.2: İçeriklerim. A teacher writes multiple-choice and open-ended questions and lesson pages in their own library,
+ * places them on a topic, edits them, publishes them without review (their students see them on the topic as "Öğretmeninden"),
+ * offers them to the platform, and adds a picture. Everything goes to /api/content/v1/teacher (only the teacher's library).
  */
 @Component({
   selector: 'staff-teacher-content', standalone: true, imports: [FormsModule],
   template: `<section class="tc" aria-labelledby="tc-title">
     <h3 id="tc-title">İçeriklerim</h3>
-    <p class="lp-muted">Yazdığınız sorular incelemeye gitmeden yayımlanır; yalnız sizin öğrencileriniz konu sayfasında "Öğretmeninden" bölümünde görür.
+    <p class="lp-muted">Yazdıklarınız incelemeye gitmeden yayımlanır; yalnız sizin öğrencileriniz konu sayfasında "Öğretmeninden" bölümünde görür.
       Beğendiklerinizi platforma önerebilirsiniz; editörler inceleyip herkese açabilir.</p>
     @if (error()) { <p class="lp-alert" role="alert">{{ error() }}</p> }
     @if (message()) { <p class="lp-ok" role="status">{{ message() }}</p> }
@@ -55,53 +105,74 @@ export function questionBody(stem: string, choices: string[], correct: number, p
 
     <table class="lp-table"><thead><tr><th scope="col">İçerik</th><th scope="col">Tür</th><th scope="col">Durum</th><th scope="col"></th></tr></thead><tbody>
       @for (item of items(); track item.id) {
-        <tr><td>{{ item.title }}</td><td>{{ typeName(item.type) }}</td><td>{{ statusName(state(item)) }}</td>
+        <tr [attr.aria-current]="editing()?.id === item.id ? 'true' : null"><td>{{ item.title }}</td><td>{{ typeName(item.type) }}</td><td>{{ statusText(item) }}</td>
           <td class="lp-actions">
-            @if (state(item) === 'Draft') { <button type="button" class="lp-primary" [disabled]="busy()" (click)="act(item, 'publish')">Yayımla</button> }
-            @if (state(item) === 'Published') {
-              <button type="button" [disabled]="busy()" (click)="act(item, 'suggest')">Platforma öner</button>
-              <button type="button" [disabled]="busy()" (click)="act(item, 'retire')">Yayından kaldır</button>
+            @if (!item.isRetired) {
+              <button type="button" [disabled]="busy()" (click)="edit(item)">Düzenle</button>
+              @if (item.latestStatus === 'Draft') { <button type="button" class="lp-primary" [disabled]="busy()" (click)="act(item, 'publish')">Yayımla</button> }
+              @if (item.publishedVersionNo) {
+                <button type="button" [disabled]="busy()" (click)="act(item, 'suggest')">Platforma öner</button>
+                <button type="button" [disabled]="busy()" (click)="act(item, 'retire')">Yayından kaldır</button>
+              }
             }
           </td></tr>
-      } @empty { <tr><td colspan="4" class="lp-muted">Henüz içeriğiniz yok. Aşağıdan ilk sorunuzu yazın.</td></tr> }
+      } @empty { <tr><td colspan="4" class="lp-muted">Henüz içeriğiniz yok. Aşağıdan ilk içeriğinizi yazın.</td></tr> }
     </tbody></table>
 
-    <form class="lp-card tc-form" (ngSubmit)="create()" aria-labelledby="tc-new">
-      <h4 id="tc-new">Yeni soru</h4>
+    <form class="lp-card tc-form" (ngSubmit)="save()" aria-labelledby="tc-new" data-testid="content-form">
+      <div class="lp-actions"><h4 id="tc-new">{{ editing() ? 'Düzenle: ' + editing()!.title : 'Yeni içerik' }}</h4><span class="lp-space"></span>
+        @if (editing()) { <button type="button" (click)="reset()">Vazgeç</button> }</div>
+      <label>Tür<select name="kind" [(ngModel)]="form.kind" [disabled]="!!editing()">
+        @for (k of kinds; track k) { <option [value]="k">{{ kindName(k) }}</option> }</select></label>
       <div class="tc-row">
         <label>Ders<select name="lesson" required [ngModel]="lessonId()" (ngModelChange)="openLesson($event)">
           <option value="" disabled>Ders seçin</option>@for (l of lessons(); track l.id) { <option [value]="l.id">{{ lessonName(l) }}</option> }</select></label>
         <label>Konu<select name="topic" required [ngModel]="topicId()" (ngModelChange)="topicId.set($event); outcomeId = ''" [disabled]="!tree()">
           <option value="" disabled>Konu seçin</option>@for (t of tree()?.topics ?? []; track t.id) { <option [value]="t.id">{{ t.name }}</option> }</select></label>
-        <label>Kazanım<select name="outcome" required [(ngModel)]="outcomeId" [disabled]="!topicId()">
-          <option value="" disabled>Kazanım seçin</option>@for (o of outcomes(); track o.id) { <option [value]="o.id">{{ o.code }} {{ o.name }}</option> }</select></label>
-        <label>Zorluk<select name="difficulty" [(ngModel)]="difficulty">
-          @for (d of [1, 2, 3, 4, 5]; track d) { <option [ngValue]="d">{{ d }}{{ d === 1 ? ' (kolay)' : d === 5 ? ' (zor)' : '' }}</option> }</select></label>
+        <label>Kazanım{{ form.kind === 'lesson' ? ' (isteğe bağlı)' : '' }}<select name="outcome" [required]="form.kind !== 'lesson'" [(ngModel)]="outcomeId" [disabled]="!topicId()">
+          <option value="">{{ form.kind === 'lesson' ? 'Kazanım yok' : 'Kazanım seçin' }}</option>@for (o of outcomes(); track o.id) { <option [value]="o.id">{{ o.code }} {{ o.name }}</option> }</select></label>
+        @if (form.kind !== 'lesson') {
+          <label>Zorluk<select name="difficulty" [(ngModel)]="difficulty">
+            @for (d of [1, 2, 3, 4, 5]; track d) { <option [ngValue]="d">{{ d }}{{ d === 1 ? ' (kolay)' : d === 5 ? ' (zor)' : '' }}</option> }</select></label>
+        }
       </div>
       <label>Başlık<input name="title" maxlength="200" required [(ngModel)]="title" placeholder="Örn. Kesirlerle toplama 1"></label>
-      <label>Soru metni<textarea name="stem" rows="4" required [(ngModel)]="stem"></textarea></label>
+      @if (form.kind === 'lesson') {
+        <label>Bu derste öğrenci ne öğrenir? (isteğe bağlı)<textarea name="objectives" rows="2" [(ngModel)]="form.objectives"></textarea></label>
+      }
+      <label>{{ form.kind === 'lesson' ? 'Ders metni' : 'Soru metni' }}<textarea name="stem" [rows]="form.kind === 'lesson' ? 10 : 4" required [(ngModel)]="form.text" aria-describedby="tc-text-hint"></textarea></label>
+      <small id="tc-text-hint" class="lp-muted">Paragrafları boş bir satırla ayırın.</small>
       <div class="tc-row">
         <label>Görsel (isteğe bağlı)<input type="file" name="picture" accept="image/png,image/jpeg,image/gif,image/webp" (change)="upload($event)"></label>
-        @if (picture()) { <label>Görselin açıklaması<input name="alt" maxlength="200" required [(ngModel)]="pictureAlt" placeholder="Görselde ne var?"></label> }
-      </div>
-      <fieldset><legend>Şıklar (doğru olanı işaretleyin)</legend>
-        @for (c of choices; track $index; let i = $index) {
-          <div class="tc-choice"><input type="radio" name="correct" [id]="'c' + i" [value]="i" [(ngModel)]="correct" [attr.aria-label]="'Şık ' + letter(i) + ' doğru'">
-            <label [for]="'c' + i">{{ letter(i) }})</label><input [name]="'choice' + i" required [(ngModel)]="choices[i]" [attr.aria-label]="'Şık ' + letter(i)"></div>
+        @if (form.picture) {
+          <label>Görselin açıklaması<input name="alt" maxlength="200" required [(ngModel)]="form.picture.alt" placeholder="Görselde ne var?"></label>
+          <div><button type="button" (click)="form.picture = null">Görseli kaldır</button></div>
         }
-        <div class="lp-actions">
-          @if (choices.length < 5) { <button type="button" (click)="choices.push('')">Şık ekle</button> }
-          @if (choices.length > 2) { <button type="button" (click)="removeChoice()">Son şıkkı sil</button> }
-        </div>
-      </fieldset>
-      <div class="lp-actions"><button type="submit" class="lp-primary" [disabled]="busy() || !ready()">Taslak olarak kaydet</button>
-        <button type="button" [disabled]="busy() || !ready()" (click)="create(true)">Kaydet ve yayımla</button></div>
+      </div>
+      @if (form.kind === 'choice') {
+        <fieldset><legend>Şıklar (doğru olanı işaretleyin)</legend>
+          @for (c of form.choices; track $index; let i = $index) {
+            <div class="tc-choice"><input type="radio" name="correct" [id]="'c' + i" [value]="i" [(ngModel)]="form.correct" [attr.aria-label]="'Şık ' + letter(i) + ' doğru'">
+              <label [for]="'c' + i">{{ letter(i) }})</label><input [name]="'choice' + i" required [(ngModel)]="form.choices[i]" [attr.aria-label]="'Şık ' + letter(i)"></div>
+          }
+          <div class="lp-actions">
+            @if (form.choices.length < 5) { <button type="button" (click)="form.choices.push('')">Şık ekle</button> }
+            @if (form.choices.length > 2) { <button type="button" (click)="removeChoice()">Son şıkkı sil</button> }
+          </div>
+        </fieldset>
+      }
+      @if (form.kind === 'essay') {
+        <label>En çok kaç sözcük? (isteğe bağlı)<input type="number" name="maxWords" min="1" max="5000" [(ngModel)]="form.maxWords"></label>
+        <p class="lp-muted">Açık uçlu soruyu bilgisayar puanlamaz; öğrenci cevabını size gösterir.</p>
+      }
+      <div class="lp-actions"><button type="submit" class="lp-primary" [disabled]="busy() || !ready()">{{ editing() ? 'Değişiklikleri taslak olarak kaydet' : 'Taslak olarak kaydet' }}</button>
+        <button type="button" [disabled]="busy() || !ready()" (click)="save(true)">Kaydet ve yayımla</button></div>
     </form>
   </section>`,
   styles: [LEARNING_PANEL_STYLES, `.tc{display:grid;gap:12px;margin-top:16px}.tc-form{display:grid;gap:10px}.tc-form label{display:grid;gap:4px}
-    .tc-row{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}
+    .tc-row{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));align-items:end}
     .tc-choice{display:grid;grid-template-columns:auto auto 1fr;gap:8px;align-items:center;margin-bottom:6px}
-    fieldset{border:1px solid var(--ds-line);border-radius:8px;padding:10px}`]
+    fieldset{border:1px solid var(--ds-line);border-radius:8px;padding:10px}tr[aria-current]{background:var(--ds-soft)}h4{margin:0}`]
 })
 export class TeacherContentComponent {
   private readonly http = inject(HttpClient);
@@ -112,13 +183,15 @@ export class TeacherContentComponent {
   readonly lessonId = signal('');
   readonly tree = signal<LessonTree | null>(null);
   readonly topicId = signal('');
-  readonly picture = signal<Asset | null>(null);
+  /** The item being edited; null while a new one is written. */
+  readonly editing = signal<ItemDetail | null>(null);
   readonly busy = signal(false);
   readonly error = signal('');
   readonly message = signal('');
   readonly outcomes = computed(() => (this.tree()?.outcomes ?? []).filter(o => !this.topicId() || o.topicIds.includes(this.topicId())));
-  title = ''; stem = ''; outcomeId = ''; difficulty = 3; correct = 0; pictureAlt = '';
-  choices: string[] = ['', '', '', ''];
+  readonly kinds: ContentKind[] = ['choice', 'essay', 'lesson'];
+  form: ContentForm = blank();
+  title = ''; outcomeId = ''; difficulty = 3;
 
   constructor() {
     this.load();
@@ -126,51 +199,98 @@ export class TeacherContentComponent {
   }
 
   typeName(type: string): string { return TYPE[type] ?? type; }
-  state(item: ItemRow): string { return item.isRetired ? 'Retired' : item.latestStatus; }
-  statusName(status: string): string { return STATUS[status] ?? status; }
+  kindName(kind: ContentKind): string { return KIND[kind]; }
+  statusText(item: ItemRow): string {
+    if (item.isRetired) return STATUS['Retired'];
+    if (item.publishedVersionNo && item.latestStatus === 'Draft') return 'Yayında; yayımlanmamış değişiklik var';
+    return STATUS[item.latestStatus] ?? item.latestStatus;
+  }
   lessonName(l: LessonOption): string { return [l.examCode, l.grade ? `${l.grade}. sınıf` : null, l.name].filter(Boolean).join(', '); }
   letter(i: number): string { return 'ABCDE'[i]; }
   mb(bytes: number): string { return (bytes / 1024 / 1024).toLocaleString('tr-TR', { maximumFractionDigits: 1 }); }
-  removeChoice(): void { this.choices.pop(); if (this.correct >= this.choices.length) this.correct = 0; }
+  removeChoice(): void { this.form.choices.pop(); if (this.form.correct >= this.form.choices.length) this.form.correct = 0; }
   ready(): boolean {
-    return !!this.title.trim() && !!this.stem.trim() && !!this.outcomeId && !!this.topicId() && this.choices.every(c => c.trim())
-      && (!this.picture() || !!this.pictureAlt.trim());
+    const f = this.form;
+    return !!this.title.trim() && !!f.text.trim() && !!this.topicId() && (f.kind === 'lesson' || !!this.outcomeId)
+      && (f.kind !== 'choice' || f.choices.every(c => c.trim())) && (!f.picture || !!f.picture.alt.trim());
   }
 
-  openLesson(id: string): void {
+  openLesson(id: string): Promise<void> {
     this.lessonId.set(id); this.topicId.set(''); this.outcomeId = ''; this.tree.set(null);
-    this.http.get<LessonTree>(`${this.root}/curriculum/lessons/${id}/tree`).subscribe({ next: t => this.tree.set(t), error: e => this.error.set(problemText(e)) });
+    return firstValueFrom(this.http.get<LessonTree>(`${this.root}/curriculum/lessons/${id}/tree`)).then(t => this.tree.set(t), e => this.error.set(problemText(e)));
   }
 
   upload(event: Event): void {
     const file = (event.target as HTMLInputElement).files?.[0];
     if (!file) return;
-    const form = new FormData(); form.append('file', file);
-    this.run(this.http.post<Asset>(`${this.root}/assets`, form), asset => { this.picture.set(asset); this.message.set('Görsel yüklendi; bir açıklama yazın.'); this.load(); });
+    const data = new FormData(); data.append('file', file);
+    this.run(this.http.post<{ id: string }>(`${this.root}/assets`, data), asset => {
+      this.form.picture = { assetId: asset.id, alt: '' }; this.message.set('Görsel yüklendi; bir açıklama yazın.'); this.load();
+    });
   }
 
-  create(publish = false): void {
+  /** Opens an item in the form. One written in the studio with a richer body is not edited here. */
+  async edit(item: ItemRow): Promise<void> {
+    this.busy.set(true); this.error.set(''); this.message.set('');
+    try {
+      const detail = await firstValueFrom(this.http.get<ItemDetail>(`${this.root}/items/${item.id}`));
+      const form = readBody(detail.type, detail.working.body);
+      if (!form) { this.error.set('Bu içerik burada düzenlenemiyor; yalnız bu ekranda yazılan sorular ve ders sayfaları düzenlenir.'); return; }
+      const place = detail.classification.classification;
+      if (place.lessonId) await this.openLesson(place.lessonId);
+      this.topicId.set(place.topicId ?? '');
+      this.outcomeId = place.outcomes.find(o => o.role === 'Primary')?.nodeId ?? '';
+      this.difficulty = place.difficulty ?? 3;
+      this.form = form; this.title = detail.title; this.editing.set(detail);
+    } catch (e) { this.error.set(problemText(e)); } finally { this.busy.set(false); }
+  }
+
+  /** Saves a new item or the edited one as a draft; with publish, the draft goes live at once. */
+  async save(publish = false): Promise<void> {
     const tree = this.tree(); const topic = tree?.topics.find(t => t.id === this.topicId());
-    if (!tree || !topic) return;
-    const picture = this.picture();
-    const body = questionBody(this.stem.trim(), this.choices.map(c => c.trim()), this.correct, picture ? { assetId: picture.id, alt: this.pictureAlt.trim() } : null);
+    if (!tree || !topic || !this.ready() || this.busy()) return;
+    const f = this.form; const picture = f.picture ? { assetId: f.picture.assetId, alt: f.picture.alt.trim() } : null;
+    const body = f.kind === 'lesson' ? lessonBody(f.objectives, f.text.trim(), picture)
+      : f.kind === 'essay' ? essayBody(f.text.trim(), f.maxWords, picture)
+      : questionBody(f.text.trim(), f.choices.map(c => c.trim()), f.correct, picture);
+    const question = f.kind !== 'lesson';
     const classification = {
       examCodes: tree.lesson.examCode ? [tree.lesson.examCode] : [], grade: tree.lesson.grade, lessonId: tree.lesson.id, unitId: topic.unitId, topicId: topic.id,
-      outcomes: [{ nodeId: this.outcomeId, role: 'Primary' }], difficulty: this.difficulty, purpose: 'Practice', keywords: []
+      outcomes: this.outcomeId ? [{ nodeId: this.outcomeId, role: 'Primary' }] : [], difficulty: question ? this.difficulty : null,
+      purpose: question ? 'Practice' : null, keywords: []
     };
-    this.run(this.http.post<ItemRow>(`${this.root}/items`, { libraryId: '00000000-0000-0000-0000-000000000000', type: 'Question', title: this.title.trim(), schemaVersion: 1, body, classification }),
-      created => {
-        this.reset();
-        if (publish) this.act(created, 'publish'); else { this.message.set('Taslak kaydedildi.'); this.load(); }
-      });
+    const title = this.title.trim();
+    this.busy.set(true); this.error.set(''); this.message.set('');
+    try {
+      let item = this.editing();
+      if (!item) {
+        item = await firstValueFrom(this.http.post<ItemDetail>(`${this.root}/items`, { libraryId: '00000000-0000-0000-0000-000000000000',
+          type: question ? 'Question' : 'Lesson', title, schemaVersion: 1, body, classification }));
+      } else {
+        const put = (path: string, payload: object) => firstValueFrom(this.http.put<ItemDetail>(`${this.root}/items/${item!.id}/${path}`, { revision: item!.revision, ...payload }));
+        // A published item gets a new draft first; the published version stays live until the draft is published.
+        if (item.working.version.status !== 'Draft')
+          item = await firstValueFrom(this.http.post<ItemDetail>(`${this.root}/items/${item.id}/actions/new-draft`, { revision: item.revision }));
+        item = await put('draft', { schemaVersion: 1, body });
+        if (item.title !== title) item = await put('details', { title, sourceKind: item.sourceKind, sourceUrl: item.sourceUrl, license: item.license });
+        item = await put('classification', { classification });
+      }
+      if (publish) await firstValueFrom(this.http.post<ItemDetail>(`${this.root}/items/${item.id}/actions/publish`, { revision: item.revision }));
+      this.reset();
+      this.message.set(publish ? 'Yayımlandı; öğrencileriniz konu sayfasında görür.' : 'Taslak kaydedildi. Yayımlayana kadar öğrencileriniz görmez.');
+    } catch (e) { this.error.set(problemText(e)); } finally { this.busy.set(false); this.load(); }
   }
 
   act(item: ItemRow, action: 'publish' | 'suggest' | 'retire'): void {
+    if (action === 'retire' && !globalThis.confirm?.(`"${item.title}" yayından kaldırılsın mı? Öğrencileriniz artık görmez ve bu geri alınamaz.`)) return;
     const done: Record<string, string> = { publish: 'Yayımlandı; öğrencileriniz konu sayfasında görür.', suggest: 'Platforma önerildi; editörler inceleyecek.', retire: 'Yayından kaldırıldı.' };
-    this.run(this.http.post<ItemRow>(`${this.root}/items/${item.id}/actions/${action}`, { revision: item.revision }), () => { this.message.set(done[action]); this.load(); });
+    this.run(this.http.post<ItemDetail>(`${this.root}/items/${item.id}/actions/${action}`, { revision: item.revision }), () => {
+      if (this.editing()?.id === item.id) this.reset();
+      this.message.set(done[action]); this.load();
+    });
   }
 
-  private reset(): void { this.title = ''; this.stem = ''; this.choices = ['', '', '', '']; this.correct = 0; this.picture.set(null); this.pictureAlt = ''; }
+  reset(): void { this.title = ''; this.form = { ...blank(), kind: this.form.kind }; this.editing.set(null); }
 
   private load(): void {
     this.http.get<LibrarySummary>(`${this.root}/library`).subscribe({ next: s => this.summary.set(s), error: e => this.error.set(problemText(e)) });
@@ -182,6 +302,8 @@ export class TeacherContentComponent {
     request.subscribe({ next: value => { this.busy.set(false); next(value); }, error: e => { this.busy.set(false); this.error.set(problemText(e)); } });
   }
 }
+
+function blank(): ContentForm { return { kind: 'choice', text: '', picture: null, choices: ['', '', '', ''], correct: 0, maxWords: null, objectives: '' }; }
 
 /** The service's own Turkish message (body issues listed) or a sentence to act on. */
 function problemText(error: unknown): string {

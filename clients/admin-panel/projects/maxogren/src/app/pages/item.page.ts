@@ -3,7 +3,8 @@ import { FormsModule } from '@angular/forms';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { RouterLink } from '@angular/router';
 import { RichViewComponent } from '../../../../../src/app/features/content-studio/rich-view';
-import { ItemDelivery, LearningApi, MediaLink, Note, REPORT_REASONS } from '../learning-api';
+import { ItemDelivery, LearningApi, MediaLink, Note, REPORT_REASONS, TeacherAnswerCheck } from '../learning-api';
+import { QuestionPlayerComponent, Responses } from '../question-player';
 import { problem } from '../session';
 
 /** Seconds counted between two study reports (the server counts at most five minutes of one). */
@@ -14,7 +15,7 @@ const REPORT_EVERY_MS = 30_000;
  * study record: where the video stopped, time spent, finished. Notes may carry the video's second.
  */
 @Component({
-  selector: 'mo-item', standalone: true, imports: [FormsModule, RouterLink, RichViewComponent],
+  selector: 'mo-item', standalone: true, imports: [FormsModule, RouterLink, RichViewComponent, QuestionPlayerComponent],
   template: `@if (item(); as it) {
       <nav class="crumbs" aria-label="Konum"><a [routerLink]="['/konu', it.topicId]">Konuya dön</a></nav>
       <div class="row head"><h1>{{ it.content.title }}</h1><span class="spacer"></span>
@@ -50,6 +51,18 @@ const REPORT_EVERY_MS = 30_000;
             }
             @case ('Html5Activity') { @if (sandboxUrl(); as url) { <iframe class="activity" [src]="url" sandbox="allow-scripts" title="Etkileşimli etkinlik"></iframe> } }
             @case ('H5P') { @if (sandboxUrl(); as url) { <iframe class="activity" [src]="url" sandbox="allow-scripts" title="Etkileşimli etkinlik"></iframe> } }
+            @case ('Question') {
+              <div class="reading">
+                <mo-question [value]="body()" [responses]="answers()" key="tq" [resolve]="resolver" (changed)="answers.set($event); check.set(null)" />
+                @if (ogretmen()) {
+                  <div class="row actions"><button type="button" class="primary" [disabled]="checking() || !answered()" (click)="checkAnswer(it)">Cevabımı kontrol et</button></div>
+                  @if (check(); as c) {
+                    <p role="status" [class.ok]="c.correct" [class.alert]="!c.correct && !c.needsManual" data-testid="answer-check">
+                      {{ c.needsManual ? 'Bu soruyu öğretmenin değerlendirir. Cevabını ona gösterebilirsin.' : c.correct ? 'Doğru!' : 'Olmadı. Bir daha düşün ve yeniden dene.' }}</p>
+                  }
+                }
+              </div>
+            }
             @case ('Lesson') {
               <div class="reading">
                 @if (body()['objectives']) { <div class="objectives"><h2>Bu derste</h2><app-rich-view [doc]="body()['objectives']" [resolve]="resolver" /></div> }
@@ -74,7 +87,7 @@ const REPORT_EVERY_MS = 30_000;
           }
           @if (body()['description']) { <div class="reading description"><app-rich-view [doc]="body()['description']" [resolve]="resolver" /></div> }
           <div class="row actions">
-            @if (it.content.type !== 'Video' && it.content.type !== 'Audio') {
+            @if (!ogretmen() && it.content.type !== 'Video' && it.content.type !== 'Audio') {
               <button type="button" class="primary" (click)="report(true)" [disabled]="completed()">{{ completed() ? 'Bitirdin' : 'Bitirdim' }}</button>
             } @else if (completed()) { <span class="chip done">Bitirdin</span> }
             <span class="spacer"></span>
@@ -126,6 +139,11 @@ export class ItemPage {
   readonly ogretmen = input<string | undefined>();
   readonly item = signal<ItemDelivery | null>(null);
   readonly reporting = signal(false);
+  /** A teacher's question: the student's answer and what the server said about it. */
+  readonly answers = signal<Responses>({});
+  readonly check = signal<TeacherAnswerCheck | null>(null);
+  readonly checking = signal(false);
+  readonly answered = computed(() => Object.keys(this.answers()).length > 0);
   readonly reported = signal(false);
   readonly reasons = REPORT_REASONS;
   reportReason = ''; reportNote = '';
@@ -203,6 +221,16 @@ export class ItemPage {
   }
 
   /** Reports time spent since the last report, the position, and whether the student finished. */
+  checkAnswer(it: ItemDelivery): void {
+    const topic = this.ogretmen();
+    if (!topic) return;
+    this.checking.set(true); this.error.set('');
+    this.api.checkTeacherAnswer(topic, it.content.contentId, this.answers()).subscribe({
+      next: c => { this.checking.set(false); this.check.set(c); },
+      error: e => { this.checking.set(false); this.error.set(problem(e, 'Cevabın kontrol edilemedi.')); }
+    });
+  }
+
   sendReport(it: ItemDelivery): void {
     this.api.reportContent(it.content.contentId, it.content.versionNo, this.reportReason, this.reportNote.trim()).subscribe({
       next: () => { this.reporting.set(false); this.reported.set(true); this.reportReason = ''; this.reportNote = ''; },
@@ -256,6 +284,7 @@ export class ItemPage {
 
   private load(id: string): void {
     this.item.set(null); this.error.set(''); this.completed.set(false); this.documentUrl.set(null); this.card.set(0);
+    this.answers.set({}); this.check.set(null);
     this.lastReport = Date.now();
     const teacherTopic = this.ogretmen();
     if (teacherTopic) {

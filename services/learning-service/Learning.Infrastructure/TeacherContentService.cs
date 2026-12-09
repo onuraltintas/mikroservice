@@ -30,6 +30,14 @@ public sealed class TeacherContentService(LearningDbContext db, IContentCatalog 
         return new TeacherItemDelivery(topicId, delivered, media?.Assets ?? Array.Empty<ContentMediaLink>());
     }
 
+    public async Task<TeacherAnswerCheck?> CheckAsync(Guid studentId, Guid topicId, Guid contentId, TeacherAnswerRequest request, CancellationToken cancellationToken)
+    {
+        var item = (await TopicItemsAsync(studentId, topicId, cancellationToken)).FirstOrDefault(row => row.ContentId == contentId);
+        if (item is null || item.Type != "Question" || request.Response.ValueKind != System.Text.Json.JsonValueKind.Object) return null;
+        var score = await content.ScoreAsync(item.ContentId, item.VersionNo, request.Response, null, record: false, cancellationToken);
+        return score is null ? null : new TeacherAnswerCheck(score.Score, score.Max, score.NeedsManual, !score.NeedsManual && score.Max > 0 && score.Score >= score.Max);
+    }
+
     public async Task<ReportView> ReportAsync(Guid studentId, ReportRequest request, CancellationToken cancellationToken)
     {
         if (request.ContentId == Guid.Empty || request.VersionNo < 1)
