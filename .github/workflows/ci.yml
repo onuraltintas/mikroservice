@@ -1058,6 +1058,7 @@ jobs:
         env:
           CONTENT_DB_PASSWORD: ci-content-only
           CONTENT_MINIO_PASSWORD: ci-content-minio-only
+          CONTENT_SANDBOX_KEY: ci-content-sandbox-signing-key-0123456789
           # The production check below reads docker-compose.production.yml, which needs these.
           DATAPROTECTION_CERTIFICATE_HOST_PATH: ${{ runner.temp }}/dataprotection-ci.pfx
           DATAPROTECTION_CERTIFICATE_PASSWORD: ci-config-only

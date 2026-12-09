@@ -48,6 +48,11 @@
                 "glob": "index.css",
                 "input": "node_modules/ketcher-react/dist",
                 "output": "vendor/ketcher"
+              },
+              {
+                "glob": "**/*",
+                "input": "node_modules/h5p-standalone/dist",
+                "output": "vendor/h5p"
               }
             ],
             "styles": [

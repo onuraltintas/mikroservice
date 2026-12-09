@@ -27,7 +27,11 @@ public static class ContentBodies
             case (ContentType.Audio, 1): return MediaBodies.Audio(node);
             case (ContentType.Document, 1): return MediaBodies.Document(node);
             case (ContentType.Lesson, 1): return MediaBodies.Lesson(node);
-            case (ContentType.Video or ContentType.Audio or ContentType.Document or ContentType.Lesson, _):
+            case (ContentType.Html5Activity, 1): return ActivityBodies.Html5(node);
+            case (ContentType.H5P, 1): return ActivityBodies.H5P(node);
+            case (ContentType.Game, 1): return ActivityBodies.Game(node);
+            case (ContentType.Video or ContentType.Audio or ContentType.Document or ContentType.Lesson
+                or ContentType.Html5Activity or ContentType.H5P or ContentType.Game, _):
                 return Unknown(type, schemaVersion);
             default:
                 return new BodyIssueList();

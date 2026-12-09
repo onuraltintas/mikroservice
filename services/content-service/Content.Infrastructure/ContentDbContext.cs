@@ -21,6 +21,7 @@ public sealed class ContentDbContext(DbContextOptions<ContentDbContext> options)
     public DbSet<ContentAsset> Assets => Set<ContentAsset>();
     public DbSet<AssessmentTemplate> Templates => Set<AssessmentTemplate>();
     public DbSet<MediaJob> MediaJobs => Set<MediaJob>();
+    public DbSet<ContentPackage> Packages => Set<ContentPackage>();
 
     /// <summary>The statuses of a version that is still open for editing or review; one per item at most.</summary>
     public const string OpenVersionFilter = "\"Status\" IN ('Draft', 'InReview', 'Approved')";
@@ -139,6 +140,19 @@ public sealed class ContentDbContext(DbContextOptions<ContentDbContext> options)
             entity.HasIndex(job => job.AssetId).IsUnique();
             entity.HasIndex(job => new { job.Status, job.CreatedAt });
             entity.HasOne<ContentAsset>().WithMany().HasForeignKey(job => job.AssetId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // ADR-002 F4: unpacked activity packages (one per ZIP asset).
+        modelBuilder.Entity<ContentPackage>(entity =>
+        {
+            entity.ToTable("packages");
+            entity.HasKey(package => package.AssetId);
+            entity.Property(package => package.AssetId).ValueGeneratedNever();
+            entity.Property(package => package.Kind).HasConversion<string>().HasMaxLength(10);
+            entity.Property(package => package.EntryFile).HasMaxLength(PackageRules.MaxPathLength).IsRequired();
+            entity.Property(package => package.MainLibrary).HasMaxLength(100);
+            entity.Property(package => package.Title).HasMaxLength(200);
+            entity.HasOne<ContentAsset>().WithOne().HasForeignKey<ContentPackage>(package => package.AssetId).OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

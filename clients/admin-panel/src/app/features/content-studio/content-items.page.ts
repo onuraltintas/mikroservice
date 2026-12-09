@@ -7,7 +7,7 @@ import { ContentItemPage, ContentLibrary, ContentMe, ContentStatus, ContentStudi
 import { STUDIO_STYLES, problemText } from './studio-ui';
 
 const TYPE_LABELS: Record<string, string> = { Question: 'Soru', Stimulus: 'Ortak metin', AssessmentForm: 'Test / deneme', Video: 'Video', Audio: 'Ses',
-  Document: 'PDF', Lesson: 'Ders sayfası' };
+  Document: 'PDF', Lesson: 'Ders sayfası', Html5Activity: 'HTML5 etkinlik', H5P: 'H5P', Game: 'Oyun' };
 
 /** ADR-002 F1: İçerik Stüdyosu's question list. The filters stay in the address so a list can be shared or come back to. */
 @Component({
@@ -19,7 +19,9 @@ const TYPE_LABELS: Record<string, string> = { Question: 'Soru', Stimulus: 'Ortak
         @if (me()?.canManageLibraries) { <a class="button" routerLink="/dashboard/icerik/sablonlar">Şablonlar</a> }
         <details class="more"><summary class="button">Yeni içerik…</summary><div class="menu">
           <a routerLink="/dashboard/icerik/yeni" [queryParams]="{ tur: 'video' }">Video</a><a routerLink="/dashboard/icerik/yeni" [queryParams]="{ tur: 'ses' }">Ses / podcast</a>
-          <a routerLink="/dashboard/icerik/yeni" [queryParams]="{ tur: 'belge' }">PDF belge</a><a routerLink="/dashboard/icerik/yeni" [queryParams]="{ tur: 'ders-sayfasi' }">Ders sayfası</a></div></details>
+          <a routerLink="/dashboard/icerik/yeni" [queryParams]="{ tur: 'belge' }">PDF belge</a><a routerLink="/dashboard/icerik/yeni" [queryParams]="{ tur: 'ders-sayfasi' }">Ders sayfası</a>
+          <a routerLink="/dashboard/icerik/yeni" [queryParams]="{ tur: 'h5p' }">H5P etkinliği</a><a routerLink="/dashboard/icerik/yeni" [queryParams]="{ tur: 'html5' }">HTML5 etkinliği</a>
+          <a routerLink="/dashboard/icerik/yeni" [queryParams]="{ tur: 'oyun' }">Oyun (şablon)</a></div></details>
         <a class="button" routerLink="/dashboard/icerik/yeni" [queryParams]="{ tur: 'test' }">Yeni test</a>
         <a class="button" routerLink="/dashboard/icerik/yeni" [queryParams]="{ tur: 'ortak-metin' }">Yeni ortak metin</a>
         <a class="button primary" routerLink="/dashboard/icerik/yeni">Yeni soru</a>
@@ -30,7 +32,8 @@ const TYPE_LABELS: Record<string, string> = { Question: 'Soru', Stimulus: 'Ortak
       <label>Kütüphane<select name="lib" [(ngModel)]="filters.libraryId"><option [ngValue]="null">Hepsi</option>
         @for (l of libraries(); track l.id) { <option [ngValue]="l.id">{{ l.name }}</option> }</select></label>
       <label>Tür<select name="type" [(ngModel)]="filters.type"><option value="Question">Sorular</option><option value="Stimulus">Ortak metinler</option><option value="AssessmentForm">Testler ve denemeler</option>
-        <option value="Video">Videolar</option><option value="Audio">Ses ve podcast</option><option value="Document">PDF belgeler</option><option value="Lesson">Ders sayfaları</option></select></label>
+        <option value="Video">Videolar</option><option value="Audio">Ses ve podcast</option><option value="Document">PDF belgeler</option><option value="Lesson">Ders sayfaları</option>
+        <option value="Html5Activity">HTML5 etkinlikleri</option><option value="H5P">H5P etkinlikleri</option><option value="Game">Oyunlar</option></select></label>
       <label>Durum<select name="status" [(ngModel)]="filters.status"><option [ngValue]="null">Hepsi</option>
         @for (s of statuses; track s[0]) { <option [ngValue]="s[0]">{{ s[1] }}</option> }</select></label>
       <label>Sınıf<select name="grade" [(ngModel)]="filters.grade"><option [ngValue]="null">Hepsi</option>
@@ -97,7 +100,7 @@ export class ContentItemsPage implements OnInit {
     this.studio.libraries().pipe(takeUntilDestroyed(this.destroy)).subscribe({ next: x => this.libraries.set(x), error: () => undefined });
     this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroy)).subscribe(q => {
       const num = (k: string) => q.get(k) && Number.isFinite(+q.get(k)!) ? +q.get(k)! : null;
-      this.filters = { search: q.get('q') ?? '', type: ['Stimulus', 'AssessmentForm', 'Video', 'Audio', 'Document', 'Lesson'].includes(q.get('type') ?? '') ? q.get('type')! : 'Question', libraryId: q.get('library'), status: q.get('status') as ContentStatus | null, grade: num('grade'),
+      this.filters = { search: q.get('q') ?? '', type: ['Stimulus', 'AssessmentForm', 'Video', 'Audio', 'Document', 'Lesson', 'Html5Activity', 'H5P', 'Game'].includes(q.get('type') ?? '') ? q.get('type')! : 'Question', libraryId: q.get('library'), status: q.get('status') as ContentStatus | null, grade: num('grade'),
         difficulty: num('difficulty'), page: Math.max(1, num('page') ?? 1) };
       this.load();
     });

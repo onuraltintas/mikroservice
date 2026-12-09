@@ -362,6 +362,43 @@ namespace Content.Infrastructure.Migrations
                     b.ToTable("versions", "content");
                 });
 
+            modelBuilder.Entity("Content.Domain.ContentPackage", b =>
+                {
+                    b.Property<Guid>("AssetId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("EntryFile")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<int>("FileCount")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<string>("MainLibrary")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Title")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<long>("TotalBytes")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("AssetId");
+
+                    b.ToTable("packages", "content");
+                });
+
             modelBuilder.Entity("Content.Domain.MediaJob", b =>
                 {
                     b.Property<Guid>("Id")
@@ -448,6 +485,15 @@ namespace Content.Infrastructure.Migrations
                     b.HasOne("Content.Domain.ContentAsset", null)
                         .WithMany()
                         .HasForeignKey("AssetId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Content.Domain.ContentPackage", b =>
+                {
+                    b.HasOne("Content.Domain.ContentAsset", null)
+                        .WithOne()
+                        .HasForeignKey("Content.Domain.ContentPackage", "AssetId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

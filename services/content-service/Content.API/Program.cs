@@ -43,6 +43,10 @@ else
     builder.Services.AddSingleton<IAssetStorage, FileAssetStorage>();
 builder.Services.AddScoped<IContentAssets, ContentAssets>();
 builder.Services.AddScoped<IMediaJobs, MediaJobs>();
+// ADR-002 F4: HTML5/H5P packages play from the sandbox origin with signed addresses.
+var sandboxOptions = builder.Configuration.GetSection(SandboxOptions.Section).Get<SandboxOptions>() ?? new SandboxOptions();
+builder.Services.AddSingleton(sandboxOptions);
+builder.Services.AddSingleton<SandboxTokens>();
 if (workerOnly)
 {
     builder.Services.AddSingleton<IMediaTranscoder, Content.API.Media.FfmpegTranscoder>();
@@ -88,6 +92,7 @@ app.UseAuthorization();
 app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false }).AllowAnonymous();
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") }).AllowAnonymous();
 app.MapContentEndpoints();
+app.MapSandboxEndpoints();
 app.Run();
 
 public partial class Program { }

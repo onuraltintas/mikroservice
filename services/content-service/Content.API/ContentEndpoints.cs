@@ -2,6 +2,8 @@ using System.Security.Claims;
 using Content.Application;
 using Content.Domain;
 using Content.Domain.Bodies;
+using Content.Infrastructure;
+using Microsoft.EntityFrameworkCore;
 
 namespace Content.API;
 
@@ -188,6 +190,18 @@ public static class ContentEndpoints
             response.Headers["Content-Security-Policy"] = "default-src 'none'; sandbox";
             return Results.Stream(opened.Content, opened.Asset.MediaType, fileDownloadName: null, enableRangeProcessing: false);
         });
+        // F4 (09.12.2026): a signed sandbox address for playing a package in the studio's preview.
+        studio.MapPost("/assets/{id:guid}/sandbox-url", async (Guid id, ContentDbContext db, SandboxTokens tokens, SandboxOptions sandbox,
+            CancellationToken cancellationToken) =>
+        {
+            if (await db.Packages.AsNoTracking().FirstOrDefaultAsync(p => p.AssetId == id, cancellationToken) is not { } package) return Results.NotFound();
+            var (token, expires) = tokens.Issue(id);
+            var entry = package.Kind == PackageKind.H5P ? SandboxEndpoints.H5PPlayer : package.EntryFile;
+            return Results.Ok(new SandboxUrl($"{sandbox.BaseUrl.TrimEnd('/')}/{token}/{entry}", expires, package.Kind.ToString()));
+        });
+        studio.MapGet("/assets/{id:guid}/package", async (Guid id, ContentDbContext db, CancellationToken cancellationToken) =>
+            await db.Packages.AsNoTracking().FirstOrDefaultAsync(p => p.AssetId == id, cancellationToken) is { } package ? Results.Ok(package) : Results.NotFound());
+
         // F3 (09.12.2026): the worker's state for a video, a retry after a failure, and its HLS files for the studio's player.
         studio.MapGet("/assets/{id:guid}/media-job", async (Guid id, IMediaJobs jobs, CancellationToken cancellationToken) =>
             await jobs.ForAssetAsync(id, cancellationToken) is { } job ? Results.Ok(job) : Results.NotFound());

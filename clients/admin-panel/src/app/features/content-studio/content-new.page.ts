@@ -6,6 +6,7 @@ import { BodyIssue, Classification, ContentLibrary, ContentStudioService, emptyC
 import { ClassificationPickerComponent } from './classification-picker';
 import { INTERACTIONS, newInteraction } from './interaction-editor';
 import { newFormBody } from './assessment-editor';
+import { newGameBody } from './game-editor';
 import { STUDIO_STYLES, problemIssues, problemText } from './studio-ui';
 
 /** A new, empty shared text (stimulus/1): read by several questions, with optional line numbers. */
@@ -60,10 +61,11 @@ export class ContentNewPage implements OnInit {
   type = 'single';
   private readonly kind = inject(ActivatedRoute).snapshot.queryParamMap.get('tur');
   readonly stimulus = this.kind === 'ortak-metin';
-  readonly mediaTitle: Record<string, string> = { Video: 'Yeni video', Audio: 'Yeni ses / podcast', Document: 'Yeni PDF belge', Lesson: 'Yeni ders sayfası' };
+  readonly mediaTitle: Record<string, string> = { Video: 'Yeni video', Audio: 'Yeni ses / podcast', Document: 'Yeni PDF belge', Lesson: 'Yeni ders sayfası',
+    Html5Activity: 'Yeni HTML5 etkinliği', H5P: 'Yeni H5P etkinliği', Game: 'Yeni oyun' };
   readonly form = this.kind === 'test';
   /** F3: media and lesson pages: tur=video, ses, belge, ders-sayfasi. */
-  readonly media = ({ video: 'Video', ses: 'Audio', belge: 'Document', 'ders-sayfasi': 'Lesson' } as Record<string, string>)[this.kind ?? ''] ?? null;
+  readonly media = ({ video: 'Video', ses: 'Audio', belge: 'Document', 'ders-sayfasi': 'Lesson', html5: 'Html5Activity', h5p: 'H5P', oyun: 'Game' } as Record<string, string>)[this.kind ?? ''] ?? null;
 
   ngOnInit() {
     this.studio.libraries().pipe(takeUntilDestroyed(this.destroy)).subscribe({
@@ -78,7 +80,7 @@ export class ContentNewPage implements OnInit {
     if (!this.libraryId || !this.title.trim()) return;
     this.busy.set(true); this.error.set(''); this.issues.set([]);
     this.studio.create({ libraryId: this.libraryId, type: this.media ?? (this.form ? 'AssessmentForm' : this.stimulus ? 'Stimulus' : 'Question'), title: this.title.trim(), schemaVersion: 1,
-      body: this.media === 'Lesson' ? { blocks: [] } : this.media ? {} : this.form ? newFormBody() : this.stimulus ? newStimulusBody() : newQuestionBody(this.type),
+      body: this.media === 'Lesson' ? { blocks: [] } : this.media === 'Game' ? newGameBody() : this.media ? {} : this.form ? newFormBody() : this.stimulus ? newStimulusBody() : newQuestionBody(this.type),
       classification: this.classification() }).pipe(takeUntilDestroyed(this.destroy)).subscribe({
       next: item => this.router.navigate(['/dashboard/icerik', item.id]),
       error: e => { this.error.set(problemText(e)); this.issues.set(problemIssues(e)); this.busy.set(false); }

@@ -47,12 +47,16 @@ public sealed class ContentAssets(ContentDbContext db, IAssetStorage storage, Ti
             }
 
             var sniffed = ContentAssetRules.Sniff(head)
-                ?? throw new BusinessRuleException("Content.AssetType", "Yalnız PNG, JPEG, GIF, WebP görsel, MP3/M4A ses, MP4 video, WebVTT altyazı ve PDF yüklenebilir.");
+                ?? throw new BusinessRuleException("Content.AssetType", "Yalnız PNG, JPEG, GIF, WebP görsel, MP3/M4A ses, MP4 video, WebVTT altyazı, PDF ve ZIP etkinlik paketi (HTML5, H5P) yüklenebilir.");
             var existing = await db.Assets.AsNoTracking().FirstOrDefaultAsync(x => x.LibraryId == libraryId && x.Sha256 == sha, ct);
             if (existing is not null) return (AssetResponse.From(existing), false);
 
             var asset = ContentAsset.Create(libraryId, sha, sniffed.MediaType, size, sniffed.Width, sniffed.Height, fileName, by,
                 clock.GetUtcNow().UtcDateTime);
+            // ADR-002 F4: a ZIP is an activity package: checked and unpacked first, refused as a whole if anything is wrong.
+            ContentPackage? package = null;
+            if (ContentAssetRules.IsPackage(asset.MediaType))
+                package = await PackageUnpacker.UnpackAsync(temp, asset.Id, storage, clock.GetUtcNow().UtcDateTime, ct);
             if (!await storage.ExistsAsync(asset.StorageKey, ct))
             {
                 await using var stored = File.OpenRead(temp);
@@ -61,6 +65,7 @@ public sealed class ContentAssets(ContentDbContext db, IAssetStorage storage, Ti
             db.Assets.Add(asset);
             // ADR-002 F3: a video goes to the content worker for HLS.
             if (ContentAssetRules.IsVideo(asset.MediaType)) db.MediaJobs.Add(MediaJob.ForVideo(asset.Id, clock.GetUtcNow().UtcDateTime));
+            if (package is not null) db.Packages.Add(package);
             try { await db.SaveChangesAsync(ct); }
             catch (DbUpdateException)
             {

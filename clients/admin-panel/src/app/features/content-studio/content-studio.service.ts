@@ -157,6 +157,8 @@ export class ContentStudioService {
     return this.http.get<Booklet>(`${this.root}/items/${id}/booklet`, { params: new HttpParams({ fromObject: { withAnswers, ...(versionNo ? { versionNo } : {}) } }) });
   }
 
+  package(assetId: string) { return this.http.get<{ assetId: string; kind: 'Html5' | 'H5P'; entryFile: string; fileCount: number; totalBytes: number; mainLibrary: string | null; title: string | null }>(`${this.root}/assets/${assetId}/package`); }
+  sandboxUrl(assetId: string) { return this.http.post<{ url: string; expiresAt: string; kind: string }>(`${this.root}/assets/${assetId}/sandbox-url`, {}); }
   mediaJob(assetId: string) { return this.http.get<MediaJob>(`${this.root}/assets/${assetId}/media-job`); }
   retryMedia(assetId: string) { return this.http.post<MediaJob>(`${this.root}/assets/${assetId}/media-job/retry`, {}); }
   /** The HLS master playlist of a video (the player adds the session's token to each request). */
