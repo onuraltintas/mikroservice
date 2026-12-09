@@ -10,6 +10,10 @@ B = {
  'eduivme': {
   'light': dict(font="'IBM Plex Sans'", bg='#F4F5F7', surface='#FFFFFF', text='#1C2430', muted='#555F6D', line='#E1E4E9', field='#7A8492', primary='#1C2430', primaryHover='#2E3A49', onPrimary='#FFFFFF', link='#1C2430', focus='#1C2430', accent='#F2B33D', onAccent='#1C2430', soft='#ECEEF2', visualBg='#1C2430', visualText='#FFFFFF', visualMuted='#C9D2DC', nav='rgba(28, 36, 48, 0.05)'),
   'dark': dict(bg='#12161C', surface='#1A2029', text='#E6E9EE', muted='#A7B0BC', line='#2B3340', field='#677385', primary='#F2B33D', primaryHover='#F5C46A', onPrimary='#1C2430', link='#F2B33D', focus='#F2B33D', accent='#F2B33D', onAccent='#1C2430', soft='#26303D', visualBg='#0D1116', visualText='#FFFFFF', visualMuted='#C9D2DC', nav='rgba(255, 255, 255, 0.03)')},
+ # maxöğren (ADR-004, kullanıcı kararı 09.12.2026): çivit ana renk, mercan yalnız işaret ve grafik.
+ 'maxogren': {
+  'light': dict(font="'IBM Plex Sans'", bg='#EEEDFB', surface='#FFFFFF', text='#191A2E', muted='#4E5068', line='#DDDBF2', field='#74779A', primary='#3F3AA8', primaryHover='#322E8A', onPrimary='#FFFFFF', link='#3F3AA8', focus='#3F3AA8', accent='#F2665A', onAccent='#191A2E', soft='#E7E6FA', visualBg='#E4E2F8', visualText='#191A2E', visualMuted='#3F4158', nav='rgba(63, 58, 168, 0.08)', mathBg='#E6EEFB', mathFg='#1E4FA3', turkishBg='#FDEBDD', turkishFg='#9A3412', scienceBg='#E3F3E8', scienceFg='#166534', historyBg='#EAF0F4', historyFg='#35536B'),
+  'dark': dict(bg='#12121F', surface='#1A1A2E', text='#ECECF6', muted='#A9AAC2', line='#2C2C45', field='#6A6C88', primary='#A9A4FF', primaryHover='#C4C0FF', onPrimary='#12121F', link='#A9A4FF', focus='#FF8A7A', accent='#FF8A7A', onAccent='#12121F', soft='#24234A', visualBg='#12121F', visualText='#ECECF6', visualMuted='#A9AAC2', nav='rgba(169, 164, 255, 0.07)', mathBg='#1E2B3D', mathFg='#9CC2F5', turkishBg='#3A2614', turkishFg='#F5B97A', scienceBg='#183326', scienceFg='#8FE0B8', historyBg='#1F2A33', historyFg='#A9C3D6')},
  'ho': {
   'light': dict(font="'Lexend'", bg='#EAF4F0', surface='#FFFFFF', text='#10201D', muted='#4A5F5B', line='#D3E4DE', field='#6F8A84', primary='#0B7A64', primaryHover='#096553', onPrimary='#FFFFFF', link='#0B7A64', focus='#C2610A', accent='#E8730C', onAccent='#10201D', soft='#E3F3ED', visualBg='#0B7A64', visualText='#FFFFFF', visualMuted='#E1F2EC', nav='rgba(11, 122, 100, 0.09)'),
   'dark': dict(bg='#0C1413', surface='#13201E', text='#E6F0EE', muted='#9FB5B0', line='#24342F', field='#5C7871', primary='#3CC9A8', primaryHover='#62D6BA', onPrimary='#0C1413', link='#3CC9A8', focus='#FF9A3D', accent='#FF9A3D', onAccent='#0C1413', soft='#173029', visualBg='#0A3F35', visualText='#FFFFFF', visualMuted='#E1F2EC', nav='rgba(60, 201, 168, 0.06)')},
@@ -46,7 +50,8 @@ def check():
 kebab=lambda s: re.sub(r'([A-Z])', lambda m: '-'+m[1].lower(), s)
 SHAPE = {'maxkoc': dict(radius='10px', radiusControl='8px', radiusButton='8px', shadow='0 1px 2px rgba(23, 43, 77, 0.06), 0 8px 20px -10px rgba(23, 43, 77, 0.18)'),
          'eduivme': dict(radius='10px', radiusControl='8px', radiusButton='8px', shadow='0 1px 2px rgba(28, 36, 48, 0.06), 0 8px 20px -12px rgba(28, 36, 48, 0.18)'),
-         'ho': dict(radius='18px', radiusControl='14px', radiusButton='999px', shadow='0 1px 2px rgba(11, 60, 50, 0.06), 0 8px 20px -10px rgba(11, 60, 50, 0.18)')}
+         'ho': dict(radius='18px', radiusControl='14px', radiusButton='999px', shadow='0 1px 2px rgba(11, 60, 50, 0.06), 0 8px 20px -10px rgba(11, 60, 50, 0.18)'),
+         'maxogren': dict(radius='16px', radiusControl='10px', radiusButton='10px', shadow='0 1px 2px rgba(25, 26, 46, 0.06), 0 8px 20px -10px rgba(63, 58, 168, 0.22)')}
 # maxkampüs B design (21.11.2026): coloured summary cards and a softer blue-tinted lift. New names only, so the Koçluk and
 # Hızlı Okuma staff panels that share the eduivme brand keep their look; dark stays plain (no shadows).
 EXTRA = {'eduivme': {
@@ -67,7 +72,7 @@ EXTRA = {'eduivme': {
 DARK = ":is(html.dark, [data-sp-theme='dark'], [data-theme='dark'])"
 out = ['''// eduivme tasarım değişkenleri (redesign, 18.11.2026). Kurallar: .claude/skills/eduivme-design/SKILL.md
 // Üretici: tools/brand/design_tokens.py. Elle değiştirme; üreticiyi değiştirip yeniden üret.
-// Kullanım: bir kapsayıcıya data-brand="maxkoc" | "eduivme" | "ho" ver; bileşenler yalnız --ds-* değişkenlerini kullanır.
+// Kullanım: bir kapsayıcıya data-brand="maxkoc" | "eduivme" | "ho" | "maxogren" ver; bileşenler yalnız --ds-* değişkenlerini kullanır.
 // Koyu tema mevcut düzenlerden gelir: html.dark (admin-panel, staff-portal) ve data-sp-theme / data-theme (Hızlı Okuma).
 // Yazı ve zemin çiftleri en az 4,5:1; kenarlık ve odak halkası en az 3:1 (üretici bunu denetler).
 ''']

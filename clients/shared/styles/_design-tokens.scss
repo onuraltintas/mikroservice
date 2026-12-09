@@ -167,6 +167,85 @@
   --ds-shadow-hover: none;
 }
 
+[data-brand='maxogren'] {
+  --ds-font: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --ds-bg: #EEEDFB;
+  --ds-surface: #FFFFFF;
+  --ds-text: #191A2E;
+  --ds-muted: #4E5068;
+  --ds-line: #DDDBF2;
+  --ds-field: #74779A;
+  --ds-primary: #3F3AA8;
+  --ds-primary-hover: #322E8A;
+  --ds-on-primary: #FFFFFF;
+  --ds-link: #3F3AA8;
+  --ds-focus: #3F3AA8;
+  --ds-accent: #F2665A;
+  --ds-on-accent: #191A2E;
+  --ds-soft: #E7E6FA;
+  --ds-visual-bg: #E4E2F8;
+  --ds-visual-text: #191A2E;
+  --ds-visual-muted: #3F4158;
+  --ds-nav: rgba(63, 58, 168, 0.08);
+  --ds-math-bg: #E6EEFB;
+  --ds-math-fg: #1E4FA3;
+  --ds-turkish-bg: #FDEBDD;
+  --ds-turkish-fg: #9A3412;
+  --ds-science-bg: #E3F3E8;
+  --ds-science-fg: #166534;
+  --ds-history-bg: #EAF0F4;
+  --ds-history-fg: #35536B;
+  --ds-danger: #B42318;
+  --ds-danger-soft: #FEF3F2;
+  --ds-danger-line: #F3B8B2;
+  --ds-warning: #8A5300;
+  --ds-warning-soft: #FDF0D5;
+  --ds-success: #11624F;
+  --ds-success-soft: #E3F4EE;
+  --ds-radius: 16px;
+  --ds-radius-control: 10px;
+  --ds-radius-button: 10px;
+  --ds-shadow: 0 1px 2px rgba(25, 26, 46, 0.06), 0 8px 20px -10px rgba(63, 58, 168, 0.22);
+}
+
+:is(html.dark, [data-sp-theme='dark'], [data-theme='dark']) [data-brand='maxogren'],
+[data-brand='maxogren']:is(html.dark, [data-sp-theme='dark'], [data-theme='dark']) {
+  --ds-bg: #12121F;
+  --ds-surface: #1A1A2E;
+  --ds-text: #ECECF6;
+  --ds-muted: #A9AAC2;
+  --ds-line: #2C2C45;
+  --ds-field: #6A6C88;
+  --ds-primary: #A9A4FF;
+  --ds-primary-hover: #C4C0FF;
+  --ds-on-primary: #12121F;
+  --ds-link: #A9A4FF;
+  --ds-focus: #FF8A7A;
+  --ds-accent: #FF8A7A;
+  --ds-on-accent: #12121F;
+  --ds-soft: #24234A;
+  --ds-visual-bg: #12121F;
+  --ds-visual-text: #ECECF6;
+  --ds-visual-muted: #A9AAC2;
+  --ds-nav: rgba(169, 164, 255, 0.07);
+  --ds-math-bg: #1E2B3D;
+  --ds-math-fg: #9CC2F5;
+  --ds-turkish-bg: #3A2614;
+  --ds-turkish-fg: #F5B97A;
+  --ds-science-bg: #183326;
+  --ds-science-fg: #8FE0B8;
+  --ds-history-bg: #1F2A33;
+  --ds-history-fg: #A9C3D6;
+  --ds-danger: #FDA29B;
+  --ds-danger-soft: #3A1714;
+  --ds-danger-line: #7A2A23;
+  --ds-warning: #F5C76A;
+  --ds-warning-soft: #3A2E14;
+  --ds-success: #8FE0C2;
+  --ds-success-soft: #16302A;
+  --ds-shadow: none;
+}
+
 [data-brand='ho'] {
   --ds-font: 'Lexend', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --ds-bg: #EAF4F0;
@@ -313,84 +392,4 @@
   --mat-form-field-outlined-label-text-font: var(--ds-font);
   font-family: var(--ds-font);
   color: var(--ds-text);
-}
-
-// maxöğren (ADR-004, kullanıcı kararı 09.12.2026): çivit ana renk, mercan yalnız işaret ve grafik.
-[data-brand='maxogren'] {
-  --ds-font: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --ds-bg: #EEEDFB;
-  --ds-surface: #FFFFFF;
-  --ds-text: #191A2E;
-  --ds-muted: #4E5068;
-  --ds-line: #DDDBF2;
-  --ds-field: #74779A;
-  --ds-primary: #3F3AA8;
-  --ds-primary-hover: #322E8A;
-  --ds-on-primary: #FFFFFF;
-  --ds-link: #3F3AA8;
-  --ds-focus: #3F3AA8;
-  --ds-accent: #F2665A;
-  --ds-on-accent: #191A2E;
-  --ds-soft: #E7E6FA;
-  --ds-visual-bg: #E4E2F8;
-  --ds-visual-text: #191A2E;
-  --ds-visual-muted: #3F4158;
-  --ds-nav: rgba(63, 58, 168, 0.08);
-  --ds-math-bg: #E6EEFB;
-  --ds-math-fg: #1E4FA3;
-  --ds-turkish-bg: #FDEBDD;
-  --ds-turkish-fg: #9A3412;
-  --ds-science-bg: #E3F3E8;
-  --ds-science-fg: #166534;
-  --ds-history-bg: #EAF0F4;
-  --ds-history-fg: #35536B;
-  --ds-danger: #B42318;
-  --ds-danger-soft: #FEF3F2;
-  --ds-danger-line: #F3B8B2;
-  --ds-warning: #8A5300;
-  --ds-warning-soft: #FDF0D5;
-  --ds-success: #11624F;
-  --ds-success-soft: #E3F4EE;
-  --ds-radius: 16px;
-  --ds-radius-control: 10px;
-  --ds-radius-button: 10px;
-  --ds-shadow: 0 1px 2px rgba(25, 26, 46, 0.06), 0 8px 20px -10px rgba(63, 58, 168, 0.22);
-}
-
-:is(html.dark, [data-sp-theme='dark'], [data-theme='dark']) [data-brand='maxogren'],
-[data-brand='maxogren']:is(html.dark, [data-sp-theme='dark'], [data-theme='dark']) {
-  --ds-bg: #12121F;
-  --ds-surface: #1A1A2E;
-  --ds-text: #ECECF6;
-  --ds-muted: #A9AAC2;
-  --ds-line: #2C2C45;
-  --ds-field: #6A6C88;
-  --ds-primary: #A9A4FF;
-  --ds-primary-hover: #C4C0FF;
-  --ds-on-primary: #12121F;
-  --ds-link: #A9A4FF;
-  --ds-focus: #FF8A7A;
-  --ds-accent: #FF8A7A;
-  --ds-on-accent: #12121F;
-  --ds-soft: #24234A;
-  --ds-visual-bg: #12121F;
-  --ds-visual-text: #ECECF6;
-  --ds-visual-muted: #A9AAC2;
-  --ds-nav: rgba(169, 164, 255, 0.07);
-  --ds-math-bg: #1E2B3D;
-  --ds-math-fg: #9CC2F5;
-  --ds-turkish-bg: #3A2614;
-  --ds-turkish-fg: #F5B97A;
-  --ds-science-bg: #183326;
-  --ds-science-fg: #8FE0B8;
-  --ds-history-bg: #1F2A33;
-  --ds-history-fg: #A9C3D6;
-  --ds-danger: #FDA29B;
-  --ds-danger-soft: #3A1714;
-  --ds-danger-line: #7A2A23;
-  --ds-warning: #F5C76A;
-  --ds-warning-soft: #3A2E14;
-  --ds-success: #8FE0C2;
-  --ds-success-soft: #16302A;
-  --ds-shadow: none;
 }
