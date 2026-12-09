@@ -161,12 +161,12 @@ namespace Content.Infrastructure.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
-                    b.Property<Guid[]>("OutcomeIds")
-                        .IsRequired()
-                        .HasColumnType("uuid[]");
-
                     b.Property<Guid?>("OriginContentId")
                         .HasColumnType("uuid");
+
+                    b.PrimitiveCollection<Guid[]>("OutcomeIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]");
 
                     b.Property<Guid?>("PrimaryOutcomeId")
                         .HasColumnType("uuid");
@@ -178,9 +178,6 @@ namespace Content.Infrastructure.Migrations
                         .IsConcurrencyToken()
                         .HasColumnType("integer");
 
-                    b.Property<Guid?>("TopicId")
-                        .HasColumnType("uuid");
-
                     b.Property<string>("SourceKind")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -190,10 +187,19 @@ namespace Content.Infrastructure.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
 
+                    b.Property<DateTime?>("SuggestedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("SuggestedBy")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)");
+
+                    b.Property<Guid?>("TopicId")
+                        .HasColumnType("uuid");
 
                     b.Property<string>("Type")
                         .IsRequired()
@@ -234,6 +240,9 @@ namespace Content.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<DateTime?>("ClosedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Code")
                         .IsRequired()
                         .HasMaxLength(60)
@@ -258,6 +267,9 @@ namespace Content.Infrastructure.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
+                    b.Property<Guid?>("OwnerUserId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -268,9 +280,12 @@ namespace Content.Infrastructure.Migrations
 
                     b.HasIndex("InstitutionId");
 
+                    b.HasIndex("OwnerUserId")
+                        .IsUnique();
+
                     b.ToTable("libraries", "content", t =>
                         {
-                            t.HasCheckConstraint("ck_library_owner", "(\"OwnerType\" = 'Platform' AND \"InstitutionId\" IS NULL) OR (\"OwnerType\" = 'Institution' AND \"InstitutionId\" IS NOT NULL)");
+                            t.HasCheckConstraint("ck_library_owner", "(\"OwnerType\" = 'Platform' AND \"InstitutionId\" IS NULL AND \"OwnerUserId\" IS NULL) OR (\"OwnerType\" = 'Institution' AND \"InstitutionId\" IS NOT NULL AND \"OwnerUserId\" IS NULL) OR (\"OwnerType\" = 'Teacher' AND \"InstitutionId\" IS NULL AND \"OwnerUserId\" IS NOT NULL)");
                         });
 
                     b.HasData(
@@ -283,83 +298,6 @@ namespace Content.Infrastructure.Migrations
                             Name = "eduivme",
                             OwnerType = "Platform"
                         });
-                });
-
-            modelBuilder.Entity("Content.Domain.ContentVersion", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("Body")
-                        .IsRequired()
-                        .HasColumnType("jsonb");
-
-                    b.Property<string>("ContentHash")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character(64)")
-                        .IsFixedLength();
-
-                    b.Property<Guid>("ContentItemId")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<Guid>("CreatedBy")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTime?>("PublishedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<Guid?>("PublishedBy")
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid?>("LastEditedBy")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("ReviewNote")
-                        .HasMaxLength(2000)
-                        .HasColumnType("character varying(2000)");
-
-                    b.Property<DateTime?>("ReviewedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<Guid?>("ReviewedBy")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTime?>("SubmittedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<Guid?>("SubmittedBy")
-                        .HasColumnType("uuid");
-
-                    b.Property<int>("SchemaVersion")
-                        .HasColumnType("integer");
-
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)");
-
-                    b.Property<DateTime?>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<int>("VersionNo")
-                        .HasColumnType("integer");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("ContentHash");
-
-                    b.HasIndex(new[] { "ContentItemId" }, "ux_versions_one_open")
-                        .IsUnique()
-                        .HasFilter("\"Status\" IN ('Draft', 'InReview', 'Approved')");
-
-                    b.HasIndex("ContentItemId", "VersionNo")
-                        .IsUnique();
-
-                    b.ToTable("versions", "content");
                 });
 
             modelBuilder.Entity("Content.Domain.ContentPackage", b =>
@@ -397,6 +335,83 @@ namespace Content.Infrastructure.Migrations
                     b.HasKey("AssetId");
 
                     b.ToTable("packages", "content");
+                });
+
+            modelBuilder.Entity("Content.Domain.ContentVersion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("ContentHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character(64)")
+                        .IsFixedLength();
+
+                    b.Property<Guid>("ContentItemId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("LastEditedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("PublishedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("PublishedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ReviewNote")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<DateTime?>("ReviewedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ReviewedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("SchemaVersion")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<DateTime?>("SubmittedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("SubmittedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("VersionNo")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ContentHash");
+
+                    b.HasIndex("ContentItemId", "VersionNo")
+                        .IsUnique();
+
+                    b.HasIndex(new[] { "ContentItemId" }, "ux_versions_one_open")
+                        .IsUnique()
+                        .HasFilter("\"Status\" IN ('Draft', 'InReview', 'Approved')");
+
+                    b.ToTable("versions", "content");
                 });
 
             modelBuilder.Entity("Content.Domain.ItemStatistic", b =>
@@ -507,34 +522,20 @@ namespace Content.Infrastructure.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("Content.Domain.ContentVersion", b =>
-                {
-                    b.HasOne("Content.Domain.ContentItem", null)
-                        .WithMany("Versions")
-                        .HasForeignKey("ContentItemId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Content.Domain.ContentItem", b =>
-                {
-                    b.Navigation("Versions");
-                });
-
-            modelBuilder.Entity("Content.Domain.MediaJob", b =>
-                {
-                    b.HasOne("Content.Domain.ContentAsset", null)
-                        .WithMany()
-                        .HasForeignKey("AssetId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
             modelBuilder.Entity("Content.Domain.ContentPackage", b =>
                 {
                     b.HasOne("Content.Domain.ContentAsset", null)
                         .WithOne()
                         .HasForeignKey("Content.Domain.ContentPackage", "AssetId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Content.Domain.ContentVersion", b =>
+                {
+                    b.HasOne("Content.Domain.ContentItem", null)
+                        .WithMany("Versions")
+                        .HasForeignKey("ContentItemId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
@@ -548,6 +549,19 @@ namespace Content.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Content.Domain.MediaJob", b =>
+                {
+                    b.HasOne("Content.Domain.ContentAsset", null)
+                        .WithMany()
+                        .HasForeignKey("AssetId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Content.Domain.ContentItem", b =>
+                {
+                    b.Navigation("Versions");
+                });
 #pragma warning restore 612, 618
         }
     }

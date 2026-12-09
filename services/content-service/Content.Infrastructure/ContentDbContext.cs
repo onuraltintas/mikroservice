@@ -34,13 +34,15 @@ public sealed class ContentDbContext(DbContextOptions<ContentDbContext> options)
         modelBuilder.Entity<ContentLibrary>(entity =>
         {
             entity.ToTable("libraries", table => table.HasCheckConstraint("ck_library_owner",
-                "(\"OwnerType\" = 'Platform' AND \"InstitutionId\" IS NULL) OR (\"OwnerType\" = 'Institution' AND \"InstitutionId\" IS NOT NULL)"));
+                "(\"OwnerType\" = 'Platform' AND \"InstitutionId\" IS NULL AND \"OwnerUserId\" IS NULL) OR (\"OwnerType\" = 'Institution' AND \"InstitutionId\" IS NOT NULL AND \"OwnerUserId\" IS NULL) OR (\"OwnerType\" = 'Teacher' AND \"InstitutionId\" IS NULL AND \"OwnerUserId\" IS NOT NULL)"));
             entity.HasKey(item => item.Id);
             entity.Property(item => item.Code).HasMaxLength(ContentLibrary.MaxCodeLength).IsRequired();
             entity.Property(item => item.Name).HasMaxLength(ContentLibrary.MaxNameLength).IsRequired();
             entity.Property(item => item.OwnerType).HasConversion<string>().HasMaxLength(20);
             entity.HasIndex(item => item.Code).IsUnique();
             entity.HasIndex(item => item.InstitutionId);
+            entity.HasIndex(item => item.OwnerUserId).IsUnique();
+            entity.Ignore(item => item.PublishesWithoutReview);
             entity.HasData(new
             {
                 Id = ContentSeed.EduivmeLibraryId,

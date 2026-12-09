@@ -25,6 +25,11 @@ public sealed record TopicSummaryResponse(Guid TopicId, IReadOnlyDictionary<Cont
 
 public sealed record TopicSummaryRequest(IReadOnlyList<Guid> TopicIds);
 
+/// <summary>ADR-004 L4.3: an item of a teacher's own library, with the teacher who wrote it.</summary>
+public sealed record TeacherTopicItemResponse(Guid ContentId, int VersionNo, ContentType Type, string Title, Guid TeacherId, DateTime UpdatedAt);
+
+public sealed record TeacherTopicRequest(Guid TopicId, IReadOnlyList<Guid> TeacherIds);
+
 /// <param name="Kind">file (the file itself), hls (a video's playlist) or sandbox (an HTML5 or H5P package).</param>
 public sealed record MediaLinkResponse(Guid AssetId, string Kind, string Url, string MediaType, DateTime ExpiresAt);
 
@@ -41,6 +46,8 @@ public interface IContentDelivery
     Task<DeliveryResponse?> GetAsync(Guid contentId, int versionNo, CancellationToken cancellationToken);
     /// <summary>Published, not retired items of the platform libraries placed on the topic.</summary>
     Task<IReadOnlyList<TopicItemResponse>> ListTopicAsync(Guid topicId, CancellationToken cancellationToken);
+    /// <summary>ADR-004 L4.3: published items of these teachers' libraries on the topic ("Öğretmeninden"); closed libraries are left out.</summary>
+    Task<IReadOnlyList<TeacherTopicItemResponse>> ListTeacherTopicAsync(Guid topicId, IReadOnlyCollection<Guid> teacherIds, CancellationToken cancellationToken);
     Task<IReadOnlyList<TopicSummaryResponse>> SummarizeTopicsAsync(IReadOnlyCollection<Guid> topicIds, CancellationToken cancellationToken);
     Task<DeliveryMediaResponse?> MediaAsync(Guid contentId, int versionNo, CancellationToken cancellationToken);
     /// <summary>ADR-004 L1.5: a published question with its key and solution, shown to a student after the test is submitted.</summary>
