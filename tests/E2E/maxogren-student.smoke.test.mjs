@@ -57,7 +57,32 @@ async function withApp(action) {
       if (path === '/api/auth/learning/login') { state.signedIn = true; return json({ accessToken: token() }); }
       if (path === '/api/auth/revoke-token') { state.signedIn = false; return route.fulfill({ status: 204 }); }
       assert.match(request.headers()['authorization'] ?? '', /^Bearer [^.]+\.[^.]+\.fixture$/, 'Every learning call carries the bearer token.');
+      // ADR-004 L2.4: Bildirimler (notification inbox) and Velim (Identity parent links).
+      if (path === '/api/notifications/inbox') return json({ unreadCount: state.read ? 0 : 1, items: [{ id: 'n1', category: 'Assignment', title: 'Yeni ödev: Kesirler ödevi',
+        body: '8-A Matematik sınıfında yeni bir ödevin var.', link: '/odev/a1', createdAtUtc: '2026-12-09T09:00:00Z', isRead: !!state.read }] });
+      if (path === '/api/notifications/inbox/read') { state.read = true; return route.fulfill({ status: 204 }); }
+      if (path === '/api/users/me/parent-links') return json([{ id: 'pl1', parentUserId: 'p1', parentName: 'Ayşe Yılmaz', studentUserId: 'u1', studentName: 'Ada',
+        relationship: 'Mother', status: state.parentApproved ? 'Verified' : 'Pending', requestedAt: '2026-12-08T09:00:00Z', verifiedAt: state.parentApproved ? '2026-12-09T09:00:00Z' : null,
+        products: [{ product: 'Learning', studentHasAccess: true, visibleToParent: state.learningVisible !== false }] }]);
+      if (path === '/api/users/me/parent-links/pl1/approve') { state.parentApproved = true; return route.fulfill({ status: 204 }); }
+      if (path === '/api/users/me/parent-links/pl1/products') { state.learningVisible = request.postDataJSON().learning; return route.fulfill({ status: 204 }); }
+      // ADR-004 L3.2: Paketlerim (the shared billing page, product learning).
+      if (path === '/api/billing/v1/me') return json({ productCode: 'learning', productName: 'maxöğren', requireSubscription: true, salesOpen: true,
+        entitlements: [], subscriptions: [], pendingOrders: [] });
+      if (path === '/api/billing/v1/catalog/learning') return json({ productCode: 'learning', productName: 'maxöğren', requireSubscription: true, salesOpen: true,
+        bankAccounts: [], plans: [{ id: 'pl-lgs', name: 'maxöğren LGS (1 yıl)', description: 'LGS ve 8. sınıfın bütün dersleri.', buyerType: 'Individual', price: 1490,
+          currency: 'TRY', durationDays: 365, trialDays: 0, seatCount: null, extraSeatPrice: null, isContactOnly: false, features: ['Konu anlatımı', 'Konu testleri'], productCodes: ['learning'] }] });
+      if (path === '/api/billing/v1/orders') return json([]);
+      if (path === '/api/billing/v1/organizations') return json([]);
       const p = path.replace('/api/learning/v1', '');
+      // ADR-004 L4.3: "Öğretmeninden" and "Bildir".
+      if (p === '/mastery') return json([
+        { outcomeId: 'o1', code: 'M.8.1.1', name: 'Kesirlerle toplama yapar.', topicId: 't1', topicName: 'Kesirlerle toplama', lessonName: 'LGS Matematik', answered: 5, percent: 40, level: 'Gap', lastAnsweredAt: '2026-12-09T09:00:00Z' },
+        { outcomeId: 'o2', code: 'M.8.1.2', name: 'Kesirleri karşılaştırır.', topicId: 't1', topicName: 'Kesirlerle toplama', lessonName: 'LGS Matematik', answered: 4, percent: 90, level: 'Mastered', lastAnsweredAt: '2026-12-09T09:00:00Z' }]);
+      if (p === '/topics/t1/teacher-items') return json([{ contentId: 'tc1', versionNo: 1, type: 'Lesson', title: 'Öğretmenimin özeti', className: '8-A Matematik' }]);
+      if (p === '/topics/t1/teacher-items/tc1') return json({ topicId: 't1', media: [], content: { contentId: 'tc1', versionNo: 1, type: 'Lesson', title: 'Öğretmenimin özeti',
+        body: { objectives: doc('Kesirleri hatırla.'), blocks: [{ id: 'b1', type: 'text', content: doc('Paydalar eşitse paylar toplanır.') }] } } });
+      if (p === '/reports' && method === 'POST') { state.reported = request.postDataJSON(); return json({ id: 'r1' }); }
       if (p === '/catalog') return json({ hasAccess: true, exams: ['LGS'], grades: [8], lessons: [lesson] });
       if (p === '/reports') return json({ topicsCompleted: state.submitted ? 1 : 0, topicsStarted: 1, studyMinutes: 12, tests: state.submitted ? 1 : 0,
         averagePercent: state.submitted ? 100 : null, correct: state.submitted ? 1 : 0, wrong: 0, empty: 0,
@@ -169,6 +194,7 @@ test('a student signs in, studies a topic, takes its test and sees the result an
 
     await page.locator('nav a', { hasText: 'Raporlarım' }).click();
     await page.locator('th a', { hasText: 'LGS Matematik' }).waitFor();
+    await page.locator('[data-testid=gaps]').getByText('Kesirlerle toplama yapar.').waitFor();
     await axe(page, 'raporlar');
     await page.evaluate(() => document.documentElement.classList.add('dark'));
     await axe(page, 'raporlar (koyu)');
@@ -199,5 +225,51 @@ test('a student joins a class with its code, hands in an assignment and download
     const download = page.waitForEvent('download');
     await page.locator('button', { hasText: 'Verilerimi indir' }).click();
     assert.equal((await download).suggestedFilename(), 'maxogren-verilerim.json');
+  });
+});
+
+test('a student reads a notification and decides what their parent sees (L2.4)', { timeout: 120000 }, async () => {
+  await withApp(async (page, base, state) => {
+    state.signedIn = true; state.joined = true;
+    await page.goto(`${base}/`);
+    await page.locator('a.bell[aria-label="Bildirimler, 1 okunmamış"]').waitFor();
+    await page.locator('a.bell').click();
+    await page.locator('h1', { hasText: 'Bildirimler' }).waitFor();
+    await page.getByText('Yeni ödev: Kesirler ödevi').waitFor();
+    await axe(page, 'bildirimler');
+    await page.locator('button.item', { hasText: 'Yeni ödev' }).click();
+    await page.getByText('Videoyu izle.').waitFor();
+    await page.locator('a.bell[aria-label="Bildirimler"]').waitFor();
+
+    await page.locator('nav a', { hasText: 'Velim' }).click();
+    await page.locator('button', { hasText: 'Onayla' }).click();
+    await page.getByText('Ayşe Yılmaz artık velin olarak bağlı.').waitFor();
+    const toggle = page.locator('[data-testid="learning-visibility"]');
+    await toggle.waitFor();
+    await axe(page, 'velim');
+    await toggle.click();
+    await page.getByText('Velin maxöğren ilerlemeni artık görmüyor.').waitFor();
+    assert.equal(state.learningVisible, false);
+
+    await page.locator('nav a', { hasText: 'Paketlerim' }).click();
+    await page.getByText('maxöğren LGS (1 yıl)').waitFor();
+    await axe(page, 'paketlerim');
+  });
+});
+
+test('a student opens a teacher item on the topic and reports a mistake (L4.3)', { timeout: 120000 }, async () => {
+  await withApp(async (page, base, state) => {
+    state.signedIn = true;
+    await page.goto(`${base}/konu/t1`);
+    await page.locator('h2', { hasText: 'Öğretmeninden' }).waitFor();
+    await page.locator('a.item', { hasText: 'Öğretmenimin özeti' }).click();
+    await page.getByText('Öğretmeninin hazırladığı içerik.').waitFor();
+    await page.locator('button', { hasText: 'Bildir' }).click();
+    await page.locator('select[name=reason]').selectOption('Hatalı bilgi');
+    await page.locator('textarea[name=reportNote]').fill('Örnek yanlış.');
+    await axe(page, 'bildir');
+    await page.locator('button', { hasText: 'Gönder' }).click();
+    await page.getByText('Bildirimin editörlere ulaştı').waitFor();
+    assert.deepEqual(state.reported, { contentId: 'tc1', versionNo: 1, reason: 'Hatalı bilgi', note: 'Örnek yanlış.' });
   });
 });

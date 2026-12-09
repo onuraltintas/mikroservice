@@ -1,7 +1,7 @@
 import { Component, effect, inject, input, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
-import { Favorite, LearningApi, TestHistoryRow, TopicItem, TopicPage, TopicProgress, minutesText, percentText } from '../learning-api';
+import { Favorite, LearningApi, TeacherItem, TestHistoryRow, TopicItem, TopicPage, TopicProgress, minutesText, percentText } from '../learning-api';
 import { problem } from '../session';
 
 const TESTS = new Set(['TopicTest', 'Practice', 'PastQuestions']);
@@ -13,6 +13,7 @@ const TESTS = new Set(['TopicTest', 'Practice', 'PastQuestions']);
       <nav class="crumbs" aria-label="Konum"><a routerLink="/">Derslerim</a><span aria-hidden="true">›</span>
         <a [routerLink]="['/ders', p.lessonId]">{{ p.lessonName }}</a><span aria-hidden="true">›</span><span>{{ p.unitName }}</span></nav>
       <div class="row head"><h1>{{ p.name }}</h1><span class="spacer"></span>
+        <button type="button" class="primary" (click)="adaptive()" [disabled]="busy()">Bana göre soru çöz</button>
         <button type="button" (click)="toggleFavorite()" [attr.aria-pressed]="!!favorite()">{{ favorite() ? 'Takipten çıkar' : 'Takibe al' }}</button></div>
       @if (progress(); as pr) {
         <p class="lead">
@@ -43,6 +44,14 @@ const TESTS = new Set(['TopicTest', 'Practice', 'PastQuestions']);
             </ul>
           </section>
         }
+        @if (teacherItems().length) {
+          <section class="card reveal" aria-labelledby="from-teacher">
+            <h2 id="from-teacher">Öğretmeninden</h2>
+            <ul class="items">@for (t of teacherItems(); track t.contentId) {
+              <li><a class="item" [routerLink]="['/icerik', t.contentId]" [queryParams]="{ ogretmen: p.topicId }">
+                <span class="name">{{ t.title }}</span><span class="muted">{{ typeName(t.type) }}, {{ t.className }}</span></a></li> }</ul>
+          </section>
+        }
         @if (history().length) {
           <section class="card" aria-labelledby="hist">
             <h2 id="hist">Bu konudaki testlerin</h2>
@@ -66,6 +75,7 @@ export class TopicPageComponent {
   readonly progress = signal<TopicProgress | null>(null);
   readonly history = signal<TestHistoryRow[]>([]);
   readonly favorite = signal<Favorite | null>(null);
+  readonly teacherItems = signal<TeacherItem[]>([]);
   readonly busy = signal(false);
   readonly error = signal('');
   readonly percent = percentText;
@@ -82,6 +92,8 @@ export class TopicPageComponent {
         },
         error: e => this.error.set(problem(e, 'Konu yüklenemedi.'))
       });
+      this.teacherItems.set([]);
+      this.api.teacherItems(id).subscribe({ next: list => this.teacherItems.set(list), error: () => undefined });
     });
   }
 
@@ -97,6 +109,15 @@ export class TopicPageComponent {
     this.api.startTest(item.id).subscribe({
       next: session => { this.busy.set(false); void this.router.navigate(['/test', session.id]); },
       error: e => { this.busy.set(false); this.error.set(problem(e, 'Test başlatılamadı.')); }
+    });
+  }
+
+  /** ADR-004 L5.2: up to ten questions of the topic at the student's level. */
+  adaptive(): void {
+    this.busy.set(true); this.error.set('');
+    this.api.adaptiveTest(this.id()).subscribe({
+      next: session => { this.busy.set(false); void this.router.navigate(['/test', session.id]); },
+      error: e => { this.busy.set(false); this.error.set(problem(e, 'Sorular hazırlanamadı.')); }
     });
   }
 

@@ -38,6 +38,9 @@ public sealed class ContentItem
     public string Title { get; private set; } = string.Empty;
     /// <summary>The item this one was copied from, if any (kept for lineage; the copy is independent).</summary>
     public Guid? OriginContentId { get; private set; }
+    /// <summary>ADR-004 L4.1: a teacher or kurum offered the item to the platform; the editors' queue shows it.</summary>
+    public DateTime? SuggestedAt { get; private set; }
+    public Guid? SuggestedBy { get; private set; }
     public ContentSourceKind SourceKind { get; private set; }
     public string? SourceUrl { get; private set; }
     public string License { get; private set; } = OriginalLicense;
@@ -204,6 +207,23 @@ public sealed class ContentItem
         _versions.Add(draft);
         Touch(now);
         return draft;
+    }
+
+    /// <summary>ADR-004 L4.1: only a published item is offered to the platform; offering again keeps the first date.</summary>
+    public void SuggestToPlatform(Guid by, DateTime now)
+    {
+        if (PublishedVersion is null)
+            throw new BusinessRuleException("Content.SuggestNeedsPublished", "Platforma önermeden önce içeriği yayımlayın.");
+        SuggestedAt ??= now;
+        SuggestedBy ??= by;
+        Touch(now);
+    }
+
+    public void WithdrawSuggestion(DateTime now)
+    {
+        SuggestedAt = null;
+        SuggestedBy = null;
+        Touch(now);
     }
 
     public void SubmitForReview(Guid by, DateTime now)

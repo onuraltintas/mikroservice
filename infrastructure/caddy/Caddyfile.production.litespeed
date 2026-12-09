@@ -17,6 +17,7 @@
 #   kurum.eduivme.com     institution managers (staff portal)
 #   admin.eduivme.com     management panel
 #   maxkampus.com         maxkampüs (Kurs Yönetimi): its site, sign-in and institution panel (19.11.2026)
+#   MAXOGREN_HOST         maxöğren students (ADR-004 L3.4; default maxogren.com, set in .env before the release)
 # eduivme.com shows the parent brand page (catch-all block below). The old Coaching domain is closed.
 
 # www is not a separate site: the parent brand page answers only on eduivme.com (27.11.2026, search engines indexed
@@ -205,6 +206,43 @@ maxkampus.com:80 {
 		redir @management https://admin.eduivme.com{uri} 302
 
 		reverse_proxy maxkampus:8080
+	}
+}
+
+www.{$MAXOGREN_HOST:maxogren.com}:80 {
+	redir https://{$MAXOGREN_HOST:maxogren.com}{uri} 301
+}
+
+# maxöğren (ADR-004 L3.4): the student app (maxogren, docker-compose.learning.production.yml); /api goes to the gateway.
+# Without the learning overlay the maxogren container is missing and this host answers 502; no other host is affected.
+{$MAXOGREN_HOST:maxogren.com}:80 {
+	encode gzip zstd
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "SAMEORIGIN"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+	}
+
+	route {
+		@api path /api/*
+		reverse_proxy @api api-gateway:8080 {
+			header_up X-Forwarded-Proto https
+		}
+
+		@health path /health /health/*
+		reverse_proxy @health api-gateway:8080 {
+			header_up X-Forwarded-Proto https
+		}
+
+		@staffElsewhere path /staff /staff/*
+		redir @staffElsewhere https://ogretmen.eduivme.com{uri} 302
+
+		@management path /dashboard /dashboard/*
+		redir @management https://admin.eduivme.com{uri} 302
+
+		reverse_proxy maxogren:8080
 	}
 }
 
