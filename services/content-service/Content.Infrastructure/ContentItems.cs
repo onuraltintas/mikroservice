@@ -315,9 +315,21 @@ public sealed class ContentItems(ContentDbContext db, TimeProvider clock, ICurri
     /// </summary>
     private async Task<IReadOnlyList<BodyIssue>> MediaIssuesAsync(ContentItem item, CancellationToken cancellationToken)
     {
-        if (item.OpenVersion is not { } open || item.Type is not (ContentType.Video or ContentType.Audio or ContentType.Document or ContentType.Lesson)) return [];
+        if (item.OpenVersion is not { } open || item.Type is not (ContentType.Video or ContentType.Audio or ContentType.Document or ContentType.Lesson
+                or ContentType.Html5Activity or ContentType.H5P)) return [];
         var body = System.Text.Json.Nodes.JsonNode.Parse(open.Body);
         var issues = new List<BodyIssue>();
+        if (item.Type is ContentType.Html5Activity or ContentType.H5P)
+        {
+            // ADR-002 F4: the package must be an unpacked ZIP of the right kind.
+            if (MediaBodies.MainAsset(body) is not { } packageId) return [];
+            var package = await db.Packages.AsNoTracking().FirstOrDefaultAsync(p => p.AssetId == packageId, cancellationToken);
+            var kind = item.Type == ContentType.H5P ? PackageKind.H5P : PackageKind.Html5;
+            if (package?.Kind != kind)
+                issues.Add(new BodyIssue(BodyIssueLevel.Completeness, "$.assetId", "Package.WrongKind", item.Type == ContentType.H5P
+                    ? "Seçilen dosya bir H5P paketi değil (.h5p)." : "Seçilen dosya bir HTML5 etkinlik paketi değil (index.html içeren ZIP)."));
+            return issues;
+        }
         if (item.Type == ContentType.Lesson)
         {
             var refs = MediaBodies.LessonItems(body);

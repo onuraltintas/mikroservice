@@ -12,6 +12,8 @@ import { QuestionPreviewComponent } from './question-preview';
 import { AssessmentEditorComponent } from './assessment-editor';
 import { MediaEditorComponent } from './media-editor';
 import { LessonEditorComponent } from './lesson-editor';
+import { ActivityEditorComponent } from './activity-editor';
+import { GameEditorComponent } from './game-editor';
 import { STUDIO_STYLES, problemIssues, problemText } from './studio-ui';
 
 type Part = { id: string; points: number; prompt?: JsonDoc; interaction: Interaction };
@@ -26,7 +28,7 @@ type Tab = 'question' | 'classification' | 'details' | 'history';
  */
 @Component({
   selector: 'app-content-editor', standalone: true,
-  imports: [FormsModule, RouterLink, DatePipe, RichTextComponent, RichViewComponent, InteractionEditorComponent, ClassificationPickerComponent, QuestionPreviewComponent, AssessmentEditorComponent, MediaEditorComponent, LessonEditorComponent],
+  imports: [FormsModule, RouterLink, DatePipe, RichTextComponent, RichViewComponent, InteractionEditorComponent, ClassificationPickerComponent, QuestionPreviewComponent, AssessmentEditorComponent, MediaEditorComponent, LessonEditorComponent, ActivityEditorComponent, GameEditorComponent],
   template: `<section class="studio" aria-labelledby="editor-title">
     @if (item(); as it) {
       <header class="row">
@@ -104,6 +106,10 @@ type Tab = 'question' | 'classification' | 'details' | 'history';
                   <app-rich-text label="İpucu" [compact]="true" [value]="q.hint" [resolve]="resolver" (changed)="patch({ hint: $event })" /></div>
               } @else if ((it.type === 'Video' || it.type === 'Audio' || it.type === 'Document') && body()) {
                 <app-media-editor [kind]="$any(it.type)" [value]="$any(body())" [libraryId]="it.libraryId" [resolve]="resolver" (changed)="edit($any($event))" />
+              } @else if ((it.type === 'Html5Activity' || it.type === 'H5P') && body()) {
+                <app-activity-editor [kind]="it.type === 'H5P' ? 'H5P' : 'Html5'" [value]="$any(body())" [libraryId]="it.libraryId" [resolve]="resolver" (changed)="edit($any($event))" />
+              } @else if (it.type === 'Game' && body()) {
+                <app-game-editor [value]="$any(body())" [resolve]="resolver" (changed)="edit($any($event))" />
               } @else if (it.type === 'Lesson' && body()) {
                 <app-lesson-editor [value]="$any(body())" [resolve]="resolver" [knownTitles]="formTitles()" (changed)="edit($any($event))" />
               } @else if (it.type === 'AssessmentForm' && body()) {
@@ -122,8 +128,8 @@ type Tab = 'question' | 'classification' | 'details' | 'history';
               <aside class="card preview" aria-label="Önizleme">
                 <div class="row"><h3>Öğrenci önizlemesi</h3><span class="spacer"></span>
                   <label class="check"><input type="checkbox" [checked]="previewAnswers()" (change)="previewAnswers.set($any($event.target).checked)">Yanıtları göster</label></div>
-                @if (it.type === 'Video' || it.type === 'Audio' || it.type === 'Document' || it.type === 'Lesson') {
-                  <p class="muted">Bu türün önizlemesi düzenleyicinin içinde (oynatıcı, PDF görüntüleyici, bloklar).</p>
+                @if (['Video', 'Audio', 'Document', 'Lesson', 'Html5Activity', 'H5P', 'Game'].includes(it.type)) {
+                  <p class="muted">Bu türün önizlemesi düzenleyicinin içinde (oynatıcı, PDF görüntüleyici, korumalı çerçeve, oyun).</p>
                 } @else if (it.type === 'AssessmentForm') {
                   <p>{{ formSummary() }}</p>
                   <p class="muted">Kitapçık kaydedilmiş sürümden basılır; önce kaydedin.</p>

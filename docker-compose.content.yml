@@ -72,6 +72,12 @@ services:
       Content__Assets__Bucket: content-assets
       Content__Assets__AccessKey: content
       Content__Assets__SecretKey: ${CONTENT_MINIO_PASSWORD:?Set a separate content object storage password}
+      # ADR-002 F4: HTML5/H5P packages play from a separate origin (here another host name for the same service) with signed addresses.
+      Content__Sandbox__SigningKey: ${CONTENT_SANDBOX_KEY:?Set a separate sandbox signing key (32+ characters)}
+      Content__Sandbox__BaseUrl: ${CONTENT_SANDBOX_BASE_URL:-http://127.0.0.1:5012/api/content/sandbox}
+      Content__Sandbox__Host: ${CONTENT_SANDBOX_HOST:-127.0.0.1}
+      Content__Sandbox__H5PPlayerBase: ${CONTENT_H5P_PLAYER_BASE:-http://localhost:4200/vendor/h5p/}
+      Content__Sandbox__FrameAncestors: ${CONTENT_SANDBOX_FRAME_ANCESTORS:-http://localhost:4200}
     ports:
       - "127.0.0.1:${CONTENT_PORT:-5012}:8080"
     depends_on:

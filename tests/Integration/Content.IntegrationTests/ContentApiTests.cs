@@ -45,6 +45,9 @@ public sealed class ContentApiTests : IAsyncLifetime
             builder.UseSetting("AllowedHosts", "*");
             builder.UseSetting("INTERNAL_SERVICE_API_KEY", "content-tests-internal-service-key-0123456789");
             builder.UseSetting("Content:Assets:RootPath", _assetRoot);
+            builder.UseSetting("Content:Sandbox:SigningKey", "content-tests-sandbox-signing-key-0123456789");
+            builder.UseSetting("Content:Sandbox:BaseUrl", "http://localhost/api/content/sandbox");
+            builder.UseSetting("Content:Sandbox:H5PPlayerBase", "https://admin.example.invalid/vendor/h5p/");
             builder.ConfigureTestServices(services => services.AddSingleton<ICurriculumDirectory>(_curriculum));
         });
     }
@@ -312,6 +315,71 @@ public sealed class ContentApiTests : IAsyncLifetime
         Assert.Contains("Lesson.ContentNotPublished", lessonIssues);
         Assert.Contains(assetId.ToString(), lessonIssues);
         Assert.DoesNotContain(videoId.ToString(), lessonIssues);
+    }
+
+    private static byte[] Zip(params (string Name, string Text)[] files)
+    {
+        using var memory = new MemoryStream();
+        using (var zip = new System.IO.Compression.ZipArchive(memory, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
+            foreach (var (name, text) in files)
+            {
+                using var writer = new StreamWriter(zip.CreateEntry(name).Open());
+                writer.Write(text);
+            }
+        return memory.ToArray();
+    }
+
+    // ADR-002 F4: ZIP activities are checked and unpacked, then played only from the sandbox with a signed address.
+    [Fact]
+    public async Task Html5_and_H5P_packages_are_unpacked_and_played_only_through_signed_sandbox_addresses()
+    {
+        var author = Client("Staff", "Permissions.Content.Author");
+        var refused = await author.PostAsync("/api/content/v1/assets", Upload(Zip(("index.html", "<p>x</p>"), ("tool.exe", "MZ"), ("../evil.js", "x")), "kötü.zip"));
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        var refusedText = await refused.Content.ReadAsStringAsync();
+        Assert.Contains("Content.PackageRefused", refusedText);
+        Assert.Contains("tool.exe", refusedText);
+        Assert.Contains("Content.PackageEntry", await (await author.PostAsync("/api/content/v1/assets", Upload(Zip(("main.html", "x")), "giriş yok.zip"))).Content.ReadAsStringAsync());
+
+        var html5 = await Json(await author.PostAsync("/api/content/v1/assets", Upload(Zip(("index.html", "<script src=\"js/app.js\"></script>"), ("js/app.js", "console.log(1)")), "oyun.zip")), HttpStatusCode.Created);
+        var html5Id = html5.GetProperty("id").GetGuid();
+        var package = await Json(await author.GetAsync($"/api/content/v1/assets/{html5Id}/package"), HttpStatusCode.OK);
+        Assert.Equal(("Html5", 2), (package.GetProperty("kind").GetString(), package.GetProperty("fileCount").GetInt32()));
+
+        var signed = await Json(await author.PostAsync($"/api/content/v1/assets/{html5Id}/sandbox-url", null), HttpStatusCode.OK);
+        var url = new Uri(signed.GetProperty("url").GetString()!);
+        Assert.EndsWith("/index.html", url.AbsolutePath);
+        var visitor = Client(null);
+        var page = await visitor.GetAsync(url.PathAndQuery);
+        Assert.Equal(HttpStatusCode.OK, page.StatusCode);
+        Assert.Equal("text/html", page.Content.Headers.ContentType!.MediaType);
+        var csp = page.Headers.GetValues("Content-Security-Policy").Single();
+        Assert.StartsWith("sandbox allow-scripts", csp);
+        Assert.Contains("frame-ancestors", csp);
+        var script = await visitor.GetAsync(url.PathAndQuery.Replace("index.html", "js/app.js"));
+        Assert.Equal("console.log(1)", await script.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.NotFound, (await visitor.GetAsync(url.PathAndQuery.Replace("index.html", "..%2F..%2Fassets"))).StatusCode);
+        var forged = url.PathAndQuery.Replace(html5Id.ToString("N"), Guid.NewGuid().ToString("N"));
+        Assert.Equal(HttpStatusCode.Forbidden, (await visitor.GetAsync(forged)).StatusCode);
+
+        var h5p = await Json(await author.PostAsync("/api/content/v1/assets", Upload(Zip(
+            ("h5p.json", "{\"title\":\"Sınıflar\",\"mainLibrary\":\"H5P.MultiChoice\"}"), ("content/content.json", "{}"),
+            ("H5P.MultiChoice-1.16/library.json", "{}"), ("H5P.MultiChoice-1.16/js/multichoice.js", "")), "soru.h5p")), HttpStatusCode.Created);
+        var h5pId = h5p.GetProperty("id").GetGuid();
+        var player = await Json(await author.PostAsync($"/api/content/v1/assets/{h5pId}/sandbox-url", null), HttpStatusCode.OK);
+        Assert.Equal("H5P", player.GetProperty("kind").GetString());
+        var playerHtml = await visitor.GetStringAsync(new Uri(player.GetProperty("url").GetString()!).PathAndQuery);
+        Assert.Contains("https://admin.example.invalid/vendor/h5p/main.bundle.js", playerHtml);
+        Assert.Contains("Sınıflar", playerHtml);
+
+        var activity = await Json(await author.PostAsJsonAsync("/api/content/v1/items", new
+        {
+            libraryId = ContentSeed.EduivmeLibraryId, type = "Html5Activity", title = "Kesir oyunu", schemaVersion = 1, classification = Placed(),
+            body = new { assetId = h5pId, aspectRatio = "16:9" }
+        }), HttpStatusCode.Created);
+        var wrong = await author.PostAsJsonAsync($"/api/content/v1/items/{activity.GetProperty("id").GetGuid()}/actions/submit", new { revision = activity.GetProperty("revision").GetInt32() });
+        Assert.Equal(HttpStatusCode.BadRequest, wrong.StatusCode);
+        Assert.Contains("Package.WrongKind", await wrong.Content.ReadAsStringAsync());
     }
 
     private static byte[] Workbook(params string[][] rows)

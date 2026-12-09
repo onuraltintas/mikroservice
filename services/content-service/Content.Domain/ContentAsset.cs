@@ -63,8 +63,10 @@ public static class ContentAssetRules
     {
         ["image/png"] = ImageLimit, ["image/jpeg"] = ImageLimit, ["image/gif"] = ImageLimit, ["image/webp"] = ImageLimit,
         ["audio/mpeg"] = AudioLimit, ["audio/mp4"] = AudioLimit, ["application/pdf"] = PdfLimit, ["video/mp4"] = VideoLimit,
-        ["text/vtt"] = CaptionLimit
+        ["text/vtt"] = CaptionLimit, ["application/zip"] = PackageRules.ZipLimit
     };
+
+    public static bool IsPackage(string mediaType) => mediaType == "application/zip";
 
     public static bool IsVideo(string mediaType) => mediaType == "video/mp4";
 
@@ -85,6 +87,8 @@ public static class ContentAssetRules
             return ("image/gif", head[6] | head[7] << 8, head[8] | head[9] << 8);
         if (head.Length >= 16 && head[..4].SequenceEqual("RIFF"u8) && head[8..12].SequenceEqual("WEBP"u8)) return ("image/webp", null, null);
         if (head.Length >= 5 && head[..5].SequenceEqual("%PDF-"u8)) return ("application/pdf", null, null);
+        // ADR-002 F4: ZIP (HTML5 and H5P packages); unpacked and checked before it is kept.
+        if (head.Length >= 4 && head[..4].SequenceEqual(new byte[] { 0x50, 0x4B, 0x03, 0x04 })) return ("application/zip", null, null);
         // ISO base media (MP4): a "ftyp" box first; the M4A brand is audio, every other brand video.
         if (head.Length >= 12 && head[4..8].SequenceEqual("ftyp"u8))
             return (head[8..12].SequenceEqual("M4A "u8) || head[8..12].SequenceEqual("M4B "u8) ? "audio/mp4" : "video/mp4", null, null);

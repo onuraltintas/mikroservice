@@ -121,3 +121,16 @@ her yerde ayrı ayrı çözülüyor.
 - **Panel:** video düzenleyicisi hls.js ile oynatır (her istek oturum belirteciyle), işçinin durumunu 5 sn'de bir sorar; ses ve PDF
   önizlemesi; ders sayfası düzenleyicisi.
 - Sonraya kalan: CDN, imzalı adresler ve öğrenci oynatıcısı (learning-service, F5), sunucu dışı asıl yedeği.
+
+## F4 notları (09.12.2026)
+
+- **Paketler:** ZIP (200 MB) yüklenince denetlenip `pkg/{asset}/` altına açılır: güvenli yollar, izinli dosya türleri (HTML, JS,
+  CSS, görsel, ses, video, yazı tipi, WASM…), en çok 5000 dosya ve açılmış hâli 1 GB; bir giriş bile reddedilirse paket hiç
+  yazılmaz. Kökte `h5p.json` (mainLibrary + content/content.json) varsa H5P, yoksa `index.html` ile HTML5 etkinliği.
+- **Sandbox:** paketler yalnız ayrı alan adından (`Content:Sandbox:Host`, ör. sandbox.eduivme.com) `/api/content/sandbox/{token}/…`
+  ile sunulur. Belirteç tek paket için HMAC imzalı ve süreli (varsayılan 2 saat). Yanıtlar `Content-Security-Policy: sandbox
+  allow-scripts …; frame-ancestors <panel>` ile gelir; iframe `allow-same-origin` almaz, platform oturumuna erişemez.
+- **H5P oynatıcı:** h5p-standalone (MIT) panelin `/vendor/h5p/` adresinden; sandbox her H5P paketi için oynatıcı sayfasını üretir.
+- **Şablon oyunlar (`game/1`):** hafıza eşleştirme, bilgi kartları, kelime avı; paket ve sandbox gerekmez, platform oynatır.
+- **Gömülü H5P editörü:** H5P'nin kendi editörü sunucu tarafında H5P kütüphane yönetimi ister (Node.js `@lumieducation/h5p-server`).
+  Ayrı bir hizmet olarak sonraki adımda; o zamana kadar karar gereği Lumi ile üretilip yüklenir.
