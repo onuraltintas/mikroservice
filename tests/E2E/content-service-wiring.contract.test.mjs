@@ -12,7 +12,11 @@ test('the gateway has a content cluster and one signed-in route, and loads them 
   assert.equal(proxy.Clusters['content-cluster']?.Destinations.destination1.Address, 'http://localhost:5012');
   assert.deepEqual(proxy.Routes['content-route'], { ClusterId: 'content-cluster', Match: { Path: '/api/content/{**catch-all}' } });
   const routes = Object.entries(proxy.Routes).filter(([, route]) => route.ClusterId === 'content-cluster').map(([name]) => name);
-  assert.deepEqual(routes, ['content-route'], 'Nothing in the content service is open to visitors.');
+  // ADR-004 L1.1: the sandbox and the student media are open without a session (the signed token in the address is
+  // the key); nothing else of the content service is.
+  assert.deepEqual(routes, ['content-route', 'content-sandbox-route', 'content-media-route']);
+  assert.deepEqual(proxy.Routes['content-sandbox-route'], { ClusterId: 'content-cluster', AuthorizationPolicy: 'Anonymous', Match: { Path: '/api/content/sandbox/{**catch-all}' } });
+  assert.deepEqual(proxy.Routes['content-media-route'], { ClusterId: 'content-cluster', AuthorizationPolicy: 'Anonymous', Match: { Path: '/api/content/media/{**catch-all}' } });
 
   const routing = read('services/api-gateway/Configuration/OptionalProductRouting.cs');
   assert.match(routing, /new\("Content:Enabled", "content-cluster", "\/api\/content"\)/);
@@ -36,9 +40,12 @@ test('ADR-002 F5: the learning service reaches its routes only with the service 
   assert.match(learning, /Prefix = "\/internal\/content\/v1"/);
 });
 
-test('ADR-002 F4: the sandbox is the one visitor route, and only with a signed token on the sandbox host', () => {
+test('ADR-002 F4 and ADR-004 L1.1: the sandbox and the media files are the visitor routes, only with a signed token on the sandbox host', () => {
   const sandbox = read('services/content-service/Content.API/SandboxEndpoints.cs');
-  assert.equal((sandbox.match(/AllowAnonymous\(\)/g) ?? []).length, 1);
+  assert.equal((sandbox.match(/AllowAnonymous\(\)/g) ?? []).length, 3);
+  assert.match(sandbox, /MapGet\("\/api\/content\/media\/\{token\}\/file"/);
+  assert.match(sandbox, /MapGet\("\/api\/content\/media\/\{token\}\/hls\/\{\*\*path\}"/);
+  assert.equal((sandbox.match(/if \(!OnSandboxHost\(context, options\)/g) ?? []).length, 2, 'Media answer only on the sandbox host.');
   assert.match(sandbox, /MapGet\("\/api\/content\/sandbox\/\{token\}\/\{\*\*path\}"/);
   assert.match(sandbox, /options\.Host[\s\S]*?Results\.NotFound\(\)/, 'Other hosts get nothing.');
   assert.match(sandbox, /tokens\.Check\(token\)[\s\S]*?Forbidden/);

@@ -230,6 +230,31 @@ public sealed class GatewayContractTests
         echo.Path.Should().Be("/content/api/content/v1/libraries");
     }
 
+    // ADR-002 F4 and ADR-004 L1.1: a package in the sandbox and a student's media file open without a session (the signed
+    // token in the address is the key, checked by the content service); the rest of /api/content still needs one.
+    [Theory]
+    [InlineData("/api/content/sandbox/token/index.html")]
+    [InlineData("/api/content/media/token/hls/master.m3u8")]
+    public async Task Sandbox_and_media_addresses_open_without_a_session(string path)
+    {
+        await using var gateway = _fixture.CreateGateway(new Dictionary<string, string?>
+        {
+            ["Content:Enabled"] = "true",
+            ["ReverseProxy:Clusters:content-cluster:Destinations:destination1:Address"] = $"{_fixture.Backend.BaseAddress}/content"
+        });
+        using var client = gateway.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Get, path);
+        request.Headers.Add(GatewayFactory.TestRemoteIpHeader, GatewayFactory.RandomClientIp());
+        using var response = await client.SendAsync(request);
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await EchoResponse.ReadAsync(response)).Path.Should().Be("/content" + path);
+
+        using var studio = new HttpRequestMessage(HttpMethod.Get, "/api/content/v1/libraries");
+        studio.Headers.Add(GatewayFactory.TestRemoteIpHeader, GatewayFactory.RandomClientIp());
+        using var studioResponse = await client.SendAsync(studio);
+        studioResponse.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
     // Müfredat servisi (ADR-003, 07.12.2026): off until its overlay sets Curriculum:Enabled; its internal change-set
     // feed is never routed, only /api/curriculum.
     [Theory]

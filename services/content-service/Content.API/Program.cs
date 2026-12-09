@@ -47,6 +47,7 @@ builder.Services.AddScoped<IMediaJobs, MediaJobs>();
 var sandboxOptions = builder.Configuration.GetSection(SandboxOptions.Section).Get<SandboxOptions>() ?? new SandboxOptions();
 builder.Services.AddSingleton(sandboxOptions);
 builder.Services.AddSingleton<SandboxTokens>();
+builder.Services.AddSingleton<MediaTokens>();
 if (workerOnly)
 {
     builder.Services.AddSingleton<IMediaTranscoder, Content.API.Media.FfmpegTranscoder>();
@@ -100,6 +101,7 @@ app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => fa
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") }).AllowAnonymous();
 app.MapContentEndpoints();
 app.MapSandboxEndpoints();
+app.MapMediaEndpoints();
 app.MapLearningEndpoints();
 app.Run();
 

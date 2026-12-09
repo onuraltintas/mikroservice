@@ -315,6 +315,36 @@ public sealed class ContentApiTests : IAsyncLifetime
         Assert.Contains("Lesson.ContentNotPublished", lessonIssues);
         Assert.Contains(assetId.ToString(), lessonIssues);
         Assert.DoesNotContain(videoId.ToString(), lessonIssues);
+
+        // ADR-004 L1.1: maxöğren sees what the topic has and gets signed addresses for the video's files.
+        var service = Client(null);
+        service.DefaultRequestHeaders.Add("X-Internal-Service-Key", "content-tests-internal-service-key-0123456789");
+        var onTopic = await Json(await service.GetAsync($"/internal/content/v1/topics/{FakeCurriculum.Topic}/items"), HttpStatusCode.OK);
+        var listed = Assert.Single(onTopic.EnumerateArray());
+        Assert.Equal((videoId, 1, "Video"), (listed.GetProperty("contentId").GetGuid(), listed.GetProperty("versionNo").GetInt32(), listed.GetProperty("type").GetString()));
+        Assert.Empty((await Json(await service.GetAsync($"/internal/content/v1/topics/{FakeCurriculum.OtherLessonTopic}/items"), HttpStatusCode.OK)).EnumerateArray());
+        var summary = await Json(await service.PostAsJsonAsync("/internal/content/v1/topics/summary",
+            new { topicIds = new[] { FakeCurriculum.Topic, FakeCurriculum.OtherLessonTopic } }), HttpStatusCode.OK);
+        var counted = Assert.Single(summary.EnumerateArray());
+        Assert.Equal(1, counted.GetProperty("counts").GetProperty("Video").GetInt32());
+        Assert.Equal(HttpStatusCode.BadRequest, (await service.PostAsJsonAsync("/internal/content/v1/topics/summary", new { topicIds = Array.Empty<Guid>() })).StatusCode);
+
+        var media = await Json(await service.GetAsync($"/internal/content/v1/items/{videoId}/versions/1/media"), HttpStatusCode.OK);
+        var links = media.GetProperty("assets").EnumerateArray().ToArray();
+        Assert.Equal(2, links.Length);
+        Assert.Equal((assetId, "hls"), (links[0].GetProperty("assetId").GetGuid(), links[0].GetProperty("kind").GetString()));
+        Assert.Equal("file", links[1].GetProperty("kind").GetString());
+        var visitor = Client(null);
+        var hlsPath = new Uri(links[0].GetProperty("url").GetString()!).PathAndQuery;
+        var playlist = await visitor.GetAsync(hlsPath);
+        Assert.Equal(HttpStatusCode.OK, playlist.StatusCode);
+        Assert.Equal("*", playlist.Headers.GetValues("Access-Control-Allow-Origin").Single());
+        Assert.Equal(HttpStatusCode.OK, (await visitor.GetAsync(hlsPath.Replace("master.m3u8", "360p/seg_0000.ts"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await visitor.GetAsync(hlsPath.Replace("master.m3u8", "..%2F..%2Fsecret"))).StatusCode);
+        var captions = await visitor.GetAsync(new Uri(links[1].GetProperty("url").GetString()!).PathAndQuery);
+        Assert.StartsWith("WEBVTT", await captions.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.Forbidden, (await visitor.GetAsync(hlsPath.Replace(assetId.ToString("N"), Guid.NewGuid().ToString("N")))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await service.GetAsync($"/internal/content/v1/items/{videoId}/versions/2/media")).StatusCode);
     }
 
     private static byte[] Zip(params (string Name, string Text)[] files)
