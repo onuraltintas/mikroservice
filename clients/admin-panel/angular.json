@@ -359,6 +359,105 @@
           }
         }
       }
+    },
+    "maxogren": {
+      "projectType": "application",
+      "root": "projects/maxogren",
+      "sourceRoot": "projects/maxogren/src",
+      "prefix": "mo",
+      "architect": {
+        "build": {
+          "builder": "@angular/build:application",
+          "options": {
+            "index": "projects/maxogren/src/index.html",
+            "browser": "projects/maxogren/src/main.ts",
+            "tsConfig": "projects/maxogren/tsconfig.app.json",
+            "inlineStyleLanguage": "scss",
+            "assets": [
+              {
+                "glob": "**/*",
+                "input": "projects/maxogren/public"
+              },
+              {
+                "glob": "katex.min.css",
+                "input": "node_modules/katex/dist",
+                "output": "vendor/katex"
+              },
+              {
+                "glob": "fonts/*.woff2",
+                "input": "node_modules/katex/dist",
+                "output": "vendor/katex"
+              }
+            ],
+            "styles": [
+              "@fontsource/ibm-plex-sans/400.css",
+              "@fontsource/ibm-plex-sans/500.css",
+              "@fontsource/ibm-plex-sans/600.css",
+              "projects/maxogren/src/styles.scss"
+            ]
+          },
+          "configurations": {
+            "production": {
+              "fileReplacements": [
+                {
+                  "replace": "projects/maxogren/src/environments/environment.ts",
+                  "with": "projects/maxogren/src/environments/environment.production.ts"
+                }
+              ],
+              "budgets": [
+                {
+                  "type": "initial",
+                  "maximumWarning": "600kB",
+                  "maximumError": "1MB"
+                },
+                {
+                  "type": "anyComponentStyle",
+                  "maximumWarning": "15kB",
+                  "maximumError": "16kB"
+                }
+              ],
+              "outputHashing": "all"
+            },
+            "development": {
+              "fileReplacements": [
+                {
+                  "replace": "projects/maxogren/src/environments/environment.ts",
+                  "with": "projects/maxogren/src/environments/environment.development.ts"
+                }
+              ],
+              "optimization": false,
+              "extractLicenses": false,
+              "sourceMap": true
+            }
+          },
+          "defaultConfiguration": "production"
+        },
+        "serve": {
+          "builder": "@angular/build:dev-server",
+          "options": {
+            "proxyConfig": "proxy.conf.json",
+            "port": 4310
+          },
+          "configurations": {
+            "production": {
+              "buildTarget": "maxogren:build:production"
+            },
+            "development": {
+              "buildTarget": "maxogren:build:development"
+            }
+          },
+          "defaultConfiguration": "development"
+        },
+        "test": {
+          "builder": "@angular/build:unit-test",
+          "options": {
+            "tsConfig": "projects/maxogren/tsconfig.spec.json",
+            "setupFiles": [
+              "test-setup.ts"
+            ]
+          }
+        }
+      }
     }
   }
 }

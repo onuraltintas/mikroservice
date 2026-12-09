@@ -1,0 +1,59 @@
+import { Component, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { LearningApi, Report, minutesText, percentText } from '../learning-api';
+import { problem } from '../session';
+
+/** Raporlarım: totals, each lesson's progress and the latest tests. Values are in the bars' labels, not only in colour. */
+@Component({
+  selector: 'mo-reports', standalone: true, imports: [RouterLink],
+  template: `<h1>Raporlarım</h1>
+    <p class="lead">Ne kadar çalıştığını ve testlerde nasıl gittiğini burada görürsün.</p>
+    @if (report(); as r) {
+      <div class="grid summary">
+        <div class="card reveal"><span class="muted">Tamamlanan konu</span><strong>{{ r.topicsCompleted }}</strong><span class="muted">{{ r.topicsStarted }} konuya başladın</span></div>
+        <div class="card reveal"><span class="muted">Çalışma süresi</span><strong>{{ minutes(r.studyMinutes) }}</strong></div>
+        <div class="card reveal"><span class="muted">Test ortalaması</span><strong>{{ percent(r.averagePercent) }}</strong><span class="muted">{{ r.tests }} test</span></div>
+        <div class="card reveal"><span class="muted">Cevaplar</span><strong>{{ r.correct }} D · {{ r.wrong }} Y</strong><span class="muted">{{ r.empty }} boş</span></div>
+      </div>
+      @if (r.correct + r.wrong + r.empty > 0) {
+        <div class="card split" role="img" [attr.aria-label]="r.correct + ' doğru, ' + r.wrong + ' yanlış, ' + r.empty + ' boş'">
+          <span class="seg ok-seg" [style.flex]="r.correct"></span><span class="seg bad-seg" [style.flex]="r.wrong"></span><span class="seg empty-seg" [style.flex]="r.empty"></span>
+        </div>
+      }
+      <section class="card" aria-labelledby="by-lesson">
+        <h2 id="by-lesson">Derslere göre</h2>
+        @if (r.lessons.length) {
+          <table><thead><tr><th scope="col">Ders</th><th scope="col">Tamamlanan konu</th><th scope="col">Test</th><th scope="col">Ortalama</th><th scope="col">Süre</th></tr></thead><tbody>
+            @for (l of r.lessons; track l.lessonId) { <tr><th scope="row"><a [routerLink]="['/ders', l.lessonId]">{{ l.lessonName || 'Ders' }}</a></th>
+              <td>{{ l.topicsCompleted }} / {{ l.topicsStarted }}</td><td>{{ l.tests }}</td>
+              <td><div class="cell"><div class="bar-track"><div class="bar-fill" [style.width.%]="l.averagePercent ?? 0"></div></div>{{ percent(l.averagePercent) }}</div></td>
+              <td>{{ minutes(l.studyMinutes) }}</td></tr> }
+          </tbody></table>
+        } @else { <p class="empty">Bir konuya çalışınca raporun burada oluşur.</p> }
+      </section>
+      @if (r.recentTests.length) {
+        <section class="card" aria-labelledby="recent">
+          <h2 id="recent">Son testlerin</h2>
+          <ul class="plain">@for (t of r.recentTests; track t.id) {
+            <li><a [routerLink]="['/test', t.id, 'sonuc']">{{ date(t.submittedAt) }}</a> · {{ t.correct }} doğru, {{ t.wrong }} yanlış, {{ t.empty }} boş · {{ percent(t.percent) }}</li> }</ul>
+        </section>
+      }
+    } @else if (error()) { <p class="alert" role="alert">{{ error() }}</p> } @else { <p class="muted" role="status">Rapor yükleniyor…</p> }`,
+  styles: [`.summary{grid-template-columns:repeat(auto-fill,minmax(200px,1fr));margin-bottom:16px}.summary .card{display:grid;gap:4px}
+    .summary strong{font-size:26px;color:var(--ds-primary)}.stack,section{margin-top:16px}
+    .split{display:flex;height:16px;padding:0;overflow:hidden;gap:2px}.seg{display:block;min-width:0}
+    .ok-seg{background:var(--ds-success)}.bad-seg{background:var(--ds-accent)}.empty-seg{background:var(--ds-field)}
+    table{width:100%;border-collapse:collapse}td,th{padding:10px 8px;border-bottom:1px solid var(--ds-line);text-align:left}
+    .cell{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;min-width:140px}.plain{list-style:none;padding:0;display:grid;gap:8px}`]
+})
+export class ReportsPage {
+  private readonly api = inject(LearningApi);
+  readonly report = signal<Report | null>(null);
+  readonly error = signal('');
+  readonly percent = percentText;
+  readonly minutes = minutesText;
+
+  constructor() { this.api.report().subscribe({ next: r => this.report.set(r), error: e => this.error.set(problem(e, 'Rapor yüklenemedi.')) }); }
+
+  date(value: string): string { return new Date(value).toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' }); }
+}

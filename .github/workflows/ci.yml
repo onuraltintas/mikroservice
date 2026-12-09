@@ -165,6 +165,12 @@ jobs:
           set -o pipefail
           npm test -- --project maxkampus --watch=false --progress=false 2>&1 | tee "$RUNNER_TEMP/maxkampus-unit-tests.log"
 
+      - name: Run maxöğren unit tests
+        shell: bash
+        run: |
+          set -o pipefail
+          npm test -- --project maxogren --watch=false --progress=false 2>&1 | tee "$RUNNER_TEMP/maxogren-unit-tests.log"
+
       - name: Report failed frontend tests
         # Job logs are not always reachable from review tooling; failing tests and unhandled errors are repeated as
         # annotations (logged "API Error" noise from passing tests is ignored).
@@ -180,6 +186,9 @@ jobs:
 
       - name: Build the maxkampus.com bundle
         run: npm run build -- --project maxkampus --configuration production
+
+      - name: Build the maxöğren student bundle
+        run: npm run build -- --project maxogren --configuration production
 
       - name: Build the separate Course Management student application
         run: |
@@ -204,6 +213,10 @@ jobs:
       # preview frame without access to the panel.
       - name: Verify the content studio drawing editor and activity preview
         run: node --test ../../tests/E2E/content-studio.smoke.test.mjs
+
+      # ADR-004 L1.8: the maxöğren student app in a real browser (sign-in, topic, item, test, result, reports; axe).
+      - name: Verify the maxöğren student app
+        run: node --test ../../tests/E2E/maxogren-student.smoke.test.mjs
 
   coaching-development-regression:
     name: Coaching development regression
