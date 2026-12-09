@@ -10,6 +10,8 @@ public interface IAssetStorage
     Task PutAsync(string key, Stream content, long length, string mediaType, CancellationToken cancellationToken);
     /// <summary>The bytes, or null when the key is not there.</summary>
     Task<Stream?> OpenAsync(string key, CancellationToken cancellationToken);
+    /// <summary>ADR-004 L4.1: removes the object; a key that is not there is not an error.</summary>
+    Task DeleteAsync(string key, CancellationToken cancellationToken);
 }
 
 public sealed record AssetResponse(Guid Id, Guid LibraryId, string Sha256, string MediaType, long SizeBytes, int? Width, int? Height,

@@ -46,10 +46,16 @@ public sealed class FileAssetStorage(AssetStorageOptions options) : IAssetStorag
         var path = PathOf(key);
         return Task.FromResult<Stream?>(File.Exists(path) ? File.OpenRead(path) : null);
     }
+
+    public Task DeleteAsync(string key, CancellationToken cancellationToken)
+    {
+        File.Delete(PathOf(key));
+        return Task.CompletedTask;
+    }
 }
 
 /// <summary>
-/// MinIO / S3 with path-style addressing and AWS Signature Version 4 (PUT, GET, HEAD only). Kept small on purpose: the service
+/// MinIO / S3 with path-style addressing and AWS Signature Version 4 (PUT, GET, HEAD, DELETE only). Kept small on purpose: the service
 /// stores immutable, content-addressed objects and needs no other S3 feature. The bucket is created on first use.
 /// </summary>
 public sealed class S3AssetStorage(HttpClient http, AssetStorageOptions options, TimeProvider clock) : IAssetStorage
@@ -89,6 +95,14 @@ public sealed class S3AssetStorage(HttpClient http, AssetStorageOptions options,
         if (response.StatusCode == HttpStatusCode.NotFound) { response.Dispose(); return null; }
         Ensure(response, "GET");
         return await response.Content.ReadAsStreamAsync(ct);
+    }
+
+    public async Task DeleteAsync(string key, CancellationToken ct)
+    {
+        await EnsureBucketAsync(ct);
+        using var response = await SendAsync(HttpMethod.Delete, key, null, EmptySha256, null, ct);
+        if (response.StatusCode == HttpStatusCode.NotFound) return;
+        Ensure(response, "DELETE");
     }
 
     private async Task EnsureBucketAsync(CancellationToken ct)

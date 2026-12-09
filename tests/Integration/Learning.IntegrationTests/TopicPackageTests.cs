@@ -40,6 +40,7 @@ public sealed class TopicPackageTests : IAsyncLifetime
             builder.UseSetting("JWT_KEY_ID", "tests");
             builder.UseSetting("AllowedHosts", "*");
             builder.UseSetting("Learning:Reminders", "false");
+            builder.UseSetting("Learning:LibrarySync", "false");
             builder.UseSetting("INTERNAL_SERVICE_API_KEY", LearningHostTests.ServiceKey);
             // ADR-005 A4: the AI client is on (the conversation itself is the fake below); Identity is not reachable here.
             builder.UseSetting("Services:AiService", "http://ai.invalid");
@@ -455,6 +456,17 @@ public sealed class TopicPackageTests : IAsyncLifetime
             Assert.Equal(HttpStatusCode.OK, (await Student(holder).GetAsync($"/api/learning/v1/items/{video}")).StatusCode);
             Assert.Equal(HttpStatusCode.NotFound, (await Student(without).GetAsync($"/api/learning/v1/items/{video}")).StatusCode);
 
+            // ADR-004 L4.1: the library of a teacher with a package stays open; one without a package closes.
+            var lapsed = Guid.NewGuid();
+            FakeContent.Closed[teacherId] = true;
+            FakeContent.Closed[lapsed] = false;
+            await using (var scope = _factory.Services.CreateAsyncScope())
+                Assert.True(await scope.ServiceProvider.GetRequiredService<TeacherLibrarySync>().RunAsync(CancellationToken.None) >= 2);
+            Assert.False(FakeContent.Closed[teacherId]);
+            Assert.True(FakeContent.Closed[lapsed]);
+            FakeContent.Closed.TryRemove(teacherId, out _);
+            FakeContent.Closed.TryRemove(lapsed, out _);
+
             var back = await Json(await teacher.DeleteAsync($"/api/learning/v1/teacher/seats/{holder}"), HttpStatusCode.OK);
             Assert.Equal("Released", back.GetProperty("code").GetString());
             Assert.Equal(HttpStatusCode.NotFound, (await Student(holder).GetAsync($"/api/learning/v1/items/{video}")).StatusCode);
@@ -707,6 +719,17 @@ public sealed class TopicPackageTests : IAsyncLifetime
         public static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, bool> Writers = new();
 
         public static readonly Guid Outcome = Guid.Parse("4e000000-0000-4000-8000-000000000001");
+        /// <summary>ADR-004 L4.1: teacher libraries and whether they are closed.</summary>
+        public static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, bool> Closed = new();
+
+        public Task<IReadOnlyList<ContentTeacherLibrary>> TeacherLibrariesAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<ContentTeacherLibrary>>(Closed.Select(row => new ContentTeacherLibrary(row.Key, row.Value ? DateTime.UtcNow : null)).ToArray());
+
+        public Task SetTeacherLibraryOpenAsync(Guid ownerUserId, bool open, CancellationToken cancellationToken)
+        {
+            Closed[ownerUserId] = !open;
+            return Task.CompletedTask;
+        }
 
         public Task<IReadOnlyList<ContentOutcome>> OutcomesAsync(IReadOnlyCollection<Guid> contentIds, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<ContentOutcome>>(contentIds.Where(id => id == Question)

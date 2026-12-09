@@ -44,6 +44,7 @@ public sealed class ContentApiTests : IAsyncLifetime
             builder.UseSetting("JWT_KEY_ID", "tests");
             builder.UseSetting("AllowedHosts", "*");
             builder.UseSetting("INTERNAL_SERVICE_API_KEY", "content-tests-internal-service-key-0123456789");
+            builder.UseSetting("Content:Retention:Enabled", "false");
             builder.UseSetting("Content:Assets:RootPath", _assetRoot);
             builder.UseSetting("Content:Sandbox:SigningKey", "content-tests-sandbox-signing-key-0123456789");
             builder.UseSetting("Content:Sandbox:BaseUrl", "http://localhost/api/content/sandbox");
@@ -238,6 +239,34 @@ public sealed class ContentApiTests : IAsyncLifetime
             new { revision = published.GetProperty("revision").GetInt32() }), HttpStatusCode.OK);
         var queue = await Json(await Client("Staff", "Permissions.Content.Review").GetAsync("/api/content/v1/suggestions"), HttpStatusCode.OK);
         Assert.Contains(queue.EnumerateArray(), row => row.GetProperty("id").GetGuid() == id);
+
+        // ADR-004 L4.1: the package ended: the library closes and its items leave the topic; bought again within 90 days, they are back.
+        Assert.Contains((await Json(await service.GetAsync("/internal/content/v1/teacher-libraries"), HttpStatusCode.OK)).EnumerateArray(),
+            row => row.GetProperty("ownerUserId").GetGuid() == teacherId);
+        Assert.True((await Json(await service.PostAsync($"/internal/content/v1/teacher-libraries/{teacherId}/close", null), HttpStatusCode.OK)).GetProperty("changed").GetBoolean());
+        Assert.False((await Json(await service.PostAsync($"/internal/content/v1/teacher-libraries/{teacherId}/close", null), HttpStatusCode.OK)).GetProperty("changed").GetBoolean());
+        Assert.Empty((await Json(await service.PostAsJsonAsync("/internal/content/v1/teacher-items",
+            new { topicId = FakeCurriculum.Topic, teacherIds = new[] { teacherId } }), HttpStatusCode.OK)).EnumerateArray());
+        await Json(await service.PostAsync($"/internal/content/v1/teacher-libraries/{teacherId}/reopen", null), HttpStatusCode.OK);
+        Assert.Single((await Json(await service.PostAsJsonAsync("/internal/content/v1/teacher-items",
+            new { topicId = FakeCurriculum.Topic, teacherIds = new[] { teacherId } }), HttpStatusCode.OK)).EnumerateArray());
+
+        // Closed again and 90 days on: the library and its items are erased.
+        await Json(await service.PostAsync($"/internal/content/v1/teacher-libraries/{teacherId}/close", null), HttpStatusCode.OK);
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var later = new LaterClock(TimeSpan.FromDays(ContentLibrary.RetentionDays + 1));
+            var retention = new TeacherLibraryRetention(scope.ServiceProvider.GetRequiredService<ContentDbContext>(),
+                scope.ServiceProvider.GetRequiredService<IAssetStorage>(), later,
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<TeacherLibraryRetention>.Instance);
+            Assert.True(await retention.EraseExpiredAsync(CancellationToken.None) >= 1);
+        }
+        Assert.Equal(HttpStatusCode.NotFound, (await service.GetAsync($"/internal/content/v1/items/{id}/versions/1")).StatusCode);
+    }
+
+    private sealed class LaterClock(TimeSpan ahead) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => DateTimeOffset.UtcNow + ahead;
     }
 
     /// <summary>A 2×3 PNG (signature, IHDR with width and height).</summary>

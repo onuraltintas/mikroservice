@@ -32,6 +32,12 @@ public static class LearningEndpoints
             request.ContentIds is not { Count: > 0 and <= ContentDelivery.MaxOutcomeItems }
                 ? Results.BadRequest(new { success = false, code = "Content.Outcomes", message = $"1 ile {ContentDelivery.MaxOutcomeItems} arasında içerik gönderin." })
                 : Results.Ok(await delivery.OutcomesAsync(request.ContentIds, cancellationToken)));
+        // ADR-004 L4.1: maxöğren closes a teacher's library when their package ends and opens it again when they buy one.
+        learning.MapGet("/teacher-libraries", (TeacherLibraryRetention retention, CancellationToken cancellationToken) => retention.ListAsync(cancellationToken));
+        learning.MapPost("/teacher-libraries/{ownerUserId:guid}/close", async (Guid ownerUserId, TeacherLibraryRetention retention, CancellationToken cancellationToken) =>
+            Results.Ok(new { changed = await retention.SetOpenAsync(ownerUserId, false, cancellationToken) }));
+        learning.MapPost("/teacher-libraries/{ownerUserId:guid}/reopen", async (Guid ownerUserId, TeacherLibraryRetention retention, CancellationToken cancellationToken) =>
+            Results.Ok(new { changed = await retention.SetOpenAsync(ownerUserId, true, cancellationToken) }));
         learning.MapPost("/topics/summary", async (TopicSummaryRequest request, IContentDelivery delivery, CancellationToken cancellationToken) =>
             request.TopicIds is not { Count: > 0 and <= ContentDelivery.MaxSummaryTopics }
                 ? Results.BadRequest(new { success = false, code = "Content.TopicSummary", message = $"1 ile {ContentDelivery.MaxSummaryTopics} arasında konu gönderin." })
