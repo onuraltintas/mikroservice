@@ -508,6 +508,98 @@ public sealed class ContentApiTests : IAsyncLifetime
         Assert.Contains(stimuli.GetProperty("items").EnumerateArray(), row => row.GetProperty("id").GetGuid() == stimulusId);
     }
 
+    private async Task<(Guid Id, int Version)> PublishedQuestionAsync(HttpClient author, string title)
+    {
+        var created = await Json(await author.PostAsJsonAsync("/api/content/v1/items", new
+        {
+            libraryId = ContentSeed.EduivmeLibraryId, type = "Question", title, schemaVersion = 1, body = QuestionJson("3/4", "2/6"), classification = Placed()
+        }), HttpStatusCode.Created);
+        var id = created.GetProperty("id").GetGuid();
+        var revision = created.GetProperty("revision").GetInt32();
+        foreach (var action in new[] { "submit", "approve", "publish" })
+            revision = (await Json(await (action == "approve" ? Client("SystemAdmin") : author).PostAsJsonAsync($"/api/content/v1/items/{id}/actions/{action}", new { revision }), HttpStatusCode.OK))
+                .GetProperty("revision").GetInt32();
+        return (id, 1);
+    }
+
+    [Fact]
+    public async Task A_mock_exam_is_built_from_a_template_and_the_pool_goes_to_review_only_with_published_questions_and_prints_without_answers()
+    {
+        var admin = Client("SystemAdmin");
+        var template = await Json(await admin.PostAsJsonAsync("/api/content/v1/templates", new
+        {
+            code = "lgs-deneme", name = "LGS denemesi", examCode = "lgs", timeLimitMinutes = 80, wrongPenalty = 1.0 / 3,
+            sections = new[] { new { title = "Matematik", lessonId = FakeCurriculum.Lesson, questionCount = 2 } }
+        }), HttpStatusCode.Created);
+        Assert.Equal("LGS", template.GetProperty("examCode").GetString());
+        Assert.Equal(2, template.GetProperty("questionCount").GetInt32());
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsJsonAsync("/api/content/v1/templates", new
+        {
+            code = "lgs-deneme", name = "Yine", wrongPenalty = 0, sections = new[] { new { title = "M", lessonId = FakeCurriculum.Lesson, questionCount = 1 } }
+        })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Client("Staff", "Permissions.Content.Author").PostAsJsonAsync("/api/content/v1/templates", new
+        {
+            code = "x1", name = "X", wrongPenalty = 0, sections = new[] { new { title = "M", lessonId = FakeCurriculum.Lesson, questionCount = 1 } }
+        })).StatusCode);
+
+        var draftOnly = await Json(await admin.PostAsJsonAsync("/api/content/v1/items", new
+        {
+            libraryId = ContentSeed.EduivmeLibraryId, type = "Question", title = "Taslak", schemaVersion = 1, body = QuestionJson("a", "b"), classification = Placed()
+        }), HttpStatusCode.Created);
+        var q1 = await PublishedQuestionAsync(admin, "Havuz 1");
+        var q2 = await PublishedQuestionAsync(admin, "Havuz 2");
+        var q3 = await PublishedQuestionAsync(admin, "Havuz 3");
+
+        var pick = await Json(await admin.PostAsJsonAsync("/api/content/v1/assemblies/pick", new
+        {
+            sections = new[] { new { key = "mat", lessonId = FakeCurriculum.Lesson, count = 2, difficulties = new[] { 0, 2 } } },
+            excludeIds = new[] { q3.Id }, seed = 7
+        }), HttpStatusCode.OK);
+        var picked = pick.GetProperty("sections")[0];
+        Assert.Equal(0, picked.GetProperty("shortage").GetInt32());
+        var pickedIds = picked.GetProperty("items").EnumerateArray().Select(x => x.GetProperty("contentId").GetGuid()).ToHashSet();
+        Assert.Equal(new HashSet<Guid> { q1.Id, q2.Id }, pickedIds);
+        var again = await Json(await admin.PostAsJsonAsync("/api/content/v1/assemblies/pick", new
+        {
+            sections = new[] { new { key = "mat", lessonId = FakeCurriculum.Lesson, count = 5 } }, seed = 7
+        }), HttpStatusCode.OK);
+        Assert.Equal(2, again.GetProperty("sections")[0].GetProperty("shortage").GetInt32());
+
+        object Form(params (Guid Id, int Version)[] items) => new
+        {
+            kind = "mockExam", templateId = template.GetProperty("id").GetGuid(), timeLimitMinutes = 80,
+            settings = new { wrongPenalty = 1.0 / 3, shuffleItems = false, shuffleChoices = true, showResults = "afterClose" },
+            sections = new[] { new { id = "mat", title = "Matematik", lessonId = FakeCurriculum.Lesson, items = items.Select(i => new { contentId = i.Id, versionNo = i.Version }).ToArray() } }
+        };
+        var form = await Json(await admin.PostAsJsonAsync("/api/content/v1/items", new
+        {
+            libraryId = ContentSeed.EduivmeLibraryId, type = "AssessmentForm", title = "LGS denemesi 1", schemaVersion = 1,
+            body = Form(q1, (draftOnly.GetProperty("id").GetGuid(), 1)), classification = Placed()
+        }), HttpStatusCode.Created);
+        var formId = form.GetProperty("id").GetGuid();
+        var revision = form.GetProperty("revision").GetInt32();
+
+        var broken = await admin.PutAsJsonAsync($"/api/content/v1/items/{formId}/draft", new { revision, schemaVersion = 1, body = Form(q1, q1) });
+        Assert.Equal(HttpStatusCode.BadRequest, broken.StatusCode);
+        Assert.Contains("Assessment.ItemRepeated", await broken.Content.ReadAsStringAsync());
+
+        var early = await admin.PostAsJsonAsync($"/api/content/v1/items/{formId}/actions/submit", new { revision });
+        Assert.Equal(HttpStatusCode.BadRequest, early.StatusCode);
+        Assert.Contains("Assessment.ItemNotPublished", await early.Content.ReadAsStringAsync());
+
+        revision = (await Json(await admin.PutAsJsonAsync($"/api/content/v1/items/{formId}/draft", new { revision, schemaVersion = 1, body = Form(q1, q2) }), HttpStatusCode.OK))
+            .GetProperty("revision").GetInt32();
+        revision = (await Json(await admin.PostAsJsonAsync($"/api/content/v1/items/{formId}/actions/submit", new { revision }), HttpStatusCode.OK)).GetProperty("revision").GetInt32();
+
+        var booklet = await Json(await admin.GetAsync($"/api/content/v1/items/{formId}/booklet"), HttpStatusCode.OK);
+        Assert.Equal(2, booklet.GetProperty("items").GetArrayLength());
+        Assert.Equal(0, booklet.GetProperty("missing").GetArrayLength());
+        Assert.DoesNotContain("\"correct\"", booklet.GetProperty("items")[0].GetProperty("body").GetRawText());
+        var key = await Json(await admin.GetAsync($"/api/content/v1/items/{formId}/booklet?withAnswers=true"), HttpStatusCode.OK);
+        Assert.Contains("\"correct\"", key.GetProperty("items")[0].GetProperty("body").GetRawText());
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync($"/api/content/v1/items/{q1.Id}/booklet")).StatusCode);
+    }
+
     private static object Doc(string text) => new { type = "doc", content = new[] { new { type = "paragraph", content = new[] { new { type = "text", text } } } } };
 
     private static object QuestionJson(params string[] choices) => new

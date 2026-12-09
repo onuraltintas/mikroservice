@@ -51,6 +51,20 @@ export interface LessonTree {
 export interface Preview { contentItemId: string; versionNo: number; type: ContentType; title: string; withAnswers: boolean; body: Record<string, unknown>; assets: string[] }
 export interface ImportRow { row: number; title: string; type: string; choices: number; outcomeCode: string | null; issues: string[] }
 export interface ImportPreview { fingerprint: string; total: number; ready: number; rows: ImportRow[]; canImport: boolean }
+export interface TemplateSection { title: string; lessonId: string; questionCount: number; timeLimitMinutes?: number | null }
+export interface AssessmentTemplate {
+  id: string; code: string; name: string; examCode: string | null; timeLimitMinutes: number | null; wrongPenalty: number;
+  sections: TemplateSection[]; questionCount: number; isActive: boolean; createdAt: string; updatedAt: string | null;
+}
+export type TemplateRequest = Omit<AssessmentTemplate, 'id' | 'questionCount' | 'createdAt' | 'updatedAt'>;
+export interface PickSection { key: string; lessonId: string; count: number; topicIds?: string[]; outcomeIds?: string[]; difficulties?: number[]; grade?: number | null }
+export interface PickedItem { contentId: string; versionNo: number; title: string; difficulty: number | null; topicId: string | null; primaryOutcomeId: string | null; stimulusId: string | null }
+export interface PickResult { seed: number; sections: { key: string; requested: number; items: PickedItem[]; shortage: number; notes: string[] }[] }
+export interface Booklet {
+  formId: string; formVersionNo: number; title: string; form: Record<string, unknown>; withAnswers: boolean;
+  items: { contentId: string; versionNo: number; title: string; body: Record<string, unknown>; stimulusId: string | null }[];
+  stimuli: Record<string, { content?: unknown; lineNumbers?: boolean }>; missing: string[];
+}
 export type ItemAction = 'submit' | 'request-changes' | 'approve' | 'publish' | 'new-draft' | 'retire';
 
 /** The Turkish names the studio shows. */
@@ -128,6 +142,16 @@ export class ContentStudioService {
   importTemplate() { return this.http.get(`${this.root}/imports/questions/template`, { responseType: 'blob' }); }
   previewImport(form: FormData) { return this.http.post<ImportPreview>(`${this.root}/imports/questions/preview`, form); }
   import(form: FormData) { return this.http.post<{ created: number; itemIds: string[] }>(`${this.root}/imports/questions`, form); }
+
+  templates(all = false) { return this.http.get<AssessmentTemplate[]>(`${this.root}/templates`, { params: all ? { all: true } : {} }); }
+  createTemplate(body: TemplateRequest) { return this.http.post<AssessmentTemplate>(`${this.root}/templates`, body); }
+  updateTemplate(id: string, body: TemplateRequest) { return this.http.put<AssessmentTemplate>(`${this.root}/templates/${id}`, body); }
+  pick(body: { sections: PickSection[]; excludeIds?: string[]; libraryId?: string | null; seed?: number | null }) {
+    return this.http.post<PickResult>(`${this.root}/assemblies/pick`, body);
+  }
+  booklet(id: string, withAnswers: boolean, versionNo?: number) {
+    return this.http.get<Booklet>(`${this.root}/items/${id}/booklet`, { params: new HttpParams({ fromObject: { withAnswers, ...(versionNo ? { versionNo } : {}) } }) });
+  }
 
   /** Unsaved editor state kept in the browser (decision 07.12.2026: saving only with "Kaydet", nothing lost on a reload). */
   readonly drafts = {

@@ -19,6 +19,7 @@ public sealed class ContentDbContext(DbContextOptions<ContentDbContext> options)
     public DbSet<ContentItem> Items => Set<ContentItem>();
     public DbSet<ContentVersion> Versions => Set<ContentVersion>();
     public DbSet<ContentAsset> Assets => Set<ContentAsset>();
+    public DbSet<AssessmentTemplate> Templates => Set<AssessmentTemplate>();
 
     /// <summary>The statuses of a version that is still open for editing or review; one per item at most.</summary>
     public const string OpenVersionFilter = "\"Status\" IN ('Draft', 'InReview', 'Approved')";
@@ -105,6 +106,24 @@ public sealed class ContentDbContext(DbContextOptions<ContentDbContext> options)
             entity.HasIndex(asset => new { asset.LibraryId, asset.Sha256 }).IsUnique();
             entity.HasIndex(asset => new { asset.LibraryId, asset.CreatedAt });
             entity.HasOne<ContentLibrary>().WithMany().HasForeignKey(asset => asset.LibraryId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // ADR-002 F2: test and mock-exam templates; sections are a small JSON list.
+        modelBuilder.Entity<AssessmentTemplate>(entity =>
+        {
+            entity.ToTable("templates", table => table.HasCheckConstraint("ck_template_penalty", "\"WrongPenalty\" >= 0 AND \"WrongPenalty\" <= 1"));
+            entity.HasKey(template => template.Id);
+            entity.Property(template => template.Id).ValueGeneratedNever();
+            entity.Property(template => template.Code).HasMaxLength(AssessmentTemplate.MaxCodeLength).IsRequired();
+            entity.Property(template => template.Name).HasMaxLength(AssessmentTemplate.MaxNameLength).IsRequired();
+            entity.Property(template => template.ExamCode).HasMaxLength(20);
+            entity.Property(template => template.Sections).HasColumnType("jsonb").HasConversion(
+                sections => System.Text.Json.JsonSerializer.Serialize(sections, (System.Text.Json.JsonSerializerOptions?)null),
+                json => System.Text.Json.JsonSerializer.Deserialize<List<TemplateSection>>(json, (System.Text.Json.JsonSerializerOptions?)null) ?? new List<TemplateSection>(),
+                new Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<IReadOnlyList<TemplateSection>>(
+                    (a, b) => a!.SequenceEqual(b!), list => list.Aggregate(0, (hash, s) => HashCode.Combine(hash, s.GetHashCode())), list => list.ToList()));
+            entity.Ignore(template => template.QuestionCount);
+            entity.HasIndex(template => template.Code).IsUnique();
         });
     }
 }

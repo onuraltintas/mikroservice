@@ -6,7 +6,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ContentItemPage, ContentLibrary, ContentMe, ContentStatus, ContentStudioService, STATUS_LABELS } from './content-studio.service';
 import { STUDIO_STYLES, problemText } from './studio-ui';
 
-const TYPE_LABELS: Record<string, string> = { Question: 'Soru', Stimulus: 'Ortak metin', Document: 'Belge' };
+const TYPE_LABELS: Record<string, string> = { Question: 'Soru', Stimulus: 'Ortak metin', AssessmentForm: 'Test / deneme', Document: 'Belge' };
 
 /** ADR-002 F1: İçerik Stüdyosu's question list. The filters stay in the address so a list can be shared or come back to. */
 @Component({
@@ -15,6 +15,8 @@ const TYPE_LABELS: Record<string, string> = { Question: 'Soru', Stimulus: 'Ortak
     <div class="row"><h2 id="items-title">İçerik Stüdyosu</h2><span class="spacer"></span>
       @if (me()?.canAuthor) {
         <a class="button" routerLink="/dashboard/icerik/ice-aktar">Excel'den aktar</a>
+        @if (me()?.canManageLibraries) { <a class="button" routerLink="/dashboard/icerik/sablonlar">Şablonlar</a> }
+        <a class="button" routerLink="/dashboard/icerik/yeni" [queryParams]="{ tur: 'test' }">Yeni test</a>
         <a class="button" routerLink="/dashboard/icerik/yeni" [queryParams]="{ tur: 'ortak-metin' }">Yeni ortak metin</a>
         <a class="button primary" routerLink="/dashboard/icerik/yeni">Yeni soru</a>
       }
@@ -23,7 +25,7 @@ const TYPE_LABELS: Record<string, string> = { Question: 'Soru', Stimulus: 'Ortak
       <label>Ara<input name="q" type="search" [(ngModel)]="filters.search" placeholder="Başlıkta ara"></label>
       <label>Kütüphane<select name="lib" [(ngModel)]="filters.libraryId"><option [ngValue]="null">Hepsi</option>
         @for (l of libraries(); track l.id) { <option [ngValue]="l.id">{{ l.name }}</option> }</select></label>
-      <label>Tür<select name="type" [(ngModel)]="filters.type"><option value="Question">Sorular</option><option value="Stimulus">Ortak metinler</option></select></label>
+      <label>Tür<select name="type" [(ngModel)]="filters.type"><option value="Question">Sorular</option><option value="Stimulus">Ortak metinler</option><option value="AssessmentForm">Testler ve denemeler</option></select></label>
       <label>Durum<select name="status" [(ngModel)]="filters.status"><option [ngValue]="null">Hepsi</option>
         @for (s of statuses; track s[0]) { <option [ngValue]="s[0]">{{ s[1] }}</option> }</select></label>
       <label>Sınıf<select name="grade" [(ngModel)]="filters.grade"><option [ngValue]="null">Hepsi</option>
@@ -88,7 +90,7 @@ export class ContentItemsPage implements OnInit {
     this.studio.libraries().pipe(takeUntilDestroyed(this.destroy)).subscribe({ next: x => this.libraries.set(x), error: () => undefined });
     this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroy)).subscribe(q => {
       const num = (k: string) => q.get(k) && Number.isFinite(+q.get(k)!) ? +q.get(k)! : null;
-      this.filters = { search: q.get('q') ?? '', type: q.get('type') === 'Stimulus' ? 'Stimulus' : 'Question', libraryId: q.get('library'), status: q.get('status') as ContentStatus | null, grade: num('grade'),
+      this.filters = { search: q.get('q') ?? '', type: ['Stimulus', 'AssessmentForm'].includes(q.get('type') ?? '') ? q.get('type')! : 'Question', libraryId: q.get('library'), status: q.get('status') as ContentStatus | null, grade: num('grade'),
         difficulty: num('difficulty'), page: Math.max(1, num('page') ?? 1) };
       this.load();
     });
@@ -103,7 +105,7 @@ export class ContentItemsPage implements OnInit {
   go(page: number) { this.navigate({ ...this.filters, page }); }
 
   private navigate(f: typeof this.filters) {
-    this.router.navigate([], { relativeTo: this.route, queryParams: { q: f.search || null, type: f.type === 'Stimulus' ? 'Stimulus' : null, library: f.libraryId, status: f.status, grade: f.grade,
+    this.router.navigate([], { relativeTo: this.route, queryParams: { q: f.search || null, type: f.type !== 'Question' ? f.type : null, library: f.libraryId, status: f.status, grade: f.grade,
       difficulty: f.difficulty, page: f.page > 1 ? f.page : null } });
   }
 

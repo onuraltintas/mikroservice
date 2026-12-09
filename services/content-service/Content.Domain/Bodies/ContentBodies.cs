@@ -19,6 +19,10 @@ public static class ContentBodies
                 return StimulusBody(node);
             case (ContentType.Stimulus, _):
                 return Unknown(type, schemaVersion);
+            case (ContentType.AssessmentForm, AssessmentBody.SchemaVersion):
+                return AssessmentBody.Check(node);
+            case (ContentType.AssessmentForm, _):
+                return Unknown(type, schemaVersion);
             default:
                 return new BodyIssueList();
         }
