@@ -399,6 +399,47 @@ namespace Content.Infrastructure.Migrations
                     b.ToTable("packages", "content");
                 });
 
+            modelBuilder.Entity("Content.Domain.ItemStatistic", b =>
+                {
+                    b.Property<Guid>("ContentItemId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("VersionNo")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ChoiceCounts")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<int>("CorrectCount")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ManualCount")
+                        .HasColumnType("integer");
+
+                    b.Property<double>("MaxSum")
+                        .HasColumnType("double precision");
+
+                    b.Property<double>("ScoreSum")
+                        .HasColumnType("double precision");
+
+                    b.Property<long>("TimeMsSum")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("TimedCount")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("ContentItemId", "VersionNo");
+
+                    b.ToTable("item_statistics", "content");
+                });
+
             modelBuilder.Entity("Content.Domain.MediaJob", b =>
                 {
                     b.Property<Guid>("Id")
@@ -494,6 +535,15 @@ namespace Content.Infrastructure.Migrations
                     b.HasOne("Content.Domain.ContentAsset", null)
                         .WithOne()
                         .HasForeignKey("Content.Domain.ContentPackage", "AssetId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Content.Domain.ItemStatistic", b =>
+                {
+                    b.HasOne("Content.Domain.ContentItem", null)
+                        .WithMany()
+                        .HasForeignKey("ContentItemId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

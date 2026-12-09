@@ -69,6 +69,8 @@ export interface MediaJob {
   assetId: string; status: 'Queued' | 'Running' | 'Done' | 'Failed'; attempts: number; error: string | null; durationSeconds: number | null;
   renditions: string[]; createdAt: string; finishedAt: string | null; hlsUrl: string | null;
 }
+export interface ItemStatistic { versionNo: number; attempts: number; difficulty: number | null; correctCount: number; manualCount: number;
+  meanSeconds: number | null; choiceCounts: Record<string, number>; updatedAt: string }
 export type ItemAction = 'submit' | 'request-changes' | 'approve' | 'publish' | 'new-draft' | 'retire';
 
 /** The Turkish names the studio shows. */
@@ -159,6 +161,7 @@ export class ContentStudioService {
 
   package(assetId: string) { return this.http.get<{ assetId: string; kind: 'Html5' | 'H5P'; entryFile: string; fileCount: number; totalBytes: number; mainLibrary: string | null; title: string | null }>(`${this.root}/assets/${assetId}/package`); }
   sandboxUrl(assetId: string) { return this.http.post<{ url: string; expiresAt: string; kind: string }>(`${this.root}/assets/${assetId}/sandbox-url`, {}); }
+  statistics(id: string) { return this.http.get<ItemStatistic[]>(`${this.root}/items/${id}/statistics`); }
   mediaJob(assetId: string) { return this.http.get<MediaJob>(`${this.root}/assets/${assetId}/media-job`); }
   retryMedia(assetId: string) { return this.http.post<MediaJob>(`${this.root}/assets/${assetId}/media-job/retry`, {}); }
   /** The HLS master playlist of a video (the player adds the session's token to each request). */

@@ -134,3 +134,14 @@ her yerde ayrı ayrı çözülüyor.
 - **Şablon oyunlar (`game/1`):** hafıza eşleştirme, bilgi kartları, kelime avı; paket ve sandbox gerekmez, platform oynatır.
 - **Gömülü H5P editörü:** H5P'nin kendi editörü sunucu tarafında H5P kütüphane yönetimi ister (Node.js `@lumieducation/h5p-server`).
   Ayrı bir hizmet olarak sonraki adımda; o zamana kadar karar gereği Lumi ile üretilip yüklenir.
+
+## F5 notları (09.12.2026)
+
+- **learning-service ile sözleşme** (servis anahtarıyla, gateway dışından): `GET /internal/content/v1/items/{id}/versions/{n}` yalnız
+  yayımlanmış ve emekli olmamış sürümü, cevap alanları olmadan verir; `POST /internal/content/v1/score` yanıtı sunucuda puanlar
+  (anahtar istemciye hiç gitmez). Otomatik puanlanan türler: seçmeli, D/Y ve tablosu, kısa yanıt (Türkçe harf ayarıyla), sayısal
+  (mutlak/yüzde tolerans), boşluklar, eşleştirme, sınıflandırma, sıralama, metinde/görselde işaretleme, görsel etiketleme, sayı doğrusu,
+  grafik, kimya formülü (tür ve katsayı eşitliği). Açık uçlu, ses, dosya, çizimler ve tam eşleşmeyen eşdeğer ifade/molekül yanıtları
+  "elle puanlanacak" döner.
+- **Madde istatistiği** (`item_statistics`): sürüm başına yanıt sayısı, güçlük indeksi p, tam doğru, ortalama süre, şık dağılımı.
+  Ayırt edicilik (nokta çift serili) öğrencinin toplam puanını gerektirdiği için learning-service kurulunca eklenecek.
