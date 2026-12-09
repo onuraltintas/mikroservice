@@ -90,7 +90,9 @@ public enum TestKind
 {
     TopicTest,
     Practice,
-    PastQuestions
+    PastQuestions,
+    /// <summary>ADR-004 L5.2: questions of the topic picked for the student's level (alt, orta, üst grup).</summary>
+    Adaptive
 }
 
 public enum TestStatus

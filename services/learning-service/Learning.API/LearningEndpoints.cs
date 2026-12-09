@@ -61,6 +61,9 @@ public static class LearningEndpoints
             await catalog.GetLessonAsync(LearningAccess.Id(user), lessonId, cancellationToken) is { } page ? Results.Ok(page) : Results.NotFound());
         student.MapGet("/topics/{topicId:guid}", async (Guid topicId, ClaimsPrincipal user, IStudentCatalog catalog, CancellationToken cancellationToken) =>
             await catalog.GetTopicAsync(LearningAccess.Id(user), topicId, cancellationToken) is { } page ? Results.Ok(page) : Results.NotFound());
+        // ADR-004 L5.2: "Bana göre soru çöz".
+        student.MapPost("/topics/{topicId:guid}/adaptive-test", async (Guid topicId, ClaimsPrincipal user, ITests tests, CancellationToken cancellationToken) =>
+            await tests.StartAdaptiveAsync(LearningAccess.Id(user), topicId, cancellationToken) is { } view ? Results.Ok(view) : Results.NotFound());
         // ADR-004 L5.1: outcome mastery and "Eksiklerim".
         student.MapGet("/mastery", (ClaimsPrincipal user, IMastery mastery, CancellationToken cancellationToken) =>
             mastery.OutcomesAsync(LearningAccess.Id(user), cancellationToken));

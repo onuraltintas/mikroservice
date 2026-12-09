@@ -240,6 +240,13 @@ public sealed class TopicPackageTests : IAsyncLifetime
         var discrimination = await Json(await Editor().GetAsync($"/api/learning/v1/editor/items/{FakeContent.Question}/discrimination"), HttpStatusCode.OK);
         Assert.Equal(JsonValueKind.Null, discrimination.GetProperty("index").ValueKind);
         Assert.True(discrimination.GetProperty("answered").GetInt32() >= 1);
+
+        // ADR-004 L5.2: "Bana göre soru çöz" picks the topic's questions; the open one comes back until it is submitted.
+        var adaptive = await Json(await student.PostAsync($"/api/learning/v1/topics/{FakeCurriculum.Fractions}/adaptive-test", null), HttpStatusCode.OK);
+        Assert.Equal(("Adaptive", 1), (adaptive.GetProperty("kind").GetString(), adaptive.GetProperty("questions").GetArrayLength()));
+        Assert.Equal(adaptive.GetProperty("id").GetGuid(), (await Json(await student.PostAsync(
+            $"/api/learning/v1/topics/{FakeCurriculum.Fractions}/adaptive-test", null), HttpStatusCode.OK)).GetProperty("id").GetGuid());
+        Assert.Equal(HttpStatusCode.NotFound, (await Student(Guid.NewGuid()).PostAsync($"/api/learning/v1/topics/{FakeCurriculum.Fractions}/adaptive-test", null)).StatusCode);
     }
 
     [Fact]
