@@ -21,7 +21,9 @@ public interface IBillingInstitutions
 
 public sealed record SeatView(Guid UserId, bool IsSuspended, DateTime AssignedAt,
     /// <summary>The seat is within the capacity and gives access now.</summary>
-    bool IsCovered);
+    bool IsCovered,
+    /// <summary>ADR-004 L3.1: a maxöğren seat taken back keeps its place until then (once a month per seat).</summary>
+    DateTime? HoldsPlaceUntil = null);
 
 public sealed record SeatPoolView(
     Guid SubscriptionId,
@@ -33,7 +35,9 @@ public sealed record SeatPoolView(
     DateTime? ExtraSeatsUntil,
     /// <summary>The plan sells extra seats at this price for a whole period; null when it sells none.</summary>
     decimal? ExtraSeatPrice,
-    IReadOnlyList<SeatView> Seats);
+    IReadOnlyList<SeatView> Seats,
+    /// <summary>ADR-004 L3.1: places held by seats taken back less than a month after they were given.</summary>
+    int Waiting = 0);
 
 public sealed record SeatQuote(int Count, decimal Amount, string Currency, int DaysLeft, SalesDocuments Documents);
 
@@ -42,7 +46,8 @@ public sealed record SeatOwner(Guid? UserId, Guid? OrganizationId);
 
 public sealed record SeatChangeRequest(string Product, Guid? OwnerUserId, Guid? OrganizationId, Guid UserId, Guid ActorId, string? Reason);
 
-/// <summary><paramref name="Code"/>: Assigned, AlreadyAssigned, Released, NoPool, PoolFull, NotAssigned.</summary>
+/// <summary><paramref name="Code"/>: Assigned, AlreadyAssigned, Released, NoPool, PoolFull, TransferWait (L3.1: the free place is
+/// still held by a seat taken back this month), NotAssigned.</summary>
 public sealed record SeatChangeResult(bool Done, string Code, SeatPoolView? Pool);
 
 public sealed record MyOrganization(Guid Id, string Name, IReadOnlyList<SubscriptionView> Subscriptions, IReadOnlyList<OrderView> PendingOrders);

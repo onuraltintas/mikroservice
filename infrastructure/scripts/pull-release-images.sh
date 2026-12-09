@@ -43,6 +43,13 @@ if grep -q '^CONTENT_CONNECTION_STRING=' .env; then
   overlays="$overlays -f docker-compose.content.production.yml"
   extra="content-minio"
 fi
+# maxöğren (ADR-004 L3.4, docs/LEARNING_RELEASE_RUNBOOK.md) runs where its database is configured; it reads the published
+# content, so the content service must be configured too.
+if grep -q '^LEARNING_CONNECTION_STRING=' .env; then
+  grep -q '^CONTENT_CONNECTION_STRING=' .env || { echo "maxöğren needs the content service: set CONTENT_CONNECTION_STRING in .env (docs/CONTENT_RELEASE_RUNBOOK.md)" >&2; exit 3; }
+  services="$services learning-service maxogren"
+  overlays="$overlays -f docker-compose.learning.production.yml"
+fi
 # shellcheck disable=SC2086
 RELEASE_TAG="$tag" docker compose --env-file .env -p "${EDUIVME_PROJECT:-eduivme-production}" $overlays pull --quiet $services
 # Images that do not come from this repository (no commit label to check), pulled with the release.

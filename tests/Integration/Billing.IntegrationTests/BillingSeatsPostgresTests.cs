@@ -30,6 +30,7 @@ public sealed class BillingSeatsPostgresTests : IAsyncLifetime
     private Guid _teacherPlan;
     private Guid _institutionPlan;
     private Guid _individualPlan;
+    private Guid _learningTeacherPlan;
 
     private sealed class Clock(DateTimeOffset now) : TimeProvider
     {
@@ -65,6 +66,10 @@ public sealed class BillingSeatsPostgresTests : IAsyncLifetime
         // 365 TL per extra seat for 365 days: one lira a day, so the prorated price is easy to read.
         _institutionPlan = (await catalog.CreatePlanAsync(new PlanRequest("TEST Kurum 3", null, BuyerType.Institution, 20_000, 365, 0, 3, 365, false, true, true, 0, [],
             [new PlanEntitlementRequest(entitlements["coaching.institution"], EntitlementHolder.Buyer, null), seatSide]), Admin)).Id;
+        // ADR-004 L3.1: a maxöğren teacher pool of two seats.
+        await catalog.UpdateProductSettingsAsync(BillingSeed.Learning, new ProductSettingsRequest(true, BankTransferApproval.Manual), Admin);
+        _learningTeacherPlan = (await catalog.CreatePlanAsync(new PlanRequest("TEST maxöğren Öğretmen 2", null, BuyerType.Teacher, 1_000, 365, 0, 2, null, false, true, true, 0, [],
+            [new PlanEntitlementRequest(entitlements["learning.lgs"], EntitlementHolder.SeatHolder, null)]), Admin)).Id;
         _individualPlan = (await catalog.CreatePlanAsync(new PlanRequest("TEST Bireysel", null, BuyerType.Individual, 100, 30, 0, null, null, false, true, true, 0, [],
             [new PlanEntitlementRequest(entitlements["coaching.student"], EntitlementHolder.Buyer, null)]), Admin)).Id;
     }
@@ -75,10 +80,10 @@ public sealed class BillingSeatsPostgresTests : IAsyncLifetime
     private BillingOrders Orders(BillingDbContext db) => new(db, _events, _clock, _institutions);
     private BillingSeats Seats(BillingDbContext db) => new(db, Orders(db), _institutions, _clock);
 
-    private async Task<OrderView> BuyAsync(BillingUser user, Guid plan, Guid? organization = null)
+    private async Task<OrderView> BuyAsync(BillingUser user, Guid plan, Guid? organization = null, string? documents = null)
     {
         await using var db = Db();
-        var order = await Orders(db).CreateOrderAsync(user, new CreateOrderRequest(plan, SalesDocumentTexts.Version, "Deneme Yetkili", organization));
+        var order = await Orders(db).CreateOrderAsync(user, new CreateOrderRequest(plan, documents ?? SalesDocumentTexts.Version, "Deneme Yetkili", organization));
         await Orders(db).ApproveOrderAsync(order.Id, Admin, null);
         return order;
     }
@@ -140,6 +145,43 @@ public sealed class BillingSeatsPostgresTests : IAsyncLifetime
         var mine = Assert.Single(await Seats(check).GetMyOrganizationsAsync(colleague));
         Assert.Equal(("TEST Kurum", 1, 0), (mine.Name, mine.Subscriptions.Count, mine.PendingOrders.Count));
         Assert.Empty(await Seats(check).GetMyOrganizationsAsync(outsider));
+    }
+
+    [Fact]
+    public async Task A_maxogren_seat_moves_to_another_student_at_most_once_a_month()
+    {
+        await using (var db = Db())
+        {
+            // A teacher buys maxöğren seats for their trade: business documents that describe maxöğren, no withdrawal.
+            var preview = (await Orders(db).PreviewDocumentsAsync(_teacher, _learningTeacherPlan, "Deneme Öğretmen"))!;
+            Assert.True(preview.Business);
+            Assert.Equal(SalesDocumentTexts.BusinessVersion, preview.Version);
+            Assert.Contains("maxöğren", preview.PreInformation);
+            Assert.Contains("ayda en çok bir kez", preview.DistanceSales);
+            Assert.DoesNotContain("maxkampus.com", preview.DistanceSales);
+        }
+        await BuyAsync(_teacher, _learningTeacherPlan, documents: SalesDocumentTexts.BusinessVersion);
+        var (first, second, third) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        Assert.Equal("Assigned", (await AssignAsync(first, _teacher.Id, product: "learning")).Code);
+        Assert.Equal("Assigned", (await AssignAsync(second, _teacher.Id, product: "learning")).Code);
+
+        _clock.Now = _clock.Now.AddDays(10);
+        await using (var db = Db())
+        {
+            var released = await Seats(db).ReleaseAsync(new SeatChangeRequest("learning", _teacher.Id, null, first, _teacher.Id, null));
+            Assert.Equal((1, 1), (released.Pool!.Used, released.Pool.Waiting));
+            Assert.NotNull(released.Pool.Seats.Single(item => item.UserId == first).HoldsPlaceUntil);
+        }
+        // The place is held for the rest of the month; the student who left may come back to it.
+        var wait = await AssignAsync(third, _teacher.Id, product: "learning");
+        Assert.Equal((false, "TransferWait"), (wait.Done, wait.Code));
+        Assert.Equal("Assigned", (await AssignAsync(first, _teacher.Id, product: "learning")).Code);
+        await using (var db = Db())
+            await Seats(db).ReleaseAsync(new SeatChangeRequest("learning", _teacher.Id, null, first, _teacher.Id, null));
+
+        // A month after the seat was given, it moves.
+        _clock.Now = _clock.Now.AddDays(31);
+        Assert.Equal("Assigned", (await AssignAsync(third, _teacher.Id, product: "learning")).Code);
     }
 
     [Fact]

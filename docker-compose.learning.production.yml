@@ -1,0 +1,99 @@
+# Production overlay for maxöğren (ADR-004 L3.4): learning-service, its migration job and the student app. Prepared with the
+# release PR; nothing changes on the server until LEARNING_CONNECTION_STRING is in .env (docs/LEARNING_RELEASE_RUNBOOK.md).
+# production-images.yml builds learning-service and maxogren; infrastructure/scripts/pull-release-images.sh pulls them and
+# lists this overlay. List it after docker-compose.production.yml, docker-compose.curriculum.production.yml and
+# docker-compose.content.production.yml: maxöğren reads the published content and the curriculum.
+services:
+  learning-migrations:
+    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/learning-service:${RELEASE_TAG:?RELEASE_TAG must be set for production}
+    build:
+      context: .
+      dockerfile: services/learning-service/Dockerfile
+    command: ["--migrate-only"]
+    restart: "no"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      LEARNING_CONNECTION_STRING: ${LEARNING_CONNECTION_STRING:?LEARNING_CONNECTION_STRING must target the dedicated learning database and role}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - edu-network
+
+  learning-service:
+    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/learning-service:${RELEASE_TAG:?RELEASE_TAG must be set for production}
+    build:
+      context: .
+      dockerfile: services/learning-service/Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      LEARNING_CONNECTION_STRING: ${LEARNING_CONNECTION_STRING:?LEARNING_CONNECTION_STRING must target the dedicated learning database and role}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set}
+      JWT_ISSUER: ${JWT_ISSUER:?JWT_ISSUER must be set}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:?JWT_AUDIENCE must be set}
+      JWT_KEY_ID: ${JWT_KEY_ID:-}
+      JWT_PREVIOUS_SECRETS: ${JWT_PREVIOUS_SECRETS:-}
+      JWT_PREVIOUS_KEY_IDS: ${JWT_PREVIOUS_KEY_IDS:-}
+      # Content, curriculum, billing and Identity are called with the shared key (internal routes; never through the gateway).
+      INTERNAL_SERVICE_API_KEY: ${INTERNAL_SERVICE_API_KEY:?INTERNAL_SERVICE_API_KEY must be set}
+      Services__ContentService: http://content-service:8080
+      Services__CurriculumService: http://curriculum-service:8080
+      Services__BillingService: http://billing-service:8080
+      Services__IdentityService: http://identity-service:8080
+      # Packages and seats (L3): access follows the billing entitlements.
+      Billing__Enabled: "true"
+      # The account-erasure chain (L1.9) and the notifications (L2.4) go over RabbitMQ; production refuses to start without it.
+      RabbitMQ__Host: rabbitmq
+      RabbitMQ__Username: ${RABBITMQ_DEFAULT_USER:?RABBITMQ_DEFAULT_USER must be set}
+      RabbitMQ__Password: ${RABBITMQ_DEFAULT_PASS:?RABBITMQ_DEFAULT_PASS must be set}
+      OTEL_SERVICE_NAME: EduPlatform.Learning
+      OTEL_TRACES_SAMPLER_ARG: ${OTEL_TRACES_SAMPLER_ARG:-0.1}
+      AllowedHosts: ${LEARNING_ALLOWED_HOSTS:-learning-service}
+    depends_on:
+      learning-migrations:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /health/ready HTTP/1.0\\r\\nHost: learning-service\\r\\n\\r\\n' >&3 && head -n 1 <&3 | grep -q ' 200 '"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+    networks:
+      - edu-network
+
+  # The student app (unprivileged nginx on 8080). Its host (MAXOGREN_HOST, default maxogren.com) reaches it through the
+  # production edge (Caddyfile.production.litespeed); /api goes to the gateway on the same host.
+  maxogren:
+    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/maxogren:${RELEASE_TAG:?RELEASE_TAG must be set for production}
+    build:
+      context: ./clients
+      dockerfile: admin-panel/Dockerfile.maxogren
+    restart: unless-stopped
+    networks:
+      - edu-network
+
+  # Identity waits for maxöğren's answer before it erases an account (L1.9), and its reCAPTCHA accepts the new host.
+  identity-service:
+    environment:
+      Learning__Enabled: "true"
+      AuthRecaptcha__AllowedHostnames__9: ${MAXOGREN_HOST:-maxogren.com}
+
+  api-gateway:
+    environment:
+      Learning__Enabled: "true"
+      ReverseProxy__Clusters__learning-cluster__Destinations__destination1__Address: http://learning-service:8080
+    depends_on:
+      learning-service:
+        condition: service_started
+
+  production-edge:
+    environment:
+      MAXOGREN_HOST: ${MAXOGREN_HOST:-maxogren.com}
+    depends_on:
+      maxogren:
+        condition: service_healthy

@@ -135,12 +135,14 @@ public sealed class BillingSeats(BillingDbContext db, BillingOrders orders, IBil
         var entitlements = JsonSerializer.Deserialize<OrderEntitlement[]>(subscription.EntitlementsJson, Json) ?? [];
         var codes = entitlements.Select(item => item.ProductCode).Distinct().ToArray();
         var products = await db.Products.AsNoTracking().Where(item => codes.Contains(item.Code)).OrderBy(item => item.SortOrder)
-            .Select(item => new { item.Name, item.BusinessSales }).ToListAsync(cancellationToken);
+            .Select(item => new { item.Name, item.Code, item.BusinessSales }).ToListAsync(cancellationToken);
         var vat = BillingRules.Vat(amount, plan.VatRate);
         var documents = SalesDocumentTexts.Render(new SalesTerms(await orders.SellerAsync(cancellationToken),
             account.Type == AccountType.Organization ? $"{account.DisplayName} (yetkili: {BillingOrders.RequireBuyerName(buyerName)})"
                 : BillingOrders.RequireBuyerName(buyerName), user.Email, name, products.Select(item => item.Name).ToArray(),
-            daysLeft, amount + vat, plan.Currency, now, plan.VatRate, vat, products.Count > 0 && products.All(item => item.BusinessSales)));
+            daysLeft, amount + vat, plan.Currency, now, plan.VatRate, vat,
+            BillingRules.BusinessDocuments(products.Count > 0 && products.All(item => item.BusinessSales), plan.BuyerType,
+                products.Select(item => item.Code).ToArray()), products.Select(item => item.Code).ToArray()));
         return new SeatTerms(name.Length > 200 ? name[..200] : name, amount + vat, plan.Currency, daysLeft, documents, plan.VatRate, vat, plan.BuyerType);
     }
 
@@ -174,6 +176,7 @@ public sealed class BillingSeats(BillingDbContext db, BillingOrders orders, IBil
         // A user sits once in an owner's pools of a product: the seat they already have is the one that counts.
         var held = await db.Seats.AsNoTracking().Where(item => poolIds.Contains(item.SubscriptionId) && item.UserId == request.UserId && !item.IsSuspended)
             .Select(item => item.SubscriptionId).FirstOrDefaultAsync(cancellationToken);
+        var waiting = false;
         foreach (var candidate in held != Guid.Empty ? pools.Where(item => item.Id == held) : pools)
         {
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
@@ -184,7 +187,10 @@ public sealed class BillingSeats(BillingDbContext db, BillingOrders orders, IBil
             var seat = await db.Seats.SingleOrDefaultAsync(item => item.SubscriptionId == subscription.Id && item.UserId == request.UserId, cancellationToken);
             if (seat is { IsSuspended: false }) return new SeatChangeResult(true, "AlreadyAssigned", await PoolAsync(subscription, now, cancellationToken));
             var used = await db.Seats.CountAsync(item => item.SubscriptionId == subscription.Id && !item.IsSuspended, cancellationToken);
-            if (used >= BillingRules.SeatCapacity(subscription.SeatCount, subscription.ExtraSeats, subscription.ExtraSeatsUntil, now)) continue;
+            var capacity = BillingRules.SeatCapacity(subscription.SeatCount, subscription.ExtraSeats, subscription.ExtraSeatsUntil, now);
+            if (used >= capacity) continue;
+            // ADR-004 L3.1: a seat taken back this month still holds its place; only its own student may take it again.
+            if (used + await HeldPlacesAsync(subscription, request.UserId, now, cancellationToken) >= capacity) { waiting = true; continue; }
             if (seat is null) db.Seats.Add(seat = new Seat { Id = Guid.NewGuid(), SubscriptionId = subscription.Id, UserId = request.UserId });
             seat.IsSuspended = false;
             seat.SuspensionReason = null;
@@ -197,7 +203,7 @@ public sealed class BillingSeats(BillingDbContext db, BillingOrders orders, IBil
             await transaction.CommitAsync(cancellationToken);
             return new SeatChangeResult(true, "Assigned", await PoolAsync(subscription, now, cancellationToken));
         }
-        return new SeatChangeResult(false, "PoolFull", await PoolAsync(pools[0], now, cancellationToken));
+        return new SeatChangeResult(false, waiting ? "TransferWait" : "PoolFull", await PoolAsync(pools[0], now, cancellationToken));
     }
 
     public async Task<SeatChangeResult> ReleaseAsync(SeatChangeRequest request, CancellationToken cancellationToken = default)
@@ -275,9 +281,27 @@ public sealed class BillingSeats(BillingDbContext db, BillingOrders orders, IBil
         var running = subscription.Status == SubscriptionStatus.Active && subscription.EndsAt > now;
         var price = await db.Plans.AsNoTracking().Where(item => item.Id == subscription.PlanId).Select(item => item.ExtraSeatPrice).SingleOrDefaultAsync(cancellationToken);
         var position = 0;
+        var product = TransferProduct(subscription);
+        DateTime? holds(Seat seat) => seat.IsSuspended && product is not null ? BillingRules.SeatFreedAt(product, seat.AssignedAt, now) : null;
         return new SeatPoolView(subscription.Id, subscription.PlanName, subscription.EndsAt, capacity, seats.Count(item => !item.IsSuspended),
             subscription.ExtraSeats > 0 && subscription.ExtraSeatsUntil > now ? subscription.ExtraSeats : 0, subscription.ExtraSeatsUntil, price,
-            seats.Select(item => new SeatView(item.UserId, item.IsSuspended, item.AssignedAt, !item.IsSuspended && running && position++ < capacity)).ToArray());
+            seats.Select(item => new SeatView(item.UserId, item.IsSuspended, item.AssignedAt, !item.IsSuspended && running && position++ < capacity, holds(item))).ToArray(),
+            seats.Count(item => holds(item) is not null));
+    }
+
+    /// <summary>The seat product whose seats move once a month (maxöğren), or null when seats move freely.</summary>
+    private static string? TransferProduct(Subscription subscription) =>
+        (JsonSerializer.Deserialize<OrderEntitlement[]>(subscription.EntitlementsJson, Json) ?? [])
+            .Where(item => item.Holder == EntitlementHolder.SeatHolder && BillingRules.SeatTransferWaitDays(item.ProductCode) > 0)
+            .Select(item => item.ProductCode).FirstOrDefault();
+
+    /// <summary>Places held by seats of other students taken back less than a month after they were given.</summary>
+    private async Task<int> HeldPlacesAsync(Subscription subscription, Guid userId, DateTime now, CancellationToken cancellationToken)
+    {
+        if (TransferProduct(subscription) is not { } product) return 0;
+        var since = now.AddDays(-BillingRules.SeatTransferWaitDays(product));
+        return await db.Seats.CountAsync(item => item.SubscriptionId == subscription.Id && item.IsSuspended && item.UserId != userId
+            && item.AssignedAt > since, cancellationToken);
     }
 
     private static SubscriptionView SubscriptionOf(Subscription subscription, DateTime now) =>
