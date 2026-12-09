@@ -81,3 +81,13 @@ test('the content service asks the curriculum only through the shared client', (
   for (const file of ['CurriculumDirectory.cs', 'ContentEndpoints.cs'])
     assert.doesNotMatch(readFileSync(new URL(`../../${api}${file}`, import.meta.url), 'utf8'), /HttpClient|internal\/curriculum/, file);
 });
+
+test('the production overlay is ready for the single release: own database, media disk, sandbox host, worker', () => {
+  const overlay = read('docker-compose.content.production.yml');
+  assert.match(overlay, /CONTENT_CONNECTION_STRING: \$\{CONTENT_CONNECTION_STRING:\?/);
+  assert.match(overlay, /\$\{CONTENT_MEDIA_PATH:\?[^}]*\}:\/data/);
+  assert.match(overlay, /Content__Sandbox__Host: \$\{CONTENT_SANDBOX_HOST:\?/);
+  assert.match(overlay, /Content__Sandbox__SigningKey: \$\{CONTENT_SANDBOX_KEY:\?/);
+  assert.match(overlay, /content-worker:[\s\S]*?\/content-worker:\$\{RELEASE_TAG/);
+  assert.doesNotMatch(overlay, /ports:/, 'Nothing is published on the host; the gateway reaches the service on the network.');
+});

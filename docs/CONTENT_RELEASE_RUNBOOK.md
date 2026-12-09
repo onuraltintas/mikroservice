@@ -1,0 +1,28 @@
+# İçerik Stüdyosu (content-service) yayın talimatı
+
+ADR-002'ye göre içerik servisi F1–F5 bitince **tek yayında** canlıya çıkar. Bu talimat o yayının adımlarıdır; hazırlık PR'ı
+(`docker-compose.content.production.yml`) yayını açmaz, yayın PR'ı aşağıdaki 2. adımı yapar.
+
+## 1. Sunucu hazırlığı
+1. PostgreSQL'de ayrı veritabanı ve en az yetkili rol: `content` veritabanı, yalnız `content` şeması. `.env`'e
+   `CONTENT_CONNECTION_STRING`.
+2. Medya diski (250 GB) bağlanır, `.env`'e `CONTENT_MEDIA_PATH` (MinIO verisi) ve `CONTENT_MINIO_PASSWORD`.
+   Sunucu dışı yedek: MinIO kovası (`content-assets`) günlük olarak yedek hedefe eşitlenir; video asılları doğrulandıktan sonra yedeğe.
+3. Sandbox alan adı (ör. `sandbox.eduivme.com`) DNS'te sunucuya, LiteSpeed/vekil sunucuda gateway'e yönlenir; yalnız
+   `/api/content/sandbox/` yolu sunulur, panel ve API oturum çerezleri bu alan adına gönderilmez (ayrı alan adı olduğu için gitmez).
+   `.env`: `CONTENT_SANDBOX_HOST`, `CONTENT_SANDBOX_KEY` (32+ karakter, başka hiçbir yerde kullanılmayan).
+4. İsteğe bağlı: `CONTENT_AI_API_KEY` (yapay zekâ taslakları; boşsa kapalı).
+
+## 2. Yayın PR'ı (kod)
+- `.github/workflows/production-images.yml`: `content-service` ve `target: worker` ile `content-worker` imajları.
+- `infrastructure/scripts/pull-release-images.sh`: `.env`'de `CONTENT_CONNECTION_STRING` varsa `content-service content-worker`
+  ve `-f docker-compose.content.production.yml`.
+- `tests/E2E/content-service-wiring.contract.test.mjs`: "yalnız geliştirme overlay'i" testi yayın kuralına çevrilir.
+
+## 3. Yayın sırası
+1. Yedek (veritabanı).
+2. İmajları çek, `content-migrations` çalışsın, `content-minio` ve `content-service`, `content-worker` başlasın.
+3. Gateway'i `Content__Enabled` ile yeniden başlat; panelde İçerik Stüdyosu görünür.
+4. İçerik yöneticisi şablonları (LGS, TYT, AYT) ve kütüphaneleri hazırlar; yazar/inceleyici/yayımcı izinleri Identity'den verilir.
+5. Hızlı Okuma aktarımı: `content-packs/content-transfer/reading-texts/README.md`.
+6. Doğrulama: bir görsel, bir video (işçi HLS üretir), bir H5P paketi (sandbox alan adından açılır), bir test kitapçığı.

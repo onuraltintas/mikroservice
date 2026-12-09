@@ -1,0 +1,95 @@
+# Production overlay for the content service ("İçerik Stüdyosu", ADR-002), prepared at the end of F1–F5 (09.12.2026) for its
+# single release. It is NOT yet listed by infrastructure/scripts/pull-release-images.sh nor built by production-images.yml;
+# the release PR turns both on (docs/CONTENT_RELEASE_RUNBOOK.md). List it after docker-compose.production.yml.
+# Needs: a dedicated database and role (CONTENT_CONNECTION_STRING), the media disk mounted at CONTENT_MEDIA_PATH (MinIO),
+# a sandbox host name (e.g. sandbox.eduivme.com) routed to the gateway, and the keys below.
+services:
+  content-migrations:
+    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/content-service:${RELEASE_TAG:?RELEASE_TAG must be set for production}
+    command: ["--migrate-only"]
+    restart: "no"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      CONTENT_CONNECTION_STRING: ${CONTENT_CONNECTION_STRING:?CONTENT_CONNECTION_STRING must target the dedicated content database and role}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - edu-network
+
+  # ADR-002 rule 6: files in S3-compatible object storage on the separate media disk (250 GB), never in the database.
+  content-minio:
+    image: cgr.dev/chainguard/minio:latest
+    user: "0:0"
+    command: ["server", "/data"]
+    restart: unless-stopped
+    environment:
+      MINIO_ROOT_USER: content
+      MINIO_ROOT_PASSWORD: ${CONTENT_MINIO_PASSWORD:?CONTENT_MINIO_PASSWORD must be set}
+    volumes:
+      - ${CONTENT_MEDIA_PATH:?CONTENT_MEDIA_PATH must point at the media disk}:/data
+    networks:
+      - edu-network
+
+  content-service: &content
+    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/content-service:${RELEASE_TAG:?RELEASE_TAG must be set for production}
+    environment: &content-environment
+      ASPNETCORE_ENVIRONMENT: Production
+      CONTENT_CONNECTION_STRING: ${CONTENT_CONNECTION_STRING:?CONTENT_CONNECTION_STRING must target the dedicated content database and role}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set}
+      JWT_ISSUER: ${JWT_ISSUER:?JWT_ISSUER must be set}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:?JWT_AUDIENCE must be set}
+      JWT_KEY_ID: ${JWT_KEY_ID:-}
+      JWT_PREVIOUS_SECRETS: ${JWT_PREVIOUS_SECRETS:-}
+      JWT_PREVIOUS_KEY_IDS: ${JWT_PREVIOUS_KEY_IDS:-}
+      INTERNAL_SERVICE_API_KEY: ${INTERNAL_SERVICE_API_KEY:?INTERNAL_SERVICE_API_KEY must be set}
+      Services__CurriculumService: http://curriculum-service:8080/
+      Content__Assets__Provider: S3
+      Content__Assets__Endpoint: http://content-minio:9000
+      Content__Assets__Bucket: content-assets
+      Content__Assets__AccessKey: content
+      Content__Assets__SecretKey: ${CONTENT_MINIO_PASSWORD:?CONTENT_MINIO_PASSWORD must be set}
+      # ADR-002 rule 7 / F4: packages play only from the sandbox host, with signed addresses, framed only by the panel.
+      Content__Sandbox__SigningKey: ${CONTENT_SANDBOX_KEY:?CONTENT_SANDBOX_KEY must be set (32+ characters)}
+      Content__Sandbox__Host: ${CONTENT_SANDBOX_HOST:?CONTENT_SANDBOX_HOST must be the sandbox host name}
+      Content__Sandbox__BaseUrl: https://${CONTENT_SANDBOX_HOST}/api/content/sandbox
+      Content__Sandbox__H5PPlayerBase: ${CONTENT_H5P_PLAYER_BASE:-https://admin.eduivme.com/vendor/h5p/}
+      Content__Sandbox__FrameAncestors: ${CONTENT_SANDBOX_FRAME_ANCESTORS:-https://admin.eduivme.com}
+      # Off without a key.
+      Content__Ai__ApiKey: ${CONTENT_AI_API_KEY:-}
+      Content__Ai__Model: ${CONTENT_AI_MODEL:-claude-sonnet-5-5}
+      OTEL_SERVICE_NAME: EduPlatform.Content
+      OTEL_TRACES_SAMPLER_ARG: ${OTEL_TRACES_SAMPLER_ARG:-0.1}
+      AllowedHosts: "content-service;${CONTENT_SANDBOX_HOST}"
+    depends_on:
+      content-migrations:
+        condition: service_completed_successfully
+      content-minio:
+        condition: service_started
+      curriculum-service:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /health/ready HTTP/1.0\\r\\nHost: content-service\\r\\n\\r\\n' >&3 && head -n 1 <&3 | grep -q ' 200 '"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+    networks:
+      - edu-network
+
+  # ADR-002 F3: the worker (video to HLS with ffmpeg), the content image built with --target worker.
+  content-worker:
+    <<: *content
+    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/content-worker:${RELEASE_TAG:?RELEASE_TAG must be set for production}
+    environment: *content-environment
+    healthcheck:
+      disable: true
+
+  api-gateway:
+    environment:
+      Content__Enabled: "true"
+      ReverseProxy__Clusters__content-cluster__Destinations__destination1__Address: http://content-service:8080
+    depends_on:
+      content-service:
+        condition: service_started
