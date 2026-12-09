@@ -2,6 +2,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
+import { Paged } from './pager.component';
 
 // ADR-004 L2.3: maxöğren classes and assignments for teachers, kurs and kurum staff (learning-service, api/learning/v1/teacher).
 export type AssignmentStatus = 'Draft' | 'Published' | 'Closed';
@@ -59,8 +60,12 @@ export class StaffLearningService {
   removeMember(id: string, studentId: string): Observable<void> { return this.http.delete<void>(`${this.root}/classes/${id}/members/${studentId}`); }
   lessons(): Observable<LearningLessonInfo[]> { return this.http.get<LearningLessonInfo[]>(`${this.root}/lessons`); }
   lesson(id: string): Observable<TeacherLesson> { return this.http.get<TeacherLesson>(`${this.root}/lessons/${id}`); }
-  assignments(classId: string): Observable<AssignmentView[]> {
-    return this.http.get<AssignmentView[]>(`${this.root}/assignments`, { params: new HttpParams().set('classId', classId) });
+  /** A page of the class's assignments, narrowed by status and a part of the title. */
+  assignments(classId: string, filter: { status?: string; search?: string; page?: number; pageSize?: number } = {}): Observable<Paged<AssignmentView>> {
+    let params = new HttpParams().set('classId', classId).set('page', filter.page ?? 1).set('pageSize', filter.pageSize ?? 20);
+    if (filter.status) params = params.set('status', filter.status);
+    if (filter.search?.trim()) params = params.set('search', filter.search.trim());
+    return this.http.get<Paged<AssignmentView>>(`${this.root}/assignments`, { params });
   }
   create(request: AssignmentRequest): Observable<AssignmentView> { return this.http.post<AssignmentView>(`${this.root}/assignments`, request); }
   publish(id: string): Observable<AssignmentView> { return this.http.post<AssignmentView>(`${this.root}/assignments/${id}/publish`, null); }

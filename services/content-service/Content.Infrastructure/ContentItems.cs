@@ -35,8 +35,10 @@ public sealed class ContentItems(ContentDbContext db, TimeProvider clock, ICurri
             items = items.Where(item => item.Versions.OrderByDescending(v => v.VersionNo).Select(v => v.Status).First() == status);
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
-            var pattern = "%" + query.Search.Trim().Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
-            items = items.Where(item => EF.Functions.ILike(item.Title, pattern));
+            // Turkish İ, I and ı are folded to i on both sides, so "ışık" finds "Işık".
+            var pattern = "%" + query.Search.Trim().Replace("İ", "i").Replace("I", "i").Replace("ı", "i")
+                .Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
+            items = items.Where(item => EF.Functions.ILike(item.Title.Replace("İ", "i").Replace("I", "i").Replace("ı", "i"), pattern));
         }
 
         var total = await items.CountAsync(cancellationToken);

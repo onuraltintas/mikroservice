@@ -6,6 +6,10 @@ import { TeacherContentComponent, essayBody, lessonBody, questionBody, readBody 
 // ADR-004 L4.2: İçeriklerim.
 describe('İçeriklerim', () => {
   const base = '/api/content/v1/teacher';
+  /** The answers section under the form asks for its own lists once it is rendered. */
+  const answersChild = (http: HttpTestingController) => http.match(request => request.url.startsWith('/api/learning/v1/teacher/'))
+    .forEach(request => request.flush(request.request.url.endsWith('/item-answers') ? { items: [], total: 0, page: 1, pageSize: 20 } : []));
+  const listRequest = (request: { method: string; url: string }) => request.method === 'GET' && request.url === `${base}/items`;
 
   it('builds a single-answer question in the studio format', () => {
     const body = questionBody('1/2 + 1/4 = ?', ['3/4', '2/6'], 0, { assetId: 'a1', alt: 'Pasta' });
@@ -51,13 +55,45 @@ describe('İçeriklerim', () => {
     expect(c.form.sections.map(part => part.text)).toEqual(['Birinci', 'İkinci', '']);
   });
 
+  it('searches the list by title, type and status a page at a time', async () => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    const http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(TeacherContentComponent);
+    const c = fixture.componentInstance;
+    const row = (id: string) => ({ id, title: 'Kesir ' + id, type: 'Question', latestStatus: 'Draft', isRetired: false, publishedVersionNo: null, revision: 1 });
+    http.expectOne(`${base}/library`).flush({ library: { id: 'l1', closedAt: null }, items: 45, maxItems: 500, bytes: 0, maxBytes: 314572800 });
+    const first = http.expectOne(listRequest);
+    expect([first.request.params.get('page'), first.request.params.get('pageSize'), first.request.params.has('search')]).toEqual(['1', '20', false]);
+    first.flush({ items: [row('1')], total: 45, page: 1, pageSize: 20 });
+    http.expectOne(`${base}/curriculum/lessons`).flush([]);
+    fixture.detectChanges();
+    answersChild(http);
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('1–20 / 45 kayıt, sayfa 1 / 3');
+
+    c.loadItems(3);
+    http.expectOne(request => listRequest(request) && request.params.get('page') === '3').flush({ items: [row('41')], total: 45, page: 3, pageSize: 20 });
+    c.listType.set('Lesson'); c.listStatus.set('Published'); c.setListSearch(' ışık ');
+    http.expectNone(listRequest);
+    await new Promise(resolve => setTimeout(resolve, 350));
+    const narrowed = http.expectOne(listRequest);
+    expect(['page', 'search', 'type', 'status'].map(key => narrowed.request.params.get(key))).toEqual(['1', 'ışık', 'Lesson', 'Published']);
+    narrowed.flush({ items: [], total: 0, page: 1, pageSize: 20 });
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Bu süzgeçlere uyan içerik yok.');
+    c.clearList();
+    const all = http.expectOne(listRequest);
+    expect(all.request.params.keys().sort()).toEqual(['page', 'pageSize']);
+    all.flush({ items: [row('1')], total: 45, page: 1, pageSize: 20 });
+    http.verify();
+  });
+
   it('edits a published question: a new draft, the body, the title and the place, then publishes', async () => {
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
     const http = TestBed.inject(HttpTestingController);
     const fixture = TestBed.createComponent(TeacherContentComponent);
     const row = { id: 'i1', title: 'Kesir 1', type: 'Question', latestStatus: 'Published', isRetired: false, publishedVersionNo: 1, revision: 4 };
     http.expectOne(`${base}/library`).flush({ library: { id: 'l1', closedAt: null }, items: 1, maxItems: 500, bytes: 0, maxBytes: 314572800 });
-    http.expectOne(`${base}/items`).flush({ items: [row], total: 1 });
+    http.expectOne(listRequest).flush({ items: [row], total: 1, page: 1, pageSize: 20 });
     http.expectOne(`${base}/curriculum/lessons`).flush([{ id: 'les', name: 'Matematik', grade: 8, examCode: 'LGS' }]);
     const c = fixture.componentInstance;
     const detail = (revision: number, status: string, title = 'Kesir 1') => ({ id: 'i1', type: 'Question', title, revision, publishedVersionNo: 1, isRetired: false,
@@ -87,10 +123,10 @@ describe('İçeriklerim', () => {
     expect(publish.request.body).toEqual({ revision: 8 });
     publish.flush(detail(11, 'Published')); await saving;
     http.expectOne(`${base}/library`).flush({ library: { id: 'l1', closedAt: null }, items: 1, maxItems: 500, bytes: 0, maxBytes: 314572800 });
-    http.expectOne(`${base}/items`).flush({ items: [row], total: 1 });
+    http.expectOne(listRequest).flush({ items: [row], total: 1, page: 1, pageSize: 20 });
     expect(c.editing()).toBeNull();
     expect(c.message()).toContain('Yayımlandı');
-    http.match(request => request.url.startsWith('/api/learning/v1/teacher/')).forEach(request => request.flush([]));
+    answersChild(http);
     http.verify();
   });
 
@@ -99,7 +135,7 @@ describe('İçeriklerim', () => {
     const http = TestBed.inject(HttpTestingController);
     const fixture = TestBed.createComponent(TeacherContentComponent);
     http.expectOne(`${base}/library`).flush({ library: { id: 'l1', closedAt: null }, items: 0, maxItems: 500, bytes: 0, maxBytes: 314572800 });
-    http.expectOne(`${base}/items`).flush({ items: [], total: 0 });
+    http.expectOne(listRequest).flush({ items: [], total: 0, page: 1, pageSize: 20 });
     http.expectOne(`${base}/curriculum/lessons`).flush([{ id: 'les', name: 'Matematik', grade: 8, examCode: 'LGS' }]);
     const c = fixture.componentInstance;
     const opened = c.openLesson('les');
@@ -120,11 +156,11 @@ describe('İçeriklerim', () => {
     http.expectOne(`${base}/items/i1/actions/publish`).flush({});
     await saving;
     http.expectOne(`${base}/library`).flush({ library: { id: 'l1', closedAt: null }, items: 1, maxItems: 500, bytes: 0, maxBytes: 314572800 });
-    http.expectOne(`${base}/items`).flush({ items: [{ id: 'i1', title: 'Kesir 1', type: 'Question', latestStatus: 'Published', isRetired: false, publishedVersionNo: 1, revision: 4 }], total: 1 });
+    http.expectOne(listRequest).flush({ items: [{ id: 'i1', title: 'Kesir 1', type: 'Question', latestStatus: 'Published', isRetired: false, publishedVersionNo: 1, revision: 4 }], total: 1, page: 1, pageSize: 20 });
     fixture.detectChanges();
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('Yayında');
     expect(c.message()).toContain('Yayımlandı');
-    http.match(request => request.url.startsWith('/api/learning/v1/teacher/')).forEach(request => request.flush([]));
+    answersChild(http);
     http.verify();
   });
 });

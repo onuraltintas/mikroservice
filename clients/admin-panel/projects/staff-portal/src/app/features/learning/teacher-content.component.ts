@@ -3,12 +3,13 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Observable, firstValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
+import { Debounce, PagerComponent } from './pager.component';
 import { LEARNING_PANEL_STYLES } from './panel-styles';
 import { TeacherAnswersComponent } from './teacher-answers.component';
 
 interface LibrarySummary { library: { id: string; closedAt: string | null }; items: number; maxItems: number; bytes: number; maxBytes: number }
 interface ItemRow { id: string; title: string; type: string; latestStatus: string; isRetired: boolean; publishedVersionNo: number | null; revision: number }
-interface ItemPage { items: ItemRow[]; total: number }
+interface ItemPage { items: ItemRow[]; total: number; page: number; pageSize: number }
 /** The item as the service returns it after a change or for editing. */
 interface ItemDetail {
   id: string; type: string; title: string; revision: number; publishedVersionNo: number | null; isRetired: boolean;
@@ -111,7 +112,7 @@ export function readBody(type: string, body: unknown): ContentForm | null {
  * offers them to the platform, and adds a picture. Everything goes to /api/content/v1/teacher (only the teacher's library).
  */
 @Component({
-  selector: 'staff-teacher-content', standalone: true, imports: [FormsModule, TeacherAnswersComponent],
+  selector: 'staff-teacher-content', standalone: true, imports: [FormsModule, TeacherAnswersComponent, PagerComponent],
   template: `<section class="tc" aria-labelledby="tc-title">
     <h3 id="tc-title">İçeriklerim</h3>
     <p class="lp-muted">Yazdıklarınız incelemeye gitmeden yayımlanır; yalnız sizin öğrencileriniz konu sayfasında "Öğretmeninden" bölümünde görür.
@@ -124,6 +125,16 @@ export function readBody(type: string, body: unknown): ContentForm | null {
         @if (s.library.closedAt) { <strong>. maxöğren paketiniz bittiği için öğrencileriniz içeriklerinizi şu an görmüyor; 90 gün içinde paket alırsanız geri gelir.</strong> }</p>
     }
 
+    @if (total() || listFiltered()) {
+      <form class="tc-row" role="search" aria-label="İçeriklerinizi süzün" (ngSubmit)="loadItems(1)">
+        <label>Başlıkta ara<input type="search" name="itemSearch" maxlength="100" autocomplete="off" placeholder="Başlığın bir parçası" [ngModel]="listSearch()" (ngModelChange)="setListSearch($event)"></label>
+        <label>Tür<select name="itemType" [ngModel]="listType()" (ngModelChange)="listType.set($event); loadItems(1)">
+          <option value="">Bütün türler</option><option value="Question">Soru</option><option value="Lesson">Ders sayfası</option></select></label>
+        <label>Durum<select name="itemStatus" [ngModel]="listStatus()" (ngModelChange)="listStatus.set($event); loadItems(1)">
+          <option value="">Bütün durumlar</option><option value="Draft">Taslağı olanlar</option><option value="Published">Yayında olanlar</option></select></label>
+        @if (listFiltered()) { <div><button type="button" (click)="clearList()">Süzgeçleri temizle</button></div> }
+      </form>
+    }
     <table class="lp-table"><thead><tr><th scope="col">İçerik</th><th scope="col">Tür</th><th scope="col">Durum</th><th scope="col"></th></tr></thead><tbody>
       @for (item of items(); track item.id) {
         <tr [attr.aria-current]="editing()?.id === item.id ? 'true' : null"><td>{{ item.title }}</td><td>{{ typeName(item.type) }}</td><td>{{ statusText(item) }}</td>
@@ -137,8 +148,9 @@ export function readBody(type: string, body: unknown): ContentForm | null {
               }
             }
           </td></tr>
-      } @empty { <tr><td colspan="4" class="lp-muted">Henüz içeriğiniz yok. Aşağıdan ilk içeriğinizi yazın.</td></tr> }
+      } @empty { <tr><td colspan="4" class="lp-muted">{{ listFiltered() ? 'Bu süzgeçlere uyan içerik yok.' : 'Henüz içeriğiniz yok. Aşağıdan ilk içeriğinizi yazın.' }}</td></tr> }
     </tbody></table>
+    <staff-pager [page]="listPage()" [pageSize]="listPageSize" [total]="total()" label="İçerik" (go)="loadItems($event)" />
 
     <form class="lp-card tc-form" (ngSubmit)="save()" aria-labelledby="tc-new" data-testid="content-form">
       <div class="lp-actions"><h4 id="tc-new">{{ editing() ? 'Düzenle: ' + editing()!.title : 'Yeni içerik' }}</h4><span class="lp-space"></span>
@@ -231,6 +243,15 @@ export class TeacherContentComponent {
   private readonly root = `${environment.apiUrl}/content/v1/teacher`;
   readonly summary = signal<LibrarySummary | null>(null);
   readonly items = signal<ItemRow[]>([]);
+  /** The list: a page at a time, narrowed by a part of the title, the type and the status. */
+  readonly total = signal(0);
+  readonly listPage = signal(1);
+  readonly listPageSize = 20;
+  readonly listSearch = signal('');
+  readonly listType = signal('');
+  readonly listStatus = signal('');
+  readonly listFiltered = computed(() => !!(this.listSearch().trim() || this.listType() || this.listStatus()));
+  private readonly typing = new Debounce();
   readonly lessons = signal<LessonOption[]>([]);
   readonly lessonId = signal('');
   readonly tree = signal<LessonTree | null>(null);
@@ -361,9 +382,25 @@ export class TeacherContentComponent {
 
   reset(): void { this.title = ''; this.form = { ...blank(), kind: this.form.kind }; this.editing.set(null); }
 
+  setListSearch(text: string): void { this.listSearch.set(text); this.typing.run(() => this.loadItems(1)); }
+  clearList(): void { this.listSearch.set(''); this.listType.set(''); this.listStatus.set(''); this.loadItems(1); }
+  loadItems(page: number): void {
+    const params: Record<string, string> = { page: String(page), pageSize: String(this.listPageSize) };
+    if (this.listSearch().trim()) params['search'] = this.listSearch().trim();
+    if (this.listType()) params['type'] = this.listType();
+    if (this.listStatus()) params['status'] = this.listStatus();
+    this.http.get<ItemPage>(`${this.root}/items`, { params }).subscribe({
+      next: result => {
+        // The last item of the last page went away: step back instead of showing an empty page.
+        if (!result.items.length && result.total > 0 && page > 1) { this.loadItems(Math.ceil(result.total / this.listPageSize)); return; }
+        this.items.set(result.items); this.total.set(result.total); this.listPage.set(result.page);
+      }, error: () => undefined });
+  }
+
+  /** The library's usage and the page of the list the teacher is on. */
   private load(): void {
     this.http.get<LibrarySummary>(`${this.root}/library`).subscribe({ next: s => this.summary.set(s), error: e => this.error.set(problemText(e)) });
-    this.http.get<ItemPage>(`${this.root}/items`).subscribe({ next: page => this.items.set(page.items), error: () => undefined });
+    this.loadItems(this.listPage());
   }
 
   private run<T>(request: Observable<T>, next: (value: T) => void): void {

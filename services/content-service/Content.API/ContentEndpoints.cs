@@ -86,13 +86,29 @@ public static class ContentEndpoints
                 Guid? outcomeId, int? grade, int? difficulty, int? page, int? pageSize, IContentItems items, CancellationToken cancellationToken) =>
             items.ListAsync(new ContentItemQuery(libraryId, type, status, search, lessonId, topicId, outcomeId, grade, difficulty, page ?? 1,
                 pageSize ?? 50), cancellationToken));
-        // ADR-004 L4.1: the editors' queue of teacher and kurum items offered to the platform, oldest first.
-        studio.MapGet("/suggestions", async (ContentDbContext db, CancellationToken cancellationToken) => Results.Ok(
-            await (from item in db.Items.AsNoTracking() join library in db.Libraries.AsNoTracking() on item.LibraryId equals library.Id
-                   where item.SuggestedAt != null && !item.IsRetired && library.OwnerType != LibraryOwnerType.Platform
-                   orderby item.SuggestedAt
-                   select new { item.Id, item.Title, item.Type, item.PublishedVersionNo, library.OwnerType, libraryName = library.Name, item.SuggestedAt, item.SuggestedBy })
-                .Take(200).ToListAsync(cancellationToken)));
+        // ADR-004 L4.1: the editors' queue of teacher and kurum items offered to the platform, oldest first, a page at a time.
+        studio.MapGet("/suggestions", async (LibraryOwnerType? ownerType, ContentType? type, string? search, int? page, int? pageSize, ContentDbContext db,
+            CancellationToken cancellationToken) =>
+        {
+            var query = from item in db.Items.AsNoTracking() join library in db.Libraries.AsNoTracking() on item.LibraryId equals library.Id
+                        where item.SuggestedAt != null && !item.IsRetired && library.OwnerType != LibraryOwnerType.Platform
+                        select new { item, library };
+            if (ownerType is { } owner) query = query.Where(row => row.library.OwnerType == owner);
+            if (type is { } kind) query = query.Where(row => row.item.Type == kind);
+            var text = (search ?? "").Trim();
+            if (text.Length > 0)
+            {
+                // Turkish İ, I and ı are folded to i on both sides, so "ışık" finds "Işık".
+                var pattern = "%" + (text.Length > 100 ? text[..100] : text).Replace("İ", "i").Replace("I", "i").Replace("ı", "i").Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
+                query = query.Where(row => EF.Functions.ILike(row.item.Title.Replace("İ", "i").Replace("I", "i").Replace("ı", "i"), pattern, "\\") || EF.Functions.ILike(row.library.Name.Replace("İ", "i").Replace("I", "i").Replace("ı", "i"), pattern, "\\"));
+            }
+            var (at, size) = (Math.Max(1, page ?? 1), Math.Clamp(pageSize ?? 20, 1, 100));
+            var total = await query.CountAsync(cancellationToken);
+            var items = await query.OrderBy(row => row.item.SuggestedAt).ThenBy(row => row.item.Id).Skip((at - 1) * size).Take(size)
+                .Select(row => new { row.item.Id, row.item.Title, row.item.Type, row.item.PublishedVersionNo, row.library.OwnerType, libraryName = row.library.Name,
+                    row.item.SuggestedAt, row.item.SuggestedBy }).ToListAsync(cancellationToken);
+            return Results.Ok(new { items, total, page = at, pageSize = size });
+        });
         studio.MapGet("/items/{id:guid}", async (Guid id, IContentItems items, CancellationToken cancellationToken) =>
             await items.GetAsync(id, cancellationToken) is { } item ? Results.Ok(item) : Results.NotFound());
         studio.MapGet("/items/{id:guid}/versions/{versionNo:int}", async (Guid id, int versionNo, IContentItems items,

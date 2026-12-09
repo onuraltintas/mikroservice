@@ -16,6 +16,18 @@ public sealed record TeacherAnswerRow(Guid Id, Guid ContentId, string Title, Gui
 
 public sealed record GradeAnswerRequest(int Percent, string? Note);
 
+/// <summary>
+/// Which answers the teacher lists. <paramref name="Status"/>: <c>pending</c> (open-ended, waiting for a grade), <c>graded</c>,
+/// <c>correct</c> or <c>wrong</c>; <paramref name="Search"/>: a part of the student's name.
+/// </summary>
+public sealed record TeacherAnswerQuery(string? Status, Guid? ClassId, Guid? ContentId, string? Search, int? Page, int? PageSize);
+
+/// <summary>One of the teacher's questions and how its answers stand.</summary>
+public sealed record TeacherQuestionSummary(Guid ContentId, string Title, bool Manual, int Answered, int FirstCorrect, int Correct, int Waiting, DateTime LastAnsweredAt);
+
+/// <summary>The editors' queue of reports. <paramref name="Search"/> looks in the student's note.</summary>
+public sealed record ReportQuery(bool Closed, string? Reason, string? Search, int? Page, int? PageSize);
+
 /// <summary>A student's answer to a teacher's question: <c>{"parts": {"a": …}}</c>, as in tests.</summary>
 public sealed record TeacherAnswerRequest(System.Text.Json.JsonElement Response);
 
@@ -35,14 +47,12 @@ public interface ITeacherContent
     Task<TeacherItemDelivery?> OpenAsync(Guid studentId, Guid topicId, Guid contentId, CancellationToken cancellationToken);
     /// <summary>Checks an answer to a teacher's question and keeps it for the teacher. Null when the item is not the student's to open.</summary>
     Task<TeacherAnswerCheck?> CheckAsync(Guid studentId, Guid topicId, Guid contentId, TeacherAnswerRequest request, CancellationToken cancellationToken);
-    /// <summary>
-    /// The answers to the teacher's questions, newest first (at most <see cref="MaxAnswers"/>); <paramref name="pending"/>: only
-    /// open-ended ones waiting for a grade; <paramref name="classId"/>: only the students of that class of the teacher.
-    /// </summary>
-    Task<IReadOnlyList<TeacherAnswerRow>> AnswersAsync(Guid teacherId, bool pending, Guid? classId, CancellationToken cancellationToken);
-    public const int MaxAnswers = 500;
+    /// <summary>The answers to the teacher's questions, a page at a time: waiting ones oldest first, the others newest first.</summary>
+    Task<Paged<TeacherAnswerRow>> AnswersAsync(Guid teacherId, TeacherAnswerQuery query, CancellationToken cancellationToken);
+    /// <summary>The teacher's questions that have answers (of one class, if given), the one answered last first.</summary>
+    Task<IReadOnlyList<TeacherQuestionSummary>> AnswerSummaryAsync(Guid teacherId, Guid? classId, CancellationToken cancellationToken);
     Task<TeacherAnswerRow?> GradeAsync(Guid teacherId, Guid answerId, GradeAnswerRequest request, CancellationToken cancellationToken);
     Task<ReportView> ReportAsync(Guid studentId, ReportRequest request, CancellationToken cancellationToken);
-    Task<IReadOnlyList<ReportView>> ReportsAsync(bool open, CancellationToken cancellationToken);
+    Task<Paged<ReportView>> ReportsAsync(ReportQuery query, CancellationToken cancellationToken);
     Task<ReportView?> CloseAsync(Guid reportId, Guid by, CloseReportRequest request, CancellationToken cancellationToken);
 }

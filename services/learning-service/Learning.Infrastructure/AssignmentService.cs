@@ -99,14 +99,19 @@ public sealed class AssignmentService(LearningDbContext db, ICurriculumTree curr
 
     // ---- teacher: assignments ----
 
-    public async Task<IReadOnlyList<AssignmentView>> AssignmentsAsync(Guid ownerId, Guid? classId, CancellationToken cancellationToken)
+    public async Task<Paged<AssignmentView>> AssignmentsAsync(Guid ownerId, AssignmentQuery filter, CancellationToken cancellationToken)
     {
-        var query = db.Assignments.AsNoTracking().Include(item => item.Items).Where(item => item.OwnerId == ownerId);
-        if (classId is { } id) query = query.Where(item => item.ClassId == id);
-        var list = await query.OrderByDescending(item => item.DueAt).Take(500).ToListAsync(cancellationToken);
+        var query = db.Assignments.AsNoTracking().Where(item => item.OwnerId == ownerId);
+        if (filter.ClassId is { } id) query = query.Where(item => item.ClassId == id);
+        if (filter.Status is { } status) query = query.Where(item => item.Status == status);
+        if (Paging.Pattern(filter.Search) is { } pattern) query = query.Where(item => EF.Functions.ILike(item.Title.Replace("İ", "i").Replace("I", "i").Replace("ı", "i"), pattern, "\\"));
+        var (page, size) = Paging.Clamp(filter.Page, filter.PageSize);
+        var total = await query.CountAsync(cancellationToken);
+        var list = await query.Include(item => item.Items).OrderByDescending(item => item.DueAt).ThenBy(item => item.Id)
+            .Skip((page - 1) * size).Take(size).ToListAsync(cancellationToken);
         var views = new List<AssignmentView>();
         foreach (var item in list) views.Add(await ViewAsync(item, cancellationToken));
-        return views;
+        return new Paged<AssignmentView>(views, total, page, size);
     }
 
     public async Task<AssignmentView?> CreateAsync(Guid ownerId, AssignmentRequest request, CancellationToken cancellationToken)

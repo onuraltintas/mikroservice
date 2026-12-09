@@ -45,11 +45,12 @@ public static class TeacherContentEndpoints
             curriculum.LessonsAsync(exam, grade, cancellationToken));
         teacher.MapGet("/curriculum/lessons/{id:guid}/tree", async (Guid id, ICurriculumDirectory curriculum, CancellationToken cancellationToken) =>
             await curriculum.LessonTreeAsync(id, cancellationToken) is { } tree ? Results.Ok(tree) : Results.NotFound());
-        teacher.MapGet("/items", async (ContentType? type, ContentStatus? status, string? search, Guid? topicId, int? page, ClaimsPrincipal user,
+        teacher.MapGet("/items", async (ContentType? type, ContentStatus? status, string? search, Guid? topicId, int? page, int? pageSize, ClaimsPrincipal user,
             ContentDbContext db, TimeProvider clock, IContentItems items, CancellationToken cancellationToken) =>
         {
             var library = await LibraryAsync(db, UserId(user), clock, cancellationToken);
-            return Results.Ok(await items.ListAsync(new ContentItemQuery(library.Id, type, status, search, TopicId: topicId, Page: page ?? 1), cancellationToken));
+            return Results.Ok(await items.ListAsync(new ContentItemQuery(library.Id, type, status, search, TopicId: topicId, Page: page ?? 1, PageSize: pageSize ?? 50),
+                cancellationToken));
         });
         teacher.MapGet("/items/{id:guid}", async (Guid id, ClaimsPrincipal user, ContentDbContext db, IContentItems items, CancellationToken cancellationToken) =>
             await OwnsAsync(db, UserId(user), id, cancellationToken) && await items.GetAsync(id, cancellationToken) is { } item ? Results.Ok(item) : Results.NotFound());
