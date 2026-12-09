@@ -464,6 +464,40 @@ public sealed class ContentApiTests : IAsyncLifetime
         Assert.Equal("A", copy.GetProperty("working").GetProperty("body").GetProperty("parts")[0].GetProperty("interaction").GetProperty("correct").GetString());
     }
 
+    // ADR-002 F5: Hızlı Okuma texts and questions move in published, linked, and only once.
+    [Fact]
+    public async Task Speed_reading_texts_and_questions_move_in_published_and_a_second_run_adds_nothing()
+    {
+        var admin = Client("SystemAdmin");
+        var textId = Guid.NewGuid();
+        var payload = new
+        {
+            texts = new[] { new { id = textId, title = "Bakkalın Kepengi", content = "Murat erken uyandı.\n\nBakkal Halil kepengi açtı.", category = "Hikaye/Kurgu",
+                difficultyLevel = 2, language = "tr", wordCount = 9, recommendedMinLevel = 1, recommendedMaxLevel = 3 } },
+            questions = new[]
+            {
+                new { id = Guid.NewGuid(), readingTextId = textId, questionText = "Murat neden erken uyandı?", optionA = "Alışkanlık", optionB = "Saat", optionC = "Ses", optionD = "Bakkal",
+                    correctAnswer = "A", explanation = "Otuz yıllık alışkanlık.", difficultyLevel = 1, bloomLevel = 1, orderIndex = 0 },
+                new { id = Guid.NewGuid(), readingTextId = textId, questionText = "Kepengi kim açtı?", optionA = "Murat", optionB = "Halil", optionC = "", optionD = "",
+                    correctAnswer = "B", explanation = "", difficultyLevel = 1, bloomLevel = 1, orderIndex = 1 }
+            }
+        };
+        Assert.Equal(HttpStatusCode.Forbidden, (await Client("Staff", "Permissions.Content.Author").PostAsJsonAsync("/api/content/v1/imports/reading-texts", payload)).StatusCode);
+        var first = await Json(await admin.PostAsJsonAsync("/api/content/v1/imports/reading-texts", payload), HttpStatusCode.OK);
+        Assert.Equal((1, 2, 0), (first.GetProperty("textsCreated").GetInt32(), first.GetProperty("questionsCreated").GetInt32(), first.GetProperty("alreadyThere").GetInt32()));
+        Assert.Equal(0, first.GetProperty("problems").GetArrayLength());
+        var second = await Json(await admin.PostAsJsonAsync("/api/content/v1/imports/reading-texts", payload), HttpStatusCode.OK);
+        Assert.Equal((0, 0, 3), (second.GetProperty("textsCreated").GetInt32(), second.GetProperty("questionsCreated").GetInt32(), second.GetProperty("alreadyThere").GetInt32()));
+
+        var library = first.GetProperty("libraryId").GetGuid();
+        var questions = await Json(await admin.GetAsync($"/api/content/v1/items?type=Question&libraryId={library}&status=Published"), HttpStatusCode.OK);
+        Assert.Equal(2, questions.GetProperty("total").GetInt32());
+        var question = await Json(await admin.GetAsync($"/api/content/v1/items/{questions.GetProperty("items")[0].GetProperty("id").GetGuid()}"), HttpStatusCode.OK);
+        var body = question.GetProperty("working").GetProperty("body");
+        Assert.Equal(1, body.GetProperty("stimulus").GetProperty("versionNo").GetInt32());
+        Assert.Contains("Hızlı Okuma'dan aktarıldı", question.GetProperty("working").GetProperty("version").GetProperty("reviewNote").GetString());
+    }
+
     private static byte[] Workbook(params string[][] rows)
     {
         using var stream = new MemoryStream();

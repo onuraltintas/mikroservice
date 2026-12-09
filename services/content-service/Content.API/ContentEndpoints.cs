@@ -124,6 +124,10 @@ public static class ContentEndpoints
             return Results.Ok(await qti.ImportAsync(placement, stream, UserId(user), cancellationToken));
         });
 
+        // F5: Hızlı Okuma's texts and questions move here (the content admin runs it; a second run adds only what is new).
+        admin.MapPost("/imports/reading-texts", async (ReadingTransferRequest request, ClaimsPrincipal user, IReadingTextTransfer transfer, CancellationToken cancellationToken) =>
+            Results.Ok(await transfer.TransferAsync(request, UserId(user), cancellationToken)));
+
         // F5: AI question drafts (not saved; the author edits and saves them as ordinary drafts that go through review).
         studio.MapGet("/ai/status", (IQuestionDrafter drafter) => Results.Ok(new { enabled = drafter.Enabled }));
         studio.MapPost("/ai/question-drafts", async (QuestionDraftRequest request, ClaimsPrincipal user, IQuestionDrafter drafter, CancellationToken cancellationToken) =>

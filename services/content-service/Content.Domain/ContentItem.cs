@@ -90,18 +90,44 @@ public sealed class ContentItem
     /// least; topic, primary outcome and difficulty are needed before review.
     /// </summary>
     public static ContentItem Create(Guid libraryId, ContentType type, string title, int schemaVersion, string body,
-        Guid createdBy, DateTime now, ContentClassification? classification = null, Guid? originContentId = null)
+        Guid createdBy, DateTime now, ContentClassification? classification = null, Guid? originContentId = null) =>
+        New(libraryId, type, title, schemaVersion, body, createdBy, now, classification, originContentId, requireLesson: true);
+
+    private static ContentItem New(Guid libraryId, ContentType type, string title, int schemaVersion, string body,
+        Guid createdBy, DateTime now, ContentClassification? classification, Guid? originContentId, bool requireLesson)
     {
         if (libraryId == Guid.Empty)
             throw new BusinessRuleException("Content.LibraryRequired", "İçerik bir kütüphaneye bağlı olmalıdır.");
         var item = new ContentItem
         {
             LibraryId = libraryId, Type = type, Title = NormalizeTitle(title), CreatedBy = createdBy, CreatedAt = now,
-            OriginContentId = originContentId, Classification = Placed(type, classification ?? ContentClassification.Empty)
+            OriginContentId = originContentId,
+            Classification = requireLesson ? Placed(type, classification ?? ContentClassification.Empty) : (classification ?? ContentClassification.Empty).Normalize()
         };
         var draft = ContentVersion.Draft(item.Id, 1, schemaVersion, body, createdBy, now);
         RejectBrokenStructure(type, draft.SchemaVersion, draft.Body);
         item._versions.Add(draft);
+        return item;
+    }
+
+    /// <summary>
+    /// ADR-002 F5 (09.12.2026): content that was already reviewed and live in another service (Hızlı Okuma) comes in published,
+    /// with its origin id and a note on the version saying where it came from. Its body must be complete; curriculum rules do
+    /// not apply (reading passages are placed by age and level, not in the curriculum).
+    /// </summary>
+    public static ContentItem ImportPublished(Guid libraryId, ContentType type, string title, int schemaVersion, string body, Guid by, DateTime now,
+        ContentClassification? classification, Guid originContentId, string note)
+    {
+        var item = New(libraryId, type, title, schemaVersion, body, by, now, classification, originContentId, requireLesson: false);
+        var incomplete = ContentBodies.Check(type, schemaVersion, body).Items.Where(issue => issue.Level == BodyIssueLevel.Completeness).ToArray();
+        if (incomplete.Length > 0)
+            throw new ContentBodyRejectedException("Content.ImportIncomplete", $"\"{item.Title}\" eksik: {incomplete[0].Message}", incomplete);
+        var open = item.OpenVersion!;
+        open.MarkSubmitted(by, now);
+        open.MoveTo(ContentStatus.InReview, now);
+        open.MarkReviewed(by, note, now);
+        open.MoveTo(ContentStatus.Approved, now);
+        item.Publish(by, now);
         return item;
     }
 
