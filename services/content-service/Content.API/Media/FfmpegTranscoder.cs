@@ -8,7 +8,8 @@ namespace Content.API.Media;
 /// <summary>
 /// ADR-002 F3: HLS with ffmpeg. Renditions 360p, 720p and 1080p as far as the source's height goes (never upscaled; a source
 /// under 360p keeps its own height), H.264 + AAC, 6-second segments, one master playlist. The content worker image carries
-/// ffmpeg and ffprobe.
+/// ffmpeg and ffprobe. Output is always 4:2:0: the main profile refuses 4:4:4 and 4:2:2 sources (screen recordings, some
+/// cameras), and browsers play only 4:2:0 (found by the real ffmpeg test, 09.12.2026).
 /// </summary>
 public sealed class FfmpegTranscoder(ILogger<FfmpegTranscoder> logger) : IMediaTranscoder
 {
@@ -26,7 +27,7 @@ public sealed class FfmpegTranscoder(ILogger<FfmpegTranscoder> logger) : IMediaT
             var args = new List<string> { "-hide_banner", "-y", "-i", inputPath, "-map", "0:v:0" };
             if (hasAudio) args.AddRange(["-map", "0:a:0", "-c:a", "aac", "-b:a", "128k", "-ac", "2"]);
             args.AddRange([
-                "-c:v", "libx264", "-preset", "veryfast", "-profile:v", "main", "-vf", $"scale=-2:{h}",
+                "-c:v", "libx264", "-preset", "veryfast", "-profile:v", "main", "-pix_fmt", "yuv420p", "-vf", $"scale=-2:{h}",
                 "-b:v", $"{kbps}k", "-maxrate", $"{kbps * 107 / 100}k", "-bufsize", $"{kbps * 3 / 2}k",
                 "-g", "48", "-keyint_min", "48", "-sc_threshold", "0",
                 "-hls_time", "6", "-hls_playlist_type", "vod", "-hls_segment_filename", Path.Combine(outputFolder, name, "seg_%04d.ts"),

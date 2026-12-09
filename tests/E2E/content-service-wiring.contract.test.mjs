@@ -101,3 +101,14 @@ test('the production overlay is ready for the single release: own database, medi
   assert.match(overlay, /content-worker:[\s\S]*?\/content-worker:\$\{RELEASE_TAG/);
   assert.doesNotMatch(overlay, /ports:/, 'Nothing is published on the host; the gateway reaches the service on the network.');
 });
+
+test('the panel installs one Ketcher version: a mismatched part breaks the editor in the production build', () => {
+  // Browser test 09.12.2026: ketcher-react's "*" peer dependency resolved ketcher-macromolecules 3.14.0 next to core 3.21.0,
+  // and the drawing editor stopped on a missing CoreEditor.provideEditorInstance.
+  const lock = JSON.parse(readFileSync(new URL('../../clients/admin-panel/package-lock.json', import.meta.url), 'utf8'));
+  const versions = Object.entries(lock.packages).filter(([path]) => /^node_modules\/ketcher-[a-z]+$/.test(path)).map(([path, p]) => `${path.slice(13)}@${p.version}`);
+  assert.ok(versions.length >= 4, versions.join(', '));
+  assert.equal(new Set(versions.map(v => v.split('@')[1])).size, 1, versions.join(', '));
+  const declared = JSON.parse(readFileSync(new URL('../../clients/admin-panel/package.json', import.meta.url), 'utf8')).dependencies;
+  for (const name of ['ketcher-core', 'ketcher-react', 'ketcher-standalone', 'ketcher-macromolecules']) assert.match(declared[name] ?? '', /^\d+\.\d+\.\d+$/, name);
+});
