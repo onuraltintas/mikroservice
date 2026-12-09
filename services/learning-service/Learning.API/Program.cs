@@ -42,6 +42,7 @@ builder.Services.AddHttpClient<ILearningSeatPools, BillingLearningSeatPools>(cli
 builder.Services.AddScoped<TeacherSeatService>();
 builder.Services.AddScoped<ITeacherSeats>(services => services.GetRequiredService<TeacherSeatService>());
 builder.Services.AddScoped<ITeacherContent, TeacherContentService>();
+builder.Services.AddScoped<IMastery, MasteryService>();
 builder.Services.AddScoped<ITopicPackages, TopicPackageService>();
 builder.Services.AddScoped<IStudentCatalog, StudentCatalogService>();
 builder.Services.AddScoped<PackageItemAccess>();

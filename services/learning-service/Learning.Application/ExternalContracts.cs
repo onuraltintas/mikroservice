@@ -13,6 +13,10 @@ public sealed record ContentTopicSummary(Guid TopicId, IReadOnlyDictionary<strin
 /// <summary>A published version without its answer key.</summary>
 public sealed record ContentDelivery(Guid ContentId, int VersionNo, string Type, string Title, JsonElement Body);
 
+public sealed record ContentOutcome(Guid ContentId, Guid? TopicId, Guid? OutcomeId, int? Difficulty);
+
+public sealed record CurriculumOutcomeName(Guid Id, string Code, string Name);
+
 public sealed record ContentTeacherItem(Guid ContentId, int VersionNo, string Type, string Title, Guid TeacherId, DateTime UpdatedAt);
 
 public sealed record ContentMediaLink(Guid AssetId, string Kind, string Url, string MediaType, DateTime ExpiresAt);
@@ -28,6 +32,8 @@ public interface IContentCatalog
 {
     Task<IReadOnlyList<ContentTopicItem>> ListTopicAsync(Guid topicId, CancellationToken cancellationToken);
     Task<IReadOnlyList<ContentTopicSummary>> SummarizeTopicsAsync(IReadOnlyCollection<Guid> topicIds, CancellationToken cancellationToken);
+    /// <summary>ADR-004 L5.1: the topic and primary outcome of each answered question.</summary>
+    Task<IReadOnlyList<ContentOutcome>> OutcomesAsync(IReadOnlyCollection<Guid> contentIds, CancellationToken cancellationToken);
     /// <summary>ADR-004 L4.3: the published items of these teachers' own libraries on the topic.</summary>
     Task<IReadOnlyList<ContentTeacherItem>> TeacherItemsAsync(Guid topicId, IReadOnlyCollection<Guid> teacherIds, CancellationToken cancellationToken);
     Task<ContentDelivery?> GetAsync(Guid contentId, int versionNo, CancellationToken cancellationToken);
@@ -51,6 +57,8 @@ public interface ICurriculumTree
 {
     Task<IReadOnlyList<CurriculumLessonInfo>> ListLessonsAsync(CancellationToken cancellationToken);
     Task<CurriculumLessonTree?> GetLessonAsync(Guid lessonId, CancellationToken cancellationToken);
+    /// <summary>ADR-004 L5.1: the code and name of outcomes (kazanım).</summary>
+    Task<IReadOnlyList<CurriculumOutcomeName>> OutcomeNamesAsync(IReadOnlyCollection<Guid> outcomeIds, CancellationToken cancellationToken);
 }
 
 /// <summary>What a student may study now, from billing's entitlements (ADR-004 4).</summary>

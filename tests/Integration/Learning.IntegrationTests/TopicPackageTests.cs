@@ -230,6 +230,23 @@ public sealed class TopicPackageTests : IAsyncLifetime
         Assert.Equal("LGS Matematik", lessonRow.GetProperty("lessonName").GetString());
         Assert.Single((await Json(await student.GetAsync($"/api/learning/v1/tests?topicId={FakeCurriculum.Fractions}"), HttpStatusCode.OK)).EnumerateArray());
         Assert.Single((await Json(await student.GetAsync("/api/learning/v1/flagged"), HttpStatusCode.OK)).EnumerateArray());
+
+        // ADR-004 L5.1: the answer counts for its outcome; one answer is too few to call it a gap.
+        var outcome = Assert.Single((await Json(await student.GetAsync("/api/learning/v1/mastery"), HttpStatusCode.OK)).EnumerateArray());
+        Assert.Equal(("M.8.1.1", "Kesirlerle toplama yapar.", 1, "TooFew", "LGS Matematik"), (outcome.GetProperty("code").GetString(), outcome.GetProperty("name").GetString(),
+            outcome.GetProperty("answered").GetInt32(), outcome.GetProperty("level").GetString(), outcome.GetProperty("lessonName").GetString()));
+        Assert.Empty((await Json(await student.GetAsync("/api/learning/v1/gaps"), HttpStatusCode.OK)).EnumerateArray());
+        // ADR-004 L5.3: too few answers for a discrimination index.
+        var discrimination = await Json(await Editor().GetAsync($"/api/learning/v1/editor/items/{FakeContent.Question}/discrimination"), HttpStatusCode.OK);
+        Assert.Equal(JsonValueKind.Null, discrimination.GetProperty("index").ValueKind);
+        Assert.True(discrimination.GetProperty("answered").GetInt32() >= 1);
+
+        // ADR-004 L5.2: "Bana göre soru çöz" picks the topic's questions; the open one comes back until it is submitted.
+        var adaptive = await Json(await student.PostAsync($"/api/learning/v1/topics/{FakeCurriculum.Fractions}/adaptive-test", null), HttpStatusCode.OK);
+        Assert.Equal(("Adaptive", 1), (adaptive.GetProperty("kind").GetString(), adaptive.GetProperty("questions").GetArrayLength()));
+        Assert.Equal(adaptive.GetProperty("id").GetGuid(), (await Json(await student.PostAsync(
+            $"/api/learning/v1/topics/{FakeCurriculum.Fractions}/adaptive-test", null), HttpStatusCode.OK)).GetProperty("id").GetGuid());
+        Assert.Equal(HttpStatusCode.NotFound, (await Student(Guid.NewGuid()).PostAsync($"/api/learning/v1/topics/{FakeCurriculum.Fractions}/adaptive-test", null)).StatusCode);
     }
 
     [Fact]
@@ -562,6 +579,10 @@ public sealed class TopicPackageTests : IAsyncLifetime
 
     private sealed class FakeCurriculum : ICurriculumTree
     {
+        public Task<IReadOnlyList<CurriculumOutcomeName>> OutcomeNamesAsync(IReadOnlyCollection<Guid> outcomeIds, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<CurriculumOutcomeName>>(outcomeIds.Where(id => id == FakeContent.Outcome)
+                .Select(id => new CurriculumOutcomeName(id, "M.8.1.1", "Kesirlerle toplama yapar.")).ToArray());
+
         public static readonly Guid Lgs = Guid.Parse("1e000000-0000-4000-8000-000000000001");
         public static readonly Guid Tyt = Guid.Parse("1e000000-0000-4000-8000-000000000002");
         public static readonly Guid Unit = Guid.Parse("1e000000-0000-4000-8000-000000000003");
@@ -587,6 +608,12 @@ public sealed class TopicPackageTests : IAsyncLifetime
         public static readonly Guid TeacherNote = Guid.Parse("2e000000-0000-4000-8000-000000000009");
         /// <summary>ADR-004 L4.3: the teachers who wrote <see cref="TeacherNote"/> on the fractions topic.</summary>
         public static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, bool> Writers = new();
+
+        public static readonly Guid Outcome = Guid.Parse("4e000000-0000-4000-8000-000000000001");
+
+        public Task<IReadOnlyList<ContentOutcome>> OutcomesAsync(IReadOnlyCollection<Guid> contentIds, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<ContentOutcome>>(contentIds.Where(id => id == Question)
+                .Select(id => new ContentOutcome(id, FakeCurriculum.Fractions, Outcome, 2)).ToArray());
 
         public Task<IReadOnlyList<ContentTeacherItem>> TeacherItemsAsync(Guid topicId, IReadOnlyCollection<Guid> teacherIds, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<ContentTeacherItem>>(topicId != FakeCurriculum.Fractions ? []

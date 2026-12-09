@@ -58,6 +58,49 @@ public sealed class TestService(LearningDbContext db, PackageItemAccess items, I
         return await ViewAsync(created, cancellationToken);
     }
 
+    public const int AdaptiveQuestions = 10;
+
+    /// <summary>
+    /// ADR-004 L5.2: the student's level on the topic decides the band: under %45 the lower group (difficulty 1–2), %75 and
+    /// over the upper group (4–5), otherwise the middle (3); a student without answers starts in the middle. Questions not
+    /// answered before come first, then the nearest difficulties fill the test.
+    /// </summary>
+    public async Task<TestSessionView?> StartAdaptiveAsync(Guid studentId, Guid topicId, CancellationToken cancellationToken)
+    {
+        var package = await db.Packages.AsNoTracking().FirstOrDefaultAsync(row => row.TopicId == topicId && row.Status == PackageStatus.Published, cancellationToken);
+        if (package is null || !await items.AllowsLessonAsync(studentId, package.LessonId, cancellationToken)) return null;
+        var open = await db.TestSessions.AsNoTracking().Include(session => session.Answers)
+            .FirstOrDefaultAsync(session => session.StudentId == studentId && session.TopicId == topicId && session.Kind == TestKind.Adaptive
+                && session.Status == TestStatus.InProgress, cancellationToken);
+        if (open is not null) return await ViewAsync(open, cancellationToken);
+
+        var pool = await db.PackageItems.AsNoTracking()
+            .Where(item => item.PackageId == package.Id && item.ContentType == "Question"
+                && (item.Role == PackageItemRole.Practice || item.Role == PackageItemRole.TopicTest || item.Role == PackageItemRole.PastQuestions))
+            .Select(item => new { item.Id, item.ContentId, item.VersionNo }).ToListAsync(cancellationToken);
+        if (pool.Count == 0) throw new BusinessRuleException("Learning.NoQuestions", "Bu konuda henüz soru yok.");
+        var ids = pool.Select(item => item.ContentId).Distinct().ToArray();
+        var difficulty = (await content.OutcomesAsync(ids, cancellationToken)).ToDictionary(row => row.ContentId, row => row.Difficulty ?? 3);
+        var answered = await (from answer in db.TestAnswers.AsNoTracking()
+                              join session in db.TestSessions.AsNoTracking() on answer.SessionId equals session.Id
+                              where session.StudentId == studentId && session.Status == TestStatus.Submitted && ids.Contains(answer.ContentId) && answer.Max > 0
+                              select new { answer.ContentId, Score = answer.Score ?? 0, Max = answer.Max!.Value }).ToListAsync(cancellationToken);
+        var level = answered.Count == 0 ? 50 : 100 * answered.Sum(row => row.Score) / answered.Sum(row => row.Max);
+        var target = level < 45 ? 1.5 : level >= 75 ? 4.5 : 3;
+        var seen = answered.Select(row => row.ContentId).ToHashSet();
+        var picked = pool.DistinctBy(item => item.ContentId)
+            .OrderBy(item => seen.Contains(item.ContentId))
+            .ThenBy(item => Math.Abs(difficulty.GetValueOrDefault(item.ContentId, 3) - target))
+            .ThenBy(item => item.ContentId)
+            .Take(AdaptiveQuestions).ToList();
+        var created = TestSession.Start(studentId, topicId, package.LessonId, picked[0].Id, TestKind.Adaptive,
+            picked.Select(item => (item.ContentId, item.VersionNo, (double?)null)).ToList(), null, 0, Now, null);
+        db.TestSessions.Add(created);
+        await study.ProgressAsync(studentId, topicId, package.LessonId, cancellationToken);
+        await db.SaveChangesAsync(cancellationToken);
+        return await ViewAsync(created, cancellationToken);
+    }
+
     public async Task<TestSessionView?> GetAsync(Guid studentId, Guid sessionId, CancellationToken cancellationToken)
     {
         var session = await Load(studentId, sessionId, tracking: false, cancellationToken);

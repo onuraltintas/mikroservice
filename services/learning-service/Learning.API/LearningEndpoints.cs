@@ -61,6 +61,14 @@ public static class LearningEndpoints
             await catalog.GetLessonAsync(LearningAccess.Id(user), lessonId, cancellationToken) is { } page ? Results.Ok(page) : Results.NotFound());
         student.MapGet("/topics/{topicId:guid}", async (Guid topicId, ClaimsPrincipal user, IStudentCatalog catalog, CancellationToken cancellationToken) =>
             await catalog.GetTopicAsync(LearningAccess.Id(user), topicId, cancellationToken) is { } page ? Results.Ok(page) : Results.NotFound());
+        // ADR-004 L5.2: "Bana göre soru çöz".
+        student.MapPost("/topics/{topicId:guid}/adaptive-test", async (Guid topicId, ClaimsPrincipal user, ITests tests, CancellationToken cancellationToken) =>
+            await tests.StartAdaptiveAsync(LearningAccess.Id(user), topicId, cancellationToken) is { } view ? Results.Ok(view) : Results.NotFound());
+        // ADR-004 L5.1: outcome mastery and "Eksiklerim".
+        student.MapGet("/mastery", (ClaimsPrincipal user, IMastery mastery, CancellationToken cancellationToken) =>
+            mastery.OutcomesAsync(LearningAccess.Id(user), cancellationToken));
+        student.MapGet("/gaps", (ClaimsPrincipal user, IMastery mastery, CancellationToken cancellationToken) =>
+            mastery.GapsAsync(LearningAccess.Id(user), cancellationToken));
         // ADR-004 L4.3: "Öğretmeninden" on the topic page, and "Bildir".
         student.MapGet("/topics/{topicId:guid}/teacher-items", (Guid topicId, ClaimsPrincipal user, ITeacherContent teacherContent,
             CancellationToken cancellationToken) => teacherContent.TopicItemsAsync(LearningAccess.Id(user), topicId, cancellationToken));
@@ -211,6 +219,9 @@ public static class LearningEndpoints
         });
 
         var editor = app.MapGroup(Prefix + "/editor").RequireAuthorization(LearningPolicies.Manager);
+        // ADR-004 L5.3: a question's discrimination index from maxöğren's tests.
+        editor.MapGet("/items/{contentId:guid}/discrimination", (Guid contentId, IMastery mastery, CancellationToken cancellationToken) =>
+            mastery.DiscriminationAsync(contentId, cancellationToken));
         editor.MapGet("/reports", (bool? closed, ITeacherContent teacherContent, CancellationToken cancellationToken) =>
             teacherContent.ReportsAsync(closed != true, cancellationToken));
         editor.MapPost("/reports/{reportId:guid}/close", async (Guid reportId, CloseReportRequest request, ClaimsPrincipal user,

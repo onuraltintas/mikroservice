@@ -40,6 +40,16 @@ public sealed class ContentDelivery(ContentDbContext db, TimeProvider clock, San
             row.Teacher, row.item.UpdatedAt ?? row.item.CreatedAt)).ToArray();
     }
 
+    public const int MaxOutcomeItems = 500;
+
+    public async Task<IReadOnlyList<ContentOutcomeResponse>> OutcomesAsync(IReadOnlyCollection<Guid> contentIds, CancellationToken cancellationToken)
+    {
+        var ids = contentIds.Where(id => id != Guid.Empty).Distinct().Take(MaxOutcomeItems).ToArray();
+        if (ids.Length == 0) return [];
+        var rows = await db.Items.AsNoTracking().Where(item => ids.Contains(item.Id)).ToListAsync(cancellationToken);
+        return rows.Select(item => new ContentOutcomeResponse(item.Id, item.TopicId, item.PrimaryOutcomeId, item.Difficulty)).ToArray();
+    }
+
     public async Task<IReadOnlyList<TopicSummaryResponse>> SummarizeTopicsAsync(IReadOnlyCollection<Guid> topicIds, CancellationToken cancellationToken)
     {
         var ids = topicIds.Where(id => id != Guid.Empty).Distinct().Take(MaxSummaryTopics).ToArray();

@@ -52,6 +52,8 @@ public interface ITests
     /// <summary>Starts a test on a package item, or returns the one the student has not submitted yet.</summary>
     Task<TestSessionView?> StartAsync(Guid studentId, Guid itemId, CancellationToken cancellationToken);
     Task<TestSessionView?> GetAsync(Guid studentId, Guid sessionId, CancellationToken cancellationToken);
+    /// <summary>ADR-004 L5.2: "Bana göre soru çöz": up to ten questions of the topic at the student's level.</summary>
+    Task<TestSessionView?> StartAdaptiveAsync(Guid studentId, Guid topicId, CancellationToken cancellationToken);
     Task<bool> AnswerAsync(Guid studentId, Guid sessionId, int index, AnswerRequest request, CancellationToken cancellationToken);
     Task<TestResultView?> SubmitAsync(Guid studentId, Guid sessionId, CancellationToken cancellationToken);
     Task<TestResultView?> ResultAsync(Guid studentId, Guid sessionId, CancellationToken cancellationToken);
