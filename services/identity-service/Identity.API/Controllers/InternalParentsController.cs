@@ -35,13 +35,14 @@ public sealed class InternalParentsController(IParentLinkService links) : Contro
         {
             "Coaching" => PlatformProduct.Coaching,
             "SpeedReading" => PlatformProduct.SpeedReading,
+            "Learning" => PlatformProduct.Learning,
             _ => default
         };
         return product != default;
     }
 }
 
-/// <summary>Product is "Coaching" or "SpeedReading".</summary>
+/// <summary>Product is "Coaching", "SpeedReading" or "Learning".</summary>
 public sealed record ParentReadAuthorizationRequest(Guid ParentUserId, Guid StudentUserId, string? Product);
 
 public sealed record ParentReadAuthorizationResponse(Guid RelationshipId, string Relationship);

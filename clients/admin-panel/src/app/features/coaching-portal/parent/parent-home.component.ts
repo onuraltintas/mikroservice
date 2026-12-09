@@ -5,7 +5,7 @@ import { firstValueFrom } from 'rxjs';
 import { ToasterService } from '../../../core/services/toaster.service';
 import { CoachingDatePipe } from '../coaching-labels';
 import { ParentLink, ParentRelationship, CoachingParentService } from './coaching-parent.service';
-import { PRODUCT_LABELS, ParentProduct, coachingStatusLine, firstName, hiddenProductsText, productSlug, speedReadingStatusLine, visibleProducts } from './parent-model';
+import { PRODUCT_LABELS, ParentProduct, coachingStatusLine, firstName, hiddenProductsText, learningStatusLine, productSlug, speedReadingStatusLine, visibleProducts } from './parent-model';
 
 type Status = { text: string; failed?: boolean };
 
@@ -182,6 +182,7 @@ export class ParentHomeComponent implements OnInit {
       for (const product of visibleProducts(link)) {
         const key = `${link.studentUserId}:${product}`;
         if (product === 'Coaching') this.service.getCoachingWeek(link.studentUserId).subscribe({ next: week => set(key, { text: coachingStatusLine(week) }), error: () => set(key, failed) });
+        else if (product === 'Learning') this.service.getLearningOverview(link.studentUserId).subscribe({ next: view => set(key, { text: learningStatusLine(view) }), error: () => set(key, failed) });
         else this.service.getSpeedReadingOverview(link.studentUserId).subscribe({ next: view => set(key, { text: speedReadingStatusLine(view) }), error: () => set(key, failed) });
       }
     }

@@ -56,7 +56,7 @@ public sealed class ParentLinksController(IParentLinkService links, ICurrentUser
     {
         if (request?.Coaching is not { } coaching || request.SpeedReading is not { } speedReading)
             return BadRequest(new { error = new Error("ParentLink.InvalidProducts", "Her ürün için görünürlük seçilmelidir.") });
-        return Respond(await links.SetProductVisibilityAsync(UserId, id, coaching, speedReading, ct));
+        return Respond(await links.SetProductVisibilityAsync(UserId, id, coaching, speedReading, ct, request.Learning));
     }
 
     private Guid UserId => actor.UserId ?? Guid.Empty;
@@ -73,4 +73,5 @@ public sealed class ParentLinksController(IParentLinkService links, ICurrentUser
 }
 
 public sealed record ParentLinkRequest(string Code, ParentRelationship Relationship);
-public sealed record ParentLinkProductsRequest(bool? Coaching, bool? SpeedReading);
+/// <summary>Learning (ADR-004 L2.4) is optional so older clients leave it as it is.</summary>
+public sealed record ParentLinkProductsRequest(bool? Coaching, bool? SpeedReading, bool? Learning = null);

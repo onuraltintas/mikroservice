@@ -20,6 +20,7 @@ public sealed class TopicPackageTests : IAsyncLifetime
 {
     private readonly PostgresFixture _postgres = new();
     private readonly FakeAccess _access = new();
+    private readonly FakeParents _parents = new();
     private WebApplicationFactory<Program> _factory = null!;
 
     public async Task InitializeAsync()
@@ -43,6 +44,7 @@ public sealed class TopicPackageTests : IAsyncLifetime
                 services.AddSingleton<ICurriculumTree>(new FakeCurriculum());
                 services.AddSingleton<IContentCatalog>(new FakeContent());
                 services.AddSingleton<ILearningAccess>(_access);
+                services.AddSingleton<ILearningParentAccess>(_parents);
             });
         });
     }
@@ -394,6 +396,21 @@ public sealed class TopicPackageTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_parent_sees_the_childs_report_only_when_identity_allows()
+    {
+        var parentId = Guid.NewGuid();
+        var childId = Guid.NewGuid();
+        var parent = Client(parentId, new Claim(ClaimTypes.Role, "Parent"), new Claim("platform_product", "coaching"));
+        Assert.Equal(HttpStatusCode.Forbidden, (await parent.GetAsync($"/api/learning/v1/parents/me/children/{childId}/overview")).StatusCode);
+        _parents.Allowed.TryAdd((parentId, childId), true);
+        var overview = await Json(await parent.GetAsync($"/api/learning/v1/parents/me/children/{childId}/overview"), HttpStatusCode.OK);
+        Assert.Equal(0, overview.GetProperty("report").GetProperty("tests").GetInt32());
+        Assert.Equal(0, overview.GetProperty("assignments").GetArrayLength());
+        // A student is not a parent, even of themselves.
+        Assert.Equal(HttpStatusCode.Forbidden, (await Student(childId).GetAsync($"/api/learning/v1/parents/me/children/{childId}/overview")).StatusCode);
+    }
+
+    [Fact]
     public void Entitlements_open_the_lessons_of_their_exam_or_grade()
     {
         var lgs = LearningAccessScope.FromEntitlements(["learning.okul-8", "learning.lgs"]);
@@ -405,6 +422,14 @@ public sealed class TopicPackageTests : IAsyncLifetime
         Assert.False(grade9.AllowsLesson("TYT", 9));
         Assert.True(LearningAccessScope.All.AllowsLesson("AYT", 12));
         Assert.True(LearningAccessScope.FromEntitlements([]).IsEmpty);
+    }
+
+    private sealed class FakeParents : ILearningParentAccess
+    {
+        public readonly System.Collections.Concurrent.ConcurrentDictionary<(Guid, Guid), bool> Allowed = new();
+
+        public Task<bool> CanReadAsync(Guid parentUserId, Guid studentUserId, CancellationToken cancellationToken) =>
+            Task.FromResult(Allowed.ContainsKey((parentUserId, studentUserId)));
     }
 
     private sealed class FakeAccess : ILearningAccess

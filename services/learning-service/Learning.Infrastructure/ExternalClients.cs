@@ -127,3 +127,37 @@ public sealed class BillingLearningAccess(HttpClient http, IConfiguration config
         return LearningAccessScope.FromEntitlements((access.Entitlements ?? Array.Empty<BillingGrantedEntitlement>()).Where(item => item.EndsAt > now).Select(item => item.Key));
     }
 }
+
+/// <summary>
+/// ADR-004 L2.4: Identity's <c>POST api/internal/parents/authorize-read</c> for product Learning. 200 allows; 401, 403 and 404
+/// refuse; transport failures and server errors throw so they are never taken for an answer.
+/// </summary>
+public sealed class IdentityLearningParentAccess(HttpClient http, IConfiguration configuration, ILogger<IdentityLearningParentAccess> logger)
+    : ILearningParentAccess
+{
+    private readonly string _base = (configuration["Services:IdentityService"] ?? "http://localhost:5001").TrimEnd('/');
+    private readonly string? _key = configuration["INTERNAL_SERVICE_API_KEY"] ?? configuration["Internal:ServiceApiKey"];
+
+    public async Task<bool> CanReadAsync(Guid parentUserId, Guid studentUserId, CancellationToken cancellationToken)
+    {
+        if (parentUserId == Guid.Empty || studentUserId == Guid.Empty || parentUserId == studentUserId) return false;
+        if (string.IsNullOrWhiteSpace(_key)) throw new InvalidOperationException("Internal service API key is not configured.");
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"{_base}/api/internal/parents/authorize-read")
+        {
+            Content = JsonContent.Create(new { parentUserId, studentUserId, product = "Learning" })
+        };
+        request.Headers.Add(InternalServiceAuthentication.HeaderName, _key);
+        try
+        {
+            using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+            if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized or HttpStatusCode.NotFound) return false;
+            response.EnsureSuccessStatusCode();
+            return true;
+        }
+        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException && !cancellationToken.IsCancellationRequested)
+        {
+            logger.LogError(exception, "Identity parent read authorization failed");
+            throw new InvalidOperationException("Identity authorization service is unavailable.", exception);
+        }
+    }
+}

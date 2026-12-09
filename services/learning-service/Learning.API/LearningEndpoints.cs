@@ -14,6 +14,9 @@ public static class LearningPolicies
 
     /// <summary>Teachers, kurs and kurum staff, in any product: assignments and reports for their own students.</summary>
     public const string Teacher = "LearningTeacher";
+
+    /// <summary>A parent on the parent panel, any product's token; Identity authorizes each read.</summary>
+    public const string Parent = "LearningParent";
 }
 
 public static class LearningAccess
@@ -178,6 +181,18 @@ public static class LearningEndpoints
             await assignments.GradeAsync(LearningAccess.Id(user), assignmentId, studentId, request, cancellationToken) is { } view ? Results.Ok(view) : Results.NotFound());
 
         // ADR-004 L1.2: editors keep the topic packages and see which topics still lack content.
+        // ADR-004 L2.4: the parent card. A child the parent may not follow answers 403 with a reason the panel shows.
+        var parent = app.MapGroup(Prefix + "/parents/me/children").RequireAuthorization(LearningPolicies.Parent);
+        parent.MapGet("/{studentId:guid}/overview", async (Guid studentId, ClaimsPrincipal user, ILearningParentAccess access, IStudy study,
+            IStudentAssignments assignments, CancellationToken cancellationToken) =>
+        {
+            if (!await access.CanReadAsync(LearningAccess.Id(user), studentId, cancellationToken))
+                return Results.Json(new { code = "ParentReadForbidden", message = "Bu öğrencinin maxöğren bilgilerini görme iznin yok." },
+                    statusCode: StatusCodes.Status403Forbidden);
+            return Results.Ok(new ParentLearningOverview(await study.GetReportAsync(studentId, cancellationToken),
+                await assignments.AssignmentsAsync(studentId, cancellationToken)));
+        });
+
         var editor = app.MapGroup(Prefix + "/editor").RequireAuthorization(LearningPolicies.Manager);
         editor.MapGet("/lessons", (ITopicPackages packages, CancellationToken cancellationToken) => packages.ListLessonsAsync(cancellationToken));
         editor.MapGet("/lessons/{lessonId:guid}", async (Guid lessonId, ITopicPackages packages, CancellationToken cancellationToken) =>

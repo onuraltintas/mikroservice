@@ -103,12 +103,12 @@ public sealed class ParentLinkService(IdentityDbContext db, TimeProvider clock, 
         return Result.Success();
     }
 
-    public async Task<Result> SetProductVisibilityAsync(Guid studentUserId, Guid linkId, bool coaching, bool speedReading, CancellationToken ct)
+    public async Task<Result> SetProductVisibilityAsync(Guid studentUserId, Guid linkId, bool coaching, bool speedReading, CancellationToken ct, bool? learning = null)
     {
         var link = await db.ParentStudentRelationships.SingleOrDefaultAsync(x => x.Id == linkId && x.StudentUserId == studentUserId
             && x.Status != ParentStudentRelationshipStatus.Revoked, ct);
         if (link is null || !await HasActiveRoleAsync(studentUserId, "Student", ct)) return Result.Failure(ParentLinkErrors.NotFound);
-        link.SetProductVisibility(coaching, speedReading, studentUserId, Now);
+        link.SetProductVisibility(coaching, speedReading, studentUserId, Now, learning);
         await db.SaveChangesAsync(ct);
         return Result.Success();
     }
@@ -116,14 +116,14 @@ public sealed class ParentLinkService(IdentityDbContext db, TimeProvider clock, 
     public async Task<ParentReadAuthorization?> AuthorizeReadAsync(Guid parentUserId, Guid studentUserId, PlatformProduct product, CancellationToken ct)
     {
         if (parentUserId == Guid.Empty || studentUserId == Guid.Empty || parentUserId == studentUserId
-            || product is not (PlatformProduct.Coaching or PlatformProduct.SpeedReading)) return null;
-        var coaching = product == PlatformProduct.Coaching;
+            || product is not (PlatformProduct.Coaching or PlatformProduct.SpeedReading or PlatformProduct.Learning)) return null;
         var row = await (from link in db.ParentStudentRelationships.AsNoTracking()
                          where link.ParentUserId == parentUserId && link.StudentUserId == studentUserId
                              && link.Status == ParentStudentRelationshipStatus.Verified
                              && (link.Relationship == ParentRelationship.Mother || link.Relationship == ParentRelationship.Father
                                  || link.Relationship == ParentRelationship.Guardian)
-                             && (coaching ? link.CoachingVisible : link.SpeedReadingVisible)
+                             && (product == PlatformProduct.Coaching ? link.CoachingVisible
+                                 : product == PlatformProduct.SpeedReading ? link.SpeedReadingVisible : link.LearningVisible)
                              && db.Users.Any(u => u.Id == parentUserId && u.IsActive)
                              && db.Users.Any(u => u.Id == studentUserId && u.IsActive)
                              && db.UserProductAccesses.Any(a => a.UserId == studentUserId && a.Product == product && a.IsActive)
@@ -225,14 +225,16 @@ public sealed class ParentLinkService(IdentityDbContext db, TimeProvider clock, 
                           {
                               link, ParentFirst = parent.FirstName, ParentLast = parent.LastName, StudentFirst = student.FirstName, StudentLast = student.LastName,
                               HasCoaching = db.UserProductAccesses.Any(a => a.UserId == link.StudentUserId && a.Product == PlatformProduct.Coaching && a.IsActive),
-                              HasSpeedReading = db.UserProductAccesses.Any(a => a.UserId == link.StudentUserId && a.Product == PlatformProduct.SpeedReading && a.IsActive)
+                              HasSpeedReading = db.UserProductAccesses.Any(a => a.UserId == link.StudentUserId && a.Product == PlatformProduct.SpeedReading && a.IsActive),
+                              HasLearning = db.UserProductAccesses.Any(a => a.UserId == link.StudentUserId && a.Product == PlatformProduct.Learning && a.IsActive)
                           })
             .ToListAsync(ct);
         return rows.Select(x => new ParentLinkView(x.link.Id, x.link.ParentUserId, Name(x.ParentFirst, x.ParentLast), x.link.StudentUserId,
             Name(x.StudentFirst, x.StudentLast), x.link.Relationship.ToString(), x.link.Status.ToString(), x.link.RequestedAt, x.link.VerifiedAt,
             [
                 new ParentLinkProductView("Coaching", x.HasCoaching, x.link.CoachingVisible),
-                new ParentLinkProductView("SpeedReading", x.HasSpeedReading, x.link.SpeedReadingVisible)
+                new ParentLinkProductView("SpeedReading", x.HasSpeedReading, x.link.SpeedReadingVisible),
+                new ParentLinkProductView("Learning", x.HasLearning, x.link.LearningVisible)
             ])).ToArray();
     }
 

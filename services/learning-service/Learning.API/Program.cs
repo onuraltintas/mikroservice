@@ -37,6 +37,7 @@ builder.Services.AddCurriculumClient(builder.Configuration, builder.Configuratio
 builder.Services.AddScoped<ICurriculumTree, CurriculumTreeAdapter>();
 builder.Services.AddHttpClient<IContentCatalog, ContentCatalogClient>(client => client.Timeout = TimeSpan.FromSeconds(10));
 builder.Services.AddHttpClient<ILearningAccess, BillingLearningAccess>(client => client.Timeout = TimeSpan.FromSeconds(5));
+builder.Services.AddHttpClient<ILearningParentAccess, IdentityLearningParentAccess>(client => client.Timeout = TimeSpan.FromSeconds(5));
 builder.Services.AddScoped<ITopicPackages, TopicPackageService>();
 builder.Services.AddScoped<IStudentCatalog, StudentCatalogService>();
 builder.Services.AddScoped<PackageItemAccess>();
@@ -89,6 +90,9 @@ builder.Services.AddAuthorization(options =>
         .RequireAssertion(context => LearningAccess.HasUser(context.User) && LearningAccess.Has(context.User, LearningProduct.ManagePermission)));
     options.AddPolicy(LearningPolicies.Teacher, policy => policy.RequireAuthenticatedUser()
         .RequireAssertion(context => LearningAccess.HasUser(context.User) && LearningAccess.Has(context.User, LearningProduct.TeachPermission)));
+    // ADR-004 L2.4: parents sign in to the Coaching portal; every read is still authorized by Identity.
+    options.AddPolicy(LearningPolicies.Parent, policy => policy.RequireAuthenticatedUser()
+        .RequireAssertion(context => LearningAccess.HasUser(context.User) && context.User.IsInRole("Parent")));
 });
 builder.Services.AddCurriculumExceptionHandler();
 builder.Services.AddGlobalExceptionHandler();
