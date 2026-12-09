@@ -1,0 +1,80 @@
+using Learning.Application;
+using Learning.Domain;
+using Microsoft.EntityFrameworkCore;
+
+namespace Learning.Infrastructure;
+
+/// <summary>
+/// ADR-004 L4.3: what the student's teachers wrote for a topic, shown on the topic page as "Öğretmeninden", and the "Bildir"
+/// reports with the editors' queue. A teacher's item opens only to the students of their classes who hold a seat of the
+/// teacher's package (where billing is on).
+/// </summary>
+public sealed class TeacherContentService(LearningDbContext db, IContentCatalog content, TeacherSeatService seats, TimeProvider clock) : ITeacherContent
+{
+    public async Task<IReadOnlyList<TeacherTopicItem>> TopicItemsAsync(Guid studentId, Guid topicId, CancellationToken cancellationToken)
+    {
+        var teachers = await TeachersAsync(studentId, cancellationToken);
+        if (teachers.Count == 0) return [];
+        var items = await content.TeacherItemsAsync(topicId, teachers.Keys.ToArray(), cancellationToken);
+        return items.Where(item => teachers.ContainsKey(item.TeacherId))
+            .Select(item => new TeacherTopicItem(item.ContentId, item.VersionNo, item.Type, item.Title, teachers[item.TeacherId])).ToArray();
+    }
+
+    public async Task<TeacherItemDelivery?> OpenAsync(Guid studentId, Guid topicId, Guid contentId, CancellationToken cancellationToken)
+    {
+        var item = (await TopicItemsAsync(studentId, topicId, cancellationToken)).FirstOrDefault(row => row.ContentId == contentId);
+        if (item is null) return null;
+        var delivered = await content.GetAsync(item.ContentId, item.VersionNo, cancellationToken);
+        if (delivered is null) return null;
+        var media = await content.MediaAsync(item.ContentId, item.VersionNo, cancellationToken);
+        return new TeacherItemDelivery(topicId, delivered, media?.Assets ?? Array.Empty<ContentMediaLink>());
+    }
+
+    public async Task<ReportView> ReportAsync(Guid studentId, ReportRequest request, CancellationToken cancellationToken)
+    {
+        if (request.ContentId == Guid.Empty || request.VersionNo < 1)
+            throw new EduPlatform.Shared.Kernel.Exceptions.BusinessRuleException("Learning.ReportTarget", "Bildirilen içerik bulunamadı.");
+        var open = await db.Reports.FirstOrDefaultAsync(row => row.StudentId == studentId && row.ContentId == request.ContentId
+            && row.Status == ContentReportStatus.Open, cancellationToken);
+        if (open is not null) return View(open);
+        var report = ContentReport.Create(studentId, request.ContentId, request.VersionNo, request.Reason, request.Note, clock.GetUtcNow().UtcDateTime);
+        db.Reports.Add(report);
+        await db.SaveChangesAsync(cancellationToken);
+        return View(report);
+    }
+
+    public async Task<IReadOnlyList<ReportView>> ReportsAsync(bool open, CancellationToken cancellationToken)
+    {
+        var status = open ? ContentReportStatus.Open : ContentReportStatus.Closed;
+        var query = db.Reports.AsNoTracking().Where(row => row.Status == status);
+        var rows = await (open ? query.OrderBy(row => row.CreatedAt) : query.OrderByDescending(row => row.ClosedAt)).Take(200).ToListAsync(cancellationToken);
+        return rows.Select(View).ToArray();
+    }
+
+    public async Task<ReportView?> CloseAsync(Guid reportId, Guid by, CloseReportRequest request, CancellationToken cancellationToken)
+    {
+        var report = await db.Reports.FirstOrDefaultAsync(row => row.Id == reportId, cancellationToken);
+        if (report is null) return null;
+        if (report.Status == ContentReportStatus.Open)
+        {
+            report.Close(by, request.Resolution, clock.GetUtcNow().UtcDateTime);
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        return View(report);
+    }
+
+    /// <summary>The student's teachers (owners of the classes they are in) whose seat covers them, with a class name each.</summary>
+    private async Task<Dictionary<Guid, string>> TeachersAsync(Guid studentId, CancellationToken cancellationToken)
+    {
+        var classes = await (from member in db.ClassMembers.AsNoTracking() join klass in db.Classes.AsNoTracking() on member.ClassId equals klass.Id
+                             where member.StudentId == studentId && klass.ArchivedAt == null orderby klass.CreatedAt
+                             select new { klass.OwnerId, klass.Name }).ToListAsync(cancellationToken);
+        var teachers = new Dictionary<Guid, string>();
+        foreach (var row in classes.GroupBy(row => row.OwnerId))
+            if (await seats.CoversAsync(row.Key, studentId, cancellationToken)) teachers[row.Key] = row.First().Name;
+        return teachers;
+    }
+
+    private static ReportView View(ContentReport report) => new(report.Id, report.ContentId, report.VersionNo, report.Reason, report.Note,
+        report.Status.ToString(), report.CreatedAt, report.ClosedAt, report.Resolution);
+}

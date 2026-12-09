@@ -61,6 +61,14 @@ public static class LearningEndpoints
             await catalog.GetLessonAsync(LearningAccess.Id(user), lessonId, cancellationToken) is { } page ? Results.Ok(page) : Results.NotFound());
         student.MapGet("/topics/{topicId:guid}", async (Guid topicId, ClaimsPrincipal user, IStudentCatalog catalog, CancellationToken cancellationToken) =>
             await catalog.GetTopicAsync(LearningAccess.Id(user), topicId, cancellationToken) is { } page ? Results.Ok(page) : Results.NotFound());
+        // ADR-004 L4.3: "Öğretmeninden" on the topic page, and "Bildir".
+        student.MapGet("/topics/{topicId:guid}/teacher-items", (Guid topicId, ClaimsPrincipal user, ITeacherContent teacherContent,
+            CancellationToken cancellationToken) => teacherContent.TopicItemsAsync(LearningAccess.Id(user), topicId, cancellationToken));
+        student.MapGet("/topics/{topicId:guid}/teacher-items/{contentId:guid}", async (Guid topicId, Guid contentId, ClaimsPrincipal user,
+            ITeacherContent teacherContent, CancellationToken cancellationToken) =>
+            await teacherContent.OpenAsync(LearningAccess.Id(user), topicId, contentId, cancellationToken) is { } item ? Results.Ok(item) : Results.NotFound());
+        student.MapPost("/reports", (ReportRequest request, ClaimsPrincipal user, ITeacherContent teacherContent, CancellationToken cancellationToken) =>
+            teacherContent.ReportAsync(LearningAccess.Id(user), request, cancellationToken));
         student.MapGet("/items/{itemId:guid}", async (Guid itemId, ClaimsPrincipal user, IStudentCatalog catalog, CancellationToken cancellationToken) =>
             await catalog.OpenItemAsync(LearningAccess.Id(user), itemId, cancellationToken) is { } item ? Results.Ok(item) : Results.NotFound());
 
@@ -203,6 +211,11 @@ public static class LearningEndpoints
         });
 
         var editor = app.MapGroup(Prefix + "/editor").RequireAuthorization(LearningPolicies.Manager);
+        editor.MapGet("/reports", (bool? closed, ITeacherContent teacherContent, CancellationToken cancellationToken) =>
+            teacherContent.ReportsAsync(closed != true, cancellationToken));
+        editor.MapPost("/reports/{reportId:guid}/close", async (Guid reportId, CloseReportRequest request, ClaimsPrincipal user,
+            ITeacherContent teacherContent, CancellationToken cancellationToken) =>
+            await teacherContent.CloseAsync(reportId, LearningAccess.Id(user), request, cancellationToken) is { } view ? Results.Ok(view) : Results.NotFound());
         editor.MapGet("/lessons", (ITopicPackages packages, CancellationToken cancellationToken) => packages.ListLessonsAsync(cancellationToken));
         editor.MapGet("/lessons/{lessonId:guid}", async (Guid lessonId, ITopicPackages packages, CancellationToken cancellationToken) =>
             await packages.GetLessonAsync(lessonId, cancellationToken) is { } page ? Results.Ok(page) : Results.NotFound());

@@ -440,6 +440,41 @@ public sealed class TopicPackageTests : IAsyncLifetime
         finally { _seats.Enabled = false; }
     }
 
+    // ADR-004 L4.3: "Öğretmeninden" for the students of the teacher's classes; "Bildir" and the editors' queue.
+    [Fact]
+    public async Task A_student_sees_their_teachers_items_on_the_topic_and_reports_a_mistake()
+    {
+        var teacherId = Guid.NewGuid();
+        FakeContent.Writers[teacherId] = true;
+        var created = await Json(await Teacher(teacherId).PostAsJsonAsync("/api/learning/v1/teacher/classes", new { name = "7-C Fen" }), HttpStatusCode.OK);
+        var (member, stranger) = (Guid.NewGuid(), Guid.NewGuid());
+        await Json(await Student(member).PostAsJsonAsync("/api/learning/v1/classes/join", new { code = created.GetProperty("code").GetString() }), HttpStatusCode.OK);
+
+        var listed = await Json(await Student(member).GetAsync($"/api/learning/v1/topics/{FakeCurriculum.Fractions}/teacher-items"), HttpStatusCode.OK);
+        var item = Assert.Single(listed.EnumerateArray());
+        Assert.Equal(("Öğretmenin notu", "7-C Fen"), (item.GetProperty("title").GetString(), item.GetProperty("className").GetString()));
+        Assert.Empty((await Json(await Student(stranger).GetAsync($"/api/learning/v1/topics/{FakeCurriculum.Fractions}/teacher-items"), HttpStatusCode.OK)).EnumerateArray());
+        Assert.Equal(HttpStatusCode.OK, (await Student(member).GetAsync($"/api/learning/v1/topics/{FakeCurriculum.Fractions}/teacher-items/{FakeContent.TeacherNote}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Student(stranger).GetAsync($"/api/learning/v1/topics/{FakeCurriculum.Fractions}/teacher-items/{FakeContent.TeacherNote}")).StatusCode);
+
+        Assert.Contains("Learning.ReportReason", await (await Student(member).PostAsJsonAsync("/api/learning/v1/reports",
+            new { contentId = FakeContent.TeacherNote, versionNo = 1, reason = "Sebepsiz" })).Content.ReadAsStringAsync());
+        var report = await Json(await Student(member).PostAsJsonAsync("/api/learning/v1/reports",
+            new { contentId = FakeContent.TeacherNote, versionNo = 1, reason = "Hatalı bilgi", note = "Örnekte toplama yanlış." }), HttpStatusCode.OK);
+        var again = await Json(await Student(member).PostAsJsonAsync("/api/learning/v1/reports",
+            new { contentId = FakeContent.TeacherNote, versionNo = 1, reason = "Diğer" }), HttpStatusCode.OK);
+        Assert.Equal(report.GetProperty("id").GetGuid(), again.GetProperty("id").GetGuid());
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await Student(member).GetAsync("/api/learning/v1/editor/reports")).StatusCode);
+        var queue = await Json(await Editor().GetAsync("/api/learning/v1/editor/reports"), HttpStatusCode.OK);
+        Assert.Contains(queue.EnumerateArray(), row => row.GetProperty("id").GetGuid() == report.GetProperty("id").GetGuid());
+        var closed = await Json(await Editor().PostAsJsonAsync($"/api/learning/v1/editor/reports/{report.GetProperty("id").GetGuid()}/close",
+            new { resolution = "Düzeltildi." }), HttpStatusCode.OK);
+        Assert.Equal("Closed", closed.GetProperty("status").GetString());
+        Assert.DoesNotContain((await Json(await Editor().GetAsync("/api/learning/v1/editor/reports"), HttpStatusCode.OK)).EnumerateArray(),
+            row => row.GetProperty("id").GetGuid() == report.GetProperty("id").GetGuid());
+    }
+
     [Fact]
     public async Task A_parent_sees_the_childs_report_only_when_identity_allows()
     {
@@ -549,6 +584,13 @@ public sealed class TopicPackageTests : IAsyncLifetime
     {
         public static readonly Guid Video = Guid.Parse("2e000000-0000-4000-8000-000000000001");
         public static readonly Guid Question = Guid.Parse("2e000000-0000-4000-8000-000000000002");
+        public static readonly Guid TeacherNote = Guid.Parse("2e000000-0000-4000-8000-000000000009");
+        /// <summary>ADR-004 L4.3: the teachers who wrote <see cref="TeacherNote"/> on the fractions topic.</summary>
+        public static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, bool> Writers = new();
+
+        public Task<IReadOnlyList<ContentTeacherItem>> TeacherItemsAsync(Guid topicId, IReadOnlyCollection<Guid> teacherIds, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<ContentTeacherItem>>(topicId != FakeCurriculum.Fractions ? []
+                : teacherIds.Where(Writers.ContainsKey).Select(id => new ContentTeacherItem(TeacherNote, 1, "Lesson", "Öğretmenin notu", id, DateTime.UtcNow)).ToArray());
 
         public Task<IReadOnlyList<ContentTopicItem>> ListTopicAsync(Guid topicId, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<ContentTopicItem>>(topicId == FakeCurriculum.Fractions

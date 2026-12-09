@@ -41,6 +41,7 @@ builder.Services.AddHttpClient<ILearningParentAccess, IdentityLearningParentAcce
 builder.Services.AddHttpClient<ILearningSeatPools, BillingLearningSeatPools>(client => client.Timeout = TimeSpan.FromSeconds(5));
 builder.Services.AddScoped<TeacherSeatService>();
 builder.Services.AddScoped<ITeacherSeats>(services => services.GetRequiredService<TeacherSeatService>());
+builder.Services.AddScoped<ITeacherContent, TeacherContentService>();
 builder.Services.AddScoped<ITopicPackages, TopicPackageService>();
 builder.Services.AddScoped<IStudentCatalog, StudentCatalogService>();
 builder.Services.AddScoped<PackageItemAccess>();

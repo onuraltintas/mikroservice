@@ -41,6 +41,11 @@ public sealed class ContentCatalogClient(HttpClient http, IConfiguration configu
         CancellationToken cancellationToken) =>
         SendAsync<ContentScore>(HttpMethod.Post, "/score", new { contentId, versionNo, response, durationMs, record }, cancellationToken);
 
+    public async Task<IReadOnlyList<ContentTeacherItem>> TeacherItemsAsync(Guid topicId, IReadOnlyCollection<Guid> teacherIds, CancellationToken cancellationToken) =>
+        teacherIds.Count == 0 ? Array.Empty<ContentTeacherItem>()
+            : await SendAsync<ContentTeacherItem[]>(HttpMethod.Post, "/teacher-items", new { topicId, teacherIds = teacherIds.Take(50).ToArray() }, cancellationToken)
+              ?? Array.Empty<ContentTeacherItem>();
+
     private async Task<T?> SendAsync<T>(HttpMethod method, string path, object? body, CancellationToken cancellationToken) where T : class
     {
         if (string.IsNullOrWhiteSpace(_key)) throw new InvalidOperationException("Internal service API key is not configured.");
