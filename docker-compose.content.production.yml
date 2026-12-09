@@ -1,6 +1,7 @@
 # Production overlay for the content service ("İçerik Stüdyosu", ADR-002), prepared at the end of F1–F5 (09.12.2026) for its
-# single release. It is NOT yet listed by infrastructure/scripts/pull-release-images.sh nor built by production-images.yml;
-# the release PR turns both on (docs/CONTENT_RELEASE_RUNBOOK.md). List it after docker-compose.production.yml.
+# single release. production-images.yml builds content-service and content-worker; infrastructure/scripts/pull-release-images.sh
+# pulls them and lists this overlay when CONTENT_CONNECTION_STRING is in .env (docs/CONTENT_RELEASE_RUNBOOK.md).
+# List it after docker-compose.production.yml and docker-compose.curriculum.production.yml.
 # Needs: a dedicated database and role (CONTENT_CONNECTION_STRING), the media disk mounted at CONTENT_MEDIA_PATH (MinIO),
 # a sandbox host name (e.g. sandbox.eduivme.com) routed to the gateway, and the keys below.
 services:

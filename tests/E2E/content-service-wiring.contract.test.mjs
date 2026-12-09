@@ -45,11 +45,21 @@ test('ADR-002 F4: the sandbox is the one visitor route, and only with a signed t
   assert.match(sandbox, /Content-Security-Policy"\] = \$"sandbox allow-scripts/);
 });
 
-test('the content service runs only through its development overlay until its release', () => {
+test('the content service is released as its own overlay, only where its database is configured', () => {
+  // Release 09.12.2026 (docs/CONTENT_RELEASE_RUNBOOK.md): the base files stay without it; a server joins by setting
+  // CONTENT_CONNECTION_STRING and the content keys in .env.
   for (const file of ['docker-compose.yml', 'docker-compose.production.yml', 'docker-compose.staging.yml'])
     assert.doesNotMatch(read(file), /content-service|Content__Enabled/, `${file}: the content service stays in its own overlay.`);
-  assert.doesNotMatch(read('infrastructure/scripts/pull-release-images.sh'), /content-service/);
-  assert.doesNotMatch(read('.github/workflows/production-images.yml'), /content-service/);
+  const pull = read('infrastructure/scripts/pull-release-images.sh');
+  assert.doesNotMatch(pull, /services="identity-service[^"]*content-service/, 'Not part of every stack.');
+  assert.match(pull, /if grep -q '\^CONTENT_CONNECTION_STRING=' \.env; then[\s\S]*?services="\$services content-service content-worker"[\s\S]*?overlays="\$overlays -f docker-compose\.content\.production\.yml"[\s\S]*?fi/);
+  for (const key of ['CONTENT_MEDIA_PATH', 'CONTENT_MINIO_PASSWORD', 'CONTENT_SANDBOX_HOST', 'CONTENT_SANDBOX_KEY']) assert.match(pull, new RegExp(key));
+  assert.match(pull, /extra="content-minio"/, 'The MinIO image is pulled with the release, without a commit check.');
+  const images = read('.github/workflows/production-images.yml');
+  assert.match(images, /name: content-service, context: \., dockerfile: services\/content-service\/Dockerfile \}/);
+  assert.match(images, /name: content-worker, context: \., dockerfile: services\/content-service\/Dockerfile, target: worker \}/);
+  assert.match(images, /target: \$\{\{ matrix\.target \}\}/);
+  assert.match(read('services/content-service/Dockerfile'), /AS worker\n[\s\S]*ffmpeg/);
 
   const overlay = read('docker-compose.content.yml');
   assert.match(overlay, /content-migrations:[\s\S]*?command: \["--migrate-only"\]/);
