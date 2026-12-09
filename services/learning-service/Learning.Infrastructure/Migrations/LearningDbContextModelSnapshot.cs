@@ -146,6 +146,9 @@ namespace Learning.Infrastructure.Migrations
                     b.Property<bool>("NeedsGrading")
                         .HasColumnType("boolean");
 
+                    b.Property<DateTime?>("ReminderSentAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<double?>("Score")
                         .HasColumnType("double precision");
 
