@@ -1,0 +1,67 @@
+# GPU sunucusu (ASUS Ascent GX10: ARM64, NVIDIA GB10, 128 GB ortak bellek) için yığın. ADR-005 A3.
+# Bu dosya üretim sunucusunda DEĞİL, GPU sunucusunda çalışır. Kurulum: docs/AI_GPU_SERVER_KURULUM.md
+#   cd infrastructure/gpu && cp .env.example .env && docker compose -f docker-compose.gpu.yml up -d
+# Bütün kapılar yalnız WireGuard adresine (GPU_WG_ADDRESS) açılır; internete ve yerel ağa açık kapı yoktur.
+name: eduplatform-gpu
+
+services:
+  # Yerel dil modeli: OpenAI uyumlu API (ai-service'te "Yerel model sunucusu" türünde sağlayıcı olarak kaydedilir).
+  # GB10'da upstream vllm imajı çalışmaz; NVIDIA'nın NGC imajı kullanılır (önce: docker login nvcr.io).
+  vllm:
+    image: nvcr.io/nvidia/vllm:${VLLM_IMAGE_TAG:?NGC kataloğundaki güncel etiketi yazın}
+    command: >
+      vllm serve ${VLLM_MODEL:?Hugging Face model adını yazın}
+      --host 0.0.0.0 --port 8000
+      --api-key ${VLLM_API_KEY:?Uzun, rastgele bir anahtar yazın}
+      --served-model-name ${VLLM_SERVED_NAME:-yerel}
+      --max-model-len ${VLLM_MAX_MODEL_LEN:-32768}
+      --gpu-memory-utilization ${VLLM_GPU_MEMORY:-0.60}
+    gpus: all
+    ipc: host
+    environment:
+      HF_TOKEN: ${HF_TOKEN:-}
+    volumes:
+      - modeller:/root/.cache/huggingface
+    ports:
+      - "${GPU_WG_ADDRESS:?WireGuard adresini yazın (ör. 10.8.0.2)}:8000:8000"
+    restart: unless-stopped
+
+  vektor-deposu:
+    image: qdrant/qdrant:v1.19.0
+    volumes:
+      - vektorler:/qdrant/storage
+    restart: unless-stopped
+
+  arama:
+    build: ../../services/ai-service/workers/arama
+    gpus: all
+    depends_on: [vektor-deposu]
+    environment:
+      ARAMA_QDRANT_ADRESI: http://vektor-deposu:6333
+      HF_HUB_OFFLINE: ${MODELLER_CEVRIMDISI:-0}
+    volumes:
+      - modeller:/models/huggingface
+    ports:
+      - "${GPU_WG_ADDRESS}:8011:8011"
+    restart: unless-stopped
+
+  donusum:
+    build: ../../services/ai-service/workers/donusum
+    gpus: all
+    environment:
+      HF_HUB_OFFLINE: ${MODELLER_CEVRIMDISI:-0}
+    volumes:
+      - modeller:/models/huggingface
+    ports:
+      - "${GPU_WG_ADDRESS}:8010:8010"
+    restart: unless-stopped
+
+  ses:
+    build: ../../services/ai-service/workers/ses
+    ports:
+      - "${GPU_WG_ADDRESS}:8012:8012"
+    restart: unless-stopped
+
+volumes:
+  modeller:
+  vektorler:

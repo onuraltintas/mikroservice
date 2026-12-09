@@ -2,9 +2,9 @@ import { DecimalPipe } from '@angular/common';
 import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { finalize, forkJoin } from 'rxjs';
+import { catchError, finalize, forkJoin, of } from 'rxjs';
 import {
-  AI_DATA_CLASS_NAMES, AI_HOSTING_NAMES, AI_KIND_NAMES, AiAdminService, AiDataClass, AiModel, AiModelRequest, AiModelTest, AiProvider, AiProviderKind,
+  AI_DATA_CLASS_NAMES, AI_HOSTING_NAMES, AI_KIND_NAMES, AiAdminService, AiDataClass, AiModel, AiModelRequest, AiModelTest, AiProvider, AiProviderKind, AiWorker,
   AiProviderRequest, aiError
 } from '../../core/services/ai-admin.service';
 
@@ -97,6 +97,14 @@ const DEFAULT_ADDRESS: Record<AiProviderKind, string> = {
           @if (modelId) { <button type="button" (click)="resetModel()">Vazgeç</button> }</div>
       </form>
     }
+
+    <h3>Yardımcı servisler</h3>
+    <p class="muted">Kendi sunucumuzda modellerin yanında çalışır: kaynak araması, belge dönüştürme ve seslendirme.</p>
+    <ul class="cards">@for (worker of workers(); track worker.name) {
+      <li class="card" [class.off]="!worker.ready"><strong>{{ worker.name }}</strong>
+        <span>{{ worker.ready ? 'Hazır' : worker.configured ? 'Yanıt vermiyor' : 'Kapalı' }}</span>
+        @if (worker.detail) { <span class="muted">{{ worker.detail }}</span> }</li>
+    }</ul>
   </section>`,
   styleUrl: './ai.scss'
 })
@@ -108,6 +116,7 @@ export class AiModelsPage implements OnInit {
   readonly kindNames = AI_KIND_NAMES; readonly hostingNames = AI_HOSTING_NAMES; readonly dataClassNames = AI_DATA_CLASS_NAMES;
   readonly providers = signal<AiProvider[]>([]);
   readonly models = signal<AiModel[]>([]);
+  readonly workers = signal<AiWorker[]>([]);
   readonly tests = signal<Record<string, AiModelTest>>({});
   readonly testing = signal<string | null>(null);
   readonly loading = signal(false);
@@ -121,6 +130,7 @@ export class AiModelsPage implements OnInit {
 
   load() {
     this.loading.set(true); this.error.set(null);
+    this.ai.workers().pipe(takeUntilDestroyed(this.destroyRef), catchError(() => of([] as AiWorker[]))).subscribe(workers => this.workers.set(workers));
     forkJoin({ providers: this.ai.providers(), models: this.ai.models() }).pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.loading.set(false))).subscribe({
       next: r => { this.providers.set(r.providers); this.models.set(r.models); if (!this.model.providerId && r.providers.length) this.model.providerId = r.providers[0].id; },
       error: e => this.error.set(aiError(e, 'Sağlayıcılar yüklenemedi. Yeniden deneyin.'))
