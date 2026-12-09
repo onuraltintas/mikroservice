@@ -42,6 +42,7 @@ public sealed class LearningHostTests : IAsyncLifetime
             builder.UseSetting("JWT_AUDIENCE", Audience);
             builder.UseSetting("JWT_KEY_ID", "tests");
             builder.UseSetting("AllowedHosts", "*");
+            builder.UseSetting("Learning:Reminders", "false");
             builder.UseSetting("INTERNAL_SERVICE_API_KEY", ServiceKey);
         });
     }

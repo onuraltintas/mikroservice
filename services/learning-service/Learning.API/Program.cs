@@ -49,6 +49,8 @@ builder.Services.AddScoped<ITeacherAssignments>(services => services.GetRequired
 builder.Services.AddScoped<IStudentAssignments>(services => services.GetRequiredService<AssignmentService>());
 builder.Services.AddScoped<ITracking, TrackingService>();
 builder.Services.AddScoped<LearningPrivacy>();
+builder.Services.AddScoped<ILearningNotifier, InboxLearningNotifier>();
+if (builder.Configuration.GetValue("Learning:Reminders", true)) builder.Services.AddHostedService<AssignmentReminderWorker>();
 
 // ADR-004 L1.9: the account-erasure chain runs over RabbitMQ like the other services; without a broker (tests, a bare
 // development host) the consumers run in memory.
