@@ -70,6 +70,11 @@ services:
     networks:
       - edu-network
 
+  # Identity waits for ai-service's answer before it erases an account (ADR-005 A4: students' conversations).
+  identity-service:
+    environment:
+      Ai__Enabled: "true"
+
   api-gateway:
     environment:
       Ai__Enabled: "true"

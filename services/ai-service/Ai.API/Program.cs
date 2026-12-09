@@ -53,8 +53,12 @@ builder.Services.AddScoped<IAiJobs, AiJobs>();
 builder.Services.AddScoped<IAiEvalStore, AiEvalStore>();
 builder.Services.AddScoped<IAiEvals, AiEvals>();
 builder.Services.AddScoped<IAiVerifiers, AiVerifiers>();
-builder.Services.AddAiJobEvents(builder.Configuration, builder.Environment);
+builder.Services.AddAiMessaging(builder.Configuration, builder.Environment);
 builder.Services.AddHostedService<AiJobWorker>();
+// A4: conversations, alerts, keeping and deleting.
+builder.Services.AddScoped<IAiConversationStore, AiConversationStore>();
+builder.Services.AddScoped<IAiConversations, AiConversations>();
+builder.Services.AddHostedService<AiRetentionWorker>();
 // A3: search, conversion and speech workers on the GPU server; an empty address switches that ability off.
 builder.Services.AddSingleton(builder.Configuration.GetSection(AiWorkerOptions.Section).Get<AiWorkerOptions>() ?? new AiWorkerOptions());
 builder.Services.AddHttpClient<IAiWorkers, HttpAiWorkers>(client => client.Timeout = Timeout.InfiniteTimeSpan);

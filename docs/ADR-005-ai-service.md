@@ -96,7 +96,9 @@ Hukuk taslakları: `docs/legal/YAPAY_ZEKA_YASAL_TASLAKLAR_2026-12-09.md`.
 | Uç | Ne yapar |
 | --- | --- |
 | `POST /internal/ai/v1/uses/{useKey}/complete` | Eşzamanlı yanıt; JSON şeması varsa doğrulanmış çıktı; yanıtta sağlayıcı, model, istem sürümü, token, TL ve izleme kimliği |
-| `POST /internal/ai/v1/uses/{useKey}/stream` | SSE akış (A4) |
+| `POST /internal/ai/v1/uses/{useKey}/stream` | SSE akış (A4): `delta` parçaları, sonra `done` |
+| `POST /internal/ai/v1/conversations`, `/conversations/{id}/messages`, `/messages/stream` | Öğrenci konuşması: moderasyon, maskeleme, saklama (A4) |
+| `GET /internal/ai/v1/institutions/{id}/setting` | Kurumun öğrenci metni ayarı (A4) |
 | `POST /internal/ai/v1/jobs` | 202 + iş kimliği; sonuç `ai.job.completed.v1` / `ai.job.failed.v1` olayı (A2) |
 | `POST /internal/ai/v1/verify/blind-solve` | Soruları anahtarsız çözdürür, uyuşmazlık listesi döner (A2) |
 | `POST /internal/ai/v1/verify/grounding` | Yanıt cümlelerini kaynaklara göre denetler (A2) |
@@ -117,7 +119,7 @@ ayarları, Konuşmalar, Ölçüm, Erişim kaydı. Yetkiler (`PlatformPermissions
 | `Permissions.Ai.Manage` (sağlayıcı, anahtar, model, yönlendirme, bütçe, saklama, kurum ayarı) | yalnız sistem yöneticisi |
 | `Permissions.Ai.Prompts` (istem yazma, ölçüm, ölçümden geçince yayımlama) | içerik rolleri ve yönetici |
 | `Permissions.Ai.Usage` (kullanım ve maliyet raporu) | yönetici |
-| `Permissions.Ai.Conversations` (maskeli konuşmalar, moderasyon uyarıları) | içerik rolleri ve yönetici; tam görünüm yalnız yönetici |
+| Konuşmalar ve uyarılar (maskeli konuşmalar, moderasyon uyarıları, erteleme) | içerik rolleri ve yönetici; tam görünüm, silmeyi durdurma, kurum ayarı ve erişim kaydı yalnız yönetici |
 
 ## Aşamalar
 
@@ -129,13 +131,17 @@ ayarları, Konuşmalar, Ölçüm, Erişim kaydı. Yetkiler (`PlatformPermissions
 | A3 | Arama ve belge dönüşümü işçileri, embedding/arama API'si, seslendirme, GX10 (vLLM, ARM) ve WireGuard kurulum talimatı, yerel moderasyon |
 | A4 | Konuşmalar, maskeleme, moderasyon uyarıları, saklama ve silme, kurum ayarı, akışlı sohbet; learning-service ile birlikte |
 
-**Durum (09.12.2026):** A0–A3 main'de. Yayın hazırlığı tamam (`docker-compose.ai.production.yml`, imaj iş akışı,
+**Durum (09.12.2026):** A0–A3 ve A4'ün ai-service tarafı main'de (konuşmalar, maskeleme, moderasyon uyarıları ve
+e-postası, saklama ve silme, erteleme, erişim kaydı, kurum ayarı, hesap silme zincirine katılım, akış). A4'ten kalan:
+konuşmayı başlatan öğrenci ekranı ve kurum yöneticisinin ayarı personel portalında görmesi, öğrenme modülüyle birlikte.
+`Ai__PersonalDataToCloud` hukuk paketi tamamlanana kadar kapalıdır. Yayın hazırlığı tamam (`docker-compose.ai.production.yml`, imaj iş akışı,
 `docs/AI_RELEASE_RUNBOOK.md`); canlıya alınması kullanıcı onayını, GPU sunucusu kullanıcının kurulumunu
 (`docs/AI_GPU_SERVER_KURULUM.md`) bekler.
 
 ## Sonuçlar
 
-- Kişisel veri A4'e kadar ai-service'e gelmez (D0 ve takma kimlikli D1). A4 ile hesap silme zincirine katılır.
+- Kişisel veri A4'e kadar ai-service'e gelmez (D0 ve takma kimlikli D1). A4 ile hesap silme zincirine katılır:
+  ai-service'in açık olduğu kurulumda Identity, silmeden önce `Ai` katılımcısının yanıtını bekler (`Ai__Enabled`).
 - Maliyet ve kullanım her istek için kayıtlıdır; OpenTelemetry GenAI adları (`gen_ai.*`) kullanılır.
 - Bir sağlayıcı ya da GPU sunucusu kapalıyken iş, ayarına göre başka bir izinli modele geçer ya da 503 döner; öğrenci
   akışları dil modeli olmadan çalışan yola düşer.

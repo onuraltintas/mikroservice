@@ -21,6 +21,11 @@ public sealed class AiDbContext(DbContextOptions<AiDbContext> options) : DbConte
     public DbSet<AiSettings> Settings => Set<AiSettings>();
     public DbSet<AiEvalCase> EvalCases => Set<AiEvalCase>();
     public DbSet<AiEvalRun> EvalRuns => Set<AiEvalRun>();
+    public DbSet<AiConversation> Conversations => Set<AiConversation>();
+    public DbSet<AiConversationMessage> ConversationMessages => Set<AiConversationMessage>();
+    public DbSet<AiAlert> Alerts => Set<AiAlert>();
+    public DbSet<AiAccessLogEntry> AccessLog => Set<AiAccessLogEntry>();
+    public DbSet<AiInstitutionSetting> InstitutionSettings => Set<AiInstitutionSetting>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -142,6 +147,72 @@ public sealed class AiDbContext(DbContextOptions<AiDbContext> options) : DbConte
             entity.HasKey(item => item.Id);
             entity.Property(item => item.Id).ValueGeneratedNever();
             entity.Property(item => item.MonthlyApiBudget).HasPrecision(18, 6);
+            entity.Property(item => item.AlertEmails).HasMaxLength(4000).IsRequired();
+            entity.Property(item => item.SafeReply).HasMaxLength(1500).IsRequired();
+            entity.Ignore(item => item.AlertEmailList);
+            entity.Ignore(item => item.SafeReplyText);
+        });
+
+        // ----- A4: conversations -----
+        modelBuilder.Entity<AiConversation>(entity =>
+        {
+            entity.ToTable("conversations");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Id).ValueGeneratedNever();
+            entity.Property(item => item.CallerService).HasMaxLength(60).IsRequired();
+            entity.Property(item => item.UseKey).HasMaxLength(AiUse.MaxKeyLength).IsRequired();
+            entity.Ignore(item => item.Pseudonym);
+            entity.HasIndex(item => item.SubjectUserId);
+            entity.HasIndex(item => item.DeleteAfter);
+            entity.HasIndex(item => item.LastMessageAt);
+        });
+
+        modelBuilder.Entity<AiConversationMessage>(entity =>
+        {
+            entity.ToTable("conversation_messages");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Id).ValueGeneratedNever();
+            entity.Property(item => item.Role).HasConversion<string>().HasMaxLength(12);
+            entity.Property(item => item.Text).IsRequired();
+            entity.Property(item => item.MaskedText).IsRequired();
+            entity.Property(item => item.ModelName).HasMaxLength(80);
+            entity.Property(item => item.Hosting).HasConversion<string>().HasMaxLength(20);
+            entity.Property(item => item.Categories).HasMaxLength(200);
+            entity.HasIndex(item => new { item.ConversationId, item.Order }).IsUnique();
+            // The words go with the conversation: one delete removes both.
+            entity.HasOne<AiConversation>().WithMany().HasForeignKey(item => item.ConversationId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<AiAlert>(entity =>
+        {
+            entity.ToTable("alerts");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Id).ValueGeneratedNever();
+            entity.Property(item => item.Kind).HasConversion<string>().HasMaxLength(20);
+            entity.Property(item => item.Summary).HasMaxLength(300).IsRequired();
+            entity.Property(item => item.ReviewNote).HasMaxLength(500);
+            entity.Ignore(item => item.Open);
+            entity.HasIndex(item => item.At);
+        });
+
+        modelBuilder.Entity<AiAccessLogEntry>(entity =>
+        {
+            entity.ToTable("access_log");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Id).ValueGeneratedNever();
+            entity.Property(item => item.Role).HasMaxLength(10).IsRequired();
+            entity.Property(item => item.Action).HasMaxLength(40).IsRequired();
+            entity.Property(item => item.Target).HasMaxLength(200);
+            entity.Property(item => item.Reason).HasMaxLength(500);
+            entity.HasIndex(item => item.At);
+        });
+
+        modelBuilder.Entity<AiInstitutionSetting>(entity =>
+        {
+            entity.ToTable("institution_settings");
+            entity.HasKey(item => item.InstitutionId);
+            entity.Property(item => item.InstitutionId).ValueGeneratedNever();
+            entity.Property(item => item.Name).HasMaxLength(200).IsRequired();
         });
 
         modelBuilder.Entity<AiEvalCase>(entity =>

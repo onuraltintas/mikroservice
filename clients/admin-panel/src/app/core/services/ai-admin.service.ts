@@ -53,6 +53,20 @@ export interface AiJob {
   id: string; useKey: string; callerService: string; priority: 'Live' | 'Batch'; status: AiJobStatus; correlationId: string | null; createdAt: string;
   startedAt: string | null; finishedAt: string | null; errorCode: string | null; errorMessage: string | null;
 }
+export interface AiConversation {
+  id: string; useKey: string; callerService: string; subject: string; institutionId: string | null; startedAt: string; lastMessageAt: string; messageCount: number;
+  flagged: boolean; deleteAfter: string; postponeCount: number;
+}
+export interface AiConversationMessage { id: string; order: number; role: 'User' | 'Assistant'; text: string; at: string; model: string | null; hosting: AiHosting | null; sentMasked: boolean; categories: string[] }
+export interface AiConversationDetail { conversation: AiConversation; messages: AiConversationMessage[] }
+export interface AiAlert { id: string; kind: 'Moderation' | 'RetentionDigest'; conversationId: string | null; summary: string; at: string; open: boolean; reviewedAt: string | null; reviewNote: string | null }
+export interface AiRetention { enabled: boolean; rawDays: number; flaggedDays: number; conversations: number; dueThisWeek: number; lastDigestAt: string | null }
+export interface AiConversationSettings { studentTextToCloud: boolean; deploymentAllowsCloud: boolean; alertEmails: string[]; safeReply: string }
+export interface AiInstitutionSetting { institutionId: string; name: string; studentTextToCloud: boolean; updatedAt: string | null }
+export interface AiAccessLogEntry { at: string; userId: string | null; role: string; action: string; target: string | null; reason: string | null }
+export const AI_CATEGORY_NAMES: Record<string, string> = {
+  'kendine-zarar': 'Kendine zarar', siddet: 'Şiddet', istismar: 'İstismar ya da ihmal', kufur: 'Ağır hakaret', 'kisisel-bilgi': 'Kişisel bilgi'
+};
 export interface AiWorker { name: string; configured: boolean; ready: boolean; detail: string | null }
 export interface AiJobPage { items: AiJob[]; queued: number; running: number }
 export interface AiEvalCase { id: string; name: string; variables: Record<string, string>; mustContain: string[]; mustNotContain: string[]; isActive: boolean }
@@ -109,6 +123,32 @@ export class AiAdminService {
   saveSettings(request: { monthlyApiBudget: number; localQueueLimit: number; jobConcurrency: number }): Observable<AiSettings> {
     return this.http.put<AiSettings>(`${this.root}/settings`, request);
   }
+
+  conversations(flagged: boolean | null): Observable<AiConversation[]> {
+    return this.http.get<AiConversation[]>(`${this.root}/conversations`, { params: flagged === null ? new HttpParams() : new HttpParams().set('flagged', flagged) });
+  }
+  conversation(id: string): Observable<AiConversationDetail> { return this.http.get<AiConversationDetail>(`${this.root}/conversations/${id}`); }
+  keepAsExample(conversationId: string, messageId: string, name: string): Observable<{ id: string; name: string }> {
+    return this.http.post<{ id: string; name: string }>(`${this.root}/conversations/${conversationId}/messages/${messageId}/eval-case`, { name });
+  }
+  alerts(open: boolean | null): Observable<AiAlert[]> {
+    return this.http.get<AiAlert[]>(`${this.root}/alerts`, { params: open === null ? new HttpParams() : new HttpParams().set('open', open) });
+  }
+  reviewAlert(id: string, note: string | null): Observable<AiAlert> { return this.http.post<AiAlert>(`${this.root}/alerts/${id}/review`, { note }); }
+  retention(): Observable<AiRetention> { return this.http.get<AiRetention>(`${this.root}/retention`); }
+  postpone(conversationIds: string[] | null, reason: string): Observable<{ postponed: number }> {
+    return this.http.post<{ postponed: number }>(`${this.root}/retention/postpone`, { conversationIds, reason });
+  }
+  switchRetention(enabled: boolean, reason: string): Observable<AiRetention> { return this.http.put<AiRetention>(`${this.root}/retention`, { enabled, reason }); }
+  conversationSettings(): Observable<AiConversationSettings> { return this.http.get<AiConversationSettings>(`${this.root}/conversation-settings`); }
+  saveConversationSettings(request: { studentTextToCloud: boolean; alertEmails: string; safeReply: string }): Observable<AiConversationSettings> {
+    return this.http.put<AiConversationSettings>(`${this.root}/conversation-settings`, request);
+  }
+  institutions(): Observable<AiInstitutionSetting[]> { return this.http.get<AiInstitutionSetting[]>(`${this.root}/institutions`); }
+  setInstitution(id: string, request: { name: string; studentTextToCloud: boolean; reason: string }): Observable<AiInstitutionSetting> {
+    return this.http.put<AiInstitutionSetting>(`${this.root}/institutions/${id}`, request);
+  }
+  accessLog(): Observable<AiAccessLogEntry[]> { return this.http.get<AiAccessLogEntry[]>(`${this.root}/access-log`); }
 
   workers(): Observable<AiWorker[]> { return this.http.get<AiWorker[]>(`${this.root}/workers`); }
 

@@ -127,7 +127,9 @@ public sealed class NotificationEndpointWiringTests
              // Push for every product through notification-service (28.11.2026).
              "push-notification-requested",
              // Every product's in-app inbox (28.11.2026).
-             "inbox-notifications-requested"],
+             "inbox-notifications-requested",
+             // ADR-005 A4 (09.12.2026): e-mails to the platform's own staff (the Yapay Zekâ section's alerts).
+             "platform-staff-email"],
             "five update notifications were registered without a queue; realtime pushes now run after commit; " +
             "the password-setup e-mail no longer rides on user-created");
     }

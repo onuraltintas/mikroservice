@@ -45,4 +45,15 @@ public sealed class BillingErasureParticipationTests
     {
         DataErasureAssessmentScopePolicy.RequiredServices(scope, billingEnabled: true).Should().Equal(service);
     }
+
+    // ADR-005 A4: ai-service keeps students' conversations, so an account erasure waits for it where it runs.
+    [Fact]
+    public void Account_erasure_waits_for_the_ai_service_only_where_it_runs()
+    {
+        DataErasureAssessmentScopePolicy.RequiredServices(PersonalDataScope.Account, billingEnabled: true, courseManagementEnabled: false, learningEnabled: true, aiEnabled: true)
+            .Should().Equal("Coaching", "Notification", "SpeedReading", "Learning", "Ai", "Billing");
+        DataErasureAssessmentScopePolicy.RequiredServices(PersonalDataScope.Account, billingEnabled: false, courseManagementEnabled: false)
+            .Should().NotContain("Ai");
+        DataErasureAssessmentScopePolicy.RequiredServices(PersonalDataScope.Coaching, billingEnabled: true, aiEnabled: true).Should().Equal("Coaching");
+    }
 }

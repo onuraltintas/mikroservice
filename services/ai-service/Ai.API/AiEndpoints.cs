@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Security.Claims;
 using Ai.Application;
 using Ai.Domain;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Ai.API;
 
@@ -46,6 +47,8 @@ public static class AiEndpoints
     {
         var admin = app.MapGroup(Prefix).RequireAuthorization(AiPolicies.Admin).AddEndpointFilter(ProblemFilter);
         var prompts = app.MapGroup(Prefix).RequireAuthorization(AiPolicies.Prompts).AddEndpointFilter(ProblemFilter);
+        // Any signed-in person: only what is about themselves (their institution's setting).
+        var signedIn = app.MapGroup(Prefix).RequireAuthorization().AddEndpointFilter(ProblemFilter);
 
         prompts.MapGet("/me", (ClaimsPrincipal user) => Results.Ok(new
         {
@@ -126,6 +129,46 @@ public static class AiEndpoints
         admin.MapPost("/uses/import", (UseExport file, ClaimsPrincipal user, IAiManagement management, CancellationToken cancellationToken) =>
             management.ImportAsync(file, AiAccess.UserId(user), cancellationToken));
 
+        // ----- A4: conversations, alerts, keeping and deleting (ADR-005 decisions 5–7) -----
+        static Viewer ViewerOf(ClaimsPrincipal user) => new(AiAccess.UserId(user), AiAccess.IsAdmin(user));
+        static async Task<IResult> MyInstitutionAsync(IAiConversations conversations, Guid institutionId, CancellationToken cancellationToken) =>
+            Results.Ok(await conversations.InstitutionAsync(institutionId, cancellationToken));
+        // The admin sees them as they are; an editor sees a pseudonym and masked text. Opening one is written to the access log.
+        prompts.MapGet("/conversations", (bool? flagged, DateTimeOffset? before, int? take, ClaimsPrincipal user, IAiConversations conversations, CancellationToken cancellationToken) =>
+            conversations.ListAsync(ViewerOf(user), flagged, before, take ?? 50, cancellationToken));
+        prompts.MapGet("/conversations/{id:guid}", (Guid id, ClaimsPrincipal user, IAiConversations conversations, CancellationToken cancellationToken) =>
+            conversations.OpenAsync(ViewerOf(user), id, cancellationToken));
+        prompts.MapGet("/alerts", (bool? open, int? take, IAiConversations conversations, CancellationToken cancellationToken) => conversations.AlertsAsync(open, take ?? 100, cancellationToken));
+        prompts.MapGet("/alerts/count", async (IAiConversations conversations, CancellationToken cancellationToken) => Results.Ok(new { open = await conversations.OpenAlertCountAsync(cancellationToken) }));
+        // Kept for the evaluation set without an end date, so only the masked words go there (decision 6).
+        prompts.MapPost("/conversations/{id:guid}/messages/{messageId:guid}/eval-case", async (Guid id, Guid messageId, SampleRequest request, ClaimsPrincipal user,
+            IAiConversations conversations, IAiEvals evals, CancellationToken cancellationToken) =>
+        {
+            var sample = await conversations.SampleAsync(new Viewer(AiAccess.UserId(user), AiAccess.IsAdmin(user)), id, messageId, cancellationToken);
+            await evals.EnsureMayEditAsync(sample.UseId, AiAccess.IsAdmin(user), cancellationToken);
+            return await evals.SaveAsync(sample.UseId, null, new EvalCaseRequest(request.Name ?? "", sample.Variables, request.MustContain, request.MustNotContain), cancellationToken);
+        });
+        prompts.MapPost("/alerts/{id:guid}/review", (Guid id, ReviewAlertRequest? request, ClaimsPrincipal user, IAiConversations conversations, CancellationToken cancellationToken) =>
+            conversations.ReviewAlertAsync(ViewerOf(user), id, request?.Note, cancellationToken));
+        prompts.MapGet("/retention", (IAiConversations conversations, CancellationToken cancellationToken) => conversations.RetentionAsync(cancellationToken));
+        // Decision 6: the admin and the editors may postpone by a week, with a reason; only the admin switches deletion itself.
+        prompts.MapPost("/retention/postpone", async (PostponeRequest request, ClaimsPrincipal user, IAiConversations conversations, CancellationToken cancellationToken) =>
+            Results.Ok(new { postponed = await conversations.PostponeAsync(ViewerOf(user), request, cancellationToken) }));
+        admin.MapPut("/retention", (RetentionSwitchRequest request, ClaimsPrincipal user, IAiConversations conversations, CancellationToken cancellationToken) =>
+            conversations.SwitchRetentionAsync(ViewerOf(user), request, cancellationToken));
+        admin.MapGet("/access-log", (int? take, IAiConversations conversations, CancellationToken cancellationToken) => conversations.AccessLogAsync(take ?? 200, cancellationToken));
+        admin.MapGet("/conversation-settings", (IAiConversations conversations, CancellationToken cancellationToken) => conversations.SettingsAsync(cancellationToken));
+        admin.MapPut("/conversation-settings", (ConversationSettingsRequest request, ClaimsPrincipal user, IAiConversations conversations, CancellationToken cancellationToken) =>
+            conversations.UpdateSettingsAsync(ViewerOf(user), request, cancellationToken));
+        // Decision 7: only the platform admin changes an institution's setting; the institution can read its own.
+        admin.MapGet("/institutions", (IAiConversations conversations, CancellationToken cancellationToken) => conversations.InstitutionsAsync(cancellationToken));
+        admin.MapPut("/institutions/{institutionId:guid}", (Guid institutionId, InstitutionSettingRequest request, ClaimsPrincipal user, IAiConversations conversations, CancellationToken cancellationToken) =>
+            conversations.SetInstitutionAsync(ViewerOf(user), institutionId, request, cancellationToken));
+        signedIn.MapGet("/my-institution", (ClaimsPrincipal user, IAiConversations conversations, CancellationToken cancellationToken) =>
+            Guid.TryParse(user.FindFirstValue("institutionId") ?? user.FindFirstValue("InstitutionId"), out var institutionId) && institutionId != Guid.Empty
+                ? MyInstitutionAsync(conversations, institutionId, cancellationToken)
+                : Task.FromResult(Results.NotFound()));
+
         // The queue: what waits, what runs, what finished.
         admin.MapGet("/jobs", (JobStatus? status, int? take, IAiJobs jobs, CancellationToken cancellationToken) => jobs.ListAsync(status, take ?? 50, cancellationToken));
         admin.MapPost("/jobs/{id:guid}/cancel", (Guid id, IAiJobs jobs, CancellationToken cancellationToken) => jobs.CancelAsync(id, cancellationToken));
@@ -156,6 +199,10 @@ public static class AiEndpoints
 
         services.MapPost("/uses/{useKey}/complete", (string useKey, CompleteRequest request, HttpRequest http, IAiCompletions completions, CancellationToken cancellationToken) =>
             completions.CompleteAsync(CallerOf(http)!, useKey, request, Activity.Current?.TraceId.ToString(), cancellationToken));
+        // The answer as the model writes it (server-sent events): "delta" {text} pieces, then "done" with the same body as /complete.
+        services.MapPost("/uses/{useKey}/stream", (string useKey, CompleteRequest request, HttpContext context, IAiCompletions completions) =>
+            StreamAsync(context, emit => completions.CompleteAsync(CallerOf(context.Request)!, useKey, request, Activity.Current?.TraceId.ToString(), context.RequestAborted,
+                new CompletionOptions(OnText: emit))));
         services.MapPost("/uses/{useKey}/estimate", (string useKey, CompleteRequest? request, HttpRequest http, IAiJobs jobs, CancellationToken cancellationToken) =>
             jobs.EstimateAsync(CallerOf(http)!, useKey, request, cancellationToken));
         // Work handed over now and collected later: 202 with the job; the same Idempotency-Key returns the same job.
@@ -193,6 +240,15 @@ public static class AiEndpoints
         // Groundwork for A4: nobody sends a student's words here until the legal package is in place.
         services.MapPost("/moderate", (ModerationRequest request, HttpRequest http, IAiModeration moderation, CancellationToken cancellationToken) =>
             moderation.CheckAsync(CallerOf(http)!, request, Activity.Current?.TraceId.ToString(), cancellationToken));
+        // A4: a student's conversation. The caller says who the words belong to; ai-service guards, keeps and forgets them.
+        services.MapPost("/conversations", async (StartConversationRequest request, HttpRequest http, IAiConversations conversations, CancellationToken cancellationToken) =>
+            Results.Ok(new { id = await conversations.StartAsync(CallerOf(http)!, request, cancellationToken) }));
+        services.MapPost("/conversations/{id:guid}/messages", (Guid id, ConversationMessageRequest request, HttpRequest http, IAiConversations conversations, CancellationToken cancellationToken) =>
+            conversations.SayAsync(CallerOf(http)!, id, request, Activity.Current?.TraceId.ToString(), cancellationToken));
+        services.MapPost("/conversations/{id:guid}/messages/stream", (Guid id, ConversationMessageRequest request, HttpContext context, IAiConversations conversations) =>
+            StreamAsync(context, emit => conversations.SayAsync(CallerOf(context.Request)!, id, request, Activity.Current?.TraceId.ToString(), context.RequestAborted, emit)));
+        services.MapGet("/institutions/{institutionId:guid}/setting", (Guid institutionId, IAiConversations conversations, CancellationToken cancellationToken) =>
+            conversations.InstitutionAsync(institutionId, cancellationToken));
         services.MapPut("/uses/{useKey}/contract", (string useKey, DeclareContractRequest request, HttpRequest http, IAiManagement management, CancellationToken cancellationToken) =>
             management.DeclareContractAsync(CallerOf(http)!, useKey, request.RequiredPaths ?? [], cancellationToken));
     }
@@ -232,4 +288,35 @@ public static class AiEndpoints
     private static IResult Problem(AiProblem problem) => Results.Problem(detail: problem.Message, statusCode: problem.Status,
         title: problem.Status switch { 403 => "Forbidden", 404 => "Not Found", 409 => "Conflict", 429 => "Too Many Requests", 502 => "Bad Gateway", 503 => "Service Unavailable", _ => "Bad Request" },
         type: "https://eduplatform.dev/problems/ai", extensions: new Dictionary<string, object?> { ["code"] = problem.Code });
+
+    /// <summary>
+    /// Server-sent events for one answer. A refusal before the first piece is an ordinary problem response; after it, an
+    /// "error" event {code, detail}, because the status line has already gone.
+    /// </summary>
+    private static async Task StreamAsync<T>(HttpContext context, Func<Func<string, ValueTask>, Task<T>> run)
+    {
+        var response = context.Response;
+        var json = context.RequestServices.GetRequiredService<Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions>>().Value.SerializerOptions;
+        async ValueTask WriteAsync(string name, object? data)
+        {
+            if (!response.HasStarted)
+            {
+                response.ContentType = "text/event-stream; charset=utf-8";
+                response.Headers.CacheControl = "no-cache";
+                // nginx and YARP must pass each piece on as it comes.
+                response.Headers["X-Accel-Buffering"] = "no";
+            }
+            await response.WriteAsync($"event: {name}\ndata: {System.Text.Json.JsonSerializer.Serialize(data, json)}\n\n", context.RequestAborted);
+            await response.Body.FlushAsync(context.RequestAborted);
+        }
+        try
+        {
+            var result = await run(piece => WriteAsync("delta", new { text = piece }));
+            await WriteAsync("done", result);
+        }
+        catch (AiProblem problem) when (response.HasStarted)
+        {
+            await WriteAsync("error", new { code = problem.Code, detail = problem.Message });
+        }
+    }
 }

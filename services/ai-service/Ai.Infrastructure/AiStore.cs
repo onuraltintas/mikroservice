@@ -132,3 +132,81 @@ public sealed class AiEvalStore(AiDbContext db) : IAiEvalStore
 
     public Task SaveAsync(CancellationToken cancellationToken) => db.SaveChangesAsync(cancellationToken);
 }
+
+public sealed class AiConversationStore(AiDbContext db) : IAiConversationStore
+{
+    public void Add(AiConversation conversation) => db.Conversations.Add(conversation);
+    public void Add(AiConversationMessage message) => db.ConversationMessages.Add(message);
+    public void Add(AiAlert alert) => db.Alerts.Add(alert);
+    public void Add(AiAccessLogEntry entry) => db.AccessLog.Add(entry);
+    public void Add(AiInstitutionSetting setting) => db.InstitutionSettings.Add(setting);
+    public void Add(AiSettings settings) => db.Settings.Add(settings);
+
+    public Task<AiConversation?> FindAsync(Guid id, CancellationToken cancellationToken) => db.Conversations.FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
+
+    public async Task<IReadOnlyList<AiConversationMessage>> MessagesAsync(Guid conversationId, int? last, CancellationToken cancellationToken)
+    {
+        var query = db.ConversationMessages.AsNoTracking().Where(item => item.ConversationId == conversationId);
+        return last is { } count
+            ? (await query.OrderByDescending(item => item.Order).Take(count).ToListAsync(cancellationToken)).OrderBy(item => item.Order).ToList()
+            : await query.OrderBy(item => item.Order).ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<AiConversation>> ListAsync(bool? flagged, DateTimeOffset? before, int take, CancellationToken cancellationToken)
+    {
+        var query = db.Conversations.AsNoTracking();
+        if (flagged is { } wanted) query = query.Where(item => item.Flagged == wanted);
+        if (before is { } moment) query = query.Where(item => item.LastMessageAt < moment);
+        return await query.OrderByDescending(item => item.LastMessageAt).Take(take).ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<AiConversation>> DueAsync(DateTimeOffset until, int take, CancellationToken cancellationToken) =>
+        await db.Conversations.Where(item => item.DeleteAfter <= until).OrderBy(item => item.DeleteAfter).Take(take).ToListAsync(cancellationToken);
+
+    public Task<int> CountAsync(DateTimeOffset? dueUntil, CancellationToken cancellationToken) =>
+        dueUntil is { } until ? db.Conversations.CountAsync(item => item.DeleteAfter <= until, cancellationToken) : db.Conversations.CountAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<AiConversation>> OfSubjectAsync(Guid subjectUserId, CancellationToken cancellationToken) =>
+        await db.Conversations.AsNoTracking().Where(item => item.SubjectUserId == subjectUserId).ToListAsync(cancellationToken);
+
+    public async Task<int> DeleteAsync(IReadOnlyList<Guid> conversationIds, CancellationToken cancellationToken)
+    {
+        // Messages go by the cascade. The alert stays as a record that something was flagged, without a way back to the words.
+        await db.Alerts.Where(item => item.ConversationId != null && conversationIds.Contains(item.ConversationId.Value))
+            .ExecuteUpdateAsync(set => set.SetProperty(item => item.ConversationId, (Guid?)null).SetProperty(item => item.MessageId, (Guid?)null), cancellationToken);
+        var deleted = await db.Conversations.Where(item => conversationIds.Contains(item.Id)).ExecuteDeleteAsync(cancellationToken);
+        db.ChangeTracker.Clear();
+        return deleted;
+    }
+
+    public async Task<IReadOnlyList<AiAlert>> AlertsAsync(bool? open, int take, CancellationToken cancellationToken)
+    {
+        var query = db.Alerts.AsNoTracking();
+        if (open is true) query = query.Where(item => item.ReviewedAt == null);
+        if (open is false) query = query.Where(item => item.ReviewedAt != null);
+        return await query.OrderByDescending(item => item.At).Take(take).ToListAsync(cancellationToken);
+    }
+
+    public Task<AiAlert?> FindAlertAsync(Guid id, CancellationToken cancellationToken) => db.Alerts.FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
+
+    public Task<int> OpenAlertCountAsync(CancellationToken cancellationToken) => db.Alerts.CountAsync(item => item.ReviewedAt == null, cancellationToken);
+
+    public async Task<IReadOnlyList<AiAlert>> UnmailedAlertsAsync(int take, CancellationToken cancellationToken) =>
+        await db.Alerts.Where(item => item.EmailedAt == null).OrderBy(item => item.At).Take(take).ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<AiAccessLogEntry>> AccessLogAsync(int take, CancellationToken cancellationToken) =>
+        await db.AccessLog.AsNoTracking().OrderByDescending(item => item.At).Take(take).ToListAsync(cancellationToken);
+
+    public Task<AiInstitutionSetting?> InstitutionAsync(Guid institutionId, CancellationToken cancellationToken) =>
+        db.InstitutionSettings.FirstOrDefaultAsync(item => item.InstitutionId == institutionId, cancellationToken);
+
+    public async Task<IReadOnlyList<AiInstitutionSetting>> InstitutionsAsync(CancellationToken cancellationToken) =>
+        await db.InstitutionSettings.AsNoTracking().OrderBy(item => item.Name).ToListAsync(cancellationToken);
+
+    public Task<AiSettings?> SettingsForUpdateAsync(CancellationToken cancellationToken) => db.Settings.FirstOrDefaultAsync(cancellationToken);
+
+    public Task<int> DeleteUsageBeforeAsync(DateTimeOffset before, CancellationToken cancellationToken) =>
+        db.Usage.Where(item => item.At < before).ExecuteDeleteAsync(cancellationToken);
+
+    public Task SaveAsync(CancellationToken cancellationToken) => db.SaveChangesAsync(cancellationToken);
+}

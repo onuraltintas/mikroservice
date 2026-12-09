@@ -28,6 +28,15 @@ public interface IChatModel
     Task<ChatResult> CompleteAsync(ProviderConnection connection, ChatRequest request, CancellationToken cancellationToken);
 }
 
+/// <summary>
+/// An adapter that can hand the answer over piece by piece (A4: a student should not wait for the whole reply).
+/// The result is the same as <see cref="IChatModel.CompleteAsync"/>: the whole text and the token counts.
+/// </summary>
+public interface IStreamingChatModel : IChatModel
+{
+    Task<ChatResult> StreamAsync(ProviderConnection connection, ChatRequest request, Func<string, ValueTask> onText, CancellationToken cancellationToken);
+}
+
 /// <summary>Encrypts provider keys before they are stored and decrypts them for a call.</summary>
 public interface IApiKeyProtector
 {

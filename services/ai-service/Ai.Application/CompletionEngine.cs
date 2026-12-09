@@ -47,7 +47,10 @@ public sealed class LocalLoad
 /// <param name="Prompt">Run this version instead of the published one (evaluation of a draft).</param>
 /// <param name="AnyCaller">The use belongs to ai-service itself (verifiers, evaluation): any service may reach it.</param>
 /// <param name="Avoid">Prefer a model that does not run where the checked text was produced (decision 9).</param>
-public sealed record CompletionOptions(AiPromptVersion? Prompt = null, bool AnyCaller = false, ProviderHosting? Avoid = null);
+/// <param name="PersonalDataToCloud">Narrows the deployment's switch for this call (the panel's and the institution's settings); it can never widen it.</param>
+/// <param name="OnText">The answer piece by piece as the model writes it (A4). Not for JSON uses: their answer is checked whole first.</param>
+public sealed record CompletionOptions(AiPromptVersion? Prompt = null, bool AnyCaller = false, ProviderHosting? Avoid = null, bool? PersonalDataToCloud = null,
+    Func<string, ValueTask>? OnText = null);
 
 /// <summary>What the engine reads and writes; the database sits behind it.</summary>
 public interface IAiStore
@@ -74,6 +77,7 @@ public sealed record ModelWithProvider(AiModel Model, AiProvider Provider);
 public sealed class CompletionEngine(IAiStore store, IEnumerable<IChatModel> chatModels, IApiKeyProtector keys, AiOptions options,
     TimeProvider clock, ILogger<CompletionEngine> logger, LocalLoad? localLoad = null) : IAiCompletions
 {
+    public const string StreamBroken = "Ai.StreamBroken";
     public const string JsonReminder = "\n\nYanıtın yalnız geçerli bir JSON nesnesi olmalı; başka metin yazma.";
 
     private readonly LocalLoad _load = localLoad ?? new LocalLoad();
@@ -103,7 +107,8 @@ public sealed class CompletionEngine(IAiStore store, IEnumerable<IChatModel> cha
             if (budgetLeft && use.MonthlyApiBudget is { } quota)
                 budgetLeft = quota > 0 && await store.ApiCostSinceAsync(monthStart, use.Key, cancellationToken) < quota;
             var plan = ModelRouter.Plan(use,
-                new RouteRequest(request.Route ?? use.DefaultRoute, request.ModelId, dataClass, images is not null, options.PersonalDataToCloud, budgetLeft,
+                new RouteRequest(request.Route ?? use.DefaultRoute, request.ModelId, dataClass, images is not null,
+                    options.PersonalDataToCloud && (call?.PersonalDataToCloud ?? true), budgetLeft,
                     _load.InFlight >= settings.LocalQueueLimit, call?.Avoid),
                 [.. models.Select(item => new RouteCandidate(item.Model.Id, item.Provider.Hosting, item.Model.IsActive && item.Provider.IsActive,
                     item.Model.Allowed, item.Model.Capabilities))]);
@@ -127,9 +132,11 @@ public sealed class CompletionEngine(IAiStore store, IEnumerable<IChatModel> cha
                 var watch = Stopwatch.StartNew();
                 int input = 0, output = 0, cached = 0;
                 using var slot = provider.Hosting == ProviderHosting.SelfHosted ? _load.Enter() : null;
+                var streamed = false;
+                Func<string, ValueTask>? emit = call?.OnText is { } onText && !use.JsonOutput ? piece => { streamed = true; return onText(piece); } : null;
                 try
                 {
-                    var result = await CallAsync(adapter, connection, chat, cancellationToken);
+                    var result = await CallAsync(adapter, connection, chat, cancellationToken, emit);
                     (input, output, cached) = (result.InputTokens, result.OutputTokens, result.CachedInputTokens);
                     JsonElement? json = null;
                     if (use.JsonOutput)
@@ -158,25 +165,33 @@ public sealed class CompletionEngine(IAiStore store, IEnumerable<IChatModel> cha
                     logger.LogWarning(exception, "AI call for {Use} to {Provider}/{Model} failed with {Code}", use.Key, provider.Name, model.Name, exception.Code);
                     await store.RecordAsync(AiUsageRecord.Attempted(clock.GetUtcNow(), callerService, use, prompt.Version, provider, model, dataClass,
                         request.InstitutionId, attempt, input, output, cached, (int)watch.ElapsedMilliseconds, exception.Code, traceId), cancellationToken);
+                    // Half an answer is already on the reader's screen: another model cannot take over from the middle.
+                    if (streamed) throw new AiProblem(StreamBroken, "Yanıt yarıda kesildi; yeniden deneyin.", 502);
                 }
             }
             throw new AiProblem("Ai.AllModelsFailed", last is null ? "Bu sağlayıcı türü için bağdaştırıcı yok."
                 : "Yapay zekâ servisi şu an yanıt veremedi; biraz sonra yeniden deneyin.", 502);
         }
-        catch (AiProblem problem) when (problem.Code != "Ai.AllModelsFailed")
+        catch (AiProblem problem) when (problem.Code is not ("Ai.AllModelsFailed" or StreamBroken))
         {
             await store.RecordAsync(AiUsageRecord.Refused(clock.GetUtcNow(), callerService, use.Key, dataClass, request.InstitutionId, problem.Code, traceId), cancellationToken);
             throw;
         }
     }
 
-    private async Task<ChatResult> CallAsync(IChatModel adapter, ProviderConnection connection, ChatRequest chat, CancellationToken cancellationToken)
+    private async Task<ChatResult> CallAsync(IChatModel adapter, ProviderConnection connection, ChatRequest chat, CancellationToken cancellationToken,
+        Func<string, ValueTask>? emit = null)
     {
         using var limited = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         limited.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(options.ProviderTimeoutSeconds, 5, 900)));
         try
         {
-            return await adapter.CompleteAsync(connection, chat, limited.Token);
+            if (emit is null) return await adapter.CompleteAsync(connection, chat, limited.Token);
+            if (adapter is IStreamingChatModel streaming) return await streaming.StreamAsync(connection, chat, emit, limited.Token);
+            // An adapter that cannot stream answers whole; the reader gets it in one piece.
+            var whole = await adapter.CompleteAsync(connection, chat, limited.Token);
+            await emit(whole.Text);
+            return whole;
         }
         catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
         {

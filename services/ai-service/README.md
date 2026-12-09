@@ -40,6 +40,7 @@ Yerel port 5015, veritabanı 5441, şema `ai`.
 
 `tests/Integration/Ai.IntegrationTests`: yönlendirme ve istem kuralları, adaptörlerin tel biçimi (gerçek sağlayıcı
 çağrılmaz), PostgreSQL şeması ve gerçek host. Migration'lar elle yazılır; CI `has-pending-model-changes` ile denetler.
+Sırasıyla: `InitialAi`, `JobsEvalsSettings`, `PromptVariants`, `Conversations`.
 
 ## İşler, tahmin ve doğrulayıcılar (A2)
 
@@ -65,6 +66,35 @@ tanımlı olmayan yetenek `Ai.CapabilityOff` (503), GPU sunucusu kapalıysa `Ai.
 - **Moderasyon:** öğrencinin yazdığı metin (D2) yalnız kendi sunucumuzdaki modele gider; model yoksa kelime kuralları
   yanıt verir. Metin saklanmaz. A4'teki yasal paket tamamlanmadan çağrılmaz.
 - Kurulum ve WireGuard: `docs/AI_GPU_SERVER_KURULUM.md`.
+
+## Konuşmalar, saklama ve akış (A4)
+
+`IAiChat` (aynı `AddAiClient` kaydıyla gelir): `StartAsync(useKey, öğrencinin hesap kimliği, kurum kimliği)` bir konuşma
+açar; `SayAsync` ya da `SayStreamingAsync` (yanıt yazıldıkça parça parça) iletiyi gönderir. Kullanım alanı D2 olmalıdır
+(ilk örnek: `learning.tutor`). Geçmişi ve iletiyi ai-service doldurur (`{history}`, `{message}`); çağıran yalnız kendi
+değişkenlerini (konu gibi) ve yalnız kendisinin bildiği kişisel sözcükleri (`maskTerms`: ad, soyad, okul) verir.
+
+- **Nerede çalışır:** öğrencinin metni olduğu gibi yalnız kendi sunucumuzdaki modele gider. Bulut model ancak üç ayar da
+  açıksa ve yalnız gizlenmiş metinle kullanılır: kurulum anahtarı `Ai__PersonalDataToCloud` (hukuk paketi tamamlanana
+  kadar kapalı; compose dosyalarında yoktur), kurumun ayarı (kurumsuz öğrencide platform ayarı) ve kullanım alanının
+  model listesi. Kapalıyken bulut istenirse `Ai.CloudNotAllowed` (403) döner.
+- **Moderasyon:** her ileti denetlenir. Kendine zarar, şiddet ve istismar başlıklarında model çağrılmaz; öğrenciye
+  panelden yazılan güvenli yanıt verilir (`Blocked = true`), konuşma işaretlenir ve bir uyarı açılır. Uyarı panelde
+  görünür ve ayarlardaki adreslere e-postayla bildirilir; e-postada öğrencinin yazdığı yer almaz.
+- **Kim ne görür:** yönetici konuşmayı olduğu gibi, editör (içerik rolleri) takma adla ve gizlenmiş metinle görür. Her
+  açış erişim kaydına yazılır (kim, ne zaman, hangi konuşma).
+- **Saklama:** konuşma son iletiden 90 gün, işaretlenen konuşma 365 gün sonra silinir; kullanım kaydı 2 yıl tutulur.
+  Haftada bir "bu hafta silinecekler" özeti uyarı olarak düşer. Erteleme bir haftadır, gerekçe ister ve kayda geçer.
+  Silmeyi yalnız yönetici durdurur. Hesap silme zinciri (`Ai` katılımcısı) bu ayarlara bakmadan hemen siler.
+- **Ölçüm örneği:** bir öğrenci iletisi "ölçüm örneği olarak sakla" ile kullanım alanının ölçüm setine eklenir; yalnız
+  gizlenmiş metin ve gizlenmiş geçmiş yazılır, hesap ve kurum yazılmaz. İnceleme gerektiren ileti örnek yapılamaz.
+- **Akış:** `POST /internal/ai/v1/conversations/{id}/messages/stream` ve `/uses/{useKey}/stream` sunucu olayları
+  döner: `delta` `{text}` parçaları, sonra `done` (akışsız uçla aynı gövde). İlk parçadan önceki ret olağan hata
+  yanıtıdır; sonrasında `error` `{code, detail}` olayı gelir. Yanıt yarıda kesilirse başka modele geçilmez
+  (`Ai.StreamBroken`); JSON çıktılı işler parça göndermez, yanıt denetlenip bütün olarak gelir.
+- **Kurum ayarı:** yalnız yönetici değiştirir (gerekçeyle). Servisler `GET /internal/ai/v1/institutions/{id}/setting`
+  ile okur. Kurum yöneticisinin personel portalında görmesi, öğrenme modülünün portal ekranlarıyla birlikte yapılacak
+  (oturum belirtecinde kurum kimliği yok; `GET /api/ai/v1/my-institution` yalnız o bilgi belirteçte varsa yanıt verir).
 
 ## Aşamalar
 

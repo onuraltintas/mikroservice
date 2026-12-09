@@ -212,3 +212,46 @@ test('the studio offers the route and an estimate, lesson pages reach the index,
   assert.match(read('services/ai-service/Ai.Domain/AiUse.cs'), /public \(string SystemText, string UserTemplate\) TextFor\(Guid modelId\)/);
   assert.match(read('services/ai-service/Ai.API/AiEndpoints.cs'), /prompts\.MapGet\("\/uses\/\{id:guid\}\/models"/);
 });
+
+test('A4: a student\'s words stay on our server unless three switches agree, are masked for editors, logged when read and erased with the account', () => {
+  const service = read('services/ai-service/Ai.Application/AiConversations.cs');
+  // The three switches: the deployment (legal package), then the institution's setting or the platform's.
+  assert.match(service, /if \(!options\.PersonalDataToCloud\) return false;\s*\n\s*if \(institutionId is \{ \} id\) return \(await store\.InstitutionAsync\(id, cancellationToken\)\)\?\.StudentTextToCloud \?\? false;/);
+  assert.match(read('services/ai-service/Ai.Application/CompletionEngine.cs'), /options\.PersonalDataToCloud && \(call\?\.PersonalDataToCloud \?\? true\)/, 'A call can narrow the switch, never widen it.');
+  // Local gets the words as they are; a cloud model only the masked text.
+  assert.match(service, /Build\(false, RouteMode\.Local\)[\s\S]*?new CompletionOptions\(PersonalDataToCloud: false,/);
+  assert.match(service, /Build\(true, RouteMode\.Api\)[\s\S]*?new CompletionOptions\(PersonalDataToCloud: true,/);
+  // An editor reads the masked text; every look is logged before the words are returned.
+  assert.match(service, /viewer\.IsAdmin \? message\.Text : message\.MaskedText/);
+  assert.match(service, /"conversation\.view"[\s\S]*?await store\.SaveAsync\(cancellationToken\);\s*\n\s*return new ConversationDetail/);
+  // What is kept for the evaluation set has no end date: the masked words only, never a stopped message.
+  const sample = service.slice(service.indexOf('public async Task<ConversationSample> SampleAsync'), service.indexOf('// ----- Keeping and deleting -----'));
+  assert.match(sample, /variables\["message"\] = chosen\.MaskedText;/);
+  assert.match(sample, /History\(\[[^\n]*\], masked: true\)/);
+  assert.match(sample, /Any\(Stopping\.Contains\)\)\s*\n\s*throw/);
+  assert.doesNotMatch(sample, /SubjectUserId|InstitutionId|\.Text\b/);
+  // The alert e-mail never carries the student's words.
+  assert.doesNotMatch(service.slice(service.indexOf('public async Task<int> MailAlertsAsync(CancellationToken'), service.indexOf('// ----- Settings -----')), /\.Text\b|MaskedText/);
+
+  const endpoints = read('services/ai-service/Ai.API/AiEndpoints.cs');
+  for (const route of ['admin.MapPut("/retention"', 'admin.MapGet("/access-log"', 'admin.MapPut("/conversation-settings"', 'admin.MapPut("/institutions/{institutionId:guid}"'])
+    assert.ok(endpoints.includes(route), `${route} belongs to the system admin.`);
+  for (const route of ['prompts.MapGet("/conversations"', 'prompts.MapPost("/retention/postpone"', 'prompts.MapPost("/alerts/{id:guid}/review"',
+    'services.MapPost("/conversations"', 'services.MapPost("/conversations/{id:guid}/messages"'])
+    assert.ok(endpoints.includes(route), `${route} is missing.`);
+
+  // The erasure chain: ai-service answers, Identity waits for it where it runs, and the deletion switch is not consulted.
+  const messaging = read('services/ai-service/Ai.API/AiJobWorker.cs');
+  assert.match(messaging, /class AiErasureExecutionConsumer[\s\S]*?conversations\.EraseSubjectAsync\(/);
+  assert.match(messaging, /ServiceName = "Ai"/);
+  const erase = service.slice(service.indexOf('public async Task<int> EraseSubjectAsync'), service.indexOf('private async Task<AiSettings> TrackedSettingsAsync'));
+  assert.doesNotMatch(erase, /RetentionEnabled|DeleteAfter/);
+  assert.match(read('services/identity-service/Identity.Application/DataSubjectRequests/DataSubjectRequestUseCases.cs'), /\.Concat\(aiEnabled \? \["Ai"\] : Array\.Empty<string>\(\)\)/);
+  for (const file of ['docker-compose.ai.yml', 'docker-compose.ai.production.yml']) assert.match(read(file), /identity-service:\n    environment:\n      (- )?Ai__Enabled/);
+
+  // Staff e-mails are laid out and sent by notification-service on its own queue.
+  assert.match(read('services/notification-service/Notification.API/Messaging/NotificationReceiveEndpoints.cs'), /new\("platform-staff-email", typeof\(PlatformStaffEmailConsumer\)\)/);
+  const tutor = JSON.parse(read('services/ai-service/Ai.Infrastructure/Seed/uses.json')).find(use => use.key === 'learning.tutor');
+  assert.deepEqual([tutor.ownerService, tutor.dataClass, tutor.defaultRoute], ['learning', 'D2', 'Local']);
+  assert.match(read('clients/admin-panel/src/app/features/ai/ai.routes.ts'), /path: 'konusmalar'[^\n]*permissions: AI_PROMPT_PERMISSIONS/);
+});
