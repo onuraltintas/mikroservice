@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Learning.Application;
 using Learning.Domain;
 using Microsoft.EntityFrameworkCore;
@@ -9,16 +10,11 @@ namespace Learning.Infrastructure;
 /// reports with the editors' queue. A teacher's item opens only to the students of their classes who hold a seat of the
 /// teacher's package (where billing is on).
 /// </summary>
-public sealed class TeacherContentService(LearningDbContext db, IContentCatalog content, TeacherSeatService seats, TimeProvider clock) : ITeacherContent
+public sealed class TeacherContentService(LearningDbContext db, IContentCatalog content, TeacherSeatService seats, ILearningNotifier notifier,
+    TimeProvider clock) : ITeacherContent
 {
-    public async Task<IReadOnlyList<TeacherWrittenItem>> TopicItemsAsync(Guid studentId, Guid topicId, CancellationToken cancellationToken)
-    {
-        var teachers = await TeachersAsync(studentId, cancellationToken);
-        if (teachers.Count == 0) return [];
-        var items = await content.TeacherItemsAsync(topicId, teachers.Keys.ToArray(), cancellationToken);
-        return items.Where(item => teachers.ContainsKey(item.TeacherId))
-            .Select(item => new TeacherWrittenItem(item.ContentId, item.VersionNo, item.Type, item.Title, teachers[item.TeacherId])).ToArray();
-    }
+    public async Task<IReadOnlyList<TeacherWrittenItem>> TopicItemsAsync(Guid studentId, Guid topicId, CancellationToken cancellationToken) =>
+        (await ItemsAsync(studentId, topicId, cancellationToken)).Select(row => row.View).ToArray();
 
     public async Task<TeacherItemDelivery?> OpenAsync(Guid studentId, Guid topicId, Guid contentId, CancellationToken cancellationToken)
     {
@@ -27,15 +23,81 @@ public sealed class TeacherContentService(LearningDbContext db, IContentCatalog 
         var delivered = await content.GetAsync(item.ContentId, item.VersionNo, cancellationToken);
         if (delivered is null) return null;
         var media = await content.MediaAsync(item.ContentId, item.VersionNo, cancellationToken);
-        return new TeacherItemDelivery(topicId, delivered, media?.Assets ?? Array.Empty<ContentMediaLink>());
+        var answer = await db.TeacherAnswers.AsNoTracking().FirstOrDefaultAsync(row => row.StudentId == studentId && row.ContentId == contentId, cancellationToken);
+        return new TeacherItemDelivery(topicId, delivered, media?.Assets ?? Array.Empty<ContentMediaLink>(), answer is null ? null : Mine(answer));
     }
 
     public async Task<TeacherAnswerCheck?> CheckAsync(Guid studentId, Guid topicId, Guid contentId, TeacherAnswerRequest request, CancellationToken cancellationToken)
     {
-        var item = (await TopicItemsAsync(studentId, topicId, cancellationToken)).FirstOrDefault(row => row.ContentId == contentId);
-        if (item is null || item.Type != "Question" || request.Response.ValueKind != System.Text.Json.JsonValueKind.Object) return null;
+        var found = (await ItemsAsync(studentId, topicId, cancellationToken)).FirstOrDefault(row => row.View.ContentId == contentId);
+        if (found.View is not { } item || item.Type != "Question" || request.Response.ValueKind != JsonValueKind.Object) return null;
+        var answer = await db.TeacherAnswers.FirstOrDefaultAsync(row => row.StudentId == studentId && row.ContentId == contentId, cancellationToken);
+        if (answer?.GradedAt is not null)
+            throw new EduPlatform.Shared.Kernel.Exceptions.BusinessRuleException("Learning.AnswerGraded", "Öğretmenin bu cevabı değerlendirdi; artık değiştirilemez.");
         var score = await content.ScoreAsync(item.ContentId, item.VersionNo, request.Response, null, record: false, cancellationToken);
-        return score is null ? null : new TeacherAnswerCheck(score.Score, score.Max, score.NeedsManual, !score.NeedsManual && score.Max > 0 && score.Score >= score.Max);
+        if (score is null) return null;
+        if (answer is null) db.TeacherAnswers.Add(answer = TeacherItemAnswer.Start(studentId, found.TeacherId, topicId, contentId));
+        answer.Answer(item.VersionNo, item.Title, request.Response.GetRawText(), score.Score, score.Max, score.NeedsManual, clock.GetUtcNow().UtcDateTime);
+        await db.SaveChangesAsync(cancellationToken);
+        return new TeacherAnswerCheck(score.Score, score.Max, score.NeedsManual, answer.Correct);
+    }
+
+    public async Task<IReadOnlyList<TeacherAnswerRow>> AnswersAsync(Guid teacherId, bool pending, CancellationToken cancellationToken)
+    {
+        var query = db.TeacherAnswers.AsNoTracking().Where(row => row.TeacherId == teacherId);
+        if (pending) query = query.Where(row => row.NeedsManual && row.GradedAt == null);
+        var rows = await query.OrderByDescending(row => row.AnsweredAt).Take(500).ToListAsync(cancellationToken);
+        var names = await NamesAsync(teacherId, rows.Select(row => row.StudentId).Distinct().ToArray(), cancellationToken);
+        return rows.Select(row => Row(row, names)).ToArray();
+    }
+
+    public async Task<TeacherAnswerRow?> GradeAsync(Guid teacherId, Guid answerId, GradeAnswerRequest request, CancellationToken cancellationToken)
+    {
+        var answer = await db.TeacherAnswers.FirstOrDefaultAsync(row => row.Id == answerId && row.TeacherId == teacherId, cancellationToken);
+        if (answer is null) return null;
+        answer.Grade(request.Percent, request.Note, clock.GetUtcNow().UtcDateTime);
+        await db.SaveChangesAsync(cancellationToken);
+        await notifier.NotifyAsync([answer.StudentId], "teacher-answer-graded", "Öğretmenin cevabını değerlendirdi: " + answer.Title,
+            $"Puanın %{request.Percent}.", $"/icerik/{answer.ContentId}?ogretmen={answer.TopicId}", cancellationToken);
+        return Row(answer, await NamesAsync(teacherId, [answer.StudentId], cancellationToken));
+    }
+
+    private async Task<IReadOnlyList<(TeacherWrittenItem View, Guid TeacherId)>> ItemsAsync(Guid studentId, Guid topicId, CancellationToken cancellationToken)
+    {
+        var teachers = await TeachersAsync(studentId, cancellationToken);
+        if (teachers.Count == 0) return [];
+        var items = await content.TeacherItemsAsync(topicId, teachers.Keys.ToArray(), cancellationToken);
+        return items.Where(item => teachers.ContainsKey(item.TeacherId))
+            .Select(item => (new TeacherWrittenItem(item.ContentId, item.VersionNo, item.Type, item.Title, teachers[item.TeacherId]), item.TeacherId)).ToArray();
+    }
+
+    /// <summary>The students' names as they joined the teacher's classes.</summary>
+    private async Task<Dictionary<Guid, string>> NamesAsync(Guid teacherId, Guid[] studentIds, CancellationToken cancellationToken)
+    {
+        var members = await (from member in db.ClassMembers.AsNoTracking() join klass in db.Classes.AsNoTracking() on member.ClassId equals klass.Id
+                             where klass.OwnerId == teacherId && studentIds.Contains(member.StudentId)
+                             select new { member.StudentId, member.DisplayName }).ToListAsync(cancellationToken);
+        return members.GroupBy(row => row.StudentId).ToDictionary(group => group.Key, group => group.First().DisplayName);
+    }
+
+    private static MyTeacherAnswer Mine(TeacherItemAnswer answer)
+    {
+        using var document = JsonDocument.Parse(answer.Response);
+        return new MyTeacherAnswer(document.RootElement.Clone(), answer.NeedsManual, answer.Correct, answer.Attempts, answer.AnsweredAt,
+            answer.GradePercent, answer.GradeNote, answer.GradedAt);
+    }
+
+    private static TeacherAnswerRow Row(TeacherItemAnswer answer, Dictionary<Guid, string> names) => new(answer.Id, answer.ContentId, answer.Title,
+        answer.StudentId, names.GetValueOrDefault(answer.StudentId, "Öğrenci"), answer.NeedsManual, answer.Correct, answer.FirstCorrect, answer.Attempts,
+        answer.AnsweredAt, answer.NeedsManual ? Written(answer.Response) : null, answer.GradePercent, answer.GradeNote, answer.GradedAt);
+
+    /// <summary>The words of an open-ended answer (the text of each part).</summary>
+    private static string Written(string response)
+    {
+        using var document = JsonDocument.Parse(response);
+        return document.RootElement.TryGetProperty("parts", out var parts) && parts.ValueKind == JsonValueKind.Object
+            ? string.Join("\n\n", parts.EnumerateObject().Where(part => part.Value.ValueKind == JsonValueKind.String).Select(part => part.Value.GetString()))
+            : "";
     }
 
     public async Task<ReportView> ReportAsync(Guid studentId, ReportRequest request, CancellationToken cancellationToken)

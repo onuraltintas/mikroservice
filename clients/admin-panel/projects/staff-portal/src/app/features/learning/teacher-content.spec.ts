@@ -65,6 +65,7 @@ describe('İçeriklerim', () => {
     http.expectOne(`${base}/items`).flush({ items: [row], total: 1 });
     expect(c.editing()).toBeNull();
     expect(c.message()).toContain('Yayımlandı');
+    http.match('/api/learning/v1/teacher/item-answers').forEach(request => request.flush([]));
     http.verify();
   });
 
@@ -98,6 +99,7 @@ describe('İçeriklerim', () => {
     fixture.detectChanges();
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('Yayında');
     expect(c.message()).toContain('Yayımlandı');
+    http.match('/api/learning/v1/teacher/item-answers').forEach(request => request.flush([]));
     http.verify();
   });
 });

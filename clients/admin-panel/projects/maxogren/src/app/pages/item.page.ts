@@ -53,12 +53,17 @@ const REPORT_EVERY_MS = 30_000;
             @case ('H5P') { @if (sandboxUrl(); as url) { <iframe class="activity" [src]="url" sandbox="allow-scripts" title="Etkileşimli etkinlik"></iframe> } }
             @case ('Question') {
               <div class="reading">
-                <mo-question [value]="body()" [responses]="answers()" key="tq" [resolve]="resolver" (changed)="answers.set($event); check.set(null)" />
+                <mo-question [value]="body()" [responses]="answers()" key="tq" [resolve]="resolver" [readonly]="!!grade()" (changed)="answers.set($event); check.set(null)" />
                 @if (ogretmen()) {
-                  <div class="row actions"><button type="button" class="primary" [disabled]="checking() || !answered()" (click)="checkAnswer(it)">Cevabımı kontrol et</button></div>
-                  @if (check(); as c) {
-                    <p role="status" [class.ok]="c.correct" [class.alert]="!c.correct && !c.needsManual" data-testid="answer-check">
-                      {{ c.needsManual ? 'Bu soruyu öğretmenin değerlendirir. Cevabını ona gösterebilirsin.' : c.correct ? 'Doğru!' : 'Olmadı. Bir daha düşün ve yeniden dene.' }}</p>
+                  @if (grade(); as g) {
+                    <div class="ok" role="status" data-testid="answer-grade"><strong>Öğretmenin değerlendirdi: %{{ g.gradePercent }}</strong>
+                      @if (g.gradeNote) { <p>{{ g.gradeNote }}</p> }</div>
+                  } @else {
+                    <div class="row actions"><button type="button" class="primary" [disabled]="checking() || !answered()" (click)="checkAnswer(it)">{{ manual() ? 'Cevabımı öğretmenime gönder' : 'Cevabımı kontrol et' }}</button></div>
+                    @if (check(); as c) {
+                      <p role="status" [class.ok]="c.correct || c.needsManual" [class.alert]="!c.correct && !c.needsManual" data-testid="answer-check">
+                        {{ c.needsManual ? 'Cevabın öğretmenine gitti. Değerlendirince bildirim alırsın; o zamana kadar değiştirip yeniden gönderebilirsin.' : c.correct ? 'Doğru!' : 'Olmadı. Bir daha düşün ve yeniden dene.' }}</p>
+                    }
                   }
                 }
               </div>
@@ -144,6 +149,10 @@ export class ItemPage {
   readonly check = signal<TeacherAnswerCheck | null>(null);
   readonly checking = signal(false);
   readonly answered = computed(() => Object.keys(this.answers()).length > 0);
+  /** An open-ended question: the answer goes to the teacher instead of being checked. */
+  readonly manual = computed(() => ((this.body()['parts'] as { interaction?: { type?: string } }[] | undefined) ?? []).some(part => part.interaction?.type === 'essay'));
+  /** The teacher's grade of the student's open-ended answer; the answer is closed once it is there. */
+  readonly grade = computed(() => { const mine = this.item()?.answer; return mine?.gradedAt ? mine : null; });
   readonly reported = signal(false);
   readonly reasons = REPORT_REASONS;
   reportReason = ''; reportNote = '';
@@ -288,7 +297,11 @@ export class ItemPage {
     this.lastReport = Date.now();
     const teacherTopic = this.ogretmen();
     if (teacherTopic) {
-      this.api.teacherItem(teacherTopic, id).subscribe({ next: it => this.item.set(it), error: e => this.error.set(problem(e, 'İçerik açılamadı.')) });
+      this.api.teacherItem(teacherTopic, id).subscribe({ next: it => {
+        this.item.set(it);
+        // What the student answered before comes back with how it was scored.
+        if (it.answer) { this.answers.set((it.answer.response.parts ?? {}) as Responses); this.check.set({ score: 0, max: 0, needsManual: it.answer.needsManual, correct: it.answer.correct }); }
+      }, error: e => this.error.set(problem(e, 'İçerik açılamadı.')) });
       return;
     }
     this.api.item(id).subscribe({

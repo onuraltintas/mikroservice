@@ -485,7 +485,7 @@ public sealed class TopicPackageTests : IAsyncLifetime
         await Json(await Student(member).PostAsJsonAsync("/api/learning/v1/classes/join", new { code = created.GetProperty("code").GetString() }), HttpStatusCode.OK);
 
         var listed = await Json(await Student(member).GetAsync($"/api/learning/v1/topics/{FakeCurriculum.Fractions}/teacher-items"), HttpStatusCode.OK);
-        Assert.Equal(2, listed.GetArrayLength());
+        Assert.Equal(3, listed.GetArrayLength());
         var item = listed.EnumerateArray().Single(row => row.GetProperty("type").GetString() == "Lesson");
         Assert.Equal(("Öğretmenin notu", "7-C Fen"), (item.GetProperty("title").GetString(), item.GetProperty("className").GetString()));
         // A teacher's question is checked on the content service; a lesson page has nothing to check; a stranger gets nothing.
@@ -499,6 +499,38 @@ public sealed class TopicPackageTests : IAsyncLifetime
         Assert.Empty((await Json(await Student(stranger).GetAsync($"/api/learning/v1/topics/{FakeCurriculum.Fractions}/teacher-items"), HttpStatusCode.OK)).EnumerateArray());
         Assert.Equal(HttpStatusCode.OK, (await Student(member).GetAsync($"/api/learning/v1/topics/{FakeCurriculum.Fractions}/teacher-items/{FakeContent.TeacherNote}")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await Student(stranger).GetAsync($"/api/learning/v1/topics/{FakeCurriculum.Fractions}/teacher-items/{FakeContent.TeacherNote}")).StatusCode);
+
+        // The answers are kept for the teacher: the latest one, the number of tries and whether the first try was right.
+        var essayPath = $"/api/learning/v1/topics/{FakeCurriculum.Fractions}/teacher-items/{FakeContent.TeacherEssay}";
+        var sent = await Json(await Student(member).PostAsJsonAsync(essayPath + "/check", new { response = new { parts = new { a = "Kesir bir bütünün parçasıdır." } } }), HttpStatusCode.OK);
+        Assert.True(sent.GetProperty("needsManual").GetBoolean());
+        var mine = (await Json(await Student(member).GetAsync(essayPath), HttpStatusCode.OK)).GetProperty("answer");
+        Assert.Equal("Kesir bir bütünün parçasıdır.", mine.GetProperty("response").GetProperty("parts").GetProperty("a").GetString());
+        Assert.Equal(JsonValueKind.Null, mine.GetProperty("gradedAt").ValueKind);
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await Student(member).GetAsync("/api/learning/v1/teacher/item-answers")).StatusCode);
+        Assert.Empty((await Json(await Teacher(Guid.NewGuid()).GetAsync("/api/learning/v1/teacher/item-answers"), HttpStatusCode.OK)).EnumerateArray());
+        var answers = await Json(await Teacher(teacherId).GetAsync("/api/learning/v1/teacher/item-answers"), HttpStatusCode.OK);
+        Assert.Equal(2, answers.GetArrayLength());
+        var solved = answers.EnumerateArray().Single(row => row.GetProperty("contentId").GetGuid() == FakeContent.TeacherQuestion);
+        Assert.Equal((2, true, false), (solved.GetProperty("attempts").GetInt32(), solved.GetProperty("firstCorrect").GetBoolean(), solved.GetProperty("correct").GetBoolean()));
+        var waiting = Assert.Single((await Json(await Teacher(teacherId).GetAsync("/api/learning/v1/teacher/item-answers?pending=true"), HttpStatusCode.OK)).EnumerateArray());
+        Assert.Equal(("Açıkla", "Kesir bir bütünün parçasıdır."), (waiting.GetProperty("title").GetString(), waiting.GetProperty("text").GetString()));
+
+        // The teacher grades the open-ended answer; an auto-scored one is not graded by hand, another teacher's answer is not found.
+        var gradePath = $"/api/learning/v1/teacher/item-answers/{waiting.GetProperty("id").GetGuid()}/grade";
+        Assert.Equal(HttpStatusCode.NotFound, (await Teacher(Guid.NewGuid()).PostAsJsonAsync(gradePath, new { percent = 80 })).StatusCode);
+        Assert.Contains("Learning.GradePercent", await (await Teacher(teacherId).PostAsJsonAsync(gradePath, new { percent = 120 })).Content.ReadAsStringAsync());
+        Assert.Contains("Learning.AnswerAutoScored", await (await Teacher(teacherId).PostAsJsonAsync(
+            $"/api/learning/v1/teacher/item-answers/{solved.GetProperty("id").GetGuid()}/grade", new { percent = 80 })).Content.ReadAsStringAsync());
+        var graded = await Json(await Teacher(teacherId).PostAsJsonAsync(gradePath, new { percent = 80, note = "İyi, bir örnek ekle." }), HttpStatusCode.OK);
+        Assert.Equal(80, graded.GetProperty("gradePercent").GetInt32());
+        Assert.Empty((await Json(await Teacher(teacherId).GetAsync("/api/learning/v1/teacher/item-answers?pending=true"), HttpStatusCode.OK)).EnumerateArray());
+        mine = (await Json(await Student(member).GetAsync(essayPath), HttpStatusCode.OK)).GetProperty("answer");
+        Assert.Equal((80, "İyi, bir örnek ekle."), (mine.GetProperty("gradePercent").GetInt32(), mine.GetProperty("gradeNote").GetString()));
+        // A graded answer is closed.
+        Assert.Contains("Learning.AnswerGraded", await (await Student(member).PostAsJsonAsync(essayPath + "/check",
+            new { response = new { parts = new { a = "Yeni cevap" } } })).Content.ReadAsStringAsync());
 
         Assert.Contains("Learning.ReportReason", await (await Student(member).PostAsJsonAsync("/api/learning/v1/reports",
             new { contentId = FakeContent.TeacherNote, versionNo = 1, reason = "Sebepsiz" })).Content.ReadAsStringAsync());
@@ -727,6 +759,7 @@ public sealed class TopicPackageTests : IAsyncLifetime
         /// <summary>ADR-004 L4.3: the teachers who wrote <see cref="TeacherNote"/> on the fractions topic.</summary>
         public static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, bool> Writers = new();
         public static readonly Guid TeacherQuestion = Guid.Parse("2e000000-0000-4000-8000-00000000000a");
+        public static readonly Guid TeacherEssay = Guid.Parse("2e000000-0000-4000-8000-00000000000b");
 
         public static readonly Guid Outcome = Guid.Parse("4e000000-0000-4000-8000-000000000001");
         /// <summary>ADR-004 L4.1: teacher libraries and whether they are closed.</summary>
@@ -748,7 +781,8 @@ public sealed class TopicPackageTests : IAsyncLifetime
         public Task<IReadOnlyList<ContentTeacherItem>> TeacherItemsAsync(Guid topicId, IReadOnlyCollection<Guid> teacherIds, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<ContentTeacherItem>>(topicId != FakeCurriculum.Fractions ? []
                 : teacherIds.Where(Writers.ContainsKey).SelectMany(id => new[] { new ContentTeacherItem(TeacherNote, 1, "Lesson", "Öğretmenin notu", id, DateTime.UtcNow),
-                    new ContentTeacherItem(TeacherQuestion, 1, "Question", "Öğretmenin sorusu", id, DateTime.UtcNow) }).ToArray());
+                    new ContentTeacherItem(TeacherQuestion, 1, "Question", "Öğretmenin sorusu", id, DateTime.UtcNow),
+                    new ContentTeacherItem(TeacherEssay, 1, "Question", "Açıkla", id, DateTime.UtcNow) }).ToArray());
 
         public Task<IReadOnlyList<ContentTopicItem>> ListTopicAsync(Guid topicId, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<ContentTopicItem>>(topicId == FakeCurriculum.Fractions
@@ -773,6 +807,8 @@ public sealed class TopicPackageTests : IAsyncLifetime
         public Task<ContentScore?> ScoreAsync(Guid contentId, int versionNo, JsonElement response, long? durationMs, bool record,
             CancellationToken cancellationToken)
         {
+            if (contentId == TeacherEssay)
+                return Task.FromResult<ContentScore?>(new(contentId, versionNo, 0, 1, true, [new("a", 0, 1, null, true)]));
             var right = response.GetProperty("parts").GetProperty("a").GetString() == "c0";
             return Task.FromResult<ContentScore?>(new(contentId, versionNo, right ? 1 : 0, 1, false, [new("a", right ? 1 : 0, 1, right, false)]));
         }

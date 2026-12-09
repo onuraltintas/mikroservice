@@ -1,0 +1,3 @@
+name=TeacherItemAnswers
+project=services/learning-service/Learning.Infrastructure/Learning.Infrastructure.csproj
+startup=services/learning-service/Learning.Infrastructure/Learning.Infrastructure.csproj
