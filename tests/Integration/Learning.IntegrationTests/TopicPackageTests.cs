@@ -36,6 +36,7 @@ public sealed class TopicPackageTests : IAsyncLifetime
             builder.UseSetting("JWT_AUDIENCE", LearningHostTests.Audience);
             builder.UseSetting("JWT_KEY_ID", "tests");
             builder.UseSetting("AllowedHosts", "*");
+            builder.UseSetting("Learning:Reminders", "false");
             builder.UseSetting("INTERNAL_SERVICE_API_KEY", LearningHostTests.ServiceKey);
             builder.ConfigureTestServices(services =>
             {
@@ -336,6 +337,10 @@ public sealed class TopicPackageTests : IAsyncLifetime
             classId, title = "Değişti", dueAt = DateTime.UtcNow.AddDays(7), allowLate = false, packageItemIds = new[] { video }
         })).Content.ReadAsStringAsync());
 
+        // ADR-004 L2.4: due within a day → one reminder, sent once (the assignment above is due in seven days).
+        await using (var scope = _factory.Services.CreateAsyncScope())
+            Assert.Equal(0, await scope.ServiceProvider.GetRequiredService<AssignmentService>().RemindAsync(CancellationToken.None));
+
         var mine = Assert.Single((await Json(await student.GetAsync("/api/learning/v1/assignments"), HttpStatusCode.OK)).EnumerateArray());
         Assert.Equal(("Kesirler ödevi", "8-A Matematik", 2, 0), (mine.GetProperty("title").GetString(), mine.GetProperty("className").GetString(),
             mine.GetProperty("items").GetInt32(), mine.GetProperty("itemsDone").GetInt32()));
@@ -357,6 +362,18 @@ public sealed class TopicPackageTests : IAsyncLifetime
             row.GetProperty("percent").GetDouble(), row.GetProperty("itemsDone").GetInt32()));
         var work = await Json(await teacher.GetAsync($"/api/learning/v1/teacher/assignments/{assignmentId}/students/{studentId}"), HttpStatusCode.OK);
         Assert.Single(work.GetProperty("answers").EnumerateArray());
+
+        var soon = await Json(await teacher.PostAsJsonAsync("/api/learning/v1/teacher/assignments", new
+        {
+            classId, title = "Yarına kadar", dueAt = DateTime.UtcNow.AddHours(12), allowLate = true, packageItemIds = new[] { video }
+        }), HttpStatusCode.OK);
+        await Json(await teacher.PostAsync($"/api/learning/v1/teacher/assignments/{soon.GetProperty("id").GetGuid()}/publish", null), HttpStatusCode.OK);
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var reminders = scope.ServiceProvider.GetRequiredService<AssignmentService>();
+            Assert.Equal(1, await reminders.RemindAsync(CancellationToken.None));
+            Assert.Equal(0, await reminders.RemindAsync(CancellationToken.None));
+        }
 
         // Another teacher sees nothing of it; a student outside the class does not get the items.
         var other = Teacher(Guid.NewGuid());

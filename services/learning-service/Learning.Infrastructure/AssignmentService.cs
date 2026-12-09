@@ -10,7 +10,7 @@ namespace Learning.Infrastructure;
 /// their own classes; a student only their own work. The test answers stay in the test sessions; an assignment adds up
 /// the sessions solved for it.
 /// </summary>
-public sealed class AssignmentService(LearningDbContext db, ICurriculumTree curriculum, TestService tests, TimeProvider clock)
+public sealed class AssignmentService(LearningDbContext db, ICurriculumTree curriculum, TestService tests, TimeProvider clock, ILearningNotifier notifier)
     : ITeacherAssignments, IStudentAssignments
 {
     public const int MaxClassesPerTeacher = 200;
@@ -143,6 +143,9 @@ public sealed class AssignmentService(LearningDbContext db, ICurriculumTree curr
             if (!await db.AssignmentRecipients.AnyAsync(row => row.AssignmentId == assignment.Id && row.StudentId == student, cancellationToken))
                 db.AssignmentRecipients.Add(AssignmentRecipient.Assign(assignment.Id, student, Now));
         await db.SaveChangesAsync(cancellationToken);
+        var recipients = students.Where(members.Contains).Distinct().ToArray();
+        await notifier.NotifyAsync(recipients, "assignment", "Yeni ödev: " + assignment.Title,
+            $"Son gün {Turkish(assignment.DueAt)}. Ödevlerim'den açabilirsin.", $"/odev/{assignment.Id}", cancellationToken);
         return await ViewAsync(assignment, cancellationToken);
     }
 
@@ -199,6 +202,8 @@ public sealed class AssignmentService(LearningDbContext db, ICurriculumTree curr
             throw new BusinessRuleException("Learning.GradingIncomplete", "Puanlanmamış açık uçlu cevap kaldı. Hepsini puanlayın.");
         recipient.Grade(sessions.Sum(session => session.Score), Math.Max(sessions.Sum(session => session.Max), 0), request.Note, Now);
         await db.SaveChangesAsync(cancellationToken);
+        await notifier.NotifyAsync([studentId], "assignment-graded", "Ödevin değerlendirildi: " + assignment.Title,
+            recipient.Percent is { } percent ? $"Başarın %{Math.Round(percent)}." : "Öğretmeninin notunu ödevde görebilirsin.", $"/odev/{assignment.Id}", cancellationToken);
         return (await RecipientRowsAsync(assignment, studentId, cancellationToken)).FirstOrDefault();
     }
 
@@ -322,6 +327,35 @@ public sealed class AssignmentService(LearningDbContext db, ICurriculumTree curr
             await db.AssignmentRecipients.Where(row => row.AssignmentId == assignment.Id).ExecuteDeleteAsync(cancellationToken);
             foreach (var student in students.Distinct()) db.AssignmentRecipients.Add(AssignmentRecipient.Assign(assignment.Id, student, Now));
         }
+    }
+
+    /// <summary>"12 Ara 2026 18:00" in Turkey's time.</summary>
+    internal static string Turkish(DateTime utc)
+    {
+        var zone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Istanbul");
+        return TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), zone)
+            .ToString("d MMM yyyy HH:mm", System.Globalization.CultureInfo.GetCultureInfo("tr-TR"));
+    }
+
+    /// <summary>ADR-004 L2.4: one notice a day before the due time to the students who have not handed in.</summary>
+    public async Task<int> RemindAsync(CancellationToken cancellationToken)
+    {
+        var now = Now;
+        var soon = now.AddHours(24);
+        var due = await (from recipient in db.AssignmentRecipients
+                         join assignment in db.Assignments on recipient.AssignmentId equals assignment.Id
+                         where assignment.Status == AssignmentStatus.Published && recipient.Status == RecipientStatus.Assigned
+                             && recipient.ReminderSentAt == null && assignment.DueAt > now && assignment.DueAt <= soon
+                         select new { recipient, assignment.Id, assignment.Title, assignment.DueAt }).Take(500).ToListAsync(cancellationToken);
+        foreach (var group in due.GroupBy(row => row.Id))
+        {
+            var first = group.First();
+            await notifier.NotifyAsync(group.Select(row => row.recipient.StudentId).ToArray(), "assignment-due", "Son gün yaklaşıyor: " + first.Title,
+                $"Teslim {Turkish(first.DueAt)}.", $"/odev/{first.Id}", cancellationToken);
+            foreach (var row in group) row.recipient.Reminded(now);
+        }
+        await db.SaveChangesAsync(cancellationToken);
+        return due.Count;
     }
 
     private static DateTime? Utc(DateTime? value) => value switch

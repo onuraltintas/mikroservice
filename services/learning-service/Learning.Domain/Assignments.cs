@@ -192,6 +192,10 @@ public sealed class AssignmentRecipient
     public bool NeedsGrading { get; private set; }
     public string? TeacherNote { get; private set; }
     public DateTime? GradedAt { get; private set; }
+    /// <summary>ADR-004 L2.4: when the "son gün yaklaşıyor" notice went out (once).</summary>
+    public DateTime? ReminderSentAt { get; private set; }
+
+    public void Reminded(DateTime now) => ReminderSentAt ??= now;
 
     public double? Percent => Max is > 0 ? Math.Round(100 * (Score ?? 0) / Max.Value, 1) : null;
 
