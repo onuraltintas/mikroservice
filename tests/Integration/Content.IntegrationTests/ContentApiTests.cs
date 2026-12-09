@@ -382,6 +382,36 @@ public sealed class ContentApiTests : IAsyncLifetime
         Assert.Contains("Package.WrongKind", await wrong.Content.ReadAsStringAsync());
     }
 
+    // ADR-002 F5: the learning service reads published versions without answers and has answers scored here; the studio sees the statistics.
+    [Fact]
+    public async Task The_learning_service_gets_answerless_questions_scores_on_the_server_and_feeds_item_statistics()
+    {
+        var admin = Client("SystemAdmin");
+        var (id, version) = await PublishedQuestionAsync(admin, "Kesir sorusu");
+        var service = Client(null);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await service.GetAsync($"/internal/content/v1/items/{id}/versions/{version}")).StatusCode);
+        service.DefaultRequestHeaders.Add("X-Internal-Service-Key", "content-tests-internal-service-key-0123456789");
+
+        var delivered = await Json(await service.GetAsync($"/internal/content/v1/items/{id}/versions/{version}"), HttpStatusCode.OK);
+        Assert.DoesNotContain("\"correct\"", delivered.GetProperty("body").GetRawText());
+        Assert.Equal(HttpStatusCode.NotFound, (await service.GetAsync($"/internal/content/v1/items/{id}/versions/9")).StatusCode);
+
+        async Task<JsonElement> Answer(string choice, long ms) => await Json(await service.PostAsJsonAsync("/internal/content/v1/score", new
+        {
+            contentId = id, versionNo = version, durationMs = ms, response = new { parts = new Dictionary<string, object> { ["a"] = choice } }
+        }), HttpStatusCode.OK);
+        Assert.Equal(1.0, (await Answer("c0", 30_000)).GetProperty("score").GetDouble());
+        Assert.Equal(0.0, (await Answer("c1", 50_000)).GetProperty("score").GetDouble());
+        await Answer("c0", 40_000);
+
+        var stats = await Json(await admin.GetAsync($"/api/content/v1/items/{id}/statistics"), HttpStatusCode.OK);
+        var first = stats[0];
+        Assert.Equal(3, first.GetProperty("attempts").GetInt32());
+        Assert.Equal(0.6667, first.GetProperty("difficulty").GetDouble());
+        Assert.Equal(40.0, first.GetProperty("meanSeconds").GetDouble());
+        Assert.Equal(2, first.GetProperty("choiceCounts").GetProperty("a:c0").GetInt32());
+    }
+
     private static byte[] Workbook(params string[][] rows)
     {
         using var stream = new MemoryStream();

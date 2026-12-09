@@ -30,6 +30,12 @@ test('the service keeps everything but health for the system admin', () => {
   assert.equal([...endpoints.matchAll(/\bapp\.Map(Get|Post|Put|Delete)\(/g)].length, 0, 'Every endpoint hangs off the admin group.');
 });
 
+test('ADR-002 F5: the learning service reaches its routes only with the service key', () => {
+  const learning = read('services/content-service/Content.API/LearningEndpoints.cs');
+  assert.match(learning, /MapGroup\(Prefix\)\.AllowAnonymous\(\)\.AddEndpointFilter\([\s\S]*?InternalServiceAuthentication\.IsValid\([\s\S]*?Results\.Unauthorized\(\)/);
+  assert.match(learning, /Prefix = "\/internal\/content\/v1"/);
+});
+
 test('ADR-002 F4: the sandbox is the one visitor route, and only with a signed token on the sandbox host', () => {
   const sandbox = read('services/content-service/Content.API/SandboxEndpoints.cs');
   assert.equal((sandbox.match(/AllowAnonymous\(\)/g) ?? []).length, 1);

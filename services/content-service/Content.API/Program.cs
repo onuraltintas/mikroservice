@@ -61,6 +61,7 @@ if (workerOnly)
 builder.Services.AddScoped<IQuestionImports, QuestionImports>();
 builder.Services.AddScoped<IAssessmentTemplates, AssessmentTemplates>();
 builder.Services.AddScoped<IAssessmentAssembly, AssessmentAssembly>();
+builder.Services.AddScoped<IContentDelivery, ContentDelivery>();
 builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(options => options.MultipartBodyLengthLimit = ContentEndpoints.MaxUploadBytes);
 // The curriculum lives in curriculum-service only; this service asks it (ADR-003 amendment, 07.12.2026).
 InternalServiceAuthentication.ValidateConfiguration(builder.Configuration);
@@ -93,6 +94,7 @@ app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => fa
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") }).AllowAnonymous();
 app.MapContentEndpoints();
 app.MapSandboxEndpoints();
+app.MapLearningEndpoints();
 app.Run();
 
 public partial class Program { }

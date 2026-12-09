@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { firstValueFrom } from 'rxjs';
-import { BodyIssue, Classification, ContentItem, ContentMe, ContentItemRow, ContentStatus, ContentStudioService, ItemAction, JsonDoc, STATUS_LABELS, emptyClassification } from './content-studio.service';
+import { BodyIssue, Classification, ContentItem, ContentMe, ContentItemRow, ContentStatus, ContentStudioService, ItemAction, ItemStatistic, JsonDoc, STATUS_LABELS, emptyClassification } from './content-studio.service';
 import { RichTextComponent, RichViewComponent, slotsOf } from './rich-text';
 import { INTERACTIONS, Interaction, InteractionEditorComponent, newInteraction, slotKind } from './interaction-editor';
 import { ClassificationPickerComponent } from './classification-picker';
@@ -20,7 +20,7 @@ type Part = { id: string; points: number; prompt?: JsonDoc; interaction: Interac
 type Parameter = { name: string; min: number; max: number; step: number };
 type QuestionBody = { stem: JsonDoc; parts: Part[]; solution?: JsonDoc; hint?: JsonDoc; stimulus?: { contentId: string; versionNo: number };
   parameters?: Parameter[] } & Record<string, unknown>;
-type Tab = 'question' | 'classification' | 'details' | 'history';
+type Tab = 'question' | 'classification' | 'details' | 'history' | 'stats';
 
 /**
  * ADR-002 F1: the question editor. Decisions of 07.12.2026: changes are saved only with "Kaydet" and are kept in the
@@ -162,6 +162,22 @@ type Tab = 'question' | 'classification' | 'details' | 'history';
             @if (me()?.canAuthor) { <div class="row"><span class="spacer"></span><button type="submit" class="primary" [disabled]="busy()">Bilgileri kaydet</button></div> }
           </form>
         }
+        @case ('stats') {
+          <div class="card">
+            <p class="muted">Öğrenme servisinin puanlattığı yanıtlardan: güçlük indeksi (p) doğru yanıt payıdır (0 zor, 1 kolay); 0,3–0,8 arası çoğu sınav için uygundur.
+              Şık dağılımı çeldiricilerin işe yarayıp yaramadığını gösterir.</p>
+            @for (st of stats(); track st.versionNo) {
+              <h3>Sürüm {{ st.versionNo }}</h3>
+              <p>{{ st.attempts }} yanıt · p = {{ st.difficulty ?? '—' }} · tam doğru {{ st.correctCount }}{{ st.manualCount ? ' · elle puanlanacak ' + st.manualCount : '' }}{{ st.meanSeconds ? ' · ort. ' + st.meanSeconds + ' sn' : '' }}</p>
+              @if (choiceRows(st).length) {
+                <table><thead><tr><th scope="col">Şık</th><th scope="col">Seçilme</th><th scope="col"></th></tr></thead><tbody>
+                  @for (c of choiceRows(st); track c.key) { <tr><td>{{ c.key }}</td><td class="num">{{ c.count }} (%{{ c.share }})</td>
+                    <td><span class="bar" [style.width.%]="c.share" aria-hidden="true"></span></td></tr> }
+                </tbody></table>
+              }
+            } @empty { <p>Henüz yanıt yok. Soru yayımlanıp öğrencilere gittiğinde istatistik burada görünür.</p> }
+          </div>
+        }
         @case ('history') {
           <div class="card"><table><thead><tr><th scope="col">Sürüm</th><th scope="col">Durum</th><th scope="col">Oluşturuldu</th><th scope="col">İncelemeye gönderildi</th>
             <th scope="col">İncelendi</th><th scope="col">Yayımlandı</th><th scope="col">İnceleme notu</th></tr></thead><tbody>
@@ -198,7 +214,7 @@ type Tab = 'question' | 'classification' | 'details' | 'history';
     .preview{position:sticky;top:1rem;max-height:calc(100vh - 2rem);overflow:auto}
     @media (max-width: 1100px){.split{grid-template-columns:minmax(0,1fr)}.preview{position:static;max-height:none}}
     .notice{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}.review{position:sticky;bottom:0;z-index:1;background:var(--ui-surface,#fff)}
-    [inert]{opacity:.7}.pick{list-style:none;padding:0;display:grid;gap:.25rem;max-height:14rem;overflow:auto}.pick button{width:100%;justify-content:flex-start}
+    [inert]{opacity:.7}.bar{display:inline-block;height:.6rem;background:var(--ui-brand);border-radius:.2rem}.pick{list-style:none;padding:0;display:grid;gap:.25rem;max-height:14rem;overflow:auto}.pick button{width:100%;justify-content:flex-start}
     .params{display:grid;grid-template-columns:6rem repeat(3,minmax(0,1fr)) auto;gap:.4rem;margin:.25rem 0}
     .stimulus{border-left:3px solid var(--ui-brand-soft);padding-left:.75rem;margin-bottom:.75rem}
     .numbered .rv{counter-reset:line}.numbered .rv>p{counter-increment:line;position:relative;padding-left:2.2rem}
@@ -224,7 +240,7 @@ export class ContentEditorPage implements OnInit {
   readonly tab = signal<Tab>('question');
   readonly restorable = signal<{ revision: number; body: unknown; savedAt: string } | null>(null);
   readonly interactions = INTERACTIONS;
-  readonly tabs: [Tab, string][] = [['question', 'Soru'], ['classification', 'Sınıflandırma'], ['details', 'Bilgiler'], ['history', 'Sürümler']];
+  readonly tabs: [Tab, string][] = [['question', 'Soru'], ['classification', 'Sınıflandırma'], ['details', 'Bilgiler'], ['history', 'Sürümler'], ['stats', 'İstatistik']];
   details = { title: '', sourceKind: 'Original', sourceUrl: '' as string | null, license: '' as string | null };
   note = '';
   private id = '';
@@ -242,6 +258,7 @@ export class ContentEditorPage implements OnInit {
   readonly stimulusDoc = signal<unknown>(null);
   readonly parameterNames = computed(() => (this.question()?.parameters ?? []).map(p => p.name).filter(Boolean));
   readonly formTitles = signal<Record<string, string>>({});
+  readonly stats = signal<ItemStatistic[]>([]);
   readonly formSummary = computed(() => {
     const b = this.body() as { sections?: { items?: unknown[] }[]; timeLimitMinutes?: number } | null;
     const sections = b?.sections ?? []; const count = sections.reduce((n, s) => n + (s.items?.length ?? 0), 0);
@@ -331,6 +348,11 @@ export class ContentEditorPage implements OnInit {
     this.studio.preview(link.contentId, false, link.versionNo).pipe(takeUntilDestroyed(this.destroy)).subscribe({
       next: p => { this.stimulusDoc.set(p.body['content'] ?? null); this.stimulusTitle.set(p.title); }, error: () => this.stimulusDoc.set(null)
     });
+  }
+
+  choiceRows(st: ItemStatistic) {
+    const total = Object.values(st.choiceCounts).reduce((a, b) => a + b, 0) || 1;
+    return Object.entries(st.choiceCounts).sort((a, b) => a[0].localeCompare(b[0])).map(([key, count]) => ({ key, count, share: Math.round(count * 100 / total) }));
   }
 
   /** The titles of the questions in the saved form, for the editor's list. */
@@ -426,6 +448,8 @@ export class ContentEditorPage implements OnInit {
   private apply(item: ContentItem) {
     if (item.type === 'AssessmentForm') this.loadFormTitles(item.id);
     if (item.type === 'Lesson') this.loadLessonTitles(item.working.body);
+    if (item.type === 'Question' && item.publishedVersionNo)
+      this.studio.statistics(item.id).pipe(takeUntilDestroyed(this.destroy)).subscribe({ next: x => this.stats.set(x), error: () => undefined });
     this.item.set(item); this.body.set(item.working.body); this.dirty.set(false); this.loadStimulus();
     this.classification.set(item.classification.classification); this.classificationDirty.set(false);
     this.details = { title: item.title, sourceKind: item.sourceKind, sourceUrl: item.sourceUrl, license: item.license };

@@ -22,6 +22,7 @@ public sealed class ContentDbContext(DbContextOptions<ContentDbContext> options)
     public DbSet<AssessmentTemplate> Templates => Set<AssessmentTemplate>();
     public DbSet<MediaJob> MediaJobs => Set<MediaJob>();
     public DbSet<ContentPackage> Packages => Set<ContentPackage>();
+    public DbSet<ItemStatistic> ItemStatistics => Set<ItemStatistic>();
 
     /// <summary>The statuses of a version that is still open for editing or review; one per item at most.</summary>
     public const string OpenVersionFilter = "\"Status\" IN ('Draft', 'InReview', 'Approved')";
@@ -153,6 +154,17 @@ public sealed class ContentDbContext(DbContextOptions<ContentDbContext> options)
             entity.Property(package => package.MainLibrary).HasMaxLength(100);
             entity.Property(package => package.Title).HasMaxLength(200);
             entity.HasOne<ContentAsset>().WithOne().HasForeignKey<ContentPackage>(package => package.AssetId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // ADR-002 F5: item statistics per published question version.
+        modelBuilder.Entity<ItemStatistic>(entity =>
+        {
+            entity.ToTable("item_statistics");
+            entity.HasKey(stat => new { stat.ContentItemId, stat.VersionNo });
+            entity.Property(stat => stat.ChoiceCounts).HasColumnType("jsonb").IsRequired();
+            entity.Ignore(stat => stat.Difficulty);
+            entity.Ignore(stat => stat.MeanSeconds);
+            entity.HasOne<ContentItem>().WithMany().HasForeignKey(stat => stat.ContentItemId).OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

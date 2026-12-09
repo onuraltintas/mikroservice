@@ -112,6 +112,10 @@ public static class ContentEndpoints
 
         // F1 studio: the curriculum the place picker shows, read from curriculum-service with the shared client (authors are not
         // curriculum admins, so they read here rather than in the Müfredat section).
+        // F5 (09.12.2026): the studio's view of the item statistics.
+        studio.MapGet("/items/{id:guid}/statistics", (Guid id, IContentDelivery delivery, CancellationToken cancellationToken) =>
+            delivery.StatisticsAsync(id, cancellationToken));
+
         // F2 (09.12.2026): test and mock-exam templates (the admin keeps them), the pick from the published pool, and the booklet.
         studio.MapGet("/templates", (bool? all, IAssessmentTemplates templates, CancellationToken cancellationToken) =>
             templates.ListAsync(all ?? false, cancellationToken));
