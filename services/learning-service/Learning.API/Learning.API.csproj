@@ -10,6 +10,7 @@
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
     <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore" />
+    <PackageReference Include="MassTransit.RabbitMQ" />
     <ProjectReference Include="../Learning.Infrastructure/Learning.Infrastructure.csproj" />
     <ProjectReference Include="../../../shared/EduPlatform.Shared.Contracts/EduPlatform.Shared.Contracts.csproj" />
     <ProjectReference Include="../../../shared/EduPlatform.Shared.Infrastructure/EduPlatform.Shared.Infrastructure.csproj" />

@@ -262,6 +262,37 @@ public sealed class TopicPackageTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.NoContent, (await student.DeleteAsync($"/api/learning/v1/favorites/{favorite.GetProperty("id").GetGuid()}")).StatusCode);
     }
 
+    // ADR-004 L1.9: "Verilerimi indir" shows what is kept; the account-erasure chain deletes it and may run again.
+    [Fact]
+    public async Task A_students_data_is_exported_and_erased_with_the_account()
+    {
+        var (video, test) = await PublishedFractionsAsync();
+        var studentId = Guid.NewGuid();
+        _access.Scopes[studentId] = LearningAccessScope.FromEntitlements(["learning.lgs"]);
+        var student = Student(studentId);
+        await Json(await student.PostAsJsonAsync($"/api/learning/v1/items/{video}/study", new { positionSeconds = 10, secondsSpent = 30, completed = false }), HttpStatusCode.OK);
+        await Json(await student.PostAsJsonAsync("/api/learning/v1/notes", new { itemId = video, text = "Kişisel not" }), HttpStatusCode.OK);
+        var session = await Json(await student.PostAsync($"/api/learning/v1/items/{test}/tests", null), HttpStatusCode.OK);
+        await student.PutAsJsonAsync($"/api/learning/v1/tests/{session.GetProperty("id").GetGuid()}/answers/1", new { response = new { parts = new { a = "c0" } } });
+        var other = Guid.NewGuid();
+        _access.Scopes[other] = LearningAccessScope.FromEntitlements(["learning.lgs"]);
+        await Json(await Student(other).PostAsJsonAsync("/api/learning/v1/notes", new { itemId = video, text = "Başkasının notu" }), HttpStatusCode.OK);
+
+        var export = await Json(await student.GetAsync("/api/learning/v1/me/export"), HttpStatusCode.OK);
+        Assert.Equal("Kişisel not", Assert.Single(export.GetProperty("notes").EnumerateArray()).GetProperty("text").GetString());
+        Assert.Single(export.GetProperty("tests").EnumerateArray());
+        Assert.DoesNotContain("Başkasının notu", export.GetRawText());
+
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var privacy = scope.ServiceProvider.GetRequiredService<LearningPrivacy>();
+        var counts = await privacy.CountAsync(studentId, CancellationToken.None);
+        Assert.Equal((1, 1, 1, 1), (counts["StudyRecords"], counts["Notes"], counts["TestSessions"], counts["TopicProgress"]));
+        Assert.True(await privacy.EraseAsync(studentId, CancellationToken.None) >= 5);
+        Assert.All(await privacy.CountAsync(studentId, CancellationToken.None), pair => Assert.Equal(0, pair.Value));
+        Assert.Equal(0, await privacy.EraseAsync(studentId, CancellationToken.None));
+        Assert.Equal(1, (await privacy.CountAsync(other, CancellationToken.None))["Notes"]);
+    }
+
     [Fact]
     public async Task Students_do_not_edit_and_editors_do_not_study_without_the_student_role()
     {

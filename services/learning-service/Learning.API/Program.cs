@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using EduPlatform.Shared.Curriculum;
 using Learning.API;
+using MassTransit;
 using Learning.Application;
 using Learning.Domain;
 using Learning.Infrastructure;
@@ -43,6 +44,31 @@ builder.Services.AddScoped<StudyService>();
 builder.Services.AddScoped<IStudy>(services => services.GetRequiredService<StudyService>());
 builder.Services.AddScoped<ITests, TestService>();
 builder.Services.AddScoped<ITracking, TrackingService>();
+builder.Services.AddScoped<LearningPrivacy>();
+
+// ADR-004 L1.9: the account-erasure chain runs over RabbitMQ like the other services; without a broker (tests, a bare
+// development host) the consumers run in memory.
+var rabbitHost = Environment.GetEnvironmentVariable("RABBITMQ_HOST") ?? builder.Configuration["RabbitMQ:Host"];
+var rabbitUser = Environment.GetEnvironmentVariable("RABBITMQ_DEFAULT_USER") ?? builder.Configuration["RabbitMQ:Username"];
+var rabbitPassword = Environment.GetEnvironmentVariable("RABBITMQ_DEFAULT_PASS") ?? builder.Configuration["RabbitMQ:Password"];
+var useRabbitMq = !string.IsNullOrWhiteSpace(rabbitHost) && !string.IsNullOrWhiteSpace(rabbitUser) && !string.IsNullOrWhiteSpace(rabbitPassword);
+if (builder.Environment.IsProduction() && !useRabbitMq)
+    throw new InvalidOperationException("Production maxöğren needs RabbitMQ for the account-erasure chain.");
+builder.Services.AddMassTransit(bus =>
+{
+    bus.AddConsumer<LearningErasureAssessmentConsumer>();
+    bus.AddConsumer<LearningErasureExecutionConsumer>();
+    bus.AddConfigureEndpointsCallback((_, _, endpoint) =>
+        endpoint.UseMessageRetry(retry => retry.Exponential(5, TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(1), TimeSpan.FromSeconds(5))));
+    if (useRabbitMq)
+        bus.UsingRabbitMq((context, rabbit) =>
+        {
+            rabbit.Host(rabbitHost!, "/", host => { host.Username(rabbitUser!); host.Password(rabbitPassword!); });
+            rabbit.ConfigureEndpoints(context);
+        });
+    else
+        bus.UsingInMemory((context, memory) => memory.ConfigureEndpoints(context));
+});
 // The content and curriculum services are called with the shared service key; there is no fallback value.
 InternalServiceAuthentication.ValidateConfiguration(builder.Configuration);
 builder.Services.AddEduPlatformOpenTelemetry(builder.Configuration, builder.Environment, "EduPlatform.Learning");
