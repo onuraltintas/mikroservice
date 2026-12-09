@@ -10,6 +10,7 @@ public sealed class RegistrationLegalConsentPolicyTests
     [InlineData(PlatformProduct.Coaching, true)]
     [InlineData(PlatformProduct.SpeedReading, false)]
     [InlineData(PlatformProduct.CourseManagement, true)]
+    [InlineData(PlatformProduct.Learning, true)]
     public void GoogleRegistration_RequiresLegalAcceptanceOnlyForCoaching(PlatformProduct product, bool expected)
     {
         RegistrationLegalConsentPolicy.GoogleRequiresAcceptance(product).Should().Be(expected);
@@ -19,6 +20,7 @@ public sealed class RegistrationLegalConsentPolicyTests
     [InlineData(PlatformProduct.Coaching, "coaching-terms")]
     [InlineData(PlatformProduct.SpeedReading, "speed-reading-terms")]
     [InlineData(PlatformProduct.CourseManagement, "course-management-terms")]
+    [InlineData(PlatformProduct.Learning, "learning-terms")]
     public void RequiredSlugs_AlwaysIncludeSharedNoticesAndProductSpecificTerms(
         PlatformProduct product,
         string expectedTermsSlug)

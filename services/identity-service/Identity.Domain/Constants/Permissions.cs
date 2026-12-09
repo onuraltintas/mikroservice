@@ -92,6 +92,12 @@ public static class Permissions
         public const string Review = PlatformPermissions.Content.Review;
         public const string Publish = PlatformPermissions.Content.Publish;
     }
+
+    public static class Learning
+    {
+        public const string Manage = PlatformPermissions.Learning.Manage;
+        public const string Teach = PlatformPermissions.Learning.Teach;
+    }
     
     // Helper to get all permissions
     public static List<string> GetAll()

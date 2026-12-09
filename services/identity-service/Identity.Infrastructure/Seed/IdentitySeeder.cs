@@ -104,7 +104,8 @@ public static class IdentitySeeder
                 Identity.Domain.Constants.Permissions.SpeedReading.ProgressView,
                 Identity.Domain.Constants.Permissions.SpeedReading.ReportView,
                 Identity.Domain.Constants.Permissions.SpeedReading.StudentProgramApprove,
-                Identity.Domain.Constants.Permissions.SpeedReading.LeaderboardView
+                Identity.Domain.Constants.Permissions.SpeedReading.LeaderboardView,
+                Identity.Domain.Constants.Permissions.Learning.Teach
             };
 
             var learnerLeaderboardPermissions = new List<string>
@@ -116,7 +117,18 @@ public static class IdentitySeeder
             {
                 Identity.Domain.Constants.Permissions.SpeedReading.LeaderboardView,
                 Identity.Domain.Constants.Permissions.SpeedReading.ReportView,
-                Identity.Domain.Constants.Permissions.SpeedReading.StudentProgramApprove
+                Identity.Domain.Constants.Permissions.SpeedReading.StudentProgramApprove,
+                Identity.Domain.Constants.Permissions.Learning.Teach
+            };
+
+            // ADR-004 (09.12.2026): there is no separate editor panel; editors write, review and publish in the
+            // content studio and keep the maxöğren topic packages.
+            var editorPermissions = new List<string>
+            {
+                Identity.Domain.Constants.Permissions.Content.Author,
+                Identity.Domain.Constants.Permissions.Content.Review,
+                Identity.Domain.Constants.Permissions.Content.Publish,
+                Identity.Domain.Constants.Permissions.Learning.Manage
             };
 
             // Coaching admin access is tenant-scoped by the Coaching API and
@@ -139,7 +151,8 @@ public static class IdentitySeeder
                 { Identity.Domain.Enums.UserRole.InstitutionAdmin.ToString(), institutionPermissions }, // Simplify: same for now
                 { Identity.Domain.Enums.UserRole.Student.ToString(), learnerLeaderboardPermissions },
                 { Identity.Domain.Enums.UserRole.Teacher.ToString(), teacherPermissions },
-                { Identity.Domain.Enums.UserRole.Parent.ToString(), learnerLeaderboardPermissions }
+                { Identity.Domain.Enums.UserRole.Parent.ToString(), learnerLeaderboardPermissions },
+                { Identity.Domain.Enums.UserRole.Editor.ToString(), editorPermissions }
             };
 
             foreach (var roleName in rolePermissionsMap.Keys)

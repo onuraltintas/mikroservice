@@ -44,7 +44,7 @@ public class AuthController : ControllerBase
         return await LoginAsync(command with { Product = null });
     }
 
-    [HttpPost("{product:regex(coaching|speed-reading)}/login")]
+    [HttpPost("{product:regex(coaching|speed-reading|learning)}/login")]
     [AllowAnonymous]
     public async Task<IActionResult> LoginForProduct(
         [FromRoute] string product,
@@ -119,7 +119,7 @@ public class AuthController : ControllerBase
             UseSecureSessionCookie));
     }
 
-    [HttpPost("{product:regex(coaching|speed-reading)}/register/join")]
+    [HttpPost("{product:regex(coaching|speed-reading|learning)}/register/join")]
     [AllowAnonymous]
     public async Task<IActionResult> JoinProduct(string product,
         [FromBody] Identity.Application.Commands.JoinProduct.JoinProductCommand command)
@@ -130,7 +130,7 @@ public class AuthController : ControllerBase
         return result.IsFailure ? RegistrationFailure(result) : Ok(result.Value);
     }
 
-    [HttpPost("{product:regex(coaching|speed-reading)}/register/student")]
+    [HttpPost("{product:regex(coaching|speed-reading|learning)}/register/student")]
     [AllowAnonymous]
     public async Task<IActionResult> RegisterStudent(
         [FromRoute] string product,
@@ -309,8 +309,8 @@ public class AuthController : ControllerBase
     public async Task<IActionResult> GoogleLogin([FromBody] GoogleLoginRequest? request)
         => await GoogleLoginAsync(request, product: null);
 
-    [HttpPost("{product:regex(coaching|speed-reading)}/google-login")]
-    [HttpPost("{product:regex(coaching|speed-reading)}/google")]
+    [HttpPost("{product:regex(coaching|speed-reading|learning)}/google-login")]
+    [HttpPost("{product:regex(coaching|speed-reading|learning)}/google")]
     [AllowAnonymous]
     public async Task<IActionResult> GoogleLoginForProduct(
         [FromRoute] string product,
@@ -364,7 +364,7 @@ public class AuthController : ControllerBase
             UseSecureSessionCookie));
     }
 
-    [HttpPost("{product:regex(coaching|speed-reading)}/google-register-complete")]
+    [HttpPost("{product:regex(coaching|speed-reading|learning)}/google-register-complete")]
     [AllowAnonymous]
     public async Task<IActionResult> CompleteGoogleRegistration(
         [FromRoute] string product,

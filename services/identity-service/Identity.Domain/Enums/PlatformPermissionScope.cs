@@ -10,6 +10,10 @@ public static class PlatformPermissionScope
             && !permission.StartsWith("Permissions.CourseManagement.", StringComparison.Ordinal),
         PlatformProduct.CourseManagement => !permission.StartsWith("Permissions.Coaching.", StringComparison.Ordinal)
             && !permission.StartsWith("Permissions.SpeedReading.", StringComparison.Ordinal),
+        // ADR-004: a maxöğren session carries no product-management permissions of the other products.
+        PlatformProduct.Learning => !permission.StartsWith("Permissions.Coaching.", StringComparison.Ordinal)
+            && !permission.StartsWith("Permissions.SpeedReading.", StringComparison.Ordinal)
+            && !permission.StartsWith("Permissions.CourseManagement.", StringComparison.Ordinal),
         _ => true
     };
 }

@@ -14,6 +14,7 @@ public static class EmailProduct
     {
         if (PlatformProductExtensions.TryParseRouteValue(requested, out var product)
             && product is PlatformProduct.Coaching or PlatformProduct.SpeedReading or PlatformProduct.CourseManagement
+                or PlatformProduct.Learning
             && user.HasProductAccess(product))
             return product.ToRouteValue();
         var products = new[] { PlatformProduct.Coaching, PlatformProduct.SpeedReading }.Where(user.HasProductAccess).ToArray();

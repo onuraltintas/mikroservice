@@ -61,7 +61,7 @@ public sealed class ProductRegistrationEndpointTests
             .Select(attribute => attribute.Template)
             .ToArray();
 
-        Assert.Contains("{product:regex(coaching|speed-reading)}/register/student", templates);
+        Assert.Contains("{product:regex(coaching|speed-reading|learning)}/register/student", templates);
         Assert.DoesNotContain("register-student", templates);
     }
 
@@ -131,7 +131,7 @@ public sealed class ProductRegistrationEndpointTests
             .Select(attribute => attribute.Template)
             .ToArray();
 
-        Assert.Contains("{product:regex(coaching|speed-reading)}/google-login", templates);
+        Assert.Contains("{product:regex(coaching|speed-reading|learning)}/google-login", templates);
         Assert.DoesNotContain("google-login", templates);
     }
 
