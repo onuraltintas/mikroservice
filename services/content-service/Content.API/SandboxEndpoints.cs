@@ -43,6 +43,47 @@ public static class SandboxEndpoints
         }).AllowAnonymous();
     }
 
+    /// <summary>
+    /// ADR-004 L1.1: a student's device fetches a file (image, audio, PDF, captions) or a video's HLS files with a signed token
+    /// from the learning service. No session; never sniffed as something else; on the sandbox host when one is set.
+    /// </summary>
+    public static void MapMediaEndpoints(this IEndpointRouteBuilder app)
+    {
+        app.MapGet("/api/content/media/{token}/file", async (string token, HttpContext context, MediaTokens tokens, SandboxOptions options,
+            IContentAssets assets, CancellationToken cancellationToken) =>
+        {
+            if (!OnSandboxHost(context, options)) return Results.NotFound();
+            if (tokens.Check(token) is not { } assetId) return Results.StatusCode((int)HttpStatusCode.Forbidden);
+            if (await assets.OpenAsync(assetId, cancellationToken) is not { } opened) return Results.NotFound();
+            MediaHeaders(context.Response, "private, max-age=3600");
+            return Results.Stream(opened.Content, opened.Asset.MediaType);
+        }).AllowAnonymous();
+        app.MapGet("/api/content/media/{token}/hls/{**path}", async (string token, string path, HttpContext context, MediaTokens tokens,
+            SandboxOptions options, IAssetStorage storage, CancellationToken cancellationToken) =>
+        {
+            if (!OnSandboxHost(context, options) || !HlsFile.IsMatch(path)) return Results.NotFound();
+            if (tokens.Check(token) is not { } assetId) return Results.StatusCode((int)HttpStatusCode.Forbidden);
+            if (await storage.OpenAsync(MediaJob.Folder(assetId) + path, cancellationToken) is not { } stream) return Results.NotFound();
+            MediaHeaders(context.Response, path.EndsWith(".m3u8", StringComparison.Ordinal) ? "private, no-cache" : "private, max-age=3600");
+            return Results.Stream(stream, Content.API.Media.MediaWorker.HlsMediaType(path));
+        }).AllowAnonymous();
+    }
+
+    /// <summary>The file names the worker writes: master.m3u8, 720p/index.m3u8, 720p/seg_0001.ts.</summary>
+    private static readonly System.Text.RegularExpressions.Regex HlsFile = new(@"^([0-9]{3,4}p/)?[A-Za-z0-9_-]{1,40}\.(m3u8|ts)$");
+
+    private static bool OnSandboxHost(HttpContext context, SandboxOptions options) =>
+        string.IsNullOrEmpty(options.Host) || string.Equals(context.Request.Host.Host, options.Host, StringComparison.OrdinalIgnoreCase);
+
+    private static void MediaHeaders(HttpResponse response, string cacheControl)
+    {
+        response.Headers.CacheControl = cacheControl;
+        response.Headers["X-Content-Type-Options"] = "nosniff";
+        response.Headers["Content-Security-Policy"] = "default-src 'none'; sandbox";
+        response.Headers["Access-Control-Allow-Origin"] = "*"; // the student apps' players fetch with XHR; the token is the key
+        response.Headers["Referrer-Policy"] = "no-referrer";
+    }
+
     /// <summary>The H5P standalone player page; the content is the package folder next to it (h5pJsonPath ".").</summary>
     public static string PlayerHtml(string playerBase, string? title)
     {

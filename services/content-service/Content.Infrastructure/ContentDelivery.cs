@@ -7,8 +7,100 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Content.Infrastructure;
 
-public sealed class ContentDelivery(ContentDbContext db, TimeProvider clock) : IContentDelivery
+public sealed class ContentDelivery(ContentDbContext db, TimeProvider clock, SandboxOptions sandbox, SandboxTokens sandboxTokens,
+    MediaTokens mediaTokens) : IContentDelivery
 {
+    /// <summary>The most topics one summary may ask about.</summary>
+    public const int MaxSummaryTopics = 2_000;
+
+    public async Task<IReadOnlyList<TopicItemResponse>> ListTopicAsync(Guid topicId, CancellationToken cancellationToken)
+    {
+        var items = await PlatformPublished().Where(item => item.TopicId == topicId)
+            .OrderBy(item => item.Type).ThenBy(item => item.Title).ToListAsync(cancellationToken);
+        return items.Select(item => new TopicItemResponse(item.Id, item.PublishedVersionNo!.Value, item.Type, item.Title,
+            item.Classification.Purpose, item.Difficulty, item.Classification.EstimatedSeconds, item.PrimaryOutcomeId,
+            item.UpdatedAt ?? item.CreatedAt)).ToArray();
+    }
+
+    public async Task<IReadOnlyList<TopicSummaryResponse>> SummarizeTopicsAsync(IReadOnlyCollection<Guid> topicIds, CancellationToken cancellationToken)
+    {
+        var ids = topicIds.Where(id => id != Guid.Empty).Distinct().Take(MaxSummaryTopics).ToArray();
+        if (ids.Length == 0) return [];
+        var rows = await PlatformPublished().Where(item => item.TopicId != null && ids.Contains(item.TopicId.Value))
+            .GroupBy(item => new { TopicId = item.TopicId!.Value, item.Type })
+            .Select(group => new { group.Key.TopicId, group.Key.Type, Count = group.Count() })
+            .ToListAsync(cancellationToken);
+        return rows.GroupBy(row => row.TopicId)
+            .Select(group => new TopicSummaryResponse(group.Key, group.ToDictionary(row => row.Type, row => row.Count)))
+            .ToArray();
+    }
+
+    public async Task<DeliveryMediaResponse?> MediaAsync(Guid contentId, int versionNo, CancellationToken cancellationToken)
+    {
+        var row = await Published(contentId, versionNo, cancellationToken);
+        if (row is null) return null;
+        var ids = AssetIds(JsonNode.Parse(row.Value.Body)).ToArray();
+        if (ids.Length == 0) return new DeliveryMediaResponse(contentId, versionNo, []);
+        var assets = await db.Assets.AsNoTracking().Where(asset => ids.Contains(asset.Id))
+            .Select(asset => new { asset.Id, asset.MediaType }).ToListAsync(cancellationToken);
+        var packages = await db.Packages.AsNoTracking().Where(package => ids.Contains(package.AssetId)).ToDictionaryAsync(package => package.AssetId, cancellationToken);
+        var videos = await db.MediaJobs.AsNoTracking().Where(job => ids.Contains(job.AssetId) && job.Status == MediaJobStatus.Done)
+            .Select(job => job.AssetId).ToListAsync(cancellationToken);
+        var mediaBase = sandbox.ResolvedMediaBaseUrl;
+        var links = new List<MediaLinkResponse>();
+        foreach (var asset in assets)
+        {
+            if (packages.TryGetValue(asset.Id, out var package))
+            {
+                var (token, expires) = sandboxTokens.Issue(asset.Id);
+                var entry = package.Kind == PackageKind.H5P ? "__player.html" : package.EntryFile;
+                links.Add(new(asset.Id, "sandbox", $"{sandbox.BaseUrl.TrimEnd('/')}/{token}/{entry}", asset.MediaType, expires));
+            }
+            else
+            {
+                var (token, expires) = mediaTokens.Issue(asset.Id);
+                links.Add(videos.Contains(asset.Id)
+                    ? new(asset.Id, "hls", $"{mediaBase}/{token}/hls/master.m3u8", "application/vnd.apple.mpegurl", expires)
+                    : new(asset.Id, "file", $"{mediaBase}/{token}/file", asset.MediaType, expires));
+            }
+        }
+        return new DeliveryMediaResponse(contentId, versionNo, links.OrderBy(link => Array.IndexOf(ids, link.AssetId)).ToArray());
+    }
+
+    /// <summary>Every "assetId" a body points at, in the order they appear.</summary>
+    public static IEnumerable<Guid> AssetIds(JsonNode? node)
+    {
+        var seen = new HashSet<Guid>();
+        var stack = new Stack<JsonNode?>();
+        stack.Push(node);
+        var found = new List<Guid>();
+        while (stack.Count > 0)
+        {
+            switch (stack.Pop())
+            {
+                case JsonObject obj:
+                    foreach (var (key, value) in obj.Reverse())
+                    {
+                        if (key == "assetId" && value is JsonValue text && text.TryGetValue<string>(out var raw)
+                            && Guid.TryParse(raw, out var id) && id != Guid.Empty && seen.Add(id))
+                            found.Add(id);
+                        else stack.Push(value);
+                    }
+                    break;
+                case JsonArray array:
+                    for (var i = array.Count - 1; i >= 0; i--) stack.Push(array[i]);
+                    break;
+            }
+        }
+        return found;
+    }
+
+    private IQueryable<ContentItem> PlatformPublished() =>
+        from item in db.Items.AsNoTracking()
+        join library in db.Libraries.AsNoTracking() on item.LibraryId equals library.Id
+        where library.OwnerType == LibraryOwnerType.Platform && library.IsActive && !item.IsRetired && item.PublishedVersionNo != null
+        select item;
+
     public async Task<DeliveryResponse?> GetAsync(Guid contentId, int versionNo, CancellationToken cancellationToken)
     {
         var row = await Published(contentId, versionNo, cancellationToken);
