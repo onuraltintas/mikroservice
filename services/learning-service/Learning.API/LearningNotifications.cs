@@ -45,3 +45,22 @@ public sealed class AssignmentReminderWorker(IServiceScopeFactory scopes, ILogge
         } while (await timer.WaitForNextTickAsync(stoppingToken));
     }
 }
+
+/// <summary>ADR-004 L4.1: twice a day, teacher libraries follow the teachers' packages (Learning:LibrarySync, on by default).</summary>
+public sealed class TeacherLibrarySyncWorker(IServiceScopeFactory scopes, ILogger<TeacherLibrarySyncWorker> logger) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            try
+            {
+                await using var scope = scopes.CreateAsyncScope();
+                await scope.ServiceProvider.GetRequiredService<Learning.Infrastructure.TeacherLibrarySync>().RunAsync(stoppingToken);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { return; }
+            catch (Exception exception) { logger.LogError(exception, "Teacher library sync failed"); }
+            await Task.Delay(TimeSpan.FromHours(12), stoppingToken);
+        }
+    }
+}

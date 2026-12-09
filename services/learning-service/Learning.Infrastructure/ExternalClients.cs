@@ -49,6 +49,12 @@ public sealed class ContentCatalogClient(HttpClient http, IConfiguration configu
         return all;
     }
 
+    public async Task<IReadOnlyList<ContentTeacherLibrary>> TeacherLibrariesAsync(CancellationToken cancellationToken) =>
+        await SendAsync<ContentTeacherLibrary[]>(HttpMethod.Get, "/teacher-libraries", null, cancellationToken) ?? Array.Empty<ContentTeacherLibrary>();
+
+    public async Task SetTeacherLibraryOpenAsync(Guid ownerUserId, bool open, CancellationToken cancellationToken) =>
+        await SendAsync<object>(HttpMethod.Post, $"/teacher-libraries/{ownerUserId:D}/{(open ? "reopen" : "close")}", null, cancellationToken);
+
     public async Task<IReadOnlyList<ContentTeacherItem>> TeacherItemsAsync(Guid topicId, IReadOnlyCollection<Guid> teacherIds, CancellationToken cancellationToken) =>
         teacherIds.Count == 0 ? Array.Empty<ContentTeacherItem>()
             : await SendAsync<ContentTeacherItem[]>(HttpMethod.Post, "/teacher-items", new { topicId, teacherIds = teacherIds.Take(50).ToArray() }, cancellationToken)

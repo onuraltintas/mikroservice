@@ -17,6 +17,8 @@ public sealed record ContentOutcome(Guid ContentId, Guid? TopicId, Guid? Outcome
 
 public sealed record CurriculumOutcomeName(Guid Id, string Code, string Name);
 
+public sealed record ContentTeacherLibrary(Guid OwnerUserId, DateTime? ClosedAt);
+
 public sealed record ContentTeacherItem(Guid ContentId, int VersionNo, string Type, string Title, Guid TeacherId, DateTime UpdatedAt);
 
 public sealed record ContentMediaLink(Guid AssetId, string Kind, string Url, string MediaType, DateTime ExpiresAt);
@@ -34,6 +36,9 @@ public interface IContentCatalog
     Task<IReadOnlyList<ContentTopicSummary>> SummarizeTopicsAsync(IReadOnlyCollection<Guid> topicIds, CancellationToken cancellationToken);
     /// <summary>ADR-004 L5.1: the topic and primary outcome of each answered question.</summary>
     Task<IReadOnlyList<ContentOutcome>> OutcomesAsync(IReadOnlyCollection<Guid> contentIds, CancellationToken cancellationToken);
+    /// <summary>ADR-004 L4.1: the teachers who have a library on the content service, and whether it is closed.</summary>
+    Task<IReadOnlyList<ContentTeacherLibrary>> TeacherLibrariesAsync(CancellationToken cancellationToken);
+    Task SetTeacherLibraryOpenAsync(Guid ownerUserId, bool open, CancellationToken cancellationToken);
     /// <summary>ADR-004 L4.3: the published items of these teachers' own libraries on the topic.</summary>
     Task<IReadOnlyList<ContentTeacherItem>> TeacherItemsAsync(Guid topicId, IReadOnlyCollection<Guid> teacherIds, CancellationToken cancellationToken);
     Task<ContentDelivery?> GetAsync(Guid contentId, int versionNo, CancellationToken cancellationToken);
