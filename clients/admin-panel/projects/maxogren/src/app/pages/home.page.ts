@@ -21,7 +21,8 @@ import { LearningSession, problem } from '../session';
     <h2 class="section-title">Derslerim</h2>
     @if (catalog(); as c) {
       @if (!c.hasAccess) {
-        <div class="card empty">Henüz bir paketin yok. Paket aldığında ya da öğretmenin sana açtığında dersler burada görünür.</div>
+        <div class="card empty">Henüz bir paketin yok. Paket aldığında ya da öğretmenin sana açtığında dersler burada görünür.
+          <p><a class="button primary" routerLink="/paketlerim">Paketleri gör</a></p></div>
       } @else {
         <div class="grid">
           @for (l of c.lessons; track l.id; let i = $index) {

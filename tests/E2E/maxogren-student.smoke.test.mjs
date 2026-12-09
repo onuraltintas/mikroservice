@@ -66,6 +66,14 @@ async function withApp(action) {
         products: [{ product: 'Learning', studentHasAccess: true, visibleToParent: state.learningVisible !== false }] }]);
       if (path === '/api/users/me/parent-links/pl1/approve') { state.parentApproved = true; return route.fulfill({ status: 204 }); }
       if (path === '/api/users/me/parent-links/pl1/products') { state.learningVisible = request.postDataJSON().learning; return route.fulfill({ status: 204 }); }
+      // ADR-004 L3.2: Paketlerim (the shared billing page, product learning).
+      if (path === '/api/billing/v1/me') return json({ productCode: 'learning', productName: 'maxöğren', requireSubscription: true, salesOpen: true,
+        entitlements: [], subscriptions: [], pendingOrders: [] });
+      if (path === '/api/billing/v1/catalog/learning') return json({ productCode: 'learning', productName: 'maxöğren', requireSubscription: true, salesOpen: true,
+        bankAccounts: [], plans: [{ id: 'pl-lgs', name: 'maxöğren LGS (1 yıl)', description: 'LGS ve 8. sınıfın bütün dersleri.', buyerType: 'Individual', price: 1490,
+          currency: 'TRY', durationDays: 365, trialDays: 0, seatCount: null, extraSeatPrice: null, isContactOnly: false, features: ['Konu anlatımı', 'Konu testleri'], productCodes: ['learning'] }] });
+      if (path === '/api/billing/v1/orders') return json([]);
+      if (path === '/api/billing/v1/organizations') return json([]);
       const p = path.replace('/api/learning/v1', '');
       if (p === '/catalog') return json({ hasAccess: true, exams: ['LGS'], grades: [8], lessons: [lesson] });
       if (p === '/reports') return json({ topicsCompleted: state.submitted ? 1 : 0, topicsStarted: 1, studyMinutes: 12, tests: state.submitted ? 1 : 0,
@@ -233,5 +241,9 @@ test('a student reads a notification and decides what their parent sees (L2.4)',
     await toggle.click();
     await page.getByText('Velin maxöğren ilerlemeni artık görmüyor.').waitFor();
     assert.equal(state.learningVisible, false);
+
+    await page.locator('nav a', { hasText: 'Paketlerim' }).click();
+    await page.getByText('maxöğren LGS (1 yıl)').waitFor();
+    await axe(page, 'paketlerim');
   });
 });
