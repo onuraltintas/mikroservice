@@ -61,6 +61,9 @@ async function withApp(action) {
       if (path === '/api/notifications/inbox') return json({ unreadCount: state.read ? 0 : 1, items: [{ id: 'n1', category: 'Assignment', title: 'Yeni ödev: Kesirler ödevi',
         body: '8-A Matematik sınıfında yeni bir ödevin var.', link: '/odev/a1', createdAtUtc: '2026-12-09T09:00:00Z', isRead: !!state.read }] });
       if (path === '/api/notifications/inbox/read') { state.read = true; return route.fulfill({ status: 204 }); }
+      if (path === '/api/users/me' && method === 'GET') return json({ email: 'ada@example.test', firstName: 'Ada', lastName: 'Yılmaz', hasPassword: true });
+      if (path === '/api/users/me' && method === 'PUT') { state.renamed = request.postDataJSON(); return route.fulfill({ status: 204 }); }
+      if (path === '/api/users/me/change-password') { state.password = request.postDataJSON(); return route.fulfill({ status: 200 }); }
       if (path === '/api/users/me/parent-links') return json([{ id: 'pl1', parentUserId: 'p1', parentName: 'Ayşe Yılmaz', studentUserId: 'u1', studentName: 'Ada',
         relationship: 'Mother', status: state.parentApproved ? 'Verified' : 'Pending', requestedAt: '2026-12-08T09:00:00Z', verifiedAt: state.parentApproved ? '2026-12-09T09:00:00Z' : null,
         products: [{ product: 'Learning', studentHasAccess: true, visibleToParent: state.learningVisible !== false }] }]);
@@ -250,6 +253,14 @@ test('a student reads a notification and decides what their parent sees (L2.4)',
     await toggle.click();
     await page.getByText('Velin maxöğren ilerlemeni artık görmüyor.').waitFor();
     assert.equal(state.learningVisible, false);
+
+    await page.locator('a.who').click();
+    await page.locator('h1', { hasText: 'Profilim' }).waitFor();
+    await page.locator('input[name=firstName]').fill('Ayşe');
+    await page.locator('button', { hasText: 'Kaydet' }).click();
+    await page.getByText('Adın kaydedildi').waitFor();
+    assert.deepEqual(state.renamed, { firstName: 'Ayşe', lastName: 'Yılmaz' });
+    await axe(page, 'profilim');
 
     await page.locator('nav a', { hasText: 'Paketlerim' }).click();
     await page.getByText('maxöğren LGS (1 yıl)').waitFor();
