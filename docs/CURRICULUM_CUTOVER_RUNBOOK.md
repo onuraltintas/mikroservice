@@ -7,6 +7,37 @@ Gölge kip ve değişiklik akışı kodu B4a'da kaldırıldı; aşağıdaki 2–
 Her adım **ayrı onayla** uygulanır. Kayıt içerikleri (ad, metin, kimlik) yazdırılmaz; yalnız sayı ve durum bildirilir.
 Beklenmeyen bir sonuçta durulur ve "Geri dönüş" uygulanır.
 
+## Prova (yayından önce, bir kez)
+
+Yayından önce bütün yol son Koçluk yedeğinin bir kopyasında denenir. Betik canlı veritabanına ve konteynerlere bağlanmaz;
+kendi geçici PostgreSQL konteynerini kendi ağında açar ve sonunda siler.
+
+```bash
+cd /opt/eduivme   # depo kopyası; betik yolu buna göredir
+infrastructure/scripts/pull-release-images.sh <commit>
+infrastructure/scripts/curriculum-rehearsal.sh <commit>            # son günlük yedek
+infrastructure/scripts/curriculum-rehearsal.sh <commit> /var/backups/eduivme-db/postgres/daily/<tarih>/
+```
+
+Betiğin yaptığı (sırayla, her adım bir öncekine bağlı):
+
+1. `coaching_db.dump` dosyasını `SHA256SUMS` ile denetler ve geçici veritabanına geri yükler.
+2. Taşınacak 20 tablonun satır sayılarını ve öğrenci verisinin bu tablolara bağlandığı yerleri kaydeder (`infrastructure/rehearsal/curriculum/capture.sql`).
+3. Müfredat veritabanını ve rolünü açar, müfredat geçişlerini çalıştırır.
+4. `curriculum-import/v1` ve `target-import/v1` paketlerini **ikişer kez** çalıştırır; ikinci çalıştırma hiçbir şey değiştirmemelidir.
+5. Her tablonun müfredattaki satır sayısını Koçluk'takiyle karşılaştırır.
+6. Yayının Koçluk geçişlerini çalıştırır ve denetler (`check.sql`):
+   - 20 tablo bütün satırlarıyla `coaching_curriculum_backup` şemasında;
+   - Koçluk'ta yedek şemaya bağlanan anahtar ya da işlev kalmamış;
+   - öğrenci verisindeki her konu, ders, kazanım süresi, sınav oturumu ve hedef kimliği müfredat veritabanında bulunuyor
+     (deneme sonuçlarındaki JSON kimlikleri de).
+7. Geri dönüşü dener: `--migrate-to 20261208100000_GoalTargetsWithoutCatalogLinks`, tabloların aynı sayılarla geri
+   geldiğini denetler (`rollback-check.sql`), sonra yeniden ileri alır ve 6. adımın denetimini tekrarlar.
+
+Rapor `/root/reports/<tarih>-curriculum-rehearsal/report.txt` dosyasına yazılır; yalnız sayı ve durum içerir. Son satır
+`RESULT: PASSED` olmalıdır. `RESULT: FAILED` ise yayın yapılmaz; raporu gönderin. Geçici dosyalar (dışa aktarılan
+katalog dahil) betik bitince silinir. İnceleme için `KEEP=1` konteyneri bırakır ve nasıl silineceğini yazar.
+
 ## 0. Yayın sırası
 
 **Neden sıra önemli:** yeni Koçluk müfredatı yalnız müfredat servisinden okur ve geçişleri eski katalog tablolarını
