@@ -82,6 +82,20 @@ public static class PlatformPermissions
         public const string Teach = "Permissions.Learning.Teach";
     }
 
+    /// <summary>
+    /// ADR-005 (09.12.2026): the "Yapay Zekâ" section. Manage covers providers, keys, models, routing, budgets,
+    /// retention and the institution setting (the system admin's); Prompts is writing and measuring prompts; Usage is
+    /// the usage and cost report; Conversations is the masked view of student conversations and moderation alerts.
+    /// The content roles (the editors) work on prompts and conversations without holding these separately.
+    /// </summary>
+    public static class Ai
+    {
+        public const string Manage = "Permissions.Ai.Manage";
+        public const string Prompts = "Permissions.Ai.Prompts";
+        public const string Usage = "Permissions.Ai.Usage";
+        public const string Conversations = "Permissions.Ai.Conversations";
+    }
+
     public static IReadOnlyList<string> GetAll() =>
     [
         Institutions.View,
@@ -114,6 +128,10 @@ public static class PlatformPermissions
         Content.Review,
         Content.Publish,
         Learning.Manage,
-        Learning.Teach
+        Learning.Teach,
+        Ai.Manage,
+        Ai.Prompts,
+        Ai.Usage,
+        Ai.Conversations
     ];
 }

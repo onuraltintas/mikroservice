@@ -291,6 +291,27 @@ export class SidebarComponent {
         ]
       });
 
+      // ADR-005: Yapay Zekâ. Prompts are open to the editors (the content roles); the rest is the system admin's.
+      const aiEditors = [ADMIN_PERMISSIONS.aiManage, ADMIN_PERMISSIONS.aiPrompts, ...contentRoles];
+      items.push({
+        label: 'Yapay Zekâ',
+        icon: '<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M9 3v2.25M15 3v2.25M9 18.75V21m6-2.25V21M3 9h2.25M3 15h2.25m13.5-6H21m-2.25 6H21M7.5 5.25h9a2.25 2.25 0 0 1 2.25 2.25v9a2.25 2.25 0 0 1-2.25 2.25h-9a2.25 2.25 0 0 1-2.25-2.25v-9A2.25 2.25 0 0 1 7.5 5.25Zm2.25 4.5h4.5v4.5h-4.5v-4.5Z" /></svg>',
+        children: [
+          {
+            label: 'Kullanım alanları ve istemler', route: '/dashboard/yapay-zeka/kullanim-alanlari', permissions: aiEditors,
+            icon: '<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M7.5 8.25h9m-9 3.75h6m-9 8.25 3.75-3.75H18a2.25 2.25 0 0 0 2.25-2.25V6A2.25 2.25 0 0 0 18 3.75H6A2.25 2.25 0 0 0 3.75 6v14.25Z" /></svg>'
+          },
+          {
+            label: 'Sağlayıcılar ve modeller', route: '/dashboard/yapay-zeka/modeller', permissions: [ADMIN_PERMISSIONS.aiManage], role: 'SystemAdmin',
+            icon: '<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M5.25 14.25h13.5m-13.5 0a3 3 0 0 1-3-3m3 3a3 3 0 0 0-3 3m16.5-3a3 3 0 0 0 3-3m-3 3a3 3 0 0 1 3 3m-19.5-6a3 3 0 0 1 3-3h13.5a3 3 0 0 1 3 3m-19.5 6a3 3 0 0 0 3 3h13.5a3 3 0 0 0 3-3m-3-6h.008v.008h-.008v-.008Zm0 6h.008v.008h-.008v-.008Z" /></svg>'
+          },
+          {
+            label: 'Kullanım ve maliyet', route: '/dashboard/yapay-zeka/kullanim', permissions: [ADMIN_PERMISSIONS.aiManage], role: 'SystemAdmin',
+            icon: '<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M3 3v18h18M7.5 15v-3m4.5 3V8.25M16.5 15v-5.25" /></svg>'
+          }
+        ]
+      });
+
       if (hasSpeedReadingAccess) {
         items.push({
           label: 'Hızlı Okuma',

@@ -1,6 +1,6 @@
 # ai_teach → EduPlatform taşıma haritası
 
-**Karar (ADR-004, 9 Aralık 2026):** ai_teach EduPlatform'a erir; ayrı ürün olarak kalmaz ve arada bağlantı bırakılmaz.
+**Karar (ADR-005, 9 Aralık 2026):** ai_teach EduPlatform'a erir; ayrı ürün olarak kalmaz ve arada bağlantı bırakılmaz.
 ai_teach deposu dondurulmuştur (yeni geliştirme yok); taşıma sırasında yalnız kaynak olarak okunur. Kaynak sürüm:
 `onuraltintas/ai_teach` commit `40cd52f` (9 Aralık 2026).
 

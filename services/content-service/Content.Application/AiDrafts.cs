@@ -4,15 +4,6 @@ using Content.Domain.Bodies;
 
 namespace Content.Application;
 
-public sealed class AiOptions
-{
-    public const string Section = "Content:Ai";
-    public string? ApiKey { get; set; }
-    public string Model { get; set; } = "claude-sonnet-5-5";
-    public string Endpoint { get; set; } = "https://api.anthropic.com/v1/messages";
-    public int TimeoutSeconds { get; set; } = 90;
-}
-
 /// <param name="Type">single, multiple, trueFalse or shortText.</param>
 public sealed record QuestionDraftRequest(Guid LessonId, Guid? TopicId, IReadOnlyList<Guid>? OutcomeIds, string Type, int Count, int? Difficulty, int? Grade, string? Notes);
 

@@ -1,0 +1,74 @@
+# Development overlay for the AI service ("Yapay Zekâ", ADR-005): the one door to every model, ours and the clouds'.
+# It is built in stages (A0–A4); no environment runs it unless this overlay is used.
+#   docker compose --env-file .env -f docker-compose.yml -f docker-compose.ai.yml up -d
+# Providers and models are added in the panel (Yapay Zekâ). For the first start, AI_BOOTSTRAP_ANTHROPIC_API_KEY registers
+# Claude with the key that the content service used before ADR-005.
+services:
+  ai-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ai
+      POSTGRES_USER: ai
+      POSTGRES_PASSWORD: ${AI_DB_PASSWORD:?Set a separate AI database password}
+    ports:
+      - "127.0.0.1:${AI_DB_PORT:-5441}:5432"
+    volumes:
+      - ai_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ai -d ai"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [edu-network]
+
+  # Migrates, then loads the first uses and prompts (adds what is missing, changes nothing that exists).
+  ai-migrations:
+    build:
+      context: .
+      dockerfile: services/ai-service/Dockerfile
+    command: ["--migrate-only"]
+    restart: "no"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      AI_CONNECTION_STRING: "Host=ai-db;Database=ai;Username=ai;Password=${AI_DB_PASSWORD};GSS Encryption Mode=Disable"
+      AI_KEY_ENCRYPTION_KEY: ${AI_KEY_ENCRYPTION_KEY:?Set the secret that encrypts provider keys (32+ characters)}
+      Ai__Bootstrap__AnthropicApiKey: ${AI_BOOTSTRAP_ANTHROPIC_API_KEY:-}
+      Ai__Bootstrap__AnthropicModel: ${AI_BOOTSTRAP_ANTHROPIC_MODEL:-claude-sonnet-5-5}
+    depends_on:
+      ai-db:
+        condition: service_healthy
+    networks: [edu-network]
+
+  ai-service:
+    build:
+      context: .
+      dockerfile: services/ai-service/Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      AI_CONNECTION_STRING: "Host=ai-db;Database=ai;Username=ai;Password=${AI_DB_PASSWORD};GSS Encryption Mode=Disable"
+      AI_KEY_ENCRYPTION_KEY: ${AI_KEY_ENCRYPTION_KEY:?Set the secret that encrypts provider keys (32+ characters)}
+      JWT_SECRET: ${JWT_SECRET:?Set Identity JWT secret}
+      JWT_ISSUER: ${JWT_ISSUER:?Set Identity JWT issuer}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:?Set Identity JWT audience}
+      JWT_KEY_ID: ${JWT_KEY_ID:-}
+      JWT_PREVIOUS_SECRETS: ${JWT_PREVIOUS_SECRETS:-}
+      JWT_PREVIOUS_KEY_IDS: ${JWT_PREVIOUS_KEY_IDS:-}
+      # Other services call /internal/ai/v1 with the shared key; that API is never routed by the gateway.
+      INTERNAL_SERVICE_API_KEY: ${INTERNAL_SERVICE_API_KEY:?Set the shared internal service key}
+      # ADR-005 decision 12: Turkish lira a month for cloud APIs.
+      Ai__MonthlyApiBudget: ${AI_MONTHLY_API_BUDGET:-10000}
+      AllowedHosts: "localhost;127.0.0.1;ai-service"
+    ports:
+      - "127.0.0.1:${AI_PORT:-5015}:8080"
+    depends_on:
+      ai-migrations:
+        condition: service_completed_successfully
+    networks: [edu-network]
+
+  api-gateway:
+    environment:
+      - Ai__Enabled=true
+      - ReverseProxy__Clusters__ai-cluster__Destinations__destination1__Address=http://ai-service:8080
+
+volumes:
+  ai_data:

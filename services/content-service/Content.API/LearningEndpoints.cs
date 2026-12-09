@@ -1,4 +1,5 @@
 using Content.Application;
+using Content.Infrastructure;
 using EduPlatform.Shared.Security.Services;
 
 namespace Content.API;
@@ -18,6 +19,15 @@ public static class LearningEndpoints
                 ? await next(context) : Results.Unauthorized());
         learning.MapGet("/items/{id:guid}/versions/{versionNo:int}", async (Guid id, int versionNo, IContentDelivery delivery, CancellationToken cancellationToken) =>
             await delivery.GetAsync(id, versionNo, cancellationToken) is { } item ? Results.Ok(item) : Results.NotFound());
+        // ADR-004 L1.1: what a topic has (maxöğren's editors build topic packages from it) and signed addresses for a version's files.
+        learning.MapGet("/topics/{topicId:guid}/items", (Guid topicId, IContentDelivery delivery, CancellationToken cancellationToken) =>
+            delivery.ListTopicAsync(topicId, cancellationToken));
+        learning.MapPost("/topics/summary", async (TopicSummaryRequest request, IContentDelivery delivery, CancellationToken cancellationToken) =>
+            request.TopicIds is not { Count: > 0 and <= ContentDelivery.MaxSummaryTopics }
+                ? Results.BadRequest(new { success = false, code = "Content.TopicSummary", message = $"1 ile {ContentDelivery.MaxSummaryTopics} arasında konu gönderin." })
+                : Results.Ok(await delivery.SummarizeTopicsAsync(request.TopicIds, cancellationToken)));
+        learning.MapGet("/items/{id:guid}/versions/{versionNo:int}/media", async (Guid id, int versionNo, IContentDelivery delivery, CancellationToken cancellationToken) =>
+            await delivery.MediaAsync(id, versionNo, cancellationToken) is { } media ? Results.Ok(media) : Results.NotFound());
         learning.MapPost("/score", async (ScoreRequest request, IContentDelivery delivery, CancellationToken cancellationToken) =>
             await delivery.ScoreAsync(request, cancellationToken) is { } score ? Results.Ok(score) : Results.NotFound());
     }

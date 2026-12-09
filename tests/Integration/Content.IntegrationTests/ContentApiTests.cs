@@ -315,6 +315,36 @@ public sealed class ContentApiTests : IAsyncLifetime
         Assert.Contains("Lesson.ContentNotPublished", lessonIssues);
         Assert.Contains(assetId.ToString(), lessonIssues);
         Assert.DoesNotContain(videoId.ToString(), lessonIssues);
+
+        // ADR-004 L1.1: maxöğren sees what the topic has and gets signed addresses for the video's files.
+        var service = Client(null);
+        service.DefaultRequestHeaders.Add("X-Internal-Service-Key", "content-tests-internal-service-key-0123456789");
+        var onTopic = await Json(await service.GetAsync($"/internal/content/v1/topics/{FakeCurriculum.Topic}/items"), HttpStatusCode.OK);
+        var listed = Assert.Single(onTopic.EnumerateArray());
+        Assert.Equal((videoId, 1, "Video"), (listed.GetProperty("contentId").GetGuid(), listed.GetProperty("versionNo").GetInt32(), listed.GetProperty("type").GetString()));
+        Assert.Empty((await Json(await service.GetAsync($"/internal/content/v1/topics/{FakeCurriculum.OtherLessonTopic}/items"), HttpStatusCode.OK)).EnumerateArray());
+        var summary = await Json(await service.PostAsJsonAsync("/internal/content/v1/topics/summary",
+            new { topicIds = new[] { FakeCurriculum.Topic, FakeCurriculum.OtherLessonTopic } }), HttpStatusCode.OK);
+        var counted = Assert.Single(summary.EnumerateArray());
+        Assert.Equal(1, counted.GetProperty("counts").GetProperty("Video").GetInt32());
+        Assert.Equal(HttpStatusCode.BadRequest, (await service.PostAsJsonAsync("/internal/content/v1/topics/summary", new { topicIds = Array.Empty<Guid>() })).StatusCode);
+
+        var media = await Json(await service.GetAsync($"/internal/content/v1/items/{videoId}/versions/1/media"), HttpStatusCode.OK);
+        var links = media.GetProperty("assets").EnumerateArray().ToArray();
+        Assert.Equal(2, links.Length);
+        Assert.Equal((assetId, "hls"), (links[0].GetProperty("assetId").GetGuid(), links[0].GetProperty("kind").GetString()));
+        Assert.Equal("file", links[1].GetProperty("kind").GetString());
+        var visitor = Client(null);
+        var hlsPath = new Uri(links[0].GetProperty("url").GetString()!).PathAndQuery;
+        var playlist = await visitor.GetAsync(hlsPath);
+        Assert.Equal(HttpStatusCode.OK, playlist.StatusCode);
+        Assert.Equal("*", playlist.Headers.GetValues("Access-Control-Allow-Origin").Single());
+        Assert.Equal(HttpStatusCode.OK, (await visitor.GetAsync(hlsPath.Replace("master.m3u8", "360p/seg_0000.ts"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await visitor.GetAsync(hlsPath.Replace("master.m3u8", "..%2F..%2Fsecret"))).StatusCode);
+        var captions = await visitor.GetAsync(new Uri(links[1].GetProperty("url").GetString()!).PathAndQuery);
+        Assert.StartsWith("WEBVTT", await captions.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.Forbidden, (await visitor.GetAsync(hlsPath.Replace(assetId.ToString("N"), Guid.NewGuid().ToString("N")))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await service.GetAsync($"/internal/content/v1/items/{videoId}/versions/2/media")).StatusCode);
     }
 
     private static byte[] Zip(params (string Name, string Text)[] files)
@@ -419,6 +449,29 @@ public sealed class ContentApiTests : IAsyncLifetime
             Task.FromResult(new QuestionDraftResult("test-model", AiDraftParser.Parse("""{"questions":[{"title":"YZ","stem":"Soru","choices":["a","b"],"correct":"A"}]}""", request.Type)));
     }
 
+    private sealed class FakeAiClient : EduPlatform.Shared.Ai.IAiClient
+    {
+        public string? UseKey;
+        public EduPlatform.Shared.Ai.AiRequest? Request;
+        public IReadOnlyList<string>? Contract;
+        public EduPlatform.Shared.Ai.AiClientException? Failure;
+        public bool Enabled => true;
+
+        public Task<EduPlatform.Shared.Ai.AiResponse> CompleteAsync(string useKey, EduPlatform.Shared.Ai.AiRequest request, CancellationToken cancellationToken)
+        {
+            if (Failure is not null) throw Failure;
+            (UseKey, Request) = (useKey, request);
+            return Task.FromResult(new EduPlatform.Shared.Ai.AiResponse(
+                """{"questions":[{"title":"Servisten","stem":"Soru","choices":["a","b"],"correct":"A"}]}""", null, "Yerel", "yerel-model", "Local", 1, 10, 20, 0m, 5, 1, null));
+        }
+
+        public Task DeclareContractAsync(string useKey, IReadOnlyList<string> requiredPaths, CancellationToken cancellationToken)
+        {
+            Contract = requiredPaths;
+            return Task.CompletedTask;
+        }
+    }
+
     // ADR-002 F5: AI drafts are off unless configured, and come back unsaved; QTI 3.0 goes out as a package and comes back as drafts.
     [Fact]
     public async Task Ai_drafts_are_only_offered_when_configured_and_questions_travel_through_QTI()
@@ -433,6 +486,31 @@ public sealed class ContentApiTests : IAsyncLifetime
             client.DefaultRequestHeaders.Authorization = author.DefaultRequestHeaders.Authorization;
             var drafts = await Json(await client.PostAsJsonAsync("/api/content/v1/ai/question-drafts", draftRequest), HttpStatusCode.OK);
             Assert.Equal("YZ", drafts.GetProperty("drafts")[0].GetProperty("title").GetString());
+        }
+        // ADR-005: the real drafter asks ai-service by use key; it sends the curriculum place as variables, never a prompt.
+        var ai = new FakeAiClient();
+        using (var withService = _factory.WithWebHostBuilder(b => b.ConfigureTestServices(s => s.AddSingleton<EduPlatform.Shared.Ai.IAiClient>(ai))))
+        {
+            var client = withService.CreateClient();
+            client.DefaultRequestHeaders.Authorization = author.DefaultRequestHeaders.Authorization;
+            Assert.True((await Json(await client.GetAsync("/api/content/v1/ai/status"), HttpStatusCode.OK)).GetProperty("enabled").GetBoolean());
+            var drafts = await Json(await client.PostAsJsonAsync("/api/content/v1/ai/question-drafts",
+                new { lessonId = FakeCurriculum.Lesson, topicId = FakeCurriculum.Topic, outcomeIds = new[] { FakeCurriculum.Outcome }, type = "single", count = 2, notes = "Günlük hayattan" }), HttpStatusCode.OK);
+            Assert.Equal("Servisten", drafts.GetProperty("drafts")[0].GetProperty("title").GetString());
+            Assert.Equal("yerel-model", drafts.GetProperty("model").GetString());
+            Assert.Equal("content.question-draft", ai.UseKey);
+            Assert.Equal("2", ai.Request!.Variables["count"]);
+            Assert.Contains("Ders: Matematik", ai.Request.Variables["place"]);
+            Assert.Contains("Kazanım: M.6.1.3.2 Kesirlerle toplama yapar.", ai.Request.Variables["place"]);
+            Assert.Equal("Yazarın notları: Günlük hayattan", ai.Request.Variables["notes"]);
+            Assert.Equal(EduPlatform.Shared.Ai.AiDataClass.D0, ai.Request.DataClass);
+            Assert.Equal(["questions", "questions[].stem"], ai.Contract);
+
+            // What ai-service refuses (here: the monthly budget) reaches the author with its own code and message.
+            ai.Failure = new EduPlatform.Shared.Ai.AiClientException("Ai.BudgetSpent", "Bu ayın API bütçesi doldu.", 409);
+            var refused = await client.PostAsJsonAsync("/api/content/v1/ai/question-drafts", draftRequest);
+            Assert.False(refused.IsSuccessStatusCode);
+            Assert.Contains("Ai.BudgetSpent", await refused.Content.ReadAsStringAsync());
         }
         Assert.Equal(0, (await Json(await author.GetAsync("/api/content/v1/items?type=Question"), HttpStatusCode.OK)).GetProperty("total").GetInt32());
 
