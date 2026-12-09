@@ -4,7 +4,7 @@ import { Observable, map } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import { CoachingSubscriptionAccess } from '../../../core/services/coaching-management.service';
 import { CoachingSession, ExamResult, StudentAssignment, StudentProgressSummary } from '../../../core/services/coaching-portal.service';
-import { ParentAdherenceWeek, ParentCoachingWeek, ParentLinkProduct, ParentSpeedReadingOverview, ParentWeeklyReview, ParentPlanWeek } from './parent-model';
+import { ParentAdherenceWeek, ParentCoachingWeek, ParentLearningOverview, ParentLinkProduct, ParentSpeedReadingOverview, ParentWeeklyReview, ParentPlanWeek } from './parent-model';
 
 export type ParentRelationship = 'Mother' | 'Father' | 'Guardian';
 
@@ -82,6 +82,11 @@ export class CoachingParentService {
   /** Speed reading V2: one overview per child; Identity decides on every call whether the parent may read it. */
   getSpeedReadingOverview(studentId: string): Observable<ParentSpeedReadingOverview> {
     return this.http.get<unknown>(`${this.api}/speed-reading/parents/me/children/${encodeURIComponent(studentId)}/overview`).pipe(map(unwrap<ParentSpeedReadingOverview>));
+  }
+
+  /** ADR-004 L2.4: the child's maxöğren; Identity decides on every call whether the parent may read it. */
+  getLearningOverview(studentId: string): Observable<ParentLearningOverview> {
+    return this.http.get<unknown>(`${this.api}/learning/v1/parents/me/children/${encodeURIComponent(studentId)}/overview`).pipe(map(unwrap<ParentLearningOverview>));
   }
 
   /** Live test 19.11.2026 (A15): the child's Hızlı Okuma subscription, as the Koçluk tab shows Koçluk's. */

@@ -175,6 +175,7 @@ public sealed class ParentStudentRelationshipConfiguration
         // V1: the domain always writes both; the migration's database default (true) only fills rows that existed before.
         builder.Property(relationship => relationship.CoachingVisible).HasColumnName("coaching_visible");
         builder.Property(relationship => relationship.SpeedReadingVisible).HasColumnName("speed_reading_visible");
+        builder.Property(relationship => relationship.LearningVisible).HasColumnName("learning_visible");
         builder.Property(relationship => relationship.CreatedAt).HasColumnName("created_at");
         builder.Property(relationship => relationship.UpdatedAt).HasColumnName("updated_at");
         builder.Property(relationship => relationship.CreatedBy).HasColumnName("created_by").HasMaxLength(100);

@@ -26,6 +26,8 @@ public sealed class ParentStudentRelationship : AggregateRoot
     /// <summary>V1 (parent panel): the student decides per product what the parent may see; both start visible.</summary>
     public bool CoachingVisible { get; private set; } = true;
     public bool SpeedReadingVisible { get; private set; } = true;
+    /// <summary>ADR-004 L2.4: maxöğren, like the other products, starts visible and only the student can hide it.</summary>
+    public bool LearningVisible { get; private set; } = true;
 
     private ParentStudentRelationship() { }
 
@@ -55,6 +57,7 @@ public sealed class ParentStudentRelationship : AggregateRoot
             RequestedAt = requestedAt,
             CoachingVisible = true,
             SpeedReadingVisible = true,
+            LearningVisible = true,
             CreatedAt = requestedAt
         };
     }
@@ -99,7 +102,7 @@ public sealed class ParentStudentRelationship : AggregateRoot
     }
 
     /// <summary>Only the link's own student chooses which products the parent sees; an ended link cannot change.</summary>
-    public void SetProductVisibility(bool coaching, bool speedReading, Guid byStudent, DateTime at)
+    public void SetProductVisibility(bool coaching, bool speedReading, Guid byStudent, DateTime at, bool? learning = null)
     {
         if (Status == ParentStudentRelationshipStatus.Revoked)
             throw new InvalidOperationException("An ended parent-student relationship cannot change.");
@@ -110,6 +113,7 @@ public sealed class ParentStudentRelationship : AggregateRoot
 
         CoachingVisible = coaching;
         SpeedReadingVisible = speedReading;
+        if (learning is { } shown) LearningVisible = shown;
         UpdatedAt = at;
     }
 

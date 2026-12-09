@@ -30,7 +30,7 @@ describe('parent model', () => {
       { product: 'SpeedReading', studentHasAccess: false, visibleToParent: true }]))).toContain('Elif ilerlemesini seninle paylaşmayı kapattı');
     expect(hiddenProductsText(link([
       { product: 'Coaching', studentHasAccess: false, visibleToParent: true },
-      { product: 'SpeedReading', studentHasAccess: false, visibleToParent: true }]))).toContain('Elif şu an Koçluk ya da Hızlı Okuma kullanmıyor');
+      { product: 'SpeedReading', studentHasAccess: false, visibleToParent: true }]))).toContain('Elif şu an Koçluk, Hızlı Okuma ya da maxöğren kullanmıyor');
   });
 
   it('builds Turkish possessives for names', () => {

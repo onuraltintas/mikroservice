@@ -24,7 +24,7 @@ public interface IParentLinkService
     /// <summary>Roadmap O3: verified links of the given children, and of the given parent (for Coaching messaging).</summary>
     Task<IReadOnlyList<VerifiedParentLink>> GetVerifiedLinksAsync(IReadOnlyCollection<Guid> studentUserIds, Guid? parentUserId, CancellationToken ct);
     /// <summary>V1: the student chooses per product what the parent sees (pending or verified links only).</summary>
-    Task<Result> SetProductVisibilityAsync(Guid studentUserId, Guid linkId, bool coaching, bool speedReading, CancellationToken ct);
+    Task<Result> SetProductVisibilityAsync(Guid studentUserId, Guid linkId, bool coaching, bool speedReading, CancellationToken ct, bool? learning = null);
     /// <summary>
     /// V1: may this parent read this child's data of this product? Needs a verified Mother/Father/Guardian link, both users
     /// active, the child's active access to the product and the product left visible. Null means no.
@@ -39,7 +39,7 @@ public sealed record ParentLinkCodeStatus(DateTime CreatedAt, DateTime ExpiresAt
 public sealed record ParentLinkView(Guid Id, Guid ParentUserId, string ParentName, Guid StudentUserId, string StudentName,
     string Relationship, string Status, DateTime RequestedAt, DateTime? VerifiedAt, IReadOnlyList<ParentLinkProductView> Products);
 
-/// <summary>V1: always both products, Coaching first. Product is "Coaching" or "SpeedReading".</summary>
+/// <summary>V1: every product, Coaching first. Product is "Coaching", "SpeedReading" or (ADR-004 L2.4) "Learning".</summary>
 public sealed record ParentLinkProductView(string Product, bool StudentHasAccess, bool VisibleToParent);
 
 public sealed record ParentReadAuthorization(Guid RelationshipId, string Relationship);

@@ -276,7 +276,7 @@ public sealed class ParentLinkTests
         public Task<EduPlatform.Shared.Kernel.Results.Result> RevokeAsync(Guid userId, Guid linkId, CancellationToken ct) => throw new NotSupportedException();
         public Task<ParentSummaryRecipientPage> GetWeeklySummaryRecipientsAsync(int pageNumber, int pageSize, CancellationToken ct) => throw new NotSupportedException();
         public Task<IReadOnlyList<VerifiedParentLink>> GetVerifiedLinksAsync(IReadOnlyCollection<Guid> studentUserIds, Guid? parentUserId, CancellationToken ct) => throw new NotSupportedException();
-        public Task<EduPlatform.Shared.Kernel.Results.Result> SetProductVisibilityAsync(Guid studentUserId, Guid linkId, bool coaching, bool speedReading, CancellationToken ct) => throw new NotSupportedException();
+        public Task<EduPlatform.Shared.Kernel.Results.Result> SetProductVisibilityAsync(Guid studentUserId, Guid linkId, bool coaching, bool speedReading, CancellationToken ct, bool? learning = null) => throw new NotSupportedException();
     }
 
     private sealed class RecordingEvents : IParentLinkEventPublisher

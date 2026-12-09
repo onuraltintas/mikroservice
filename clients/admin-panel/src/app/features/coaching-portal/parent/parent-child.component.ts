@@ -7,15 +7,16 @@ import { ParentCoachingTabComponent } from './parent-coaching-tab.component';
 import { parentRelationshipLabel } from './parent-home.component';
 import { PRODUCT_LABELS, ParentProduct, firstName, hiddenProductsText, productFromSlug, productSlug, visibleProducts } from './parent-model';
 import { ParentSpeedReadingTabComponent } from './parent-speed-reading-tab.component';
+import { ParentLearningTabComponent } from './parent-learning-tab.component';
 
 /**
- * V4 (01.11.2026): one linked child. A tab per product the child uses and shares (`?urun=kocluk|hizli-okuma`); with one
+ * V4 (01.11.2026): one linked child. A tab per product the child uses and shares (`?urun=kocluk|hizli-okuma|maxogren`); with one
  * product there is no tab strip, with none the page says why.
  */
 @Component({
   selector: 'app-parent-child',
   standalone: true,
-  imports: [RouterLink, CoachingDatePipe, CsSegmentedTabsComponent, ParentCoachingTabComponent, ParentSpeedReadingTabComponent],
+  imports: [RouterLink, CoachingDatePipe, CsSegmentedTabsComponent, ParentCoachingTabComponent, ParentSpeedReadingTabComponent, ParentLearningTabComponent],
   template: `
     <div class="cp-page" aria-labelledby="parent-child-title">
       <div class="cp-toolbar no-print">
@@ -38,6 +39,7 @@ import { ParentSpeedReadingTabComponent } from './parent-speed-reading-tab.compo
           }
           <div [attr.role]="products().length > 1 ? 'tabpanel' : null" [attr.aria-label]="label(active())" class="cp-panel">
             @if (active() === 'Coaching') { <app-parent-coaching-tab [studentId]="studentId" [childName]="child.studentName" /> }
+            @else if (active() === 'Learning') { <app-parent-learning-tab [studentId]="studentId" [childName]="child.studentName" /> }
             @else { <app-parent-speed-reading-tab [studentId]="studentId" [childName]="child.studentName" /> }
           </div>
         }

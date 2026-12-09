@@ -1,8 +1,8 @@
 import { validCoachingId } from '../../../../../shared/coaching-notification-target';
 
-/** V4 (01.11.2026): the two products a parent may follow, in the order the panel shows them. */
-export type ParentProduct = 'Coaching' | 'SpeedReading';
-export const PARENT_PRODUCTS: ParentProduct[] = ['Coaching', 'SpeedReading'];
+/** V4 (01.11.2026): the products a parent may follow, in the order the panel shows them; maxöğren since ADR-004 L2.4. */
+export type ParentProduct = 'Coaching' | 'SpeedReading' | 'Learning';
+export const PARENT_PRODUCTS: ParentProduct[] = ['Coaching', 'SpeedReading', 'Learning'];
 
 /** One entry of `ParentLinkView.products` (Identity V1). */
 export interface ParentLinkProduct { product: ParentProduct; studentHasAccess: boolean; visibleToParent: boolean }
@@ -67,10 +67,22 @@ export interface ParentSpeedReadingOverview {
   recentResults: { date: string; exerciseType: string; exerciseName: string; score: number | null; wpm: number | null; comprehension: number | null }[];
 }
 
+/** `GET api/learning/v1/parents/me/children/{id}/overview` (ADR-004 L2.4): the child's maxöğren report and assignments. */
+export interface ParentLearningOverview {
+  report: {
+    topicsCompleted: number; topicsStarted: number; studyMinutes: number; tests: number; averagePercent: number | null;
+    correct: number; wrong: number; empty: number;
+    lessons: { lessonId: string; lessonName: string; topicsCompleted: number; topicsStarted: number; tests: number; averagePercent: number | null; studyMinutes: number }[];
+    recentTests: { id: string; submittedAt: string; percent: number; correct: number; wrong: number; empty: number }[];
+  };
+  assignments: { id: string; title: string; className: string; dueAt: string; status: string; submittedAt: string | null; late: boolean;
+    percent: number | null; needsGrading: boolean; items: number; itemsDone: number; isOpen: boolean }[];
+}
+
 interface LinkLike { studentName: string; products?: ParentLinkProduct[] | null }
 
-export const PRODUCT_LABELS: Record<ParentProduct, string> = { Coaching: 'Koçluk', SpeedReading: 'Hızlı okuma' };
-const SLUGS: Record<ParentProduct, string> = { Coaching: 'kocluk', SpeedReading: 'hizli-okuma' };
+export const PRODUCT_LABELS: Record<ParentProduct, string> = { Coaching: 'Koçluk', SpeedReading: 'Hızlı okuma', Learning: 'maxöğren' };
+const SLUGS: Record<ParentProduct, string> = { Coaching: 'kocluk', SpeedReading: 'hizli-okuma', Learning: 'maxogren' };
 
 /** Products the child uses and left visible. A link without the list (before Identity V1) keeps the old Koçluk view. */
 export function visibleProducts(link: LinkLike): ParentProduct[] {
@@ -83,7 +95,7 @@ export function hiddenProductsText(link: LinkLike): string {
   const name = firstName(link.studentName);
   return link.products?.some(x => x.studentHasAccess && !x.visibleToParent)
     ? `${name} ilerlemesini seninle paylaşmayı kapattı. İstersen bunu ${name} ile konuşabilirsin; paylaşımı kendi hesabından yeniden açabilir.`
-    : `${name} şu an Koçluk ya da Hızlı Okuma kullanmıyor. Kullanmaya başladığında ilerlemesi burada görünecek.`;
+    : `${name} şu an Koçluk, Hızlı Okuma ya da maxöğren kullanmıyor. Kullanmaya başladığında ilerlemesi burada görünecek.`;
 }
 
 export function productSlug(product: ParentProduct): string { return SLUGS[product]; }
@@ -113,6 +125,13 @@ export function speedReadingStatusLine(view: Pick<ParentSpeedReadingOverview, 'p
   if (view.program?.status?.toLowerCase() === 'completed') return 'Program tamamlandı';
   if (view.program) return `Program ${view.program.currentDay}/${view.program.totalDays}. gün`;
   return view.thisWeek?.minutes > 0 ? `Bu hafta ${view.thisWeek.minutes} dk okuma` : 'Bu hafta henüz çalışmadı';
+}
+
+/** The maxöğren line on the parent home: open assignments first, then this week's work. */
+export function learningStatusLine(view: ParentLearningOverview): string {
+  const open = view.assignments.filter(row => row.isOpen && row.status === 'Assigned').length;
+  if (open > 0) return `${open} açık ödev`;
+  return view.report.topicsStarted > 0 ? `${view.report.topicsCompleted}/${view.report.topicsStarted} konu tamamlandı` : 'Henüz konu çalışmadı';
 }
 
 const NOTIFICATION_LABELS: Record<string, string> = {

@@ -48,7 +48,8 @@ public sealed class ParentLinkProductsPostgresTests : IAsyncLifetime
             view.Id.Should().Be(link);
             view.Products.Should().Equal(
                 new ParentLinkProductView("Coaching", true, true),
-                new ParentLinkProductView("SpeedReading", false, true));
+                new ParentLinkProductView("SpeedReading", false, true),
+                new ParentLinkProductView("Learning", false, true));
         }
     }
 
@@ -75,7 +76,8 @@ public sealed class ParentLinkProductsPostgresTests : IAsyncLifetime
             (row.CoachingVisible, row.SpeedReadingVisible).Should().Be((false, true));
             (await Service(context).ListAsync(parent.Id, default)).Value.Single().Products.Should().Equal(
                 new ParentLinkProductView("Coaching", true, false),
-                new ParentLinkProductView("SpeedReading", true, true));
+                new ParentLinkProductView("SpeedReading", true, true),
+                new ParentLinkProductView("Learning", false, true));
             (await Service(context).RevokeAsync(student.Id, pending, default)).IsSuccess.Should().BeTrue();
         }
 
@@ -106,6 +108,37 @@ public sealed class ParentLinkProductsPostgresTests : IAsyncLifetime
         await using (var context = _database.CreateContext())
             (await Service(context).AuthorizeReadAsync(parent.Id, student.Id, PlatformProduct.Coaching, default))
                 .Should().BeNull("the child hid Coaching from the parent");
+    }
+
+    [Fact]
+    public async Task MaxogrenIsReadLikeTheOtherProductsAndOlderClientsLeaveItAsItIs()
+    {
+        var parent = await AddUserAsync("veli@example.test", "Ayşe", _parentRole);
+        var student = await AddUserAsync("ogrenci@example.test", "Ada", _studentRole, PlatformProduct.Learning);
+        var link = await LinkAsync(parent, student, ParentRelationship.Mother, verify: true);
+
+        await using (var context = _database.CreateContext())
+        {
+            var service = Service(context);
+            (await service.AuthorizeReadAsync(parent.Id, student.Id, PlatformProduct.Learning, default))
+                .Should().Be(new ParentReadAuthorization(link, "Mother"));
+            (await service.SetProductVisibilityAsync(student.Id, link, true, true, default)).IsSuccess.Should().BeTrue();
+        }
+
+        await using (var context = _database.CreateContext())
+        {
+            (await context.ParentStudentRelationships.AsNoTracking().SingleAsync(x => x.Id == link)).LearningVisible
+                .Should().BeTrue("a request without Learning keeps the earlier choice");
+            (await Service(context).SetProductVisibilityAsync(student.Id, link, true, true, default, learning: false)).IsSuccess.Should().BeTrue();
+        }
+
+        await using (var context = _database.CreateContext())
+        {
+            (await Service(context).AuthorizeReadAsync(parent.Id, student.Id, PlatformProduct.Learning, default))
+                .Should().BeNull("the child hid maxöğren from the parent");
+            (await Service(context).ListAsync(student.Id, default)).Value.Single().Products.Should().Contain(
+                new ParentLinkProductView("Learning", true, false));
+        }
     }
 
     [Theory]

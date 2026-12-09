@@ -33,6 +33,17 @@ const readingOverview = {
   recentResults: [{ date: '2026-10-29', exerciseType: 'Reading', exerciseName: 'Anlama testi', score: 80, wpm: 312, comprehension: 80 }]
 };
 
+const learningOverview = {
+  report: { topicsCompleted: 3, topicsStarted: 5, studyMinutes: 140, tests: 4, averagePercent: 72.5, correct: 29, wrong: 8, empty: 3,
+    lessons: [{ lessonId: 'l-1', lessonName: 'Matematik', topicsCompleted: 3, topicsStarted: 5, tests: 4, averagePercent: 72.5, studyMinutes: 140 }],
+    recentTests: [{ id: 't-1', submittedAt: '2026-12-08T17:00:00Z', percent: 80, correct: 8, wrong: 2, empty: 0 }] },
+  assignments: [
+    { id: 'a-1', title: 'Kesirler tekrar', className: '8-A', dueAt: '2026-12-01T20:00:00Z', status: 'Graded', submittedAt: '2026-11-30T10:00:00Z', late: false,
+      percent: 90, needsGrading: false, items: 2, itemsDone: 2, isOpen: false },
+    { id: 'a-2', title: 'Üslü sayılar', className: '8-A', dueAt: '2026-12-12T20:00:00Z', status: 'Assigned', submittedAt: null, late: false,
+      percent: null, needsGrading: false, items: 3, itemsDone: 1, isOpen: true }]
+};
+
 function parentServiceMock(overrides: Record<string, unknown> = {}) {
   return {
     getLinks: vi.fn(() => of([])),
@@ -48,6 +59,7 @@ function parentServiceMock(overrides: Record<string, unknown> = {}) {
       subscriptions: [{ id: 'sub-1', status: 'Active', endDate: '2026-12-01T00:00:00Z', plan: { name: 'Bireysel aylık' } }] })),
     getSpeedReadingOverview: vi.fn(() => of(readingOverview)),
     getSpeedReadingSubscription: vi.fn(() => of({ requireSubscription: true, hasAccess: false, accessUntil: null, known: true })),
+    getLearningOverview: vi.fn(() => of(learningOverview)),
     ...overrides
   };
 }
@@ -111,6 +123,25 @@ describe('ParentChildComponent', () => {
     expect(root.textContent).toContain('paylaşmayı kapattı');
     expect(root.querySelector('app-parent-coaching-tab')).toBeNull();
     expect(root.querySelector('edu-coaching-checkout')).toBeNull();
+  });
+
+  it('shows maxöğren as its own tab with open assignments first (ADR-004 L2.4)', () => {
+    const three = [...both, { product: 'Learning', studentHasAccess: true, visibleToParent: true }];
+    const fixture = setup(parentServiceMock({ getLinks: vi.fn(() => of([link(three)])) }), { urun: 'maxogren' });
+    const root = fixture.nativeElement as HTMLElement;
+    expect([...root.querySelectorAll('[role=tab]')].map(t => t.textContent?.trim())).toEqual(['Koçluk', 'Hızlı okuma', 'maxöğren']);
+    const tab = root.querySelector('app-parent-learning-tab') as HTMLElement;
+    expect(tab.textContent).toContain('3/5 konu');
+    expect(tab.textContent).toContain('%73');
+    const rows = [...tab.querySelectorAll('[data-testid="learning-assignments"] li')].map(li => li.textContent ?? '');
+    expect(rows[0]).toContain('Üslü sayılar'); expect(rows[0]).toContain('Yapılacak');
+    expect(rows[1]).toContain('Değerlendirildi'); expect(rows[1]).toContain('%90');
+  });
+
+  it('tells the parent when the child hid maxöğren', () => {
+    const fixture = setup(parentServiceMock({ getLinks: vi.fn(() => of([link([{ product: 'Learning', studentHasAccess: true, visibleToParent: true }])])),
+      getLearningOverview: vi.fn(() => throwError(() => ({ status: 403 }))) }));
+    expect(fixture.nativeElement.textContent).toContain('maxöğren ilerlemesini şu an seninle paylaşmıyor');
   });
 
   it('does not show a child the parent is not linked to', () => {
