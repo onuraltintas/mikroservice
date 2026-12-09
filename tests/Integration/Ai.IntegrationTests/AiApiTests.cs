@@ -544,6 +544,35 @@ public sealed class AiApiTests : IAsyncLifetime
         Assert.Equal("Ai.VerifyQuestions", await ProblemCode(await Service("learning").PostAsJsonAsync("/internal/ai/v1/verify/blind-solve", new { questions = Array.Empty<object>() }), HttpStatusCode.BadRequest));
     }
 
+    [Fact]
+    public async Task A_prompt_may_word_the_job_differently_for_one_model_and_an_editor_sees_the_models_by_name_only()
+    {
+        var admin = Client("SystemAdmin");
+        var (local, claude, useId) = await ArrangeAsync(admin);
+        var editor = Client("Staff", "Permissions.Content.Author");
+        var names = (await Json(await editor.GetAsync($"/api/ai/v1/uses/{useId}/models"), HttpStatusCode.OK)).EnumerateArray().ToList();
+        Assert.Equal(new[] { ("Qwen 27B", "SelfHosted"), ("Claude", "Cloud") }, names.Select(item => (item.GetProperty("name").GetString()!, item.GetProperty("hosting").GetString()!)).ToArray());
+        Assert.False(names[0].TryGetProperty("modelId", out _));
+        Assert.Equal(HttpStatusCode.Forbidden, (await editor.GetAsync("/api/ai/v1/models")).StatusCode);
+
+        var template = "{count} adet {type_name} soru: {place} {notes} {format}";
+        Assert.Equal("Ai.PromptVariantVariables", await ProblemCode(await editor.PutAsJsonAsync($"/api/ai/v1/uses/{useId}/prompts/draft",
+            new { userTemplate = template, variants = new[] { new { modelId = local, systemText = "", userTemplate = "{count} {grade}" } } }), HttpStatusCode.BadRequest));
+        var draft = await Json(await editor.PutAsJsonAsync($"/api/ai/v1/uses/{useId}/prompts/draft",
+            new { systemText = "Rol", userTemplate = template, variants = new[] { new { modelId = local, systemText = "Kısa rol", userTemplate = "Yalnız JSON. {count} soru: {place} {format}" } } }), HttpStatusCode.OK);
+        Assert.Equal(local, draft.GetProperty("variants")[0].GetProperty("modelId").GetGuid());
+        // Saving the text again without naming variants keeps them.
+        var again = await Json(await editor.PutAsJsonAsync($"/api/ai/v1/uses/{useId}/prompts/draft", new { systemText = "Rol", userTemplate = template }), HttpStatusCode.OK);
+        Assert.Equal(1, again.GetProperty("variants").GetArrayLength());
+        await Json(await admin.PostAsync($"/api/ai/v1/uses/{useId}/prompts/2/publish", null), HttpStatusCode.OK);
+
+        _chat.Answer = _ => new ChatResult(GoodAnswer, 10, 5, 0, null);
+        await Json(await Service().PostAsJsonAsync("/internal/ai/v1/uses/content.question-draft/complete", DraftVariables()), HttpStatusCode.OK);
+        Assert.Equal(("Kısa rol", "Yalnız JSON. 1 soru: Ders: Fizik {\"questions\":[]}"), (_chat.Calls[^1].Request.SystemText, _chat.Calls[^1].Request.UserText));
+        await Json(await Service().PostAsJsonAsync("/internal/ai/v1/uses/content.question-draft/complete", new { variables = Variables(), modelId = claude }), HttpStatusCode.OK);
+        Assert.Equal("Rol", _chat.Calls[^1].Request.SystemText);
+    }
+
     // ----- A3: workers behind the one door, moderation groundwork -----
 
     private readonly FakeWorkers _workers = new();

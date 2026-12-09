@@ -79,4 +79,24 @@ public sealed class BillingRulesTests
     [InlineData(true, "Cayma kabul edildi (18.11.2026 12:47): TEST")]
     public void Reversal_line_names_a_withdrawal_and_uses_turkey_time(bool withdrawal, string expected) =>
         Assert.Equal(expected, BillingRules.ReversalLine(new DateTime(2026, 11, 18, 9, 47, 0, DateTimeKind.Utc), "TEST", withdrawal));
+
+    [Fact]
+    public void Maxogren_teacher_and_institution_plans_get_business_documents_and_individual_plans_do_not()
+    {
+        Assert.True(BillingRules.BusinessDocuments(false, BuyerType.Teacher, ["learning"]));
+        Assert.True(BillingRules.BusinessDocuments(false, BuyerType.Institution, ["learning"]));
+        Assert.False(BillingRules.BusinessDocuments(false, BuyerType.Individual, ["learning"]));
+        Assert.False(BillingRules.BusinessDocuments(false, BuyerType.Institution, ["coaching"]));
+        Assert.False(BillingRules.BusinessDocuments(false, BuyerType.Institution, ["coaching", "learning"]));
+        Assert.True(BillingRules.BusinessDocuments(true, BuyerType.Individual, ["course-management"]));
+    }
+
+    [Fact]
+    public void Only_a_maxogren_seat_holds_its_place_for_a_month()
+    {
+        var given = new DateTime(2026, 12, 1, 9, 0, 0, DateTimeKind.Utc);
+        Assert.Equal(given.AddDays(30), BillingRules.SeatFreedAt("learning", given, given.AddDays(5)));
+        Assert.Null(BillingRules.SeatFreedAt("learning", given, given.AddDays(30)));
+        Assert.Null(BillingRules.SeatFreedAt("coaching", given, given.AddDays(5)));
+    }
 }

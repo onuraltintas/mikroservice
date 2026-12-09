@@ -455,7 +455,8 @@ public sealed class BillingOrders(BillingDbContext db, IBillingEvents events, Ti
     // ---- Rules --------------------------------------------------------------------------------------------------------
 
     /// <summary>What a plan sells; <see cref="Business"/> when every product of it is sold to businesses.</summary>
-    private sealed record Offer(Seller Seller, IReadOnlyList<OrderEntitlement> Entitlements, IReadOnlyList<string> ProductNames, bool Business);
+    private sealed record Offer(Seller Seller, IReadOnlyList<OrderEntitlement> Entitlements, IReadOnlyList<string> ProductNames, bool Business,
+        IReadOnlyList<string> ProductCodes);
 
     /// <summary>Everything that must hold before a plan can be ordered; throws what is missing in the buyer's language.</summary>
     private async Task<Offer> OfferAsync(Plan plan, BillingUser user, CancellationToken cancellationToken)
@@ -483,7 +484,9 @@ public sealed class BillingOrders(BillingDbContext db, IBillingEvents events, Ti
         return new Offer(seller,
             rows.Select(row => new OrderEntitlement(row.entitlement.Id, row.entitlement.Key, row.product.Code, row.link.Holder, row.link.LimitValue)).ToArray(),
             rows.Select(row => row.product.Name).Distinct().ToArray(),
-            rows.All(row => row.product.BusinessSales));
+            BillingRules.BusinessDocuments(rows.All(row => row.product.BusinessSales), plan.BuyerType,
+                rows.Select(row => row.product.Code).Distinct().ToArray()),
+            rows.Select(row => row.product.Code).Distinct().ToArray());
     }
 
     private async Task<string> AccountNameAsync(Guid accountId, CancellationToken cancellationToken) =>
@@ -618,7 +621,7 @@ public sealed class BillingOrders(BillingDbContext db, IBillingEvents events, Ti
     {
         var vat = BillingRules.Vat(net, plan.VatRate);
         return new(offer.Seller, buyerName, email, plan.Name, offer.ProductNames, plan.DurationDays, net + vat, plan.Currency, date,
-            plan.VatRate, vat, offer.Business);
+            plan.VatRate, vat, offer.Business, offer.ProductCodes);
     }
 
     private static string BuyerName(string? value)
@@ -792,7 +795,7 @@ public sealed class BillingOrders(BillingDbContext db, IBillingEvents events, Ti
 
     /// <summary>The buyer accepted the business documents: no withdrawal (cayma).</summary>
     internal static bool IsBusinessSale(Order order) =>
-        string.Equals(order.DocumentsVersion, SalesDocumentTexts.BusinessVersion, StringComparison.Ordinal);
+        SalesDocumentTexts.IsBusinessVersion(order.DocumentsVersion);
 
     private static SubscriptionView View(Subscription subscription, DateTime now) =>
         new(subscription.Id, subscription.PlanId, subscription.PlanName, ProductCodes(subscription.EntitlementsJson), subscription.Status,

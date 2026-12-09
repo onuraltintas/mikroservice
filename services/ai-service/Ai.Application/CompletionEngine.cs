@@ -115,6 +115,12 @@ public sealed class CompletionEngine(IAiStore store, IEnumerable<IChatModel> cha
                 var (model, provider) = byId[plan[attempt]];
                 var adapter = chatModels.FirstOrDefault(candidate => candidate.Handles(provider.Kind));
                 if (adapter is null) continue;
+                // A model with its own variant of the prompt gets that wording (decision 8); the variables are the same.
+                var (ownSystem, ownUser) = prompt.TextFor(model.Id);
+                if (!ReferenceEquals(ownUser, prompt.UserTemplate))
+                    (systemText, userText) = (PromptTemplate.Render(ownSystem, variables), PromptTemplate.Render(ownUser, variables));
+                else if (attempt > 0)
+                    (systemText, userText) = (PromptTemplate.Render(prompt.SystemText, variables), PromptTemplate.Render(prompt.UserTemplate, variables));
                 var chat = new ChatRequest(model.ModelId, systemText, userText, Math.Min(use.MaxOutputTokens, model.MaxOutputTokens), use.Temperature,
                     use.ThinkingOff, use.JsonOutput, model.Capabilities, images);
                 var connection = new ProviderConnection(provider.Kind, provider.BaseUrl, keys.Unprotect(provider.ApiKeyCipher));

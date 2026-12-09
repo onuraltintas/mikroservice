@@ -24,7 +24,9 @@ public sealed record SalesTerms(
     decimal? VatRate = null,
     decimal VatAmount = 0,
     /// <summary>Sold to a business: business contract, no withdrawal.</summary>
-    bool Business = false);
+    bool Business = false,
+    /// <summary>ADR-004 L3.1: the products' codes, so the business documents describe what is sold.</summary>
+    IReadOnlyList<string>? ProductCodes = null);
 
 /// <summary>
 /// One pre-information form and one distance-sales contract for every product (billing-service-plan.md, section 13);
@@ -39,10 +41,14 @@ public static class SalesDocumentTexts
     /// includes taxes; only a plan with a net price (VAT added) gets the net / VAT / total sentence.
     /// </summary>
     public const string Version = "2026-11-15";
-    /// <summary>Business documents (maxkampüs): information form and subscription contract, no withdrawal.</summary>
-    public const string BusinessVersion = "2026-11-20-kurumsal";
+    /// <summary>Business documents (maxkampüs, maxöğren seats): information form and subscription contract, no withdrawal.</summary>
+    public const string BusinessVersion = "2026-12-09-kurumsal";
 
     public static string VersionFor(bool business) => business ? BusinessVersion : Version;
+
+    /// <summary>Every business version ever offered; an order keeps the one its buyer accepted.</summary>
+    public static bool IsBusinessVersion(string? version) =>
+        version is BusinessVersion or "2026-11-20-kurumsal";
 
     /// <summary>The price sentence of both kinds of documents.</summary>
     public static string PriceLine(SalesTerms terms)
@@ -172,6 +178,17 @@ public static class SalesDocumentTexts
         var price = PriceLine(terms);
         var date = terms.Date.Add(TurkeyOffset).ToString("dd.MM.yyyy", Turkish);
         var service = $"{string.Join(", ", terms.ProductNames)} {terms.PlanName} aboneliği";
+        // ADR-004 L3.1: what is sold and whose terms apply follow the product; maxkampüs stays as it was.
+        var learning = terms.ProductCodes is { Count: > 0 } codes && codes.All(code => code == "learning");
+        var what = learning
+            ? "satıcının çevrim içi ders içeriği, test ve ödev platformu maxöğren'e, planda yazan sayıda öğrenci koltuğuyla"
+            : "satıcının çevrim içi kurs ve özel ders yönetimi yazılımına";
+        var conditions = learning
+            ? "satıcının internet sitesinde yayımlanan maxöğren kullanım ve abonelik koşullarına"
+            : "maxkampus.com'da yayımlanan kullanım ve abonelik koşullarına";
+        var seats = learning
+            ? "Bir koltuk ayda en çok bir kez başka bir öğrenciye aktarılabilir; geri alınan koltuk, verildiği günden 30 gün sonra boşalır."
+            : null;
 
         var information = string.Join("\n",
             "KURUMSAL ABONELİK BİLGİ FORMU",
@@ -184,7 +201,7 @@ public static class SalesDocumentTexts
             buyer,
             "",
             "3. Hizmet",
-            $"{service}: satıcının çevrim içi kurs ve özel ders yönetimi yazılımına {terms.DurationDays} gün süreyle erişim. Hizmet, ödemenin onaylandığı gün başlar. Süren bir abonelik bitmeden yapılan yenilemede yeni dönem, mevcut dönemin bittiği gün başlar.",
+            $"{service}: {what} {terms.DurationDays} gün süreyle erişim. Hizmet, ödemenin onaylandığı gün başlar. Süren bir abonelik bitmeden yapılan yenilemede yeni dönem, mevcut dönemin bittiği gün başlar." + (seats is null ? "" : " " + seats),
             "",
             "4. Fiyat ve ödeme",
             price,
@@ -209,7 +226,7 @@ public static class SalesDocumentTexts
             buyer,
             "",
             "Madde 2 – Konu",
-            $"Bu sözleşmenin konusu, alıcının ticari veya mesleki faaliyeti için {service} hizmetini {terms.DurationDays} gün süreyle satın almasına ilişkin tarafların hak ve yükümlülükleridir. Hizmetin kullanımı, maxkampus.com'da yayımlanan kullanım ve abonelik koşullarına tabidir.",
+            $"Bu sözleşmenin konusu, alıcının ticari veya mesleki faaliyeti için {service} hizmetini {terms.DurationDays} gün süreyle satın almasına ilişkin tarafların hak ve yükümlülükleridir. Hizmetin kullanımı, {conditions} tabidir." + (seats is null ? "" : " " + seats),
             "",
             "Madde 3 – Bedel ve ödeme",
             price,

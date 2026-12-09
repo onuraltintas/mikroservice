@@ -331,6 +331,31 @@ public sealed class JobsEvalsVerifiersTests
     }
 
     [Fact]
+    public async Task A_model_with_its_own_variant_gets_that_wording_and_a_variant_cannot_ask_for_a_variable_nobody_sends()
+    {
+        var (store, local, claude) = World();
+        var prompt = AiPromptVersion.Draft(store.Use!.Id, 5, "Rol", "{count} soru yaz: {lesson}", null, null, Now);
+        var before = AiEvalRun.HashOf(prompt);
+        prompt.SetVariants([new PromptVariant(local.Id, " Kısa rol ", " Yalnız JSON ver. {count} soru: {lesson} ")]);
+        Assert.NotEqual(before, AiEvalRun.HashOf(prompt));
+        Assert.Equal("Ai.PromptVariantVariables", Assert.Throws<AiProblem>(() => prompt.SetVariants([new PromptVariant(claude.Id, "", "{count} {grade}")])).Code);
+        Assert.Equal("Ai.PromptVariants", Assert.Throws<AiProblem>(() => prompt.SetVariants([new PromptVariant(local.Id, "", "{count}"), new PromptVariant(local.Id, "", "{lesson}")])).Code);
+        Assert.Equal("Ai.PromptEmpty", Assert.Throws<AiProblem>(() => prompt.SetVariants([new PromptVariant(local.Id, "", " ")])).Code);
+        Assert.Equal(("Kısa rol", "Yalnız JSON ver. {count} soru: {lesson}"), prompt.TextFor(local.Id));
+        Assert.Equal(("Rol", "{count} soru yaz: {lesson}"), prompt.TextFor(claude.Id));
+        prompt.Publish(null, Now);
+        Assert.Throws<AiProblem>(() => prompt.SetVariants([]));
+        store.Prompt = prompt;
+
+        // Our server answers badly, so the request falls to Claude: each got its own wording.
+        var chat = new FakeChat(request => request.UserText.StartsWith("Yalnız JSON") ? throw new ChatModelException("Ai.ProviderError", "kapalı") : new ChatResult(Good, 10, 5, 0, null));
+        var answer = await Engine(store, chat).CompleteAsync("content", "content.question-draft", Request(), null, CancellationToken.None);
+        Assert.Equal("Claude", answer.Model);
+        Assert.Equal(("Kısa rol", "Yalnız JSON ver. 2 soru: Fizik"), (chat.Calls[0].Request.SystemText, chat.Calls[0].Request.UserText));
+        Assert.Equal(("Rol", "2 soru yaz: Fizik"), (chat.Calls[^1].Request.SystemText, chat.Calls[^1].Request.UserText));
+    }
+
+    [Fact]
     public void A_job_keeps_its_state_rules()
     {
         var job = AiJob.Queue("content", "Content.Question-Draft", JobPriority.Batch, "{}", " k ", " ", Now);

@@ -64,6 +64,8 @@ services:
       Content__Sandbox__FrameAncestors: ${CONTENT_SANDBOX_FRAME_ANCESTORS:-https://admin.eduivme.com}
       # ADR-005: AI question drafts come from ai-service; off until its release sets AI_SERVICE_URL.
       Services__AiService: ${AI_SERVICE_URL:-}
+      # ADR-005 A3: keep published lesson pages in ai-service's search index (needs the search worker on the GPU server).
+      Content__SearchIndex__Enabled: ${CONTENT_SEARCH_INDEX:-false}
       OTEL_SERVICE_NAME: EduPlatform.Content
       OTEL_TRACES_SAMPLER_ARG: ${OTEL_TRACES_SAMPLER_ARG:-0.1}
       AllowedHosts: "content-service;${CONTENT_SANDBOX_HOST}"
