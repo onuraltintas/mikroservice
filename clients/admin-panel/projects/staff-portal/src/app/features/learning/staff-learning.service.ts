@@ -37,11 +37,16 @@ export interface TeacherSeats { required: boolean; owner: string | null; planNam
 export interface SeatChange { done: boolean; code: string; message: string; seats: TeacherSeats }
 export interface ClassSeatsResult { given: number; alreadyHad: number; refused: number; message: string; seats: TeacherSeats }
 
+export interface InstitutionAiSetting { institutionId: string; name: string; studentTextToCloud: boolean; updatedAt: string | null }
+export interface InstitutionAiSettings { enabled: boolean; institutions: InstitutionAiSetting[] }
+
 @Injectable({ providedIn: 'root' })
 export class StaffLearningService {
   private readonly http = inject(HttpClient);
   private readonly root = `${environment.apiUrl}/learning/v1/teacher`;
 
+  /** ADR-005 A4: where the students' text goes, per kurum the user administers (read only). */
+  aiSetting(): Observable<InstitutionAiSettings> { return this.http.get<InstitutionAiSettings>(`${this.root}/ai-setting`); }
   seats(): Observable<TeacherSeats> { return this.http.get<TeacherSeats>(`${this.root}/seats`); }
   giveSeat(studentId: string): Observable<SeatChange> { return this.http.post<SeatChange>(`${this.root}/seats/${studentId}`, null); }
   takeSeat(studentId: string): Observable<SeatChange> { return this.http.delete<SeatChange>(`${this.root}/seats/${studentId}`); }

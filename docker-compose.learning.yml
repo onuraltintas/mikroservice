@@ -50,6 +50,8 @@ services:
       Services__CurriculumService: http://curriculum-service:8080
       Services__BillingService: http://billing-service:8080
       Services__IdentityService: http://identity-service:8080
+      # ADR-005 A4: the study helper. Empty (ai-service not released) keeps the helper out of the app's menu.
+      Services__AiService: ${AI_SERVICE_URL:-}
       # ADR-004 L1.9: the account-erasure chain.
       RabbitMQ__Host: rabbitmq
       RabbitMQ__Username: ${RABBITMQ_DEFAULT_USER}

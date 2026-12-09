@@ -30,11 +30,16 @@ describe('maxöğren seats in the staff portal', () => {
     const fixture = TestBed.createComponent(StaffLearningPanelComponent);
     http.expectOne(`${base}/classes`).flush([{ id: 'c1', name: '8-A', code: 'ABCD2345', memberCount: 1, createdAt: '2026-12-01T00:00:00Z', archivedAt: null }]);
     http.expectOne(`${base}/seats`).flush(seats(false));
+    // ADR-005 A4: the kurum's setting, read only (no button changes it).
+    http.expectOne(`${base}/ai-setting`).flush({ enabled: true, institutions: [{ institutionId: 'k1', name: 'Deneme Kurs', studentTextToCloud: false, updatedAt: null }] });
     http.expectOne(`${base}/classes/c1/members`).flush([{ studentId: 's1', displayName: 'Ece Kaya', joinedAt: '2026-12-01T00:00:00Z' }]);
     http.expectOne(r => r.url === `${base}/assignments`).flush([]);
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
     expect(root.querySelector('[data-testid="learning-seats"]')?.textContent).toContain('0/10');
+    const card = root.querySelector('[data-testid="ai-setting"]') as HTMLElement;
+    expect(card.textContent).toContain('Deneme Kurs: Yalnız kendi sunucumuz');
+    expect(card.querySelector('button, input, select')).toBeNull();
     const give = [...root.querySelectorAll('button')].find(b => b.textContent?.trim() === 'Koltuk ver') as HTMLButtonElement;
     give.click();
     http.expectOne(r => r.method === 'POST' && r.url === `${base}/seats/s1`).flush({ done: true, code: 'Assigned', message: 'Koltuk verildi; öğrenci maxöğren\'e girebilir.', seats: seats(true) });

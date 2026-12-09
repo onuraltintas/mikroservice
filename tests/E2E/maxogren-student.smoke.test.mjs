@@ -75,6 +75,19 @@ async function withApp(action) {
       if (path === '/api/billing/v1/orders') return json([]);
       if (path === '/api/billing/v1/organizations') return json([]);
       const p = path.replace('/api/learning/v1', '');
+      // ADR-005 A4: Çalışma yardımcısı. Off unless a test turns it on (then the menu shows it).
+      if (p === '/tutor' && method === 'GET' && state.tutor) return json({ enabled: true, consented: !!state.tutorConsent, consentVersion: 'v-test' });
+      if (p === '/tutor/consent' && method === 'POST') { state.tutorConsent = request.postDataJSON().version; return json({ enabled: true, consented: true, consentVersion: 'v-test' }); }
+      if (p === '/tutor/conversations' && method === 'POST') return state.tutorConsent ? json({ conversationId: 'tc1', topicId: 't1', topicName: 'Kesirlerle toplama' })
+        : json({ code: 'Learning.TutorConsent', message: 'Önce onay.' }, 403);
+      if (p === '/tutor/conversations/tc1/messages') {
+        const text = request.postDataJSON().text; state.tutorTexts = [...(state.tutorTexts ?? []), text];
+        const sse = events => route.fulfill({ status: 200, contentType: 'text/event-stream', body: events.map(([name, data]) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`).join('') });
+        if (text === 'kesil' && !state.tutorBroke) { state.tutorBroke = true; return sse([['delta', { text: 'Yarım yanıt' }], ['error', { code: 'Learning.TutorBroken', message: 'Yanıt yarıda kesildi. Yeniden dene.' }]]); }
+        if (text === 'zor durumdayım') return sse([['done', { reply: 'Bunu bir yetişkinle konuşman iyi olur. ALO 183.', blocked: true }]]);
+        if (text === 'kapalı') return json({ code: 'Learning.TutorUnavailable', message: 'Şu an kullanılamıyor.' }, 503);
+        return sse([['delta', { text: 'Paydalar eşitse ' }], ['delta', { text: 'paylar toplanır.' }], ['done', { reply: 'Paydalar eşitse paylar toplanır.', blocked: false }]]);
+      }
       // ADR-004 L4.3: "Öğretmeninden" and "Bildir".
       if (p === '/mastery') return json([
         { outcomeId: 'o1', code: 'M.8.1.1', name: 'Kesirlerle toplama yapar.', topicId: 't1', topicName: 'Kesirlerle toplama', lessonName: 'LGS Matematik', answered: 5, percent: 40, level: 'Gap', lastAnsweredAt: '2026-12-09T09:00:00Z' },
@@ -271,5 +284,52 @@ test('a student opens a teacher item on the topic and reports a mistake (L4.3)',
     await page.locator('button', { hasText: 'Gönder' }).click();
     await page.getByText('Bildirimin editörlere ulaştı').waitFor();
     assert.deepEqual(state.reported, { contentId: 'tc1', versionNo: 1, reason: 'Hatalı bilgi', note: 'Örnek yanlış.' });
+  });
+});
+
+test('the study helper asks for consent, streams the reply and handles a stopped, a broken and an unavailable answer (ADR-005 A4)', { timeout: 120000 }, async () => {
+  await withApp(async (page, base, state) => {
+    state.signedIn = true; state.tutor = true;
+    await page.goto(`${base}/konu/t1`);
+    await page.locator('a.button', { hasText: 'Çalışma yardımcısına sor' }).click();
+    // Nothing starts before the consent.
+    await page.locator('[data-testid=tutor-consent]').waitFor();
+    await axe(page, 'yardımcı onay');
+    assert.equal(await page.locator('button', { hasText: 'Onayla ve başla' }).isDisabled(), true);
+    await page.locator('input[name=agree]').check();
+    await page.locator('button', { hasText: 'Onayla ve başla' }).click();
+    await page.getByText('Konu: Kesirlerle toplama').waitFor();
+    assert.equal(state.tutorConsent, 'v-test');
+
+    const ask = async text => { await page.locator('textarea[name=text]').fill(text); await page.locator('button', { hasText: 'Gönder' }).click(); };
+    await ask('Paydalar neden eşit olmalı?');
+    await page.locator('.lines li', { hasText: 'Paydalar eşitse paylar toplanır.' }).waitFor();
+    await axe(page, 'yardımcı');
+
+    // Moderation stopped the message: the safe text is shown as it is.
+    await ask('zor durumdayım');
+    await page.locator('.lines li.blocked', { hasText: 'Bunu bir yetişkinle konuşman iyi olur. ALO 183.' }).waitFor();
+
+    // A reply that breaks off is removed; "Yeniden dene" sends the same message again.
+    await ask('kesil');
+    await page.locator('button', { hasText: 'Yeniden dene' }).waitFor();
+    assert.equal(await page.getByText('Yarım yanıt').count(), 0);
+    await page.locator('button', { hasText: 'Yeniden dene' }).click();
+    await page.locator('.lines li', { hasText: 'Paydalar eşitse paylar toplanır.' }).nth(1).waitFor();
+    assert.equal(state.tutorTexts.filter(text => text === 'kesil').length, 2);
+    assert.equal(await page.locator('.lines li.me', { hasText: 'kesil' }).count(), 1);
+
+    await ask('kapalı');
+    await page.locator('[data-testid=tutor-unavailable]').waitFor();
+  });
+});
+
+test('without ai-service the study helper is not in the menu (ADR-005 A4)', { timeout: 60000 }, async () => {
+  await withApp(async (page, base, state) => {
+    state.signedIn = true;
+    await page.goto(`${base}/konu/t1`);
+    await page.locator('h1', { hasText: 'Kesirlerle toplama' }).waitFor();
+    assert.equal(await page.locator('nav a', { hasText: 'Çalışma yardımcısı' }).count(), 0);
+    assert.equal(await page.getByText('Çalışma yardımcısına sor').count(), 0);
   });
 });

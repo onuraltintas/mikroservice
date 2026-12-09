@@ -4,7 +4,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Observable } from 'rxjs';
 import {
-  AssignmentReport, AssignmentView, LearningClassView, LearningLessonInfo, LearningMember, SeatStudent, StaffLearningService, StudentWork, TeacherLesson,
+  AssignmentReport, AssignmentView, InstitutionAiSetting, LearningClassView, LearningLessonInfo, LearningMember, SeatStudent, StaffLearningService, StudentWork, TeacherLesson,
   TeacherSeats
 } from './staff-learning.service';
 
@@ -30,6 +30,16 @@ export function learningProblem(error: unknown, fallback = 'İşlem tamamlanamad
       <p>Öğrencileriniz sınıf koduyla katılır; maxöğren'deki konu anlatımlarını ve testleri ödev olarak verirsiniz.</p></header>
     @if (error()) { <p class="lp-alert" role="alert">{{ error() }}</p> }
     @if (message()) { <p class="lp-ok" role="status">{{ message() }}</p> }
+    @for (a of aiSettings(); track a.institutionId) {
+      <div class="lp-card" data-testid="ai-setting">
+        <h3>Yapay zekâ: öğrenci metni ayarı</h3>
+        <p><strong>{{ a.name }}:</strong> {{ a.studentTextToCloud ? 'Gizlenerek bulut' : 'Yalnız kendi sunucumuz' }}</p>
+        <p class="lp-muted">{{ a.studentTextToCloud
+          ? 'Öğrencilerinizin yazdığı metinler, ad ve iletişim bilgileri gizlenerek yurt dışındaki yapay zekâ sağlayıcılarına gönderilebilir.'
+          : 'Öğrencilerinizin yazdığı metinler yalnız Türkiye\'deki kendi sunucumuzda çalışan modelle işlenir.' }}
+          Bu ayarı yalnız platform yöneticisi değiştirir; değişiklik için bizimle iletişime geçin.</p>
+      </div>
+    }
     @if (seats(); as s) { @if (s.required) {
       <div class="lp-card lp-seats" data-testid="learning-seats">
         @if (s.planName) {
@@ -192,11 +202,16 @@ export class StaffLearningPanelComponent {
   readonly error = signal('');
   readonly message = signal('');
   readonly seats = signal<TeacherSeats | null>(null);
+  /** ADR-005 A4: shown only to a user who administers a kurum, and only where ai-service is configured. */
+  readonly aiSettings = signal<InstitutionAiSetting[]>([]);
   readonly selected = computed(() => this.classes().find(c => c.id === this.classId()) ?? null);
   className = ''; title = ''; instructions = ''; due = ''; allowLate = false; note = '';
   scores: Record<string, number | null> = {};
 
-  constructor() { this.loadClasses(); this.loadSeats(); }
+  constructor() {
+    this.loadClasses(); this.loadSeats();
+    this.api.aiSetting().subscribe({ next: s => this.aiSettings.set(s.enabled ? s.institutions : []), error: () => this.aiSettings.set([]) });
+  }
 
   /** ADR-004 L3.3: a failure to read the seats leaves the panel as it was (seats are then not shown). */
   loadSeats(): void { this.api.seats().subscribe({ next: s => this.seats.set(s), error: () => this.seats.set(null) }); }
