@@ -122,3 +122,30 @@ test('the panel has the Yapay Zekâ section: prompts for editors, the rest for t
   for (const file of readdirSync(new URL('clients/admin-panel/src/app/features/ai/', root)).filter(name => name.endsWith('.ts') && !name.endsWith('.spec.ts')))
     assert.doesNotMatch(read(`clients/admin-panel/src/app/features/ai/${file}`), /#[0-9a-fA-F]{6}\b/, `${file}: no fixed colours (design rules).`);
 });
+
+test('A2: jobs, the evaluation gate and the verifiers are part of the one door', () => {
+  const endpoints = read('services/ai-service/Ai.API/AiEndpoints.cs');
+  // Publishing is open to editors only through the gate; the admin alone imports, cancels jobs and changes settings.
+  assert.match(endpoints, /prompts\.MapPost\("\/uses\/\{id:guid\}\/prompts\/\{version:int\}\/publish"[\s\S]*?EnsureMayPublishAsync\(id, version, AiAccess\.IsAdmin\(user\)/);
+  assert.match(endpoints, /prompts\.MapPut\("\/uses\/\{id:guid\}\/prompts\/draft"[\s\S]*?EnsureMayEditAsync/);
+  for (const route of ['admin.MapPost("/uses/import"', 'admin.MapPut("/settings"', 'admin.MapPost("/jobs/{id:guid}/cancel"'])
+    assert.ok(endpoints.includes(route), `${route} belongs to the system admin.`);
+  for (const route of ['services.MapPost("/jobs"', 'services.MapGet("/jobs/{id:guid}"', 'services.MapPost("/verify/blind-solve"', 'services.MapPost("/verify/grounding"',
+    'services.MapPost("/uses/{useKey}/estimate"'])
+    assert.ok(endpoints.includes(route), `${route} is on the internal API.`);
+  assert.match(endpoints, /Results\.Accepted\(/);
+
+  // The event says who and what, never the answer.
+  const events = read('shared/EduPlatform.Shared.Contracts/Events/AiEvents.cs');
+  assert.match(events, /record AiJobCompletedV1\(Guid JobId, string CallerService, string UseKey, string\? CorrelationId, DateTimeOffset FinishedAt\)/);
+  assert.match(events, /record AiJobFailedV1\(/);
+  assert.match(read('services/ai-service/Ai.API/Program.cs'), /AddHostedService<AiJobWorker>\(\)/);
+
+  // The verifiers are ordinary uses: their prompts are data, and the solver is never shown the key.
+  const uses = JSON.parse(read('services/ai-service/Ai.Infrastructure/Seed/uses.json'));
+  for (const key of ['ai.verify.blind-solve', 'ai.verify.grounding']) assert.equal(uses.find(use => use.key === key)?.ownerService, 'ai');
+  assert.match(read('services/ai-service/Ai.Application/AiVerifiers.cs'), /new \{ id = question\.Id, stem = question\.Stem, choices = Lettered\(question\.Choices\) \}/);
+
+  const routes = read('clients/admin-panel/src/app/features/ai/ai.routes.ts');
+  assert.match(routes, /path: 'isler'[^\n]*permission: ADMIN_PERMISSIONS\.aiManage, role: 'SystemAdmin'/);
+});

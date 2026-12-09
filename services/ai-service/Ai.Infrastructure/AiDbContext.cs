@@ -17,6 +17,10 @@ public sealed class AiDbContext(DbContextOptions<AiDbContext> options) : DbConte
     public DbSet<AiUse> Uses => Set<AiUse>();
     public DbSet<AiPromptVersion> Prompts => Set<AiPromptVersion>();
     public DbSet<AiUsageRecord> Usage => Set<AiUsageRecord>();
+    public DbSet<AiJob> Jobs => Set<AiJob>();
+    public DbSet<AiSettings> Settings => Set<AiSettings>();
+    public DbSet<AiEvalCase> EvalCases => Set<AiEvalCase>();
+    public DbSet<AiEvalRun> EvalRuns => Set<AiEvalRun>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -72,6 +76,7 @@ public sealed class AiDbContext(DbContextOptions<AiDbContext> options) : DbConte
             entity.Ignore(item => item.Models);
             entity.Ignore(item => item.RequiredPaths);
             entity.Ignore(item => item.OwnerPaths);
+            entity.Property(item => item.MonthlyApiBudget).HasPrecision(18, 6);
             entity.HasIndex(item => item.Key).IsUnique();
         });
 
@@ -107,6 +112,60 @@ public sealed class AiDbContext(DbContextOptions<AiDbContext> options) : DbConte
             entity.Property(item => item.TraceId).HasMaxLength(64);
             entity.HasIndex(item => item.At);
             entity.HasIndex(item => new { item.UseKey, item.At });
+        });
+
+        modelBuilder.Entity<AiJob>(entity =>
+        {
+            entity.ToTable("jobs");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Id).ValueGeneratedNever();
+            entity.Property(item => item.CallerService).HasMaxLength(60).IsRequired();
+            entity.Property(item => item.UseKey).HasMaxLength(AiUse.MaxKeyLength).IsRequired();
+            entity.Property(item => item.Priority).HasConversion<string>().HasMaxLength(10);
+            entity.Property(item => item.Status).HasConversion<string>().HasMaxLength(20);
+            entity.Property(item => item.RequestJson).IsRequired();
+            entity.Property(item => item.ErrorCode).HasMaxLength(80);
+            entity.Property(item => item.ErrorMessage).HasMaxLength(500);
+            entity.Property(item => item.IdempotencyKey).HasMaxLength(AiJob.MaxIdempotencyKeyLength).IsRequired();
+            entity.Property(item => item.CorrelationId).HasMaxLength(100);
+            entity.Ignore(item => item.IsFinished);
+            entity.HasIndex(item => new { item.CallerService, item.IdempotencyKey }).IsUnique();
+            entity.HasIndex(item => new { item.Status, item.Priority, item.CreatedAt });
+            entity.HasIndex(item => new { item.CallerService, item.FinishedAt });
+        });
+
+        modelBuilder.Entity<AiSettings>(entity =>
+        {
+            entity.ToTable("settings");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Id).ValueGeneratedNever();
+            entity.Property(item => item.MonthlyApiBudget).HasPrecision(18, 6);
+        });
+
+        modelBuilder.Entity<AiEvalCase>(entity =>
+        {
+            entity.ToTable("eval_cases");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Id).ValueGeneratedNever();
+            entity.Property(item => item.Name).HasMaxLength(AiEvalCase.MaxNameLength).IsRequired();
+            entity.Property(item => item.VariablesJson).IsRequired();
+            entity.Property(item => item.MustContain).HasMaxLength(AiEvalCase.MaxListLength).IsRequired();
+            entity.Property(item => item.MustNotContain).HasMaxLength(AiEvalCase.MaxListLength).IsRequired();
+            entity.HasIndex(item => item.UseId);
+            entity.HasOne<AiUse>().WithMany().HasForeignKey(item => item.UseId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<AiEvalRun>(entity =>
+        {
+            entity.ToTable("eval_runs");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Id).ValueGeneratedNever();
+            entity.Property(item => item.PromptHash).HasMaxLength(64).IsRequired();
+            entity.Property(item => item.ModelName).HasMaxLength(80).IsRequired();
+            entity.Property(item => item.DetailsJson).IsRequired();
+            entity.Ignore(item => item.AllPassed);
+            entity.HasIndex(item => new { item.UseId, item.PromptVersion, item.At });
+            entity.HasOne<AiUse>().WithMany().HasForeignKey(item => item.UseId).OnDelete(DeleteBehavior.Restrict);
         });
     }
 }

@@ -36,6 +36,10 @@ public sealed partial class AiUse
     /// <summary>The part of the required paths that the owning service declared; the panel cannot remove these.</summary>
     public string OwnerOutputPaths { get; private set; } = "";
     public bool IsActive { get; private set; }
+    /// <summary>ADR-005 decision 12 (A2): this use's own share of the monthly cloud budget, in Turkish lira; null means no own limit.</summary>
+    public decimal? MonthlyApiBudget { get; private set; }
+    /// <summary>ADR-005 decision 8 (A2): the system admin locked the prompt; editors can neither change nor publish it.</summary>
+    public bool PromptLocked { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }
 
@@ -96,6 +100,19 @@ public sealed partial class AiUse
         JsonOutput = jsonOutput;
         RequiredOutputPaths = string.Join("\n", paths);
         IsActive = isActive;
+        UpdatedAt = now;
+    }
+
+    public void SetQuota(decimal? monthlyApiBudget, DateTimeOffset now)
+    {
+        if (monthlyApiBudget is < 0 or > 10_000_000m) throw AiProblem.Invalid("Ai.UseQuota", "Aylık API kotası 0 ile 10.000.000 TL arasında olmalı.");
+        MonthlyApiBudget = monthlyApiBudget;
+        UpdatedAt = now;
+    }
+
+    public void LockPrompt(bool locked, DateTimeOffset now)
+    {
+        PromptLocked = locked;
         UpdatedAt = now;
     }
 

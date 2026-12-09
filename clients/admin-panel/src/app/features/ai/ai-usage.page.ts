@@ -3,7 +3,7 @@ import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angula
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { catchError, finalize, forkJoin, of } from 'rxjs';
-import { AI_HOSTING_NAMES, AiAdminService, AiBudget, AiUsage, aiError } from '../../core/services/ai-admin.service';
+import { AI_HOSTING_NAMES, AiAdminService, AiSettings, AiUsage, aiError } from '../../core/services/ai-admin.service';
 
 /**
  * ADR-005: "Kullanım ve maliyet". Every model call is one row in ai-service's ledger; this page sums them by job and model
@@ -31,6 +31,15 @@ import { AI_HOSTING_NAMES, AiAdminService, AiBudget, AiUsage, aiError } from '..
           <span [style.width.%]="budgetShare()"></span></div>
         <span class="muted">%{{ budgetShare() }}@if (budgetShare() >= 100) { , bütçe doldu: bulut çağrıları durduruldu }</span>
       </div>
+      <form class="form" (ngSubmit)="saveSettings()" aria-labelledby="ai-settings-title">
+        <h4 id="ai-settings-title">Bütçe ve sıra ayarları</h4>
+        <label>Aylık bulut API bütçesi (TL)<input name="sbudget" type="number" min="0" step="1" required [(ngModel)]="form.monthlyApiBudget"></label>
+        <label>Kendi sunucumuzda aynı anda en çok çağrı<input name="squeue" type="number" min="1" max="200" required [(ngModel)]="form.localQueueLimit"></label>
+        <label>Aynı anda çalışan toplu iş<input name="sjobs" type="number" min="1" max="32" required [(ngModel)]="form.jobConcurrency"></label>
+        <p class="muted wide">Kendi sunucumuz bu sınıra ulaşınca "Otomatik" istekler önce buluta gider, toplu işler bekler. Şu an sunucuda {{ b.localInFlight }} çağrı var.</p>
+        <div class="actions"><button type="submit" class="primary" [disabled]="saving()">Ayarları kaydet</button></div>
+        @if (notice()) { <p role="status" class="ok wide">{{ notice() }}</p> }
+      </form>
     }
     @if (usage(); as u) {
       <ul class="tiles">
@@ -60,7 +69,10 @@ export class AiUsagePage implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   readonly hostingNames = AI_HOSTING_NAMES;
   readonly usage = signal<AiUsage | null>(null);
-  readonly budget = signal<AiBudget | null>(null);
+  readonly budget = signal<AiSettings | null>(null);
+  readonly saving = signal(false);
+  readonly notice = signal<string | null>(null);
+  form = { monthlyApiBudget: 10000, localQueueLimit: 4, jobConcurrency: 2 };
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
   readonly budgetShare = computed(() => {
@@ -78,10 +90,23 @@ export class AiUsagePage implements OnInit {
     // Sent in UTC: a "+03:00" in a query string would reach the server as a space.
     const from = this.from ? new Date(`${this.from}T00:00:00+03:00`).toISOString() : null;
     const to = this.to ? new Date(new Date(`${this.to}T00:00:00+03:00`).getTime() + 86_400_000).toISOString() : null;
-    forkJoin({ usage: this.ai.usage(from, to), budget: this.ai.budget().pipe(catchError(() => of(null))) })
+    forkJoin({ usage: this.ai.usage(from, to), budget: this.ai.settings().pipe(catchError(() => of(null))) })
       .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.loading.set(false))).subscribe({
-        next: r => { this.usage.set(r.usage); this.budget.set(r.budget); },
+        next: r => { this.usage.set(r.usage); this.setBudget(r.budget); },
         error: e => this.error.set(aiError(e, 'Kullanım yüklenemedi. Yeniden deneyin.'))
       });
+  }
+
+  saveSettings() {
+    this.saving.set(true); this.error.set(null); this.notice.set(null);
+    this.ai.saveSettings(this.form).pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.saving.set(false))).subscribe({
+      next: saved => { this.setBudget(saved); this.notice.set('Ayarlar kaydedildi.'); },
+      error: e => this.error.set(aiError(e, 'Ayarlar kaydedilemedi.'))
+    });
+  }
+
+  private setBudget(settings: AiSettings | null) {
+    this.budget.set(settings);
+    if (settings) this.form = { monthlyApiBudget: settings.monthlyApiBudget, localQueueLimit: settings.localQueueLimit, jobConcurrency: settings.jobConcurrency };
   }
 }

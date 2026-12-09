@@ -184,8 +184,10 @@ public sealed class AiApiTests : IAsyncLifetime
     public async Task The_first_load_brings_the_question_draft_use_with_its_published_prompt_and_owner_contract_once()
     {
         var admin = Client("SystemAdmin");
-        var use = Assert.Single((await Json(await admin.GetAsync("/api/ai/v1/uses"), HttpStatusCode.OK)).EnumerateArray());
-        Assert.Equal("content.question-draft", use.GetProperty("key").GetString());
+        var uses = (await Json(await admin.GetAsync("/api/ai/v1/uses"), HttpStatusCode.OK)).EnumerateArray().ToList();
+        // The question drafts of the content service and ai-service's own two verifiers (A2).
+        Assert.Equal(new[] { "ai.verify.blind-solve", "ai.verify.grounding", "content.question-draft" }, uses.Select(item => item.GetProperty("key").GetString()).ToArray());
+        var use = uses[2];
         Assert.Equal("content", use.GetProperty("ownerService").GetString());
         Assert.Equal("D0", use.GetProperty("dataClass").GetString());
         Assert.Equal(1, use.GetProperty("publishedPromptVersion").GetInt32());
@@ -307,8 +309,8 @@ public sealed class AiApiTests : IAsyncLifetime
         var again = await Json(await editor.PutAsJsonAsync($"/api/ai/v1/uses/{useId}/prompts/draft", new { systemText = "Sen bir soru yazarısın.", userTemplate = "{count} adet soru yaz: {place}" }), HttpStatusCode.OK);
         Assert.Equal(2, again.GetProperty("version").GetInt32());
         Assert.Equal("Ai.PromptEmpty", await ProblemCode(await editor.PutAsJsonAsync($"/api/ai/v1/uses/{useId}/prompts/draft", new { userTemplate = " " }), HttpStatusCode.BadRequest));
-        // A1: publishing is the admin's; the editor's turn comes with the evaluation gate (A2).
-        Assert.Equal(HttpStatusCode.Forbidden, (await editor.PostAsync($"/api/ai/v1/uses/{useId}/prompts/2/publish", null)).StatusCode);
+        // An editor publishes only what passed its evaluation (A2); nothing was measured yet.
+        Assert.Equal("Ai.EvalRequired", await ProblemCode(await editor.PostAsync($"/api/ai/v1/uses/{useId}/prompts/2/publish", null), HttpStatusCode.Forbidden));
 
         // Until it is published the live prompt is still version 1.
         _chat.Answer = _ => new ChatResult(GoodAnswer, 10, 5, 0, null);
@@ -352,5 +354,191 @@ public sealed class AiApiTests : IAsyncLifetime
         Assert.Equal("Ai.UseModels", await ProblemCode(await admin.PutAsJsonAsync($"/api/ai/v1/uses/{useId}", new { name = "x", defaultRoute = "Auto", models = new[] { Guid.NewGuid() }, maxOutputTokens = 100, temperature = 0.4, thinkingOff = false, jsonOutput = true, requiredPaths = new[] { "questions", "questions[].stem", "questions[].correct" } }), HttpStatusCode.BadRequest));
         Assert.Equal("Ai.UseKeyTaken", await ProblemCode(await admin.PostAsJsonAsync("/api/ai/v1/uses", new { key = "content.question-draft", name = "x", ownerService = "content", dataClass = "D0" }), HttpStatusCode.Conflict));
         Assert.Equal(HttpStatusCode.Created, (await admin.PostAsJsonAsync("/api/ai/v1/uses", new { key = "speed-reading.text-repair", name = "Metin onarımı", ownerService = "speed-reading", dataClass = "D0" })).StatusCode);
+    }
+
+    // ----- A2: settings, jobs, evaluation gate, export/import, verifiers -----
+
+    private async Task<JsonElement> WaitForJobAsync(HttpClient service, Guid id)
+    {
+        for (var attempt = 0; attempt < 150; attempt++)
+        {
+            var job = await Json(await service.GetAsync($"/internal/ai/v1/jobs/{id}"), HttpStatusCode.OK);
+            if (job.GetProperty("status").GetString() is "Completed" or "Failed" or "Cancelled") return job;
+            await Task.Delay(200);
+        }
+        throw new Xunit.Sdk.XunitException("The job did not finish in 30 seconds.");
+    }
+
+    [Fact]
+    public async Task A_job_is_accepted_with_202_run_by_the_worker_and_read_back_by_its_owner_only()
+    {
+        var admin = Client("SystemAdmin");
+        await ArrangeAsync(admin);
+        _chat.Answer = _ => new ChatResult(GoodAnswer, 120, 40, 0, null);
+        var content = Service();
+
+        using var first = new HttpRequestMessage(HttpMethod.Post, "/internal/ai/v1/jobs")
+        {
+            Content = JsonContent.Create(new { useKey = "content.question-draft", request = DraftVariables(), priority = "Live", correlationId = "item-42" })
+        };
+        first.Headers.Add("Idempotency-Key", "job-key-1");
+        var accepted = await content.SendAsync(first);
+        var job = await Json(accepted, HttpStatusCode.Accepted);
+        var id = job.GetProperty("id").GetGuid();
+        Assert.EndsWith($"/internal/ai/v1/jobs/{id}", accepted.Headers.Location!.ToString());
+
+        // The same key is the same job; without a key the request is refused.
+        using var repeat = new HttpRequestMessage(HttpMethod.Post, "/internal/ai/v1/jobs") { Content = JsonContent.Create(new { useKey = "content.question-draft", request = DraftVariables() }) };
+        repeat.Headers.Add("Idempotency-Key", "job-key-1");
+        Assert.Equal(id, (await Json(await content.SendAsync(repeat), HttpStatusCode.Accepted)).GetProperty("id").GetGuid());
+        Assert.Equal("Ai.JobKey", await ProblemCode(await content.PostAsJsonAsync("/internal/ai/v1/jobs", new { useKey = "content.question-draft", request = DraftVariables() }), HttpStatusCode.BadRequest));
+
+        var done = await WaitForJobAsync(content, id);
+        Assert.Equal(("Completed", "item-42", "Qwen 27B"), (done.GetProperty("status").GetString(), done.GetProperty("correlationId").GetString(), done.GetProperty("result").GetProperty("model").GetString()));
+        Assert.Equal("Basınç nedir?", done.GetProperty("result").GetProperty("json").GetProperty("questions")[0].GetProperty("stem").GetString());
+
+        Assert.Equal("Ai.JobUnknown", await ProblemCode(await Service("coaching").GetAsync($"/internal/ai/v1/jobs/{id}"), HttpStatusCode.NotFound));
+        Assert.Equal(id, Assert.Single((await Json(await content.GetAsync("/internal/ai/v1/jobs"), HttpStatusCode.OK)).EnumerateArray()).GetProperty("id").GetGuid());
+        Assert.Equal(0, (await Json(await content.GetAsync($"/internal/ai/v1/jobs?after={Uri.EscapeDataString(DateTimeOffset.UtcNow.AddMinutes(1).ToString("O"))}"), HttpStatusCode.OK)).GetArrayLength());
+
+        // The panel sees the queue without the answers; the estimate now has one call to go by.
+        var page = await Json(await admin.GetAsync("/api/ai/v1/jobs?status=Completed"), HttpStatusCode.OK);
+        var listed = Assert.Single(page.GetProperty("items").EnumerateArray());
+        Assert.Equal(JsonValueKind.Null, listed.GetProperty("result").ValueKind);
+        Assert.Equal(0, page.GetProperty("queued").GetInt32());
+        Assert.Equal("Ai.JobState", await ProblemCode(await admin.PostAsync($"/api/ai/v1/jobs/{id}/cancel", null), HttpStatusCode.Conflict));
+        var estimate = await Json(await content.PostAsJsonAsync("/internal/ai/v1/uses/content.question-draft/estimate", new { }), HttpStatusCode.OK);
+        Assert.Equal(("Qwen 27B", "SelfHosted", 1), (estimate.GetProperty("model").GetString(), estimate.GetProperty("hosting").GetString(), estimate.GetProperty("basedOnCalls").GetInt32()));
+    }
+
+    [Fact]
+    public async Task The_admin_sets_the_budget_in_the_panel_and_a_spent_budget_stops_cloud_calls_only()
+    {
+        var admin = Client("SystemAdmin");
+        var (_, _, useId) = await ArrangeAsync(admin);
+        _chat.Answer = _ => new ChatResult(GoodAnswer, 1_000_000, 0, 0, null);
+        var defaults = await Json(await admin.GetAsync("/api/ai/v1/settings"), HttpStatusCode.OK);
+        Assert.Equal((10000m, 4, 2, 0m), (defaults.GetProperty("monthlyApiBudget").GetDecimal(), defaults.GetProperty("localQueueLimit").GetInt32(), defaults.GetProperty("jobConcurrency").GetInt32(), defaults.GetProperty("spent").GetDecimal()));
+        Assert.Equal(HttpStatusCode.Forbidden, (await Client("Staff", "Permissions.Content.Author").GetAsync("/api/ai/v1/settings")).StatusCode);
+        Assert.Equal("Ai.SettingsQueue", await ProblemCode(await admin.PutAsJsonAsync("/api/ai/v1/settings", new { monthlyApiBudget = 50, localQueueLimit = 0, jobConcurrency = 2 }), HttpStatusCode.BadRequest));
+
+        var saved = await Json(await admin.PutAsJsonAsync("/api/ai/v1/settings", new { monthlyApiBudget = 150, localQueueLimit = 6, jobConcurrency = 3 }), HttpStatusCode.OK);
+        Assert.Equal((150m, 6, 3), (saved.GetProperty("monthlyApiBudget").GetDecimal(), saved.GetProperty("localQueueLimit").GetInt32(), saved.GetProperty("jobConcurrency").GetInt32()));
+        // One Claude call of a million input tokens costs 100 TL: the second still fits, the third does not.
+        var api = new { variables = Variables(), route = "Api" };
+        await Json(await Service().PostAsJsonAsync("/internal/ai/v1/uses/content.question-draft/complete", api), HttpStatusCode.OK);
+        await Json(await Service().PostAsJsonAsync("/internal/ai/v1/uses/content.question-draft/complete", api), HttpStatusCode.OK);
+        Assert.Equal("Ai.BudgetSpent", await ProblemCode(await Service().PostAsJsonAsync("/internal/ai/v1/uses/content.question-draft/complete", api), HttpStatusCode.TooManyRequests));
+        Assert.Equal("Qwen 27B", (await Json(await Service().PostAsJsonAsync("/internal/ai/v1/uses/content.question-draft/complete", DraftVariables()), HttpStatusCode.OK)).GetProperty("model").GetString());
+        Assert.Equal(200m, (await Json(await admin.GetAsync("/api/ai/v1/settings"), HttpStatusCode.OK)).GetProperty("spent").GetDecimal());
+
+        // The use's own share: raise the budget, give this use 150 TL; it has already spent 200.
+        await Json(await admin.PutAsJsonAsync("/api/ai/v1/settings", new { monthlyApiBudget = 5000, localQueueLimit = 6, jobConcurrency = 3 }), HttpStatusCode.OK);
+        var use = await Json(await admin.PutAsJsonAsync($"/api/ai/v1/uses/{useId}", new
+        {
+            name = "Soru taslağı", defaultRoute = "Auto", models = (await Json(await admin.GetAsync("/api/ai/v1/uses"), HttpStatusCode.OK)).EnumerateArray()
+                .Single(item => item.GetProperty("id").GetGuid() == useId).GetProperty("models").EnumerateArray().Select(item => item.GetGuid()).ToArray(),
+            maxOutputTokens = 4000, temperature = 0.4, thinkingOff = false, jsonOutput = true, requiredPaths = new[] { "questions", "questions[].stem" }, monthlyApiBudget = 150
+        }), HttpStatusCode.OK);
+        Assert.Equal(150m, use.GetProperty("monthlyApiBudget").GetDecimal());
+        Assert.Equal("Ai.BudgetSpent", await ProblemCode(await Service().PostAsJsonAsync("/internal/ai/v1/uses/content.question-draft/complete", api), HttpStatusCode.TooManyRequests));
+    }
+
+    [Fact]
+    public async Task An_editor_measures_a_draft_and_publishes_it_when_every_example_passes_unless_the_admin_locked_the_prompt()
+    {
+        var admin = Client("SystemAdmin");
+        var (_, _, useId) = await ArrangeAsync(admin);
+        var editor = Client("Staff", "Permissions.Content.Review");
+        _chat.Answer = _ => new ChatResult(GoodAnswer, 10, 5, 0, null);
+        var variables = Variables();
+
+        await Json(await editor.PutAsJsonAsync($"/api/ai/v1/uses/{useId}/prompts/draft", new { systemText = "Rol", userTemplate = "{count} soru yaz: {place} {type_name} {notes} {format}" }), HttpStatusCode.OK);
+        Assert.Equal("Ai.EvalEmpty", await ProblemCode(await editor.PostAsync($"/api/ai/v1/uses/{useId}/prompts/2/evaluate", null), HttpStatusCode.BadRequest));
+        Assert.Equal(HttpStatusCode.NoContent, (await editor.GetAsync($"/api/ai/v1/uses/{useId}/prompts/2/evaluation")).StatusCode);
+
+        var strict = await Json(await editor.PostAsJsonAsync($"/api/ai/v1/uses/{useId}/eval-cases", new { name = "Fizik sorusu", variables, mustContain = "basınç\nsürtünme" }), HttpStatusCode.OK);
+        var failed = await Json(await editor.PostAsync($"/api/ai/v1/uses/{useId}/prompts/2/evaluate", null), HttpStatusCode.OK);
+        Assert.Equal((1, 0, false), (failed.GetProperty("total").GetInt32(), failed.GetProperty("passed").GetInt32(), failed.GetProperty("allPassed").GetBoolean()));
+        Assert.Equal("\"sürtünme\" geçmiyor", failed.GetProperty("cases")[0].GetProperty("problems")[0].GetString());
+        Assert.Equal("Ai.EvalRequired", await ProblemCode(await editor.PostAsync($"/api/ai/v1/uses/{useId}/prompts/2/publish", null), HttpStatusCode.Forbidden));
+
+        await Json(await editor.PutAsJsonAsync($"/api/ai/v1/uses/{useId}/eval-cases/{strict.GetProperty("id").GetGuid()}", new { name = "Fizik sorusu", variables, mustContain = "basınç", mustNotContain = "hepsi" }), HttpStatusCode.OK);
+        var passed = await Json(await editor.PostAsync($"/api/ai/v1/uses/{useId}/prompts/2/evaluate", null), HttpStatusCode.OK);
+        Assert.True(passed.GetProperty("allPassed").GetBoolean() && passed.GetProperty("currentText").GetBoolean());
+        Assert.Equal("Qwen 27B", passed.GetProperty("model").GetString());
+        // The draft ran, with the example's variables; the published version is still 1.
+        Assert.StartsWith("1 soru yaz: Ders: Fizik", _chat.Calls[^1].Request.UserText);
+
+        // The admin locks the prompt: the editor can neither edit nor publish; unlocked, the measured draft goes live.
+        async Task LockAsync(bool locked) => await Json(await admin.PutAsJsonAsync($"/api/ai/v1/uses/{useId}", new
+        {
+            name = "Soru taslağı", defaultRoute = "Auto", models = Array.Empty<Guid>(), maxOutputTokens = 4000, temperature = 0.4, thinkingOff = false, jsonOutput = true,
+            requiredPaths = new[] { "questions", "questions[].stem" }, promptLocked = locked
+        }), HttpStatusCode.OK);
+        await LockAsync(true);
+        Assert.Equal("Ai.PromptLocked", await ProblemCode(await editor.PostAsync($"/api/ai/v1/uses/{useId}/prompts/2/publish", null), HttpStatusCode.Forbidden));
+        Assert.Equal("Ai.PromptLocked", await ProblemCode(await editor.PutAsJsonAsync($"/api/ai/v1/uses/{useId}/prompts/draft", new { userTemplate = "{count}" }), HttpStatusCode.Forbidden));
+        await LockAsync(false);
+        Assert.Equal("Published", (await Json(await editor.PostAsync($"/api/ai/v1/uses/{useId}/prompts/2/publish", null), HttpStatusCode.OK)).GetProperty("status").GetString());
+        // Rolling back stays with the admin.
+        Assert.Equal("Ai.PublishAdminOnly", await ProblemCode(await editor.PostAsync($"/api/ai/v1/uses/{useId}/prompts/1/publish", null), HttpStatusCode.Forbidden));
+
+        Assert.Equal(HttpStatusCode.NoContent, (await editor.DeleteAsync($"/api/ai/v1/uses/{useId}/eval-cases/{strict.GetProperty("id").GetGuid()}")).StatusCode);
+        Assert.Equal(0, (await Json(await editor.GetAsync($"/api/ai/v1/uses/{useId}/eval-cases"), HttpStatusCode.OK)).GetArrayLength());
+    }
+
+    [Fact]
+    public async Task A_use_travels_as_json_and_an_import_never_changes_what_is_live()
+    {
+        var admin = Client("SystemAdmin");
+        var (_, _, useId) = await ArrangeAsync(admin);
+        var file = await Json(await admin.GetAsync($"/api/ai/v1/uses/{useId}/export"), HttpStatusCode.OK);
+        Assert.Equal(("eduplatform.ai.use/1", "content.question-draft", 1), (file.GetProperty("format").GetString(), file.GetProperty("key").GetString(), file.GetProperty("prompts").GetArrayLength()));
+
+        // Importing into the same environment adds the file's prompt as the next draft.
+        var same = await Json(await admin.PostAsJsonAsync("/api/ai/v1/uses/import", file), HttpStatusCode.OK);
+        Assert.Equal(1, same.GetProperty("publishedPromptVersion").GetInt32());
+        var prompts = (await Json(await admin.GetAsync($"/api/ai/v1/uses/{useId}/prompts"), HttpStatusCode.OK)).EnumerateArray().ToList();
+        Assert.Equal(new[] { (2, "Draft"), (1, "Published") }, prompts.Select(item => (item.GetProperty("version").GetInt32(), item.GetProperty("status").GetString()!)).ToArray());
+
+        // A new key creates the use, without models and with nothing published.
+        var copy = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(file.GetRawText())!;
+        copy["key"] = JsonSerializer.SerializeToElement("content.question-draft-copy");
+        var created = await Json(await admin.PostAsJsonAsync("/api/ai/v1/uses/import", copy), HttpStatusCode.OK);
+        Assert.Equal(JsonValueKind.Null, created.GetProperty("publishedPromptVersion").ValueKind);
+        Assert.Equal(0, created.GetProperty("models").GetArrayLength());
+        copy["format"] = JsonSerializer.SerializeToElement("something-else");
+        Assert.Equal("Ai.ImportFormat", await ProblemCode(await admin.PostAsJsonAsync("/api/ai/v1/uses/import", copy), HttpStatusCode.BadRequest));
+        Assert.Equal(HttpStatusCode.Forbidden, (await Client("Staff", "Permissions.Content.Author").PostAsJsonAsync("/api/ai/v1/uses/import", file)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Any_service_may_ask_the_blind_solver_which_prefers_the_other_world_and_keeps_the_key_to_itself()
+    {
+        var admin = Client("SystemAdmin");
+        var (local, claude, _) = await ArrangeAsync(admin);
+        var solver = (await Json(await admin.GetAsync("/api/ai/v1/uses"), HttpStatusCode.OK)).EnumerateArray().Single(item => item.GetProperty("key").GetString() == "ai.verify.blind-solve");
+        await Json(await admin.PutAsJsonAsync($"/api/ai/v1/uses/{solver.GetProperty("id").GetGuid()}", new
+        {
+            name = "Anahtarsız çözüm", defaultRoute = "Auto", models = new[] { local, claude }, maxOutputTokens = 4000, temperature = 0, thinkingOff = false, jsonOutput = true,
+            requiredPaths = new[] { "answers" }
+        }), HttpStatusCode.OK);
+        _chat.Answer = _ => new ChatResult("{\"answers\":[{\"id\":\"q1\",\"answer\":\"B\"},{\"id\":\"q2\",\"answer\":\"C\"}]}", 30, 10, 0, null);
+
+        var response = await Json(await Service("learning").PostAsJsonAsync("/internal/ai/v1/verify/blind-solve", new
+        {
+            questions = new[]
+            {
+                new { id = "q1", stem = "2 + 2 kaçtır?", choices = new[] { "3", "4", "5" }, correct = "B" },
+                new { id = "q2", stem = "3 + 3 kaçtır?", choices = new[] { "5", "6", "7" }, correct = "B" }
+            },
+            producedOn = "SelfHosted"
+        }), HttpStatusCode.OK);
+        Assert.Equal(new[] { "q2" }, response.GetProperty("mismatches").EnumerateArray().Select(item => item.GetString()).ToArray());
+        Assert.Equal(("Claude", "Cloud"), (response.GetProperty("model").GetString(), response.GetProperty("hosting").GetString()));
+        Assert.DoesNotContain("correct", _chat.Calls[^1].Request.UserText);
+        Assert.Contains("B) 4", _chat.Calls[^1].Request.UserText);
+        Assert.Equal("Ai.VerifyQuestions", await ProblemCode(await Service("learning").PostAsJsonAsync("/internal/ai/v1/verify/blind-solve", new { questions = Array.Empty<object>() }), HttpStatusCode.BadRequest));
     }
 }

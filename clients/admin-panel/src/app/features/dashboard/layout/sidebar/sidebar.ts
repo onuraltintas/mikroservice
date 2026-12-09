@@ -306,6 +306,10 @@ export class SidebarComponent {
             icon: '<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M5.25 14.25h13.5m-13.5 0a3 3 0 0 1-3-3m3 3a3 3 0 0 0-3 3m16.5-3a3 3 0 0 0 3-3m-3 3a3 3 0 0 1 3 3m-19.5-6a3 3 0 0 1 3-3h13.5a3 3 0 0 1 3 3m-19.5 6a3 3 0 0 0 3 3h13.5a3 3 0 0 0 3-3m-3-6h.008v.008h-.008v-.008Zm0 6h.008v.008h-.008v-.008Z" /></svg>'
           },
           {
+            label: 'İş kuyruğu', route: '/dashboard/yapay-zeka/isler', permissions: [ADMIN_PERMISSIONS.aiManage], role: 'SystemAdmin',
+            icon: '<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5M3.75 17.25h10.5" /></svg>'
+          },
+          {
             label: 'Kullanım ve maliyet', route: '/dashboard/yapay-zeka/kullanim', permissions: [ADMIN_PERMISSIONS.aiManage], role: 'SystemAdmin',
             icon: '<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M3 3v18h18M7.5 15v-3m4.5 3V8.25M16.5 15v-5.25" /></svg>'
           }

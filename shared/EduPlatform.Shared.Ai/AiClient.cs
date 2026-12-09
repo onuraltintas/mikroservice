@@ -34,6 +34,50 @@ public sealed record AiRequest(IReadOnlyDictionary<string, string> Variables, Ai
 public sealed record AiResponse(string Text, JsonElement? Json, string Provider, string Model, string Hosting, int PromptVersion,
     int InputTokens, int OutputTokens, decimal Cost, int DurationMs, int Attempt, string? TraceId);
 
+public enum AiJobPriority
+{
+    /// <summary>A person is waiting: ahead of every batch job.</summary>
+    Live,
+    /// <summary>Bulk work: runs while our own server is not busy with live requests.</summary>
+    Batch
+}
+
+public enum AiJobStatus
+{
+    Queued,
+    Running,
+    Completed,
+    Failed,
+    Cancelled
+}
+
+/// <param name="Result">Set when <see cref="Status"/> is Completed.</param>
+/// <param name="ErrorCode">ai-service's stable code when the job failed or was cancelled.</param>
+public sealed record AiJob(Guid Id, string UseKey, AiJobPriority Priority, AiJobStatus Status, string? CorrelationId, DateTimeOffset CreatedAt,
+    DateTimeOffset? StartedAt, DateTimeOffset? FinishedAt, AiResponse? Result, string? ErrorCode, string? ErrorMessage)
+{
+    public bool IsFinished => Status is AiJobStatus.Completed or AiJobStatus.Failed or AiJobStatus.Cancelled;
+}
+
+/// <param name="Seconds">Null when this use has not run yet.</param>
+/// <param name="Cost">Turkish lira; 0 on our own server.</param>
+public sealed record AiEstimate(int QueueAhead, int? Seconds, decimal? Cost, string? Model, string? Hosting, int BasedOnCalls);
+
+/// <param name="Correct">The producer's key; ai-service never shows it to the solving model.</param>
+public sealed record AiBlindQuestion(string Id, string Stem, IReadOnlyList<string>? Choices, string Correct);
+
+public sealed record AiBlindAnswer(string Id, string? Answer, bool Matches, string? Reason);
+
+/// <param name="Mismatches">Ids of the questions the second model answered differently: a person should look at these.</param>
+public sealed record AiBlindSolveResult(IReadOnlyList<AiBlindAnswer> Answers, IReadOnlyList<string> Mismatches, string Provider, string Model, string Hosting);
+
+public sealed record AiSource(string Id, string Text);
+
+public sealed record AiClaim(string Text, bool Supported, string? SourceId);
+
+/// <param name="Unsupported">Sentences of the answer that no source backs.</param>
+public sealed record AiGroundingResult(IReadOnlyList<AiClaim> Claims, IReadOnlyList<string> Unsupported, string Provider, string Model, string Hosting);
+
 /// <summary>ai-service refused the request or no model could answer; <see cref="Code"/> is ai-service's stable code.</summary>
 public sealed class AiClientException(string code, string message, int status) : Exception(message)
 {
@@ -52,6 +96,23 @@ public interface IAiClient
     Task<AiResponse> CompleteAsync(string useKey, AiRequest request, CancellationToken cancellationToken);
     /// <summary>The owning service declares the JSON paths it relies on; the panel can then never remove them.</summary>
     Task DeclareContractAsync(string useKey, IReadOnlyList<string> requiredPaths, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Hands the work over and returns at once (A2). <paramref name="idempotencyKey"/> names this piece of work: sending
+    /// it again returns the same job. The end is announced as AiJobCompletedV1 / AiJobFailedV1; read the answer with
+    /// <see cref="GetJobAsync"/>.
+    /// </summary>
+    Task<AiJob> SubmitJobAsync(string useKey, AiRequest request, string idempotencyKey, CancellationToken cancellationToken,
+        AiJobPriority priority = AiJobPriority.Batch, string? correlationId = null);
+    Task<AiJob> GetJobAsync(Guid id, CancellationToken cancellationToken);
+    /// <summary>This service's finished jobs after a moment, oldest first: for services that poll instead of listening.</summary>
+    Task<IReadOnlyList<AiJob>> FinishedJobsAsync(DateTimeOffset? after, CancellationToken cancellationToken);
+    /// <summary>How long and how much the request would take if it ran now; refused like the request itself would be.</summary>
+    Task<AiEstimate> EstimateAsync(string useKey, AiRequest? request, CancellationToken cancellationToken);
+    /// <summary>A second model solves the questions without the key (decision 9). <paramref name="producedOn"/> is AiResponse.Hosting of the writer.</summary>
+    Task<AiBlindSolveResult> BlindSolveAsync(IReadOnlyList<AiBlindQuestion> questions, string? producedOn, CancellationToken cancellationToken);
+    /// <summary>Checks each sentence of an answer against the sources it should rest on.</summary>
+    Task<AiGroundingResult> CheckGroundingAsync(string answer, IReadOnlyList<AiSource> sources, string? producedOn, CancellationToken cancellationToken);
 }
 
 public sealed class AiClientOptions
@@ -87,16 +148,42 @@ public sealed class AiClient(HttpClient http, IConfiguration configuration, AiCl
         using var response = await SendAsync(HttpMethod.Put, $"uses/{Uri.EscapeDataString(useKey)}/contract", new { requiredPaths }, cancellationToken);
     }
 
-    private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, object body, CancellationToken cancellationToken)
+    public Task<AiJob> SubmitJobAsync(string useKey, AiRequest request, string idempotencyKey, CancellationToken cancellationToken,
+        AiJobPriority priority = AiJobPriority.Batch, string? correlationId = null) =>
+        ReadAsync<AiJob>(HttpMethod.Post, "jobs", new { useKey, request, priority, correlationId }, cancellationToken, idempotencyKey);
+
+    public Task<AiJob> GetJobAsync(Guid id, CancellationToken cancellationToken) => ReadAsync<AiJob>(HttpMethod.Get, $"jobs/{id}", null, cancellationToken);
+
+    public async Task<IReadOnlyList<AiJob>> FinishedJobsAsync(DateTimeOffset? after, CancellationToken cancellationToken) =>
+        await ReadAsync<List<AiJob>>(HttpMethod.Get, after is { } moment ? $"jobs?after={Uri.EscapeDataString(moment.ToUniversalTime().ToString("O"))}" : "jobs", null, cancellationToken);
+
+    public Task<AiEstimate> EstimateAsync(string useKey, AiRequest? request, CancellationToken cancellationToken) =>
+        ReadAsync<AiEstimate>(HttpMethod.Post, $"uses/{Uri.EscapeDataString(useKey)}/estimate", (object?)request ?? new { }, cancellationToken);
+
+    public Task<AiBlindSolveResult> BlindSolveAsync(IReadOnlyList<AiBlindQuestion> questions, string? producedOn, CancellationToken cancellationToken) =>
+        ReadAsync<AiBlindSolveResult>(HttpMethod.Post, "verify/blind-solve", new { questions, producedOn }, cancellationToken);
+
+    public Task<AiGroundingResult> CheckGroundingAsync(string answer, IReadOnlyList<AiSource> sources, string? producedOn, CancellationToken cancellationToken) =>
+        ReadAsync<AiGroundingResult>(HttpMethod.Post, "verify/grounding", new { answer, sources, producedOn }, cancellationToken);
+
+    private async Task<T> ReadAsync<T>(HttpMethod method, string path, object? body, CancellationToken cancellationToken, string? idempotencyKey = null)
+    {
+        using var response = await SendAsync(method, path, body, cancellationToken, idempotencyKey);
+        return await response.Content.ReadFromJsonAsync<T>(Json, cancellationToken)
+            ?? throw new AiClientException("Ai.Unreadable", "Yapay zekâ servisinin yanıtı okunamadı.", 502);
+    }
+
+    private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, object? body, CancellationToken cancellationToken, string? idempotencyKey = null)
     {
         if (!Enabled) throw new AiClientException("Ai.NotConfigured", "Yapay zekâ servisi bu ortamda açık değil.", 503);
         var baseAddress = BaseAddress!;
         var uri = new Uri(new Uri(baseAddress.EndsWith('/') ? baseAddress : baseAddress + "/"), "internal/ai/v1/" + path);
-        using var message = new HttpRequestMessage(method, uri) { Content = JsonContent.Create(body, body.GetType(), options: Json) };
+        using var message = new HttpRequestMessage(method, uri);
+        if (body is not null) message.Content = JsonContent.Create(body, body.GetType(), options: Json);
         message.Headers.Add(ServiceKeyHeader, Environment.GetEnvironmentVariable("INTERNAL_SERVICE_API_KEY") ?? configuration["INTERNAL_SERVICE_API_KEY"]);
         message.Headers.Add(CallerHeader, options.CallerService);
         // An idempotency key lets ai-service recognise a retried write (ADR-005); a model call is not replayed.
-        message.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString("N"));
+        message.Headers.Add("Idempotency-Key", string.IsNullOrWhiteSpace(idempotencyKey) ? Guid.NewGuid().ToString("N") : idempotencyKey.Trim());
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(options.Timeout);
         HttpResponseMessage response;

@@ -55,7 +55,11 @@ services:
       JWT_PREVIOUS_KEY_IDS: ${JWT_PREVIOUS_KEY_IDS:-}
       # Other services call /internal/ai/v1 with the shared key; that API is never routed by the gateway.
       INTERNAL_SERVICE_API_KEY: ${INTERNAL_SERVICE_API_KEY:?Set the shared internal service key}
-      # ADR-005 decision 12: Turkish lira a month for cloud APIs.
+      # A2: finished jobs are announced on the bus (ai.job.completed.v1 / ai.job.failed.v1).
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS}
+      # ADR-005 decision 12: the first monthly budget for cloud APIs, in Turkish lira; afterwards it is set in the panel.
       Ai__MonthlyApiBudget: ${AI_MONTHLY_API_BUDGET:-10000}
       AllowedHosts: "localhost;127.0.0.1;ai-service"
     ports:

@@ -21,7 +21,8 @@ public sealed record DeclareContractRequest(IReadOnlyList<string>? RequiredPaths
 
 public interface IAiCompletions
 {
-    Task<CompleteResponse> CompleteAsync(string callerService, string useKey, CompleteRequest request, string? traceId, CancellationToken cancellationToken);
+    Task<CompleteResponse> CompleteAsync(string callerService, string useKey, CompleteRequest request, string? traceId, CancellationToken cancellationToken,
+        CompletionOptions? call = null);
 }
 
 // ----- Management API (the panel) -----
@@ -46,12 +47,27 @@ public sealed record PromptRequest(string? SystemText, string UserTemplate, stri
 
 public sealed record UseResponse(Guid Id, string Key, string Name, string OwnerService, DataClass DataClass, RouteMode DefaultRoute, IReadOnlyList<Guid> Models,
     int MaxOutputTokens, double Temperature, bool ThinkingOff, bool JsonOutput, IReadOnlyList<string> RequiredPaths, IReadOnlyList<string> OwnerPaths,
-    bool IsActive, int? PublishedPromptVersion);
+    bool IsActive, int? PublishedPromptVersion, decimal? MonthlyApiBudget = null, bool PromptLocked = false);
 
 public sealed record CreateUseRequest(string Key, string Name, string OwnerService, DataClass DataClass);
 
 public sealed record ConfigureUseRequest(string Name, RouteMode DefaultRoute, IReadOnlyList<Guid>? Models, int MaxOutputTokens, double Temperature, bool ThinkingOff,
-    bool JsonOutput, IReadOnlyList<string>? RequiredPaths, bool IsActive = true);
+    bool JsonOutput, IReadOnlyList<string>? RequiredPaths, bool IsActive = true, decimal? MonthlyApiBudget = null, bool PromptLocked = false);
+
+/// <param name="Spent">Cloud spending since <paramref name="MonthStart"/>, in Turkish lira.</param>
+/// <param name="LocalInFlight">Calls our own server is answering right now.</param>
+public sealed record SettingsResponse(decimal MonthlyApiBudget, int LocalQueueLimit, int JobConcurrency, DateTimeOffset MonthStart, decimal Spent, int LocalInFlight);
+
+public sealed record SettingsRequest(decimal MonthlyApiBudget, int LocalQueueLimit, int JobConcurrency);
+
+public sealed record PromptExport(int Version, PromptStatus Status, string SystemText, string UserTemplate, string? Note);
+
+/// <summary>ADR-005 decision 8: a use with every prompt version, as JSON to keep or to carry to another environment.</summary>
+public sealed record UseExport(string Format, string Key, string Name, string OwnerService, DataClass DataClass, RouteMode DefaultRoute, int MaxOutputTokens,
+    double Temperature, bool ThinkingOff, bool JsonOutput, IReadOnlyList<string> RequiredPaths, IReadOnlyList<PromptExport> Prompts)
+{
+    public const string CurrentFormat = "eduplatform.ai.use/1";
+}
 
 public sealed record ProviderTestResponse(bool Ok, string? Text, int? DurationMs, string? Error);
 
@@ -82,4 +98,11 @@ public interface IAiManagement
     Task<PromptResponse> PublishAsync(Guid useId, int version, Guid? by, CancellationToken cancellationToken);
 
     Task<UsageSummary> UsageAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken);
+
+    Task<SettingsResponse> SettingsAsync(CancellationToken cancellationToken);
+    Task<SettingsResponse> UpdateSettingsAsync(SettingsRequest request, Guid? by, CancellationToken cancellationToken);
+
+    Task<UseExport> ExportAsync(Guid useId, CancellationToken cancellationToken);
+    /// <summary>Creates the use when its key is new; otherwise adds the file's published prompt as the next draft. Nothing live changes.</summary>
+    Task<UseResponse> ImportAsync(UseExport file, Guid? by, CancellationToken cancellationToken);
 }

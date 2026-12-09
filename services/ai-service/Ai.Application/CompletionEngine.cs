@@ -16,7 +16,38 @@ public sealed class AiOptions
     /// </summary>
     public bool PersonalDataToCloud { get; set; }
     public int ProviderTimeoutSeconds { get; set; } = 120;
+    /// <summary>Seconds the job worker sleeps when the queue is empty.</summary>
+    public int JobPollSeconds { get; set; } = 2;
 }
+
+/// <summary>
+/// ADR-005 decision 7: how many calls our own server has in flight right now. One instance for the whole service; the
+/// engine counts every local call, the router reads it for "Auto" requests and the job worker for batch work.
+/// </summary>
+public sealed class LocalLoad
+{
+    private int _inFlight;
+    public int InFlight => Volatile.Read(ref _inFlight);
+    public IDisposable Enter()
+    {
+        Interlocked.Increment(ref _inFlight);
+        return new Leave(this);
+    }
+
+    private sealed class Leave(LocalLoad load) : IDisposable
+    {
+        private int _done;
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _done, 1) == 0) Interlocked.Decrement(ref load._inFlight);
+        }
+    }
+}
+
+/// <param name="Prompt">Run this version instead of the published one (evaluation of a draft).</param>
+/// <param name="AnyCaller">The use belongs to ai-service itself (verifiers, evaluation): any service may reach it.</param>
+/// <param name="Avoid">Prefer a model that does not run where the checked text was produced (decision 9).</param>
+public sealed record CompletionOptions(AiPromptVersion? Prompt = null, bool AnyCaller = false, ProviderHosting? Avoid = null);
 
 /// <summary>What the engine reads and writes; the database sits behind it.</summary>
 public interface IAiStore
@@ -26,6 +57,10 @@ public interface IAiStore
     Task<IReadOnlyList<ModelWithProvider>> ModelsAsync(IReadOnlyList<Guid> modelIds, CancellationToken cancellationToken);
     /// <summary>Cloud spending since <paramref name="from"/>, in Turkish lira.</summary>
     Task<decimal> ApiCostSinceAsync(DateTimeOffset from, CancellationToken cancellationToken);
+    /// <summary>Cloud spending of one use since <paramref name="from"/>.</summary>
+    Task<decimal> ApiCostSinceAsync(DateTimeOffset from, string useKey, CancellationToken cancellationToken);
+    /// <summary>The panel's settings; null until the admin saves them for the first time.</summary>
+    Task<AiSettings?> SettingsAsync(CancellationToken cancellationToken);
     Task RecordAsync(AiUsageRecord record, CancellationToken cancellationToken);
 }
 
@@ -37,20 +72,23 @@ public sealed record ModelWithProvider(AiModel Model, AiProvider Provider);
 /// contract, and write every attempt to the ledger.
 /// </summary>
 public sealed class CompletionEngine(IAiStore store, IEnumerable<IChatModel> chatModels, IApiKeyProtector keys, AiOptions options,
-    TimeProvider clock, ILogger<CompletionEngine> logger) : IAiCompletions
+    TimeProvider clock, ILogger<CompletionEngine> logger, LocalLoad? localLoad = null) : IAiCompletions
 {
     public const string JsonReminder = "\n\nYanıtın yalnız geçerli bir JSON nesnesi olmalı; başka metin yazma.";
 
-    public async Task<CompleteResponse> CompleteAsync(string callerService, string useKey, CompleteRequest request, string? traceId, CancellationToken cancellationToken)
+    private readonly LocalLoad _load = localLoad ?? new LocalLoad();
+
+    public async Task<CompleteResponse> CompleteAsync(string callerService, string useKey, CompleteRequest request, string? traceId, CancellationToken cancellationToken,
+        CompletionOptions? call = null)
     {
         var dataClass = request.DataClass ?? DataClass.D0;
         var use = await store.FindUseAsync((useKey ?? "").Trim().ToLowerInvariant(), cancellationToken)
             ?? throw AiProblem.NotFound("Ai.UseUnknown", "Bu kullanım alanı kayıtlı değil.");
         try
         {
-            if (!string.Equals(use.OwnerService, callerService, StringComparison.OrdinalIgnoreCase))
+            if (call?.AnyCaller != true && !string.Equals(use.OwnerService, callerService, StringComparison.OrdinalIgnoreCase))
                 throw AiProblem.Forbidden("Ai.UseOwner", "Bu kullanım alanı başka bir servise ait.");
-            var prompt = await store.PublishedPromptAsync(use.Id, cancellationToken)
+            var prompt = call?.Prompt ?? await store.PublishedPromptAsync(use.Id, cancellationToken)
                 ?? throw new AiProblem("Ai.PromptMissing", "Bu kullanım alanının yayımlanmış bir istemi yok.", 503);
             var variables = request.Variables ?? [];
             var userText = PromptTemplate.Render(prompt.UserTemplate, variables);
@@ -59,9 +97,14 @@ public sealed class CompletionEngine(IAiStore store, IEnumerable<IChatModel> cha
 
             var models = await store.ModelsAsync(use.Models, cancellationToken);
             var monthStart = MonthStart(clock.GetUtcNow());
-            var budgetLeft = options.MonthlyApiBudget > 0 && await store.ApiCostSinceAsync(monthStart, cancellationToken) < options.MonthlyApiBudget;
+            var settings = await store.SettingsAsync(cancellationToken) ?? AiSettings.Default(options.MonthlyApiBudget);
+            var budgetLeft = settings.MonthlyApiBudget > 0 && await store.ApiCostSinceAsync(monthStart, cancellationToken) < settings.MonthlyApiBudget;
+            // The use's own share of the budget (decision 12): spent, it behaves like a spent budget for this use only.
+            if (budgetLeft && use.MonthlyApiBudget is { } quota)
+                budgetLeft = quota > 0 && await store.ApiCostSinceAsync(monthStart, use.Key, cancellationToken) < quota;
             var plan = ModelRouter.Plan(use,
-                new RouteRequest(request.Route ?? use.DefaultRoute, request.ModelId, dataClass, images is not null, options.PersonalDataToCloud, budgetLeft),
+                new RouteRequest(request.Route ?? use.DefaultRoute, request.ModelId, dataClass, images is not null, options.PersonalDataToCloud, budgetLeft,
+                    _load.InFlight >= settings.LocalQueueLimit, call?.Avoid),
                 [.. models.Select(item => new RouteCandidate(item.Model.Id, item.Provider.Hosting, item.Model.IsActive && item.Provider.IsActive,
                     item.Model.Allowed, item.Model.Capabilities))]);
 
@@ -77,6 +120,7 @@ public sealed class CompletionEngine(IAiStore store, IEnumerable<IChatModel> cha
                 var connection = new ProviderConnection(provider.Kind, provider.BaseUrl, keys.Unprotect(provider.ApiKeyCipher));
                 var watch = Stopwatch.StartNew();
                 int input = 0, output = 0, cached = 0;
+                using var slot = provider.Hosting == ProviderHosting.SelfHosted ? _load.Enter() : null;
                 try
                 {
                     var result = await CallAsync(adapter, connection, chat, cancellationToken);

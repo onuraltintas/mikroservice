@@ -50,6 +50,8 @@ public static class AiEndpoints
         prompts.MapGet("/me", (ClaimsPrincipal user) => Results.Ok(new
         {
             canManage = AiAccess.IsAdmin(user), canEditPrompts = AiAccess.CanEditPrompts(user), canPublishPrompts = AiAccess.IsAdmin(user),
+            // An editor publishes too, but only a draft that passed its evaluation (the server checks at publish).
+            canPublishMeasured = AiAccess.CanEditPrompts(user),
             canSeeUsage = AiAccess.CanSeeUsage(user)
         }));
 
@@ -84,11 +86,53 @@ public static class AiEndpoints
 
         prompts.MapGet("/uses/{id:guid}/prompts", (Guid id, IAiManagement management, CancellationToken cancellationToken) =>
             management.ListPromptsAsync(id, cancellationToken));
-        prompts.MapPut("/uses/{id:guid}/prompts/draft", (Guid id, PromptRequest request, ClaimsPrincipal user, IAiManagement management, CancellationToken cancellationToken) =>
-            management.SaveDraftAsync(id, request, AiAccess.UserId(user), cancellationToken));
-        // A1: only the admin publishes. A2 adds the evaluation gate; an editor then publishes a prompt that passed it (ADR-005 decision 8).
-        admin.MapPost("/uses/{id:guid}/prompts/{version:int}/publish", (Guid id, int version, ClaimsPrincipal user, IAiManagement management, CancellationToken cancellationToken) =>
-            management.PublishAsync(id, version, AiAccess.UserId(user), cancellationToken));
+        prompts.MapPut("/uses/{id:guid}/prompts/draft", async (Guid id, PromptRequest request, ClaimsPrincipal user, IAiManagement management, IAiEvals evals, CancellationToken cancellationToken) =>
+        {
+            await evals.EnsureMayEditAsync(id, AiAccess.IsAdmin(user), cancellationToken);
+            return await management.SaveDraftAsync(id, request, AiAccess.UserId(user), cancellationToken);
+        });
+        // ADR-005 decision 8: the admin always publishes and rolls back; an editor publishes a draft whose current text passed every example.
+        prompts.MapPost("/uses/{id:guid}/prompts/{version:int}/publish", async (Guid id, int version, ClaimsPrincipal user, IAiManagement management, IAiEvals evals, CancellationToken cancellationToken) =>
+        {
+            await evals.EnsureMayPublishAsync(id, version, AiAccess.IsAdmin(user), cancellationToken);
+            return await management.PublishAsync(id, version, AiAccess.UserId(user), cancellationToken);
+        });
+
+        // Evaluation: the examples a prompt must handle, and a run of one version over them.
+        prompts.MapGet("/uses/{id:guid}/eval-cases", (Guid id, IAiEvals evals, CancellationToken cancellationToken) => evals.ListAsync(id, cancellationToken));
+        prompts.MapPost("/uses/{id:guid}/eval-cases", async (Guid id, EvalCaseRequest request, ClaimsPrincipal user, IAiEvals evals, CancellationToken cancellationToken) =>
+        {
+            await evals.EnsureMayEditAsync(id, AiAccess.IsAdmin(user), cancellationToken);
+            return await evals.SaveAsync(id, null, request, cancellationToken);
+        });
+        prompts.MapPut("/uses/{id:guid}/eval-cases/{caseId:guid}", async (Guid id, Guid caseId, EvalCaseRequest request, ClaimsPrincipal user, IAiEvals evals, CancellationToken cancellationToken) =>
+        {
+            await evals.EnsureMayEditAsync(id, AiAccess.IsAdmin(user), cancellationToken);
+            return await evals.SaveAsync(id, caseId, request, cancellationToken);
+        });
+        prompts.MapDelete("/uses/{id:guid}/eval-cases/{caseId:guid}", async (Guid id, Guid caseId, ClaimsPrincipal user, IAiEvals evals, CancellationToken cancellationToken) =>
+        {
+            await evals.EnsureMayEditAsync(id, AiAccess.IsAdmin(user), cancellationToken);
+            await evals.DeleteAsync(id, caseId, cancellationToken);
+            return Results.NoContent();
+        });
+        prompts.MapPost("/uses/{id:guid}/prompts/{version:int}/evaluate", (Guid id, int version, ClaimsPrincipal user, IAiEvals evals, CancellationToken cancellationToken) =>
+            evals.RunAsync(id, version, AiAccess.UserId(user), cancellationToken));
+        prompts.MapGet("/uses/{id:guid}/prompts/{version:int}/evaluation", async (Guid id, int version, IAiEvals evals, CancellationToken cancellationToken) =>
+            await evals.LatestAsync(id, version, cancellationToken) is { } run ? Results.Ok(run) : Results.NoContent());
+
+        prompts.MapGet("/uses/{id:guid}/export", (Guid id, IAiManagement management, CancellationToken cancellationToken) => management.ExportAsync(id, cancellationToken));
+        admin.MapPost("/uses/import", (UseExport file, ClaimsPrincipal user, IAiManagement management, CancellationToken cancellationToken) =>
+            management.ImportAsync(file, AiAccess.UserId(user), cancellationToken));
+
+        // The queue: what waits, what runs, what finished.
+        admin.MapGet("/jobs", (JobStatus? status, int? take, IAiJobs jobs, CancellationToken cancellationToken) => jobs.ListAsync(status, take ?? 50, cancellationToken));
+        admin.MapPost("/jobs/{id:guid}/cancel", (Guid id, IAiJobs jobs, CancellationToken cancellationToken) => jobs.CancelAsync(id, cancellationToken));
+
+        // Budget, the local server's limit and the worker's pace (ADR-005 decisions 7 and 12).
+        admin.MapGet("/settings", (IAiManagement management, CancellationToken cancellationToken) => management.SettingsAsync(cancellationToken));
+        admin.MapPut("/settings", (SettingsRequest request, ClaimsPrincipal user, IAiManagement management, CancellationToken cancellationToken) =>
+            management.UpdateSettingsAsync(request, AiAccess.UserId(user), cancellationToken));
 
         admin.MapGet("/usage", (DateTimeOffset? from, DateTimeOffset? to, IAiManagement management, TimeProvider clock, CancellationToken cancellationToken) =>
         {
@@ -97,13 +141,6 @@ public static class AiEndpoints
             if (start >= end || end - start > TimeSpan.FromDays(400))
                 throw AiProblem.Invalid("Ai.UsageRange", "Tarih aralığı geçersiz (en çok 400 gün).");
             return management.UsageAsync(start.ToUniversalTime(), end.ToUniversalTime(), cancellationToken);
-        });
-
-        // The month's cloud spending against the budget (ADR-005 decision 12). A2 moves the budget itself into the panel.
-        admin.MapGet("/budget", async (AiOptions options, IAiStore store, TimeProvider clock, CancellationToken cancellationToken) =>
-        {
-            var monthStart = CompletionEngine.MonthStart(clock.GetUtcNow());
-            return Results.Ok(new { monthStart, monthlyApiBudget = options.MonthlyApiBudget, spent = await store.ApiCostSinceAsync(monthStart, cancellationToken) });
         });
 
         // ----- Internal API: other services, with the shared key; never routed by the gateway. -----
@@ -117,6 +154,22 @@ public static class AiEndpoints
 
         services.MapPost("/uses/{useKey}/complete", (string useKey, CompleteRequest request, HttpRequest http, IAiCompletions completions, CancellationToken cancellationToken) =>
             completions.CompleteAsync(CallerOf(http)!, useKey, request, Activity.Current?.TraceId.ToString(), cancellationToken));
+        services.MapPost("/uses/{useKey}/estimate", (string useKey, CompleteRequest? request, HttpRequest http, IAiJobs jobs, CancellationToken cancellationToken) =>
+            jobs.EstimateAsync(CallerOf(http)!, useKey, request, cancellationToken));
+        // Work handed over now and collected later: 202 with the job; the same Idempotency-Key returns the same job.
+        services.MapPost("/jobs", async (SubmitJobRequest request, HttpRequest http, IAiJobs jobs, CancellationToken cancellationToken) =>
+        {
+            var job = await jobs.SubmitAsync(CallerOf(http)!, request, http.Headers["Idempotency-Key"].ToString(), cancellationToken);
+            return Results.Accepted($"{InternalPrefix}/jobs/{job.Id}", job);
+        });
+        services.MapGet("/jobs/{id:guid}", (Guid id, HttpRequest http, IAiJobs jobs, CancellationToken cancellationToken) => jobs.GetAsync(CallerOf(http)!, id, cancellationToken));
+        // The caller's finished jobs after a moment, oldest first: the feed a service reads when it does not listen to the events.
+        services.MapGet("/jobs", (DateTimeOffset? after, int? take, HttpRequest http, IAiJobs jobs, CancellationToken cancellationToken) =>
+            jobs.FeedAsync(CallerOf(http)!, after, take ?? 50, cancellationToken));
+        services.MapPost("/verify/blind-solve", (BlindSolveRequest request, HttpRequest http, IAiVerifiers verifiers, CancellationToken cancellationToken) =>
+            verifiers.BlindSolveAsync(CallerOf(http)!, request, Activity.Current?.TraceId.ToString(), cancellationToken));
+        services.MapPost("/verify/grounding", (GroundingRequest request, HttpRequest http, IAiVerifiers verifiers, CancellationToken cancellationToken) =>
+            verifiers.GroundingAsync(CallerOf(http)!, request, Activity.Current?.TraceId.ToString(), cancellationToken));
         services.MapPut("/uses/{useKey}/contract", (string useKey, DeclareContractRequest request, HttpRequest http, IAiManagement management, CancellationToken cancellationToken) =>
             management.DeclareContractAsync(CallerOf(http)!, useKey, request.RequiredPaths ?? [], cancellationToken));
     }

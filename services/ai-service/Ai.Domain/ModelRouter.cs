@@ -12,7 +12,10 @@ public sealed record RouteCandidate(Guid ModelId, ProviderHosting Hosting, bool 
 /// text is masked (ADR-005 decision 5). The caller of the router decides it; the router never assumes it.
 /// </param>
 /// <param name="ApiBudgetLeft">False when the monthly API budget is spent (ADR-005 decision 12).</param>
-public sealed record RouteRequest(RouteMode Mode, Guid? ModelId, DataClass DataClass, bool NeedsVision, bool PersonalDataToCloud, bool ApiBudgetLeft);
+/// <param name="LocalBusy">Our own server's queue is long (ADR-005 decision 7): an "Auto" request goes to the cloud first; a "Local" one waits.</param>
+/// <param name="Avoid">Verifiers (decision 9): prefer a model that does not run where the checked text was produced.</param>
+public sealed record RouteRequest(RouteMode Mode, Guid? ModelId, DataClass DataClass, bool NeedsVision, bool PersonalDataToCloud, bool ApiBudgetLeft,
+    bool LocalBusy = false, ProviderHosting? Avoid = null);
 
 /// <summary>
 /// ADR-005 decisions 5–7 as one pure function: which models, in which order, may serve a request. The first is tried
@@ -56,9 +59,11 @@ public static class ModelRouter
             RouteMode.Local => local,
             RouteMode.Api => request.ApiBudgetLeft ? cloud
                 : throw new AiProblem("Ai.BudgetSpent", "Aylık API bütçesi doldu; yönetici onayı ya da yerel model gerekir.", 429),
-            // Auto: our own server first, then the cloud while the budget lasts.
-            _ => request.ApiBudgetLeft ? local.Concat(cloud).ToList() : local
+            // Auto: our own server first, unless its queue is long; the cloud only while the budget lasts.
+            _ => !request.ApiBudgetLeft ? local : request.LocalBusy ? cloud.Concat(local).ToList() : local.Concat(cloud).ToList()
         };
+        // The other world first, when there is one; the same world still serves as a fallback.
+        if (request.Avoid is { } avoid) plan = [.. plan.Where(candidate => candidate.Hosting != avoid), .. plan.Where(candidate => candidate.Hosting == avoid)];
         if (plan.Count == 0)
         {
             if (request.ModelId is not null && !request.ApiBudgetLeft && cloud.Count > 0)
