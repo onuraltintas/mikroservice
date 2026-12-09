@@ -8,6 +8,8 @@ export type PackageRole = 'Lecture' | 'Summary' | 'AudioSummary' | 'Activity' | 
 export type TopicStatus = 'NotStarted' | 'InProgress' | 'Completed';
 export type AnswerOutcome = 'Empty' | 'Correct' | 'Wrong' | 'Partial' | 'Manual';
 
+export type MasteryLevel = 'Mastered' | 'Developing' | 'Gap' | 'TooFew';
+export interface OutcomeMastery { outcomeId: string; code: string; name: string; topicId: string | null; topicName: string; lessonName: string; answered: number; percent: number; level: MasteryLevel; lastAnsweredAt: string }
 export interface TeacherItem { contentId: string; versionNo: number; type: string; title: string; className: string }
 export const REPORT_REASONS = ['Hatalı bilgi', 'Yanlış cevap anahtarı', 'Uygunsuz içerik', 'Açılmıyor', 'Diğer'] as const;
 export interface Lesson { id: string; name: string; examCode: string | null; grade: number | null; topicCount: number }
@@ -73,6 +75,8 @@ export class LearningApi {
   private readonly http = inject(HttpClient);
   private readonly root = `${environment.apiUrl}/learning/v1`;
 
+  // ADR-004 L5.1: outcome mastery and "Eksiklerim".
+  mastery(): Observable<OutcomeMastery[]> { return this.http.get<OutcomeMastery[]>(`${this.root}/mastery`); }
   // ADR-004 L4.3: "Öğretmeninden" and "Bildir".
   teacherItems(topicId: string): Observable<TeacherItem[]> { return this.http.get<TeacherItem[]>(`${this.root}/topics/${topicId}/teacher-items`); }
   teacherItem(topicId: string, contentId: string): Observable<ItemDelivery> {
