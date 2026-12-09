@@ -129,8 +129,9 @@ ayarları, Konuşmalar, Ölçüm, Erişim kaydı. Yetkiler (`PlatformPermissions
 | A3 | Arama ve belge dönüşümü işçileri, embedding/arama API'si, seslendirme, GX10 (vLLM, ARM) ve WireGuard kurulum talimatı, yerel moderasyon |
 | A4 | Konuşmalar, maskeleme, moderasyon uyarıları, saklama ve silme, kurum ayarı, akışlı sohbet; learning-service ile birlikte |
 
-**Durum (09.12.2026):** A0–A3 main'de (PR #327, #332, #335 ve A3 PR'ı). Servis yalnız geliştirme overlay'inde çalışır; canlıya
-alınması, GPU sunucusunun kurulması (`docs/AI_GPU_SERVER_KURULUM.md`) ve A4 kullanıcı kararını bekler.
+**Durum (09.12.2026):** A0–A3 main'de. Yayın hazırlığı tamam (`docker-compose.ai.production.yml`, imaj iş akışı,
+`docs/AI_RELEASE_RUNBOOK.md`); canlıya alınması kullanıcı onayını, GPU sunucusu kullanıcının kurulumunu
+(`docs/AI_GPU_SERVER_KURULUM.md`) bekler.
 
 ## Sonuçlar
 

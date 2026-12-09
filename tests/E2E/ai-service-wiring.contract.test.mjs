@@ -80,11 +80,9 @@ test('the first use and its prompt are seeded as data, with the paths its owner 
   assert.match(drafter, /RequiredPaths = \["questions", "questions\[\]\.stem"\]/);
 });
 
-test('the AI service runs only from its development overlay until its release', () => {
+test('the AI service runs from its own overlays: development always, production where its database is configured', () => {
   for (const file of ['docker-compose.yml', 'docker-compose.production.yml', 'docker-compose.staging.yml'])
     assert.doesNotMatch(read(file), /ai-service|Ai__Enabled/, `${file}: the AI service stays in its own overlay.`);
-  assert.doesNotMatch(read('infrastructure/scripts/pull-release-images.sh'), /ai-service/, 'Not released yet.');
-  assert.doesNotMatch(read('.github/workflows/production-images.yml'), /ai-service/, 'Not released yet.');
 
   const overlay = read('docker-compose.ai.yml');
   assert.match(overlay, /ai-migrations:[\s\S]*?command: \["--migrate-only"\]/);
@@ -95,6 +93,21 @@ test('the AI service runs only from its development overlay until its release', 
   assert.match(overlay, /Ai__Enabled=true/);
   assert.match(overlay, /ReverseProxy__Clusters__ai-cluster__Destinations__destination1__Address=http:\/\/ai-service:8080/);
   assert.match(overlay, /127\.0\.0\.1:\$\{AI_PORT:-5015\}:8080/);
+
+  // Production (release preparation; the release itself waits for the owner's approval, docs/AI_RELEASE_RUNBOOK.md).
+  const production = read('docker-compose.ai.production.yml');
+  assert.match(production, /ai-migrations:[\s\S]*?command: \["--migrate-only"\]/);
+  for (const key of ['AI_CONNECTION_STRING', 'AI_KEY_ENCRYPTION_KEY', 'INTERNAL_SERVICE_API_KEY', 'RABBITMQ_DEFAULT_USER'])
+    assert.match(production, new RegExp(`${key}: \\$\\{${key}:\\?`), `${key} is required in production.`);
+  assert.match(production, /image: \$\{PRODUCTION_IMAGE_REPOSITORY:\?[^}]*\}\/ai-service:\$\{RELEASE_TAG:\?/);
+  assert.match(production, /Ai__Enabled: "true"/);
+  assert.doesNotMatch(production, /ports:/, 'Not published on the host.');
+  assert.doesNotMatch(production, /content-service:|learning-service:/, 'Callers get the address from their own overlays (AI_SERVICE_URL).');
+  const pull = read('infrastructure/scripts/pull-release-images.sh');
+  assert.match(pull, /if grep -q '\^AI_CONNECTION_STRING=' \.env; then[\s\S]*?AI_KEY_ENCRYPTION_KEY[\s\S]*?services="\$services ai-service"[\s\S]*?-f docker-compose\.ai\.production\.yml/);
+  assert.match(read('.github/workflows/production-images.yml'), /name: ai-service, context: \., dockerfile: services\/ai-service\/Dockerfile/);
+  const runbook = read('docs/AI_RELEASE_RUNBOOK.md');
+  for (const word of ['AI_KEY_ENCRYPTION_KEY', 'ai-migrations', 'AI_SERVICE_URL', 'Geri alma']) assert.ok(runbook.includes(word), `The runbook covers ${word}.`);
 });
 
 test('CI builds, tests and checks the migrations of the AI service', () => {
@@ -159,7 +172,7 @@ test('A3: workers sit behind ai-service on the GPU server, reachable only over t
   // Only ai-service knows the workers' addresses; no other service or compose file points at them.
   const overlay = read('docker-compose.ai.yml');
   for (const name of ['Search', 'Convert', 'Speech']) assert.match(overlay, new RegExp(`Ai__Workers__${name}: \\$\\{AI_WORKER_${name.toUpperCase()}_URL:-\\}`));
-  for (const file of readdirSync(new URL('.', root)).filter(name => /^docker-compose.*\.yml$/.test(name) && name !== 'docker-compose.ai.yml'))
+  for (const file of readdirSync(new URL('.', root)).filter(name => /^docker-compose.*\.yml$/.test(name) && !name.startsWith('docker-compose.ai.')))
     assert.doesNotMatch(read(file), /AI_WORKER_|Ai__Workers__/, `${file}: workers are ai-service's alone.`);
 
   // The GPU stack publishes every port on the WireGuard address only, and the model asks for a key.
