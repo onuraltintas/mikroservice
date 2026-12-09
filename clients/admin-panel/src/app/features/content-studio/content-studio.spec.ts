@@ -134,6 +134,28 @@ describe('İçerik Stüdyosu', () => {
     });
   });
 
+  describe('AI drafts', () => {
+    it('drafts with the chosen place and saves a picked draft as an ordinary draft', () => {
+      TestBed.configureTestingModule({ imports: [ContentNewPage], providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])] });
+      const fixture = TestBed.createComponent(ContentNewPage); fixture.detectChanges();
+      const http = TestBed.inject(HttpTestingController);
+      http.expectOne(r => r.url.endsWith('/ai/status')).flush({ enabled: true });
+      http.expectOne(r => r.url.endsWith('/content/v1/libraries')).flush([{ id: 'lib', code: 'ortak', name: 'Ortak', ownerType: 'Platform', isActive: true }]);
+      http.match(r => r.url.includes('/curriculum/')).forEach(r => r.flush([]));
+      const page = fixture.componentInstance;
+      page.classification.set({ ...emptyClassification(), lessonId: 'l1', outcomes: [{ nodeId: 'o1', role: 'Primary' }], difficulty: 3 });
+      page.draftWithAi();
+      const ask = http.expectOne(r => r.url.endsWith('/ai/question-drafts'));
+      expect(ask.request.body).toEqual(expect.objectContaining({ lessonId: 'l1', outcomeIds: ['o1'], type: 'single', count: 3, difficulty: 3 }));
+      ask.flush({ model: 'm', drafts: [{ title: 'Kesir', body: newQuestionBody('single'), issues: ['Doğru şık seçilmemiş.'] }] });
+      fixture.detectChanges();
+      expect(fixture.nativeElement.textContent).toContain('Doğru şık seçilmemiş.');
+      page.createFromDraft(page.aiDrafts()[0]);
+      const create = http.expectOne(r => r.method === 'POST' && r.url.endsWith('/content/v1/items'));
+      expect(create.request.body.title).toBe('YZ taslağı: Kesir');
+    });
+  });
+
   describe('new question', () => {
     it('creates the question with its classification and an empty body of the chosen type', () => {
       TestBed.configureTestingModule({ imports: [ContentNewPage], providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])] });

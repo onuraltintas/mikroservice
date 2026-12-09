@@ -4,6 +4,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { BodyIssue, Classification, ContentLibrary, ContentStudioService, emptyClassification } from './content-studio.service';
 import { ClassificationPickerComponent } from './classification-picker';
+import { QuestionPreviewComponent } from './question-preview';
 import { INTERACTIONS, newInteraction } from './interaction-editor';
 import { newFormBody } from './assessment-editor';
 import { newGameBody } from './game-editor';
@@ -22,7 +23,7 @@ export function newQuestionBody(type: string) {
  * the answer type and the curriculum place; the question is then written in the editor.
  */
 @Component({
-  selector: 'app-content-new', standalone: true, imports: [FormsModule, RouterLink, ClassificationPickerComponent],
+  selector: 'app-content-new', standalone: true, imports: [FormsModule, RouterLink, ClassificationPickerComponent, QuestionPreviewComponent],
   template: `<section class="studio" aria-labelledby="new-title">
     <div class="row"><h2 id="new-title">{{ media ? mediaTitle[media] : form ? 'Yeni test ya da deneme' : stimulus ? 'Yeni ortak metin' : 'Yeni soru' }}</h2><span class="spacer"></span><a class="button" routerLink="/dashboard/icerik">Listeye dön</a></div>
     <p class="muted">@if (form) { Test ya da deneme, yayımlanmış sorulardan kurulur: bölümleri bir şablondan alabilir, soruları tek tek ya da havuzdan seçebilirsiniz. }
@@ -40,11 +41,27 @@ export function newQuestionBody(type: string) {
       <app-classification-picker [value]="classification()" (changed)="classification.set($event)" />
       @if (error()) { <div role="alert"><p>{{ error() }}</p>
         @if (issues().length) { <ul class="issues">@for (i of issues(); track $index) { <li><code>{{ i.path }}</code> {{ i.message }}</li> }</ul> }</div> }
+      @if (aiEnabled() && !stimulus && !form && !media) {
+        <details class="card ai"><summary><strong>Yapay zekâyla taslak yaz</strong> <small>(seçtiğiniz yer ve kazanımla; taslak inceleme sürecinden geçer)</small></summary>
+          @if (!aiTypes.includes(type)) { <p class="muted">Yapay zekâ şimdilik tek seçim, çoklu seçim, doğru-yanlış ve kısa yanıt yazıyor; yukarıdan bu türlerden birini seçin.</p> }
+          @else {
+            <div class="row"><label>Kaç taslak<select name="aiCount" [(ngModel)]="aiCount">@for (n of [1,2,3,4,5]; track n) { <option [ngValue]="n">{{ n }}</option> }</select></label>
+              <label class="grow">Notlarınız (isteğe bağlı)<input name="aiNotes" maxlength="1000" [(ngModel)]="aiNotes" placeholder="ör. günlük hayattan bağlam, grafik okuma"></label>
+              <button type="button" (click)="draftWithAi()" [disabled]="aiBusy() || !classification().lessonId">{{ aiBusy() ? 'Yazılıyor…' : 'Taslak yaz' }}</button></div>
+            @for (d of aiDrafts(); track $index) {
+              <div class="draft"><div class="row"><strong>{{ d.title }}</strong><span class="spacer"></span>
+                <button type="button" class="primary" (click)="createFromDraft(d)" [disabled]="busy() || !libraryId">Bu taslakla oluştur</button></div>
+                <app-question-preview [value]="d.body" [answers]="true" />
+                @if (d.issues.length) { <ul class="issues">@for (i of d.issues; track $index) { <li>{{ i }}</li> }</ul> }</div>
+            }
+          }
+        </details>
+      }
       <div class="row"><span class="spacer"></span>
         <button type="submit" class="primary" [disabled]="busy() || !libraryId || !title.trim() || !classification().lessonId">Oluştur ve yazmaya başla</button></div>
     </form>
   </section>`,
-  styles: [STUDIO_STYLES + `.grow{flex:1;min-width:16rem}`]
+  styles: [STUDIO_STYLES + `.grow{flex:1;min-width:16rem}.ai summary{cursor:pointer;min-height:40px}.draft{border-top:1px dashed var(--ui-brand-soft);padding-top:.75rem;margin-top:.75rem}`]
 })
 export class ContentNewPage implements OnInit {
   private readonly studio = inject(ContentStudioService);
@@ -67,10 +84,38 @@ export class ContentNewPage implements OnInit {
   /** F3: media and lesson pages: tur=video, ses, belge, ders-sayfasi. */
   readonly media = ({ video: 'Video', ses: 'Audio', belge: 'Document', 'ders-sayfasi': 'Lesson', html5: 'Html5Activity', h5p: 'H5P', oyun: 'Game' } as Record<string, string>)[this.kind ?? ''] ?? null;
 
+  readonly aiEnabled = signal(false);
+  readonly aiBusy = signal(false);
+  readonly aiDrafts = signal<{ title: string; body: Record<string, unknown>; issues: string[] }[]>([]);
+  readonly aiTypes = ['single', 'multiple', 'trueFalse', 'shortText'];
+  aiCount = 3; aiNotes = '';
+
   ngOnInit() {
+    this.studio.aiStatus().pipe(takeUntilDestroyed(this.destroy)).subscribe({ next: x => this.aiEnabled.set(x.enabled), error: () => undefined });
     this.studio.libraries().pipe(takeUntilDestroyed(this.destroy)).subscribe({
       next: list => { const active = list.filter(x => x.isActive); this.libraries.set(active); if (active.length === 1) this.libraryId = active[0].id; },
       error: e => this.error.set(problemText(e))
+    });
+  }
+
+  draftWithAi() {
+    const c = this.classification(); if (!c.lessonId) return;
+    this.aiBusy.set(true); this.error.set('');
+    this.studio.aiDrafts({ lessonId: c.lessonId, topicId: c.topicId, outcomeIds: c.outcomes.map(o => o.nodeId), type: this.type, count: this.aiCount,
+      difficulty: c.difficulty, grade: c.grade, notes: this.aiNotes }).pipe(takeUntilDestroyed(this.destroy)).subscribe({
+      next: r => { this.aiDrafts.set(r.drafts); this.aiBusy.set(false); },
+      error: e => { this.error.set(problemText(e, 'Taslak yazılamadı.')); this.aiBusy.set(false); }
+    });
+  }
+
+  /** A draft becomes an ordinary draft question (titled as an AI draft); it still needs a person's edit and review. */
+  createFromDraft(draft: { title: string; body: Record<string, unknown> }) {
+    if (!this.libraryId) return;
+    this.busy.set(true); this.error.set(''); this.issues.set([]);
+    this.studio.create({ libraryId: this.libraryId, type: 'Question', title: `YZ taslağı: ${draft.title}`.slice(0, 200), schemaVersion: 1, body: draft.body,
+      classification: this.classification() }).pipe(takeUntilDestroyed(this.destroy)).subscribe({
+      next: item => this.router.navigate(['/dashboard/icerik', item.id]),
+      error: e => { this.error.set(problemText(e)); this.issues.set(problemIssues(e)); this.busy.set(false); }
     });
   }
 

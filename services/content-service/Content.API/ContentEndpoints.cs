@@ -113,6 +113,25 @@ public static class ContentEndpoints
 
         // F1 studio: the curriculum the place picker shows, read from curriculum-service with the shared client (authors are not
         // curriculum admins, so they read here rather than in the Müfredat section).
+        // F5 (09.12.2026): QTI 3.0 out (one question as an IMS package) and in (items as drafts in the chosen place).
+        studio.MapGet("/items/{id:guid}/qti", async (Guid id, int? versionNo, IQtiTransfer qti, CancellationToken cancellationToken) =>
+            await qti.ExportAsync(id, versionNo, cancellationToken) is { } package ? Results.File(package.Zip, "application/zip", package.FileName) : Results.NotFound());
+        studio.MapPost("/imports/qti", async (HttpRequest request, ClaimsPrincipal user, IQtiTransfer qti, CancellationToken cancellationToken) =>
+        {
+            if (ContentAccess.Refuse(user, ContentAccess.Author) is { } refused) return refused;
+            var (placement, file, _) = await ImportFormAsync(request, cancellationToken);
+            if (placement is null || file is null) return ImportFormMissing();
+            await using var stream = file.OpenReadStream();
+            return Results.Ok(await qti.ImportAsync(placement, stream, UserId(user), cancellationToken));
+        });
+
+        // F5: AI question drafts (not saved; the author edits and saves them as ordinary drafts that go through review).
+        studio.MapGet("/ai/status", (IQuestionDrafter drafter) => Results.Ok(new { enabled = drafter.Enabled }));
+        studio.MapPost("/ai/question-drafts", async (QuestionDraftRequest request, ClaimsPrincipal user, IQuestionDrafter drafter, CancellationToken cancellationToken) =>
+            ContentAccess.Refuse(user, ContentAccess.Author) ?? (drafter.Enabled
+                ? Results.Ok(await drafter.DraftAsync(request, cancellationToken))
+                : Results.Json(new { success = false, code = "Ai.NotConfigured", message = "Yapay zekâ taslakları bu ortamda açık değil." }, statusCode: StatusCodes.Status503ServiceUnavailable)));
+
         // F5 (09.12.2026): the studio's view of the item statistics.
         studio.MapGet("/items/{id:guid}/statistics", (Guid id, IContentDelivery delivery, CancellationToken cancellationToken) =>
             delivery.StatisticsAsync(id, cancellationToken));

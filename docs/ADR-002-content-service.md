@@ -145,3 +145,11 @@ her yerde ayrı ayrı çözülüyor.
   "elle puanlanacak" döner.
 - **Madde istatistiği** (`item_statistics`): sürüm başına yanıt sayısı, güçlük indeksi p, tam doğru, ortalama süre, şık dağılımı.
   Ayırt edicilik (nokta çift serili) öğrencinin toplam puanını gerektirdiği için learning-service kurulunca eklenecek.
+- **QTI 3.0:** `GET /items/{id}/qti` bir soruyu IMS içerik paketi (imsmanifest.xml, item.xml, görseller) olarak verir; tek/çoklu
+  seçim, D/Y, kısa yanıt, sayısal, sıralama ve eşleştirme dışa aktarılır. `POST /imports/qti` QTI 3.0 item ya da paketindeki seçmeli
+  ve yazılı yanıtlı soruları seçilen yere taslak olarak alır; alınamayanlar nedeniyle listelenir. XML DTD ve dış varlıklar kapalı okunur.
+- **Yapay zekâ taslakları:** `POST /ai/question-drafts` (yazar) Claude'a (Anthropic Messages API, `Content:Ai:ApiKey`, varsayılan
+  model `claude-sonnet-5-5`) müfredat yerini ve kazanım adlarını verip JSON taslak ister; yanıt question/1'e çevrilip denetlenir,
+  **kaydedilmez**. Yazar seçtiği taslağı "YZ taslağı:" başlığıyla normal taslak olarak oluşturur; inceleme aynen işler. Anahtar yoksa
+  özellik kapalıdır (503 `Ai.NotConfigured`).
+- **LTI 1.3:** kapsam dışında bırakıldı; öğrenci tarafı learning-service'te olacağı için araç sağlayıcılığı orada kurulmalı.
