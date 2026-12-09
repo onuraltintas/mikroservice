@@ -56,7 +56,8 @@ public sealed class GatewayResilienceTests
 
         var kestrel = gateway.Services.GetRequiredService<IOptions<KestrelServerOptions>>().Value;
 
-        kestrel.Limits.MaxRequestBodySize.Should().Be(52_428_800);
+        // ADR-002 F3: content video uploads (4 GB) are the largest rule.
+        kestrel.Limits.MaxRequestBodySize.Should().Be(4_311_744_512);
     }
 
     [Fact]

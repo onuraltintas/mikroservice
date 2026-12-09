@@ -65,6 +65,10 @@ export interface Booklet {
   items: { contentId: string; versionNo: number; title: string; body: Record<string, unknown>; stimulusId: string | null }[];
   stimuli: Record<string, { content?: unknown; lineNumbers?: boolean }>; missing: string[];
 }
+export interface MediaJob {
+  assetId: string; status: 'Queued' | 'Running' | 'Done' | 'Failed'; attempts: number; error: string | null; durationSeconds: number | null;
+  renditions: string[]; createdAt: string; finishedAt: string | null; hlsUrl: string | null;
+}
 export type ItemAction = 'submit' | 'request-changes' | 'approve' | 'publish' | 'new-draft' | 'retire';
 
 /** The Turkish names the studio shows. */
@@ -152,6 +156,11 @@ export class ContentStudioService {
   booklet(id: string, withAnswers: boolean, versionNo?: number) {
     return this.http.get<Booklet>(`${this.root}/items/${id}/booklet`, { params: new HttpParams({ fromObject: { withAnswers, ...(versionNo ? { versionNo } : {}) } }) });
   }
+
+  mediaJob(assetId: string) { return this.http.get<MediaJob>(`${this.root}/assets/${assetId}/media-job`); }
+  retryMedia(assetId: string) { return this.http.post<MediaJob>(`${this.root}/assets/${assetId}/media-job/retry`, {}); }
+  /** The HLS master playlist of a video (the player adds the session's token to each request). */
+  hlsUrl(assetId: string) { return `${this.root}/assets/${assetId}/hls/master.m3u8`; }
 
   /** Unsaved editor state kept in the browser (decision 07.12.2026: saving only with "Kaydet", nothing lost on a reload). */
   readonly drafts = {

@@ -53,7 +53,7 @@ public static class ContentEndpoints
 {
     public const string Prefix = "/api/content/v1";
     /// <summary>The largest upload (audio, 200 MB) with room for the form around it.</summary>
-    public const long MaxUploadBytes = ContentAssetRules.AudioLimit + 1024 * 1024;
+    public const long MaxUploadBytes = ContentAssetRules.VideoLimit + 16 * 1024 * 1024;
 
     public static void MapContentEndpoints(this WebApplication app)
     {
@@ -188,7 +188,23 @@ public static class ContentEndpoints
             response.Headers["Content-Security-Policy"] = "default-src 'none'; sandbox";
             return Results.Stream(opened.Content, opened.Asset.MediaType, fileDownloadName: null, enableRangeProcessing: false);
         });
+        // F3 (09.12.2026): the worker's state for a video, a retry after a failure, and its HLS files for the studio's player.
+        studio.MapGet("/assets/{id:guid}/media-job", async (Guid id, IMediaJobs jobs, CancellationToken cancellationToken) =>
+            await jobs.ForAssetAsync(id, cancellationToken) is { } job ? Results.Ok(job) : Results.NotFound());
+        studio.MapPost("/assets/{id:guid}/media-job/retry", async (Guid id, ClaimsPrincipal user, IMediaJobs jobs, CancellationToken cancellationToken) =>
+            ContentAccess.Refuse(user, ContentAccess.Author) ?? (await jobs.RetryAsync(id, cancellationToken) is { } job ? Results.Ok(job) : Results.NotFound()));
+        studio.MapGet("/assets/{id:guid}/hls/{**path}", async (Guid id, string path, HttpResponse response, IAssetStorage storage, CancellationToken cancellationToken) =>
+        {
+            if (!HlsPath.IsMatch(path)) return Results.NotFound();
+            if (await storage.OpenAsync(MediaJob.Folder(id) + path, cancellationToken) is not { } stream) return Results.NotFound();
+            response.Headers.CacheControl = path.EndsWith(".m3u8", StringComparison.Ordinal) ? "private, no-cache" : "private, max-age=31536000, immutable";
+            response.Headers["X-Content-Type-Options"] = "nosniff";
+            return Results.Stream(stream, Content.API.Media.MediaWorker.HlsMediaType(path));
+        });
     }
+
+    /// <summary>The file names the worker writes: master.m3u8, 720p/index.m3u8, 720p/seg_0001.ts.</summary>
+    private static readonly System.Text.RegularExpressions.Regex HlsPath = new(@"^([0-9]{3,4}p/)?[A-Za-z0-9_-]{1,40}\.(m3u8|ts)$");
 
     private static IResult ImportFormMissing() =>
         Results.BadRequest(new { success = false, code = "Content.ImportForm", message = "Dosya, kütüphane ve ders seçin." });

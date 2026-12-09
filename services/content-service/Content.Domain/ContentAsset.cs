@@ -47,18 +47,26 @@ public sealed class ContentAsset
     private static BusinessRuleException Invalid(string message) => new("Content.AssetInvalid", message);
 }
 
-/// <summary>What may be uploaded and how big (onaylanan varsayılanlar, 07.12.2026: görsel 10 MB, ses 200 MB, PDF 50 MB).</summary>
+/// <summary>
+/// What may be uploaded and how big (onaylanan varsayılanlar, 07.12.2026: görsel 10 MB, ses 200 MB, PDF 50 MB, video 4 GB).
+/// F3 (09.12.2026): MP4 video (turned into HLS by the content worker), M4A audio and WebVTT captions.
+/// </summary>
 public static class ContentAssetRules
 {
     public const long ImageLimit = 10L * 1024 * 1024;
     public const long AudioLimit = 200L * 1024 * 1024;
     public const long PdfLimit = 50L * 1024 * 1024;
+    public const long VideoLimit = 4L * 1024 * 1024 * 1024;
+    public const long CaptionLimit = 2L * 1024 * 1024;
 
     public static readonly IReadOnlyDictionary<string, long> Limits = new Dictionary<string, long>(StringComparer.Ordinal)
     {
         ["image/png"] = ImageLimit, ["image/jpeg"] = ImageLimit, ["image/gif"] = ImageLimit, ["image/webp"] = ImageLimit,
-        ["audio/mpeg"] = AudioLimit, ["application/pdf"] = PdfLimit
+        ["audio/mpeg"] = AudioLimit, ["audio/mp4"] = AudioLimit, ["application/pdf"] = PdfLimit, ["video/mp4"] = VideoLimit,
+        ["text/vtt"] = CaptionLimit
     };
+
+    public static bool IsVideo(string mediaType) => mediaType == "video/mp4";
 
     /// <summary>
     /// The type from the file's first bytes, never from its name or the browser's claim. SVG is refused (scripts inside an
@@ -77,6 +85,12 @@ public static class ContentAssetRules
             return ("image/gif", head[6] | head[7] << 8, head[8] | head[9] << 8);
         if (head.Length >= 16 && head[..4].SequenceEqual("RIFF"u8) && head[8..12].SequenceEqual("WEBP"u8)) return ("image/webp", null, null);
         if (head.Length >= 5 && head[..5].SequenceEqual("%PDF-"u8)) return ("application/pdf", null, null);
+        // ISO base media (MP4): a "ftyp" box first; the M4A brand is audio, every other brand video.
+        if (head.Length >= 12 && head[4..8].SequenceEqual("ftyp"u8))
+            return (head[8..12].SequenceEqual("M4A "u8) || head[8..12].SequenceEqual("M4B "u8) ? "audio/mp4" : "video/mp4", null, null);
+        var text = head.Length >= 3 && head[..3].SequenceEqual(new byte[] { 0xEF, 0xBB, 0xBF }) ? head[3..] : head;
+        if (text.Length >= 6 && text[..6].SequenceEqual("WEBVTT"u8) && (text.Length == 6 || text[6] is (byte)'\n' or (byte)'\r' or (byte)' ' or (byte)'\t'))
+            return ("text/vtt", null, null);
         if (head.Length >= 3 && (head[..3].SequenceEqual("ID3"u8) || head[0] == 0xFF && (head[1] & 0xE0) == 0xE0)) return ("audio/mpeg", null, null);
         return null;
     }

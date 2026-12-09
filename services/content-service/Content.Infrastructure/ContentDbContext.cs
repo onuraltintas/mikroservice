@@ -20,6 +20,7 @@ public sealed class ContentDbContext(DbContextOptions<ContentDbContext> options)
     public DbSet<ContentVersion> Versions => Set<ContentVersion>();
     public DbSet<ContentAsset> Assets => Set<ContentAsset>();
     public DbSet<AssessmentTemplate> Templates => Set<AssessmentTemplate>();
+    public DbSet<MediaJob> MediaJobs => Set<MediaJob>();
 
     /// <summary>The statuses of a version that is still open for editing or review; one per item at most.</summary>
     public const string OpenVersionFilter = "\"Status\" IN ('Draft', 'InReview', 'Approved')";
@@ -124,6 +125,20 @@ public sealed class ContentDbContext(DbContextOptions<ContentDbContext> options)
                     (a, b) => a!.SequenceEqual(b!), list => list.Aggregate(0, (hash, s) => HashCode.Combine(hash, s.GetHashCode())), list => list.ToList()));
             entity.Ignore(template => template.QuestionCount);
             entity.HasIndex(template => template.Code).IsUnique();
+        });
+
+        // ADR-002 F3: the content worker's video jobs (one per uploaded video).
+        modelBuilder.Entity<MediaJob>(entity =>
+        {
+            entity.ToTable("media_jobs");
+            entity.HasKey(job => job.Id);
+            entity.Property(job => job.Id).ValueGeneratedNever();
+            entity.Property(job => job.Status).HasConversion<string>().HasMaxLength(20);
+            entity.Property(job => job.Error).HasMaxLength(MediaJob.MaxErrorLength);
+            entity.Property(job => job.Renditions).HasMaxLength(100);
+            entity.HasIndex(job => job.AssetId).IsUnique();
+            entity.HasIndex(job => new { job.Status, job.CreatedAt });
+            entity.HasOne<ContentAsset>().WithMany().HasForeignKey(job => job.AssetId).OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

@@ -130,7 +130,8 @@ public sealed class ContentItems(ContentDbContext db, TimeProvider clock, ICurri
                     // A place that went passive since it was chosen keeps the question out of review.
                     var placement = await PlacementIssuesAsync(item.Classification, cancellationToken);
                     placement = [.. placement, .. await AssetIssuesAsync(item, cancellationToken), .. await StimulusIssuesAsync(item, cancellationToken),
-                        .. await FormItemIssuesAsync(item, cancellationToken)];
+                        .. await FormItemIssuesAsync(item, cancellationToken),
+                        .. await MediaIssuesAsync(item, cancellationToken)];
                     if (placement.Count > 0)
                     {
                         var all = item.ReviewIssues().Concat(placement).ToArray();
@@ -306,6 +307,54 @@ public sealed class ContentItems(ContentDbContext db, TimeProvider clock, ICurri
         return refs.Where(r => !published.Contains(r))
             .Select(r => new BodyIssue(BodyIssueLevel.Completeness, "$.sections", "Assessment.ItemNotPublished",
                 $"Testteki {r.ContentId} sorusunun {r.VersionNo}. sürümü yayında değil; yayımlanmış sürümüyle değiştirin.")).ToArray();
+    }
+
+    /// <summary>
+    /// ADR-002 F3: a video is a ready MP4 (its HLS made) with WebVTT captions; audio is MP3 or M4A; a document is a PDF; a lesson
+    /// page shows only published content (and no other lesson page).
+    /// </summary>
+    private async Task<IReadOnlyList<BodyIssue>> MediaIssuesAsync(ContentItem item, CancellationToken cancellationToken)
+    {
+        if (item.OpenVersion is not { } open || item.Type is not (ContentType.Video or ContentType.Audio or ContentType.Document or ContentType.Lesson)) return [];
+        var body = System.Text.Json.Nodes.JsonNode.Parse(open.Body);
+        var issues = new List<BodyIssue>();
+        if (item.Type == ContentType.Lesson)
+        {
+            var refs = MediaBodies.LessonItems(body);
+            var ids = refs.Select(r => r.ContentId).Distinct().ToArray();
+            var published = (await (from version in db.Versions
+                                    join shown in db.Items on version.ContentItemId equals shown.Id
+                                    where ids.Contains(version.ContentItemId) && version.Status == ContentStatus.Published && !shown.IsRetired
+                                          && shown.Type != ContentType.Lesson
+                                    select new { version.ContentItemId, version.VersionNo }).ToListAsync(cancellationToken))
+                .Select(row => (row.ContentItemId, row.VersionNo)).ToHashSet();
+            issues.AddRange(refs.Where(r => !published.Contains(r)).Select(r => new BodyIssue(BodyIssueLevel.Completeness, "$.blocks", "Lesson.ContentNotPublished",
+                $"Sayfadaki {r.ContentId} içeriğinin {r.VersionNo}. sürümü yayında değil (ya da bir ders sayfası).")));
+            return issues;
+        }
+        if (MediaBodies.MainAsset(body) is not { } main) return [];
+        var wanted = MediaBodies.Captions(body).Append(main).ToArray();
+        var kinds = await db.Assets.AsNoTracking().Where(a => wanted.Contains(a.Id)).ToDictionaryAsync(a => a.Id, a => a.MediaType, cancellationToken);
+        var expected = item.Type switch
+        {
+            ContentType.Video => new[] { "video/mp4" },
+            ContentType.Audio => new[] { "audio/mpeg", "audio/mp4" },
+            _ => new[] { "application/pdf" }
+        };
+        if (kinds.TryGetValue(main, out var kind) && !expected.Contains(kind))
+            issues.Add(new BodyIssue(BodyIssueLevel.Completeness, "$.assetId", "Media.WrongKind", $"Bu dosya ({kind}) bu içerik türüne uymuyor."));
+        foreach (var caption in MediaBodies.Captions(body))
+            if (kinds.TryGetValue(caption, out var captionKind) && captionKind != "text/vtt")
+                issues.Add(new BodyIssue(BodyIssueLevel.Completeness, "$.captions", "Video.CaptionKind", "Altyazı dosyası WebVTT olmalıdır."));
+        if (item.Type == ContentType.Video && kind == "video/mp4")
+        {
+            var job = await db.MediaJobs.AsNoTracking().FirstOrDefaultAsync(j => j.AssetId == main, cancellationToken);
+            if (job?.Status != MediaJobStatus.Done)
+                issues.Add(new BodyIssue(BodyIssueLevel.Completeness, "$.assetId", "Video.NotReady", job?.Status == MediaJobStatus.Failed
+                    ? "Video işlenemedi; düzenleyicide yeniden deneyin ya da başka bir dosya yükleyin."
+                    : "Video henüz işleniyor (HLS); bitince incelemeye gönderebilirsiniz."));
+        }
+        return issues;
     }
 
     private static string BodyText(JsonElement body) =>
