@@ -951,6 +951,7 @@ jobs:
           dotnet restore services/payment-service/Payment.API/Payment.API.csproj
           dotnet restore services/content-service/Content.API/Content.API.csproj
           dotnet restore services/curriculum-service/Curriculum.API/Curriculum.API.csproj
+          dotnet restore services/learning-service/Learning.API/Learning.API.csproj
 
       - name: Fail when EF models have unapplied changes
         shell: bash
@@ -1001,6 +1002,10 @@ jobs:
           "$ef" migrations has-pending-model-changes \
             --project services/curriculum-service/Curriculum.Infrastructure/Curriculum.Infrastructure.csproj \
             --startup-project services/curriculum-service/Curriculum.Infrastructure/Curriculum.Infrastructure.csproj \
+            --configuration Release
+          "$ef" migrations has-pending-model-changes \
+            --project services/learning-service/Learning.Infrastructure/Learning.Infrastructure.csproj \
+            --startup-project services/learning-service/Learning.Infrastructure/Learning.Infrastructure.csproj \
             --configuration Release
 
   gateway-smoke:
