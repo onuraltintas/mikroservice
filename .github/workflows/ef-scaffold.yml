@@ -1,0 +1,68 @@
+name: EF migration scaffold
+
+# Generates an EF Core migration where the .NET tools can reach NuGet (the authoring sessions cannot). Push a branch
+# named scaffold/<anything> with a file .github/ef-scaffold:
+#   name=<MigrationName>
+#   project=services/<service>/<X>.Infrastructure/<X>.Infrastructure.csproj
+#   startup=<same or the API project>
+# The job adds the migration, deletes the request file and pushes one commit back to the same branch.
+# Commits made with GITHUB_TOKEN start no new workflow runs.
+on:
+  push:
+    branches: ['scaffold/**']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ef-scaffold-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  scaffold:
+    runs-on: ubuntu-latest
+    if: github.actor != 'github-actions[bot]'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Read the request
+        id: request
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -f .github/ef-scaffold ]; then echo "found=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          name=$(sed -n 's/^name=//p' .github/ef-scaffold)
+          project=$(sed -n 's/^project=//p' .github/ef-scaffold)
+          startup=$(sed -n 's/^startup=//p' .github/ef-scaffold)
+          [[ "$name" =~ ^[A-Za-z][A-Za-z0-9]{0,79}$ ]] || { echo "Invalid migration name" >&2; exit 1; }
+          [[ "$project" =~ ^services/[a-z-]+/[A-Za-z.]+/[A-Za-z.]+\.csproj$ && -f "$project" ]] || { echo "Invalid project" >&2; exit 1; }
+          [[ "$startup" =~ ^services/[a-z-]+/[A-Za-z.]+/[A-Za-z.]+\.csproj$ && -f "$startup" ]] || { echo "Invalid startup project" >&2; exit 1; }
+          { echo "found=true"; echo "name=$name"; echo "project=$project"; echo "startup=$startup"; } >> "$GITHUB_OUTPUT"
+
+      - name: Setup .NET
+        if: steps.request.outputs.found == 'true'
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Add the migration
+        if: steps.request.outputs.found == 'true'
+        shell: bash
+        env:
+          NAME: ${{ steps.request.outputs.name }}
+          PROJECT: ${{ steps.request.outputs.project }}
+          STARTUP: ${{ steps.request.outputs.startup }}
+        run: |
+          set -euo pipefail
+          dotnet tool install --tool-path "$RUNNER_TEMP/dotnet-tools" dotnet-ef --version 10.0.12
+          "$RUNNER_TEMP/dotnet-tools/dotnet-ef" migrations add "$NAME" --project "$PROJECT" --startup-project "$STARTUP" --configuration Release
+          git rm -q .github/ef-scaffold
+          git add -A services
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "EF migration $NAME (generated)"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
