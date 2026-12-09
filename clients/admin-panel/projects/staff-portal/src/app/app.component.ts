@@ -9,6 +9,8 @@ import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
 import { StaffAuthService } from './auth/staff-auth.service';
 import { StaffProduct, StaffProductAccess } from './auth/staff-auth.models';
+import { StaffLearningPanelComponent } from './features/learning/staff-learning-panel.component';
+import { canTeachLearning as tokenCanTeachLearning } from './features/learning/staff-learning.service';
 import { CoachingTeacherWorkspaceComponent } from './features/coaching/coaching-teacher-workspace.component';
 import { CoachingInstitutionWorkspaceComponent } from './features/coaching/coaching-institution-workspace.component';
 import { SpeedReadingTeacherWorkspaceComponent } from './features/speed-reading/speed-reading-teacher-workspace.component';
@@ -25,7 +27,7 @@ type StaffWorkspaceRole = 'teacher' | 'institution';
 @Component({
   selector: 'staff-root',
   standalone: true,
-  imports: [FormsModule, CdkTrapFocus, CoachingIconComponent, CoachingTeacherWorkspaceComponent, CoachingInstitutionWorkspaceComponent, SpeedReadingTeacherWorkspaceComponent, SpeedReadingInstitutionWorkspaceComponent, StaffAccountSettingsComponent, StaffNotificationCenterComponent, CoursePanelComponent, CourseManagementEnrollmentComponent],
+  imports: [FormsModule, CdkTrapFocus, StaffLearningPanelComponent, CoachingIconComponent, CoachingTeacherWorkspaceComponent, CoachingInstitutionWorkspaceComponent, SpeedReadingTeacherWorkspaceComponent, SpeedReadingInstitutionWorkspaceComponent, StaffAccountSettingsComponent, StaffNotificationCenterComponent, CoursePanelComponent, CourseManagementEnrollmentComponent],
   templateUrl: './app.component.html',
   styleUrl: './app.component.scss'
 })
@@ -90,6 +92,9 @@ export class AppComponent implements AfterViewInit {
   isSubmitting = false;
   accountSettingsVisible = false;
   notificationsVisible = false;
+  /** ADR-004 L2.3: maxöğren classes and assignments, for staff who may teach in maxöğren. */
+  learningVisible = false;
+  canTeachLearning(): boolean { return tokenCanTeachLearning(this.auth.getAccessToken?.() ?? ''); }
   async openCoachingAssignment(id: string): Promise<void> {
     if (this.isTeacherWorkspaceSelected && await this.coachingTeacherWorkspace?.openAssignmentFromNotification(id)) {
       this.notificationsVisible = false;

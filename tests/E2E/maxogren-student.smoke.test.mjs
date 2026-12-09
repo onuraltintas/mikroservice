@@ -82,6 +82,19 @@ async function withApp(action) {
       if (p === '/tests/s1') return json(session());
       if (p === '/tests/s1/answers/1') { const body = request.postDataJSON(); if (body.response !== undefined) state.answered = body.response; return route.fulfill({ status: 204 }); }
       if (p === '/tests/s1/submit' || p === '/tests/s1/result') { state.submitted = true; return json(result()); }
+      if (p === '/classes' && method === 'GET') return json(state.joined ? [{ id: 'k1', name: '8-A Matematik', joinedAt: '2026-12-09T09:00:00Z' }] : []);
+      if (p === '/classes/join') {
+        if (request.postDataJSON().code !== 'ABCD2345') return json({ detail: 'Bu kodla bir sınıf bulunamadı. Kodu öğretmeninden tekrar iste.' }, 400);
+        state.joined = true; return json({ id: 'k1', name: '8-A Matematik', joinedAt: '2026-12-09T09:00:00Z' });
+      }
+      const row = () => ({ id: 'a1', title: 'Kesirler ödevi', className: '8-A Matematik', availableFrom: null, dueAt: new Date(Date.now() + 3 * 86400000).toISOString(),
+        allowLate: false, status: state.assignmentSubmitted ? 'Graded' : 'Assigned', submittedAt: null, late: false, percent: state.assignmentSubmitted ? 100 : null,
+        needsGrading: false, items: 1, itemsDone: state.assignmentSubmitted ? 1 : 0, isOpen: !state.assignmentSubmitted });
+      if (p === '/assignments') return json(state.joined ? [row()] : []);
+      if (p === '/assignments/a1') return json({ assignment: row(), instructions: 'Videoyu izle.', teacherNote: null, items: [{ id: 'ai1', packageItemId: 'i1', topicId: 't1',
+        contentType: 'Lesson', title: 'Kesirleri toplamak', role: 'Lecture', roleName: 'Konu anlatımı', isTest: false, done: state.assignmentSubmitted, sessionId: null, percent: null }] });
+      if (p === '/assignments/a1/submit') { state.assignmentSubmitted = true; return json(row()); }
+      if (p === '/me/export') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ service: 'maxöğren', notes: [] }) });
       return json({ detail: 'beklenmeyen çağrı ' + method + ' ' + p }, 404);
     });
     function session() {
@@ -159,5 +172,32 @@ test('a student signs in, studies a topic, takes its test and sees the result an
     await axe(page, 'raporlar');
     await page.evaluate(() => document.documentElement.classList.add('dark'));
     await axe(page, 'raporlar (koyu)');
+  });
+});
+
+test('a student joins a class with its code, hands in an assignment and downloads their data', { timeout: 120000 }, async () => {
+  await withApp(async (page, base, state) => {
+    state.signedIn = true;
+    await page.goto(`${base}/odevlerim`);
+    await page.locator('h1', { hasText: 'Ödevlerim' }).waitFor();
+    await page.getByText('Bekleyen ödevin yok.').waitFor();
+    await page.locator('input[name=code]').fill('YANLIS99');
+    await page.locator('button', { hasText: 'Sınıfa katıl' }).click();
+    await page.getByText('Bu kodla bir sınıf bulunamadı').waitFor();
+    await page.locator('input[name=code]').fill('ABCD2345');
+    await page.locator('button', { hasText: 'Sınıfa katıl' }).click();
+    await page.locator('a.card', { hasText: 'Kesirler ödevi' }).waitFor();
+    await axe(page, 'ödevlerim');
+    await page.locator('a.card', { hasText: 'Kesirler ödevi' }).click();
+    await page.getByText('Videoyu izle.').waitFor();
+    await axe(page, 'ödev');
+    await page.locator('button', { hasText: 'Ödevi teslim et' }).click();
+    await page.locator('button', { hasText: /^Teslim et$/ }).click();
+    await page.getByText('Başarın %100.').waitFor();
+
+    await page.locator('nav a', { hasText: 'Raporlarım' }).click();
+    const download = page.waitForEvent('download');
+    await page.locator('button', { hasText: 'Verilerimi indir' }).click();
+    assert.equal((await download).suggestedFilename(), 'maxogren-verilerim.json');
   });
 });
