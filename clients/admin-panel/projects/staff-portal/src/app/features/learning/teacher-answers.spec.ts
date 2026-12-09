@@ -21,6 +21,8 @@ describe('Öğrenci cevapları', () => {
     const fixture = TestBed.createComponent(TeacherAnswersComponent);
     const essay = row({ id: 'a3', contentId: 'q2', title: 'Açıkla', needsManual: true, correct: false, firstCorrect: false, text: 'Kesir bir bütünün parçasıdır.' });
     http.expectOne(root).flush([row({}), essay]);
+    http.expectOne('/api/learning/v1/teacher/classes').flush([{ id: 'k1', name: '8-A', archivedAt: null }, { id: 'k2', name: '8-B', archivedAt: null },
+      { id: 'k3', name: 'Eski', archivedAt: '2026-01-01T00:00:00Z' }]);
     fixture.detectChanges();
     const page = fixture.nativeElement as HTMLElement;
     expect(page.querySelector('[data-testid="pending-a3"]')?.textContent).toContain('Kesir bir bütünün parçasıdır.');
@@ -35,6 +37,22 @@ describe('Öğrenci cevapları', () => {
     expect(c.pending()).toEqual([]);
     expect(c.result(c.rows()[1])).toBe('Değerlendirildi: %80');
     expect(page.textContent).toContain('hepsi değerlendirildi');
+
+    // A grade is corrected later: the form opens again with the grade it has.
+    const graded = c.rows()[1];
+    c.regrade(graded);
+    expect([c.toGrade().map(r => r.id), c.draft(graded).percent, c.draft(graded).note]).toEqual([['a3'], 80, 'İyi, bir örnek ekle.']);
+    c.draft(graded).percent = 90; c.grade(graded);
+    http.expectOne(`${root}/a3/grade`).flush({ ...graded, gradePercent: 90 });
+    expect([c.toGrade(), c.result(c.rows()[1])]).toEqual([[], 'Değerlendirildi: %90']);
+
+    // Narrowing to one class asks the server again; archived classes are not offered.
+    expect(c.classes().map(k => k.name)).toEqual(['8-A', '8-B']);
+    c.pickClass('k2');
+    const narrowed = http.expectOne(request => request.url === root && request.params.get('classId') === 'k2');
+    narrowed.flush([]);
+    fixture.detectChanges();
+    expect(page.textContent).toContain('Bu sınıftan henüz cevap yok.');
     http.verify();
   });
 });

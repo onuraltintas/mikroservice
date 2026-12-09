@@ -29,6 +29,8 @@ export type ContentKind = 'choice' | 'essay' | 'lesson';
 export interface Section { text: string; picture: Picture | null }
 export interface ContentForm {
   kind: ContentKind; text: string; picture: Picture | null; choices: string[]; correct: number; maxWords: number | null; objectives: string;
+  /** More than one choice is right: <c>corrects</c> holds them and <c>correct</c> is not used. */
+  multiple: boolean; corrects: number[];
   /** A lesson page's parts, in reading order (questions use text and picture instead). */
   sections: Section[];
 }
@@ -56,13 +58,16 @@ export function docPicture(doc: unknown): Picture | null {
   return image?.attrs?.['assetId'] ? { assetId: String(image.attrs['assetId']), alt: String(image.attrs['alt'] ?? '') } : null;
 }
 
-/** One multiple-choice question in the content service's body format (one part, single answer). */
-export function questionBody(stem: string, choices: string[], correct: number, picture?: Picture | null) {
-  return {
-    stem: textDoc(stem, picture),
-    parts: [{ id: 'a', points: 1, interaction: { type: 'single', correct: `c${correct}`,
-      choices: choices.map((text, i) => ({ id: `c${i}`, content: textDoc(text) })) } }]
-  };
+/**
+ * One multiple-choice question in the content service's body format (one part). A number is the single right choice; a list
+ * is every right choice (the student must mark all of them and no other).
+ */
+export function questionBody(stem: string, choices: string[], correct: number | number[], picture?: Picture | null) {
+  const options = choices.map((text, i) => ({ id: `c${i}`, content: textDoc(text) }));
+  const interaction = Array.isArray(correct)
+    ? { type: 'multiple', correct: [...correct].sort((a, b) => a - b).map(i => `c${i}`), scoring: 'allOrNothing', choices: options }
+    : { type: 'single', correct: `c${correct}`, choices: options };
+  return { stem: textDoc(stem, picture), parts: [{ id: 'a', points: 1, interaction }] };
 }
 /** An open-ended question: the teacher reads and scores the answer. */
 export function essayBody(stem: string, maxWords: number | null, picture?: Picture | null) {
@@ -77,7 +82,7 @@ export function lessonBody(objectives: string, sections: Section[]) {
 /** Reads a body written here back into the form; null for anything richer (written in the studio). */
 export function readBody(type: string, body: unknown): ContentForm | null {
   const empty = blank();
-  const value = (body ?? {}) as { stem?: unknown; parts?: { interaction?: { type?: string; correct?: string; maxWords?: number; choices?: { id: string; content: unknown }[] } }[];
+  const value = (body ?? {}) as { stem?: unknown; parts?: { interaction?: { type?: string; correct?: string | string[]; maxWords?: number; choices?: { id: string; content: unknown }[] } }[];
     objectives?: unknown; blocks?: { type?: string; content?: unknown }[] };
   if (type === 'Lesson') {
     const blocks = value.blocks ?? [];
@@ -89,9 +94,15 @@ export function readBody(type: string, body: unknown): ContentForm | null {
   const interaction = value.parts[0].interaction ?? {};
   const base = { ...empty, text: docText(value.stem), picture: docPicture(value.stem) };
   if (interaction.type === 'essay') return { ...base, kind: 'essay', maxWords: interaction.maxWords ?? null };
-  if (interaction.type !== 'single' || !interaction.choices?.length) return null;
-  return { ...base, kind: 'choice', choices: interaction.choices.map(choice => docText(choice.content)),
-    correct: Math.max(0, interaction.choices.findIndex(choice => choice.id === interaction.correct)) };
+  const options = interaction.choices ?? [];
+  if (!options.length || options.length > 5) return null;
+  const texts = options.map(choice => docText(choice.content));
+  if (interaction.type === 'multiple' && Array.isArray(interaction.correct)) {
+    const right = interaction.correct;
+    return { ...base, kind: 'choice', choices: texts, multiple: true, corrects: options.map((choice, i) => right.includes(choice.id) ? i : -1).filter(i => i >= 0) };
+  }
+  if (interaction.type !== 'single') return null;
+  return { ...base, kind: 'choice', choices: texts, correct: Math.max(0, options.findIndex(choice => choice.id === interaction.correct)) };
 }
 
 /**
@@ -182,9 +193,16 @@ export function readBody(type: string, body: unknown): ContentForm | null {
         </div>
       }
       @if (form.kind === 'choice') {
-        <fieldset><legend>Şıklar (doğru olanı işaretleyin)</legend>
+        <label class="lp-check"><input type="checkbox" name="multiple" [(ngModel)]="form.multiple">Birden çok doğru cevap var</label>
+        <fieldset><legend>{{ form.multiple ? 'Şıklar (doğru olanların hepsini işaretleyin)' : 'Şıklar (doğru olanı işaretleyin)' }}</legend>
+          @if (form.multiple) { <p class="lp-muted">Öğrenci doğru şıkların hepsini işaretlerse ve başka şık işaretlemezse doğru sayılır.</p> }
           @for (c of form.choices; track $index; let i = $index) {
-            <div class="tc-choice"><input type="radio" name="correct" [id]="'c' + i" [value]="i" [(ngModel)]="form.correct" [attr.aria-label]="'Şık ' + letter(i) + ' doğru'">
+            <div class="tc-choice">
+              @if (form.multiple) {
+                <input type="checkbox" [name]="'right' + i" [id]="'c' + i" [checked]="form.corrects.includes(i)" (change)="toggleCorrect(i)" [attr.aria-label]="'Şık ' + letter(i) + ' doğru'">
+              } @else {
+                <input type="radio" name="correct" [id]="'c' + i" [value]="i" [(ngModel)]="form.correct" [attr.aria-label]="'Şık ' + letter(i) + ' doğru'">
+              }
               <label [for]="'c' + i">{{ letter(i) }})</label><input [name]="'choice' + i" required [(ngModel)]="form.choices[i]" [attr.aria-label]="'Şık ' + letter(i)"></div>
           }
           <div class="lp-actions">
@@ -243,13 +261,19 @@ export class TeacherContentComponent {
   lessonName(l: LessonOption): string { return [l.examCode, l.grade ? `${l.grade}. sınıf` : null, l.name].filter(Boolean).join(', '); }
   letter(i: number): string { return 'ABCDE'[i]; }
   mb(bytes: number): string { return (bytes / 1024 / 1024).toLocaleString('tr-TR', { maximumFractionDigits: 1 }); }
-  removeChoice(): void { this.form.choices.pop(); if (this.form.correct >= this.form.choices.length) this.form.correct = 0; }
+  removeChoice(): void {
+    const f = this.form; f.choices.pop();
+    if (f.correct >= f.choices.length) f.correct = 0;
+    f.corrects = f.corrects.filter(i => i < f.choices.length);
+  }
+  toggleCorrect(i: number): void { const f = this.form; f.corrects = f.corrects.includes(i) ? f.corrects.filter(x => x !== i) : [...f.corrects, i]; }
   ready(): boolean {
     const f = this.form;
     if (!this.title.trim() || !this.topicId()) return false;
     // A lesson page: every part has a text or a picture, and every picture its description.
     if (f.kind === 'lesson') return f.sections.every(part => (!!part.text.trim() || !!part.picture) && (!part.picture || !!part.picture.alt.trim()));
-    return !!f.text.trim() && !!this.outcomeId && (f.kind !== 'choice' || f.choices.every(c => c.trim())) && (!f.picture || !!f.picture.alt.trim());
+    return !!f.text.trim() && !!this.outcomeId && (f.kind !== 'choice' || (f.choices.every(c => c.trim()) && (!f.multiple || f.corrects.length > 0)))
+      && (!f.picture || !!f.picture.alt.trim());
   }
 
   openLesson(id: string): Promise<void> {
@@ -297,7 +321,7 @@ export class TeacherContentComponent {
     const picture = trimmed(f.picture);
     const body = f.kind === 'lesson' ? lessonBody(f.objectives, f.sections.map(part => ({ text: part.text, picture: trimmed(part.picture) })))
       : f.kind === 'essay' ? essayBody(f.text.trim(), f.maxWords, picture)
-      : questionBody(f.text.trim(), f.choices.map(c => c.trim()), f.correct, picture);
+      : questionBody(f.text.trim(), f.choices.map(c => c.trim()), f.multiple ? f.corrects : f.correct, picture);
     const question = f.kind !== 'lesson';
     const classification = {
       examCodes: tree.lesson.examCode ? [tree.lesson.examCode] : [], grade: tree.lesson.grade, lessonId: tree.lesson.id, unitId: topic.unitId, topicId: topic.id,
@@ -349,7 +373,8 @@ export class TeacherContentComponent {
 }
 
 function blank(): ContentForm {
-  return { kind: 'choice', text: '', picture: null, choices: ['', '', '', ''], correct: 0, maxWords: null, objectives: '', sections: [{ text: '', picture: null }] };
+  return { kind: 'choice', text: '', picture: null, choices: ['', '', '', ''], correct: 0, maxWords: null, objectives: '', multiple: false, corrects: [],
+    sections: [{ text: '', picture: null }] };
 }
 
 /** The service's own Turkish message (body issues listed) or a sentence to act on. */
