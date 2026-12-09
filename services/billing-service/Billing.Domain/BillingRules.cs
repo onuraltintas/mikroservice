@@ -140,6 +140,31 @@ public static partial class BillingRules
     /// <summary>A plan can be bought online when it has a price and is not a "contact us" plan.</summary>
     public static bool CanBeOrdered(decimal price, bool isContactOnly) => price > 0 && !isContactOnly;
 
+    /// <summary>
+    /// ADR-004 L3.1: business documents (no withdrawal) when every product is sold to businesses, and for maxöğren's teacher
+    /// and institution plans: a teacher or a kurum buys seats for its trade. maxöğren's individual plans keep the consumer
+    /// documents and the 14-day withdrawal.
+    /// </summary>
+    public static bool BusinessDocuments(bool everyProductBusiness, BuyerType buyer, IReadOnlyCollection<string> productCodes) =>
+        everyProductBusiness || (buyer != BuyerType.Individual && productCodes.Count > 0 && productCodes.All(code => code == LearningProductCode));
+
+    public const string LearningProductCode = "learning";
+
+    /// <summary>
+    /// ADR-004 decision 9: a maxöğren seat moves to another student at most once a month. A seat taken back sooner keeps its
+    /// place in the pool until this many days after it was given. Other products move seats freely.
+    /// </summary>
+    public static int SeatTransferWaitDays(string productCode) => productCode == LearningProductCode ? 30 : 0;
+
+    /// <summary>When a seat taken back frees its place, or null when it already has.</summary>
+    public static DateTime? SeatFreedAt(string productCode, DateTime assignedAt, DateTime now)
+    {
+        var days = SeatTransferWaitDays(productCode);
+        if (days == 0) return null;
+        var freed = assignedAt.AddDays(days);
+        return freed > now ? freed : null;
+    }
+
     [GeneratedRegex("^TR\\d{24}$", RegexOptions.CultureInvariant)]
     private static partial Regex TurkishIban();
 
