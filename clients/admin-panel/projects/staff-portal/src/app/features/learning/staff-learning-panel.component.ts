@@ -4,7 +4,8 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Observable } from 'rxjs';
 import {
-  AssignmentReport, AssignmentView, LearningClassView, LearningLessonInfo, LearningMember, StaffLearningService, StudentWork, TeacherLesson
+  AssignmentReport, AssignmentView, LearningClassView, LearningLessonInfo, LearningMember, SeatStudent, StaffLearningService, StudentWork, TeacherLesson,
+  TeacherSeats
 } from './staff-learning.service';
 
 /** A failed call as a sentence the teacher can act on. */
@@ -29,6 +30,17 @@ export function learningProblem(error: unknown, fallback = 'İşlem tamamlanamad
       <p>Öğrencileriniz sınıf koduyla katılır; maxöğren'deki konu anlatımlarını ve testleri ödev olarak verirsiniz.</p></header>
     @if (error()) { <p class="lp-alert" role="alert">{{ error() }}</p> }
     @if (message()) { <p class="lp-ok" role="status">{{ message() }}</p> }
+    @if (seats(); as s) { @if (s.required) {
+      <div class="lp-card lp-seats" data-testid="learning-seats">
+        @if (s.planName) {
+          <p><strong>{{ s.planName }}</strong> ({{ s.owner }}), {{ date(s.endsAt!) }} tarihine kadar</p>
+          <p>Koltuk: <strong>{{ s.used }}/{{ s.capacity }}</strong> dolu@if (s.waiting) {, {{ s.waiting }} yer bu ay geri alınan koltuklar için bekliyor}.</p>
+          <p class="lp-muted">Ödevdeki konu ve testler yalnız koltuk verdiğiniz öğrencilere açılır. Bir koltuk ayda en çok bir kez başka bir öğrenciye geçer.</p>
+        } @else {
+          <p>maxöğren koltuk paketiniz yok. Ödevlerin öğrencilere açılması için Abonelik sayfasından öğretmen ya da kurum paketi alın.</p>
+        }
+      </div>
+    } }
 
     <div class="lp-grid">
       <div class="lp-card">
@@ -51,9 +63,16 @@ export function learningProblem(error: unknown, fallback = 'İşlem tamamlanamad
           <p>Katılım kodu: <strong class="lp-code">{{ c.code }}</strong></p>
           <p class="lp-muted">Öğrenciler maxöğren'de "Sınıfa katıl" ile bu kodu girer.</p>
           <div class="lp-actions"><button type="button" (click)="newCode(c)">Kodu yenile</button><button type="button" (click)="archive(c)">Sınıfı arşivle</button></div>
-          <h4>Öğrenciler</h4>
+          <div class="lp-actions"><h4>Öğrenciler</h4><span class="lp-space"></span>
+            @if (seats()?.required && seats()?.planName && members().length) { <button type="button" [disabled]="busy()" (click)="seatClass(c)">Hepsine koltuk ver</button> }</div>
           <ul class="lp-list">@for (m of members(); track m.studentId) {
-            <li class="lp-member"><span>{{ m.displayName }}</span><button type="button" class="lp-link" (click)="removeMember(c, m)">Sınıftan çıkar</button></li>
+            <li class="lp-member"><span>{{ m.displayName }}</span>
+              @if (seats()?.required) {
+                @if (seatOf(m.studentId)?.hasSeat) { <span class="lp-chip">Koltuğu var</span>
+                  <button type="button" class="lp-link" [disabled]="busy()" (click)="takeSeat(m.studentId)">Koltuğu geri al</button> }
+                @else if (seats()?.planName) { <button type="button" class="lp-link" [disabled]="busy()" (click)="giveSeat(m.studentId)">Koltuk ver</button> }
+              }
+              <button type="button" class="lp-link" (click)="removeMember(c, m)">Sınıftan çıkar</button></li>
           } @empty { <li class="lp-muted">Bu sınıfa henüz katılan yok.</li> }</ul>
         </div>
       }
@@ -152,6 +171,7 @@ export function learningProblem(error: unknown, fallback = 'İşlem tamamlanamad
     .lp-table{width:100%;border-collapse:collapse}.lp-table th,.lp-table td{text-align:left;padding:8px;border-bottom:1px solid var(--ds-line);vertical-align:top}
     .lp-table td input{width:5rem}.lp-answer{max-width:28rem;white-space:pre-wrap;overflow-wrap:anywhere}
     .lp-code{font-size:20px;letter-spacing:2px}.lp-alert{padding:10px 12px;border-radius:8px;background:var(--ds-danger-soft);color:var(--ds-danger)}
+    .lp-chip{padding:2px 8px;border-radius:999px;font-size:.8125rem;background:var(--ds-success-soft);color:var(--ds-success)}
     .lp-ok{padding:10px 12px;border-radius:8px;background:var(--ds-success-soft);color:var(--ds-success)}`]
 })
 export class StaffLearningPanelComponent {
@@ -171,11 +191,19 @@ export class StaffLearningPanelComponent {
   readonly busy = signal(false);
   readonly error = signal('');
   readonly message = signal('');
+  readonly seats = signal<TeacherSeats | null>(null);
   readonly selected = computed(() => this.classes().find(c => c.id === this.classId()) ?? null);
   className = ''; title = ''; instructions = ''; due = ''; allowLate = false; note = '';
   scores: Record<string, number | null> = {};
 
-  constructor() { this.loadClasses(); }
+  constructor() { this.loadClasses(); this.loadSeats(); }
+
+  /** ADR-004 L3.3: a failure to read the seats leaves the panel as it was (seats are then not shown). */
+  loadSeats(): void { this.api.seats().subscribe({ next: s => this.seats.set(s), error: () => this.seats.set(null) }); }
+  seatOf(studentId: string): SeatStudent | undefined { return this.seats()?.students.find(s => s.studentId === studentId); }
+  giveSeat(studentId: string): void { this.call(this.api.giveSeat(studentId), r => { this.seats.set(r.seats); r.done ? this.message.set(r.message) : this.error.set(r.message); }); }
+  takeSeat(studentId: string): void { this.call(this.api.takeSeat(studentId), r => { this.seats.set(r.seats); r.done ? this.message.set(r.message) : this.error.set(r.message); }); }
+  seatClass(c: LearningClassView): void { this.call(this.api.seatClass(c.id), r => { this.seats.set(r.seats); r.refused ? this.error.set(r.message) : this.message.set(r.message); }); }
 
   date(value: string): string { return new Date(value).toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' }); }
   round(value: number): number { return Math.round(value); }

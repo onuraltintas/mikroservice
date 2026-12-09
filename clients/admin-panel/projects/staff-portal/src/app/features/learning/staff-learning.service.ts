@@ -31,11 +31,21 @@ export interface AssignmentReport { assignment: AssignmentView; students: Recipi
 export interface GradingAnswer { sessionId: string; index: number; contentId: string; versionNo: number; outcome: string; score: number; max: number; responseJson: string | null }
 export interface StudentWork { student: RecipientRow; answers: GradingAnswer[] }
 
+/** ADR-004 L3.3: the teacher's (or kurum's) maxöğren seats; required is false where billing is off. */
+export interface SeatStudent { studentId: string; name: string; hasSeat: boolean; covered: boolean; holdsPlaceUntil: string | null }
+export interface TeacherSeats { required: boolean; owner: string | null; planName: string | null; endsAt: string | null; capacity: number; used: number; waiting: number; students: SeatStudent[] }
+export interface SeatChange { done: boolean; code: string; message: string; seats: TeacherSeats }
+export interface ClassSeatsResult { given: number; alreadyHad: number; refused: number; message: string; seats: TeacherSeats }
+
 @Injectable({ providedIn: 'root' })
 export class StaffLearningService {
   private readonly http = inject(HttpClient);
   private readonly root = `${environment.apiUrl}/learning/v1/teacher`;
 
+  seats(): Observable<TeacherSeats> { return this.http.get<TeacherSeats>(`${this.root}/seats`); }
+  giveSeat(studentId: string): Observable<SeatChange> { return this.http.post<SeatChange>(`${this.root}/seats/${studentId}`, null); }
+  takeSeat(studentId: string): Observable<SeatChange> { return this.http.delete<SeatChange>(`${this.root}/seats/${studentId}`); }
+  seatClass(classId: string): Observable<ClassSeatsResult> { return this.http.post<ClassSeatsResult>(`${this.root}/classes/${classId}/seats`, null); }
   classes(): Observable<LearningClassView[]> { return this.http.get<LearningClassView[]>(`${this.root}/classes`); }
   createClass(name: string): Observable<LearningClassView> { return this.http.post<LearningClassView>(`${this.root}/classes`, { name }); }
   newCode(id: string): Observable<LearningClassView> { return this.http.post<LearningClassView>(`${this.root}/classes/${id}/code`, null); }
