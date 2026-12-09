@@ -278,7 +278,7 @@ public static class QuestionBody
         }
     }
 
-    internal static double? Num(JsonNode? node) =>
+    public static double? Num(JsonNode? node) =>
         node is JsonValue value && value.GetValueKind() == JsonValueKind.Number
             ? value.TryGetValue<double>(out var number) ? number : double.Parse(value.ToJsonString(), System.Globalization.CultureInfo.InvariantCulture)
             : null;

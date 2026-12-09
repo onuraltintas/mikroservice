@@ -14,7 +14,7 @@ import { MediaEditorComponent } from './media-editor';
 import { LessonEditorComponent } from './lesson-editor';
 import { ActivityEditorComponent } from './activity-editor';
 import { GameEditorComponent } from './game-editor';
-import { STUDIO_STYLES, problemIssues, problemText } from './studio-ui';
+import { STUDIO_STYLES, downloadBlob, problemIssues, problemText } from './studio-ui';
 
 type Part = { id: string; points: number; prompt?: JsonDoc; interaction: Interaction };
 type Parameter = { name: string; min: number; max: number; step: number };
@@ -161,6 +161,10 @@ type Tab = 'question' | 'classification' | 'details' | 'history' | 'stats';
             }
             @if (me()?.canAuthor) { <div class="row"><span class="spacer"></span><button type="submit" class="primary" [disabled]="busy()">Bilgileri kaydet</button></div> }
           </form>
+          @if (it.type === 'Question') {
+            <div class="card row"><span>Başka bir sisteme (QTI 3.0 destekleyen ölçme sistemleri) aktarmak için:</span><span class="spacer"></span>
+              <button type="button" (click)="downloadQti()">QTI 3.0 paketi indir</button></div>
+          }
         }
         @case ('stats') {
           <div class="card">
@@ -367,6 +371,14 @@ export class ContentEditorPage implements OnInit {
     const ids = [...new Set(((body['blocks'] as { type: string; contentId?: string }[] | undefined) ?? []).filter(b => b.type === 'content' && b.contentId).map(b => b.contentId!))];
     for (const id of ids)
       this.studio.item(id).pipe(takeUntilDestroyed(this.destroy)).subscribe({ next: x => this.formTitles.update(t => ({ ...t, [id]: x.title })), error: () => undefined });
+  }
+
+  downloadQti() {
+    const it = this.item(); if (!it) return;
+    this.studio.qti(it.id).pipe(takeUntilDestroyed(this.destroy)).subscribe({
+      next: blob => downloadBlob(blob, `${it.title.replace(/[^\p{L}\p{N} _-]/gu, '').trim() || 'soru'}-qti.zip`),
+      error: e => this.error.set(problemText(e, 'Bu soru QTI olarak indirilemedi.'))
+    });
   }
 
   setParameter(index: number, change: Partial<Parameter>) {

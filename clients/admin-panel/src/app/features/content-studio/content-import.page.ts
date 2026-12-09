@@ -13,20 +13,33 @@ import { STUDIO_STYLES, downloadBlob, problemText } from './studio-ui';
 @Component({
   selector: 'app-content-import', standalone: true, imports: [FormsModule, RouterLink, ClassificationPickerComponent],
   template: `<section class="studio" aria-labelledby="import-title">
-    <div class="row"><h2 id="import-title">Excel'den soru aktarımı</h2><span class="spacer"></span><a class="button" routerLink="/dashboard/icerik">Listeye dön</a></div>
+    <div class="row"><h2 id="import-title">Soru aktarımı (Excel, QTI)</h2><span class="spacer"></span><a class="button" routerLink="/dashboard/icerik">Listeye dön</a></div>
+    <div class="card row" role="radiogroup" aria-label="Dosya biçimi">
+      <label class="check"><input type="radio" name="format" [checked]="format === 'excel'" (change)="format = 'excel'; reset()">Excel</label>
+      <label class="check"><input type="radio" name="format" [checked]="format === 'qti'" (change)="format = 'qti'; reset()">QTI 3.0 (başka sistemlerden)</label>
+    </div>
+    @if (format === 'qti') {
+      <div class="card"><p>QTI 3.0 soru dosyası (item XML) ya da paketi (ZIP). Seçmeli ve yazılı yanıtlı sorular taslak olarak gelir; alınamayanlar nedeniyle listelenir.</p></div>
+    } @else {
     <div class="card">
       <p>Tek seçimli, çok seçimli, doğru-yanlış ve kısa yanıtlı soruları bir Excel dosyasıyla toplu ekleyin (en çok 300 satır, 5 MB). Sorular <strong>taslak</strong>
         olarak gelir; incelemeye göndermeden önce düzenleyicide gözden geçirin. Dosyada bir hata varsa hiçbir satır aktarılmaz.</p>
       <button type="button" (click)="template()">Örnek Excel dosyasını indir</button>
     </div>
+    }
     <div class="card row">
       <label>Kütüphane<select [(ngModel)]="libraryId" (ngModelChange)="reset()"><option [ngValue]="null">Seçin</option>
         @for (l of libraries(); track l.id) { <option [ngValue]="l.id">{{ l.name }}</option> }</select></label>
     </div>
     <app-classification-picker [value]="placement()" (changed)="placement.set($event); reset()" />
     <div class="card row">
-      <label>Excel dosyası<input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" (change)="pick($event)" [disabled]="busy()"></label>
-      <button type="button" class="primary" (click)="previewFile()" [disabled]="busy() || !file || !libraryId || !placement().lessonId">Önizle</button>
+      @if (format === 'qti') {
+        <label>QTI dosyası<input type="file" accept=".zip,.xml,application/zip,application/xml,text/xml" (change)="pick($event)" [disabled]="busy()"></label>
+        <button type="button" class="primary" (click)="importQti()" [disabled]="busy() || !file || !libraryId || !placement().lessonId">Taslak olarak al</button>
+      } @else {
+        <label>Excel dosyası<input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" (change)="pick($event)" [disabled]="busy()"></label>
+        <button type="button" class="primary" (click)="previewFile()" [disabled]="busy() || !file || !libraryId || !placement().lessonId">Önizle</button>
+      }
     </div>
     @if (error()) { <p role="alert">{{ error() }}</p> }
     @if (busy()) { <p role="status">İşleniyor…</p> }
@@ -41,6 +54,7 @@ import { STUDIO_STYLES, downloadBlob, problemText } from './studio-ui';
         @else { <p role="alert">Önce işaretli satırları düzeltip dosyayı yeniden seçin.</p> }
       </div>
     }
+    @if (skipped().length) { <div class="card" role="status"><h3>Alınamayanlar</h3><ul>@for (k of skipped(); track $index) { <li><strong>{{ k.title }}</strong>: {{ k.problem }}</li> }</ul></div> }
     @if (created(); as c) { <p role="status" class="ok">{{ c }} soru taslak olarak eklendi. <a routerLink="/dashboard/icerik" [queryParams]="{ status: 'Draft' }">Taslakları görün</a></p> }
   </section>`,
   styles: [STUDIO_STYLES + `.scroll{overflow-x:auto}tr.bad td{background:color-mix(in srgb,var(--ui-danger) 6%,transparent)}`]
@@ -52,6 +66,8 @@ export class ContentImportPage implements OnInit {
   readonly placement = signal<Classification>(emptyClassification());
   readonly preview = signal<ImportPreview | null>(null);
   readonly created = signal<number | null>(null);
+  readonly skipped = signal<{ title: string; problem: string }[]>([]);
+  format: 'excel' | 'qti' = 'excel';
   readonly busy = signal(false);
   readonly error = signal('');
   libraryId: string | null = null;
@@ -64,7 +80,11 @@ export class ContentImportPage implements OnInit {
     });
   }
 
-  reset() { this.preview.set(null); this.created.set(null); }
+  reset() { this.preview.set(null); this.created.set(null); this.skipped.set([]); }
+
+  importQti() {
+    this.call(form => this.studio.importQti(form), r => { this.created.set(r.created || null); this.skipped.set(r.skipped); });
+  }
   pick(event: Event) { this.file = (event.target as HTMLInputElement).files?.[0] ?? null; this.reset(); this.error.set(''); }
 
   template() {

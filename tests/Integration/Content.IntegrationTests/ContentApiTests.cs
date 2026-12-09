@@ -412,6 +412,58 @@ public sealed class ContentApiTests : IAsyncLifetime
         Assert.Equal(2, first.GetProperty("choiceCounts").GetProperty("a:c0").GetInt32());
     }
 
+    private sealed class FakeDrafter : IQuestionDrafter
+    {
+        public bool Enabled => true;
+        public Task<QuestionDraftResult> DraftAsync(QuestionDraftRequest request, CancellationToken cancellationToken) =>
+            Task.FromResult(new QuestionDraftResult("test-model", AiDraftParser.Parse("""{"questions":[{"title":"YZ","stem":"Soru","choices":["a","b"],"correct":"A"}]}""", request.Type)));
+    }
+
+    // ADR-002 F5: AI drafts are off unless configured, and come back unsaved; QTI 3.0 goes out as a package and comes back as drafts.
+    [Fact]
+    public async Task Ai_drafts_are_only_offered_when_configured_and_questions_travel_through_QTI()
+    {
+        var author = Client("Staff", "Permissions.Content.Author");
+        Assert.False((await Json(await author.GetAsync("/api/content/v1/ai/status"), HttpStatusCode.OK)).GetProperty("enabled").GetBoolean());
+        var draftRequest = new { lessonId = FakeCurriculum.Lesson, type = "single", count = 1 };
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await author.PostAsJsonAsync("/api/content/v1/ai/question-drafts", draftRequest)).StatusCode);
+        using (var withAi = _factory.WithWebHostBuilder(b => b.ConfigureTestServices(s => s.AddScoped<IQuestionDrafter, FakeDrafter>())))
+        {
+            var client = withAi.CreateClient();
+            client.DefaultRequestHeaders.Authorization = author.DefaultRequestHeaders.Authorization;
+            var drafts = await Json(await client.PostAsJsonAsync("/api/content/v1/ai/question-drafts", draftRequest), HttpStatusCode.OK);
+            Assert.Equal("YZ", drafts.GetProperty("drafts")[0].GetProperty("title").GetString());
+        }
+        Assert.Equal(0, (await Json(await author.GetAsync("/api/content/v1/items?type=Question"), HttpStatusCode.OK)).GetProperty("total").GetInt32());
+
+        var admin = Client("SystemAdmin");
+        var (id, _) = await PublishedQuestionAsync(admin, "QTI sorusu");
+        var package = await author.GetAsync($"/api/content/v1/items/{id}/qti");
+        Assert.Equal(HttpStatusCode.OK, package.StatusCode);
+        Assert.Equal("application/zip", package.Content.Headers.ContentType!.MediaType);
+        var zip = await package.Content.ReadAsByteArrayAsync();
+        using (var archive = new System.IO.Compression.ZipArchive(new MemoryStream(zip)))
+        {
+            Assert.Contains(archive.Entries, e => e.FullName == "imsmanifest.xml");
+            using var reader = new StreamReader(archive.GetEntry("item.xml")!.Open());
+            var xml = await reader.ReadToEndAsync();
+            Assert.Contains("qti-choice-interaction", xml);
+            Assert.Contains("<qti-value>c0</qti-value>", xml);
+        }
+
+        var form = new MultipartFormDataContent
+        {
+            { new ByteArrayContent(zip), "file", "soru.zip" },
+            { new StringContent(ContentSeed.EduivmeLibraryId.ToString()), "libraryId" },
+            { new StringContent(FakeCurriculum.Lesson.ToString()), "lessonId" }
+        };
+        var imported = await Json(await author.PostAsync("/api/content/v1/imports/qti", form), HttpStatusCode.OK);
+        Assert.Equal(1, imported.GetProperty("created").GetInt32());
+        var copy = await Json(await author.GetAsync($"/api/content/v1/items/{imported.GetProperty("itemIds")[0].GetGuid()}"), HttpStatusCode.OK);
+        Assert.Equal("Draft", copy.GetProperty("working").GetProperty("version").GetProperty("status").GetString());
+        Assert.Equal("A", copy.GetProperty("working").GetProperty("body").GetProperty("parts")[0].GetProperty("interaction").GetProperty("correct").GetString());
+    }
+
     private static byte[] Workbook(params string[][] rows)
     {
         using var stream = new MemoryStream();

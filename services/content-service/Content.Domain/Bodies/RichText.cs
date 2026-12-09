@@ -255,10 +255,10 @@ public static class RichText
         else if (alt.Length > MaxAltLength) issues.Structure(path + ".attrs.alt", "RichText.AltTooLong", $"Alternatif metin {MaxAltLength} karakteri aşamaz.");
     }
 
-    internal static string? Str(JsonNode? node, string name) =>
+    public static string? Str(JsonNode? node, string name) =>
         node is JsonObject obj && obj[name] is JsonValue value && value.GetValueKind() == JsonValueKind.String ? value.GetValue<string>() : null;
 
-    internal static int? Int(JsonNode? node) =>
+    public static int? Int(JsonNode? node) =>
         node is JsonValue value && value.GetValueKind() == JsonValueKind.Number && value.TryGetValue<int>(out var number) ? number : null;
 }
 

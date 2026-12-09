@@ -22,3 +22,13 @@ public interface IQuestionImports
     /// <summary>All rows or none: a file with a problem creates nothing.</summary>
     Task<QuestionImportResult> ImportAsync(QuestionImportPlacement placement, Stream workbook, string fingerprint, Guid by, CancellationToken cancellationToken);
 }
+
+public sealed record QtiSkipped(string Title, string Problem);
+public sealed record QtiImportResult(int Created, IReadOnlyList<Guid> ItemIds, IReadOnlyList<QtiSkipped> Skipped);
+
+/// <summary>ADR-002 F5: QTI 3.0 export of one question version and import of QTI items as drafts.</summary>
+public interface IQtiTransfer
+{
+    Task<(byte[] Zip, string FileName)?> ExportAsync(Guid id, int? versionNo, CancellationToken cancellationToken);
+    Task<QtiImportResult> ImportAsync(QuestionImportPlacement placement, Stream file, Guid by, CancellationToken cancellationToken);
+}
