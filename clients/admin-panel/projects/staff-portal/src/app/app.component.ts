@@ -6,10 +6,11 @@ import { DarkModeService } from '../../../../src/app/core/services/dark-mode.ser
 import { CoachingIconComponent } from '../../../../src/app/features/coaching-portal/coaching-icon.component';
 import { DOCUMENT } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { StaffAuthService } from './auth/staff-auth.service';
 import { StaffProduct, StaffProductAccess } from './auth/staff-auth.models';
 import { StaffLearningPanelComponent } from './features/learning/staff-learning-panel.component';
+import { environment } from '../environments/environment';
 import { canTeachLearning as tokenCanTeachLearning } from './features/learning/learning-access';
 import { CoachingTeacherWorkspaceComponent } from './features/coaching/coaching-teacher-workspace.component';
 import { CoachingInstitutionWorkspaceComponent } from './features/coaching/coaching-institution-workspace.component';
@@ -94,7 +95,21 @@ export class AppComponent implements AfterViewInit {
   notificationsVisible = false;
   /** ADR-004 L2.3: maxöğren classes and assignments, for staff who may teach in maxöğren. */
   learningVisible = false;
-  canTeachLearning(): boolean { return tokenCanTeachLearning(this.auth.getAccessToken?.() ?? ''); }
+  /**
+   * maxöğren is offered only where its service answers: teachers hold the permission before the product is released in an
+   * environment, and a button that opens a failing panel helps no one. Asked once, the first time a permitted user is seen.
+   */
+  private readonly learningAvailable = signal(false);
+  private learningAsked = false;
+  private readonly http = inject(HttpClient, { optional: true });
+  canTeachLearning(): boolean {
+    if (!tokenCanTeachLearning(this.auth.getAccessToken?.() ?? '')) return false;
+    if (!this.learningAsked) {
+      this.learningAsked = true;
+      this.http?.get(`${environment.apiUrl}/learning/v1/teacher/classes`).subscribe({ next: () => this.learningAvailable.set(true), error: () => undefined });
+    }
+    return this.learningAvailable();
+  }
   async openCoachingAssignment(id: string): Promise<void> {
     if (this.isTeacherWorkspaceSelected && await this.coachingTeacherWorkspace?.openAssignmentFromNotification(id)) {
       this.notificationsVisible = false;

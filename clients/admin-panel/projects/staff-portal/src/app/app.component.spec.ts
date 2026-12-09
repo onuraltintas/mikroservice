@@ -1,6 +1,7 @@
 import { ToasterService } from '../../../../src/app/core/services/toaster.service';
 import { ChangeDetectorRef, signal } from '@angular/core';
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { DeferBlockBehavior, TestBed } from '@angular/core/testing';
 import { DarkModeService } from '../../../../src/app/core/services/dark-mode.service';
 import { vi } from 'vitest';
@@ -249,6 +250,37 @@ describe('Coaching teacher design shell', () => {
     const navigation=fixture.componentInstance.chooseProductFromMenu('speed-reading');
     expect(fixture.componentInstance.menuOpen()).toBe(false);
     await navigation;expect(auth.activeProduct()).toBe('coaching');
+  });
+});
+
+describe('Staff portal maxöğren entry', () => {
+  // A token whose payload carries the maxöğren teaching permission (only the payload is read).
+  const token = (permission: string[]) => `x.${btoa(JSON.stringify({ permission }))}.x`;
+  function open(permission: string[]) {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(),
+      { provide: StaffAuthService, useValue: { getAccessToken: () => token(permission) } }, { provide: ChangeDetectorRef, useValue: { markForCheck: vi.fn() } }] });
+    return { component: TestBed.runInInjectionContext(() => new AppComponent()), http: TestBed.inject(HttpTestingController) };
+  }
+
+  it('offers maxöğren only after its service answers, asking once', () => {
+    const { component, http } = open(['Permissions.Learning.Teach']);
+    expect(component.canTeachLearning()).toBe(false);
+    expect(component.canTeachLearning()).toBe(false);
+    http.expectOne('/api/learning/v1/teacher/classes').flush([]);
+    expect(component.canTeachLearning()).toBe(true);
+    http.verify();
+  });
+
+  it('stays hidden where maxöğren is not released (the gateway answers 404) and for staff without the permission', () => {
+    const permitted = open(['Permissions.Learning.Teach']);
+    permitted.component.canTeachLearning();
+    permitted.http.expectOne('/api/learning/v1/teacher/classes').flush(null, { status: 404, statusText: 'Not Found' });
+    expect(permitted.component.canTeachLearning()).toBe(false);
+    permitted.http.verify();
+    TestBed.resetTestingModule();
+    const other = open(['Permissions.SpeedReading.ReportView']);
+    expect(other.component.canTeachLearning()).toBe(false);
+    other.http.expectNone('/api/learning/v1/teacher/classes');
   });
 });
 

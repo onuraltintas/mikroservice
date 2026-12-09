@@ -73,6 +73,7 @@ jobs:
           node --test tests/E2E/support/staff-portal-hosting.contract.test.mjs
           node --test tests/E2E/support/non-root-runtime.contract.test.mjs
           node --test tests/E2E/support/db-backup.contract.test.mjs
+          node --test tests/E2E/support/ef-migrations.contract.test.mjs
           node --test tests/E2E/support/speed-reading-claims.contract.test.mjs
           node --test tests/E2E/support/coaching-student-design.contract.test.mjs
           node --test content-packs/exercise-type-texts/v1/pack.test.mjs
