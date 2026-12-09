@@ -25,7 +25,14 @@ type Doc = { type: 'doc'; content: unknown[] };
 export type Picture = { assetId: string; alt: string };
 export type ContentKind = 'choice' | 'essay' | 'lesson';
 /** What the form holds; also what an existing body is read back into. */
-export interface ContentForm { kind: ContentKind; text: string; picture: Picture | null; choices: string[]; correct: number; maxWords: number | null; objectives: string }
+/** One part of a lesson page: a text, a picture, or a text with its picture under it. */
+export interface Section { text: string; picture: Picture | null }
+export interface ContentForm {
+  kind: ContentKind; text: string; picture: Picture | null; choices: string[]; correct: number; maxWords: number | null; objectives: string;
+  /** A lesson page's parts, in reading order (questions use text and picture instead). */
+  sections: Section[];
+}
+export const MAX_SECTIONS = 20;
 
 const STATUS: Record<string, string> = { Draft: 'Taslak', InReview: 'İncelemede', Approved: 'Onaylandı', Published: 'Yayında', Retired: 'Yayından kaldırıldı' };
 const TYPE: Record<string, string> = { Question: 'Soru', Lesson: 'Ders sayfası', Stimulus: 'Okuma metni', Video: 'Video', Document: 'Belge' };
@@ -61,21 +68,22 @@ export function questionBody(stem: string, choices: string[], correct: number, p
 export function essayBody(stem: string, maxWords: number | null, picture?: Picture | null) {
   return { stem: textDoc(stem, picture), parts: [{ id: 'a', points: 1, interaction: { type: 'essay', ...(maxWords ? { maxWords } : {}) } }] };
 }
-/** A lesson page of one text block (with an optional picture) and what the student learns in it. */
-export function lessonBody(objectives: string, text: string, picture?: Picture | null) {
-  return { ...(objectives.trim() ? { objectives: textDoc(objectives) } : {}), blocks: [{ id: 'b1', type: 'text', content: textDoc(text, picture) }] };
+/** A lesson page: what the student learns in it and its parts, one text block each. */
+export function lessonBody(objectives: string, sections: Section[]) {
+  return { ...(objectives.trim() ? { objectives: textDoc(objectives) } : {}),
+    blocks: sections.map((section, i) => ({ id: `b${i + 1}`, type: 'text', content: textDoc(section.text.trim(), section.picture) })) };
 }
 
 /** Reads a body written here back into the form; null for anything richer (written in the studio). */
 export function readBody(type: string, body: unknown): ContentForm | null {
-  const empty: ContentForm = { kind: 'choice', text: '', picture: null, choices: ['', '', '', ''], correct: 0, maxWords: null, objectives: '' };
+  const empty = blank();
   const value = (body ?? {}) as { stem?: unknown; parts?: { interaction?: { type?: string; correct?: string; maxWords?: number; choices?: { id: string; content: unknown }[] } }[];
     objectives?: unknown; blocks?: { type?: string; content?: unknown }[] };
   if (type === 'Lesson') {
     const blocks = value.blocks ?? [];
-    if (blocks.some(block => block.type !== 'text')) return null;
-    return { ...empty, kind: 'lesson', text: blocks.map(block => docText(block.content)).filter(Boolean).join('\n\n'),
-      picture: blocks.map(block => docPicture(block.content)).find(Boolean) ?? null, objectives: docText(value.objectives) };
+    if (!blocks.length || blocks.length > MAX_SECTIONS || blocks.some(block => block.type !== 'text')) return null;
+    return { ...empty, kind: 'lesson', objectives: docText(value.objectives),
+      sections: blocks.map(block => ({ text: docText(block.content), picture: docPicture(block.content) })) };
   }
   if (type !== 'Question' || value.parts?.length !== 1) return null;
   const interaction = value.parts[0].interaction ?? {};
@@ -142,15 +150,37 @@ export function readBody(type: string, body: unknown): ContentForm | null {
       @if (form.kind === 'lesson') {
         <label>Bu derste öğrenci ne öğrenir? (isteğe bağlı)<textarea name="objectives" rows="2" [(ngModel)]="form.objectives"></textarea></label>
       }
-      <label>{{ form.kind === 'lesson' ? 'Ders metni' : 'Soru metni' }}<textarea name="stem" [rows]="form.kind === 'lesson' ? 10 : 4" required [(ngModel)]="form.text" aria-describedby="tc-text-hint"></textarea></label>
-      <small id="tc-text-hint" class="lp-muted">Paragrafları boş bir satırla ayırın.</small>
-      <div class="tc-row">
-        <label>Görsel (isteğe bağlı)<input type="file" name="picture" accept="image/png,image/jpeg,image/gif,image/webp" (change)="upload($event)"></label>
-        @if (form.picture) {
-          <label>Görselin açıklaması<input name="alt" maxlength="200" required [(ngModel)]="form.picture.alt" placeholder="Görselde ne var?"></label>
-          <div><button type="button" (click)="form.picture = null">Görseli kaldır</button></div>
+      @if (form.kind === 'lesson') {
+        @for (section of form.sections; track section; let i = $index) {
+          <fieldset class="tc-section" [attr.data-testid]="'section-' + i"><legend>Bölüm {{ i + 1 }}</legend>
+            <label>Metin<textarea [name]="'section' + i" rows="6" [(ngModel)]="section.text" aria-describedby="tc-text-hint"></textarea></label>
+            <div class="tc-row">
+              <label>Görsel (isteğe bağlı)<input type="file" [name]="'sectionPicture' + i" accept="image/png,image/jpeg,image/gif,image/webp" (change)="upload($event, section)"></label>
+              @if (section.picture) {
+                <label>Görselin açıklaması<input [name]="'sectionAlt' + i" maxlength="200" required [(ngModel)]="section.picture.alt" placeholder="Görselde ne var?"></label>
+                <div><button type="button" (click)="section.picture = null">Görseli kaldır</button></div>
+              }
+            </div>
+            <div class="lp-actions">
+              <button type="button" [disabled]="i === 0" (click)="moveSection(i, -1)" [attr.aria-label]="'Bölüm ' + (i + 1) + ' yukarı taşı'">Yukarı taşı</button>
+              <button type="button" [disabled]="i === form.sections.length - 1" (click)="moveSection(i, 1)" [attr.aria-label]="'Bölüm ' + (i + 1) + ' aşağı taşı'">Aşağı taşı</button>
+              @if (form.sections.length > 1) { <button type="button" (click)="form.sections.splice(i, 1)" [attr.aria-label]="'Bölüm ' + (i + 1) + ' sil'">Bölümü sil</button> }
+            </div>
+          </fieldset>
         }
-      </div>
+        <small id="tc-text-hint" class="lp-muted">Paragrafları boş bir satırla ayırın. Görsel, bölümün metninin altında görünür.</small>
+        @if (form.sections.length < maxSections) { <div><button type="button" (click)="form.sections.push({ text: '', picture: null })">Bölüm ekle</button></div> }
+      } @else {
+        <label>Soru metni<textarea name="stem" rows="4" required [(ngModel)]="form.text" aria-describedby="tc-text-hint"></textarea></label>
+        <small id="tc-text-hint" class="lp-muted">Paragrafları boş bir satırla ayırın.</small>
+        <div class="tc-row">
+          <label>Görsel (isteğe bağlı)<input type="file" name="picture" accept="image/png,image/jpeg,image/gif,image/webp" (change)="upload($event, form)"></label>
+          @if (form.picture) {
+            <label>Görselin açıklaması<input name="alt" maxlength="200" required [(ngModel)]="form.picture.alt" placeholder="Görselde ne var?"></label>
+            <div><button type="button" (click)="form.picture = null">Görseli kaldır</button></div>
+          }
+        </div>
+      }
       @if (form.kind === 'choice') {
         <fieldset><legend>Şıklar (doğru olanı işaretleyin)</legend>
           @for (c of form.choices; track $index; let i = $index) {
@@ -176,7 +206,7 @@ export function readBody(type: string, body: unknown): ContentForm | null {
   styles: [LEARNING_PANEL_STYLES, `.tc{display:grid;gap:12px;margin-top:16px}.tc-form{display:grid;gap:10px}.tc-form label{display:grid;gap:4px}
     .tc-row{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));align-items:end}
     .tc-choice{display:grid;grid-template-columns:auto auto 1fr;gap:8px;align-items:center;margin-bottom:6px}
-    fieldset{border:1px solid var(--ds-line);border-radius:8px;padding:10px}tr[aria-current]{background:var(--ds-soft)}h4{margin:0}`]
+    fieldset{border:1px solid var(--ds-line);border-radius:8px;padding:10px}.tc-section{display:grid;gap:8px}tr[aria-current]{background:var(--ds-soft)}h4{margin:0}`]
 })
 export class TeacherContentComponent {
   private readonly http = inject(HttpClient);
@@ -194,6 +224,7 @@ export class TeacherContentComponent {
   readonly message = signal('');
   readonly outcomes = computed(() => (this.tree()?.outcomes ?? []).filter(o => !this.topicId() || o.topicIds.includes(this.topicId())));
   readonly kinds: ContentKind[] = ['choice', 'essay', 'lesson'];
+  readonly maxSections = MAX_SECTIONS;
   form: ContentForm = blank();
   title = ''; outcomeId = ''; difficulty = 3;
 
@@ -215,8 +246,10 @@ export class TeacherContentComponent {
   removeChoice(): void { this.form.choices.pop(); if (this.form.correct >= this.form.choices.length) this.form.correct = 0; }
   ready(): boolean {
     const f = this.form;
-    return !!this.title.trim() && !!f.text.trim() && !!this.topicId() && (f.kind === 'lesson' || !!this.outcomeId)
-      && (f.kind !== 'choice' || f.choices.every(c => c.trim())) && (!f.picture || !!f.picture.alt.trim());
+    if (!this.title.trim() || !this.topicId()) return false;
+    // A lesson page: every part has a text or a picture, and every picture its description.
+    if (f.kind === 'lesson') return f.sections.every(part => (!!part.text.trim() || !!part.picture) && (!part.picture || !!part.picture.alt.trim()));
+    return !!f.text.trim() && !!this.outcomeId && (f.kind !== 'choice' || f.choices.every(c => c.trim())) && (!f.picture || !!f.picture.alt.trim());
   }
 
   openLesson(id: string): Promise<void> {
@@ -224,12 +257,19 @@ export class TeacherContentComponent {
     return firstValueFrom(this.http.get<LessonTree>(`${this.root}/curriculum/lessons/${id}/tree`)).then(t => this.tree.set(t), e => this.error.set(problemText(e)));
   }
 
-  upload(event: Event): void {
+  moveSection(index: number, step: number): void {
+    const list = this.form.sections; const to = index + step;
+    if (to < 0 || to >= list.length) return;
+    [list[index], list[to]] = [list[to], list[index]];
+  }
+
+  /** Uploads a picture for the question, or for one part of a lesson page. */
+  upload(event: Event, target: { picture: Picture | null }): void {
     const file = (event.target as HTMLInputElement).files?.[0];
     if (!file) return;
     const data = new FormData(); data.append('file', file);
     this.run(this.http.post<{ id: string }>(`${this.root}/assets`, data), asset => {
-      this.form.picture = { assetId: asset.id, alt: '' }; this.message.set('Görsel yüklendi; bir açıklama yazın.'); this.load();
+      target.picture = { assetId: asset.id, alt: '' }; this.message.set('Görsel yüklendi; bir açıklama yazın.'); this.load();
     });
   }
 
@@ -253,8 +293,9 @@ export class TeacherContentComponent {
   async save(publish = false): Promise<void> {
     const tree = this.tree(); const topic = tree?.topics.find(t => t.id === this.topicId());
     if (!tree || !topic || !this.ready() || this.busy()) return;
-    const f = this.form; const picture = f.picture ? { assetId: f.picture.assetId, alt: f.picture.alt.trim() } : null;
-    const body = f.kind === 'lesson' ? lessonBody(f.objectives, f.text.trim(), picture)
+    const f = this.form; const trimmed = (p: Picture | null) => p ? { assetId: p.assetId, alt: p.alt.trim() } : null;
+    const picture = trimmed(f.picture);
+    const body = f.kind === 'lesson' ? lessonBody(f.objectives, f.sections.map(part => ({ text: part.text, picture: trimmed(part.picture) })))
       : f.kind === 'essay' ? essayBody(f.text.trim(), f.maxWords, picture)
       : questionBody(f.text.trim(), f.choices.map(c => c.trim()), f.correct, picture);
     const question = f.kind !== 'lesson';
@@ -307,7 +348,9 @@ export class TeacherContentComponent {
   }
 }
 
-function blank(): ContentForm { return { kind: 'choice', text: '', picture: null, choices: ['', '', '', ''], correct: 0, maxWords: null, objectives: '' }; }
+function blank(): ContentForm {
+  return { kind: 'choice', text: '', picture: null, choices: ['', '', '', ''], correct: 0, maxWords: null, objectives: '', sections: [{ text: '', picture: null }] };
+}
 
 /** The service's own Turkish message (body issues listed) or a sentence to act on. */
 function problemText(error: unknown): string {
