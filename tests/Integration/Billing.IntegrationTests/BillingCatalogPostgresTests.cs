@@ -48,12 +48,12 @@ public sealed class BillingCatalogPostgresTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Migrations_create_the_four_products_with_subscription_not_required_and_manual_approval()
+    public async Task Migrations_create_the_products_with_subscription_not_required_and_manual_approval()
     {
         await using var db = new BillingDbContext(_options);
         var products = await Catalog(db).GetProductsAsync();
 
-        Assert.Equal(["coaching", "speed-reading", "course-management", "site-management"], products.Select(item => item.Code));
+        Assert.Equal(["coaching", "speed-reading", "course-management", "site-management", "learning"], products.Select(item => item.Code));
         Assert.All(products, item =>
         {
             Assert.False(item.RequireSubscription);
@@ -61,7 +61,13 @@ public sealed class BillingCatalogPostgresTests : IAsyncLifetime
             Assert.NotEmpty(item.Entitlements);
             Assert.All(item.Entitlements, entitlement => Assert.StartsWith(item.Code + ".", entitlement.Key));
         });
-        Assert.Empty(await Catalog(db).GetPlansAsync());
+        // ADR-004: the maxöğren packages arrive inactive with the approved prices; nothing else is seeded.
+        var plans = await Catalog(db).GetPlansAsync();
+        Assert.Equal(LearningCatalog.Plans.Length, plans.Count);
+        Assert.All(plans, plan => Assert.False(plan.IsActive));
+        Assert.Equal(11_999m, plans.Single(plan => plan.Name == "maxöğren LGS").Price);
+        Assert.Equal(4_497m, plans.Single(plan => plan.Name == "maxöğren Öğretmen 5 öğrenci (3 ay)").Price);
+        Assert.Equal(599_990m, plans.Single(plan => plan.Name == "maxöğren Kurs ve kurum 500 öğrenci (1 yıl)").Price);
         Assert.Equal("billing", db.Model.GetDefaultSchema());
     }
 
