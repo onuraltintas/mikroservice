@@ -16,29 +16,30 @@ function composeBuilds(...files) {
     const blocks = read(file).split(/\n(?=  [a-z0-9-]+:\s*\n)/);
     for (const block of blocks) {
       const image = /image:\s*\$\{PRODUCTION_IMAGE_REPOSITORY[^}]*\}\/([a-z0-9-]+):/.exec(block);
-      const context = /\n\s+build:\s*\n\s+context:\s*(\S+)\s*\n\s+dockerfile:\s*(\S+)/.exec(block);
-      if (image && context) builds.set(image[1], { context: context[1].replace(/^\.\/?$/, '.'), dockerfile: context[2] });
+      const context = /\n\s+build:\s*\n\s+context:\s*(\S+)\s*\n\s+dockerfile:\s*(\S+)(?:\s*\n\s+target:\s*(\S+))?/.exec(block);
+      if (image && context) builds.set(image[1], { context: context[1].replace(/^\.\/?$/, '.'), dockerfile: context[2], target: context[3] ?? null });
     }
   }
   return builds;
 }
 
 function workflowImages() {
-  return [...workflow.matchAll(/-\s*\{\s*name:\s*([a-z0-9-]+),\s*context:\s*([^\s,]+),\s*dockerfile:\s*([^\s,}]+)/g)]
-    .map(match => ({ name: match[1], context: match[2].replace(/^\.\/?$/, '.'), dockerfile: match[3] }));
+  return [...workflow.matchAll(/-\s*\{\s*name:\s*([a-z0-9-]+),\s*context:\s*([^\s,]+),\s*dockerfile:\s*([^\s,}]+)(?:,\s*target:\s*([^\s,}]+))?/g)]
+    .map(match => ({ name: match[1], context: match[2].replace(/^\.\/?$/, '.'), dockerfile: match[3], target: match[4] ?? null }));
 }
 
 test('the image workflow builds every production image from the compose Dockerfile and context', () => {
   const compose = composeBuilds('docker-compose.yml', 'docker-compose.production.yml', 'docker-compose.curriculum.production.yml', 'docker-compose.billing.production.yml',
-    'docker-compose.course-management.production.yml', 'docker-compose.payment.production.yml', 'docker-compose.site-management.production.yml');
+    'docker-compose.course-management.production.yml', 'docker-compose.payment.production.yml', 'docker-compose.site-management.production.yml',
+    'docker-compose.content.production.yml');
   const images = workflowImages();
   assert.deepEqual(images.map(image => image.name).sort(), [
-    'admin-panel', 'api-gateway', 'billing-service', 'coaching-service', 'course-management-service', 'curriculum-service', 'identity-service',
+    'admin-panel', 'api-gateway', 'billing-service', 'coaching-service', 'content-service', 'content-worker', 'course-management-service', 'curriculum-service', 'identity-service',
     'maxkampus', 'notification-service', 'payment-service', 'site-management-service', 'site-management-web', 'site-service', 'speed-reading-frontend',
     'speed-reading-service', 'staff-portal']);
   for (const image of images) {
     assert.ok(compose.has(image.name), `${image.name} is not built by the production compose files`);
-    assert.deepEqual({ context: image.context, dockerfile: image.dockerfile }, compose.get(image.name), image.name);
+    assert.deepEqual({ context: image.context, dockerfile: image.dockerfile, target: image.target }, compose.get(image.name), image.name);
   }
 });
 

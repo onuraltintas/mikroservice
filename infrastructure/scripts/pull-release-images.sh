@@ -12,6 +12,7 @@ case "$tag" in *[!0-9a-f]*) echo "Tag must be a lowercase hexadecimal commit id"
 cd "${EDUIVME_DIR:-/opt/eduivme}"
 repo=$(sed -n 's/^PRODUCTION_IMAGE_REPOSITORY=//p' .env | tr -d '"' | tail -n 1)
 case "$repo" in ghcr.io/*) ;; *) echo "PRODUCTION_IMAGE_REPOSITORY in .env must point to ghcr.io" >&2; exit 3 ;; esac
+extra=""
 services="identity-service curriculum-service coaching-service speed-reading-service notification-service billing-service site-service api-gateway speed-reading-frontend admin-panel staff-portal maxkampus"
 # Kurs Yönetimi (19.11.2026) runs only where its database is configured; until then its image is not pulled.
 # The curriculum service (ADR-003 A5, 09.12.2026) is part of every stack: Koçluk reads the curriculum and the targets from it.
@@ -32,8 +33,24 @@ if grep -q '^SITE_MANAGEMENT_CONNECTION_STRING=' .env; then
   services="$services site-management-service site-management-web"
   overlays="$overlays -f docker-compose.site-management.production.yml"
 fi
+# İçerik Stüdyosu (ADR-002, docs/CONTENT_RELEASE_RUNBOOK.md) runs where its database is configured; it needs the
+# curriculum service (always present) and its own media disk, sandbox host and keys.
+if grep -q '^CONTENT_CONNECTION_STRING=' .env; then
+  for key in CONTENT_MEDIA_PATH CONTENT_MINIO_PASSWORD CONTENT_SANDBOX_HOST CONTENT_SANDBOX_KEY; do
+    grep -q "^$key=." .env || { echo "The content service needs $key in .env (docs/CONTENT_RELEASE_RUNBOOK.md)" >&2; exit 3; }
+  done
+  services="$services content-service content-worker"
+  overlays="$overlays -f docker-compose.content.production.yml"
+  extra="content-minio"
+fi
 # shellcheck disable=SC2086
 RELEASE_TAG="$tag" docker compose --env-file .env -p "${EDUIVME_PROJECT:-eduivme-production}" $overlays pull --quiet $services
+# Images that do not come from this repository (no commit label to check), pulled with the release.
+if [ -n "${extra:-}" ]; then
+  # shellcheck disable=SC2086
+  RELEASE_TAG="$tag" docker compose --env-file .env -p "${EDUIVME_PROJECT:-eduivme-production}" $overlays pull --quiet $extra
+  echo "OK $extra (pulled; not built here)"
+fi
 status=0
 for name in $services; do
   image="$repo/$name:$tag"

@@ -1082,7 +1082,13 @@ jobs:
           docker compose --env-file .env.example -f docker-compose.yml -f docker-compose.content.yml config --format json |
             node -e 'const config=JSON.parse(require("fs").readFileSync(0,"utf8")); const env=config.services["api-gateway"].environment; if (env.Content__Enabled!=="true" || env["ReverseProxy__Clusters__content-cluster__Destinations__destination1__Address"]!=="http://content-service:8080" || !config.services["content-service"].depends_on["content-migrations"]) throw new Error("The content overlay must switch the gateway on, point it at the service and migrate first.");'
           docker compose --env-file .env.example -f docker-compose.yml -f docker-compose.production.yml config --format json |
-            node -e 'const config=JSON.parse(require("fs").readFileSync(0,"utf8")); if (config.services["content-service"] || config.services["api-gateway"].environment.Content__Enabled) throw new Error("Production must not run the content service before its release.");'
+            node -e 'const config=JSON.parse(require("fs").readFileSync(0,"utf8")); if (config.services["content-service"] || config.services["api-gateway"].environment.Content__Enabled) throw new Error("Production runs the content service only with its overlay.");'
+          # The release overlay (09.12.2026), listed as pull-release-images.sh lists it.
+          CURRICULUM_CONNECTION_STRING='Host=postgres;Port=5432;Database=curriculum_ci;Username=ci;Password=ci-only' \
+          CONTENT_CONNECTION_STRING='Host=postgres;Port=5432;Database=content_ci;Username=ci;Password=ci-only' \
+          CONTENT_MEDIA_PATH="$RUNNER_TEMP/content-media" CONTENT_SANDBOX_HOST=sandbox.example.invalid \
+          docker compose --env-file .env.example -f docker-compose.yml -f docker-compose.production.yml -f docker-compose.curriculum.production.yml -f docker-compose.content.production.yml config --format json |
+            node -e 'const config=JSON.parse(require("fs").readFileSync(0,"utf8")); const s=config.services; const service=s["content-service"], worker=s["content-worker"]; if (!service || !worker || !service.image.endsWith("/content-service:ci") || !worker.image.endsWith("/content-worker:ci") || worker.healthcheck?.disable!==true || !service.depends_on["content-migrations"] || !service.depends_on["curriculum-service"] || service.ports || worker.ports || s["content-minio"].ports || service.environment.Content__Sandbox__Host!=="sandbox.example.invalid" || s["api-gateway"].environment.Content__Enabled!=="true") throw new Error("The content production overlay must run the service and worker images of the release with migrations, the curriculum, the sandbox host and no published ports.");'
 
       - name: Validate the curriculum development and production overlays
         env:

@@ -92,6 +92,9 @@ jobs:
           - { name: course-management-service, context: ., dockerfile: services/course-management-service/Dockerfile }
           - { name: site-management-service, context: ., dockerfile: services/site-management-service/Dockerfile }
           - { name: payment-service, context: ., dockerfile: services/payment-service/Dockerfile }
+          # İçerik Stüdyosu (ADR-002, released 09.12.2026): the service and its worker (the same build with ffmpeg, stage "worker").
+          - { name: content-service, context: ., dockerfile: services/content-service/Dockerfile }
+          - { name: content-worker, context: ., dockerfile: services/content-service/Dockerfile, target: worker }
           - { name: api-gateway, context: ., dockerfile: services/api-gateway/Dockerfile }
           - { name: speed-reading-frontend, context: ./clients, dockerfile: speed-reading/Dockerfile }
           - { name: admin-panel, context: ./clients, dockerfile: admin-panel/Dockerfile }
@@ -140,6 +143,7 @@ jobs:
         with:
           context: ${{ matrix.context }}
           file: ${{ matrix.context }}/${{ matrix.dockerfile }}
+          target: ${{ matrix.target }}
           platforms: linux/amd64
           push: true
           provenance: false
