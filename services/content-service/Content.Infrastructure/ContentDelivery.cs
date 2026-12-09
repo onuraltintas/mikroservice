@@ -34,9 +34,9 @@ public sealed class ContentDelivery(ContentDbContext db, TimeProvider clock) : I
                 """).FirstOrDefaultAsync(cancellationToken);
             if (stat is null)
             {
-                await db.Database.ExecuteSqlInterpolatedAsync($"""
+                await db.Database.ExecuteSqlInterpolatedAsync($$"""
                     INSERT INTO content.item_statistics ("ContentItemId", "VersionNo", "Attempts", "ScoreSum", "MaxSum", "CorrectCount", "ManualCount", "TimeMsSum", "TimedCount", "ChoiceCounts", "UpdatedAt")
-                    VALUES ({request.ContentId}, {request.VersionNo}, 0, 0, 0, 0, 0, 0, 0, '{}'::jsonb, {clock.GetUtcNow().UtcDateTime}) ON CONFLICT DO NOTHING
+                    VALUES ({{request.ContentId}}, {{request.VersionNo}}, 0, 0, 0, 0, 0, 0, 0, '{}'::jsonb, {{clock.GetUtcNow().UtcDateTime}}) ON CONFLICT DO NOTHING
                     """, cancellationToken);
                 stat = await db.ItemStatistics.FromSqlInterpolated($"""
                     SELECT * FROM content.item_statistics WHERE "ContentItemId" = {request.ContentId} AND "VersionNo" = {request.VersionNo} FOR UPDATE

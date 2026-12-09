@@ -324,8 +324,8 @@ public sealed class ContentItems(ContentDbContext db, TimeProvider clock, ICurri
             // ADR-002 F4: the package must be an unpacked ZIP of the right kind.
             if (MediaBodies.MainAsset(body) is not { } packageId) return [];
             var package = await db.Packages.AsNoTracking().FirstOrDefaultAsync(p => p.AssetId == packageId, cancellationToken);
-            var kind = item.Type == ContentType.H5P ? PackageKind.H5P : PackageKind.Html5;
-            if (package?.Kind != kind)
+            var wantedKind = item.Type == ContentType.H5P ? PackageKind.H5P : PackageKind.Html5;
+            if (package?.Kind != wantedKind)
                 issues.Add(new BodyIssue(BodyIssueLevel.Completeness, "$.assetId", "Package.WrongKind", item.Type == ContentType.H5P
                     ? "Seçilen dosya bir H5P paketi değil (.h5p)." : "Seçilen dosya bir HTML5 etkinlik paketi değil (index.html içeren ZIP)."));
             return issues;

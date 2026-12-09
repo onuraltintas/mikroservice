@@ -4,7 +4,6 @@ using Content.Domain;
 using Content.Domain.Bodies;
 using Content.Infrastructure;
 using Microsoft.EntityFrameworkCore;
-using EduPlatform.Shared.Security.Services;
 
 namespace Content.API;
 
@@ -135,15 +134,6 @@ public static class ContentEndpoints
         // F5 (09.12.2026): the studio's view of the item statistics.
         studio.MapGet("/items/{id:guid}/statistics", (Guid id, IContentDelivery delivery, CancellationToken cancellationToken) =>
             delivery.StatisticsAsync(id, cancellationToken));
-
-        // F5: the learning service's calls (service key, not through the gateway): published versions without answers and scoring.
-        var learning = app.MapGroup("/internal/content/v1").AllowAnonymous().AddEndpointFilter(async (context, next) =>
-            InternalServiceAuthentication.IsValid(context.HttpContext.Request, context.HttpContext.RequestServices.GetRequiredService<IConfiguration>())
-                ? await next(context) : Results.Unauthorized());
-        learning.MapGet("/items/{id:guid}/versions/{versionNo:int}", async (Guid id, int versionNo, IContentDelivery delivery, CancellationToken cancellationToken) =>
-            await delivery.GetAsync(id, versionNo, cancellationToken) is { } item ? Results.Ok(item) : Results.NotFound());
-        learning.MapPost("/score", async (ScoreRequest request, IContentDelivery delivery, CancellationToken cancellationToken) =>
-            await delivery.ScoreAsync(request, cancellationToken) is { } score ? Results.Ok(score) : Results.NotFound());
 
         // F2 (09.12.2026): test and mock-exam templates (the admin keeps them), the pick from the published pool, and the booklet.
         studio.MapGet("/templates", (bool? all, IAssessmentTemplates templates, CancellationToken cancellationToken) =>

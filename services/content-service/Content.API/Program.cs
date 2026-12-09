@@ -99,6 +99,7 @@ app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => fa
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") }).AllowAnonymous();
 app.MapContentEndpoints();
 app.MapSandboxEndpoints();
+app.MapLearningEndpoints();
 app.Run();
 
 public partial class Program { }

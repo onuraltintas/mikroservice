@@ -30,6 +30,21 @@ test('the service keeps everything but health for the system admin', () => {
   assert.equal([...endpoints.matchAll(/\bapp\.Map(Get|Post|Put|Delete)\(/g)].length, 0, 'Every endpoint hangs off the admin group.');
 });
 
+test('ADR-002 F5: the learning service reaches its routes only with the service key', () => {
+  const learning = read('services/content-service/Content.API/LearningEndpoints.cs');
+  assert.match(learning, /MapGroup\(Prefix\)\.AllowAnonymous\(\)\.AddEndpointFilter\([\s\S]*?InternalServiceAuthentication\.IsValid\([\s\S]*?Results\.Unauthorized\(\)/);
+  assert.match(learning, /Prefix = "\/internal\/content\/v1"/);
+});
+
+test('ADR-002 F4: the sandbox is the one visitor route, and only with a signed token on the sandbox host', () => {
+  const sandbox = read('services/content-service/Content.API/SandboxEndpoints.cs');
+  assert.equal((sandbox.match(/AllowAnonymous\(\)/g) ?? []).length, 1);
+  assert.match(sandbox, /MapGet\("\/api\/content\/sandbox\/\{token\}\/\{\*\*path\}"/);
+  assert.match(sandbox, /options\.Host[\s\S]*?Results\.NotFound\(\)/, 'Other hosts get nothing.');
+  assert.match(sandbox, /tokens\.Check\(token\)[\s\S]*?Forbidden/);
+  assert.match(sandbox, /Content-Security-Policy"\] = \$"sandbox allow-scripts/);
+});
+
 test('the content service runs only through its development overlay until its release', () => {
   for (const file of ['docker-compose.yml', 'docker-compose.production.yml', 'docker-compose.staging.yml'])
     assert.doesNotMatch(read(file), /content-service|Content__Enabled/, `${file}: the content service stays in its own overlay.`);
