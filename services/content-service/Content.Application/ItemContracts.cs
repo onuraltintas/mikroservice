@@ -117,7 +117,11 @@ public enum ContentItemAction
     Approve,
     Publish,
     NewDraft,
-    Retire
+    Retire,
+    /// <summary>ADR-004 L4.1: teacher and kurum libraries publish without review (the checks of Submit still apply).</summary>
+    PublishOwn,
+    /// <summary>ADR-004 L4.1: offer a published teacher or kurum item to the platform's editors.</summary>
+    Suggest
 }
 
 public sealed record ContentItemQuery(
