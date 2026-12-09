@@ -7,6 +7,9 @@
 services:
   content-migrations:
     image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/content-service:${RELEASE_TAG:?RELEASE_TAG must be set for production}
+    build:
+      context: .
+      dockerfile: services/content-service/Dockerfile
     command: ["--migrate-only"]
     restart: "no"
     environment:
@@ -34,6 +37,9 @@ services:
 
   content-service: &content
     image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/content-service:${RELEASE_TAG:?RELEASE_TAG must be set for production}
+    build:
+      context: .
+      dockerfile: services/content-service/Dockerfile
     environment: &content-environment
       ASPNETCORE_ENVIRONMENT: Production
       CONTENT_CONNECTION_STRING: ${CONTENT_CONNECTION_STRING:?CONTENT_CONNECTION_STRING must target the dedicated content database and role}
@@ -83,6 +89,10 @@ services:
   content-worker:
     <<: *content
     image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/content-worker:${RELEASE_TAG:?RELEASE_TAG must be set for production}
+    build:
+      context: .
+      dockerfile: services/content-service/Dockerfile
+      target: worker
     environment: *content-environment
     healthcheck:
       disable: true
