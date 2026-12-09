@@ -7,6 +7,7 @@ namespace Identity.Infrastructure.Persistence.Migrations
     /// <inheritdoc />
     public partial class ParentLinkLearningVisible : Migration
     {
+        // ADR-004 L2.4: existing links start with maxöğren visible, like the other products.
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
@@ -16,7 +17,7 @@ namespace Identity.Infrastructure.Persistence.Migrations
                 table: "parent_student_relationships",
                 type: "boolean",
                 nullable: false,
-                defaultValue: false);
+                defaultValue: true);
         }
 
         /// <inheritdoc />
