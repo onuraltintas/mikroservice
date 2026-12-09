@@ -1,3 +1,4 @@
+import { Type } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -13,7 +14,7 @@ const use = { id: 'u1', key: 'content.question-draft', name: 'Soru taslağı', o
 const prompt = (version: number, status: string) => ({ id: `pr${version}`, version, status, systemText: 'Rol', userTemplate: `{count} soru yaz, sürüm ${version}`, variables: ['count'],
   note: null, createdAt: '2026-12-09T10:00:00Z', publishedAt: status === 'Draft' ? null : '2026-12-09T11:00:00Z' });
 
-function setup<T>(component: new (...args: never[]) => T) {
+function setup<T>(component: Type<T>) {
   TestBed.configureTestingModule({ imports: [component], providers: [provideHttpClient(), provideHttpClientTesting()] });
   const fixture = TestBed.createComponent(component); fixture.detectChanges();
   return { fixture, http: TestBed.inject(HttpTestingController) };
