@@ -42,6 +42,14 @@ Koyu temada ders rengi yalnız küçük işaret olarak kullanılır.
 
 **maxkoç güncellemesi (21.11.2026, kullanıcı kararı):** Büyük yüzeylerde fosforlu sarı yerine bal rengi kullanılır: `--coaching-honey` `#F5C842` (koyu `#E6C84A`), soluk `--coaching-honey-soft` `#FFF3CC`, koyu ton `--coaching-honey-deep` `#D89A00`. Fosforlu `#FFE066` yalnız küçük "bugün / şimdi" işaretinde kalır. Kart köşesi 16 px, denetim köşesi 10 px.
 
+## maxöğren (öğrenme modülü, ADR-004, kullanıcı kararı 09.12.2026)
+- Fikir: çivit sakinlik ve odak, mercan sıcak işaret. maxkoç'un IBM Plex Sans yazısı; uzun okuma alanlarında (ders sayfası, soru kökü) 17–18 px ve 1,6 satır aralığı.
+- Ana renk çivit `#3F3AA8` (koyu `#A9A4FF`); vurgu mercan `#F2665A` (koyu `#FF8A7A`) yalnız işaret ve grafikte ("bugün", seri, rozet), yazı rengi olarak değil.
+- Zemin açık `#EEEDFB`, kart `#FFFFFF`; koyu `#12121F`, kart `#1A1A2E`.
+- Yazı `#191A2E`, ikincil `#4E5068` (koyu `#ECECF6`, `#A9AAC2`). Ölçüm: ana renk beyazda 8,8:1, yazı 17,1:1, ikincil 7,9:1; koyu kartta 7,7 / 14,5 / 7,5:1.
+- Sınav ve hedef kutuları bu üründe mor yerine mavi-gri tonda (çivitle karışmasın). Kart köşesi 16 px, denetim 10 px.
+- Değişkenler `--learning-*` adıyla; bileşende ham hex yok.
+
 ## Canlılık (açık tema) ve ölçüsü
 21.11.2026 kararı: paneller (maxkampüs, maxkoç öğrenci ve veli, öğretmen ve kurum panelleri) "B" dilinde, renkli ve hareketli ama abartısız.
 Referans: maxkampüs tuvali https://claude.ai/artifact/Y1TFFms6NBZzQQKEnxhNR4, maxkoç öğrenci tuvali https://claude.ai/artifact/TryF7d3VSQayKom8eCsSvT.
