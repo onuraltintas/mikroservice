@@ -149,3 +149,35 @@ test('A2: jobs, the evaluation gate and the verifiers are part of the one door',
   const routes = read('clients/admin-panel/src/app/features/ai/ai.routes.ts');
   assert.match(routes, /path: 'isler'[^\n]*permission: ADMIN_PERMISSIONS\.aiManage, role: 'SystemAdmin'/);
 });
+
+test('A3: workers sit behind ai-service on the GPU server, reachable only over the tunnel', () => {
+  const endpoints = read('services/ai-service/Ai.API/AiEndpoints.cs');
+  for (const route of ['services.MapPost("/embeddings"', 'services.MapPost("/search"', 'services.MapPut("/index/documents/{documentId}"', 'services.MapPost("/convert"',
+    'services.MapPost("/speech"', 'services.MapPost("/moderate"', 'admin.MapGet("/workers"'])
+    assert.ok(endpoints.includes(route), `${route} is missing.`);
+
+  // Only ai-service knows the workers' addresses; no other service or compose file points at them.
+  const overlay = read('docker-compose.ai.yml');
+  for (const name of ['Search', 'Convert', 'Speech']) assert.match(overlay, new RegExp(`Ai__Workers__${name}: \\$\\{AI_WORKER_${name.toUpperCase()}_URL:-\\}`));
+  for (const file of readdirSync(new URL('.', root)).filter(name => /^docker-compose.*\.yml$/.test(name) && name !== 'docker-compose.ai.yml'))
+    assert.doesNotMatch(read(file), /AI_WORKER_|Ai__Workers__/, `${file}: workers are ai-service's alone.`);
+
+  // The GPU stack publishes every port on the WireGuard address only, and the model asks for a key.
+  const gpu = read('infrastructure/gpu/docker-compose.gpu.yml');
+  const ports = [...gpu.matchAll(/^\s+- "([^"]+)"\s*$/gm)].map(match => match[1]).filter(value => /:\d+:\d+$/.test(value));
+  assert.equal(ports.length, 4);
+  for (const port of ports) assert.match(port, /^\$\{GPU_WG_ADDRESS[^}]*\}:\d+:\d+$/, `${port}: bound to the tunnel address.`);
+  assert.doesNotMatch(gpu, /network_mode: host/);
+  assert.match(gpu, /--api-key \$\{VLLM_API_KEY:\?/);
+  assert.match(gpu, /image: nvcr\.io\/nvidia\/vllm:/, 'GB10 needs NVIDIA\'s own vLLM image.');
+  for (const worker of ['arama', 'donusum', 'ses']) {
+    assert.ok(existsSync(new URL(`services/ai-service/workers/${worker}/Dockerfile`, root)));
+    assert.doesNotMatch(read(`services/ai-service/workers/${worker}/Dockerfile`), /--host", "127\.0\.0\.1"/);
+  }
+
+  // Moderation never leaves our own server: the request is pinned to the local route in code, and the seed says so too.
+  assert.match(read('services/ai-service/Ai.Application/AiModeration.cs'), /RouteMode\.Local, null, DataClass\.D2/);
+  const moderation = JSON.parse(read('services/ai-service/Ai.Infrastructure/Seed/uses.json')).find(use => use.key === 'ai.moderation');
+  assert.deepEqual([moderation.dataClass, moderation.defaultRoute], ['D2', 'Local']);
+  assert.match(read('docs/AI_GPU_SERVER_KURULUM.md'), /PersistentKeepalive = 25/);
+});

@@ -53,6 +53,19 @@ Yerel port 5015, veritabanı 5441, şema `ai`.
 - **Panel:** bütçe ve sıra ayarları, iş kuyruğu, ölçüm örnekleri ve yayın kapısı (editör, bütün örnekleri geçen taslağı
   yayımlar; yönetici her zaman yayımlar, geri alır, istemi kilitler), kullanım alanını JSON olarak dışa/içe aktarma.
 
+## Arama, belge dönüştürme, seslendirme ve moderasyon (A3)
+
+`IAiTools` (aynı `AddAiClient` kaydıyla gelir): `EmbedAsync`, `SearchAsync`, `IndexDocumentAsync` / `IndexedDocumentsAsync` /
+`RemoveDocumentAsync`, `ConvertDocumentAsync`, `SpeakAsync`, `ModerateAsync`. İşçiler GPU sunucusunda çalışır
+(`workers/`, `infrastructure/gpu/docker-compose.gpu.yml`); adresleri yalnız ai-service bilir (`Ai:Workers:*`). Adresi
+tanımlı olmayan yetenek `Ai.CapabilityOff` (503), GPU sunucusu kapalıysa `Ai.WorkerUnreachable` döner.
+
+- **İndeks:** doğruluk kaynağı sahibi servistir. `IndexedDocumentsAsync` indekste ne olduğunu (belge, sürüm) söyler; sahibi
+  kendi yayımlarıyla karşılaştırıp farkı gönderir. İndeks silinirse yeniden kurulur.
+- **Moderasyon:** öğrencinin yazdığı metin (D2) yalnız kendi sunucumuzdaki modele gider; model yoksa kelime kuralları
+  yanıt verir. Metin saklanmaz. A4'teki yasal paket tamamlanmadan çağrılmaz.
+- Kurulum ve WireGuard: `docs/AI_GPU_SERVER_KURULUM.md`.
+
 ## Aşamalar
 
 A1: çekirdek, dört sağlayıcı türü, kullanım alanları, sürümlü istemler, kullanım kaydı ve bütçe, panelin ilk sayfaları,

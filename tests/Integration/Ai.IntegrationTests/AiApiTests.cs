@@ -69,6 +69,8 @@ public sealed class AiApiTests : IAsyncLifetime
             {
                 services.RemoveAll<IChatModel>();
                 services.AddSingleton<IChatModel>(_chat);
+                services.RemoveAll<IAiWorkers>();
+                services.AddSingleton<IAiWorkers>(_workers);
             });
         });
     }
@@ -186,8 +188,8 @@ public sealed class AiApiTests : IAsyncLifetime
         var admin = Client("SystemAdmin");
         var uses = (await Json(await admin.GetAsync("/api/ai/v1/uses"), HttpStatusCode.OK)).EnumerateArray().ToList();
         // The question drafts of the content service and ai-service's own two verifiers (A2).
-        Assert.Equal(new[] { "ai.verify.blind-solve", "ai.verify.grounding", "content.question-draft" }, uses.Select(item => item.GetProperty("key").GetString()).ToArray());
-        var use = uses[2];
+        Assert.Equal(new[] { "ai.moderation", "ai.verify.blind-solve", "ai.verify.grounding", "content.question-draft" }, uses.Select(item => item.GetProperty("key").GetString()).ToArray());
+        var use = uses[3];
         Assert.Equal("content", use.GetProperty("ownerService").GetString());
         Assert.Equal("D0", use.GetProperty("dataClass").GetString());
         Assert.Equal(1, use.GetProperty("publishedPromptVersion").GetInt32());
@@ -540,5 +542,100 @@ public sealed class AiApiTests : IAsyncLifetime
         Assert.DoesNotContain("correct", _chat.Calls[^1].Request.UserText);
         Assert.Contains("B) 4", _chat.Calls[^1].Request.UserText);
         Assert.Equal("Ai.VerifyQuestions", await ProblemCode(await Service("learning").PostAsJsonAsync("/internal/ai/v1/verify/blind-solve", new { questions = Array.Empty<object>() }), HttpStatusCode.BadRequest));
+    }
+
+    // ----- A3: workers behind the one door, moderation groundwork -----
+
+    private readonly FakeWorkers _workers = new();
+
+    private sealed class FakeWorkers : IAiWorkers
+    {
+        public string? ConvertedName;
+        public long ConvertedBytes;
+        public Dictionary<string, IndexedDocument> Index = [];
+        public Task<EmbeddingsResponse> EmbedAsync(EmbeddingsRequest request, CancellationToken cancellationToken) =>
+            Task.FromResult(new EmbeddingsResponse([.. (request.Texts ?? []).Select(text => new[] { (float)text.Length, 0f })]));
+        public Task<IReadOnlyList<SearchHit>> SearchAsync(SearchRequest request, CancellationToken cancellationToken) =>
+            string.IsNullOrWhiteSpace(request.Query) ? throw AiProblem.Invalid("Ai.SearchQuery", "Arama metni 1–2000 karakter olmalı.")
+            : Task.FromResult<IReadOnlyList<SearchHit>>([new SearchHit(0.9, 0.8, "doc-1", "v1", 0, "t-1", "Basınç", "Fizik > Basınç", "Basınç birim yüzeye etki eden dik kuvvettir.", "metin", 3, 3)]);
+        public Task<IndexedDocument> IndexAsync(string documentId, IndexDocumentRequest request, CancellationToken cancellationToken) =>
+            Task.FromResult(Index[documentId] = new IndexedDocument(documentId, request.Version!, 5));
+        public Task<IReadOnlyList<IndexedDocument>> IndexedAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<IndexedDocument>>([.. Index.Values]);
+        public Task RemoveAsync(string documentId, CancellationToken cancellationToken) { Index.Remove(documentId); return Task.CompletedTask; }
+        public async Task<JsonElement> ConvertAsync(Stream file, string fileName, string? contentType, CancellationToken cancellationToken)
+        {
+            using var copy = new MemoryStream();
+            await file.CopyToAsync(copy, cancellationToken);
+            (ConvertedName, ConvertedBytes) = (fileName, copy.Length);
+            return JsonSerializer.SerializeToElement(new { markdown = "# Başlık" });
+        }
+        public Task<byte[]> SpeakAsync(SpeechRequest request, CancellationToken cancellationToken) =>
+            request.Segments is { Count: > 0 } ? Task.FromResult(new byte[] { 73, 68, 51 }) : throw new AiProblem("Ai.CapabilityOff", "Seslendirme bu ortamda açık değil.", 503);
+        public Task<IReadOnlyList<WorkerStatus>> StatusAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<WorkerStatus>>([new WorkerStatus("Arama ve gömme", true, true, null), new WorkerStatus("Seslendirme", false, false, "Adres tanımlı değil.")]);
+    }
+
+    [Fact]
+    public async Task Search_index_conversion_and_speech_are_reached_only_through_the_internal_api()
+    {
+        var content = Service();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Client("SystemAdmin").PostAsJsonAsync("/internal/ai/v1/search", new { query = "basınç" })).StatusCode);
+
+        var hit = Assert.Single((await Json(await content.PostAsJsonAsync("/internal/ai/v1/search", new { query = "basınç", take = 3, topicIds = new[] { "t-1" } }), HttpStatusCode.OK)).EnumerateArray());
+        Assert.Equal(("doc-1", "Fizik > Basınç", 3), (hit.GetProperty("documentId").GetString(), hit.GetProperty("headingPath").GetString(), hit.GetProperty("pageFrom").GetInt32()));
+        Assert.Equal("Ai.SearchQuery", await ProblemCode(await content.PostAsJsonAsync("/internal/ai/v1/search", new { query = " " }), HttpStatusCode.BadRequest));
+        Assert.Equal(2, (await Json(await content.PostAsJsonAsync("/internal/ai/v1/embeddings", new { texts = new[] { "bir", "iki" } }), HttpStatusCode.OK)).GetProperty("vectors").GetArrayLength());
+
+        var indexed = await Json(await content.PutAsJsonAsync("/internal/ai/v1/index/documents/item-7", new { version = "item-7@3", topicId = "t-1", name = "Basınç", text = "# Basınç" }), HttpStatusCode.OK);
+        Assert.Equal(("item-7", "item-7@3", 5), (indexed.GetProperty("documentId").GetString(), indexed.GetProperty("version").GetString(), indexed.GetProperty("chunks").GetInt32()));
+        Assert.Equal("item-7@3", Assert.Single((await Json(await content.GetAsync("/internal/ai/v1/index/documents"), HttpStatusCode.OK)).EnumerateArray()).GetProperty("version").GetString());
+        Assert.Equal(HttpStatusCode.NoContent, (await content.DeleteAsync("/internal/ai/v1/index/documents/item-7")).StatusCode);
+        Assert.Empty(_workers.Index);
+
+        using var form = new MultipartFormDataContent { { new ByteArrayContent(new byte[1234]), "file", "kitap.pdf" } };
+        Assert.Equal("# Başlık", (await Json(await content.PostAsync("/internal/ai/v1/convert", form), HttpStatusCode.OK)).GetProperty("markdown").GetString());
+        Assert.Equal(("kitap.pdf", 1234L), (_workers.ConvertedName, _workers.ConvertedBytes));
+
+        var speech = await content.PostAsJsonAsync("/internal/ai/v1/speech", new { segments = new[] { new { speaker = "A", text = "Merhaba" } } });
+        Assert.Equal((HttpStatusCode.OK, "audio/mpeg", 3), (speech.StatusCode, speech.Content.Headers.ContentType!.MediaType, (await speech.Content.ReadAsByteArrayAsync()).Length));
+        // A worker that is switched off answers 503 with a code the caller can act on.
+        Assert.Equal("Ai.CapabilityOff", await ProblemCode(await content.PostAsJsonAsync("/internal/ai/v1/speech", new { segments = Array.Empty<object>() }), HttpStatusCode.ServiceUnavailable));
+
+        // The panel shows which workers are ready; only the system admin sees it.
+        var status = (await Json(await Client("SystemAdmin").GetAsync("/api/ai/v1/workers"), HttpStatusCode.OK)).EnumerateArray().ToList();
+        Assert.Equal(new[] { (true, true), (false, false) }, status.Select(item => (item.GetProperty("configured").GetBoolean(), item.GetProperty("ready").GetBoolean())).ToArray());
+        Assert.Equal(HttpStatusCode.Forbidden, (await Client("Staff", "Permissions.Content.Author").GetAsync("/api/ai/v1/workers")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Moderation_uses_the_local_model_only_and_falls_back_to_the_rules()
+    {
+        var admin = Client("SystemAdmin");
+        var (local, claude, _) = await ArrangeAsync(admin);
+        // No model is assigned to the moderation use yet: the rules answer.
+        var byRules = await Json(await Service("learning").PostAsJsonAsync("/internal/ai/v1/moderate", new { text = "Artık yaşamak istemiyorum" }), HttpStatusCode.OK);
+        Assert.Equal((true, "rules", "kendine-zarar"), (byRules.GetProperty("flagged").GetBoolean(), byRules.GetProperty("source").GetString(), byRules.GetProperty("categories")[0].GetString()));
+
+        // The local model must be allowed to see a student's text (D2) before it can moderate.
+        var models = (await Json(await admin.GetAsync("/api/ai/v1/models"), HttpStatusCode.OK)).EnumerateArray().ToList();
+        foreach (var model in models)
+        {
+            var body = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(model.GetRawText())!;
+            body["allowedDataClasses"] = JsonSerializer.SerializeToElement(new[] { "D0", "D1", "D2" });
+            await Json(await admin.PutAsJsonAsync($"/api/ai/v1/models/{model.GetProperty("id").GetGuid()}", body), HttpStatusCode.OK);
+        }
+        var use = (await Json(await admin.GetAsync("/api/ai/v1/uses"), HttpStatusCode.OK)).EnumerateArray().Single(item => item.GetProperty("key").GetString() == "ai.moderation");
+        Assert.Equal(("D2", "Local"), (use.GetProperty("dataClass").GetString(), use.GetProperty("defaultRoute").GetString()));
+        await Json(await admin.PutAsJsonAsync($"/api/ai/v1/uses/{use.GetProperty("id").GetGuid()}", new
+        {
+            name = "İçerik denetimi", defaultRoute = "Auto", models = new[] { claude, local }, maxOutputTokens = 300, temperature = 0, thinkingOff = true, jsonOutput = true,
+            requiredPaths = new[] { "categories" }
+        }), HttpStatusCode.OK);
+        _chat.Answer = _ => new ChatResult("{\"categories\":[\"istismar\"]}", 20, 5, 0, null);
+        var byModel = await Json(await Service("learning").PostAsJsonAsync("/internal/ai/v1/moderate", new { text = "Evde olanları kimseye anlatamıyorum" }), HttpStatusCode.OK);
+        Assert.Equal((true, "model", "istismar"), (byModel.GetProperty("flagged").GetBoolean(), byModel.GetProperty("source").GetString(), byModel.GetProperty("categories")[0].GetString()));
+        // Claude is listed first and the admin chose Auto, yet the text went to our own server.
+        Assert.Equal(ProviderKind.OpenAiCompatible, _chat.Calls[^1].Connection.Kind);
+        Assert.Contains("Evde olanları kimseye anlatamıyorum", _chat.Calls[^1].Request.UserText);
     }
 }

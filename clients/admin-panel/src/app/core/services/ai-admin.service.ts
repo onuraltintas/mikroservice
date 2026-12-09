@@ -51,6 +51,7 @@ export interface AiJob {
   id: string; useKey: string; callerService: string; priority: 'Live' | 'Batch'; status: AiJobStatus; correlationId: string | null; createdAt: string;
   startedAt: string | null; finishedAt: string | null; errorCode: string | null; errorMessage: string | null;
 }
+export interface AiWorker { name: string; configured: boolean; ready: boolean; detail: string | null }
 export interface AiJobPage { items: AiJob[]; queued: number; running: number }
 export interface AiEvalCase { id: string; name: string; variables: Record<string, string>; mustContain: string[]; mustNotContain: string[]; isActive: boolean }
 export interface AiEvalCaseRequest { name: string; variables: Record<string, string>; mustContain: string; mustNotContain: string; isActive: boolean }
@@ -105,6 +106,8 @@ export class AiAdminService {
   saveSettings(request: { monthlyApiBudget: number; localQueueLimit: number; jobConcurrency: number }): Observable<AiSettings> {
     return this.http.put<AiSettings>(`${this.root}/settings`, request);
   }
+
+  workers(): Observable<AiWorker[]> { return this.http.get<AiWorker[]>(`${this.root}/workers`); }
 
   jobs(status: AiJobStatus | null): Observable<AiJobPage> {
     return this.http.get<AiJobPage>(`${this.root}/jobs`, { params: status ? new HttpParams().set('status', status) : new HttpParams() });

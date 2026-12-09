@@ -55,6 +55,13 @@ builder.Services.AddScoped<IAiEvals, AiEvals>();
 builder.Services.AddScoped<IAiVerifiers, AiVerifiers>();
 builder.Services.AddAiJobEvents(builder.Configuration, builder.Environment);
 builder.Services.AddHostedService<AiJobWorker>();
+// A3: search, conversion and speech workers on the GPU server; an empty address switches that ability off.
+builder.Services.AddSingleton(builder.Configuration.GetSection(AiWorkerOptions.Section).Get<AiWorkerOptions>() ?? new AiWorkerOptions());
+builder.Services.AddHttpClient<IAiWorkers, HttpAiWorkers>(client => client.Timeout = Timeout.InfiniteTimeSpan);
+builder.Services.AddScoped<IAiModeration, AiModeration>();
+// A converted book may be large; the content service's own upload limit still applies before it gets here.
+builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(form => form.MultipartBodyLengthLimit = 200 * 1024 * 1024);
+builder.WebHost.ConfigureKestrel(kestrel => kestrel.Limits.MaxRequestBodySize = 200 * 1024 * 1024);
 // Other services call the internal API with the shared key; there is no fallback value.
 InternalServiceAuthentication.ValidateConfiguration(builder.Configuration);
 builder.Services.AddEduPlatformOpenTelemetry(builder.Configuration, builder.Environment, "EduPlatform.Ai");

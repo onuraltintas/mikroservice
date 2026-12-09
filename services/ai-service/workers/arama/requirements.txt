@@ -1,0 +1,5 @@
+# PyTorch ve CUDA taban imajından gelir; burada torch kurulmaz.
+fastapi>=0.115,<1.0
+qdrant-client>=1.14,<2.0
+sentence-transformers>=5.0,<6.0
+uvicorn[standard]>=0.34,<1.0
