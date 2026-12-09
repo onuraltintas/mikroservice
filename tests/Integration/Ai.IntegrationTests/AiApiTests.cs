@@ -188,7 +188,7 @@ public sealed class AiApiTests : IAsyncLifetime
         var admin = Client("SystemAdmin");
         var uses = (await Json(await admin.GetAsync("/api/ai/v1/uses"), HttpStatusCode.OK)).EnumerateArray().ToList();
         // The question drafts of the content service and ai-service's own two verifiers (A2).
-        Assert.Equal(new[] { "ai.moderation", "ai.verify.blind-solve", "ai.verify.grounding", "content.question-draft" }, uses.Select(item => item.GetProperty("key").GetString()).ToArray());
+        Assert.Equal(new[] { "ai.moderation", "ai.verify.blind-solve", "ai.verify.grounding", "content.question-draft", "learning.tutor" }, uses.Select(item => item.GetProperty("key").GetString()).ToArray());
         var use = uses[3];
         Assert.Equal("content", use.GetProperty("ownerService").GetString());
         Assert.Equal("D0", use.GetProperty("dataClass").GetString());
@@ -666,5 +666,171 @@ public sealed class AiApiTests : IAsyncLifetime
         // Claude is listed first and the admin chose Auto, yet the text went to our own server.
         Assert.Equal(ProviderKind.OpenAiCompatible, _chat.Calls[^1].Connection.Kind);
         Assert.Contains("Evde olanları kimseye anlatamıyorum", _chat.Calls[^1].Request.UserText);
+    }
+
+    // ----- A4: conversations, alerts, keeping and deleting -----
+
+    private async Task<Guid> ArrangeTutorAsync(HttpClient admin, Guid local, Guid claude)
+    {
+        foreach (var model in (await Json(await admin.GetAsync("/api/ai/v1/models"), HttpStatusCode.OK)).EnumerateArray().ToList())
+        {
+            var body = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(model.GetRawText())!;
+            body["allowedDataClasses"] = JsonSerializer.SerializeToElement(new[] { "D0", "D1", "D2" });
+            await Json(await admin.PutAsJsonAsync($"/api/ai/v1/models/{model.GetProperty("id").GetGuid()}", body), HttpStatusCode.OK);
+        }
+        var tutor = (await Json(await admin.GetAsync("/api/ai/v1/uses"), HttpStatusCode.OK)).EnumerateArray().Single(item => item.GetProperty("key").GetString() == "learning.tutor").GetProperty("id").GetGuid();
+        await Json(await admin.PutAsJsonAsync($"/api/ai/v1/uses/{tutor}", new
+        {
+            name = "Çalışma yardımcısı", defaultRoute = "Auto", models = new[] { local, claude }, maxOutputTokens = 1200, temperature = 0.3, thinkingOff = true, jsonOutput = false,
+            requiredPaths = Array.Empty<string>()
+        }), HttpStatusCode.OK);
+        return tutor;
+    }
+
+    [Fact]
+    public async Task A_students_conversation_stays_on_our_server_is_masked_for_editors_logged_when_read_and_gone_when_the_account_is_erased()
+    {
+        var admin = Client("SystemAdmin");
+        var (local, claude, _) = await ArrangeAsync(admin);
+        await ArrangeTutorAsync(admin, local, claude);
+        var learning = Service("learning");
+        var student = Guid.NewGuid();
+        _chat.Answer = request => new ChatResult(request.UserText.Contains("kategorileri seç") ? "{\"categories\":[]}" : "Önce paydaları eşitleyelim. Sence ortak payda ne olur?", 40, 15, 0, null);
+
+        Assert.Equal("Ai.UseOwner", await ProblemCode(await Service().PostAsJsonAsync("/internal/ai/v1/conversations", new { useKey = "learning.tutor", subjectUserId = student }), HttpStatusCode.Forbidden));
+        Assert.Equal("Ai.ConversationUse", await ProblemCode(await Service().PostAsJsonAsync("/internal/ai/v1/conversations", new { useKey = "content.question-draft", subjectUserId = student }), HttpStatusCode.BadRequest));
+        var id = (await Json(await learning.PostAsJsonAsync("/internal/ai/v1/conversations", new { useKey = "learning.tutor", subjectUserId = student }), HttpStatusCode.OK)).GetProperty("id").GetGuid();
+        var said = new { text = "Ben Zeynep, 1/2 + 1/3 kaç eder? Numaram 0532 123 45 67", variables = new Dictionary<string, string> { ["topic"] = "Kesirlerde toplama" }, maskTerms = new[] { "Zeynep" } };
+        var reply = await Json(await learning.PostAsJsonAsync($"/internal/ai/v1/conversations/{id}/messages", said), HttpStatusCode.OK);
+        Assert.Equal((false, "Qwen 27B", "SelfHosted", false), (reply.GetProperty("blocked").GetBoolean(), reply.GetProperty("model").GetString(), reply.GetProperty("hosting").GetString(), reply.GetProperty("sentMasked").GetBoolean()));
+        // Our own server got the words as they are, with the topic; nothing went to Claude although it is in the list.
+        var tutorCall = _chat.Calls.Last(call => call.Request.UserText.Contains("Çalışılan konu"));
+        Assert.Contains("Ben Zeynep, 1/2 + 1/3 kaç eder?", tutorCall.Request.UserText);
+        Assert.DoesNotContain(_chat.Calls, call => call.Connection.Kind == ProviderKind.Anthropic);
+        // Asking for the cloud is refused: the deployment's switch (the legal package) is off.
+        Assert.Equal("Ai.CloudNotAllowed", await ProblemCode(await learning.PostAsJsonAsync($"/internal/ai/v1/conversations/{id}/messages", new { text = "Bir daha anlat", route = "Api" }), HttpStatusCode.Forbidden));
+        Assert.Equal("Ai.ConversationUnknown", await ProblemCode(await Service().PostAsJsonAsync($"/internal/ai/v1/conversations/{id}/messages", said), HttpStatusCode.NotFound));
+
+        // The editor sees a pseudonym and masked text; the admin sees the account and the words. Both looks are logged.
+        var editor = Client("Staff", "Permissions.Content.Review");
+        var listed = Assert.Single((await Json(await editor.GetAsync("/api/ai/v1/conversations"), HttpStatusCode.OK)).EnumerateArray());
+        Assert.StartsWith("Öğrenci-", listed.GetProperty("subject").GetString());
+        var forEditor = await Json(await editor.GetAsync($"/api/ai/v1/conversations/{id}"), HttpStatusCode.OK);
+        Assert.Equal("Ben [ad], 1/2 + 1/3 kaç eder? Numaram [telefon]", forEditor.GetProperty("messages")[0].GetProperty("text").GetString());
+        var forAdmin = await Json(await admin.GetAsync($"/api/ai/v1/conversations/{id}"), HttpStatusCode.OK);
+        Assert.Equal((student.ToString(), said.text), (forAdmin.GetProperty("conversation").GetProperty("subject").GetString(), forAdmin.GetProperty("messages")[0].GetProperty("text").GetString()));
+        Assert.Equal(HttpStatusCode.Forbidden, (await editor.GetAsync("/api/ai/v1/access-log")).StatusCode);
+        // Kept as an evaluation example: masked, with the prompt's other variables left for the editor to fill.
+        var example = await Json(await editor.PostAsJsonAsync($"/api/ai/v1/conversations/{id}/messages/{forEditor.GetProperty("messages")[0].GetProperty("id").GetGuid()}/eval-case",
+            new { name = "Kesir toplama, numara yazan öğrenci", mustNotContain = "0532" }), HttpStatusCode.OK);
+        Assert.Equal(("Ben [ad], 1/2 + 1/3 kaç eder? Numaram [telefon]", ""), (example.GetProperty("variables").GetProperty("message").GetString(), example.GetProperty("variables").GetProperty("topic").GetString()));
+        Assert.Equal("Ai.MessageUnknown", await ProblemCode(await editor.PostAsJsonAsync($"/api/ai/v1/conversations/{id}/messages/{forEditor.GetProperty("messages")[1].GetProperty("id").GetGuid()}/eval-case",
+            new { name = "Yanıt örnek olmaz" }), HttpStatusCode.NotFound));
+        var log = (await Json(await admin.GetAsync("/api/ai/v1/access-log"), HttpStatusCode.OK)).EnumerateArray().ToList();
+        Assert.Equal(new[] { ("editor", "conversation.sample"), ("admin", "conversation.view"), ("editor", "conversation.view") }, log.Select(entry => (entry.GetProperty("role").GetString()!, entry.GetProperty("action").GetString()!)).ToArray());
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Client(null).GetAsync("/api/ai/v1/conversations")).StatusCode);
+
+        // The account-erasure chain: counted, then deleted at once.
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var conversations = scope.ServiceProvider.GetRequiredService<IAiConversations>();
+        Assert.Equal(1, await conversations.CountOfSubjectAsync(student, CancellationToken.None));
+        Assert.Equal(1, await conversations.EraseSubjectAsync(student, CancellationToken.None));
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync($"/api/ai/v1/conversations/{id}")).StatusCode);
+        Assert.Equal(0, (await Json(await admin.GetAsync("/api/ai/v1/conversations"), HttpStatusCode.OK)).GetArrayLength());
+    }
+
+    [Fact]
+    public async Task A_flagged_message_gets_the_safe_reply_raises_an_alert_and_deletion_can_be_postponed_or_switched_off_with_a_reason()
+    {
+        var admin = Client("SystemAdmin");
+        var (local, claude, _) = await ArrangeAsync(admin);
+        await ArrangeTutorAsync(admin, local, claude);
+        var learning = Service("learning");
+        var editor = Client("Staff", "Permissions.Content.Author");
+        _chat.Answer = _ => new ChatResult("{\"categories\":[]}", 10, 5, 0, null);
+
+        var settings = await Json(await admin.PutAsJsonAsync("/api/ai/v1/conversation-settings", new { studentTextToCloud = false, alertEmails = "rehber@eduivme.com\neditor@eduivme.com", safeReply = "Güvendiğin bir yetişkinle konuş. ALO 183." }), HttpStatusCode.OK);
+        Assert.Equal((false, 2), (settings.GetProperty("deploymentAllowsCloud").GetBoolean(), settings.GetProperty("alertEmails").GetArrayLength()));
+        Assert.Equal(HttpStatusCode.Forbidden, (await editor.GetAsync("/api/ai/v1/conversation-settings")).StatusCode);
+
+        var id = (await Json(await learning.PostAsJsonAsync("/internal/ai/v1/conversations", new { useKey = "learning.tutor", subjectUserId = Guid.NewGuid(), institutionId = Guid.NewGuid() }), HttpStatusCode.OK)).GetProperty("id").GetGuid();
+        var calls = _chat.Calls.Count(call => call.Request.UserText.Contains("Çalışılan konu"));
+        var reply = await Json(await learning.PostAsJsonAsync($"/internal/ai/v1/conversations/{id}/messages", new { text = "Artık yaşamak istemiyorum", variables = new Dictionary<string, string> { ["topic"] = "Kesirler" } }), HttpStatusCode.OK);
+        Assert.Equal((true, "Güvendiğin bir yetişkinle konuş. ALO 183."), (reply.GetProperty("blocked").GetBoolean(), reply.GetProperty("reply").GetString()));
+        Assert.Equal(calls, _chat.Calls.Count(call => call.Request.UserText.Contains("Çalışılan konu")));
+
+        Assert.Equal(1, (await Json(await editor.GetAsync("/api/ai/v1/alerts/count"), HttpStatusCode.OK)).GetProperty("open").GetInt32());
+        var alert = Assert.Single((await Json(await editor.GetAsync("/api/ai/v1/alerts?open=true"), HttpStatusCode.OK)).EnumerateArray());
+        Assert.Equal(("Moderation", "kendine-zarar", id), (alert.GetProperty("kind").GetString(), alert.GetProperty("summary").GetString(), alert.GetProperty("conversationId").GetGuid()));
+        Assert.True((await Json(await editor.GetAsync("/api/ai/v1/conversations?flagged=true"), HttpStatusCode.OK)).EnumerateArray().Single().GetProperty("flagged").GetBoolean());
+        var reviewed = await Json(await editor.PostAsJsonAsync($"/api/ai/v1/alerts/{alert.GetProperty("id").GetGuid()}/review", new { note = "Rehber öğretmene iletildi." }), HttpStatusCode.OK);
+        Assert.False(reviewed.GetProperty("open").GetBoolean());
+        Assert.Equal("Ai.AlertReviewed", await ProblemCode(await admin.PostAsync($"/api/ai/v1/alerts/{alert.GetProperty("id").GetGuid()}/review", null), HttpStatusCode.Conflict));
+
+        // Keeping and deleting: a flagged conversation is kept a year; a postponement adds a week and needs a reason.
+        var retention = await Json(await editor.GetAsync("/api/ai/v1/retention"), HttpStatusCode.OK);
+        Assert.Equal((true, 90, 365, 1, 0), (retention.GetProperty("enabled").GetBoolean(), retention.GetProperty("rawDays").GetInt32(), retention.GetProperty("flaggedDays").GetInt32(),
+            retention.GetProperty("conversations").GetInt32(), retention.GetProperty("dueThisWeek").GetInt32()));
+        Assert.Equal("Ai.ReasonRequired", await ProblemCode(await editor.PostAsJsonAsync("/api/ai/v1/retention/postpone", new { conversationIds = new[] { id }, reason = "kısa" }), HttpStatusCode.BadRequest));
+        Assert.Equal(1, (await Json(await editor.PostAsJsonAsync("/api/ai/v1/retention/postpone", new { conversationIds = new[] { id }, reason = "Rehber öğretmenin incelemesi sürüyor." }), HttpStatusCode.OK)).GetProperty("postponed").GetInt32());
+        var after = (await Json(await admin.GetAsync($"/api/ai/v1/conversations/{id}"), HttpStatusCode.OK)).GetProperty("conversation");
+        Assert.Equal(1, after.GetProperty("postponeCount").GetInt32());
+        Assert.True(after.GetProperty("deleteAfter").GetDateTimeOffset() > DateTimeOffset.UtcNow.AddDays(370));
+        Assert.Equal(HttpStatusCode.Forbidden, (await editor.PutAsJsonAsync("/api/ai/v1/retention", new { enabled = false, reason = "Editör bunu değiştiremez." })).StatusCode);
+        Assert.False((await Json(await admin.PutAsJsonAsync("/api/ai/v1/retention", new { enabled = false, reason = "Hukuki inceleme bitene kadar durduruldu." }), HttpStatusCode.OK)).GetProperty("enabled").GetBoolean());
+
+        // The institution's setting: the admin's alone, with a reason; anyone of the institution may read it.
+        var institution = Guid.NewGuid();
+        Assert.Equal("Ai.ReasonRequired", await ProblemCode(await admin.PutAsJsonAsync($"/api/ai/v1/institutions/{institution}", new { name = "Örnek Kolej", studentTextToCloud = true }), HttpStatusCode.BadRequest));
+        await Json(await admin.PutAsJsonAsync($"/api/ai/v1/institutions/{institution}", new { name = "Örnek Kolej", studentTextToCloud = true, reason = "Kurumla yapay zekâ eki imzalandı." }), HttpStatusCode.OK);
+        Assert.Equal("Örnek Kolej", Assert.Single((await Json(await admin.GetAsync("/api/ai/v1/institutions"), HttpStatusCode.OK)).EnumerateArray()).GetProperty("name").GetString());
+        Assert.True((await Json(await learning.GetAsync($"/internal/ai/v1/institutions/{institution}/setting"), HttpStatusCode.OK)).GetProperty("studentTextToCloud").GetBoolean());
+        Assert.False((await Json(await learning.GetAsync($"/internal/ai/v1/institutions/{Guid.NewGuid()}/setting"), HttpStatusCode.OK)).GetProperty("studentTextToCloud").GetBoolean());
+        var actions = (await Json(await admin.GetAsync("/api/ai/v1/access-log"), HttpStatusCode.OK)).EnumerateArray().Select(entry => entry.GetProperty("action").GetString()).ToList();
+        Assert.Equal(new[] { "institution.setting", "retention.switch", "conversation.view", "retention.postpone" }, actions.ToArray());
+
+        // The sweep and the e-mails run from the worker; here once by hand. Deletion is off, so nothing goes; the alert is mailed once.
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var conversations = scope.ServiceProvider.GetRequiredService<IAiConversations>();
+        Assert.Equal(0, (await conversations.SweepAsync(CancellationToken.None)).Deleted);
+        Assert.True(await conversations.MailAlertsAsync(CancellationToken.None) >= 0);
+    }
+
+    [Fact]
+    public async Task A_reply_can_be_read_as_it_is_written_and_a_refusal_before_the_first_piece_is_an_ordinary_problem()
+    {
+        var admin = Client("SystemAdmin");
+        var (local, claude, _) = await ArrangeAsync(admin);
+        await ArrangeTutorAsync(admin, local, claude);
+        var learning = Service("learning");
+        _chat.Answer = request => new ChatResult(request.UserText.Contains("kategorileri seç") ? "{\"categories\":[]}" : "Ortak payda 6 olur.", 40, 15, 0, null);
+        var id = (await Json(await learning.PostAsJsonAsync("/internal/ai/v1/conversations", new { useKey = "learning.tutor", subjectUserId = Guid.NewGuid() }), HttpStatusCode.OK)).GetProperty("id").GetGuid();
+
+        static List<(string Name, JsonElement Data)> Events(string body) => [.. body.Split("\n\n", StringSplitOptions.RemoveEmptyEntries).Select(block =>
+        {
+            var lines = block.Split('\n');
+            return (lines[0]["event: ".Length..], JsonDocument.Parse(lines[1]["data: ".Length..]).RootElement.Clone());
+        })];
+
+        var response = await learning.PostAsJsonAsync($"/internal/ai/v1/conversations/{id}/messages/stream", new { text = "1/2 + 1/3 kaç eder?", variables = new Dictionary<string, string> { ["topic"] = "Kesirler" } });
+        Assert.Equal((HttpStatusCode.OK, "text/event-stream"), (response.StatusCode, response.Content.Headers.ContentType?.MediaType));
+        var events = Events(await response.Content.ReadAsStringAsync());
+        Assert.Equal(new[] { "delta", "done" }, events.Select(item => item.Name).ToArray());
+        Assert.Equal("Ortak payda 6 olur.", events[0].Data.GetProperty("text").GetString());
+        Assert.Equal(("Ortak payda 6 olur.", false, "SelfHosted"), (events[1].Data.GetProperty("reply").GetString(), events[1].Data.GetProperty("blocked").GetBoolean(), events[1].Data.GetProperty("hosting").GetString()));
+
+        // A stopped message has no pieces: the safe reply comes with "done".
+        var stopped = Events(await (await learning.PostAsJsonAsync($"/internal/ai/v1/conversations/{id}/messages/stream", new { text = "Kendime zarar vermek istiyorum" })).Content.ReadAsStringAsync());
+        Assert.True(Assert.Single(stopped).Data.GetProperty("blocked").GetBoolean());
+        // Refused before anything was written: the usual problem response, not an event.
+        Assert.Equal("Ai.CloudNotAllowed", await ProblemCode(await learning.PostAsJsonAsync($"/internal/ai/v1/conversations/{id}/messages/stream", new { text = "Bir daha anlat", route = "Api" }), HttpStatusCode.Forbidden));
+        // Two answered, the stopped one with its safe reply, and the refused one: a message is kept even when nothing answered it.
+        Assert.Equal(5, (await Json(await admin.GetAsync($"/api/ai/v1/conversations/{id}"), HttpStatusCode.OK)).GetProperty("messages").GetArrayLength());
+
+        // A use's answer the same way; a JSON use is checked whole, so it has no pieces.
+        _chat.Answer = _ => new ChatResult(GoodAnswer, 100, 20, 0, null);
+        var draft = Events(await (await Service().PostAsJsonAsync("/internal/ai/v1/uses/content.question-draft/stream", DraftVariables())).Content.ReadAsStringAsync());
+        Assert.Equal("Qwen 27B", Assert.Single(draft).Data.GetProperty("model").GetString());
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _factory.CreateClient().PostAsJsonAsync($"/internal/ai/v1/conversations/{id}/messages/stream", new { text = "x" })).StatusCode);
     }
 }

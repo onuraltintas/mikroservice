@@ -113,6 +113,80 @@ public sealed class ProviderAdapterTests
         Assert.Equal("Ai.ProviderUnreadable", unreadable.Code);
     }
 
+    private static HttpResponseMessage Events(string text) => new(HttpStatusCode.OK) { Content = new StringContent(text.Replace("\r\n", "\n"), Encoding.UTF8, "text/event-stream") };
+
+    [Fact]
+    public async Task Adapters_hand_the_answer_over_piece_by_piece_and_still_count_the_tokens()
+    {
+        var openAi = new ScriptedHandler((_, _) => Events("""
+            data: {"model":"qwen3.8:27b","choices":[{"delta":{"role":"assistant","content":""}}]}
+
+            data: {"choices":[{"delta":{"content":"Önce "}}]}
+
+            : keep-alive
+
+            data: {"choices":[{"delta":{"content":"paydaları eşitle."}}]}
+
+            data: {"choices":[],"usage":{"prompt_tokens":40,"completion_tokens":6,"prompt_tokens_details":{"cached_tokens":8}}}
+
+            data: [DONE]
+
+            """));
+        List<string> pieces = [];
+        var result = await new OpenAiCompatibleChatModel(new HttpClient(openAi)).StreamAsync(new ProviderConnection(ProviderKind.OpenAiCompatible, "http://10.8.0.2:8000/v1", null),
+            new ChatRequest("qwen3.8:27b", "Sistem", "Soru", 900, 0.3, true, false, Caps), piece => { pieces.Add(piece); return ValueTask.CompletedTask; }, CancellationToken.None);
+        Assert.Equal(new[] { "Önce ", "paydaları eşitle." }, pieces.ToArray());
+        Assert.Equal(("Önce paydaları eşitle.", 40, 6, 8, "qwen3.8:27b"), (result.Text, result.InputTokens, result.OutputTokens, result.CachedInputTokens, result.ModelReported));
+        var body = Assert.Single(openAi.Calls).Body;
+        Assert.True(body["stream"]!.GetValue<bool>());
+        Assert.True(body["stream_options"]!["include_usage"]!.GetValue<bool>());
+
+        var anthropic = new ScriptedHandler((_, _) => Events("""
+            event: message_start
+            data: {"type":"message_start","message":{"model":"claude-x","usage":{"input_tokens":20,"cache_creation_input_tokens":5,"cache_read_input_tokens":100,"output_tokens":1}}}
+
+            event: content_block_start
+            data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}
+
+            event: ping
+            data: {"type":"ping"}
+
+            event: content_block_delta
+            data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Ortak payda "}}
+
+            event: content_block_delta
+            data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"6 olur."}}
+
+            event: message_delta
+            data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":9}}
+
+            event: message_stop
+            data: {"type":"message_stop"}
+
+            """));
+        pieces.Clear();
+        result = await new AnthropicChatModel(new HttpClient(anthropic)).StreamAsync(new ProviderConnection(ProviderKind.Anthropic, "https://api.anthropic.com/v1", "sk-test"),
+            new ChatRequest("claude-x", "Sistem", "Soru", 900, 0.3, false, false, Caps), piece => { pieces.Add(piece); return ValueTask.CompletedTask; }, CancellationToken.None);
+        Assert.Equal(new[] { "Ortak payda ", "6 olur." }, pieces.ToArray());
+        Assert.Equal(("Ortak payda 6 olur.", 125, 9, 100, "claude-x"), (result.Text, result.InputTokens, result.OutputTokens, result.CachedInputTokens, result.ModelReported));
+        Assert.True(Assert.Single(anthropic.Calls).Body["stream"]!.GetValue<bool>());
+
+        // A provider that reports an error half way, or refuses at the door, fails with a stable code.
+        var broken = await Assert.ThrowsAsync<ChatModelException>(() => new AnthropicChatModel(new HttpClient(new ScriptedHandler((_, _) => Events("""
+            event: content_block_delta
+            data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Yarım"}}
+
+            event: error
+            data: {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}
+
+            """)))).StreamAsync(new ProviderConnection(ProviderKind.Anthropic, "https://api.anthropic.com/v1", "k"), new ChatRequest("m", "", "s", 10, 0, false, false, Caps),
+            _ => ValueTask.CompletedTask, CancellationToken.None));
+        Assert.Equal("Ai.ProviderError", broken.Code);
+        var limited = await Assert.ThrowsAsync<ChatModelException>(() => new OpenAiCompatibleChatModel(new HttpClient(new ScriptedHandler((_, _) => ScriptedHandler.Json("{}", HttpStatusCode.TooManyRequests))))
+            .StreamAsync(new ProviderConnection(ProviderKind.OpenAi, "https://api.openai.com/v1", "k"), new ChatRequest("m", "", "s", 10, 0, false, false, Caps), _ => ValueTask.CompletedTask, CancellationToken.None));
+        Assert.Equal("Ai.ProviderRateLimited", limited.Code);
+    }
+
     [Fact]
     public void A_provider_key_is_stored_encrypted_and_needs_the_deployment_secret_to_read()
     {
@@ -237,6 +311,63 @@ public sealed class CompletionEngineTests
         Assert.Equal(2, store.Ledger.Count);
         Assert.Equal((UsageOutcome.Failed, "Ai.ProviderUnreachable", 0), (store.Ledger[0].Outcome, store.Ledger[0].ErrorCode, store.Ledger[0].Attempt));
         Assert.Equal((UsageOutcome.Ok, claude.Id, 114m), (store.Ledger[1].Outcome, store.Ledger[1].ModelId!.Value, store.Ledger[1].Cost));
+    }
+
+    private sealed class StreamingChat(Func<ChatRequest, Func<string, ValueTask>, Task<ChatResult>> stream) : IStreamingChatModel
+    {
+        public int Whole { get; private set; }
+        public bool Handles(ProviderKind kind) => true;
+        public Task<ChatResult> CompleteAsync(ProviderConnection connection, ChatRequest request, CancellationToken cancellationToken)
+        {
+            Whole++;
+            return Task.FromResult(new ChatResult(Good, 10, 5, 0, null));
+        }
+        public Task<ChatResult> StreamAsync(ProviderConnection connection, ChatRequest request, Func<string, ValueTask> onText, CancellationToken cancellationToken) => stream(request, onText);
+    }
+
+    [Fact]
+    public async Task A_streamed_answer_arrives_in_pieces_and_a_break_half_way_never_moves_to_another_model()
+    {
+        var (store, local, _) = World(json: false);
+        List<string> pieces = [];
+        ValueTask Collect(string piece) { pieces.Add(piece); return ValueTask.CompletedTask; }
+        var chat = new StreamingChat(async (_, emit) => { await emit("Mer"); await emit("haba"); return new ChatResult("Merhaba", 30, 4, 0, null); });
+        var response = await Engine(store, chat).CompleteAsync("content", "content.question-draft", Request(), null, CancellationToken.None, new CompletionOptions(OnText: Collect));
+        Assert.Equal(("Merhaba", "Qwen"), (response.Text, response.Model));
+        Assert.Equal(new[] { "Mer", "haba" }, pieces.ToArray());
+        Assert.Equal((UsageOutcome.Ok, 30, 4), (Assert.Single(store.Ledger).Outcome, store.Ledger[0].InputTokens, store.Ledger[0].OutputTokens));
+
+        // An adapter that cannot stream answers whole: one piece.
+        pieces.Clear();
+        await Engine(store, new FakeChat(_ => new ChatResult("Tek parça", 5, 2, 0, null))).CompleteAsync("content", "content.question-draft", Request(), null, CancellationToken.None,
+            new CompletionOptions(OnText: Collect));
+        Assert.Equal(new[] { "Tek parça" }, pieces.ToArray());
+
+        // Failing before the first piece falls back as usual; failing after it stops: the reader already saw half.
+        store.Ledger.Clear(); pieces.Clear();
+        var calls = 0;
+        var early = new StreamingChat(async (request, emit) =>
+        {
+            if (++calls == 1) throw new ChatModelException("Ai.ProviderUnreachable", "ulaşılamadı");
+            await emit("Bulut");
+            return new ChatResult("Bulut", 10, 1, 0, null);
+        });
+        Assert.Equal("Claude", (await Engine(store, early).CompleteAsync("content", "content.question-draft", Request(), null, CancellationToken.None, new CompletionOptions(OnText: Collect))).Model);
+        Assert.Equal(new[] { "Bulut" }, pieces.ToArray());
+
+        store.Ledger.Clear(); calls = 0;
+        var late = new StreamingChat(async (_, emit) => { calls++; await emit("Yarım"); throw new ChatModelException("Ai.ProviderUnreachable", "koptu"); });
+        var problem = await Assert.ThrowsAsync<AiProblem>(() => Engine(store, late).CompleteAsync("content", "content.question-draft", Request(), null, CancellationToken.None,
+            new CompletionOptions(OnText: Collect)));
+        Assert.Equal((CompletionEngine.StreamBroken, 502, 1), (problem.Code, problem.Status, calls));
+        Assert.Equal((UsageOutcome.Failed, "Ai.ProviderUnreachable", local.Id), (Assert.Single(store.Ledger).Outcome, store.Ledger[0].ErrorCode, store.Ledger[0].ModelId!.Value));
+
+        // A JSON use is checked whole before anyone sees it: no pieces, the ordinary call.
+        var (jsonStore, _, _) = World();
+        pieces.Clear();
+        var jsonChat = new StreamingChat((_, _) => throw new InvalidOperationException("a JSON use must not stream"));
+        await Engine(jsonStore, jsonChat).CompleteAsync("content", "content.question-draft", Request(), null, CancellationToken.None, new CompletionOptions(OnText: Collect));
+        Assert.Equal((1, 0), (jsonChat.Whole, pieces.Count));
     }
 
     [Fact]

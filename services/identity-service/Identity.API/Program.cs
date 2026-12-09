@@ -37,6 +37,7 @@ Identity.Application.DataSubjectRequests.DataErasureAssessmentScopePolicy.Billin
 // An account erasure waits for Kurs Yönetimi only where that product is installed.
 Identity.Application.DataSubjectRequests.DataErasureAssessmentScopePolicy.CourseManagementEnabled = builder.Configuration.GetValue("CourseManagement:Enabled", false);
 Identity.Application.DataSubjectRequests.DataErasureAssessmentScopePolicy.LearningEnabled = builder.Configuration.GetValue("Learning:Enabled", false);
+Identity.Application.DataSubjectRequests.DataErasureAssessmentScopePolicy.AiEnabled = builder.Configuration.GetValue("Ai:Enabled", false);
 var migrationOnly = args.Any(argument =>
     string.Equals(argument, "--migrate-only", StringComparison.OrdinalIgnoreCase));
 

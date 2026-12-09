@@ -34,10 +34,12 @@ dönüştürme ve seslendirme kapalı kalır. GPU sunucusu sonradan eklenir (`do
    RELEASE_TAG=<commit> docker compose --env-file .env -p eduivme-production <overlay listesi> run --rm ai-migrations
    RELEASE_TAG=<commit> docker compose --env-file .env -p eduivme-production <overlay listesi> up -d ai-service
    ```
-   `ai-migrations` şemayı kurar (üç migration: `InitialAi`, `JobsEvalsSettings`, `PromptVariants`) ve ilk kullanım alanlarını
-   ekler (`content.question-draft`, `ai.verify.blind-solve`, `ai.verify.grounding`, `ai.moderation`). İkinci çalıştırma hiçbir
+   `ai-migrations` şemayı kurar (dört migration: `InitialAi`, `JobsEvalsSettings`, `PromptVariants`, `Conversations`) ve ilk kullanım
+   alanlarını ekler (`content.question-draft`, `ai.verify.blind-solve`, `ai.verify.grounding`, `ai.moderation`, `learning.tutor`). İkinci çalıştırma hiçbir
    şeyi değiştirmez.
-4. Gateway'i ve içerik servisini yeniden başlat (gateway `Ai__Enabled` alır; içerik servisi `AI_SERVICE_URL` alır).
+4. Gateway'i, içerik servisini, kimlik servisini ve bildirim servisini yeniden başlat (gateway ve kimlik servisi
+   `Ai__Enabled` alır; içerik servisi `AI_SERVICE_URL` alır; bildirim servisi yeni `platform-staff-email` kuyruğunu
+   dinlemeye başlar). Kimlik servisi bundan sonra hesap silmeden önce ai-service'in yanıtını bekler.
 5. systemd dosya listesine `docker-compose.ai.production.yml` eklenir (diğer overlay'ler gibi).
 
 ## 3. Panelde ilk ayarlar (yönetici)
@@ -47,6 +49,8 @@ dönüştürme ve seslendirme kapalı kalır. GPU sunucusu sonradan eklenir (`do
 3. Kullanım alanları: `content.question-draft` için modeli ve "Nerede çalışsın" seçimini doğrulayın.
 4. Kullanım ve maliyet: aylık bütçe (başlangıç 10.000 TL).
 5. İçerik rollerine (yazar, inceleyici, yayımcı) ek izin gerekmez; istemleri görürler.
+6. Konuşmalar ve uyarılar › Ayarlar: uyarı e-postası alıcılarını (her satıra bir adres) ve işaretlenen iletide öğrenciye
+   verilen yanıtı gözden geçirin. Öğrenci sohbeti açılana kadar bu sayfa boş kalır.
 
 ## 4. Doğrulama
 
@@ -58,6 +62,8 @@ dönüştürme ve seslendirme kapalı kalır. GPU sunucusu sonradan eklenir (`do
 
 ## 5. Geri alma
 
+- ai-service uzun süre kapalı kalacaksa kimlik servisi de overlay'siz yeniden başlatılmalıdır; yoksa hesap silme
+  talepleri ai-service'in yanıtını bekler.
 - ai-service'i durdurmak: `docker compose … stop ai-service`. İçerik servisinde soru taslakları "açık değil" olur; başka
   hiçbir işlev etkilenmez (hiçbir servis açılışta ai-service'e bağımlı değildir).
 - Tamamen çıkarmak: `.env`'den `AI_CONNECTION_STRING` ve `AI_SERVICE_URL` kaldırılır, gateway ve içerik servisi yeniden
@@ -68,4 +74,6 @@ dönüştürme ve seslendirme kapalı kalır. GPU sunucusu sonradan eklenir (`do
 ## 6. Sonrası
 
 - GPU sunucusu: `docs/AI_GPU_SERVER_KURULUM.md`; ardından panelde yerel sağlayıcı ve model, `.env`'de işçi adresleri.
-- Öğrenci verisi (D2) hukuk paketi tamamlanmadan hiçbir bulut sağlayıcıya gitmez; bu, kodda kapalıdır.
+- Öğrenci verisi (D2) hukuk paketi tamamlanmadan hiçbir bulut sağlayıcıya gitmez. Bunu açan kurulum anahtarı
+  `Ai__PersonalDataToCloud` compose dosyalarında yoktur (varsayılan kapalı); açıldıktan sonra da kurumun ayarı ve
+  kullanım alanının model listesi izin vermedikçe ve metin gizlenmedikçe hiçbir ileti buluta gitmez.

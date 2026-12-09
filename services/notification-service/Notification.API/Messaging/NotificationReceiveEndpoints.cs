@@ -65,6 +65,8 @@ public static class NotificationReceiveEndpoints
         new("course-management-owner-email", typeof(CourseManagementOwnerEmailConsumer), CourseManagement: true),
         new("site-management-email", typeof(SiteManagementEmailConsumer), SiteManagement: true),
         new("site-management-text", typeof(SiteManagementTextConsumer), SiteManagement: true),
+        // ADR-005 A4: alerts and summaries for the platform's own staff (the Yapay Zekâ section).
+        new("platform-staff-email", typeof(PlatformStaffEmailConsumer)),
         new("push-notification-requested", typeof(PushNotificationRequestedConsumer)),
         new("inbox-notifications-requested", typeof(InboxNotificationsRequestedConsumer)),
         new("notification-privacy-erasure-assessment", typeof(NotificationErasureAssessmentRequestedConsumer)),

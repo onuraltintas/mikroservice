@@ -310,6 +310,10 @@ export class SidebarComponent {
             icon: '<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M7.5 8.25h9m-9 3.75h6m-9 8.25 3.75-3.75H18a2.25 2.25 0 0 0 2.25-2.25V6A2.25 2.25 0 0 0 18 3.75H6A2.25 2.25 0 0 0 3.75 6v14.25Z" /></svg>'
           },
           {
+            label: 'Konuşmalar ve uyarılar', route: '/dashboard/yapay-zeka/konusmalar', permissions: aiEditors,
+            icon: '<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 3.75h.008v.008H12v-.008Z" /></svg>'
+          },
+          {
             label: 'Sağlayıcılar ve modeller', route: '/dashboard/yapay-zeka/modeller', permissions: [ADMIN_PERMISSIONS.aiManage], role: 'SystemAdmin',
             icon: '<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M5.25 14.25h13.5m-13.5 0a3 3 0 0 1-3-3m3 3a3 3 0 0 0-3 3m16.5-3a3 3 0 0 0 3-3m-3 3a3 3 0 0 1 3 3m-19.5-6a3 3 0 0 1 3-3h13.5a3 3 0 0 1 3 3m-19.5 6a3 3 0 0 0 3 3h13.5a3 3 0 0 0 3-3m-3-6h.008v.008h-.008v-.008Zm0 6h.008v.008h-.008v-.008Z" /></svg>'
           },

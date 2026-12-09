@@ -1,5 +1,6 @@
 using Ai.Application;
 using EduPlatform.Shared.Contracts.Events;
+using EduPlatform.Shared.Contracts.Events.Privacy;
 using MassTransit;
 
 namespace Ai.API;
@@ -89,26 +90,115 @@ public sealed class BusJobEvents(IPublishEndpoint bus) : IJobEvents
         : bus.Publish(new AiJobFailedV1(job.Id, job.CallerService, job.UseKey, job.CorrelationId, job.ErrorCode ?? "Ai.JobError", job.FinishedAt ?? DateTimeOffset.UtcNow), cancellationToken);
 }
 
-public static class AiJobEventsRegistration
+/// <summary>Decision 5: the alert e-mail is laid out and sent by notification-service; this service only says to whom and what.</summary>
+public sealed class BusStaffMail(IPublishEndpoint bus) : IStaffMail
 {
-    /// <summary>With RabbitMQ configured, finished jobs are announced on the bus; without it (local runs, tests) callers read the feed.</summary>
-    public static IServiceCollection AddAiJobEvents(this IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
+    public Task SendAsync(Guid alertId, string recipient, string subject, string title, IReadOnlyList<string> paragraphs, CancellationToken cancellationToken)
+    {
+        // One e-mail per alert and recipient, however often the event is delivered.
+        var id = new Guid(System.Security.Cryptography.MD5.HashData(System.Text.Encoding.UTF8.GetBytes($"{alertId:N}|{recipient.ToLowerInvariant()}")));
+        return bus.Publish(new PlatformStaffEmailRequestedV1(id, recipient, subject, title, paragraphs, "Yapay Zekâ"), publish => publish.MessageId = id, cancellationToken);
+    }
+}
+
+/// <summary>
+/// ADR-005 A4: ai-service in the account-erasure chain (like every service that keeps a person's data). Identity asks first
+/// and then orders the erasure. Conversations go at once, whatever the deletion switch and postponements say (decision 6).
+/// </summary>
+public sealed class AiErasureAssessmentConsumer(IAiConversations conversations, TimeProvider clock) : IConsumer<PersonalDataErasureAssessmentRequestedV1>
+{
+    public const string ServiceName = "Ai";
+
+    public async Task Consume(ConsumeContext<PersonalDataErasureAssessmentRequestedV1> context)
+    {
+        if (context.Message.Scope != PersonalDataScope.Account) return;
+        var count = await conversations.CountOfSubjectAsync(context.Message.SubjectUserId, context.CancellationToken);
+        var completion = new PersonalDataErasureAssessmentCompletedV1(Guid.NewGuid(), context.Message.RequestId, context.Message.SubjectUserId, ServiceName, CanProceed: true,
+            HasActiveLegalHold: false, AssignmentCount: 0, AttachmentCount: 0, ExamResultCount: 0, GoalCount: 0, SessionCount: count, AgreementCount: 0, clock.GetUtcNow().UtcDateTime,
+            new Dictionary<string, int> { ["Conversations"] = count });
+        await context.Publish(completion, publish =>
+        {
+            publish.MessageId = completion.EventId;
+            publish.CorrelationId = context.Message.RequestId;
+        }, context.CancellationToken);
+    }
+}
+
+public sealed class AiErasureExecutionConsumer(IAiConversations conversations, TimeProvider clock) : IConsumer<PersonalDataErasureExecutionRequestedV1>
+{
+    public async Task Consume(ConsumeContext<PersonalDataErasureExecutionRequestedV1> context)
+    {
+        if (context.Message.Scope != PersonalDataScope.Account) return;
+        var deleted = await conversations.EraseSubjectAsync(context.Message.SubjectUserId, context.CancellationToken);
+        var completion = new PersonalDataErasureExecutionCompletedV1(Guid.NewGuid(), context.Message.RequestId, AiErasureAssessmentConsumer.ServiceName, deleted, clock.GetUtcNow().UtcDateTime);
+        await context.Publish(completion, publish =>
+        {
+            publish.MessageId = completion.EventId;
+            publish.CorrelationId = context.Message.RequestId;
+        }, context.CancellationToken);
+    }
+}
+
+/// <summary>Once a day: deletes what is due, writes the weekly summary, and sends the alert e-mails that are waiting (every few minutes).</summary>
+public sealed class AiRetentionWorker(IServiceScopeFactory scopes, ILogger<AiRetentionWorker> logger) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        var lastSweep = DateTimeOffset.MinValue;
+        await Task.Delay(TimeSpan.FromSeconds(20), stoppingToken).ContinueWith(_ => { }, TaskScheduler.Default);
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            try
+            {
+                await using var scope = scopes.CreateAsyncScope();
+                var conversations = scope.ServiceProvider.GetRequiredService<IAiConversations>();
+                if (DateTimeOffset.UtcNow - lastSweep >= TimeSpan.FromHours(24))
+                {
+                    await conversations.SweepAsync(stoppingToken);
+                    lastSweep = DateTimeOffset.UtcNow;
+                }
+                await conversations.MailAlertsAsync(stoppingToken);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { return; }
+            catch (Exception exception)
+            {
+                logger.LogError(exception, "The AI retention worker hit an error; it retries shortly");
+            }
+            await Task.Delay(TimeSpan.FromMinutes(2), stoppingToken).ContinueWith(_ => { }, TaskScheduler.Default);
+        }
+    }
+}
+
+public static class AiMessagingRegistration
+{
+    /// <summary>
+    /// RabbitMQ where it is configured (always in production: the erasure chain and job events depend on it); otherwise an
+    /// in-memory bus, so local runs and tests behave the same without a broker.
+    /// </summary>
+    public static IServiceCollection AddAiMessaging(this IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
     {
         var host = Environment.GetEnvironmentVariable("RABBITMQ_HOST") ?? configuration["RabbitMQ:Host"];
         var user = Environment.GetEnvironmentVariable("RABBITMQ_DEFAULT_USER") ?? configuration["RabbitMQ:Username"];
         var password = Environment.GetEnvironmentVariable("RABBITMQ_DEFAULT_PASS") ?? configuration["RabbitMQ:Password"];
-        if (string.IsNullOrWhiteSpace(host) || string.IsNullOrWhiteSpace(user) || string.IsNullOrWhiteSpace(password))
+        var useRabbitMq = !string.IsNullOrWhiteSpace(host) && !string.IsNullOrWhiteSpace(user) && !string.IsNullOrWhiteSpace(password);
+        if (environment.IsProduction() && !useRabbitMq) throw new InvalidOperationException("Production AI service needs RabbitMQ for job events and the account-erasure chain.");
+        services.AddMassTransit(bus =>
         {
-            if (environment.IsProduction()) throw new InvalidOperationException("Production AI job events require RabbitMQ host and credentials.");
-            services.AddScoped<IJobEvents, NoJobEvents>();
-            return services;
-        }
-        services.AddMassTransit(bus => bus.UsingRabbitMq((_, rabbit) => rabbit.Host(host, "/", settings =>
-        {
-            settings.Username(user);
-            settings.Password(password);
-        })));
+            bus.AddConsumer<AiErasureAssessmentConsumer>();
+            bus.AddConsumer<AiErasureExecutionConsumer>();
+            bus.AddConfigureEndpointsCallback((_, _, endpoint) =>
+                endpoint.UseMessageRetry(retry => retry.Exponential(5, TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(1), TimeSpan.FromSeconds(5))));
+            if (useRabbitMq)
+                bus.UsingRabbitMq((context, rabbit) =>
+                {
+                    rabbit.Host(host!, "/", settings => { settings.Username(user!); settings.Password(password!); });
+                    rabbit.ConfigureEndpoints(context);
+                });
+            else
+                bus.UsingInMemory((context, memory) => memory.ConfigureEndpoints(context));
+        });
         services.AddScoped<IJobEvents, BusJobEvents>();
+        services.AddScoped<IStaffMail, BusStaffMail>();
         return services;
     }
 }

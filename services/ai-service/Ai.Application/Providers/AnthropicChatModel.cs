@@ -8,7 +8,7 @@ namespace Ai.Application.Providers;
 /// https://api.anthropic.com/v1. A long system text is marked for the prompt cache when the model has one, so
 /// repeated calls with the same source pay the cached price (ai_teach `IstemDuzeni`: the shared part goes first).
 /// </summary>
-public sealed class AnthropicChatModel(HttpClient http) : IChatModel
+public sealed class AnthropicChatModel(HttpClient http) : IStreamingChatModel
 {
     public const string ApiVersion = "2023-06-01";
     /// <summary>Shorter system texts are not worth a cache entry.</summary>
@@ -34,6 +34,43 @@ public sealed class AnthropicChatModel(HttpClient http) : IChatModel
         // Anthropic counts fresh, cache-written and cache-read input separately; the ledger keeps the total and the cached part.
         var input = ProviderHttp.Int(usage?["input_tokens"]) + ProviderHttp.Int(usage?["cache_creation_input_tokens"]) + cached;
         return new ChatResult(text, input, ProviderHttp.Int(usage?["output_tokens"]), cached, ProviderHttp.Str(json["model"]));
+    }
+
+    public async Task<ChatResult> StreamAsync(ProviderConnection connection, ChatRequest request, Func<string, ValueTask> onText, CancellationToken cancellationToken)
+    {
+        var body = BuildBody(request);
+        body["stream"] = true;
+        var text = new System.Text.StringBuilder();
+        int input = 0, output = 0, cached = 0;
+        string? model = null;
+        await ProviderHttp.StreamAsync(http, $"{connection.BaseUrl.TrimEnd('/')}/messages", body, headers =>
+        {
+            headers.Add("x-api-key", connection.ApiKey ?? "");
+            headers.Add("anthropic-version", ApiVersion);
+        }, async (_, json) =>
+        {
+            switch (ProviderHttp.Str(json["type"]))
+            {
+                case "message_start":
+                    var usage = json["message"]?["usage"];
+                    cached = ProviderHttp.Int(usage?["cache_read_input_tokens"]);
+                    input = ProviderHttp.Int(usage?["input_tokens"]) + ProviderHttp.Int(usage?["cache_creation_input_tokens"]) + cached;
+                    model = ProviderHttp.Str(json["message"]?["model"]);
+                    break;
+                case "content_block_delta" when ProviderHttp.Str(json["delta"]?["type"]) == "text_delta" && ProviderHttp.Str(json["delta"]?["text"]) is { Length: > 0 } piece:
+                    text.Append(piece);
+                    await onText(piece);
+                    break;
+                case "message_delta":
+                    // The count so far; the last one is the total.
+                    output = Math.Max(output, ProviderHttp.Int(json["usage"]?["output_tokens"]));
+                    break;
+                case "error":
+                    throw new ChatModelException("Ai.ProviderError", $"Sağlayıcı akış sırasında hata bildirdi: {ProviderHttp.Str(json["error"]?["type"])}");
+            }
+        }, cancellationToken);
+        if (string.IsNullOrWhiteSpace(text.ToString())) throw new ChatModelException("Ai.ProviderEmpty", "Sağlayıcı boş yanıt döndürdü.");
+        return new ChatResult(text.ToString(), input, output, cached, model);
     }
 
     public static JsonObject BuildBody(ChatRequest request)

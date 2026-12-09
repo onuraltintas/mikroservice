@@ -128,6 +128,44 @@ public sealed class AiSettings
     public DateTimeOffset UpdatedAt { get; private set; }
     public Guid? UpdatedBy { get; private set; }
 
+    // ----- A4: conversations -----
+
+    /// <summary>Decision 6: the admin can switch the deletion of conversations off (with a reason). Account erasure ignores this.</summary>
+    public bool RetentionEnabled { get; private set; } = true;
+    /// <summary>
+    /// Decision 3: students who are not in an institution. False keeps their own words on our own server. The
+    /// deployment's switch (the legal package) must be on as well before anything goes to a cloud.
+    /// </summary>
+    public bool StudentTextToCloud { get; private set; }
+    /// <summary>Who is e-mailed about moderation alerts and the weekly deletion summary: one address a line.</summary>
+    public string AlertEmails { get; private set; } = "";
+    /// <summary>What a student is told when moderation stops a message (self-harm, violence, abuse) instead of a model's answer.</summary>
+    public string SafeReply { get; private set; } = DefaultSafeReply;
+    public DateTimeOffset? LastDigestAt { get; private set; }
+
+    /// <summary>A row saved before this setting existed has an empty text: the default applies.</summary>
+    public string SafeReplyText => string.IsNullOrWhiteSpace(SafeReply) ? DefaultSafeReply : SafeReply;
+
+    public const string DefaultSafeReply = "Yazdıkların beni düşündürdü ve senin için önemli olduğunu görüyorum. Bu konuda sana en iyi yardımı güvendiğin bir yetişkin verebilir: " +
+        "ailenden biri, öğretmenin ya da okulundaki rehber öğretmen. Hemen biriyle konuşmak istersen ALO 183'ü (ücretsiz, günün her saati), acil bir durumda 112'yi arayabilirsin. " +
+        "Ders çalışmaya döndüğünde buradayım.";
+
+    public IReadOnlyList<string> AlertEmailList => AlertEmails.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    public void ChangeConversations(bool studentTextToCloud, string? alertEmails, string? safeReply, Guid? by, DateTimeOffset now)
+    {
+        var emails = (alertEmails ?? "").Replace("\r", "").Replace(',', '\n').Replace(';', '\n').Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct().ToList();
+        if (emails.Count > 20 || emails.Any(email => email.Length > 160 || !email.Contains('@') || email.Contains(' ')))
+            throw AiProblem.Invalid("Ai.SettingsEmails", "Uyarı alıcıları geçerli e-posta adresleri olmalı (en çok 20).");
+        safeReply = (safeReply ?? "").Trim();
+        if (safeReply.Length is 0 or > 1500) throw AiProblem.Invalid("Ai.SettingsSafeReply", "Güvenli yanıt metni 1–1500 karakter olmalı.");
+        (StudentTextToCloud, AlertEmails, SafeReply, UpdatedBy, UpdatedAt) = (studentTextToCloud, string.Join("\n", emails), safeReply, by, now);
+    }
+
+    public void SwitchRetention(bool enabled, Guid? by, DateTimeOffset now) => (RetentionEnabled, UpdatedBy, UpdatedAt) = (enabled, by, now);
+
+    public void DigestSent(DateTimeOffset now) => LastDigestAt = now;
+
     public static AiSettings Default(decimal monthlyApiBudget) =>
         new() { Id = SingleId, MonthlyApiBudget = monthlyApiBudget, LocalQueueLimit = 4, JobConcurrency = 2 };
 

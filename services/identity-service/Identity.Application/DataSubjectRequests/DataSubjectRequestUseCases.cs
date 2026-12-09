@@ -106,15 +106,19 @@ public static class DataErasureAssessmentScopePolicy
     /// <summary>ADR-004 L1.9: maxöğren (learning-service) is asked only where the deployment runs it (<c>Learning:Enabled</c>).</summary>
     public static bool LearningEnabled { get; set; }
 
-    public static IReadOnlyList<string> RequiredServices(PersonalDataScope scope) => RequiredServices(scope, BillingEnabled, CourseManagementEnabled, LearningEnabled);
+    /// <summary>ADR-005 A4: ai-service keeps students' conversations; it is asked only where the deployment runs it (<c>Ai:Enabled</c>).</summary>
+    public static bool AiEnabled { get; set; }
+
+    public static IReadOnlyList<string> RequiredServices(PersonalDataScope scope) => RequiredServices(scope, BillingEnabled, CourseManagementEnabled, LearningEnabled, AiEnabled);
 
     public static IReadOnlyList<string> RequiredServices(PersonalDataScope scope, bool billingEnabled, bool courseManagementEnabled = true,
-        bool learningEnabled = false) => scope switch
+        bool learningEnabled = false, bool aiEnabled = false) => scope switch
     {
         // A product-only request leaves the account, and so its payments and subscriptions, in place: billing is not asked.
         PersonalDataScope.Account => new[] { "Coaching", "Notification", "SpeedReading" }
             .Concat(courseManagementEnabled ? ["CourseManagement"] : Array.Empty<string>())
             .Concat(learningEnabled ? ["Learning"] : Array.Empty<string>())
+            .Concat(aiEnabled ? ["Ai"] : Array.Empty<string>())
             .Concat(billingEnabled ? ["Billing"] : Array.Empty<string>()).ToArray(),
         PersonalDataScope.Coaching => ["Coaching"],
         PersonalDataScope.SpeedReading => ["SpeedReading"],

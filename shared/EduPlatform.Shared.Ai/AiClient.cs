@@ -114,6 +114,34 @@ public interface IAiTools
     Task<AiModerationResult> ModerateAsync(string text, CancellationToken cancellationToken);
 }
 
+/// <param name="Blocked">Moderation stopped the message: <paramref name="Reply"/> is a safe text for the student, no model was asked.</param>
+/// <param name="Categories">kendine-zarar, siddet, istismar, kufur, kisisel-bilgi.</param>
+public sealed record AiChatReply(Guid ConversationId, Guid MessageId, string Reply, bool Blocked, IReadOnlyList<string> Categories, string? Model, string? Hosting, bool SentMasked);
+
+/// <summary>
+/// ADR-005 A4: a student's conversation with a model. ai-service keeps the words (90 days, a year when flagged), masks
+/// them for editors and cloud models, moderates each message and erases everything with the account. The caller shows
+/// the reply; when <see cref="AiChatReply.Blocked"/> is true it shows the safe text as it is.
+/// </summary>
+public interface IAiChat
+{
+    /// <param name="subjectUserId">The student's account id: what the erasure chain deletes by.</param>
+    Task<Guid> StartAsync(string useKey, Guid subjectUserId, Guid? institutionId, CancellationToken cancellationToken);
+    /// <param name="variables">The job's own variables (topic, level…); history and message are filled by ai-service.</param>
+    /// <param name="maskTerms">What only you know to be personal: the student's name and surname, school, city.</param>
+    Task<AiChatReply> SayAsync(Guid conversationId, string text, IReadOnlyDictionary<string, string>? variables, IReadOnlyList<string>? maskTerms, CancellationToken cancellationToken,
+        AiRoute? route = null);
+    /// <summary>
+    /// The same as <see cref="SayAsync"/>, but <paramref name="onText"/> gets the reply piece by piece as the model writes
+    /// it. A stopped message has no pieces: show <see cref="AiChatReply.Reply"/> of the result. A reply that breaks off
+    /// half way throws <see cref="AiClientException"/> (Ai.StreamBroken): drop what was shown and offer "try again".
+    /// </summary>
+    Task<AiChatReply> SayStreamingAsync(Guid conversationId, string text, IReadOnlyDictionary<string, string>? variables, IReadOnlyList<string>? maskTerms,
+        Func<string, ValueTask> onText, CancellationToken cancellationToken, AiRoute? route = null);
+    /// <summary>A use's answer piece by piece (not for JSON uses: their answer comes whole at the end).</summary>
+    Task<AiResponse> StreamAsync(string useKey, AiRequest request, Func<string, ValueTask> onText, CancellationToken cancellationToken);
+}
+
 /// <summary>ai-service refused the request or no model could answer; <see cref="Code"/> is ai-service's stable code.</summary>
 public sealed class AiClientException(string code, string message, int status) : Exception(message)
 {
@@ -161,7 +189,7 @@ public sealed class AiClientOptions
     public TimeSpan Timeout { get; set; } = TimeSpan.FromMinutes(5);
 }
 
-public sealed class AiClient(HttpClient http, IConfiguration configuration, AiClientOptions options) : IAiClient, IAiTools
+public sealed class AiClient(HttpClient http, IConfiguration configuration, AiClientOptions options) : IAiClient, IAiTools, IAiChat
 {
     public const string ServiceKeyHeader = "X-Internal-Service-Key";
     public const string CallerHeader = "X-Caller-Service";
@@ -236,6 +264,58 @@ public sealed class AiClient(HttpClient http, IConfiguration configuration, AiCl
     public Task<AiModerationResult> ModerateAsync(string text, CancellationToken cancellationToken) =>
         ReadAsync<AiModerationResult>(HttpMethod.Post, "moderate", new { text }, cancellationToken);
 
+    public async Task<Guid> StartAsync(string useKey, Guid subjectUserId, Guid? institutionId, CancellationToken cancellationToken) =>
+        (await ReadAsync<Started>(HttpMethod.Post, "conversations", new { useKey, subjectUserId, institutionId }, cancellationToken)).Id;
+
+    public Task<AiChatReply> SayAsync(Guid conversationId, string text, IReadOnlyDictionary<string, string>? variables, IReadOnlyList<string>? maskTerms,
+        CancellationToken cancellationToken, AiRoute? route = null) =>
+        ReadAsync<AiChatReply>(HttpMethod.Post, $"conversations/{conversationId}/messages", new { text, variables, maskTerms, route }, cancellationToken);
+
+    public Task<AiChatReply> SayStreamingAsync(Guid conversationId, string text, IReadOnlyDictionary<string, string>? variables, IReadOnlyList<string>? maskTerms,
+        Func<string, ValueTask> onText, CancellationToken cancellationToken, AiRoute? route = null) =>
+        ReadStreamAsync<AiChatReply>($"conversations/{conversationId}/messages/stream", new { text, variables, maskTerms, route }, onText, cancellationToken);
+
+    public Task<AiResponse> StreamAsync(string useKey, AiRequest request, Func<string, ValueTask> onText, CancellationToken cancellationToken) =>
+        ReadStreamAsync<AiResponse>($"uses/{Uri.EscapeDataString(useKey)}/stream", request, onText, cancellationToken);
+
+    /// <summary>Reads ai-service's server-sent events: "delta" {text}, then "done" with the result, or "error" {code, detail}.</summary>
+    private async Task<T> ReadStreamAsync<T>(string path, object body, Func<string, ValueTask> onText, CancellationToken cancellationToken)
+    {
+        using var response = await SendAsync(HttpMethod.Post, path, body, cancellationToken, streaming: true);
+        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+        using var reader = new StreamReader(stream);
+        string? name = null;
+        try
+        {
+            while (await reader.ReadLineAsync(cancellationToken) is { } line)
+            {
+                if (line.StartsWith("event:", StringComparison.Ordinal)) { name = line[6..].Trim(); continue; }
+                if (!line.StartsWith("data:", StringComparison.Ordinal)) continue;
+                var data = line[5..].Trim();
+                switch (name)
+                {
+                    case "delta":
+                        using (var piece = JsonDocument.Parse(data))
+                            if (piece.RootElement.TryGetProperty("text", out var text) && text.GetString() is { Length: > 0 } value) await onText(value);
+                        break;
+                    case "done":
+                        return JsonSerializer.Deserialize<T>(data, Json) ?? throw new AiClientException("Ai.Unreadable", "Yapay zekâ servisinin yanıtı okunamadı.", 502);
+                    case "error":
+                        using (var problem = JsonDocument.Parse(data))
+                            throw new AiClientException(problem.RootElement.TryGetProperty("code", out var code) ? code.GetString() ?? "Ai.Failed" : "Ai.Failed",
+                                problem.RootElement.TryGetProperty("detail", out var detail) ? detail.GetString() ?? "" : "", 502);
+                }
+            }
+        }
+        catch (Exception exception) when (exception is IOException or HttpRequestException or JsonException)
+        {
+            throw new AiClientException("Ai.StreamBroken", "Yanıt yarıda kesildi; yeniden deneyin.", 502);
+        }
+        throw new AiClientException("Ai.StreamBroken", "Yanıt yarıda kesildi; yeniden deneyin.", 502);
+    }
+
+    private sealed record Started(Guid Id);
+
     private sealed record Embeddings(IReadOnlyList<float[]> Vectors);
 
     private async Task<T> ReadAsync<T>(HttpMethod method, string path, object? body, CancellationToken cancellationToken, string? idempotencyKey = null)
@@ -245,7 +325,8 @@ public sealed class AiClient(HttpClient http, IConfiguration configuration, AiCl
             ?? throw new AiClientException("Ai.Unreadable", "Yapay zekâ servisinin yanıtı okunamadı.", 502);
     }
 
-    private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, object? body, CancellationToken cancellationToken, string? idempotencyKey = null)
+    private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, object? body, CancellationToken cancellationToken, string? idempotencyKey = null,
+        bool streaming = false)
     {
         if (!Enabled) throw new AiClientException("Ai.NotConfigured", "Yapay zekâ servisi bu ortamda açık değil.", 503);
         var baseAddress = BaseAddress!;
@@ -261,7 +342,8 @@ public sealed class AiClient(HttpClient http, IConfiguration configuration, AiCl
         HttpResponseMessage response;
         try
         {
-            response = await http.SendAsync(message, timeout.Token);
+            // The timeout covers the wait for the first byte; a streamed answer is then read under the caller's own token.
+            response = await http.SendAsync(message, streaming ? HttpCompletionOption.ResponseHeadersRead : HttpCompletionOption.ResponseContentRead, timeout.Token);
         }
         catch (HttpRequestException)
         {
@@ -310,6 +392,7 @@ public static class AiClientRegistration
         services.TryAddSingleton(options);
         services.AddHttpClient<IAiClient, AiClient>(client => client.Timeout = Timeout.InfiniteTimeSpan);
         services.AddHttpClient<IAiTools, AiClient>(client => client.Timeout = Timeout.InfiniteTimeSpan);
+        services.AddHttpClient<IAiChat, AiClient>(client => client.Timeout = Timeout.InfiniteTimeSpan);
         return services;
     }
 }
