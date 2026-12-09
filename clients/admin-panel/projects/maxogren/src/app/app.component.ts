@@ -32,7 +32,7 @@ import { ThemeService } from './theme';
       }
       <button type="button" class="ghost" (click)="theme.toggle()" [attr.aria-pressed]="theme.dark()">{{ theme.dark() ? 'Açık tema' : 'Koyu tema' }}</button>
       @if (session.signedIn()) {
-        <span class="who">{{ session.name() }}</span>
+        <a class="who" routerLink="/profilim" routerLinkActive="active" ariaCurrentWhenActive="page">{{ session.name() || 'Profilim' }}</a>
         <button type="button" class="ghost" (click)="logout()">Çıkış</button>
       }
     </header>

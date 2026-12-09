@@ -94,3 +94,5 @@ label { display: grid; gap: 6px; font-weight: 500; }
 .bar .bell:hover, .bar .bell.active { background: var(--ds-nav); }
 .bar .bell .count { position: absolute; top: 4px; right: 2px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px;
   font-size: 12px; font-weight: 700; line-height: 18px; text-align: center; background: var(--ds-accent); color: var(--ds-on-accent); }
+.bar a.who { text-decoration: none; padding: 10px 8px; border-radius: var(--ds-radius-control); min-height: 44px; display: inline-flex; align-items: center; }
+.bar a.who:hover, .bar a.who.active { background: var(--ds-nav); color: var(--ds-text); }

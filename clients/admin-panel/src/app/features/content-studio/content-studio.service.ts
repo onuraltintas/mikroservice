@@ -69,6 +69,7 @@ export interface MediaJob {
   assetId: string; status: 'Queued' | 'Running' | 'Done' | 'Failed'; attempts: number; error: string | null; durationSeconds: number | null;
   renditions: string[]; createdAt: string; finishedAt: string | null; hlsUrl: string | null;
 }
+export interface ItemDiscrimination { contentId: string; answered: number; groupSize: number; upper: number | null; lower: number | null; index: number | null; label: string }
 export interface ItemStatistic { versionNo: number; attempts: number; difficulty: number | null; correctCount: number; manualCount: number;
   meanSeconds: number | null; choiceCounts: Record<string, number>; updatedAt: string }
 export type ItemAction = 'submit' | 'request-changes' | 'approve' | 'publish' | 'new-draft' | 'retire';
@@ -172,6 +173,8 @@ export class ContentStudioService {
     route?: string | null }) {
     return this.http.post<{ model: string; hosting?: string | null; cost?: number | null; drafts: { title: string; body: Record<string, unknown>; issues: string[] }[] }>(`${this.root}/ai/question-drafts`, body);
   }
+  /** ADR-004 L5.3: the upper–lower group discrimination index from maxöğren's tests (needs Learning.Manage). */
+  discrimination(id: string) { return this.http.get<ItemDiscrimination>(`${environment.apiUrl}/learning/v1/editor/items/${id}/discrimination`); }
   statistics(id: string) { return this.http.get<ItemStatistic[]>(`${this.root}/items/${id}/statistics`); }
   mediaJob(assetId: string) { return this.http.get<MediaJob>(`${this.root}/assets/${assetId}/media-job`); }
   retryMedia(assetId: string) { return this.http.post<MediaJob>(`${this.root}/assets/${assetId}/media-job/retry`, {}); }

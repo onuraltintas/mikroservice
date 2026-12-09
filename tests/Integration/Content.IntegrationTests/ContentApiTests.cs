@@ -190,6 +190,15 @@ public sealed class ContentApiTests : IAsyncLifetime
         Assert.Equal("Teacher", library.GetProperty("library").GetProperty("ownerType").GetString());
         Assert.Equal(libraryId, (await Json(await teacher.GetAsync("/api/content/v1/teacher/library"), HttpStatusCode.OK)).GetProperty("library").GetProperty("id").GetGuid());
 
+        // Pictures and PDFs go to the teacher's own library; anything else is refused; another teacher cannot open the file.
+        var picture = await Json(await teacher.PostAsync("/api/content/v1/teacher/assets", Upload(Png(7), "sekil.png")), HttpStatusCode.Created);
+        Assert.Equal(libraryId, picture.GetProperty("libraryId").GetGuid());
+        Assert.Contains("Content.TeacherAssetType", await (await teacher.PostAsync("/api/content/v1/teacher/assets",
+            Upload("not a picture"u8.ToArray(), "notlar.txt"))).Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.OK, (await teacher.GetAsync($"/api/content/v1/teacher/assets/{picture.GetProperty("id").GetGuid()}/file")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync($"/api/content/v1/teacher/assets/{picture.GetProperty("id").GetGuid()}/file")).StatusCode);
+        Assert.True((await Json(await teacher.GetAsync("/api/content/v1/teacher/library"), HttpStatusCode.OK)).GetProperty("bytes").GetInt64() > 0);
+
         // The library the request names does not matter: the item goes to the teacher's own.
         var created = await Json(await teacher.PostAsJsonAsync("/api/content/v1/teacher/items", new
         {
