@@ -17,6 +17,7 @@ import { ThemeService } from './theme';
           <a routerLink="/raporlarim" routerLinkActive="active" ariaCurrentWhenActive="page">Raporlarım</a>
           <a routerLink="/takibimdekiler" routerLinkActive="active" ariaCurrentWhenActive="page">Takibimdekiler</a>
           <a routerLink="/velim" routerLinkActive="active" ariaCurrentWhenActive="page">Velim</a>
+          <a routerLink="/paketlerim" routerLinkActive="active" ariaCurrentWhenActive="page">Paketlerim</a>
         </nav>
       }
       <span class="spacer"></span>
