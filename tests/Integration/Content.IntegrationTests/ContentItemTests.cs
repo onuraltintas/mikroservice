@@ -6,7 +6,7 @@ namespace Content.IntegrationTests;
 /// <summary>
 /// A content item keeps its id for ever; each change is a numbered version. One version is open at a time, published
 /// versions never change, and the body hash does not depend on key order (plan, "Domain modeli", "Sürüm politikası").
-/// The lifecycle is the same for every type, so these tests use a document (no body rules); question rules are in
+/// The lifecycle is the same for every type, so these tests use a document (its only rule, F3: a file); question rules are in
 /// <see cref="QuestionItemTests"/>.
 /// </summary>
 public sealed class ContentItemTests
@@ -15,7 +15,7 @@ public sealed class ContentItemTests
     private static readonly Guid Author = Guid.NewGuid();
     private static readonly Guid Reviewer = Guid.NewGuid();
 
-    private static ContentItem NewQuestion(string body = """{"stem":"2+2=?","choices":["3","4"]}""") =>
+    private static ContentItem NewQuestion(string body = """{"assetId":"11111111-1111-4111-8111-111111111111","stem":"2+2=?","choices":["3","4"]}""") =>
         ContentItem.Create(Guid.NewGuid(), ContentType.Document, "Toplama", 1, body, Author, Now);
 
     private static ContentItem Published()
@@ -44,8 +44,8 @@ public sealed class ContentItemTests
     [Fact]
     public void The_hash_is_the_same_whatever_the_key_order()
     {
-        var a = NewQuestion("""{"stem":"x","choices":[{"id":"a","text":"1"}]}""");
-        var b = NewQuestion("""{ "choices": [ { "text": "1", "id": "a" } ], "stem": "x" }""");
+        var a = NewQuestion("""{"assetId":"11111111-1111-4111-8111-111111111111","stem":"x","choices":[{"id":"a","text":"1"}]}""");
+        var b = NewQuestion("""{ "assetId":"11111111-1111-4111-8111-111111111111", "choices": [ { "text": "1", "id": "a" } ], "stem": "x" }""");
 
         Assert.Equal(a.Versions[0].Body, b.Versions[0].Body);
         Assert.Equal(a.Versions[0].ContentHash, b.Versions[0].ContentHash);
@@ -70,9 +70,9 @@ public sealed class ContentItemTests
         Assert.Throws<BusinessRuleException>(() => item.Publish(Author, Now));
 
         item.SubmitForReview(Author, Now);
-        Assert.Throws<BusinessRuleException>(() => item.EditDraft(1, """{"stem":"y"}""", Author, Now));
+        Assert.Throws<BusinessRuleException>(() => item.EditDraft(1, """{"assetId":"11111111-1111-4111-8111-111111111111","stem":"y"}""", Author, Now));
         item.RequestChanges(Reviewer, "Kökü netleştirin.", Now);
-        item.EditDraft(1, """{"stem":"y"}""", Author, Now);
+        item.EditDraft(1, """{"assetId":"11111111-1111-4111-8111-111111111111","stem":"y"}""", Author, Now);
         item.SubmitForReview(Author, Now);
         item.Approve(Reviewer, false, null, Now);
         var published = item.Publish(Author, Now);
@@ -81,7 +81,7 @@ public sealed class ContentItemTests
         Assert.Equal(1, item.PublishedVersionNo);
         Assert.Equal(Author, published.PublishedBy);
         Assert.Null(item.OpenVersion);
-        Assert.Throws<BusinessRuleException>(() => item.EditDraft(1, """{"stem":"z"}""", Author, Now));
+        Assert.Throws<BusinessRuleException>(() => item.EditDraft(1, """{"assetId":"11111111-1111-4111-8111-111111111111","stem":"z"}""", Author, Now));
     }
 
     [Fact]
@@ -95,7 +95,7 @@ public sealed class ContentItemTests
         Assert.Equal(first.Body, draft.Body);
         Assert.Throws<BusinessRuleException>(() => item.StartNewDraft(Author, Now));
 
-        item.EditDraft(1, """{"stem":"2+2=?","choices":["4","5"]}""", Author, Now);
+        item.EditDraft(1, """{"assetId":"11111111-1111-4111-8111-111111111111","stem":"2+2=?","choices":["4","5"]}""", Author, Now);
         Assert.Equal(1, item.PublishedVersionNo);
         item.SubmitForReview(Author, Now);
         item.Approve(Reviewer, false, null, Now);
@@ -169,7 +169,7 @@ public sealed class ContentItemTests
     public void A_colleague_who_edited_the_draft_cannot_approve_it_either_and_a_one_person_team_can_allow_it()
     {
         var item = NewQuestion();
-        item.EditDraft(1, """{"stem":"3+3=?"}""", Reviewer, Now);
+        item.EditDraft(1, """{"assetId":"11111111-1111-4111-8111-111111111111","stem":"3+3=?"}""", Reviewer, Now);
         item.SubmitForReview(Author, Now);
         Assert.Equal("Content.SelfReview", Assert.Throws<BusinessRuleException>(() => item.Approve(Reviewer, false, null, Now)).Code);
         item.Approve(Author, allowSelfApproval: true, null, Now);
