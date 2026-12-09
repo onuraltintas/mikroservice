@@ -1,0 +1,48 @@
+using System.Text.Json;
+
+namespace Learning.Application;
+
+// What maxöğren reads from the other services. Only the shapes it uses; the owners keep the data (ADR-004 3).
+
+/// <summary>A published content item on a topic (content service, /internal/content/v1/topics/{id}/items).</summary>
+public sealed record ContentTopicItem(Guid ContentId, int VersionNo, string Type, string Title, string? Purpose, int? Difficulty,
+    int? EstimatedSeconds, Guid? PrimaryOutcomeId, DateTime UpdatedAt);
+
+public sealed record ContentTopicSummary(Guid TopicId, IReadOnlyDictionary<string, int> Counts);
+
+/// <summary>A published version without its answer key.</summary>
+public sealed record ContentDelivery(Guid ContentId, int VersionNo, string Type, string Title, JsonElement Body);
+
+public sealed record ContentMediaLink(Guid AssetId, string Kind, string Url, string MediaType, DateTime ExpiresAt);
+
+public sealed record ContentMedia(Guid ContentId, int VersionNo, IReadOnlyList<ContentMediaLink> Assets);
+
+/// <summary>The content service, called with the shared service key.</summary>
+public interface IContentCatalog
+{
+    Task<IReadOnlyList<ContentTopicItem>> ListTopicAsync(Guid topicId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<ContentTopicSummary>> SummarizeTopicsAsync(IReadOnlyCollection<Guid> topicIds, CancellationToken cancellationToken);
+    Task<ContentDelivery?> GetAsync(Guid contentId, int versionNo, CancellationToken cancellationToken);
+    Task<ContentMedia?> MediaAsync(Guid contentId, int versionNo, CancellationToken cancellationToken);
+}
+
+public sealed record CurriculumLessonInfo(Guid Id, string Name, string? ExamCode, int? Grade, bool IsActive);
+
+public sealed record CurriculumUnitInfo(Guid Id, string Name, int Order, bool IsActive);
+
+public sealed record CurriculumTopicInfo(Guid Id, Guid UnitId, Guid? ParentId, string Name, int Order, bool IsActive);
+
+public sealed record CurriculumLessonTree(CurriculumLessonInfo Lesson, IReadOnlyList<CurriculumUnitInfo> Units, IReadOnlyList<CurriculumTopicInfo> Topics);
+
+/// <summary>The part of the curriculum service maxöğren reads: lessons and a lesson's units and topics.</summary>
+public interface ICurriculumTree
+{
+    Task<IReadOnlyList<CurriculumLessonInfo>> ListLessonsAsync(CancellationToken cancellationToken);
+    Task<CurriculumLessonTree?> GetLessonAsync(Guid lessonId, CancellationToken cancellationToken);
+}
+
+/// <summary>What a student may study now, from billing's entitlements (ADR-004 4).</summary>
+public interface ILearningAccess
+{
+    Task<Domain.LearningAccessScope> GetScopeAsync(Guid userId, CancellationToken cancellationToken);
+}

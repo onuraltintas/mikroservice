@@ -12,5 +12,8 @@
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
     <ProjectReference Include="../Learning.Application/Learning.Application.csproj" />
+    <ProjectReference Include="../../../shared/EduPlatform.Shared.Contracts/EduPlatform.Shared.Contracts.csproj" />
+    <ProjectReference Include="../../../shared/EduPlatform.Shared.Curriculum/EduPlatform.Shared.Curriculum.csproj" />
+    <ProjectReference Include="../../../shared/EduPlatform.Shared.Security/EduPlatform.Shared.Security.csproj" />
   </ItemGroup>
 </Project>

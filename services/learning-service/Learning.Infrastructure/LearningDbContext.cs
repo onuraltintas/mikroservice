@@ -1,3 +1,4 @@
+using Learning.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 
@@ -11,10 +12,37 @@ public sealed class LearningDbContext(DbContextOptions<LearningDbContext> option
 {
     public const string Schema = "learning";
 
+    public DbSet<TopicPackage> Packages => Set<TopicPackage>();
+    public DbSet<TopicPackageItem> PackageItems => Set<TopicPackageItem>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Schema);
-        modelBuilder.ApplyConfigurationsFromAssembly(typeof(LearningDbContext).Assembly);
+
+        modelBuilder.Entity<TopicPackage>(entity =>
+        {
+            entity.ToTable("topic_packages");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Id).ValueGeneratedNever();
+            entity.Property(item => item.Status).HasConversion<string>().HasMaxLength(20);
+            entity.Property(item => item.Revision).IsConcurrencyToken();
+            entity.HasIndex(item => item.TopicId).IsUnique();
+            entity.HasIndex(item => new { item.LessonId, item.Status });
+            entity.HasMany(item => item.Items).WithOne().HasForeignKey(item => item.PackageId).OnDelete(DeleteBehavior.Cascade);
+            entity.Navigation(item => item.Items).UsePropertyAccessMode(PropertyAccessMode.Field).HasField("_items");
+        });
+
+        modelBuilder.Entity<TopicPackageItem>(entity =>
+        {
+            entity.ToTable("topic_package_items");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Id).ValueGeneratedNever();
+            entity.Property(item => item.ContentType).HasMaxLength(40).IsRequired();
+            entity.Property(item => item.Title).HasMaxLength(300).IsRequired();
+            entity.Property(item => item.Role).HasConversion<string>().HasMaxLength(30);
+            entity.HasIndex(item => new { item.PackageId, item.ContentId }).IsUnique();
+            entity.HasIndex(item => item.ContentId);
+        });
     }
 }
 

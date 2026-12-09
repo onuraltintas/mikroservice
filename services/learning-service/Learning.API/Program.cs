@@ -1,5 +1,7 @@
 using System.Text.Json.Serialization;
+using EduPlatform.Shared.Curriculum;
 using Learning.API;
+using Learning.Application;
 using Learning.Domain;
 using Learning.Infrastructure;
 using EduPlatform.Shared.Infrastructure.Extensions;
@@ -28,6 +30,14 @@ if (migrationOnly)
 }
 
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddMemoryCache();
+// ADR-003 C: the curriculum only through the shared client (Services:CurriculumService).
+builder.Services.AddCurriculumClient(builder.Configuration, builder.Configuration.GetValue("Curriculum:Client:RefreshCache", false));
+builder.Services.AddScoped<ICurriculumTree, CurriculumTreeAdapter>();
+builder.Services.AddHttpClient<IContentCatalog, ContentCatalogClient>(client => client.Timeout = TimeSpan.FromSeconds(10));
+builder.Services.AddHttpClient<ILearningAccess, BillingLearningAccess>(client => client.Timeout = TimeSpan.FromSeconds(5));
+builder.Services.AddScoped<ITopicPackages, TopicPackageService>();
+builder.Services.AddScoped<IStudentCatalog, StudentCatalogService>();
 // The content and curriculum services are called with the shared service key; there is no fallback value.
 InternalServiceAuthentication.ValidateConfiguration(builder.Configuration);
 builder.Services.AddEduPlatformOpenTelemetry(builder.Configuration, builder.Environment, "EduPlatform.Learning");
@@ -43,6 +53,7 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy(LearningPolicies.Teacher, policy => policy.RequireAuthenticatedUser()
         .RequireAssertion(context => LearningAccess.HasUser(context.User) && LearningAccess.Has(context.User, LearningProduct.TeachPermission)));
 });
+builder.Services.AddCurriculumExceptionHandler();
 builder.Services.AddGlobalExceptionHandler();
 builder.Services.AddHealthChecks().AddDbContextCheck<LearningDbContext>("learning-db", tags: ["ready"]);
 
