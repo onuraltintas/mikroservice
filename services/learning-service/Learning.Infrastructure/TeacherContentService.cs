@@ -11,13 +11,13 @@ namespace Learning.Infrastructure;
 /// </summary>
 public sealed class TeacherContentService(LearningDbContext db, IContentCatalog content, TeacherSeatService seats, TimeProvider clock) : ITeacherContent
 {
-    public async Task<IReadOnlyList<TeacherTopicItem>> TopicItemsAsync(Guid studentId, Guid topicId, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<TeacherWrittenItem>> TopicItemsAsync(Guid studentId, Guid topicId, CancellationToken cancellationToken)
     {
         var teachers = await TeachersAsync(studentId, cancellationToken);
         if (teachers.Count == 0) return [];
         var items = await content.TeacherItemsAsync(topicId, teachers.Keys.ToArray(), cancellationToken);
         return items.Where(item => teachers.ContainsKey(item.TeacherId))
-            .Select(item => new TeacherTopicItem(item.ContentId, item.VersionNo, item.Type, item.Title, teachers[item.TeacherId])).ToArray();
+            .Select(item => new TeacherWrittenItem(item.ContentId, item.VersionNo, item.Type, item.Title, teachers[item.TeacherId])).ToArray();
     }
 
     public async Task<TeacherItemDelivery?> OpenAsync(Guid studentId, Guid topicId, Guid contentId, CancellationToken cancellationToken)
