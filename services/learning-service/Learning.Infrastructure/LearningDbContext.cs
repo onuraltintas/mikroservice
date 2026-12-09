@@ -14,6 +14,13 @@ public sealed class LearningDbContext(DbContextOptions<LearningDbContext> option
 
     public DbSet<TopicPackage> Packages => Set<TopicPackage>();
     public DbSet<TopicPackageItem> PackageItems => Set<TopicPackageItem>();
+    public DbSet<StudyRecord> StudyRecords => Set<StudyRecord>();
+    public DbSet<TopicProgress> TopicProgress => Set<TopicProgress>();
+    public DbSet<TestSession> TestSessions => Set<TestSession>();
+    public DbSet<TestAnswer> TestAnswers => Set<TestAnswer>();
+    public DbSet<Favorite> Favorites => Set<Favorite>();
+    public DbSet<StudyNote> Notes => Set<StudyNote>();
+    public DbSet<ContentRating> Ratings => Set<ContentRating>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -41,6 +48,79 @@ public sealed class LearningDbContext(DbContextOptions<LearningDbContext> option
             entity.Property(item => item.Title).HasMaxLength(300).IsRequired();
             entity.Property(item => item.Role).HasConversion<string>().HasMaxLength(30);
             entity.HasIndex(item => new { item.PackageId, item.ContentId }).IsUnique();
+            entity.HasIndex(item => item.ContentId);
+        });
+
+        modelBuilder.Entity<StudyRecord>(entity =>
+        {
+            entity.ToTable("study_records");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Id).ValueGeneratedNever();
+            entity.HasIndex(item => new { item.StudentId, item.PackageItemId }).IsUnique();
+            entity.HasIndex(item => new { item.StudentId, item.TopicId });
+        });
+
+        modelBuilder.Entity<TopicProgress>(entity =>
+        {
+            entity.ToTable("topic_progress");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Id).ValueGeneratedNever();
+            entity.Property(item => item.Status).HasConversion<string>().HasMaxLength(20);
+            entity.HasIndex(item => new { item.StudentId, item.TopicId }).IsUnique();
+            entity.HasIndex(item => new { item.StudentId, item.LessonId });
+        });
+
+        modelBuilder.Entity<TestSession>(entity =>
+        {
+            entity.ToTable("test_sessions");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Id).ValueGeneratedNever();
+            entity.Property(item => item.Kind).HasConversion<string>().HasMaxLength(20);
+            entity.Property(item => item.Status).HasConversion<string>().HasMaxLength(20);
+            entity.Ignore(item => item.Percent);
+            entity.Ignore(item => item.Net);
+            entity.HasIndex(item => new { item.StudentId, item.PackageItemId, item.Status });
+            entity.HasIndex(item => new { item.StudentId, item.SubmittedAt });
+            entity.HasMany(item => item.Answers).WithOne().HasForeignKey(item => item.SessionId).OnDelete(DeleteBehavior.Cascade);
+            entity.Navigation(item => item.Answers).UsePropertyAccessMode(PropertyAccessMode.Field).HasField("_answers");
+        });
+
+        modelBuilder.Entity<TestAnswer>(entity =>
+        {
+            entity.ToTable("test_answers");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Id).ValueGeneratedNever();
+            entity.Property(item => item.ResponseJson).HasColumnType("jsonb");
+            entity.Property(item => item.Outcome).HasConversion<string>().HasMaxLength(20);
+            entity.HasIndex(item => new { item.SessionId, item.Index }).IsUnique();
+            entity.HasIndex(item => item.ContentId);
+        });
+
+        modelBuilder.Entity<Favorite>(entity =>
+        {
+            entity.ToTable("favorites");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Id).ValueGeneratedNever();
+            entity.Property(item => item.Kind).HasConversion<string>().HasMaxLength(20);
+            entity.HasIndex(item => new { item.StudentId, item.Kind, item.TargetId }).IsUnique();
+        });
+
+        modelBuilder.Entity<StudyNote>(entity =>
+        {
+            entity.ToTable("study_notes");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Id).ValueGeneratedNever();
+            entity.Property(item => item.Text).HasMaxLength(StudyNote.MaxLength).IsRequired();
+            entity.HasIndex(item => new { item.StudentId, item.PackageItemId });
+            entity.HasIndex(item => new { item.StudentId, item.TopicId });
+        });
+
+        modelBuilder.Entity<ContentRating>(entity =>
+        {
+            entity.ToTable("content_ratings");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Id).ValueGeneratedNever();
+            entity.HasIndex(item => new { item.StudentId, item.ContentId }).IsUnique();
             entity.HasIndex(item => item.ContentId);
         });
     }

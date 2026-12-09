@@ -110,6 +110,13 @@ public sealed class ContentDelivery(ContentDbContext db, TimeProvider clock, San
         return new DeliveryResponse(contentId, versionNo, row.Value.Type, row.Value.Title, JsonSerializer.SerializeToElement(body));
     }
 
+    public async Task<DeliveryResponse?> SolutionAsync(Guid contentId, int versionNo, CancellationToken cancellationToken)
+    {
+        var row = await Published(contentId, versionNo, cancellationToken);
+        if (row is null || row.Value.Type != ContentType.Question) return null;
+        return new DeliveryResponse(contentId, versionNo, row.Value.Type, row.Value.Title, JsonSerializer.SerializeToElement(JsonNode.Parse(row.Value.Body)));
+    }
+
     public async Task<ScoreResponse?> ScoreAsync(ScoreRequest request, CancellationToken cancellationToken)
     {
         var row = await Published(request.ContentId, request.VersionNo, cancellationToken);
