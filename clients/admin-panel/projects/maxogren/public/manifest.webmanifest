@@ -1,0 +1,10 @@
+{
+  "name": "maxöğren",
+  "short_name": "maxöğren",
+  "lang": "tr",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#EEEDFB",
+  "theme_color": "#3F3AA8",
+  "icons": [{ "src": "brand/maxogren.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

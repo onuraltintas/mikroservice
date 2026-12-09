@@ -1,0 +1,163 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { extname, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from '@playwright/test';
+
+// ADR-004 L1.8 (09.12.2026): the production build of maxöğren in a real browser with isolated API fixtures: sign-in,
+// lessons, a topic page, a lesson page item with a note, a topic test answered and submitted, the result with the key,
+// the reports; axe finds no serious accessibility problem on the main screens, in light and dark.
+const root = fileURLToPath(new URL('../../', import.meta.url));
+const dist = resolve(root, 'clients/admin-panel/dist/maxogren/browser');
+const axeSource = await readFile(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
+const student = '7a1b2c3d-4e5f-4a60-8b9c-0d1e2f3a4b5c';
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.json': 'application/json',
+  '.webmanifest': 'application/manifest+json', '.txt': 'text/plain' };
+const doc = text => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] });
+
+function token() {
+  const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
+  return `${encode({ alg: 'HS256' })}.${encode({ sub: student, role: 'Student', platform_product: 'learning', email: 'ogrenci@example.test',
+    exp: Math.floor(Date.now() / 1000) + 900 })}.fixture`;
+}
+
+const lesson = { id: 'l1', name: 'LGS Matematik', examCode: 'LGS', grade: 8, topicCount: 1 };
+const question = { stem: doc('3/4 + 1/4 kaçtır?'), parts: [{ id: 'a', points: 1, interaction: { type: 'single', choices: [
+  { id: 'A', content: doc('1') }, { id: 'B', content: doc('1/2') }, { id: 'C', content: doc('2') }] } }] };
+
+async function withApp(action) {
+  const server = createServer(async (request, response) => {
+    const url = new URL(request.url, 'http://127.0.0.1');
+    const path = resolve(dist, '.' + decodeURIComponent(url.pathname));
+    if (path !== dist && !path.startsWith(dist + sep)) { response.writeHead(403).end(); return; }
+    const file = extname(path) ? path : resolve(dist, 'index.html');
+    try { const data = await readFile(file); response.writeHead(200, { 'content-type': types[extname(file)] ?? 'application/octet-stream' }); response.end(data); }
+    catch { response.writeHead(404).end(); }
+  });
+  await new Promise(done => server.listen(0, '127.0.0.1', done));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true, ...(process.env.CONTENT_SMOKE_CHROMIUM_EXECUTABLE_PATH ? { executablePath: process.env.CONTENT_SMOKE_CHROMIUM_EXECUTABLE_PATH } : {}) });
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, locale: 'tr-TR', timezoneId: 'Europe/Istanbul' });
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    page.setDefaultTimeout(15000);
+    // axe reads colours mid-animation otherwise; the reduced-motion path is the one checked.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const state = { signedIn: false, answered: null, submitted: false, notes: [], study: [] };
+    await page.route('**/api/**', async route => {
+      const request = route.request(); const url = new URL(request.url()); const path = url.pathname; const method = request.method();
+      const json = (body, status = 200) => route.fulfill({ status, json: body });
+      if (path === '/api/auth/refresh-token') return state.signedIn ? json({ accessToken: token() }) : json({ code: 'Auth.Refresh' }, 400);
+      if (path === '/api/auth/captcha-config') return json({ enabled: false, siteKey: null });
+      if (path === '/api/auth/learning/login') { state.signedIn = true; return json({ accessToken: token() }); }
+      if (path === '/api/auth/revoke-token') { state.signedIn = false; return route.fulfill({ status: 204 }); }
+      assert.match(request.headers()['authorization'] ?? '', /^Bearer [^.]+\.[^.]+\.fixture$/, 'Every learning call carries the bearer token.');
+      const p = path.replace('/api/learning/v1', '');
+      if (p === '/catalog') return json({ hasAccess: true, exams: ['LGS'], grades: [8], lessons: [lesson] });
+      if (p === '/reports') return json({ topicsCompleted: state.submitted ? 1 : 0, topicsStarted: 1, studyMinutes: 12, tests: state.submitted ? 1 : 0,
+        averagePercent: state.submitted ? 100 : null, correct: state.submitted ? 1 : 0, wrong: 0, empty: 0,
+        lessons: [{ lessonId: 'l1', lessonName: 'LGS Matematik', topicsCompleted: state.submitted ? 1 : 0, topicsStarted: 1, tests: state.submitted ? 1 : 0,
+          averagePercent: state.submitted ? 100 : null, studyMinutes: 12 }], recentTests: [] });
+      if (p === '/lessons/l1') return json({ lesson, units: [{ id: 'u1', name: 'Kesirler', order: 1, topics: [{ id: 't1', name: 'Kesirlerle toplama', order: 1, itemCount: 2, estimatedMinutes: 15 }] }] });
+      if (p === '/lessons/l1/progress') return json(state.submitted ? [{ topicId: 't1', status: 'Completed', bestScorePercent: 100 }] : []);
+      if (p === '/topics/t1') return json({ topicId: 't1', name: 'Kesirlerle toplama', lessonId: 'l1', lessonName: 'LGS Matematik', unitName: 'Kesirler', sections: [
+        { role: 'Lecture', name: 'Konu anlatımı', items: [{ id: 'i1', contentId: 'c1', contentType: 'Lesson', title: 'Kesirleri toplamak', role: 'Lecture', roleName: 'Konu anlatımı', sortOrder: 1, requiredForCompletion: true, estimatedMinutes: 10 }] },
+        { role: 'TopicTest', name: 'Konu testi', items: [{ id: 'i2', contentId: 'c2', contentType: 'Question', title: 'Kesir sorusu', role: 'TopicTest', roleName: 'Konu testi', sortOrder: 2, requiredForCompletion: false, estimatedMinutes: null }] }] });
+      if (p === '/topics/t1/progress') return json({ topicId: 't1', status: 'InProgress', completedAt: null, bestScorePercent: null, lastScorePercent: null, itemsCompleted: 0, itemsTotal: 2, items: [] });
+      if (p === '/tests' && method === 'GET') return json([]);
+      if (p === '/favorites' && method === 'GET') return json([]);
+      if (p === '/favorites' && method === 'POST') return json({ id: 'f1', kind: 'Topic', targetId: 't1', createdAt: '2026-12-09T09:00:00Z' });
+      if (p === '/flagged') return json([]);
+      if (p === '/notes' && method === 'GET') return json(state.notes);
+      if (p === '/notes' && method === 'POST') { const note = { id: 'n1', itemId: 'i1', topicId: 't1', text: request.postDataJSON().text, atSeconds: null, createdAt: '2026-12-09T09:00:00Z', updatedAt: null }; state.notes.push(note); return json(note); }
+      if (p === '/items/i1') return json({ itemId: 'i1', topicId: 't1', media: [], content: { contentId: 'c1', versionNo: 1, type: 'Lesson', title: 'Kesirleri toplamak',
+        body: { objectives: doc('Paydaları eşit kesirleri toplarsın.'), blocks: [{ id: 'b1', type: 'text', content: doc('Paydalar eşitse paylar toplanır.') }] } } });
+      if (p === '/items/i1/study') { state.study.push(request.postDataJSON()); return json({ itemId: 'i1', positionSeconds: null, secondsSpent: 30, completedAt: request.postDataJSON().completed ? '2026-12-09T09:01:00Z' : null }); }
+      if (p === '/items/i2/tests') return json(session());
+      if (p === '/tests/s1') return json(session());
+      if (p === '/tests/s1/answers/1') { const body = request.postDataJSON(); if (body.response !== undefined) state.answered = body.response; return route.fulfill({ status: 204 }); }
+      if (p === '/tests/s1/submit' || p === '/tests/s1/result') { state.submitted = true; return json(result()); }
+      return json({ detail: 'beklenmeyen çağrı ' + method + ' ' + p }, 404);
+    });
+    function session() {
+      return { id: 's1', topicId: 't1', packageItemId: 'i2', kind: 'TopicTest', status: state.submitted ? 'Submitted' : 'InProgress', startedAt: new Date().toISOString(),
+        deadlineAt: null, questions: [{ index: 1, contentId: 'c2', versionNo: 1, points: null, body: question, media: [], response: state.answered, flagged: false }] };
+    }
+    function result() {
+      return { id: 's1', topicId: 't1', kind: 'TopicTest', startedAt: '2026-12-09T09:00:00Z', submittedAt: '2026-12-09T09:05:00Z', score: 1, max: 1, percent: 100,
+        correct: 1, wrong: 0, empty: 0, net: 1, needsManual: false, questions: [{ index: 1, contentId: 'c2', versionNo: 1, outcome: 'Correct', score: 1, max: 1,
+          response: state.answered, solution: { ...question, parts: [{ ...question.parts[0], interaction: { ...question.parts[0].interaction, correct: 'A' } }], solution: doc('3/4 + 1/4 = 4/4 = 1') }, flagged: false }] };
+    }
+    await action(page, base, state);
+    assert.deepEqual(errors, []);
+  } finally { await browser?.close(); await new Promise(done => server.close(done)); }
+}
+
+async function axe(page, label) {
+  await page.addScriptTag({ content: axeSource });
+  const result = await page.evaluate(async () => (await globalThis.axe.run(document, { resultTypes: ['violations'] })).violations
+    .filter(v => v.impact === 'serious' || v.impact === 'critical').map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).slice(0, 3).join(', ')}`));
+  assert.deepEqual(result, [], `${label}: ${result.join('\n')}`);
+  if (process.env.MAXOGREN_SCREENSHOTS) await page.screenshot({ path: `${process.env.MAXOGREN_SCREENSHOTS}/${label.replace(/[^a-zçğıöşü]+/gi, '-')}.png`, fullPage: true });
+}
+
+test('a student signs in, studies a topic, takes its test and sees the result and the report', { timeout: 120000 }, async () => {
+  await withApp(async (page, base, state) => {
+    await page.goto(`${base}/ders/l1`);
+    await page.waitForURL(/\/giris\?donus=%2Fders%2Fl1/);
+    await page.locator('h1', { hasText: "maxöğren'e giriş yap" }).waitFor();
+    await axe(page, 'giriş');
+    await page.locator('input[name=email]').fill('ogrenci@example.test');
+    await page.locator('input[name=password]').fill('gizli-sifre');
+    await page.locator('button[type=submit]').click();
+    await page.waitForURL(/\/ders\/l1$/);
+    await page.locator('h1', { hasText: 'LGS Matematik' }).waitFor();
+
+    await page.locator('a', { hasText: 'Derslerim' }).first().click();
+    await page.locator('a.card', { hasText: 'LGS Matematik' }).waitFor();
+    await axe(page, 'ana sayfa');
+    await page.locator('a.card', { hasText: 'LGS Matematik' }).click();
+    await page.locator('a', { hasText: 'Kesirlerle toplama' }).click();
+    await page.locator('h1', { hasText: 'Kesirlerle toplama' }).waitFor();
+    await axe(page, 'konu');
+    await page.locator('button', { hasText: 'Takibe al' }).click();
+    await page.locator('button', { hasText: 'Takipten çıkar' }).waitFor();
+
+    await page.locator('a', { hasText: 'Kesirleri toplamak' }).click();
+    await page.getByText('Paydalar eşitse paylar toplanır.').waitFor();
+    await page.locator('textarea[name=note]').fill('Paydaya dikkat');
+    await page.locator('button', { hasText: 'Not ekle' }).click();
+    await page.locator('.note-list', { hasText: 'Paydaya dikkat' }).waitFor();
+    await axe(page, 'içerik');
+    await page.locator('button', { hasText: 'Bitirdim' }).click();
+    await page.locator('button', { hasText: 'Bitirdin' }).waitFor();
+    assert.ok(state.study.some(report => report.completed === true));
+
+    await page.locator('a', { hasText: 'Konuya dön' }).click();
+    await page.locator('button', { hasText: 'Kesir sorusu' }).click();
+    await page.waitForURL(/\/test\/s1$/);
+    await page.locator('label.choice', { hasText: '1/2' }).waitFor();
+    await axe(page, 'test');
+    await page.locator('label.choice').first().click();
+    await page.waitForFunction(() => true);
+    await page.locator('button', { hasText: 'Testi bitir' }).click();
+    await page.locator('button', { hasText: 'Teslim et' }).click();
+    await page.waitForURL(/\/test\/s1\/sonuc$/);
+    await page.locator('h1', { hasText: 'Test sonucun' }).waitFor();
+    assert.deepEqual(state.answered, { parts: { a: 'A' } });
+    await page.locator('summary', { hasText: 'Doğru cevap ve çözüm' }).click();
+    await page.getByText('3/4 + 1/4 = 4/4 = 1').waitFor();
+    await axe(page, 'sonuç');
+
+    await page.locator('nav a', { hasText: 'Raporlarım' }).click();
+    await page.locator('th a', { hasText: 'LGS Matematik' }).waitFor();
+    await axe(page, 'raporlar');
+    await page.evaluate(() => document.documentElement.classList.add('dark'));
+    await axe(page, 'raporlar (koyu)');
+  });
+});
