@@ -95,11 +95,13 @@ jobs:
           # İçerik Stüdyosu (ADR-002, released 09.12.2026): the service and its worker (the same build with ffmpeg, stage "worker").
           - { name: content-service, context: ., dockerfile: services/content-service/Dockerfile }
           - { name: content-worker, context: ., dockerfile: services/content-service/Dockerfile, target: worker }
+          - { name: learning-service, context: ., dockerfile: services/learning-service/Dockerfile }
           - { name: api-gateway, context: ., dockerfile: services/api-gateway/Dockerfile }
           - { name: speed-reading-frontend, context: ./clients, dockerfile: speed-reading/Dockerfile }
           - { name: admin-panel, context: ./clients, dockerfile: admin-panel/Dockerfile }
           - { name: staff-portal, context: ./clients, dockerfile: admin-panel/Dockerfile.staff-portal }
           - { name: maxkampus, context: ./clients, dockerfile: admin-panel/Dockerfile.maxkampus }
+          - { name: maxogren, context: ./clients, dockerfile: admin-panel/Dockerfile.maxogren }
           - { name: site-management-web, context: ./clients, dockerfile: site-management/Dockerfile }
     steps:
       - name: Resolve commit and tag
