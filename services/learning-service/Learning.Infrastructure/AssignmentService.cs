@@ -224,7 +224,7 @@ public sealed class AssignmentService(LearningDbContext db, ICurriculumTree curr
         return new StudentClassView(found.Id, found.Name, joined.JoinedAt);
     }
 
-    public async Task<IReadOnlyList<StudentClassView>> ClassesAsync(Guid studentId, CancellationToken cancellationToken) =>
+    public async Task<IReadOnlyList<StudentClassView>> MyClassesAsync(Guid studentId, CancellationToken cancellationToken) =>
         await (from member in db.ClassMembers.AsNoTracking()
                join item in db.Classes.AsNoTracking() on member.ClassId equals item.Id
                where member.StudentId == studentId && item.ArchivedAt == null

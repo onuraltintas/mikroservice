@@ -80,7 +80,7 @@ public interface ITeacherAssignments
 public interface IStudentAssignments
 {
     Task<StudentClassView> JoinAsync(Guid studentId, string displayName, JoinClassRequest request, CancellationToken cancellationToken);
-    Task<IReadOnlyList<StudentClassView>> ClassesAsync(Guid studentId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<StudentClassView>> MyClassesAsync(Guid studentId, CancellationToken cancellationToken);
     Task<IReadOnlyList<MyAssignmentRow>> AssignmentsAsync(Guid studentId, CancellationToken cancellationToken);
     Task<MyAssignment?> AssignmentAsync(Guid studentId, Guid assignmentId, CancellationToken cancellationToken);
     Task<TestSessionView?> StartTestAsync(Guid studentId, Guid assignmentId, Guid assignmentItemId, CancellationToken cancellationToken);

@@ -116,7 +116,7 @@ public static class LearningEndpoints
         student.MapPost("/classes/join", (JoinClassRequest request, ClaimsPrincipal user, IStudentAssignments assignments, CancellationToken cancellationToken) =>
             assignments.JoinAsync(LearningAccess.Id(user), LearningAccess.DisplayName(user), request, cancellationToken));
         student.MapGet("/classes", (ClaimsPrincipal user, IStudentAssignments assignments, CancellationToken cancellationToken) =>
-            assignments.ClassesAsync(LearningAccess.Id(user), cancellationToken));
+            assignments.MyClassesAsync(LearningAccess.Id(user), cancellationToken));
         student.MapGet("/assignments", (ClaimsPrincipal user, IStudentAssignments assignments, CancellationToken cancellationToken) =>
             assignments.AssignmentsAsync(LearningAccess.Id(user), cancellationToken));
         student.MapGet("/assignments/{assignmentId:guid}", async (Guid assignmentId, ClaimsPrincipal user, IStudentAssignments assignments,
