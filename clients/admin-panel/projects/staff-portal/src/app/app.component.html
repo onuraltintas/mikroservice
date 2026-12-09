@@ -52,6 +52,9 @@
         <div class="topbar-actions">
           <!-- Live test 22.11.2026: the light/dark switch is in every workspace (it was only in the Koçluk teacher one). -->
           <button class="teacher-theme-toggle" type="button" [attr.aria-label]="theme.isDarkMode() ? 'Açık temaya geç' : 'Koyu temaya geç'" [attr.title]="theme.isDarkMode() ? 'Açık temaya geç' : 'Koyu temaya geç'" (click)="theme.toggle()"><app-coaching-icon [name]="theme.isDarkMode() ? 'sun' : 'moon'" /></button>
+          @if (canTeachLearning()) {
+            <button class="account-button" type="button" data-testid="toggle-learning" [attr.aria-expanded]="learningVisible" (click)="learningVisible = !learningVisible">{{ learningVisible ? 'maxöğren ödevlerini gizle' : 'maxöğren ödevleri' }}</button>
+          }
           <button class="account-button" type="button" data-testid="toggle-notifications" [attr.aria-expanded]="notificationsVisible" (click)="notificationsVisible = !notificationsVisible">{{ notificationsVisible ? 'Bildirimleri gizle' : 'Bildirimler' }}</button>
           <button class="account-button" type="button" data-testid="toggle-account-settings" [attr.aria-expanded]="accountSettingsVisible" (click)="accountSettingsVisible = !accountSettingsVisible">{{ accountSettingsVisible ? 'Hesap ayarlarını gizle' : 'Hesap ayarları' }}</button>
           <button class="logout-button" type="button" (click)="logout()"><span aria-hidden="true">↪</span> Güvenli çıkış</button>
@@ -88,6 +91,9 @@
 
         @if (accountSettingsVisible && auth.activeProduct() !== 'course-management') {
           @defer (on immediate) { <staff-account-settings /> } @placeholder { <p role="status">Hesap ayarları hazırlanıyor…</p> }
+        }
+        @if (learningVisible && canTeachLearning()) {
+          @defer (on immediate) { <staff-learning-panel /> } @placeholder { <p role="status">maxöğren ödevleri hazırlanıyor…</p> }
         }
         @if (notificationsVisible) {
           @defer (on immediate) {
