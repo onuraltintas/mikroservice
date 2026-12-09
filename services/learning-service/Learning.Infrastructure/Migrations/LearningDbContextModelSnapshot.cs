@@ -430,6 +430,73 @@ namespace Learning.Infrastructure.Migrations
                     b.ToTable("study_records", "learning");
                 });
 
+            modelBuilder.Entity("Learning.Domain.TeacherItemAnswer", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("AnsweredAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("ContentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("FirstCorrect")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("GradeNote")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<int?>("GradePercent")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("GradedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<double>("Max")
+                        .HasColumnType("double precision");
+
+                    b.Property<bool>("NeedsManual")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Response")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<double>("Score")
+                        .HasColumnType("double precision");
+
+                    b.Property<Guid>("StudentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TeacherId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid>("TopicId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("VersionNo")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StudentId", "ContentId")
+                        .IsUnique();
+
+                    b.HasIndex("TeacherId", "AnsweredAt");
+
+                    b.ToTable("teacher_item_answers", "learning");
+                });
+
             modelBuilder.Entity("Learning.Domain.TestAnswer", b =>
                 {
                     b.Property<Guid>("Id")

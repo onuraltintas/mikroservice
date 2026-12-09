@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { Observable, firstValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { LEARNING_PANEL_STYLES } from './panel-styles';
+import { TeacherAnswersComponent } from './teacher-answers.component';
 
 interface LibrarySummary { library: { id: string; closedAt: string | null }; items: number; maxItems: number; bytes: number; maxBytes: number }
 interface ItemRow { id: string; title: string; type: string; latestStatus: string; isRetired: boolean; publishedVersionNo: number | null; revision: number }
@@ -91,10 +92,11 @@ export function readBody(type: string, body: unknown): ContentForm | null {
  * offers them to the platform, and adds a picture. Everything goes to /api/content/v1/teacher (only the teacher's library).
  */
 @Component({
-  selector: 'staff-teacher-content', standalone: true, imports: [FormsModule],
+  selector: 'staff-teacher-content', standalone: true, imports: [FormsModule, TeacherAnswersComponent],
   template: `<section class="tc" aria-labelledby="tc-title">
     <h3 id="tc-title">İçeriklerim</h3>
     <p class="lp-muted">Yazdıklarınız incelemeye gitmeden yayımlanır; yalnız sizin öğrencileriniz konu sayfasında "Öğretmeninden" bölümünde görür.
+      Sorularınıza verilen cevaplar sayfanın altında; ustalık puanına katılmaz.
       Beğendiklerinizi platforma önerebilirsiniz; editörler inceleyip herkese açabilir.</p>
     @if (error()) { <p class="lp-alert" role="alert">{{ error() }}</p> }
     @if (message()) { <p class="lp-ok" role="status">{{ message() }}</p> }
@@ -163,11 +165,13 @@ export function readBody(type: string, body: unknown): ContentForm | null {
       }
       @if (form.kind === 'essay') {
         <label>En çok kaç sözcük? (isteğe bağlı)<input type="number" name="maxWords" min="1" max="5000" [(ngModel)]="form.maxWords"></label>
-        <p class="lp-muted">Açık uçlu soruyu bilgisayar puanlamaz; öğrenci cevabını size gösterir.</p>
+        <p class="lp-muted">Açık uçlu soruyu bilgisayar puanlamaz; cevaplar aşağıda "Öğrenci cevapları" bölümüne düşer, siz puan verirsiniz.</p>
       }
       <div class="lp-actions"><button type="submit" class="lp-primary" [disabled]="busy() || !ready()">{{ editing() ? 'Değişiklikleri taslak olarak kaydet' : 'Taslak olarak kaydet' }}</button>
         <button type="button" [disabled]="busy() || !ready()" (click)="save(true)">Kaydet ve yayımla</button></div>
     </form>
+
+    <staff-teacher-answers />
   </section>`,
   styles: [LEARNING_PANEL_STYLES, `.tc{display:grid;gap:12px;margin-top:16px}.tc-form{display:grid;gap:10px}.tc-form label{display:grid;gap:4px}
     .tc-row{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));align-items:end}

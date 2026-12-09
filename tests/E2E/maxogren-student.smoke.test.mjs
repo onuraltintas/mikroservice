@@ -100,6 +100,11 @@ async function withApp(action) {
       if (p === '/topics/t1/teacher-items/tq1') return json({ topicId: 't1', media: [], content: { contentId: 'tq1', versionNo: 1, type: 'Question', title: 'Öğretmenimin sorusu', body: question } });
       if (p === '/topics/t1/teacher-items/tq1/check') { const picked = request.postDataJSON().response.parts; state.checked = picked; const ok = Object.values(picked)[0] === 'A';
         return json({ score: ok ? 1 : 0, max: 1, needsManual: false, correct: ok }); }
+      // An open-ended question the teacher has already graded: the answer comes back closed, with the grade and the note.
+      if (p === '/topics/t1/teacher-items/te1') return json({ topicId: 't1', media: [], content: { contentId: 'te1', versionNo: 1, type: 'Question', title: 'Açıkla',
+        body: { stem: doc('Kesir nedir? Açıkla.'), parts: [{ id: 'a', points: 1, interaction: { type: 'essay' } }] } },
+        answer: { response: { parts: { a: 'Kesir bir bütünün parçasıdır.' } }, needsManual: true, correct: false, attempts: 1, answeredAt: '2026-12-09T10:00:00Z',
+          gradePercent: 80, gradeNote: 'İyi, bir örnek ekle.', gradedAt: '2026-12-09T11:00:00Z' } });
       if (p === '/topics/t1/teacher-items/tc1') return json({ topicId: 't1', media: [], content: { contentId: 'tc1', versionNo: 1, type: 'Lesson', title: 'Öğretmenimin özeti',
         body: { objectives: doc('Kesirleri hatırla.'), blocks: [{ id: 'b1', type: 'text', content: doc('Paydalar eşitse paylar toplanır.') }] } } });
       if (p === '/reports' && method === 'POST') { state.reported = request.postDataJSON(); return json({ id: 'r1' }); }
@@ -310,6 +315,14 @@ test('a student opens a teacher item on the topic and reports a mistake (L4.3)',
     await page.locator('button', { hasText: 'Cevabımı kontrol et' }).click();
     await page.locator('[data-testid=answer-check]', { hasText: 'Doğru!' }).waitFor();
     await axe(page, 'öğretmen sorusu');
+
+    await page.goto(`${base}/icerik/te1?ogretmen=t1`);
+    await page.locator('[data-testid=answer-grade]', { hasText: '%80' }).waitFor();
+    assert.match(await page.locator('[data-testid=answer-grade]').innerText(), /İyi, bir örnek ekle\./);
+    assert.equal(await page.locator('mo-question textarea').inputValue(), 'Kesir bir bütünün parçasıdır.');
+    assert.equal(await page.locator('mo-question textarea').isDisabled(), true);
+    assert.equal(await page.locator('button', { hasText: 'Cevabımı' }).count(), 0);
+    await axe(page, 'değerlendirilmiş açık uçlu cevap');
   });
 });
 

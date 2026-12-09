@@ -197,6 +197,12 @@ public static class LearningEndpoints
         teacher.MapGet("/lessons", (ITeacherAssignments assignments, CancellationToken cancellationToken) => assignments.LessonsAsync(cancellationToken));
         teacher.MapGet("/lessons/{lessonId:guid}", async (Guid lessonId, ITeacherAssignments assignments, CancellationToken cancellationToken) =>
             await assignments.LessonAsync(lessonId, cancellationToken) is { } view ? Results.Ok(view) : Results.NotFound());
+        // ADR-004 L4.3: answers to the teacher's own questions; open-ended ones are graded by hand.
+        teacher.MapGet("/item-answers", (bool? pending, ClaimsPrincipal user, ITeacherContent teacherContent, CancellationToken cancellationToken) =>
+            teacherContent.AnswersAsync(LearningAccess.Id(user), pending == true, cancellationToken));
+        teacher.MapPost("/item-answers/{answerId:guid}/grade", async (Guid answerId, GradeAnswerRequest request, ClaimsPrincipal user,
+            ITeacherContent teacherContent, CancellationToken cancellationToken) =>
+            await teacherContent.GradeAsync(LearningAccess.Id(user), answerId, request, cancellationToken) is { } row ? Results.Ok(row) : Results.NotFound());
         teacher.MapGet("/classes", (ClaimsPrincipal user, ITeacherAssignments assignments, CancellationToken cancellationToken) =>
             assignments.ClassesAsync(LearningAccess.Id(user), cancellationToken));
         teacher.MapPost("/classes", (ClassRequest request, ClaimsPrincipal user, ITeacherAssignments assignments, CancellationToken cancellationToken) =>

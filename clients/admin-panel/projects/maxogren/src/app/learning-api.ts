@@ -11,6 +11,11 @@ export type AnswerOutcome = 'Empty' | 'Correct' | 'Wrong' | 'Partial' | 'Manual'
 export type MasteryLevel = 'Mastered' | 'Developing' | 'Gap' | 'TooFew';
 export interface OutcomeMastery { outcomeId: string; code: string; name: string; topicId: string | null; topicName: string; lessonName: string; answered: number; percent: number; level: MasteryLevel; lastAnsweredAt: string }
 export interface TeacherAnswerCheck { score: number; max: number; needsManual: boolean; correct: boolean }
+/** The student's own latest answer to a teacher's question, and the teacher's grade of an open-ended one. */
+export interface MyTeacherAnswer {
+  response: { parts?: Record<string, unknown> }; needsManual: boolean; correct: boolean; attempts: number; answeredAt: string;
+  gradePercent: number | null; gradeNote: string | null; gradedAt: string | null;
+}
 export interface TeacherItem { contentId: string; versionNo: number; type: string; title: string; className: string }
 export const REPORT_REASONS = ['Hatalı bilgi', 'Yanlış cevap anahtarı', 'Uygunsuz içerik', 'Açılmıyor', 'Diğer'] as const;
 export interface Lesson { id: string; name: string; examCode: string | null; grade: number | null; topicCount: number }
@@ -26,7 +31,7 @@ export interface TopicSection { role: PackageRole; name: string; items: TopicIte
 export interface TopicPage { topicId: string; name: string; lessonId: string; lessonName: string; unitName: string; sections: TopicSection[] }
 export interface MediaLink { assetId: string; kind: 'file' | 'hls' | 'sandbox'; url: string; mediaType: string; expiresAt: string }
 export interface Delivery { contentId: string; versionNo: number; type: string; title: string; body: Record<string, unknown> }
-export interface ItemDelivery { itemId: string; topicId: string; content: Delivery; media: MediaLink[] }
+export interface ItemDelivery { itemId: string; topicId: string; content: Delivery; media: MediaLink[]; answer?: MyTeacherAnswer | null }
 export interface StudyRecord { itemId: string; positionSeconds: number | null; secondsSpent: number; completedAt: string | null }
 export interface TopicProgress {
   topicId: string; status: TopicStatus; completedAt: string | null; bestScorePercent: number | null; lastScorePercent: number | null;
@@ -83,10 +88,10 @@ export class LearningApi {
   // ADR-004 L4.3: "Öğretmeninden" and "Bildir".
   teacherItems(topicId: string): Observable<TeacherItem[]> { return this.http.get<TeacherItem[]>(`${this.root}/topics/${topicId}/teacher-items`); }
   teacherItem(topicId: string, contentId: string): Observable<ItemDelivery> {
-    return this.http.get<{ topicId: string; content: Delivery; media: MediaLink[] }>(`${this.root}/topics/${topicId}/teacher-items/${contentId}`)
-      .pipe(map(r => ({ itemId: r.content.contentId, topicId: r.topicId, content: r.content, media: r.media })));
+    return this.http.get<{ topicId: string; content: Delivery; media: MediaLink[]; answer?: MyTeacherAnswer | null }>(`${this.root}/topics/${topicId}/teacher-items/${contentId}`)
+      .pipe(map(r => ({ itemId: r.content.contentId, topicId: r.topicId, content: r.content, media: r.media, answer: r.answer ?? null })));
   }
-  /** Checks an answer to a teacher's question (scored on the server; nothing is recorded). */
+  /** Checks an answer to a teacher's question (scored on the server; the teacher sees it, mastery does not count it). */
   checkTeacherAnswer(topicId: string, contentId: string, parts: Record<string, unknown>): Observable<TeacherAnswerCheck> {
     return this.http.post<TeacherAnswerCheck>(`${this.root}/topics/${topicId}/teacher-items/${contentId}/check`, { response: { parts } });
   }

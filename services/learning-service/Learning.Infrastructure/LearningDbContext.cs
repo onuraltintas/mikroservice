@@ -20,6 +20,7 @@ public sealed class LearningDbContext(DbContextOptions<LearningDbContext> option
     public DbSet<TestAnswer> TestAnswers => Set<TestAnswer>();
     public DbSet<Favorite> Favorites => Set<Favorite>();
     public DbSet<ContentReport> Reports => Set<ContentReport>();
+    public DbSet<TeacherItemAnswer> TeacherAnswers => Set<TeacherItemAnswer>();
     public DbSet<TutorConsent> TutorConsents => Set<TutorConsent>();
     public DbSet<TutorConversation> TutorConversations => Set<TutorConversation>();
     public DbSet<StudyNote> Notes => Set<StudyNote>();
@@ -131,6 +132,19 @@ public sealed class LearningDbContext(DbContextOptions<LearningDbContext> option
             entity.Property(item => item.Status).HasConversion<string>().HasMaxLength(10);
             entity.HasIndex(item => new { item.Status, item.CreatedAt });
             entity.HasIndex(item => new { item.StudentId, item.ContentId }).IsUnique().HasFilter("\"Status\" = 'Open'");
+        });
+
+        modelBuilder.Entity<TeacherItemAnswer>(entity =>
+        {
+            entity.ToTable("teacher_item_answers");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Id).ValueGeneratedNever();
+            entity.Property(item => item.Title).HasMaxLength(200).IsRequired();
+            entity.Property(item => item.Response).HasColumnType("jsonb").IsRequired();
+            entity.Property(item => item.GradeNote).HasMaxLength(TeacherItemAnswer.MaxNoteLength);
+            entity.Ignore(item => item.Correct);
+            entity.HasIndex(item => new { item.StudentId, item.ContentId }).IsUnique();
+            entity.HasIndex(item => new { item.TeacherId, item.AnsweredAt });
         });
 
         modelBuilder.Entity<Favorite>(entity =>
