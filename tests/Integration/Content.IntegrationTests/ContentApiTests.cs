@@ -425,6 +425,9 @@ public sealed class ContentApiTests : IAsyncLifetime
         var delivered = await Json(await service.GetAsync($"/internal/content/v1/items/{id}/versions/{version}"), HttpStatusCode.OK);
         Assert.DoesNotContain("\"correct\"", delivered.GetProperty("body").GetRawText());
         Assert.Equal(HttpStatusCode.NotFound, (await service.GetAsync($"/internal/content/v1/items/{id}/versions/9")).StatusCode);
+        // ADR-004 L1.5: after a submitted test, maxöğren shows the key and the solution.
+        var solution = await Json(await service.GetAsync($"/internal/content/v1/items/{id}/versions/{version}/solution"), HttpStatusCode.OK);
+        Assert.Contains("\"correct\"", solution.GetProperty("body").GetRawText());
 
         async Task<JsonElement> Answer(string choice, long ms) => await Json(await service.PostAsJsonAsync("/internal/content/v1/score", new
         {

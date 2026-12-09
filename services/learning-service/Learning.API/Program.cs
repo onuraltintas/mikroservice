@@ -38,6 +38,11 @@ builder.Services.AddHttpClient<IContentCatalog, ContentCatalogClient>(client => 
 builder.Services.AddHttpClient<ILearningAccess, BillingLearningAccess>(client => client.Timeout = TimeSpan.FromSeconds(5));
 builder.Services.AddScoped<ITopicPackages, TopicPackageService>();
 builder.Services.AddScoped<IStudentCatalog, StudentCatalogService>();
+builder.Services.AddScoped<PackageItemAccess>();
+builder.Services.AddScoped<StudyService>();
+builder.Services.AddScoped<IStudy>(services => services.GetRequiredService<StudyService>());
+builder.Services.AddScoped<ITests, TestService>();
+builder.Services.AddScoped<ITracking, TrackingService>();
 // The content and curriculum services are called with the shared service key; there is no fallback value.
 InternalServiceAuthentication.ValidateConfiguration(builder.Configuration);
 builder.Services.AddEduPlatformOpenTelemetry(builder.Configuration, builder.Environment, "EduPlatform.Learning");

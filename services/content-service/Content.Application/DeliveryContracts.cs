@@ -43,6 +43,8 @@ public interface IContentDelivery
     Task<IReadOnlyList<TopicItemResponse>> ListTopicAsync(Guid topicId, CancellationToken cancellationToken);
     Task<IReadOnlyList<TopicSummaryResponse>> SummarizeTopicsAsync(IReadOnlyCollection<Guid> topicIds, CancellationToken cancellationToken);
     Task<DeliveryMediaResponse?> MediaAsync(Guid contentId, int versionNo, CancellationToken cancellationToken);
+    /// <summary>ADR-004 L1.5: a published question with its key and solution, shown to a student after the test is submitted.</summary>
+    Task<DeliveryResponse?> SolutionAsync(Guid contentId, int versionNo, CancellationToken cancellationToken);
     Task<ScoreResponse?> ScoreAsync(ScoreRequest request, CancellationToken cancellationToken);
     Task<IReadOnlyList<ItemStatisticResponse>> StatisticsAsync(Guid contentId, CancellationToken cancellationToken);
 }

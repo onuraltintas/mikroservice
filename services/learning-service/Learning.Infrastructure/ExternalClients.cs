@@ -34,6 +34,13 @@ public sealed class ContentCatalogClient(HttpClient http, IConfiguration configu
     public Task<ContentMedia?> MediaAsync(Guid contentId, int versionNo, CancellationToken cancellationToken) =>
         SendAsync<ContentMedia>(HttpMethod.Get, $"/items/{contentId:D}/versions/{versionNo}/media", null, cancellationToken);
 
+    public Task<ContentDelivery?> SolutionAsync(Guid contentId, int versionNo, CancellationToken cancellationToken) =>
+        SendAsync<ContentDelivery>(HttpMethod.Get, $"/items/{contentId:D}/versions/{versionNo}/solution", null, cancellationToken);
+
+    public Task<ContentScore?> ScoreAsync(Guid contentId, int versionNo, System.Text.Json.JsonElement response, long? durationMs, bool record,
+        CancellationToken cancellationToken) =>
+        SendAsync<ContentScore>(HttpMethod.Post, "/score", new { contentId, versionNo, response, durationMs, record }, cancellationToken);
+
     private async Task<T?> SendAsync<T>(HttpMethod method, string path, object? body, CancellationToken cancellationToken) where T : class
     {
         if (string.IsNullOrWhiteSpace(_key)) throw new InvalidOperationException("Internal service API key is not configured.");

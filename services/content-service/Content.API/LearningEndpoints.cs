@@ -28,6 +28,8 @@ public static class LearningEndpoints
                 : Results.Ok(await delivery.SummarizeTopicsAsync(request.TopicIds, cancellationToken)));
         learning.MapGet("/items/{id:guid}/versions/{versionNo:int}/media", async (Guid id, int versionNo, IContentDelivery delivery, CancellationToken cancellationToken) =>
             await delivery.MediaAsync(id, versionNo, cancellationToken) is { } media ? Results.Ok(media) : Results.NotFound());
+        learning.MapGet("/items/{id:guid}/versions/{versionNo:int}/solution", async (Guid id, int versionNo, IContentDelivery delivery, CancellationToken cancellationToken) =>
+            await delivery.SolutionAsync(id, versionNo, cancellationToken) is { } solution ? Results.Ok(solution) : Results.NotFound());
         learning.MapPost("/score", async (ScoreRequest request, IContentDelivery delivery, CancellationToken cancellationToken) =>
             await delivery.ScoreAsync(request, cancellationToken) is { } score ? Results.Ok(score) : Results.NotFound());
     }

@@ -17,6 +17,10 @@ public sealed record ContentMediaLink(Guid AssetId, string Kind, string Url, str
 
 public sealed record ContentMedia(Guid ContentId, int VersionNo, IReadOnlyList<ContentMediaLink> Assets);
 
+public sealed record ContentPartScore(string PartId, double Score, double Max, bool? Correct, bool Manual);
+
+public sealed record ContentScore(Guid ContentId, int VersionNo, double Score, double Max, bool NeedsManual, IReadOnlyList<ContentPartScore> Parts);
+
 /// <summary>The content service, called with the shared service key.</summary>
 public interface IContentCatalog
 {
@@ -24,6 +28,10 @@ public interface IContentCatalog
     Task<IReadOnlyList<ContentTopicSummary>> SummarizeTopicsAsync(IReadOnlyCollection<Guid> topicIds, CancellationToken cancellationToken);
     Task<ContentDelivery?> GetAsync(Guid contentId, int versionNo, CancellationToken cancellationToken);
     Task<ContentMedia?> MediaAsync(Guid contentId, int versionNo, CancellationToken cancellationToken);
+    /// <summary>The question with its key; shown only after a test is submitted.</summary>
+    Task<ContentDelivery?> SolutionAsync(Guid contentId, int versionNo, CancellationToken cancellationToken);
+    /// <summary>Scores an answer on the content service (the key never leaves it); <paramref name="record"/> counts it in the item statistics.</summary>
+    Task<ContentScore?> ScoreAsync(Guid contentId, int versionNo, JsonElement response, long? durationMs, bool record, CancellationToken cancellationToken);
 }
 
 public sealed record CurriculumLessonInfo(Guid Id, string Name, string? ExamCode, int? Grade, bool IsActive);

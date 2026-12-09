@@ -156,6 +156,112 @@ public sealed class TopicPackageTests : IAsyncLifetime
         Assert.False((await Json(await Student(Guid.NewGuid()).GetAsync("/api/learning/v1/catalog"), HttpStatusCode.OK)).GetProperty("hasAccess").GetBoolean());
     }
 
+    /// <summary>Builds and publishes the Fractions package (video lecture + question topic test) and returns its item ids.</summary>
+    private async Task<(Guid Video, Guid Test)> PublishedFractionsAsync()
+    {
+        var editor = Editor();
+        var saved = await Json(await editor.PutAsJsonAsync($"/api/learning/v1/editor/topics/{FakeCurriculum.Fractions}/package", new
+        {
+            lessonId = FakeCurriculum.Lgs, revision = (int?)null,
+            items = new object[]
+            {
+                new { contentId = FakeContent.Video, role = "Lecture", requiredForCompletion = true },
+                new { contentId = FakeContent.Question, role = "TopicTest" }
+            }
+        }), HttpStatusCode.OK);
+        await Json(await editor.PostAsJsonAsync($"/api/learning/v1/editor/topics/{FakeCurriculum.Fractions}/package/publish",
+            new { revision = saved.GetProperty("revision").GetInt32() }), HttpStatusCode.OK);
+        var items = saved.GetProperty("items").EnumerateArray().ToArray();
+        return (items[0].GetProperty("id").GetGuid(), items[1].GetProperty("id").GetGuid());
+    }
+
+    [Fact]
+    public async Task A_student_studies_takes_the_topic_test_sees_the_key_and_the_report()
+    {
+        var (video, test) = await PublishedFractionsAsync();
+        var studentId = Guid.NewGuid();
+        _access.Scopes[studentId] = LearningAccessScope.FromEntitlements(["learning.lgs"]);
+        var student = Student(studentId);
+
+        var studied = await Json(await student.PostAsJsonAsync($"/api/learning/v1/items/{video}/study",
+            new { positionSeconds = 95, secondsSpent = 9_999, completed = true }), HttpStatusCode.OK);
+        Assert.Equal((95, 300), (studied.GetProperty("positionSeconds").GetInt32(), studied.GetProperty("secondsSpent").GetInt32()));
+        // The topic has a topic test: finishing the lecture does not complete it.
+        var progress = await Json(await student.GetAsync($"/api/learning/v1/topics/{FakeCurriculum.Fractions}/progress"), HttpStatusCode.OK);
+        Assert.Equal(("InProgress", 1, 2), (progress.GetProperty("status").GetString(), progress.GetProperty("itemsCompleted").GetInt32(),
+            progress.GetProperty("itemsTotal").GetInt32()));
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await student.PostAsync($"/api/learning/v1/items/{video}/tests", null)).StatusCode);
+        var session = await Json(await student.PostAsync($"/api/learning/v1/items/{test}/tests", null), HttpStatusCode.OK);
+        var sessionId = session.GetProperty("id").GetGuid();
+        Assert.Single(session.GetProperty("questions").EnumerateArray());
+        Assert.Equal(sessionId, (await Json(await student.PostAsync($"/api/learning/v1/items/{test}/tests", null), HttpStatusCode.OK)).GetProperty("id").GetGuid());
+        // Another student cannot see or answer it.
+        var stranger = Guid.NewGuid();
+        _access.Scopes[stranger] = LearningAccessScope.FromEntitlements(["learning.lgs"]);
+        Assert.Equal(HttpStatusCode.NotFound, (await Student(stranger).GetAsync($"/api/learning/v1/tests/{sessionId}")).StatusCode);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await student.PutAsJsonAsync($"/api/learning/v1/tests/{sessionId}/answers/1",
+            new { response = new { parts = new { a = "c1" } }, durationMs = 20_000 })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await student.PutAsJsonAsync($"/api/learning/v1/tests/{sessionId}/answers/1",
+            new { response = new { parts = new { a = "c0" } }, durationMs = 30_000, flagged = true })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await student.GetAsync($"/api/learning/v1/tests/{sessionId}/result")).StatusCode);
+
+        var result = await Json(await student.PostAsync($"/api/learning/v1/tests/{sessionId}/submit", null), HttpStatusCode.OK);
+        Assert.Equal((100.0, 1, 0), (result.GetProperty("percent").GetDouble(), result.GetProperty("correct").GetInt32(), result.GetProperty("wrong").GetInt32()));
+        var question = Assert.Single(result.GetProperty("questions").EnumerateArray());
+        Assert.Equal("c0", question.GetProperty("solution").GetProperty("correct").GetString());
+        Assert.Contains("Learning.TestSubmitted", await (await student.PutAsJsonAsync($"/api/learning/v1/tests/{sessionId}/answers/1",
+            new { response = new { parts = new { a = "c1" } } })).Content.ReadAsStringAsync());
+
+        progress = await Json(await student.GetAsync($"/api/learning/v1/topics/{FakeCurriculum.Fractions}/progress"), HttpStatusCode.OK);
+        Assert.Equal(("Completed", 100.0), (progress.GetProperty("status").GetString(), progress.GetProperty("bestScorePercent").GetDouble()));
+        var lessonProgress = Assert.Single((await Json(await student.GetAsync($"/api/learning/v1/lessons/{FakeCurriculum.Lgs}/progress"), HttpStatusCode.OK)).EnumerateArray());
+        Assert.Equal("Completed", lessonProgress.GetProperty("status").GetString());
+
+        var report = await Json(await student.GetAsync("/api/learning/v1/reports"), HttpStatusCode.OK);
+        Assert.Equal((1, 1, 5), (report.GetProperty("topicsCompleted").GetInt32(), report.GetProperty("tests").GetInt32(), report.GetProperty("studyMinutes").GetInt32()));
+        var lessonRow = Assert.Single(report.GetProperty("lessons").EnumerateArray());
+        Assert.Equal("LGS Matematik", lessonRow.GetProperty("lessonName").GetString());
+        Assert.Single((await Json(await student.GetAsync($"/api/learning/v1/tests?topicId={FakeCurriculum.Fractions}"), HttpStatusCode.OK)).EnumerateArray());
+        Assert.Single((await Json(await student.GetAsync("/api/learning/v1/flagged"), HttpStatusCode.OK)).EnumerateArray());
+    }
+
+    [Fact]
+    public async Task A_student_keeps_favorites_notes_and_ratings_of_their_own()
+    {
+        var (video, _) = await PublishedFractionsAsync();
+        var studentId = Guid.NewGuid();
+        _access.Scopes[studentId] = LearningAccessScope.FromEntitlements(["learning.lgs"]);
+        var student = Student(studentId);
+
+        var favorite = await Json(await student.PostAsJsonAsync("/api/learning/v1/favorites", new { kind = "Topic", targetId = FakeCurriculum.Fractions }), HttpStatusCode.OK);
+        Assert.Equal(favorite.GetProperty("id").GetGuid(), (await Json(await student.PostAsJsonAsync("/api/learning/v1/favorites",
+            new { kind = "Topic", targetId = FakeCurriculum.Fractions }), HttpStatusCode.OK)).GetProperty("id").GetGuid());
+        await Json(await student.PostAsJsonAsync("/api/learning/v1/favorites", new { kind = "Item", targetId = video }), HttpStatusCode.OK);
+        Assert.Equal(HttpStatusCode.BadRequest, (await student.PostAsJsonAsync("/api/learning/v1/favorites", new { kind = "Topic", targetId = FakeCurriculum.Decimals })).StatusCode);
+        Assert.Equal(2, (await Json(await student.GetAsync("/api/learning/v1/favorites"), HttpStatusCode.OK)).GetArrayLength());
+
+        var note = await Json(await student.PostAsJsonAsync("/api/learning/v1/notes", new { itemId = video, text = "  Payda eşitle  ", atSeconds = 42 }), HttpStatusCode.OK);
+        Assert.Equal("Payda eşitle", note.GetProperty("text").GetString());
+        var noteId = note.GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.BadRequest, (await student.PostAsJsonAsync("/api/learning/v1/notes", new { itemId = video, text = " " })).StatusCode);
+        var other = Guid.NewGuid();
+        _access.Scopes[other] = LearningAccessScope.FromEntitlements(["learning.lgs"]);
+        Assert.Equal(HttpStatusCode.NotFound, (await Student(other).PutAsJsonAsync($"/api/learning/v1/notes/{noteId}", new { text = "x" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Student(other).DeleteAsync($"/api/learning/v1/notes/{noteId}")).StatusCode);
+        Assert.Empty((await Json(await Student(other).GetAsync("/api/learning/v1/notes"), HttpStatusCode.OK)).EnumerateArray());
+        await Json(await student.PutAsJsonAsync($"/api/learning/v1/notes/{noteId}", new { text = "Payda eşitle, sonra topla", atSeconds = 50 }), HttpStatusCode.OK);
+        var notes = await Json(await student.GetAsync($"/api/learning/v1/notes?itemId={video}"), HttpStatusCode.OK);
+        Assert.Equal(50, Assert.Single(notes.EnumerateArray()).GetProperty("atSeconds").GetInt32());
+        Assert.Equal(HttpStatusCode.NoContent, (await student.DeleteAsync($"/api/learning/v1/notes/{noteId}")).StatusCode);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await student.PutAsJsonAsync($"/api/learning/v1/items/{video}/rating", new { stars = 4 })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await student.PutAsJsonAsync($"/api/learning/v1/items/{video}/rating", new { stars = 5 })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await student.PutAsJsonAsync($"/api/learning/v1/items/{video}/rating", new { stars = 6 })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await student.DeleteAsync($"/api/learning/v1/favorites/{favorite.GetProperty("id").GetGuid()}")).StatusCode);
+    }
+
     [Fact]
     public async Task Students_do_not_edit_and_editors_do_not_study_without_the_student_role()
     {
@@ -227,6 +333,18 @@ public sealed class TopicPackageTests : IAsyncLifetime
         public Task<ContentDelivery?> GetAsync(Guid contentId, int versionNo, CancellationToken cancellationToken) =>
             Task.FromResult<ContentDelivery?>(new(contentId, versionNo, contentId == Video ? "Video" : "Question", "İçerik",
                 JsonDocument.Parse("""{"assetId":"3e000000-0000-4000-8000-000000000001"}""").RootElement.Clone()));
+
+        public Task<ContentDelivery?> SolutionAsync(Guid contentId, int versionNo, CancellationToken cancellationToken) =>
+            Task.FromResult<ContentDelivery?>(contentId == Question
+                ? new(contentId, versionNo, "Question", "Kesir sorusu", JsonDocument.Parse("""{"correct":"c0"}""").RootElement.Clone())
+                : null);
+
+        public Task<ContentScore?> ScoreAsync(Guid contentId, int versionNo, JsonElement response, long? durationMs, bool record,
+            CancellationToken cancellationToken)
+        {
+            var right = response.GetProperty("parts").GetProperty("a").GetString() == "c0";
+            return Task.FromResult<ContentScore?>(new(contentId, versionNo, right ? 1 : 0, 1, false, [new("a", right ? 1 : 0, 1, right, false)]));
+        }
 
         public Task<ContentMedia?> MediaAsync(Guid contentId, int versionNo, CancellationToken cancellationToken) =>
             Task.FromResult<ContentMedia?>(new(contentId, versionNo,
