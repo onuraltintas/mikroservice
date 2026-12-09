@@ -112,6 +112,8 @@ public sealed class TestSession
     public Guid TopicId { get; private set; }
     public Guid LessonId { get; private set; }
     public Guid PackageItemId { get; private set; }
+    /// <summary>ADR-004 L2.1: the assignment the test is solved for; null for the student's own study.</summary>
+    public Guid? AssignmentId { get; private set; }
     public TestKind Kind { get; private set; }
     public TestStatus Status { get; private set; }
     public int? TimeLimitMinutes { get; private set; }
@@ -132,7 +134,8 @@ public sealed class TestSession
     public double Net => CorrectCount - WrongCount * WrongPenalty;
 
     public static TestSession Start(Guid studentId, Guid topicId, Guid lessonId, Guid packageItemId, TestKind kind,
-        IReadOnlyList<(Guid ContentId, int VersionNo, double? Points)> questions, int? timeLimitMinutes, double wrongPenalty, DateTime now)
+        IReadOnlyList<(Guid ContentId, int VersionNo, double? Points)> questions, int? timeLimitMinutes, double wrongPenalty, DateTime now,
+        Guid? assignmentId = null)
     {
         if (questions.Count == 0) throw new BusinessRuleException("Learning.TestEmpty", "Bu testte soru yok.");
         if (questions.Count > MaxQuestions) throw new BusinessRuleException("Learning.TestTooLarge", $"Bir testte en çok {MaxQuestions} soru olabilir.");
@@ -140,7 +143,7 @@ public sealed class TestSession
         {
             StudentId = studentId, TopicId = topicId, LessonId = lessonId, PackageItemId = packageItemId, Kind = kind,
             Status = TestStatus.InProgress, TimeLimitMinutes = timeLimitMinutes is > 0 ? timeLimitMinutes : null,
-            WrongPenalty = Math.Clamp(wrongPenalty, 0, 1), StartedAt = now
+            WrongPenalty = Math.Clamp(wrongPenalty, 0, 1), StartedAt = now, AssignmentId = assignmentId
         };
         for (var i = 0; i < questions.Count; i++)
             session._answers.Add(TestAnswer.Create(session.Id, i + 1, questions[i].ContentId, questions[i].VersionNo, questions[i].Points));
@@ -158,6 +161,15 @@ public sealed class TestSession
             ?? throw new BusinessRuleException("Learning.TestQuestion", "Soru bulunamadı.");
         answer.SetResponse(responseJson, durationMs, now);
         return answer;
+    }
+
+    /// <summary>Recounts the totals after a teacher graded open-ended answers.</summary>
+    public void Recount()
+    {
+        Score = _answers.Sum(answer => answer.Score ?? 0);
+        CorrectCount = _answers.Count(answer => answer.Outcome == AnswerOutcome.Correct);
+        WrongCount = _answers.Count(answer => answer.Outcome == AnswerOutcome.Wrong);
+        NeedsManual = _answers.Any(answer => answer.Outcome == AnswerOutcome.Manual);
     }
 
     public void Submit(DateTime now)
@@ -233,6 +245,16 @@ public sealed class TestAnswer
             : allCorrect == true || score >= max && max > 0 ? AnswerOutcome.Correct
             : score > 0 ? AnswerOutcome.Partial
             : AnswerOutcome.Wrong;
+    }
+
+    /// <summary>A teacher's score for an open-ended answer (ADR-004 L2.1).</summary>
+    public void GradeManually(double score)
+    {
+        if (Outcome != AnswerOutcome.Manual) throw new BusinessRuleException("Learning.AnswerNotManual", "Bu cevap otomatik puanlandı.");
+        var max = Max ?? Points ?? 1;
+        if (score < 0 || score > max) throw new BusinessRuleException("Learning.AnswerScore", $"Puan 0 ile {max} arasında olmalıdır.");
+        Score = score;
+        Outcome = score >= max ? AnswerOutcome.Correct : score > 0 ? AnswerOutcome.Partial : AnswerOutcome.Wrong;
     }
 
     public void LeftEmpty(double max)

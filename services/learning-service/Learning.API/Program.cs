@@ -42,7 +42,11 @@ builder.Services.AddScoped<IStudentCatalog, StudentCatalogService>();
 builder.Services.AddScoped<PackageItemAccess>();
 builder.Services.AddScoped<StudyService>();
 builder.Services.AddScoped<IStudy>(services => services.GetRequiredService<StudyService>());
-builder.Services.AddScoped<ITests, TestService>();
+builder.Services.AddScoped<TestService>();
+builder.Services.AddScoped<ITests>(services => services.GetRequiredService<TestService>());
+builder.Services.AddScoped<AssignmentService>();
+builder.Services.AddScoped<ITeacherAssignments>(services => services.GetRequiredService<AssignmentService>());
+builder.Services.AddScoped<IStudentAssignments>(services => services.GetRequiredService<AssignmentService>());
 builder.Services.AddScoped<ITracking, TrackingService>();
 builder.Services.AddScoped<LearningPrivacy>();
 
