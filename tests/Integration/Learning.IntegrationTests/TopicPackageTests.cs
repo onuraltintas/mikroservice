@@ -21,6 +21,7 @@ public sealed class TopicPackageTests : IAsyncLifetime
     private readonly PostgresFixture _postgres = new();
     private readonly FakeAccess _access = new();
     private readonly FakeParents _parents = new();
+    private readonly FakeSeats _seats = new();
     private WebApplicationFactory<Program> _factory = null!;
 
     public async Task InitializeAsync()
@@ -45,6 +46,7 @@ public sealed class TopicPackageTests : IAsyncLifetime
                 services.AddSingleton<IContentCatalog>(new FakeContent());
                 services.AddSingleton<ILearningAccess>(_access);
                 services.AddSingleton<ILearningParentAccess>(_parents);
+                services.AddSingleton<ILearningSeatPools>(_seats);
             });
         });
     }
@@ -395,6 +397,49 @@ public sealed class TopicPackageTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Unauthorized, (await _factory.CreateClient().GetAsync("/api/learning/v1/catalog")).StatusCode);
     }
 
+    // ADR-004 L3.3: with billing on, an assignment opens its items only to students who hold a seat of the teacher's package.
+    [Fact]
+    public async Task A_teacher_gives_seats_and_an_assignment_opens_only_to_seated_students()
+    {
+        var (video, test) = await PublishedFractionsAsync();
+        var teacherId = Guid.NewGuid();
+        var teacher = Teacher(teacherId);
+        var created = await Json(await teacher.PostAsJsonAsync("/api/learning/v1/teacher/classes", new { name = "8-B" }), HttpStatusCode.OK);
+        var classId = created.GetProperty("id").GetGuid();
+        var (seated, other) = (Guid.NewGuid(), Guid.NewGuid());
+        foreach (var id in new[] { seated, other })
+            await Json(await Student(id).PostAsJsonAsync("/api/learning/v1/classes/join", new { code = created.GetProperty("code").GetString() }), HttpStatusCode.OK);
+        var assignment = await Json(await teacher.PostAsJsonAsync("/api/learning/v1/teacher/assignments", new
+        {
+            classId, title = "Koltuklu ödev", dueAt = DateTime.UtcNow.AddDays(7), allowLate = false, packageItemIds = new[] { video, test }
+        }), HttpStatusCode.OK);
+        await Json(await teacher.PostAsync($"/api/learning/v1/teacher/assignments/{assignment.GetProperty("id").GetGuid()}/publish", null), HttpStatusCode.OK);
+
+        _seats.Enabled = true;
+        try
+        {
+            var none = await Json(await teacher.GetAsync("/api/learning/v1/teacher/seats"), HttpStatusCode.OK);
+            Assert.True(none.GetProperty("required").GetBoolean());
+            Assert.Equal(2, none.GetProperty("students").GetArrayLength());
+            Assert.Equal("NoPool", (await Json(await teacher.PostAsync($"/api/learning/v1/teacher/seats/{seated}", null), HttpStatusCode.OK)).GetProperty("code").GetString());
+            Assert.Equal(HttpStatusCode.NotFound, (await Student(seated).GetAsync($"/api/learning/v1/items/{video}")).StatusCode);
+
+            _seats.Owners[teacherId] = 1;
+            Assert.Equal("NotMember", (await Json(await teacher.PostAsync($"/api/learning/v1/teacher/seats/{Guid.NewGuid()}", null), HttpStatusCode.OK)).GetProperty("code").GetString());
+            var given = await Json(await teacher.PostAsync($"/api/learning/v1/teacher/classes/{classId}/seats", null), HttpStatusCode.OK);
+            Assert.Equal((1, 1), (given.GetProperty("given").GetInt32(), given.GetProperty("refused").GetInt32()));
+            var holder = _seats.Held[teacherId].Single();
+            var without = holder == seated ? other : seated;
+            Assert.Equal(HttpStatusCode.OK, (await Student(holder).GetAsync($"/api/learning/v1/items/{video}")).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await Student(without).GetAsync($"/api/learning/v1/items/{video}")).StatusCode);
+
+            var back = await Json(await teacher.DeleteAsync($"/api/learning/v1/teacher/seats/{holder}"), HttpStatusCode.OK);
+            Assert.Equal("Released", back.GetProperty("code").GetString());
+            Assert.Equal(HttpStatusCode.NotFound, (await Student(holder).GetAsync($"/api/learning/v1/items/{video}")).StatusCode);
+        }
+        finally { _seats.Enabled = false; }
+    }
+
     [Fact]
     public async Task A_parent_sees_the_childs_report_only_when_identity_allows()
     {
@@ -422,6 +467,46 @@ public sealed class TopicPackageTests : IAsyncLifetime
         Assert.False(grade9.AllowsLesson("TYT", 9));
         Assert.True(LearningAccessScope.All.AllowsLesson("AYT", 12));
         Assert.True(LearningAccessScope.FromEntitlements([]).IsEmpty);
+    }
+
+    /// <summary>One pool per teacher with the given capacity; seats are held in memory.</summary>
+    private sealed class FakeSeats : ILearningSeatPools
+    {
+        public bool Enabled { get; set; }
+        public readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, int> Owners = new();
+        public readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, List<Guid>> Held = new();
+
+        public Task<LearningSeatPool?> FindAsync(Guid teacherId, CancellationToken cancellationToken) =>
+            Task.FromResult(Owners.TryGetValue(teacherId, out var capacity) ? Pool(teacherId, capacity) : null);
+
+        public Task<LearningSeatAnswer> AssignAsync(LearningSeatPool pool, Guid studentId, Guid actorId, CancellationToken cancellationToken)
+        {
+            var held = Held.GetOrAdd(pool.OwnerUserId!.Value, _ => []);
+            lock (held)
+            {
+                var code = held.Contains(studentId) ? "AlreadyAssigned" : held.Count >= pool.Capacity ? "PoolFull" : "Assigned";
+                if (code == "Assigned") held.Add(studentId);
+                return Task.FromResult(new LearningSeatAnswer(code != "PoolFull", code, Pool(pool.OwnerUserId!.Value, pool.Capacity)));
+            }
+        }
+
+        public Task<LearningSeatAnswer> ReleaseAsync(LearningSeatPool pool, Guid studentId, Guid actorId, CancellationToken cancellationToken)
+        {
+            var held = Held.GetOrAdd(pool.OwnerUserId!.Value, _ => []);
+            lock (held)
+            {
+                var done = held.Remove(studentId);
+                return Task.FromResult(new LearningSeatAnswer(done, done ? "Released" : "NotAssigned", Pool(pool.OwnerUserId!.Value, pool.Capacity)));
+            }
+        }
+
+        private LearningSeatPool Pool(Guid teacherId, int capacity)
+        {
+            var held = Held.GetOrAdd(teacherId, _ => []);
+            lock (held)
+                return new(teacherId, null, "Öğretmen paketin", "TEST maxöğren Öğretmen", DateTime.UtcNow.AddDays(300), capacity, held.Count, 0,
+                    held.Select(id => new LearningSeat(id, false, true, null)).ToArray());
+        }
     }
 
     private sealed class FakeParents : ILearningParentAccess

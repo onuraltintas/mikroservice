@@ -18,6 +18,7 @@ public static class BillingProductCodes
     public const string SpeedReading = "speed-reading";
     public const string CourseManagement = "course-management";
     public const string SiteManagement = "site-management";
+    public const string Learning = "learning";
 }
 
 /// <summary>A seat pool as the billing service tells a product service (/internal/billing/v1/seats).</summary>
@@ -30,13 +31,15 @@ public sealed record BillingSeatPoolResponse(
     int ExtraSeats,
     DateTime? ExtraSeatsUntil,
     decimal? ExtraSeatPrice,
-    IReadOnlyList<BillingSeatResponse>? Seats);
+    IReadOnlyList<BillingSeatResponse>? Seats,
+    /// <summary>ADR-004 L3.1: places held by maxöğren seats taken back less than a month after they were given.</summary>
+    int Waiting = 0);
 
 /// <summary><paramref name="IsCovered"/>: the seat is within the capacity and gives access now.</summary>
-public sealed record BillingSeatResponse(Guid UserId, bool IsSuspended, DateTime AssignedAt, bool IsCovered);
+public sealed record BillingSeatResponse(Guid UserId, bool IsSuspended, DateTime AssignedAt, bool IsCovered, DateTime? HoldsPlaceUntil = null);
 
 /// <summary>Exactly one of <paramref name="OwnerUserId"/> (a teacher's pool) and <paramref name="OrganizationId"/> is set.</summary>
 public sealed record BillingSeatChangeRequest(string Product, Guid? OwnerUserId, Guid? OrganizationId, Guid UserId, Guid ActorId, string? Reason);
 
-/// <summary><paramref name="Code"/>: Assigned, AlreadyAssigned, Released, NoPool, PoolFull, NotAssigned.</summary>
+/// <summary><paramref name="Code"/>: Assigned, AlreadyAssigned, Released, NoPool, PoolFull, TransferWait (maxöğren), NotAssigned.</summary>
 public sealed record BillingSeatChangeResponse(bool Done, string Code, BillingSeatPoolResponse? Pool);

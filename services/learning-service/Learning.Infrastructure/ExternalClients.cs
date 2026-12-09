@@ -161,3 +161,71 @@ public sealed class IdentityLearningParentAccess(HttpClient http, IConfiguration
         }
     }
 }
+
+/// <summary>
+/// ADR-004 L3.3: maxöğren seat pools at the billing service (<c>/internal/billing/v1/seats</c>). The owner is the teacher, or
+/// a kurum the teacher administers (Identity's administered-institutions). Off where billing is off. A failure throws: a
+/// seat is never assumed.
+/// </summary>
+public sealed class BillingLearningSeatPools(HttpClient http, IConfiguration configuration) : ILearningSeatPools
+{
+    private readonly string _billing = (configuration["Services:BillingService"] ?? "http://localhost:5006").TrimEnd('/');
+    private readonly string _identity = (configuration["Services:IdentityService"] ?? "http://localhost:5001").TrimEnd('/');
+    private readonly string? _key = configuration["INTERNAL_SERVICE_API_KEY"] ?? configuration["Internal:ServiceApiKey"];
+
+    public bool Enabled { get; } = configuration.GetValue("Billing:Enabled", false);
+
+    public async Task<LearningSeatPool?> FindAsync(Guid teacherId, CancellationToken cancellationToken)
+    {
+        if (!Enabled) return null;
+        if (await PoolAsync($"ownerUserId={teacherId:D}", teacherId, null, "Öğretmen paketin", cancellationToken) is { } own) return own;
+        using var request = Request(HttpMethod.Get, $"{_identity}/api/internal/billing/administered-institutions?userId={teacherId:D}");
+        using var response = await http.SendAsync(request, cancellationToken);
+        if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.BadRequest) return null;
+        response.EnsureSuccessStatusCode();
+        var institutions = (await response.Content.ReadFromJsonAsync<BillingInstitutionsResponse>(cancellationToken))?.Institutions ?? [];
+        foreach (var institution in institutions.Take(10))
+            if (await PoolAsync($"organizationId={institution.Id:D}", null, institution.Id, institution.Name, cancellationToken) is { } pool) return pool;
+        return null;
+    }
+
+    public Task<LearningSeatAnswer> AssignAsync(LearningSeatPool pool, Guid studentId, Guid actorId, CancellationToken cancellationToken) =>
+        ChangeAsync("assign", pool, studentId, actorId, null, cancellationToken);
+
+    public Task<LearningSeatAnswer> ReleaseAsync(LearningSeatPool pool, Guid studentId, Guid actorId, CancellationToken cancellationToken) =>
+        ChangeAsync("release", pool, studentId, actorId, "Öğretmen maxöğren koltuğunu geri aldı.", cancellationToken);
+
+    private async Task<LearningSeatPool?> PoolAsync(string owner, Guid? userId, Guid? organizationId, string name, CancellationToken cancellationToken)
+    {
+        using var request = Request(HttpMethod.Get, $"{_billing}/internal/billing/v1/seats?product={BillingProductCodes.Learning}&{owner}");
+        using var response = await http.SendAsync(request, cancellationToken);
+        if (response.StatusCode == HttpStatusCode.NotFound) return null;
+        response.EnsureSuccessStatusCode();
+        var pool = await response.Content.ReadFromJsonAsync<BillingSeatPoolResponse>(cancellationToken);
+        return pool is null ? null : Map(pool, userId, organizationId, name);
+    }
+
+    private async Task<LearningSeatAnswer> ChangeAsync(string path, LearningSeatPool pool, Guid studentId, Guid actorId, string? reason,
+        CancellationToken cancellationToken)
+    {
+        using var request = Request(HttpMethod.Post, $"{_billing}/internal/billing/v1/seats/{path}");
+        request.Content = JsonContent.Create(new BillingSeatChangeRequest(BillingProductCodes.Learning, pool.OwnerUserId, pool.OrganizationId, studentId, actorId, reason));
+        using var response = await http.SendAsync(request, cancellationToken);
+        response.EnsureSuccessStatusCode();
+        var answer = await response.Content.ReadFromJsonAsync<BillingSeatChangeResponse>(cancellationToken)
+            ?? throw new HttpRequestException("The billing service returned an empty answer.");
+        return new LearningSeatAnswer(answer.Done, answer.Code, answer.Pool is null ? null : Map(answer.Pool, pool.OwnerUserId, pool.OrganizationId, pool.Owner));
+    }
+
+    private static LearningSeatPool Map(BillingSeatPoolResponse pool, Guid? userId, Guid? organizationId, string name) =>
+        new(userId, organizationId, name, pool.PlanName, pool.EndsAt, pool.Capacity, pool.Used, pool.Waiting,
+            (pool.Seats ?? []).Select(seat => new LearningSeat(seat.UserId, seat.IsSuspended, seat.IsCovered, seat.HoldsPlaceUntil)).ToArray());
+
+    private HttpRequestMessage Request(HttpMethod method, string url)
+    {
+        if (string.IsNullOrWhiteSpace(_key)) throw new InvalidOperationException("Internal service API key is not configured.");
+        var request = new HttpRequestMessage(method, url);
+        request.Headers.Add(InternalServiceAuthentication.HeaderName, _key);
+        return request;
+    }
+}
