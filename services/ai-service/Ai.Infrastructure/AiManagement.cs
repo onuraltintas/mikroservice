@@ -161,6 +161,8 @@ public sealed class AiManagement(AiDbContext db, IApiKeyProtector keys, IEnumera
         {
             draft.Edit(request.SystemText ?? "", request.UserTemplate, request.Note);
         }
+        // Checked again against the main text even when left as they are: the main text may have lost a variable.
+        draft.SetVariants(request.Variants ?? draft.Variants);
         await SaveAsync("Ai.PromptVersionTaken", "Bu sürüm az önce başka biri tarafından açıldı; sayfayı yenileyin.", cancellationToken);
         return ToResponse(draft);
     }
@@ -207,6 +209,18 @@ public sealed class AiManagement(AiDbContext db, IApiKeyProtector keys, IEnumera
         return new UsageSummary(from, to, attempts.Sum(row => row.Calls), attempts.Where(row => row.Outcome == UsageOutcome.Failed).Sum(row => row.Calls),
             rows.Where(row => row.Outcome == UsageOutcome.Refused).Sum(row => row.Calls), attempts.Sum(row => row.Input), attempts.Sum(row => row.Output),
             attempts.Sum(row => row.Cost), attempts.Where(row => row.Hosting == ProviderHosting.Cloud).Sum(row => row.Cost), table);
+    }
+
+    public async Task<IReadOnlyList<UseModel>> UseModelsAsync(Guid useId, CancellationToken cancellationToken)
+    {
+        var use = await db.Uses.AsNoTracking().FirstOrDefaultAsync(item => item.Id == useId, cancellationToken)
+            ?? throw AiProblem.NotFound("Ai.UseUnknown", "Kullanım alanı bulunamadı.");
+        var ids = use.Models;
+        var rows = await (from model in db.Models.AsNoTracking()
+                          join provider in db.Providers.AsNoTracking() on model.ProviderId equals provider.Id
+                          where ids.Contains(model.Id)
+                          select new UseModel(model.Id, model.Name, provider.Hosting)).ToListAsync(cancellationToken);
+        return [.. ids.Select(id => rows.FirstOrDefault(row => row.Id == id)).Where(row => row is not null).Select(row => row!)];
     }
 
     // ----- Settings -----
@@ -322,5 +336,5 @@ public sealed class AiManagement(AiDbContext db, IApiKeyProtector keys, IEnumera
 
     private static PromptResponse ToResponse(AiPromptVersion item) =>
         new(item.Id, item.Version, item.Status, item.SystemText, item.UserTemplate,
-            [.. PromptTemplate.Variables(item.SystemText).Concat(PromptTemplate.Variables(item.UserTemplate)).Distinct()], item.Note, item.CreatedAt, item.PublishedAt);
+            [.. PromptTemplate.Variables(item.SystemText).Concat(PromptTemplate.Variables(item.UserTemplate)).Distinct()], item.Note, item.CreatedAt, item.PublishedAt, item.Variants);
 }

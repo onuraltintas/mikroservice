@@ -1,3 +1,4 @@
+import { DecimalPipe } from '@angular/common';
 import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -23,7 +24,7 @@ export function newQuestionBody(type: string) {
  * the answer type and the curriculum place; the question is then written in the editor.
  */
 @Component({
-  selector: 'app-content-new', standalone: true, imports: [FormsModule, RouterLink, ClassificationPickerComponent, QuestionPreviewComponent],
+  selector: 'app-content-new', standalone: true, imports: [DecimalPipe, FormsModule, RouterLink, ClassificationPickerComponent, QuestionPreviewComponent],
   template: `<section class="studio" aria-labelledby="new-title">
     <div class="row"><h2 id="new-title">{{ media ? mediaTitle[media] : form ? 'Yeni test ya da deneme' : stimulus ? 'Yeni ortak metin' : 'Yeni soru' }}</h2><span class="spacer"></span><a class="button" routerLink="/dashboard/icerik">Listeye dön</a></div>
     <p class="muted">@if (form) { Test ya da deneme, yayımlanmış sorulardan kurulur: bölümleri bir şablondan alabilir, soruları tek tek ya da havuzdan seçebilirsiniz. }
@@ -45,9 +46,18 @@ export function newQuestionBody(type: string) {
         <details class="card ai"><summary><strong>Yapay zekâyla taslak yaz</strong> <small>(seçtiğiniz yer ve kazanımla; taslak inceleme sürecinden geçer)</small></summary>
           @if (!aiTypes.includes(type)) { <p class="muted">Yapay zekâ şimdilik tek seçim, çoklu seçim, doğru-yanlış ve kısa yanıt yazıyor; yukarıdan bu türlerden birini seçin.</p> }
           @else {
-            <div class="row"><label>Kaç taslak<select name="aiCount" [(ngModel)]="aiCount">@for (n of [1,2,3,4,5]; track n) { <option [ngValue]="n">{{ n }}</option> }</select></label>
+            <div class="row"><label>Nerede yazılsın<select name="aiRoute" [(ngModel)]="aiRoute" (ngModelChange)="estimateAi()">
+                <option value="">Panel ayarı (varsayılan)</option><option value="Local">Kendi sunucumuz</option><option value="Api">Bulut API</option><option value="Auto">Otomatik</option></select></label>
+              <label>Kaç taslak<select name="aiCount" [(ngModel)]="aiCount">@for (n of [1,2,3,4,5]; track n) { <option [ngValue]="n">{{ n }}</option> }</select></label>
               <label class="grow">Notlarınız (isteğe bağlı)<input name="aiNotes" maxlength="1000" [(ngModel)]="aiNotes" placeholder="ör. günlük hayattan bağlam, grafik okuma"></label>
               <button type="button" (click)="draftWithAi()" [disabled]="aiBusy() || !classification().lessonId">{{ aiBusy() ? 'Yazılıyor…' : 'Taslak yaz' }}</button></div>
+            @if (aiEstimate(); as e) {
+              <p class="muted" role="status">{{ e.hosting === 'Cloud' ? 'Bulut API' : 'Kendi sunucumuz' }}@if (e.model) { , {{ e.model }} }.
+                @if (e.seconds !== null) { Tahmini süre {{ e.seconds }} sn@if (e.cost) { , tahmini maliyet {{ e.cost | number: '1.2-2' }} TL }. } @else { Bu iş bu modelde henüz çalışmadı; süre tahmini yok. }
+                @if (e.queueAhead) { Sırada {{ e.queueAhead }} iş var. }</p>
+            }
+            @if (aiEstimateError()) { <p class="muted" role="status">{{ aiEstimateError() }}</p> }
+            @if (aiWrittenBy()) { <p class="muted" role="status">{{ aiWrittenBy() }}</p> }
             @for (d of aiDrafts(); track $index) {
               <div class="draft"><div class="row"><strong>{{ d.title }}</strong><span class="spacer"></span>
                 <button type="button" class="primary" (click)="createFromDraft(d)" [disabled]="busy() || !libraryId">Bu taslakla oluştur</button></div>
@@ -88,13 +98,24 @@ export class ContentNewPage implements OnInit {
   readonly aiBusy = signal(false);
   readonly aiDrafts = signal<{ title: string; body: Record<string, unknown>; issues: string[] }[]>([]);
   readonly aiTypes = ['single', 'multiple', 'trueFalse', 'shortText'];
-  aiCount = 3; aiNotes = '';
+  aiCount = 3; aiNotes = ''; aiRoute = '';
+  readonly aiEstimate = signal<{ queueAhead: number; seconds: number | null; cost: number | null; model: string | null; hosting: string | null } | null>(null);
+  readonly aiEstimateError = signal('');
+  readonly aiWrittenBy = signal('');
 
   ngOnInit() {
-    this.studio.aiStatus().pipe(takeUntilDestroyed(this.destroy)).subscribe({ next: x => this.aiEnabled.set(x.enabled), error: () => undefined });
+    this.studio.aiStatus().pipe(takeUntilDestroyed(this.destroy)).subscribe({ next: x => { this.aiEnabled.set(x.enabled); if (x.enabled) this.estimateAi(); }, error: () => undefined });
     this.studio.libraries().pipe(takeUntilDestroyed(this.destroy)).subscribe({
       next: list => { const active = list.filter(x => x.isActive); this.libraries.set(active); if (active.length === 1) this.libraryId = active[0].id; },
       error: e => this.error.set(problemText(e))
+    });
+  }
+
+  /** ADR-005 decision 6: where the drafts would be written, how long it takes and what it costs, before asking. */
+  estimateAi() {
+    this.aiEstimate.set(null); this.aiEstimateError.set('');
+    this.studio.aiEstimate(this.aiRoute || null).pipe(takeUntilDestroyed(this.destroy)).subscribe({
+      next: e => this.aiEstimate.set(e), error: e => this.aiEstimateError.set(problemText(e, 'Tahmin alınamadı.'))
     });
   }
 
@@ -102,8 +123,11 @@ export class ContentNewPage implements OnInit {
     const c = this.classification(); if (!c.lessonId) return;
     this.aiBusy.set(true); this.error.set('');
     this.studio.aiDrafts({ lessonId: c.lessonId, topicId: c.topicId, outcomeIds: c.outcomes.map(o => o.nodeId), type: this.type, count: this.aiCount,
-      difficulty: c.difficulty, grade: c.grade, notes: this.aiNotes }).pipe(takeUntilDestroyed(this.destroy)).subscribe({
-      next: r => { this.aiDrafts.set(r.drafts); this.aiBusy.set(false); },
+      difficulty: c.difficulty, grade: c.grade, notes: this.aiNotes, route: this.aiRoute || null }).pipe(takeUntilDestroyed(this.destroy)).subscribe({
+      next: r => {
+        this.aiDrafts.set(r.drafts); this.aiBusy.set(false);
+        this.aiWrittenBy.set(`Yazan: ${r.model} (${r.hosting === 'Cloud' ? 'bulut API' : 'kendi sunucumuz'}).`);
+      },
       error: e => { this.error.set(problemText(e, 'Taslak yazılamadı.')); this.aiBusy.set(false); }
     });
   }

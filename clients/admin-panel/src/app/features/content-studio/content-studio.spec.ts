@@ -144,11 +144,17 @@ describe('İçerik Stüdyosu', () => {
       http.match(r => r.url.includes('/curriculum/')).forEach(r => r.flush([]));
       const page = fixture.componentInstance;
       page.classification.set({ ...emptyClassification(), lessonId: 'l1', outcomes: [{ nodeId: 'o1', role: 'Primary' }], difficulty: 3 });
+      // ADR-005: the author sees where, how long and how much before asking, and may choose the place for this request.
+      http.expectOne(r => r.url.endsWith('/ai/question-drafts/estimate') && !r.params.has('route')).flush({ queueAhead: 0, seconds: null, cost: null, model: 'Yerel', hosting: 'SelfHosted' });
+      page.aiRoute = 'Api'; page.estimateAi();
+      http.expectOne(r => r.url.endsWith('/ai/question-drafts/estimate') && r.params.get('route') === 'Api').flush({ queueAhead: 2, seconds: 16, cost: 1.5, model: 'Claude', hosting: 'Cloud' });
       page.draftWithAi();
       const ask = http.expectOne(r => r.url.endsWith('/ai/question-drafts'));
-      expect(ask.request.body).toEqual(expect.objectContaining({ lessonId: 'l1', outcomeIds: ['o1'], type: 'single', count: 3, difficulty: 3 }));
-      ask.flush({ model: 'm', drafts: [{ title: 'Kesir', body: newQuestionBody('single'), issues: ['Doğru şık seçilmemiş.'] }] });
+      expect(ask.request.body).toEqual(expect.objectContaining({ lessonId: 'l1', outcomeIds: ['o1'], type: 'single', count: 3, difficulty: 3, route: 'Api' }));
+      ask.flush({ model: 'Claude', hosting: 'Cloud', drafts: [{ title: 'Kesir', body: newQuestionBody('single'), issues: ['Doğru şık seçilmemiş.'] }] });
       fixture.detectChanges();
+      expect(fixture.nativeElement.textContent).toContain('Tahmini süre 16 sn');
+      expect(fixture.nativeElement.textContent).toContain('Yazan: Claude (bulut API).');
       expect(fixture.nativeElement.textContent).toContain('Doğru şık seçilmemiş.');
       page.createFromDraft(page.aiDrafts()[0]);
       const create = http.expectOne(r => r.method === 'POST' && r.url.endsWith('/content/v1/items'));

@@ -35,8 +35,10 @@ export interface AiUseSettings {
 }
 export interface AiPrompt {
   id: string; version: number; status: AiPromptStatus; systemText: string; userTemplate: string; variables: string[]; note: string | null;
-  createdAt: string; publishedAt: string | null;
+  createdAt: string; publishedAt: string | null; variants?: AiPromptVariant[] | null;
 }
+export interface AiPromptVariant { modelId: string; systemText: string; userTemplate: string }
+export interface AiUseModel { id: string; name: string; hosting: AiHosting }
 export interface AiUsageRow {
   useKey: string; callerService: string; provider: string; model: string; hosting: AiHosting | null; calls: number; failed: number;
   inputTokens: number; outputTokens: number; cost: number;
@@ -97,7 +99,8 @@ export class AiAdminService {
   configureUse(id: string, settings: AiUseSettings): Observable<AiUse> { return this.http.put<AiUse>(`${this.root}/uses/${id}`, settings); }
 
   prompts(useId: string): Observable<AiPrompt[]> { return this.http.get<AiPrompt[]>(`${this.root}/uses/${useId}/prompts`); }
-  saveDraft(useId: string, draft: { systemText: string; userTemplate: string; note: string | null }): Observable<AiPrompt> {
+  useModels(useId: string): Observable<AiUseModel[]> { return this.http.get<AiUseModel[]>(`${this.root}/uses/${useId}/models`); }
+  saveDraft(useId: string, draft: { systemText: string; userTemplate: string; note: string | null; variants?: AiPromptVariant[] }): Observable<AiPrompt> {
     return this.http.put<AiPrompt>(`${this.root}/uses/${useId}/prompts/draft`, draft);
   }
   publish(useId: string, version: number): Observable<AiPrompt> { return this.http.post<AiPrompt>(`${this.root}/uses/${useId}/prompts/${version}/publish`, {}); }
