@@ -54,6 +54,18 @@ export interface Favorite { id: string; kind: 'Topic' | 'Item'; targetId: string
 export interface Note { id: string; itemId: string; topicId: string; text: string; atSeconds: number | null; createdAt: string; updatedAt: string | null }
 export interface FlaggedQuestion { sessionId: string; index: number; contentId: string; versionNo: number; topicId: string; outcome: AnswerOutcome; answeredAt: string | null }
 
+export type RecipientStatus = 'Assigned' | 'Submitted' | 'Graded';
+export interface StudentClass { id: string; name: string; joinedAt: string }
+export interface MyAssignmentRow {
+  id: string; title: string; className: string; availableFrom: string | null; dueAt: string; allowLate: boolean; status: RecipientStatus;
+  submittedAt: string | null; late: boolean; percent: number | null; needsGrading: boolean; items: number; itemsDone: number; isOpen: boolean;
+}
+export interface MyAssignmentItem {
+  id: string; packageItemId: string; topicId: string; contentType: string; title: string; role: PackageRole; roleName: string; isTest: boolean;
+  done: boolean; sessionId: string | null; percent: number | null;
+}
+export interface MyAssignment { assignment: MyAssignmentRow; instructions: string | null; teacherNote: string | null; items: MyAssignmentItem[] }
+
 @Injectable({ providedIn: 'root' })
 export class LearningApi {
   private readonly http = inject(HttpClient);
@@ -92,6 +104,15 @@ export class LearningApi {
   addNote(itemId: string, text: string, atSeconds: number | null): Observable<Note> { return this.http.post<Note>(`${this.root}/notes`, { itemId, text, atSeconds }); }
   editNote(id: string, text: string, atSeconds: number | null): Observable<Note> { return this.http.put<Note>(`${this.root}/notes/${id}`, { text, atSeconds }); }
   removeNote(id: string): Observable<void> { return this.http.delete<void>(`${this.root}/notes/${id}`); }
+  joinClass(code: string): Observable<StudentClass> { return this.http.post<StudentClass>(`${this.root}/classes/join`, { code }); }
+  classes(): Observable<StudentClass[]> { return this.http.get<StudentClass[]>(`${this.root}/classes`); }
+  assignments(): Observable<MyAssignmentRow[]> { return this.http.get<MyAssignmentRow[]>(`${this.root}/assignments`); }
+  assignment(id: string): Observable<MyAssignment> { return this.http.get<MyAssignment>(`${this.root}/assignments/${id}`); }
+  startAssignmentTest(id: string, itemId: string): Observable<TestSession> {
+    return this.http.post<TestSession>(`${this.root}/assignments/${id}/items/${itemId}/tests`, null);
+  }
+  submitAssignment(id: string): Observable<MyAssignmentRow> { return this.http.post<MyAssignmentRow>(`${this.root}/assignments/${id}/submit`, null); }
+  exportData(): Observable<Blob> { return this.http.get(`${this.root}/me/export`, { responseType: 'blob' }); }
   flagged(): Observable<FlaggedQuestion[]> { return this.http.get<FlaggedQuestion[]>(`${this.root}/flagged`); }
 }
 

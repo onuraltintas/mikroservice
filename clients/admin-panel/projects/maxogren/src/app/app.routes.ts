@@ -11,6 +11,8 @@ export const routes: Routes = [
       { path: 'icerik/:id', title: 'İçerik · maxöğren', loadComponent: () => import('./pages/item.page').then(m => m.ItemPage) },
       { path: 'test/:id', title: 'Test · maxöğren', loadComponent: () => import('./pages/test.page').then(m => m.TestPage) },
       { path: 'test/:id/sonuc', title: 'Test sonucu · maxöğren', loadComponent: () => import('./pages/result.page').then(m => m.ResultPage) },
+      { path: 'odevlerim', title: 'Ödevlerim · maxöğren', loadComponent: () => import('./pages/assignments.page').then(m => m.AssignmentsPage) },
+      { path: 'odev/:id', title: 'Ödev · maxöğren', loadComponent: () => import('./pages/assignment.page').then(m => m.AssignmentPage) },
       { path: 'raporlarim', title: 'Raporlarım · maxöğren', loadComponent: () => import('./pages/reports.page').then(m => m.ReportsPage) },
       { path: 'takibimdekiler', title: 'Takibimdekiler · maxöğren', loadComponent: () => import('./pages/saved.page').then(m => m.SavedPage) }
     ]
