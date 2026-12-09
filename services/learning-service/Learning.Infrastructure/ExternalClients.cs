@@ -196,14 +196,20 @@ public sealed class BillingLearningSeatPools(HttpClient http, IConfiguration con
     {
         if (!Enabled) return null;
         if (await PoolAsync($"ownerUserId={teacherId:D}", teacherId, null, "Öğretmen paketin", cancellationToken) is { } own) return own;
-        using var request = Request(HttpMethod.Get, $"{_identity}/api/internal/billing/administered-institutions?userId={teacherId:D}");
-        using var response = await http.SendAsync(request, cancellationToken);
-        if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.BadRequest) return null;
-        response.EnsureSuccessStatusCode();
-        var institutions = (await response.Content.ReadFromJsonAsync<BillingInstitutionsResponse>(cancellationToken))?.Institutions ?? [];
-        foreach (var institution in institutions.Take(10))
-            if (await PoolAsync($"organizationId={institution.Id:D}", null, institution.Id, institution.Name, cancellationToken) is { } pool) return pool;
+        // ADR-004 L3.3: then a kurum the teacher administers, then the kurum the teacher works in.
+        foreach (var path in new[] { "administered-institutions", "teaching-institutions" })
+            foreach (var institution in await InstitutionsAsync(path, teacherId, cancellationToken))
+                if (await PoolAsync($"organizationId={institution.Id:D}", null, institution.Id, institution.Name, cancellationToken) is { } pool) return pool;
         return null;
+    }
+
+    private async Task<IReadOnlyList<BillingInstitution>> InstitutionsAsync(string path, Guid teacherId, CancellationToken cancellationToken)
+    {
+        using var request = Request(HttpMethod.Get, $"{_identity}/api/internal/billing/{path}?userId={teacherId:D}");
+        using var response = await http.SendAsync(request, cancellationToken);
+        if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.BadRequest) return [];
+        response.EnsureSuccessStatusCode();
+        return ((await response.Content.ReadFromJsonAsync<BillingInstitutionsResponse>(cancellationToken))?.Institutions ?? []).Take(10).ToArray();
     }
 
     public Task<LearningSeatAnswer> AssignAsync(LearningSeatPool pool, Guid studentId, Guid actorId, CancellationToken cancellationToken) =>
