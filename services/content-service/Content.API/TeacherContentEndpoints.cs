@@ -39,6 +39,12 @@ public static class TeacherContentEndpoints
             var bytes = await db.Assets.Where(asset => asset.LibraryId == library.Id).SumAsync(asset => (long?)asset.SizeBytes, cancellationToken) ?? 0;
             return Results.Ok(new { library = LibraryResponse.From(library), items = count, maxItems = MaxItems, bytes, maxBytes = MaxBytes });
         });
+        // The curriculum the place picker shows (read only, as in the studio).
+        teacher.MapGet("/curriculum/exams", (ICurriculumDirectory curriculum, CancellationToken cancellationToken) => curriculum.ExamsAsync(cancellationToken));
+        teacher.MapGet("/curriculum/lessons", (string? exam, int? grade, ICurriculumDirectory curriculum, CancellationToken cancellationToken) =>
+            curriculum.LessonsAsync(exam, grade, cancellationToken));
+        teacher.MapGet("/curriculum/lessons/{id:guid}/tree", async (Guid id, ICurriculumDirectory curriculum, CancellationToken cancellationToken) =>
+            await curriculum.LessonTreeAsync(id, cancellationToken) is { } tree ? Results.Ok(tree) : Results.NotFound());
         teacher.MapGet("/items", async (ContentType? type, ContentStatus? status, string? search, Guid? topicId, int? page, ClaimsPrincipal user,
             ContentDbContext db, TimeProvider clock, IContentItems items, CancellationToken cancellationToken) =>
         {

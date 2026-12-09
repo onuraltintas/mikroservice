@@ -3,10 +3,13 @@ import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Observable } from 'rxjs';
+import { TeacherContentComponent } from './teacher-content.component';
+import { LEARNING_PANEL_STYLES } from './panel-styles';
 import {
   AssignmentReport, AssignmentView, LearningClassView, LearningLessonInfo, LearningMember, SeatStudent, StaffLearningService, StudentWork, TeacherLesson,
   TeacherSeats
 } from './staff-learning.service';
+
 
 /** A failed call as a sentence the teacher can act on. */
 export function learningProblem(error: unknown, fallback = 'İşlem tamamlanamadı. Biraz sonra yeniden deneyin.'): string {
@@ -24,10 +27,13 @@ export function learningProblem(error: unknown, fallback = 'İşlem tamamlanamad
  * code, assignments of maxöğren topic items, follow-up and grading of open-ended answers.
  */
 @Component({
-  selector: 'staff-learning-panel', standalone: true, imports: [FormsModule],
+  selector: 'staff-learning-panel', standalone: true, imports: [FormsModule, TeacherContentComponent],
   template: `<section class="lp" aria-labelledby="lp-title">
-    <header class="lp-head"><h2 id="lp-title">maxöğren ödevleri</h2>
-      <p>Öğrencileriniz sınıf koduyla katılır; maxöğren'deki konu anlatımlarını ve testleri ödev olarak verirsiniz.</p></header>
+    <header class="lp-head"><div class="lp-actions"><h2 id="lp-title">maxöğren</h2><span class="lp-space"></span>
+        <button type="button" [attr.aria-pressed]="view() === 'assignments'" [class.lp-primary]="view() === 'assignments'" (click)="view.set('assignments')">Ödevler</button>
+        <button type="button" [attr.aria-pressed]="view() === 'content'" [class.lp-primary]="view() === 'content'" (click)="view.set('content')" data-testid="tab-content">İçeriklerim</button></div>
+      <p>Öğrencileriniz sınıf koduyla katılır; maxöğren'deki konu anlatımlarını ve testleri ödev olarak verirsiniz, kendi sorularınızı yazarsınız.</p></header>
+    @if (view() === 'content') { <staff-teacher-content /> } @else {
     @if (error()) { <p class="lp-alert" role="alert">{{ error() }}</p> }
     @if (message()) { <p class="lp-ok" role="status">{{ message() }}</p> }
     @if (seats(); as s) { @if (s.required) {
@@ -152,27 +158,9 @@ export function learningProblem(error: unknown, fallback = 'İşlem tamamlanamad
           <button type="submit" class="lp-primary" [disabled]="busy()">Puanı kaydet</button></div>
       </form>
     }
+  }
   </section>`,
-  styles: [`.lp{display:grid;gap:16px;margin-top:16px}.lp-head h2{margin:0}.lp-head p{margin:4px 0 0;color:var(--ds-muted)}
-    .lp-grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}
-    .lp-card{background:var(--ds-surface);border:1px solid var(--ds-line);border-radius:var(--ds-radius,12px);padding:16px 18px;box-shadow:var(--ds-shadow)}
-    .lp-card h3{margin:0 0 8px}.lp-list{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:4px}
-    .lp-row{display:flex;justify-content:space-between;width:100%;padding:10px 12px;min-height:44px;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--ds-text);cursor:pointer;text-align:left}
-    .lp-row.on{background:var(--ds-soft);border-color:var(--ds-primary)}.lp-row small,.lp-muted{color:var(--ds-muted)}
-    .lp-member{display:flex;justify-content:space-between;gap:8px;align-items:center}
-    .lp-inline,.lp-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:end}.lp-space{flex:1}
-    .lp-form{display:grid;gap:12px}.lp-form label{display:grid;gap:4px;font-weight:500}
-    input,select,textarea{font:inherit;min-height:44px;padding:8px 10px;border:1px solid var(--ds-field);border-radius:8px;background:var(--ds-surface);color:var(--ds-text)}
-    button{font:inherit;min-height:44px;padding:8px 14px;border:1px solid var(--ds-field);border-radius:8px;background:var(--ds-surface);color:var(--ds-text);cursor:pointer}
-    .lp-primary{background:var(--ds-primary);border-color:var(--ds-primary);color:var(--ds-on-primary);font-weight:600}
-    .lp-link{border:0;background:transparent;color:var(--ds-link);text-decoration:underline}
-    .lp-check{display:flex!important;gap:8px;align-items:center;font-weight:400!important}.lp-check input{min-height:auto}
-    .lp-topic{border:1px solid var(--ds-line);border-radius:8px;padding:8px 12px}.lp-topic legend{font-weight:600;padding:0 4px}
-    .lp-table{width:100%;border-collapse:collapse}.lp-table th,.lp-table td{text-align:left;padding:8px;border-bottom:1px solid var(--ds-line);vertical-align:top}
-    .lp-table td input{width:5rem}.lp-answer{max-width:28rem;white-space:pre-wrap;overflow-wrap:anywhere}
-    .lp-code{font-size:20px;letter-spacing:2px}.lp-alert{padding:10px 12px;border-radius:8px;background:var(--ds-danger-soft);color:var(--ds-danger)}
-    .lp-chip{padding:2px 8px;border-radius:999px;font-size:.8125rem;background:var(--ds-success-soft);color:var(--ds-success)}
-    .lp-ok{padding:10px 12px;border-radius:8px;background:var(--ds-success-soft);color:var(--ds-success)}`]
+  styles: [LEARNING_PANEL_STYLES]
 })
 export class StaffLearningPanelComponent {
   private readonly api = inject(StaffLearningService);
@@ -192,6 +180,7 @@ export class StaffLearningPanelComponent {
   readonly error = signal('');
   readonly message = signal('');
   readonly seats = signal<TeacherSeats | null>(null);
+  readonly view = signal<'assignments' | 'content'>('assignments');
   readonly selected = computed(() => this.classes().find(c => c.id === this.classId()) ?? null);
   className = ''; title = ''; instructions = ''; due = ''; allowLate = false; note = '';
   scores: Record<string, number | null> = {};
