@@ -43,10 +43,35 @@ public sealed class BillingAdministeredInstitutionsTests
     }
 
     [Fact]
+    public async Task A_teacher_is_named_with_the_active_institution_of_their_active_profile()
+    {
+        await using var context = new IdentityDbContext(
+            new DbContextOptionsBuilder<IdentityDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        var school = Institution.Create("C Okulu", InstitutionType.School);
+        var closed = Institution.Create("Kapalı", InstitutionType.School);
+        closed.Deactivate();
+        var teacher = User.Create(Guid.NewGuid(), "ogretmen@billing.test", "Ayşe", "Öğretmen");
+        var other = User.Create(Guid.NewGuid(), "diger@billing.test", "Can", "Öğretmen");
+        var independent = User.Create(Guid.NewGuid(), "bagimsiz@billing.test", "Ece", "Öğretmen");
+        context.Institutions.AddRange(school, closed);
+        context.Users.AddRange(teacher, other, independent);
+        context.TeacherProfiles.AddRange(TeacherProfile.Create(teacher.Id, "Ayşe", "Öğretmen", school.Id),
+            TeacherProfile.Create(other.Id, "Can", "Öğretmen", closed.Id), TeacherProfile.Create(independent.Id, "Ece", "Öğretmen"));
+        await context.SaveChangesAsync();
+        var repository = new InstitutionRepository(context);
+
+        Assert.Equal([(school.Id, "C Okulu")], (await repository.GetTeachingInstitutionsAsync(teacher.Id, CancellationToken.None)).Select(item => (item.Id, item.Name)));
+        Assert.Empty(await repository.GetTeachingInstitutionsAsync(other.Id, CancellationToken.None));
+        Assert.Empty(await repository.GetTeachingInstitutionsAsync(independent.Id, CancellationToken.None));
+    }
+
+    [Fact]
     public void The_endpoint_is_reachable_only_with_the_internal_service_key()
     {
         var action = typeof(Identity.API.Controllers.InternalBillingController).GetMethod(nameof(Identity.API.Controllers.InternalBillingController.AdministeredInstitutions))!;
         Assert.Contains(action.GetCustomAttributes(inherit: true), attribute => attribute is Identity.API.InternalServiceKeyAttribute);
+        var teaching = typeof(Identity.API.Controllers.InternalBillingController).GetMethod(nameof(Identity.API.Controllers.InternalBillingController.TeachingInstitutions))!;
+        Assert.Contains(teaching.GetCustomAttributes(inherit: true), attribute => attribute is Identity.API.InternalServiceKeyAttribute);
         var route = (Microsoft.AspNetCore.Mvc.RouteAttribute)typeof(Identity.API.Controllers.InternalBillingController)
             .GetCustomAttributes(typeof(Microsoft.AspNetCore.Mvc.RouteAttribute), inherit: true).Single();
         Assert.Equal("api/internal/billing", route.Template);

@@ -18,4 +18,13 @@ public sealed class InternalBillingController(IInstitutionRepository institution
         userId == Guid.Empty
             ? BadRequest()
             : Ok(new BillingInstitutionsResponse(await institutions.GetAdministeredInstitutionsAsync(userId, cancellationToken)));
+
+    /// <summary>ADR-004 L3.3: the institutions a teacher works in, so maxöğren gives seats from the institution's package.</summary>
+    [HttpGet("teaching-institutions")]
+    [AllowAnonymous]
+    [InternalServiceKey]
+    public async Task<IActionResult> TeachingInstitutions([FromQuery] Guid userId, CancellationToken cancellationToken) =>
+        userId == Guid.Empty
+            ? BadRequest()
+            : Ok(new BillingInstitutionsResponse(await institutions.GetTeachingInstitutionsAsync(userId, cancellationToken)));
 }
