@@ -18,12 +18,28 @@ describe('İçeriklerim', () => {
     expect(readBody('Question', questionBody('Soru\n\nİkinci paragraf', ['3/4', '2/6', '1'], 2, picture)))
       .toEqual(expect.objectContaining({ kind: 'choice', text: 'Soru\n\nİkinci paragraf', choices: ['3/4', '2/6', '1'], correct: 2, picture }));
     expect(readBody('Question', essayBody('Açıkla.', 80))).toEqual(expect.objectContaining({ kind: 'essay', text: 'Açıkla.', maxWords: 80, picture: null }));
-    expect(readBody('Lesson', lessonBody('Toplarsın.', 'Paydalar eşitse paylar toplanır.', picture)))
-      .toEqual(expect.objectContaining({ kind: 'lesson', objectives: 'Toplarsın.', text: 'Paydalar eşitse paylar toplanır.', picture }));
-    expect(lessonBody('', 'Metin')).not.toHaveProperty('objectives');
+    const sections = [{ text: 'Paydalar eşitse paylar toplanır.', picture }, { text: '', picture: { assetId: 'a2', alt: 'Sayı doğrusu' } }, { text: 'Örnek: 1/4 + 2/4 = 3/4', picture: null }];
+    const page = lessonBody('Toplarsın.', sections);
+    expect(page.blocks.map(block => block.id)).toEqual(['b1', 'b2', 'b3']);
+    expect(readBody('Lesson', page)).toEqual(expect.objectContaining({ kind: 'lesson', objectives: 'Toplarsın.', sections }));
+    expect(lessonBody('', sections)).not.toHaveProperty('objectives');
     // Bodies written in the studio with more than this form knows are not edited here.
     expect(readBody('Question', { stem: {}, parts: [{ interaction: { type: 'match' } }] })).toBeNull();
     expect(readBody('Lesson', { blocks: [{ type: 'content' }] })).toBeNull();
+  });
+
+  it('writes a lesson page of several parts, reorders them and needs no outcome', () => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    const c = TestBed.createComponent(TeacherContentComponent).componentInstance;
+    c.form.kind = 'lesson'; c.title = 'Kesir özeti'; c.topicId.set('t1');
+    expect(c.ready()).toBe(false);
+    c.form.sections[0].text = 'İkinci';
+    c.form.sections.push({ text: 'Birinci', picture: null }, { text: '', picture: { assetId: 'a1', alt: '' } });
+    expect(c.ready()).toBe(false);
+    c.form.sections[2].picture!.alt = 'Pasta dilimleri';
+    expect(c.ready()).toBe(true);
+    c.moveSection(1, -1); c.moveSection(0, -1);
+    expect(c.form.sections.map(part => part.text)).toEqual(['Birinci', 'İkinci', '']);
   });
 
   it('edits a published question: a new draft, the body, the title and the place, then publishes', async () => {
