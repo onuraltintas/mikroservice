@@ -97,6 +97,11 @@ public static class LearningEndpoints
             CancellationToken cancellationToken) =>
             await tracking.RateAsync(LearningAccess.Id(user), itemId, request.Stars, cancellationToken) ? Results.NoContent() : Results.NotFound());
 
+        // ADR-004 L1.9: "Verilerimi indir": everything maxöğren keeps about the student (KVKK m. 11).
+        student.MapGet("/me/export", async (ClaimsPrincipal user, Learning.Infrastructure.LearningPrivacy privacy, CancellationToken cancellationToken) =>
+            Results.Json(await privacy.ExportAsync(LearningAccess.Id(user), cancellationToken), contentType: "application/json",
+                statusCode: StatusCodes.Status200OK));
+
         // ADR-004 L1.2: editors keep the topic packages and see which topics still lack content.
         var editor = app.MapGroup(Prefix + "/editor").RequireAuthorization(LearningPolicies.Manager);
         editor.MapGet("/lessons", (ITopicPackages packages, CancellationToken cancellationToken) => packages.ListLessonsAsync(cancellationToken));

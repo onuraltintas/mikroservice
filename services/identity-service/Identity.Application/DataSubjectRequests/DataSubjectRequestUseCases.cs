@@ -103,13 +103,18 @@ public static class DataErasureAssessmentScopePolicy
     /// </summary>
     public static bool CourseManagementEnabled { get; set; } = true;
 
-    public static IReadOnlyList<string> RequiredServices(PersonalDataScope scope) => RequiredServices(scope, BillingEnabled, CourseManagementEnabled);
+    /// <summary>ADR-004 L1.9: maxöğren (learning-service) is asked only where the deployment runs it (<c>Learning:Enabled</c>).</summary>
+    public static bool LearningEnabled { get; set; }
 
-    public static IReadOnlyList<string> RequiredServices(PersonalDataScope scope, bool billingEnabled, bool courseManagementEnabled = true) => scope switch
+    public static IReadOnlyList<string> RequiredServices(PersonalDataScope scope) => RequiredServices(scope, BillingEnabled, CourseManagementEnabled, LearningEnabled);
+
+    public static IReadOnlyList<string> RequiredServices(PersonalDataScope scope, bool billingEnabled, bool courseManagementEnabled = true,
+        bool learningEnabled = false) => scope switch
     {
         // A product-only request leaves the account, and so its payments and subscriptions, in place: billing is not asked.
         PersonalDataScope.Account => new[] { "Coaching", "Notification", "SpeedReading" }
             .Concat(courseManagementEnabled ? ["CourseManagement"] : Array.Empty<string>())
+            .Concat(learningEnabled ? ["Learning"] : Array.Empty<string>())
             .Concat(billingEnabled ? ["Billing"] : Array.Empty<string>()).ToArray(),
         PersonalDataScope.Coaching => ["Coaching"],
         PersonalDataScope.SpeedReading => ["SpeedReading"],

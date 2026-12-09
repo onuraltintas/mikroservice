@@ -28,6 +28,16 @@ public sealed class BillingErasureParticipationTests
             .Should().Equal("Coaching", "Notification", "SpeedReading", "CourseManagement", "Billing");
     }
 
+    // ADR-004 L1.9: maxöğren's study records are erased with the account where maxöğren runs.
+    [Fact]
+    public void An_account_erasure_waits_for_maxogren_only_where_it_runs()
+    {
+        DataErasureAssessmentScopePolicy.RequiredServices(PersonalDataScope.Account, billingEnabled: true, courseManagementEnabled: true, learningEnabled: true)
+            .Should().Equal("Coaching", "Notification", "SpeedReading", "CourseManagement", "Learning", "Billing");
+        DataErasureAssessmentScopePolicy.RequiredServices(PersonalDataScope.Account, billingEnabled: false, courseManagementEnabled: false, learningEnabled: false)
+            .Should().Equal("Coaching", "Notification", "SpeedReading");
+    }
+
     [Theory]
     [InlineData(PersonalDataScope.Coaching, "Coaching")]
     [InlineData(PersonalDataScope.SpeedReading, "SpeedReading")]
