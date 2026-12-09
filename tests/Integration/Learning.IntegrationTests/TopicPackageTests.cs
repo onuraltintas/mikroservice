@@ -47,6 +47,7 @@ public sealed class TopicPackageTests : IAsyncLifetime
             builder.UseSetting("Services:IdentityService", "http://127.0.0.1:1");
             builder.ConfigureTestServices(services =>
             {
+                LearningHostTests.WaitForTheBus(services);
                 services.AddSingleton<ICurriculumTree>(new FakeCurriculum());
                 services.AddSingleton<IContentCatalog>(new FakeContent());
                 services.AddSingleton<ILearningAccess>(_access);

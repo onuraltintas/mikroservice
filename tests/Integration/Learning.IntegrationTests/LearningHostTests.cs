@@ -5,6 +5,8 @@ using System.Security.Claims;
 using System.Text;
 using Learning.Infrastructure;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -45,8 +47,17 @@ public sealed class LearningHostTests : IAsyncLifetime
             builder.UseSetting("Learning:Reminders", "false");
             builder.UseSetting("Learning:LibrarySync", "false");
             builder.UseSetting("INTERNAL_SERVICE_API_KEY", ServiceKey);
+            builder.ConfigureTestServices(WaitForTheBus);
         });
     }
+
+    /// <summary>
+    /// The host waits until the bus has started. Without it a short test stops the host while the in-memory bus is still
+    /// starting its endpoints, and MassTransit throws a NullReferenceException from ReceiveEndpoint.Stop (the test itself
+    /// had passed; its disposal failed, now and then, in CI).
+    /// </summary>
+    internal static void WaitForTheBus(IServiceCollection services) =>
+        services.Configure<MassTransit.MassTransitHostOptions>(options => options.WaitUntilStarted = true);
 
     public async Task DisposeAsync()
     {
