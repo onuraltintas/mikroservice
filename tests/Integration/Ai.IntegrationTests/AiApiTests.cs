@@ -142,7 +142,13 @@ public sealed class AiApiTests : IAsyncLifetime
         return ids;
     }
 
-    private static object DraftVariables(object? extra = null) => new { variables = Variables() };
+    private static object DraftVariables(object? extra = null) => new
+    {
+        variables = new Dictionary<string, string>
+        {
+            ["count"] = "1", ["type_name"] = "tek doğru cevaplı çoktan seçmeli (4 şık)", ["place"] = "Ders: Fizik", ["notes"] = "", ["format"] = "{\"questions\":[]}"
+        }
+    };
 
     private const string GoodAnswer = "{\"questions\":[{\"title\":\"Basınç\",\"stem\":\"Basınç nedir?\",\"choices\":[\"a\",\"b\"],\"correct\":\"A\"}]}";
 
