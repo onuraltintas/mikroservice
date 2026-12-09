@@ -402,6 +402,123 @@ namespace Billing.Infrastructure.Migrations
                             Key = "site-management.property",
                             Name = "Site Takip sitesi (daire sınırı)",
                             ProductId = new Guid("b1110000-0000-4000-8000-000000000004")
+                        },
+                        new
+                        {
+                            Id = new Guid("b1120000-0000-4000-8000-000000000008"),
+                            CreatedAt = new DateTime(2026, 11, 14, 0, 0, 0, 0, DateTimeKind.Utc),
+                            HasLimit = false,
+                            Key = "learning.okul-5",
+                            Name = "maxöğren 5. sınıf",
+                            ProductId = new Guid("b1110000-0000-4000-8000-000000000005")
+                        },
+                        new
+                        {
+                            Id = new Guid("b1120000-0000-4000-8000-000000000009"),
+                            CreatedAt = new DateTime(2026, 11, 14, 0, 0, 0, 0, DateTimeKind.Utc),
+                            HasLimit = false,
+                            Key = "learning.okul-6",
+                            Name = "maxöğren 6. sınıf",
+                            ProductId = new Guid("b1110000-0000-4000-8000-000000000005")
+                        },
+                        new
+                        {
+                            Id = new Guid("b1120000-0000-4000-8000-00000000000a"),
+                            CreatedAt = new DateTime(2026, 11, 14, 0, 0, 0, 0, DateTimeKind.Utc),
+                            HasLimit = false,
+                            Key = "learning.okul-7",
+                            Name = "maxöğren 7. sınıf",
+                            ProductId = new Guid("b1110000-0000-4000-8000-000000000005")
+                        },
+                        new
+                        {
+                            Id = new Guid("b1120000-0000-4000-8000-00000000000b"),
+                            CreatedAt = new DateTime(2026, 11, 14, 0, 0, 0, 0, DateTimeKind.Utc),
+                            HasLimit = false,
+                            Key = "learning.okul-8",
+                            Name = "maxöğren 8. sınıf",
+                            ProductId = new Guid("b1110000-0000-4000-8000-000000000005")
+                        },
+                        new
+                        {
+                            Id = new Guid("b1120000-0000-4000-8000-00000000000c"),
+                            CreatedAt = new DateTime(2026, 11, 14, 0, 0, 0, 0, DateTimeKind.Utc),
+                            HasLimit = false,
+                            Key = "learning.okul-9",
+                            Name = "maxöğren 9. sınıf",
+                            ProductId = new Guid("b1110000-0000-4000-8000-000000000005")
+                        },
+                        new
+                        {
+                            Id = new Guid("b1120000-0000-4000-8000-00000000000d"),
+                            CreatedAt = new DateTime(2026, 11, 14, 0, 0, 0, 0, DateTimeKind.Utc),
+                            HasLimit = false,
+                            Key = "learning.okul-10",
+                            Name = "maxöğren 10. sınıf",
+                            ProductId = new Guid("b1110000-0000-4000-8000-000000000005")
+                        },
+                        new
+                        {
+                            Id = new Guid("b1120000-0000-4000-8000-00000000000e"),
+                            CreatedAt = new DateTime(2026, 11, 14, 0, 0, 0, 0, DateTimeKind.Utc),
+                            HasLimit = false,
+                            Key = "learning.okul-11",
+                            Name = "maxöğren 11. sınıf",
+                            ProductId = new Guid("b1110000-0000-4000-8000-000000000005")
+                        },
+                        new
+                        {
+                            Id = new Guid("b1120000-0000-4000-8000-00000000000f"),
+                            CreatedAt = new DateTime(2026, 11, 14, 0, 0, 0, 0, DateTimeKind.Utc),
+                            HasLimit = false,
+                            Key = "learning.okul-12",
+                            Name = "maxöğren 12. sınıf",
+                            ProductId = new Guid("b1110000-0000-4000-8000-000000000005")
+                        },
+                        new
+                        {
+                            Id = new Guid("b1120000-0000-4000-8000-000000000010"),
+                            CreatedAt = new DateTime(2026, 11, 14, 0, 0, 0, 0, DateTimeKind.Utc),
+                            HasLimit = false,
+                            Key = "learning.lgs",
+                            Name = "maxöğren LGS",
+                            ProductId = new Guid("b1110000-0000-4000-8000-000000000005")
+                        },
+                        new
+                        {
+                            Id = new Guid("b1120000-0000-4000-8000-000000000011"),
+                            CreatedAt = new DateTime(2026, 11, 14, 0, 0, 0, 0, DateTimeKind.Utc),
+                            HasLimit = false,
+                            Key = "learning.yks-tyt",
+                            Name = "maxöğren TYT",
+                            ProductId = new Guid("b1110000-0000-4000-8000-000000000005")
+                        },
+                        new
+                        {
+                            Id = new Guid("b1120000-0000-4000-8000-000000000012"),
+                            CreatedAt = new DateTime(2026, 11, 14, 0, 0, 0, 0, DateTimeKind.Utc),
+                            HasLimit = false,
+                            Key = "learning.yks-ayt",
+                            Name = "maxöğren AYT",
+                            ProductId = new Guid("b1110000-0000-4000-8000-000000000005")
+                        },
+                        new
+                        {
+                            Id = new Guid("b1120000-0000-4000-8000-000000000013"),
+                            CreatedAt = new DateTime(2026, 11, 14, 0, 0, 0, 0, DateTimeKind.Utc),
+                            HasLimit = false,
+                            Key = "learning.ydt",
+                            Name = "maxöğren YDT",
+                            ProductId = new Guid("b1110000-0000-4000-8000-000000000005")
+                        },
+                        new
+                        {
+                            Id = new Guid("b1120000-0000-4000-8000-000000000014"),
+                            CreatedAt = new DateTime(2026, 11, 14, 0, 0, 0, 0, DateTimeKind.Utc),
+                            HasLimit = false,
+                            Key = "learning.kurum-icerigi",
+                            Name = "maxöğren öğretmen ve kurum içeriği",
+                            ProductId = new Guid("b1110000-0000-4000-8000-000000000005")
                         });
                 });
 
@@ -997,6 +1114,19 @@ namespace Billing.Infrastructure.Migrations
                             Name = "OnAl Site Takip",
                             RequireSubscription = false,
                             SortOrder = 4,
+                            StaffSeatsRequired = false
+                        },
+                        new
+                        {
+                            Id = new Guid("b1110000-0000-4000-8000-000000000005"),
+                            BankTransferApproval = "Manual",
+                            BusinessSales = false,
+                            Code = "learning",
+                            CreatedAt = new DateTime(2026, 11, 14, 0, 0, 0, 0, DateTimeKind.Utc),
+                            IsActive = true,
+                            Name = "maxöğren",
+                            RequireSubscription = false,
+                            SortOrder = 5,
                             StaffSeatsRequired = false
                         });
                 });
