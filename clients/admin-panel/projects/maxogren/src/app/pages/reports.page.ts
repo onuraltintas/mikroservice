@@ -1,6 +1,6 @@
 import { Component, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { LearningApi, Report, minutesText, percentText } from '../learning-api';
+import { LearningApi, MasteryLevel, OutcomeMastery, Report, minutesText, percentText } from '../learning-api';
 import { problem } from '../session';
 
 /** Raporlarım: totals, each lesson's progress and the latest tests. Values are in the bars' labels, not only in colour. */
@@ -31,6 +31,26 @@ import { problem } from '../session';
           </tbody></table>
         } @else { <p class="empty">Bir konuya çalışınca raporun burada oluşur.</p> }
       </section>
+      <section class="card" aria-labelledby="gaps" data-testid="gaps">
+        <h2 id="gaps">Eksiklerim</h2>
+        @if (gaps().length) {
+          <p class="muted">Bu kazanımlarda cevaplarının yarısından fazlası doğru değil. Konuya dönüp anlatımı ve alıştırmaları tekrar etmek iyi gelir.</p>
+          <ul class="plain">@for (g of gaps(); track g.outcomeId) {
+            <li class="gap"><span><strong>{{ g.code }}</strong> {{ g.name }}<br><small class="muted">{{ g.lessonName }}{{ g.topicName ? ', ' + g.topicName : '' }}, {{ g.answered }} cevap, {{ percent(g.percent) }}</small></span>
+              @if (g.topicId) { <a class="button" [routerLink]="['/konu', g.topicId]">Konuya dön</a> }</li> }</ul>
+        } @else if (mastery().length) { <p>Şu an eksik görünen bir kazanımın yok. Böyle devam!</p> }
+        @else { <p class="muted">Test çözdükçe hangi kazanımlarda zorlandığın burada görünür.</p> }
+      </section>
+      @if (mastery().length) {
+        <section class="card" aria-labelledby="outcomes">
+          <h2 id="outcomes">Kazanımlarım</h2>
+          <table><thead><tr><th scope="col">Kazanım</th><th scope="col">Cevap</th><th scope="col">Başarı</th><th scope="col">Durum</th></tr></thead><tbody>
+            @for (m of mastery(); track m.outcomeId) {
+              <tr><td><strong>{{ m.code }}</strong> {{ m.name }}</td><td>{{ m.answered }}</td><td>{{ percent(m.percent) }}</td>
+                <td><span class="chip" [class.done]="m.level === 'Mastered'" [class.warn]="m.level === 'Gap'">{{ levelName(m.level) }}</span></td></tr>
+            }</tbody></table>
+        </section>
+      }
       @if (r.recentTests.length) {
         <section class="card" aria-labelledby="recent">
           <h2 id="recent">Son testlerin</h2>
@@ -49,16 +69,27 @@ import { problem } from '../session';
     .split{display:flex;height:16px;padding:0;overflow:hidden;gap:2px}.seg{display:block;min-width:0}
     .ok-seg{background:var(--ds-success)}.bad-seg{background:var(--ds-accent)}.empty-seg{background:var(--ds-field)}
     table{width:100%;border-collapse:collapse}td,th{padding:10px 8px;border-bottom:1px solid var(--ds-line);text-align:left}
-    .cell{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;min-width:140px}.plain{list-style:none;padding:0;display:grid;gap:8px}`]
+    .cell{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;min-width:140px}.plain{list-style:none;padding:0;display:grid;gap:8px}
+    .gap{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between}`]
 })
 export class ReportsPage {
   private readonly api = inject(LearningApi);
   readonly report = signal<Report | null>(null);
+  readonly mastery = signal<OutcomeMastery[]>([]);
+  readonly gaps = signal<OutcomeMastery[]>([]);
   readonly error = signal('');
   readonly percent = percentText;
   readonly minutes = minutesText;
 
-  constructor() { this.api.report().subscribe({ next: r => this.report.set(r), error: e => this.error.set(problem(e, 'Rapor yüklenemedi.')) }); }
+  constructor() {
+    this.api.report().subscribe({ next: r => this.report.set(r), error: e => this.error.set(problem(e, 'Rapor yüklenemedi.')) });
+    // ADR-004 L5.1: a failure here leaves the rest of the report as it is.
+    this.api.mastery().subscribe({ next: list => { this.mastery.set(list); this.gaps.set(list.filter(m => m.level === 'Gap').sort((a, b) => a.percent - b.percent)); }, error: () => undefined });
+  }
+
+  levelName(level: MasteryLevel): string {
+    return ({ Mastered: 'Ustalaştın', Developing: 'Gelişiyor', Gap: 'Eksik', TooFew: 'Az cevap' } as Record<MasteryLevel, string>)[level];
+  }
 
   readonly downloading = signal(false);
 

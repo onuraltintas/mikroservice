@@ -90,7 +90,7 @@ export class TestPage {
     this.destroyRef.onDestroy(() => { clearInterval(tick); for (const [index] of this.pending) this.flush(index); });
   }
 
-  kindName(kind: string): string { return ({ TopicTest: 'Konu testi', Practice: 'Alıştırma', PastQuestions: 'Çıkmış sorular' } as Record<string, string>)[kind] ?? 'Test'; }
+  kindName(kind: string): string { return ({ TopicTest: 'Konu testi', Practice: 'Alıştırma', PastQuestions: 'Çıkmış sorular', Adaptive: 'Sana göre sorular' } as Record<string, string>)[kind] ?? 'Test'; }
   clock(seconds: number): string { return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`; }
   isAnswered(index: number): boolean { return Object.keys(this.responses()[index] ?? {}).length > 0; }
 

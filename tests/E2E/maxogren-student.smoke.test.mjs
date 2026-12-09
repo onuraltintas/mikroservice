@@ -76,6 +76,9 @@ async function withApp(action) {
       if (path === '/api/billing/v1/organizations') return json([]);
       const p = path.replace('/api/learning/v1', '');
       // ADR-004 L4.3: "Öğretmeninden" and "Bildir".
+      if (p === '/mastery') return json([
+        { outcomeId: 'o1', code: 'M.8.1.1', name: 'Kesirlerle toplama yapar.', topicId: 't1', topicName: 'Kesirlerle toplama', lessonName: 'LGS Matematik', answered: 5, percent: 40, level: 'Gap', lastAnsweredAt: '2026-12-09T09:00:00Z' },
+        { outcomeId: 'o2', code: 'M.8.1.2', name: 'Kesirleri karşılaştırır.', topicId: 't1', topicName: 'Kesirlerle toplama', lessonName: 'LGS Matematik', answered: 4, percent: 90, level: 'Mastered', lastAnsweredAt: '2026-12-09T09:00:00Z' }]);
       if (p === '/topics/t1/teacher-items') return json([{ contentId: 'tc1', versionNo: 1, type: 'Lesson', title: 'Öğretmenimin özeti', className: '8-A Matematik' }]);
       if (p === '/topics/t1/teacher-items/tc1') return json({ topicId: 't1', media: [], content: { contentId: 'tc1', versionNo: 1, type: 'Lesson', title: 'Öğretmenimin özeti',
         body: { objectives: doc('Kesirleri hatırla.'), blocks: [{ id: 'b1', type: 'text', content: doc('Paydalar eşitse paylar toplanır.') }] } } });
@@ -191,6 +194,7 @@ test('a student signs in, studies a topic, takes its test and sees the result an
 
     await page.locator('nav a', { hasText: 'Raporlarım' }).click();
     await page.locator('th a', { hasText: 'LGS Matematik' }).waitFor();
+    await page.locator('[data-testid=gaps]').getByText('Kesirlerle toplama yapar.').waitFor();
     await axe(page, 'raporlar');
     await page.evaluate(() => document.documentElement.classList.add('dark'));
     await axe(page, 'raporlar (koyu)');
