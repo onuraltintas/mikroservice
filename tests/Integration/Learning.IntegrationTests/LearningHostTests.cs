@@ -69,10 +69,10 @@ public sealed class LearningHostTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task The_api_needs_a_signed_in_user()
+    public async Task The_skeleton_exposes_nothing_but_its_health()
     {
         var anonymous = _factory.CreateClient();
-        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/learning/v1/anything")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await anonymous.GetAsync("/api/learning/v1/anything")).StatusCode);
 
         var signedIn = _factory.CreateClient();
         signedIn.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer",
