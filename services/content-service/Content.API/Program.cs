@@ -34,6 +34,8 @@ if (migrationOnly)
 
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<IContentLibraries, ContentLibraries>();
+builder.Services.AddScoped<TeacherLibraryRetention>();
+if (builder.Configuration.GetValue("Content:Retention:Enabled", true)) builder.Services.AddHostedService<TeacherLibraryRetentionWorker>();
 builder.Services.AddScoped<IContentItems, ContentItems>();
 // ADR-002 F1: uploaded files. Production stores them in MinIO (Content:Assets:Provider=S3); development and tests in a folder.
 var assetOptions = builder.Configuration.GetSection(AssetStorageOptions.Section).Get<AssetStorageOptions>() ?? new AssetStorageOptions();
