@@ -26,12 +26,12 @@ type CatalogTab = 'schools' | 'programs';
   template: `
     <div class="space-y-6" role="region" aria-labelledby="coaching-catalog-title">
       <header>
-        <p class="text-sm font-semibold text-(--ui-brand-text)">Koçluk / Hedef kataloğu</p>
-        <h1 id="coaching-catalog-title" class="mt-1 text-2xl font-bold text-(--ui-text)">Hedef kataloğu</h1>
+        <p class="text-sm font-semibold text-(--ui-brand-text)">Müfredat</p>
+        <h1 id="coaching-catalog-title" class="mt-1 text-2xl font-bold text-(--ui-text)">Okul ve program katalogları</h1>
         <p class="mt-2 text-sm text-(--ui-text)">Öğrencilerin hedef olarak seçtiği LGS okulları ve üniversite programları. Değişiklikler gerekçeyle Müfredat servisine kaydedilir. Kayıtlar silinmez; kullanılmayacak kaydı pasife alın, öğrencilerin hedefleri korunur.</p>
-        @if (canDelete()) { <p class="mt-2 text-sm text-(--ui-text)">Dersler, üniteler, konular ve kazanımlar <a routerLink="/dashboard/coaching/curriculum" class="font-medium text-(--ui-brand-text) underline">Müfredat yönetimi</a> sayfasındadır.</p> }
+        @if (canDelete()) { <p class="mt-2 text-sm text-(--ui-text)">Dersler, üniteler, konular ve kazanımlar <a routerLink="/dashboard/coaching/curriculum" class="font-medium text-(--ui-brand-text) underline">Dersler, konular ve kazanımlar</a> sayfasındadır.</p> }
       </header>
-      <div role="tablist" aria-label="Hedef kataloğu bölümleri" class="flex flex-wrap gap-2 border-b border-(--ui-border) pb-2">
+      <div role="tablist" aria-label="Okul ve program katalogları bölümleri" class="flex flex-wrap gap-2 border-b border-(--ui-border) pb-2">
         @for (t of tabs; track t.id) {
           <button type="button" role="tab" [id]="'catalog-tab-' + t.id" aria-controls="catalog-tab-panel" [attr.aria-selected]="tab === t.id" [attr.tabindex]="tab === t.id ? 0 : -1"
             (click)="chooseTab(t.id)" (keydown)="navigateTab($event)" [disabled]="editorOpen()"
