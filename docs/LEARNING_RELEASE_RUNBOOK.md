@@ -7,9 +7,14 @@ Kod tarafı (L3.4) 09.12.2026'da hazırlandı. Sunucu, `.env` dosyasına `LEARNI
 maxöğren yayımlanmış içeriği okur. Bu yüzden içerik servisinin (docs/CONTENT_RELEASE_RUNBOOK.md) aynı yayında ya da daha önce açılmış olması gerekir.
 
 ## 1. Kararlar (yayından önce kullanıcı verir)
-1. **Alan adı.** Varsayılan `maxogren.com`.
-   - Başka bir ad seçilirse `.env` dosyasına `MAXOGREN_HOST=<ad>` yazılır. Caddy, Identity'nin reCAPTCHA listesi ve paylaşım bağlantıları bu değeri okur.
-   - DNS kaydı (`A @` ve `www`) sunucunun IP'sine yönlendirilir.
+1. **Alan adı.** Karar (10.12.2026): ilk yayın `maxogren.eduivme.com` ile yapılır; `maxogren.com` satıştan önce alınırsa
+   yalnız bu değer ve DNS değişir. Kodun varsayılanı `maxogren.com`.
+   - `.env` dosyasına `MAXOGREN_HOST=maxogren.eduivme.com` yazılır. Caddy, Identity'nin reCAPTCHA listesi ve paylaşım bağlantıları bu değeri okur.
+   - DNS: `maxogren` için `A` kaydı (eduivme.com ile aynı adres). Alt alan adında `www` kaydı gerekmez; Caddyfile'daki `www.` bloğu
+     karşılıksız kalır ve zararsızdır.
+   - Alt alan adı güvenli: oturum çerezi alan adına özgü (`Domain` yok) ve `SameSite=Strict`; etkileşimli içerik
+     `sandbox.eduivme.com`'dan `sandbox="allow-scripts"` (allow-same-origin yok) ile açıldığı için çerçeve opak kökenlidir ve
+     öğrenci oturumuna istek gönderemez.
    - reCAPTCHA anahtarının alan listesine (Google Cloud, anahtar "eduivme") bu ad eklenir.
 2. **Satışa açılacak paketler.** Faturalamadaki 27 maxöğren paketi pasif girildi. Yönetim panelinde, "Abonelik ve Ödeme" bölümünde satışa açılacak olanlar seçilir. maxöğren ürününde "abonelik gerekir" seçeneği açılır.
 3. **Hukuk.** Yasal taslaklar (https://claude.ai/artifact/BFjBUiYFu2jVJ5GP9TBKdQ) hukukçu tarafından onaylanır. Öğretmen ve kurum satışında kurumsal belge kullanılır ve cayma hakkı yoktur (L3.1).
