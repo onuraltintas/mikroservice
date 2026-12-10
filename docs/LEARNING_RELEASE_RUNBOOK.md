@@ -22,10 +22,16 @@ maxöğren yayımlanmış içeriği okur. Bu yüzden içerik servisinin (docs/CO
 ## 2. Sunucu hazırlığı
 1. PostgreSQL'de ayrı bir veritabanı ve en az yetkili bir rol açılır: `learning` veritabanı, yalnız `learning` şeması. Bağlantı dizesi `.env` dosyasına `LEARNING_CONNECTION_STRING` olarak yazılır.
 2. LiteSpeed:
-   - `infrastructure/litespeed/maxogren.vhost.conf.template` dosyasındaki `__HOST__` alan adıyla değiştirilip sanal sunucu olarak eklenir. Sanal sunucu 127.0.0.1:5200'deki üretim kenarına yönlendirilir.
-   - Sertifika certbot ile alınır.
-   - `eduivme-certbot-deploy-hook.sh` dosyasına alan adı eklenir.
-3. Yedek: `learning` veritabanı, gece yedeği listesine eklenir.
+   - **`maxogren.eduivme.com` (10.12.2026 kararı):** `sandbox.eduivme.com` gibi eduivme.com sanal sunucusuna takma ad olarak
+     eklenir (`vhAliases` ve dinleyici `map` satırları) ve eduivme.com sertifikası bu adla genişletilir (`--expand`); kanca
+     zaten bu sertifikayı kapsar. Ayrı sanal sunucu gerekmez.
+   - **Kendi alan adı (`maxogren.com`) alınırsa:** `infrastructure/litespeed/maxogren.vhost.conf.template` dosyasındaki
+     `__HOST__` alan adıyla değiştirilip sanal sunucu olarak eklenir (127.0.0.1:5200'deki üretim kenarına yönlendirir),
+     sertifika certbot ile alınır ve `eduivme-certbot-deploy-hook.sh` dosyasına alan adı eklenir.
+3. İçerik servisi: sandbox paketleri maxöğren'de çerçeve içinde açıldığı için `.env`'e
+   `CONTENT_SANDBOX_FRAME_ANCESTORS="https://admin.eduivme.com https://<MAXOGREN_HOST>"` yazılır ve content-service yeniden
+   oluşturulur (varsayılan yalnız yönetim panelidir).
+4. Yedek: gece yedeği bütün veritabanlarını kendisi bulur; `learning` için ayrıca bir şey gerekmez (10.12 envanteri).
 
 ## 3. Yayın PR'ı (kod), tamam (09.12.2026)
 - **İmajlar:** `production-images.yml`, her main birleştirmesinde `learning-service` ve `maxogren` (öğrenci uygulaması, yetkisiz nginx) imajlarını yapar.
