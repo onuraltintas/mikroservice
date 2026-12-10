@@ -99,11 +99,11 @@ let pickers = 0;
           <div class="tools">
             <label class="field search"><span class="sr-only">Kazanım ara</span>
               <input type="search" [(ngModel)]="search" placeholder="Kod ya da sözcükle ara"></label>
-            <label class="switch"><input type="checkbox" [(ngModel)]="onlyTopic"> Yalnız seçili konuya bağlı olanlar</label>
+            <label class="switch"><input type="checkbox" [(ngModel)]="onlyTopic"> Yalnız seçili konu ya da üniteye bağlı olanlar</label>
           </div>
           <ul class="outcomes">
             @for (o of outcomes(); track o.id) {
-              <li class="outcome" [class.primary]="role(o.id) === 'Primary'" [class.secondary]="role(o.id) === 'Secondary'">
+              <li class="outcome" [class.is-primary]="role(o.id) === 'Primary'" [class.is-secondary]="role(o.id) === 'Secondary'">
                 <span class="code">{{ o.code }}</span><span class="name">{{ o.name }}</span>
                 <span class="roles">
                   <label class="pill"><input type="radio" [name]="id + '-primary'" [checked]="role(o.id) === 'Primary'" (change)="setOutcome(o.id, 'Primary')">Birincil</label>
@@ -111,7 +111,7 @@ let pickers = 0;
                     (change)="setOutcome(o.id, role(o.id) === 'Secondary' ? null : 'Secondary')">İkincil</label>
                 </span>
               </li>
-            } @empty { <li class="muted empty">Bu süzgece uyan kazanım yok. Aramayı temizleyin ya da "Yalnız seçili konuya bağlı olanlar"ı kapatın.</li> }
+            } @empty { <li class="muted empty">Bu süzgece uyan kazanım yok. Aramayı temizleyin ya da "Yalnız seçili konu ya da üniteye bağlı olanlar"ı kapatın.</li> }
           </ul>
         </div>
       }
@@ -187,7 +187,6 @@ let pickers = 0;
     .fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(13rem,1fr));gap:.75rem}
     .field{display:grid;gap:.3rem;font-size:.875rem;font-weight:600;color:var(--ds-text,var(--ui-text))}.field.wide{grid-column:1/-1}
     .locked{display:flex;align-items:center;min-height:44px;padding:0 .85rem;border-radius:10px;background:var(--ds-soft,var(--ui-surface-muted));font-weight:500}
-    .extra summary{cursor:pointer;min-height:40px;display:flex;align-items:center;gap:.35rem;font-weight:600;font-size:.875rem;color:var(--ds-text)}
     .chips{display:flex;flex-wrap:wrap;gap:.4rem;padding-top:.25rem}
     .chip{font:inherit;font-size:.875rem;min-height:40px;padding:.3rem .85rem;border-radius:999px;border:1px solid var(--ds-line);background:var(--ds-surface);color:var(--ds-text);cursor:pointer;transition:background-color .15s ease,border-color .15s ease}
     .chip:hover{border-color:var(--ds-field)}.chip[aria-pressed=true]{background:var(--ds-primary);border-color:var(--ds-primary);color:var(--ds-on-primary)}
@@ -199,7 +198,7 @@ let pickers = 0;
     .outcomes{list-style:none;margin:0;padding:0;display:grid;gap:.35rem;max-height:22rem;overflow:auto;scrollbar-gutter:stable}
     .outcome{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:.65rem;align-items:center;padding:.5rem .65rem;border-radius:10px;
       border:1px solid var(--ds-line);background:var(--ds-surface);transition:background-color .15s ease,border-color .15s ease}
-    .outcome.primary{border-color:var(--ds-success);background:var(--ds-success-soft)}.outcome.secondary{border-color:var(--ds-info);background:var(--ds-info-soft)}
+    .outcome.is-primary{border-color:var(--ds-success);background:var(--ds-success-soft)}.outcome.is-secondary{border-color:var(--ds-info);background:var(--ds-info-soft)}
     .code{font-family:var(--ui-font-mono,monospace);font-size:.78rem;font-weight:600;padding:.15rem .45rem;border-radius:6px;background:var(--ds-soft);color:var(--ds-text);white-space:nowrap}
     .name{font-size:.9rem;color:var(--ds-text)}
     .roles{display:flex;gap:.3rem}
@@ -355,8 +354,11 @@ export class ClassificationPickerComponent implements OnInit {
 
   outcomes() {
     const tree = this.tree(); if (!tree) return [];
-    const topic = this.value().topicId; const text = this.search.trim().toLocaleLowerCase('tr');
-    return tree.outcomes.filter(o => (!this.onlyTopic || !topic || o.topicIds.includes(topic) || this.role(o.id))
+    const { topicId: topic, unitId: unit } = this.value(); const text = this.search.trim().toLocaleLowerCase('tr');
+    // 10.12.2026: with a unit but no topic yet, the unit's outcomes (not the whole lesson's) are offered.
+    const unitTopics = unit && !topic ? new Set(tree.topics.filter(t => t.unitId === unit).map(t => t.id)) : null;
+    const near = (o: { topicIds: string[] }) => topic ? o.topicIds.includes(topic) : !unitTopics || o.topicIds.some(t => unitTopics.has(t));
+    return tree.outcomes.filter(o => (!this.onlyTopic || near(o) || this.role(o.id))
       && (!text || o.code.toLocaleLowerCase('tr').includes(text) || o.name.toLocaleLowerCase('tr').includes(text))).slice(0, 200);
   }
 

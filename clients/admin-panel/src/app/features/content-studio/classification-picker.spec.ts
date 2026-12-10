@@ -77,6 +77,21 @@ describe('Müfredat sihirbazı', () => {
     expect(page.grades()).toEqual([9]);
   });
 
+  it('a chosen unit narrows the outcomes before a topic is chosen; rows avoid the panel-wide primary class', () => {
+    const { fixture, http, page } = picker({ ...emptyClassification(), examCodes: ['LGS'], lessonId: 'lgs-mat' });
+    http.expectOne(r => r.url.endsWith('/lessons/lgs-mat/tree')).flush({ lesson: lessons[0],
+      units: [{ id: 'u1', name: 'A', order: 1 }, { id: 'u2', name: 'B', order: 2 }],
+      topics: [{ id: 't1', unitId: 'u1', parentId: null, name: 'x', order: 1 }, { id: 't2', unitId: 'u2', parentId: null, name: 'y', order: 1 }],
+      outcomes: [{ id: 'o1', code: 'A.1', name: 'a', parentOutcomeId: null, topicIds: ['t1'] }, { id: 'o2', code: 'B.1', name: 'b', parentOutcomeId: null, topicIds: ['t2'] }] });
+    expect(page.outcomes().length).toBe(2);
+    page.patch({ unitId: 'u2' }); fixture.detectChanges();
+    expect(page.outcomes().map(o => o.code)).toEqual(['B.1']);
+    page.setOutcome('o2', 'Primary'); fixture.detectChanges();
+    const row = fixture.nativeElement.querySelector('li.outcome') as HTMLElement;
+    expect(row.classList.contains('is-primary')).toBe(true);
+    expect(row.classList.contains('primary')).toBe(false);
+  });
+
   it('keywords are added as tags, without duplicates, at most fifteen', () => {
     const { page, last } = picker();
     page.keyword = 'kesir, Oran'; page.addKeyword();

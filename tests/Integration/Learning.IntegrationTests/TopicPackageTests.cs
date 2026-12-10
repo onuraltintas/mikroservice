@@ -60,7 +60,7 @@ public sealed class TopicPackageTests : IAsyncLifetime
 
     public async Task DisposeAsync()
     {
-        await _factory.DisposeAsync();
+        await LearningHostTests.StopHost(_factory);
         await _postgres.DisposeAsync();
     }
 
