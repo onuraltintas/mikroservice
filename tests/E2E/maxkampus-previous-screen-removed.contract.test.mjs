@@ -18,7 +18,7 @@ test('the earlier screen and its menu entry are gone', () => {
 
 test('the student statement moved to the student card', () => {
   const students = read(feature + 'panel/sections/students.component.ts');
-  assert.match(students, /Ekstreyi indir \(CSV\)/);
+  assert.match(students, /Ekstreyi indir \(Excel\)/);
   assert.match(students, /Ekstreyi yazdır/);
   assert.match(students, /buildCourseStudentAccountCsv\(/);
   assert.match(students, /buildCourseStudentAccountPrintHtml\(/);

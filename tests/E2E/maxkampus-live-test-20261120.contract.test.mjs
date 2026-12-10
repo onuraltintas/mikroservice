@@ -127,7 +127,9 @@ test('plan page: maxkampüs colours, a tab title that matches, contracts say TL'
 
 test('admin: each maxkampüs site page has its own icon and orders show net and VAT', () => {
   const sidebar = read('clients/admin-panel/src/app/features/dashboard/layout/sidebar/sidebar.ts');
-  const siteLines = sidebar.split('\n').filter((line) => /site\('Site: /.test(line));
+  // 10.12.2026 (#374): the 9 site pages moved to their own "maxkampüs sitesi" menu and lost the "Site:" prefix;
+  // "Panel duyuruları" (Kurs Yönetimi) uses the same helper but is not a site page.
+  const siteLines = sidebar.split('\n').filter((line) => /site\('/.test(line) && !/site\('Panel duyuruları'/.test(line));
   assert.equal(siteLines.length, 9);
   assert.ok(siteLines.every((line) => /', '<svg/.test(line)), 'every site page names its own icon');
   assert.equal(new Set(siteLines.map((line) => line.match(/ d="([^"]+)"/)[1])).size, 9, 'no two site pages share an icon');
