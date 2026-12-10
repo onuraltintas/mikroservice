@@ -67,6 +67,11 @@ jobs:
           PY
           docker compose --env-file .env.example config --quiet
 
+      - name: Run every source contract test
+        # 10.12.2026: 28 contract files were never listed in a job, and two of them had gone stale unnoticed. Every
+        # *.contract.test.mjs now runs here; the lists below still run their files in their own jobs.
+        run: node --test tests/E2E/*.contract.test.mjs tests/E2E/support/*.contract.test.mjs
+
       - name: Verify protected product and hosting contracts
         run: |
           node --test tests/E2E/support/production-local-storage.contract.test.mjs
