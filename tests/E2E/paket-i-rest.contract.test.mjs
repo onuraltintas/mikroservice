@@ -27,7 +27,13 @@ test('an institution teacher cannot invite a student outside the institution, an
 });
 
 test('admin panel: no broken menu entry', async () => {
-  assert.doesNotMatch(await read(app + 'features/dashboard/layout/sidebar/sidebar.ts'), /label: 'Kurs Yönetimi'/);
+  // Live test 13.11.2026: a "Kurs Yönetimi" link to the closed /dashboard/course-management page opened a page of errors.
+  // Since 10.12.2026 "Kurs Yönetimi" is a menu again, holding the maxkampüs pages that work (/dashboard/maxkampus/...).
+  const sidebar = await read(app + 'features/dashboard/layout/sidebar/sidebar.ts');
+  assert.doesNotMatch(sidebar, /route: '\/dashboard\/course-management/);
+  const menu = sidebar.slice(sidebar.indexOf("label: 'Kurs Yönetimi'"));
+  assert.match(menu.slice(0, menu.indexOf('        });')), /route: '\/dashboard\/maxkampus\/overview'/);
+  assert.match(await read(app + 'features/dashboard/dashboard.routes.ts'), /path: 'maxkampus\/overview'/);
 });
 
 test('screens say what happened', async () => {
