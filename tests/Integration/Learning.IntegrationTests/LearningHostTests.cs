@@ -59,9 +59,20 @@ public sealed class LearningHostTests : IAsyncLifetime
     internal static void WaitForTheBus(IServiceCollection services) =>
         services.Configure<MassTransit.MassTransitHostOptions>(options => options.WaitUntilStarted = true);
 
+    /// <summary>
+    /// Stops the host. MassTransit 8 can still throw a NullReferenceException from ReceiveEndpoint.Stop while it tears down an
+    /// in-memory endpoint that never finished starting (seen again on 10.12.2026 despite WaitUntilStarted). The test's own
+    /// assertions have run by then, so only that one known shutdown fault is ignored; any other exception still fails.
+    /// </summary>
+    internal static async Task StopHost(WebApplicationFactory<Program> factory)
+    {
+        try { await factory.DisposeAsync(); }
+        catch (NullReferenceException e) when (e.StackTrace?.Contains("MassTransit.Transports.ReceiveEndpoint.Stop", StringComparison.Ordinal) == true) { }
+    }
+
     public async Task DisposeAsync()
     {
-        await _factory.DisposeAsync();
+        await StopHost(_factory);
         await _postgres.DisposeAsync();
     }
 
