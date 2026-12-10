@@ -29,8 +29,9 @@ if (File.Exists(envPath))
 var builder = WebApplication.CreateBuilder(args);
 var migrationOnly = args.Any(argument =>
     string.Equals(argument, "--migrate-only", StringComparison.OrdinalIgnoreCase));
-// ADR-003 A5 (09.12.2026): a release can be rolled back to a named migration with the new image (Down moves Koçluk's
-// old curriculum and target tables back from coaching_curriculum_backup), before the previous image is started.
+// ADR-003 A5 (09.12.2026): a release can be rolled back to a named migration with the new image, before the previous image
+// is started. Since 10.12.2026 the coaching_curriculum_backup schema is dropped: migrations below
+// 20261208110000_StudentDataWithoutCatalogLinks cannot be undone this way any more (restore from a database backup).
 var migrateToIndex = Array.FindIndex(args, argument => string.Equals(argument, "--migrate-to", StringComparison.OrdinalIgnoreCase));
 var migrateTo = migrateToIndex >= 0
     ? (migrateToIndex + 1 < args.Length && !args[migrateToIndex + 1].StartsWith("--", StringComparison.Ordinal)

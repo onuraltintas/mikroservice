@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 // ADR-003 B2 (07.12.2026): targets and placement belong to the curriculum service. Static checks that the module, its
-// service routes and its import pack stay in step; tests/E2E/target-import.postgres.test.mjs rehearses the pack itself.
+// service routes stay in step. (The one-time target import pack was removed with the backup schema, 10.12.2026.)
 const read = path => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
 
 test('the curriculum service owns exam formats, score types, the target catalog and score models', () => {
@@ -47,19 +47,3 @@ test('the system admin manages targets and score models here; targets are switch
   assert.match(read('docker-compose.curriculum.yml'), /Services__IdentityService: http:\/\/identity-service:8080/);
 });
 
-test('the target import pack writes exactly the curriculum tables\' columns', () => {
-  const ddl = read('tests/E2E/fixtures/curriculum-import/curriculum-schema.sql');
-  const columns = table => [...ddl.match(new RegExp(`CREATE TABLE curriculum\\.${table} \\(([\\s\\S]*?)\\n\\);`))[1].matchAll(/^  "(\w+)" /gm)]
-    .map(m => m[1]).sort();
-  const exported = read('content-packs/target-import/v1/export.sql');
-  const keys = { programs: 'target_programs', schools: 'target_schools', scoreModels: 'score_models', scoreModelVersions: 'score_model_versions' };
-  for (const [key, table] of Object.entries(keys)) {
-    const select = exported.slice(exported.indexOf(`'${key}'`)).match(/\n    SELECT ([\s\S]*?)\n    FROM coaching\./)[1];
-    const names = [...select.matchAll(/"(\w+)"(?:\s+AS\s+"(\w+)")?/g)].map(m => m[2] ?? m[1]).sort();
-    assert.deepEqual(names, columns(table), table);
-  }
-  const imported = read('content-packs/target-import/v1/import.sql');
-  for (const table of Object.values(keys)) assert.match(imported, new RegExp(`INSERT INTO curriculum\\.${table} AS t`));
-  assert.doesNotMatch(imported, /\bDELETE\b/, 'The first import never deletes.');
-  assert.match(read('.github/workflows/ci.yml'), /node --test tests\/E2E\/curriculum-targets\.contract\.test\.mjs/);
-});

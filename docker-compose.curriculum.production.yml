@@ -2,8 +2,8 @@
 # curriculum, the study data (topic minutes, estimates, exam sessions) and the targets (LGS schools, university programmes,
 # score models) only from this service, so it is part of every production stack: list it after docker-compose.production.yml.
 # Provision a dedicated database and least-privilege role on the shared PostgreSQL and set CURRICULUM_CONNECTION_STRING before
-# the migration job runs; then run the two transfer packs (content-packs/curriculum-import/v1, content-packs/target-import/v1)
-# BEFORE Koçluk's B4c migrations move its old tables to the backup schema (docs/CURRICULUM_CUTOVER_RUNBOOK.md, section 0).
+# the migration job runs. The one-time transfer from Koçluk was done on 10.12.2026 (release 3856fd2); Koçluk's old tables and
+# their backup schema are gone, so a new environment starts from this service's own data (docs/CURRICULUM_CUTOVER_RUNBOOK.md).
 services:
   curriculum-migrations:
     image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/curriculum-service:${RELEASE_TAG:?RELEASE_TAG must be set for production}

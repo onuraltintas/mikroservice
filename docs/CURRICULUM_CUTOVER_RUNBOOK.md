@@ -1,5 +1,12 @@
 # Müfredat servisinin üretime alınması ve Koçluk'un geçişi (ADR-003 A5, 09.12.2026)
 
+> **Durum (10.12.2026):** Kesme 3856fd2 ile yapıldı (Koçluk 10 sn kapalı, 18 tablonun sayıları eşit). Kullanıcı kararıyla
+> (10.12.2026) bir hafta beklenmeden yedek şema kaldırılıyor (bölüm 7; talimat `claude/ops-mufredat-yedek-sema-kaldirma-2026-12-10.md`).
+> Prova betiği (`infrastructure/scripts/curriculum-rehearsal.sh`, `infrastructure/rehearsal/curriculum/`) ve hedef aktarım
+> paketi (`content-packs/target-import/v1`) kaldırıldı; aşağıdaki bölümler tarihî kayıttır. Geri dönüş artık yalnız
+> veritabanı yedeğinden yapılır. `content-packs/curriculum-import/v1` biçimi ve üreteci müfredat servisinin anlık görüntü
+> sorgusunu ve değişiklik kaydı testlerini de beslediği için yerinde kalır.
+
 Bu talimat ADR-003'ün bütün parçalarını (müfredat servisi, Koçluk'un müfredatı ortak istemciden okuması, Koçluk'taki eski
 tabloların yedek şemaya taşınması, panelin Müfredat bölümü, içerik servisinin ortak istemcisi) **tek yayında** üretime alır.
 Gölge kip ve değişiklik akışı kodu B4a'da kaldırıldı; aşağıdaki 2–4. bölümler yalnız tarihî kayıttır.
