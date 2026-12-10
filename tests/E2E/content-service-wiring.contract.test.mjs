@@ -15,8 +15,10 @@ test('the gateway has a content cluster and one signed-in route, and loads them 
   // ADR-004 L1.1: the sandbox and the student media are open without a session (the signed token in the address is
   // the key); nothing else of the content service is.
   assert.deepEqual(routes, ['content-route', 'content-sandbox-route', 'content-media-route']);
-  assert.deepEqual(proxy.Routes['content-sandbox-route'], { ClusterId: 'content-cluster', AuthorizationPolicy: 'Anonymous', Match: { Path: '/api/content/sandbox/{**catch-all}' } });
-  assert.deepEqual(proxy.Routes['content-media-route'], { ClusterId: 'content-cluster', AuthorizationPolicy: 'Anonymous', Match: { Path: '/api/content/media/{**catch-all}' } });
+  // 10.12.2026: both answer only on the sandbox host (SandboxEndpoints checks Request.Host), so the gateway keeps the
+  // visitor's Host; YARP would otherwise send the destination's (content-service) and every request would get 404.
+  assert.deepEqual(proxy.Routes['content-sandbox-route'], { ClusterId: 'content-cluster', AuthorizationPolicy: 'Anonymous', Match: { Path: '/api/content/sandbox/{**catch-all}' }, Transforms: [{ RequestHeaderOriginalHost: 'true' }] });
+  assert.deepEqual(proxy.Routes['content-media-route'], { ClusterId: 'content-cluster', AuthorizationPolicy: 'Anonymous', Match: { Path: '/api/content/media/{**catch-all}' }, Transforms: [{ RequestHeaderOriginalHost: 'true' }] });
 
   const routing = read('services/api-gateway/Configuration/OptionalProductRouting.cs');
   assert.match(routing, /new\("Content:Enabled", "content-cluster", "\/api\/content"\)/);

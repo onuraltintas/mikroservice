@@ -18,6 +18,7 @@
 #   admin.eduivme.com     management panel
 #   maxkampus.com         maxkampüs (Kurs Yönetimi): its site, sign-in and institution panel (19.11.2026)
 #   MAXOGREN_HOST         maxöğren students (ADR-004 L3.4; default maxogren.com, set in .env before the release)
+#   sandbox.eduivme.com   İçerik Stüdyosu sandbox: signed packages and media only (ADR-002 F4, 10.12.2026)
 # eduivme.com shows the parent brand page (catch-all block below). The old Coaching domain is closed.
 
 # www is not a separate site: the parent brand page answers only on eduivme.com (27.11.2026, search engines indexed
@@ -275,6 +276,30 @@ onalsitetakip.com:80 {
 		}
 
 		reverse_proxy site-management-web:8080
+	}
+}
+
+# İçerik Stüdyosu sandbox (ADR-002 F4, ADR-004 L1.1; 10.12.2026). Packages and student media play only here, with a
+# signed token in the address and no session: the panels' host-only cookies never reach this host. Only the two signed
+# paths go to the gateway (which keeps this Host, the content service answers nothing else); every other path is 404.
+# No X-Frame-Options: the content service sends its own CSP with frame-ancestors (CONTENT_SANDBOX_FRAME_ANCESTORS).
+# The name must equal CONTENT_SANDBOX_HOST in .env.
+sandbox.eduivme.com:80 {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+	}
+
+	@signed path /api/content/sandbox/* /api/content/media/*
+	handle @signed {
+		reverse_proxy api-gateway:8080 {
+			header_up X-Forwarded-Proto https
+		}
+	}
+
+	handle {
+		respond 404
 	}
 }
 
