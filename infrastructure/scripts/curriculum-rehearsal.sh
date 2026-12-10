@@ -37,9 +37,9 @@ say() { echo "$*" | tee -a "$report"; }
 cleanup() {
   rm -rf "$work"
   if [ "${KEEP:-0}" = 1 ]; then
-    echo "KEEP=1: container $db is still running. Remove it with: docker rm -f $db && docker network rm $net" >&2
+    echo "KEEP=1: container $db is still running. Remove it with: docker rm -f -v $db && docker network rm $net" >&2
   else
-    docker rm -f "$db" >/dev/null 2>&1 || true
+    docker rm -f -v "$db" >/dev/null 2>&1 || true
     docker network rm "$net" >/dev/null 2>&1 || true
   fi
 }
