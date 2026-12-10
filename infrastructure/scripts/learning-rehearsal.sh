@@ -29,9 +29,9 @@ connection="Host=$db;Database=learning;Username=learning;Password=$password"
 
 cleanup() {
   if [ "${KEEP:-0}" = 1 ]; then
-    echo "Kept: docker rm -f $db $app && docker network rm $net"
+    echo "Kept: docker rm -f -v $db $app && docker network rm $net"
   else
-    docker rm -f "$db" "$app" >/dev/null 2>&1 || true
+    docker rm -f -v "$db" "$app" >/dev/null 2>&1 || true
     docker network rm "$net" >/dev/null 2>&1 || true
   fi
 }
