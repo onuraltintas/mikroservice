@@ -26,14 +26,23 @@ import { DistrictOption, LocationService, ProvinceOption } from '../../../core/s
       </header>
 
       @if (showCreate()) {
-        <form class="grid gap-3 rounded-xl border border-(--ui-border) bg-(--ui-surface) p-4 shadow-sm md:grid-cols-4" (ngSubmit)="create()">
-          <input class="rounded-lg border p-2" name="name" [(ngModel)]="draft.name" placeholder="Kurum adı" required maxlength="200">
-          <select class="rounded-lg border p-2" name="type" [(ngModel)]="draft.type">
-            @for (type of institutionTypes; track type.value) { <option [ngValue]="type.value">{{ type.label }}</option> }
-          </select>
-          <select class="rounded-lg border p-2" name="provinceId" [(ngModel)]="draft.provinceId" (ngModelChange)="onCreateProvinceChange()"><option value="">İl seçin</option>@for (province of provinces(); track province.id) { <option [value]="province.id">{{ province.name }}</option> }</select>
-          <select class="rounded-lg border p-2" name="districtId" [(ngModel)]="draft.districtId" [disabled]="!draft.provinceId"><option value="">İlçe seçin</option>@for (district of createDistricts(); track district.id) { <option [value]="district.id">{{ district.name }}</option> }</select>
-          <div class="flex gap-2"><input class="min-w-0 flex-1 rounded-lg border p-2" name="email" [(ngModel)]="draft.email" placeholder="E-posta" type="email" maxlength="255"><button class="rounded-lg bg-(--ui-success-soft) px-4 py-2 text-(--ui-success)" [disabled]="saving()">Kaydet</button></div>
+        <form class="grid gap-3 rounded-xl border border-(--ui-border) bg-(--ui-surface) p-4 shadow-sm md:grid-cols-4" (ngSubmit)="create()" novalidate aria-label="Yeni kurum">
+          <label class="grid gap-1 text-sm font-medium">Kurum adı (zorunlu)
+            <input class="rounded-lg border p-2 font-normal" name="name" [(ngModel)]="draft.name" required maxlength="200" [attr.aria-invalid]="createMissing().includes('ad') || null"></label>
+          <label class="grid gap-1 text-sm font-medium">Tür
+            <select class="rounded-lg border p-2 font-normal" name="type" [(ngModel)]="draft.type">
+              @for (type of institutionTypes; track type.value) { <option [ngValue]="type.value">{{ type.label }}</option> }
+            </select></label>
+          <label class="grid gap-1 text-sm font-medium">İl (zorunlu)
+            <select class="rounded-lg border p-2 font-normal" name="provinceId" [(ngModel)]="draft.provinceId" (ngModelChange)="onCreateProvinceChange()" [attr.aria-invalid]="createMissing().includes('il') || null"><option value="">İl seçin</option>@for (province of provinces(); track province.id) { <option [value]="province.id">{{ province.name }}</option> }</select></label>
+          <label class="grid gap-1 text-sm font-medium">İlçe (zorunlu)
+            <select class="rounded-lg border p-2 font-normal" name="districtId" [(ngModel)]="draft.districtId" [disabled]="!draft.provinceId" [attr.aria-invalid]="createMissing().includes('ilçe') || null"><option value="">{{ draft.provinceId ? 'İlçe seçin' : 'Önce il seçin' }}</option>@for (district of createDistricts(); track district.id) { <option [value]="district.id">{{ district.name }}</option> }</select></label>
+          <label class="grid gap-1 text-sm font-medium md:col-span-3">E-posta (isteğe bağlı)
+            <input class="rounded-lg border p-2 font-normal" name="email" [(ngModel)]="draft.email" type="email" maxlength="255"></label>
+          <div class="flex items-end"><button class="w-full rounded-lg bg-(--ui-success-soft) px-4 py-2 text-(--ui-success)" [disabled]="saving()">Kaydet</button></div>
+          @if (createMissing().length) {
+            <p class="md:col-span-4 text-sm text-(--ui-danger)" role="alert" data-testid="create-missing">Kaydetmek için {{ missingText() }} girin.</p>
+          }
         </form>
       }
 
@@ -147,8 +156,18 @@ export class InstitutionListComponent {
     this.currentPage.set(page); this.load();
   }
 
+  /** The required fields left empty at the last "Kaydet"; the form says which ones instead of doing nothing. */
+  readonly createMissing = signal<string[]>([]);
+  missingText(): string {
+    const names: Record<string, string> = { ad: 'kurum adını', il: 'ili', ilçe: 'ilçeyi' };
+    const list = this.createMissing().map(key => names[key]);
+    return list.length > 1 ? `${list.slice(0, -1).join(', ')} ve ${list[list.length - 1]}` : list[0] ?? '';
+  }
+
   create() {
-    if (!this.draft.name.trim() || !this.draft.provinceId || !this.draft.districtId) return;
+    const missing = [!this.draft.name.trim() && 'ad', !this.draft.provinceId && 'il', !this.draft.districtId && 'ilçe'].filter((key): key is string => !!key);
+    this.createMissing.set(missing);
+    if (missing.length) return;
     this.saving.set(true);
     this.service.create(this.draft).subscribe({
       next: () => { this.showCreate.set(false); this.draft = { name: '', type: 1, provinceId: '', districtId: '', email: '' }; this.createDistricts.set([]); this.saving.set(false); this.load(); },

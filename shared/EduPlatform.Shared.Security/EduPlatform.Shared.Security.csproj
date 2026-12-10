@@ -13,6 +13,9 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+    <!-- The JWT and Google sign-in libraries pull Microsoft.Bcl.Cryptography 10.0.2 (GHSA-jhxf-6qff-p2jg, high; fixed in
+         10.0.16). Every service references this project, so the patched release flows to all of them. -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
   </ItemGroup>
 
 </Project>
