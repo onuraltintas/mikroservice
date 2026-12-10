@@ -14,7 +14,7 @@ import { MediaEditorComponent } from './media-editor';
 import { LessonEditorComponent } from './lesson-editor';
 import { ActivityEditorComponent } from './activity-editor';
 import { GameEditorComponent } from './game-editor';
-import { STUDIO_STYLES, downloadBlob, problemIssues, problemText } from './studio-ui';
+import { STUDIO_STYLES, askText, downloadBlob, problemIssues, problemText } from './studio-ui';
 
 type Part = { id: string; points: number; prompt?: JsonDoc; interaction: Interaction };
 type Parameter = { name: string; min: number; max: number; step: number };
@@ -202,8 +202,9 @@ type Tab = 'question' | 'classification' | 'details' | 'history' | 'stats';
       <footer class="card review" aria-label="İnceleme ve yayın">
         @if (it.working.version.reviewNote && status() === 'Draft') { <p><strong>İnceleyicinin notu:</strong> {{ it.working.version.reviewNote }}</p> }
         @if (it.reviewIssues.length && status() === 'Draft') {
-          <div><strong>İncelemeye göndermeden önce tamamlanacaklar ({{ it.reviewIssues.length }})</strong>
-            <ul class="issues">@for (i of it.reviewIssues; track $index) { <li><code>{{ i.path }}</code> {{ i.message }}</li> }</ul></div>
+          <details class="todo"><summary><span class="todo-count">{{ it.reviewIssues.length }}</span> İncelemeye göndermeden önce tamamlanacak
+            <span class="muted">(görmek için açın)</span></summary>
+            <ul class="todo-list">@for (i of it.reviewIssues; track $index) { <li [title]="i.path">{{ i.message }}</li> }</ul></details>
         }
         @if (needsNote()) { <label>İnceleme notu{{ noteRequired() ? ' (geri gönderirken zorunlu, en az 5 karakter)' : ' (isteğe bağlı)' }}
           <textarea rows="2" maxlength="2000" [(ngModel)]="note"></textarea></label> }
@@ -223,7 +224,14 @@ type Tab = 'question' | 'classification' | 'details' | 'history' | 'stats';
     .split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1rem;align-items:start}.split.single{grid-template-columns:minmax(0,1fr)}
     .preview{position:sticky;top:1rem;max-height:calc(100vh - 2rem);overflow:auto}
     @media (max-width: 1100px){.split{grid-template-columns:minmax(0,1fr)}.preview{position:static;max-height:none}}
-    .notice{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}.review{position:sticky;bottom:0;z-index:1;background:var(--ui-surface,#fff)}
+    .notice{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}.review{position:sticky;bottom:.75rem;z-index:2;display:grid;gap:.6rem;box-shadow:var(--ds-shadow-hover,var(--ui-shadow-md))}
+    .todo summary{display:flex;align-items:center;gap:.5rem;min-height:40px;font-weight:600;list-style:none}.todo summary::-webkit-details-marker{display:none}
+    .todo summary::after{content:'▾';margin-left:auto;color:var(--ds-muted);transition:transform .15s ease}.todo[open] summary::after{transform:rotate(180deg)}
+    .todo-count{display:inline-grid;place-items:center;min-width:1.6rem;height:1.6rem;padding:0 .4rem;border-radius:999px;background:var(--ds-warning-soft);color:var(--ds-warning);font-weight:700;font-variant-numeric:tabular-nums}
+    .todo-list{margin:.4rem 0 0;padding-left:1.2rem;max-height:9.5rem;overflow:auto;display:grid;gap:.2rem;font-size:.9rem}
+    .tabs{gap:.35rem;border-bottom:0;padding:.3rem;border-radius:12px;background:var(--ds-soft,var(--ui-surface-muted));width:max-content;max-width:100%}
+    .tabs button{min-height:40px;border:0;border-radius:9px;background:transparent;font-weight:500}.tabs button:hover:not(:disabled){transform:none;box-shadow:none;background:color-mix(in srgb,var(--ds-surface) 60%,transparent)}
+    .tabs button.on{background:var(--ds-surface);box-shadow:var(--ds-shadow);font-weight:700}
     [inert]{opacity:.7}.bar{display:inline-block;height:.6rem;background:var(--ui-brand);border-radius:.2rem}.pick{list-style:none;padding:0;display:grid;gap:.25rem;max-height:14rem;overflow:auto}.pick button{width:100%;justify-content:flex-start}
     .params{display:grid;grid-template-columns:6rem repeat(3,minmax(0,1fr)) auto;gap:.4rem;margin:.25rem 0}
     .stimulus{border-left:3px solid var(--ui-brand-soft);padding-left:.75rem;margin-bottom:.75rem}
@@ -305,8 +313,10 @@ export class ContentEditorPage implements OnInit {
     const file = await new Promise<File | null>(resolve => { this.pick = resolve; const input = this.fileInput()?.nativeElement; if (input) { input.value = ''; input.click(); } });
     const it = this.item();
     if (!file || !it) return null;
-    const alt = window.prompt('Görselin alternatif metni (görme engelli öğrenciler için ne gösterdiğini yazın):')?.trim();
-    if (!alt) { this.error.set('Görsel eklenmedi: alternatif metin zorunludur.'); return null; }
+    const alt = await askText({ title: 'Görselin açıklaması', image: file, label: 'Alternatif metin',
+      hint: 'Görme engelli öğrencilerin ekran okuyucusu bu metni okur. Görselin ne gösterdiğini kısa ve açık yazın.',
+      placeholder: 'ör. Bir üçgenin iç açıları: 50°, 60° ve 70°', required: 'Alternatif metin zorunludur; görseli tarif eden kısa bir cümle yazın.' });
+    if (!alt) return null;
     try {
       this.busy.set(true);
       const asset = await firstValueFrom(this.studio.upload(it.libraryId, file));

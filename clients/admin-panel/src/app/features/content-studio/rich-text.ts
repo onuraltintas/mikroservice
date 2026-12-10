@@ -1,3 +1,4 @@
+import { askText } from './studio-ui';
 import { Component, ElementRef, OnDestroy, ViewEncapsulation, afterNextRender, effect, input, output, signal, untracked, viewChild } from '@angular/core';
 import { Editor, Node, mergeAttributes } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
@@ -162,9 +163,10 @@ export class RichTextComponent implements OnDestroy {
 
   table() { this.editor?.chain().focus().insertTable({ rows: 2, cols: 2, withHeaderRow: false }).run(); }
 
-  math(block: boolean) {
-    const latex = window.prompt(block ? 'Formül (LaTeX). Kimya için \\ce{H2O}, birim için \\pu{5 m/s}' : 'Satır içi formül (LaTeX)');
-    if (!latex?.trim()) return;
+  async math(block: boolean) {
+    const latex = await askText({ title: block ? 'Formül bloğu' : 'Satır içi formül', label: 'Formül (LaTeX)', mono: true, confirm: 'Formülü ekle',
+      placeholder: block ? '\\frac{a}{b} = c' : 'x^2 + 1', hint: 'Kimya için \\ce{H2O}, birim için \\pu{5 m/s} yazabilirsiniz.', required: 'Formül boş bırakılamaz.' });
+    if (!latex) return;
     const chain = this.editor?.chain().focus();
     (block ? chain?.insertBlockMath({ latex }) : chain?.insertInlineMath({ latex }))?.run();
   }

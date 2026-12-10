@@ -139,7 +139,7 @@ body .admin-shell {
   app-sidebar [data-section='Hızlı Okuma'] { --tone: var(--admin-tone-success); --tone-soft: var(--admin-tone-success-soft); }
   app-sidebar [data-section='Kurs Yönetimi'] { --tone: var(--admin-tone-violet); --tone-soft: var(--admin-tone-violet-soft); }
   app-sidebar [data-section='OnAl Site Takip'] { --tone: var(--admin-tone-orange); --tone-soft: var(--admin-tone-orange-soft); }
-  app-sidebar [data-section='Müfredat'] { --tone: var(--admin-tone-info); --tone-soft: var(--admin-tone-info-soft); }
+  app-sidebar [data-section$='fredat'] /* "Müfredat": Sass, tek sözcüklü Türkçe değeri tırnaksız ve kaçışlı yazıp kuralı bozuyordu */ { --tone: var(--admin-tone-info); --tone-soft: var(--admin-tone-info-soft); }
   app-sidebar [data-section='İçerik Stüdyosu'] { --tone: var(--admin-tone-violet); --tone-soft: var(--admin-tone-violet-soft); }
   app-sidebar [data-section='Yapay Zekâ'] { --tone: var(--admin-tone-honey); --tone-soft: var(--admin-tone-honey-soft); }
   app-sidebar [data-section='Kurumsal site'] { --tone: var(--admin-tone-honey); --tone-soft: var(--admin-tone-honey-soft); }
