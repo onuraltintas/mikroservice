@@ -35,16 +35,19 @@ describe('Course Management admin entry points', () => {
     });
 
     const component = TestBed.createComponent(SidebarComponent).componentInstance;
-    const menu = () => component.menuItems().find(item => item.label === 'maxkampüs (kurs yönetimi)');
+    // 10.12.2026: the product (overview, panel notices) and maxkampus.com's pages are two menus.
+    const menu = () => component.menuItems().find(item => item.label === 'Kurs Yönetimi');
+    const site = () => component.menuItems().find(item => item.label === 'maxkampüs sitesi');
 
     expect(menu()).toBeUndefined();
+    expect(site()).toBeUndefined();
     // The administrative menus sit under the management permissions every admin has.
     profile.set({ roles: ['InstitutionAdmin'], permissions: ['Permissions.Users.View'] });
     expect(menu()).toBeUndefined();
     profile.set({ roles: ['SystemAdmin'], permissions: ['Permissions.Users.View'] });
     const routes = menu()?.children?.map((child: { route?: string }) => child.route) ?? [];
-    expect(routes).toContain('/dashboard/maxkampus/overview');
-    expect(routes).toContain('/dashboard/maxkampus/site/blog');
+    expect(routes).toEqual(['/dashboard/maxkampus/overview', '/dashboard/maxkampus/site/notices']);
+    expect(site()?.children?.map((child: { route?: string }) => child.route)).toContain('/dashboard/maxkampus/site/blog');
     // 28.11.2026: contact messages and the newsletter of all four sites moved to İletişim ve bülten.
     expect(routes).not.toContain('/dashboard/maxkampus/messages');
     const forms = component.menuItems().find(item => item.label === 'İletişim ve bülten');
