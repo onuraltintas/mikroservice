@@ -30,10 +30,10 @@ const decisionText: Record<LinkDecision, { verb: string; done: string }> = {
   template: `
     <section class="space-y-5" aria-labelledby="approvals-title">
       <div>
-        <p class="text-sm font-semibold text-(--ui-brand-text)">Koçluk / Müfredat</p>
+        <p class="text-sm font-semibold text-(--ui-brand-text)">Müfredat</p>
         <h1 id="approvals-title" class="mt-1 text-2xl font-bold text-(--ui-text)">Konu–kazanım onay kuyruğu</h1>
         <p class="mt-2 max-w-3xl text-sm text-(--ui-text-muted)">İçe aktarılan konu–kazanım bağlantılarını inceleyin. Onaylı bağlantılar öğrenci planlarında kullanılır; reddedilen bağlantılar denetim için saklanır ama planlamada sayılmaz ve konunun silinmesini engellemez.</p>
-        <a routerLink="/dashboard/coaching/curriculum" class="mt-2 inline-block text-sm font-medium text-(--ui-brand-text) underline">Ders ve Müfredat Yönetimine dön</a>
+        <a routerLink="/dashboard/coaching/curriculum" class="mt-2 inline-block text-sm font-medium text-(--ui-brand-text) underline">Dersler, konular ve kazanımlara dön</a>
       </div>
 
       <form (ngSubmit)="search(1)" class="grid gap-3 rounded-xl border border-(--ui-border) bg-(--ui-surface) p-4 sm:grid-cols-2 lg:grid-cols-5" aria-label="Kuyruk filtreleri">

@@ -24,7 +24,7 @@ function readText(file: Blob): Promise<string> {
   template: `<section class="import" aria-labelledby="import-title">
     <h2 id="import-title">Toplu müfredat aktarımı</h2>
     <p>Ders, ünite, konu ve alt konuları tek dosyayla ekleyin ya da güncelleyin. Yeni kayıtlar <strong>pasif</strong> gelir; kontrol ettikten sonra
-      Müfredat Yönetimi'nden aktif edin. Aktarım kayıt taşımaz, pasife almaz, silmez. Kazanımlar resmî programlarıyla birlikte eklenir.</p>
+      "Dersler, konular ve kazanımlar" sayfasından aktif edin. Aktarım kayıt taşımaz, pasife almaz, silmez. Kazanımlar resmî programlarıyla birlikte eklenir.</p>
     <p><button type="button" class="link" (click)="downloadTemplate()">Örnek dosyayı indir</button> (biçim: <code>curriculum-tree/v1</code>, JSON)</p>
     <label class="file">Dosya<input type="file" accept="application/json,.json" (change)="pick($event)" [disabled]="busy()"></label>
     @if (fileName()) { <p>Seçilen dosya: {{ fileName() }}</p> }
@@ -56,7 +56,7 @@ function readText(file: Blob): Promise<string> {
       </section>
     }
     @if (result(); as r) {
-      <p role="status" class="done">Aktarıldı: değişiklik paketi #{{ r.changeSet }}. Yeni kayıtlar pasif; Müfredat Yönetimi'nden kontrol edip aktif edin.</p>
+      <p role="status" class="done">Aktarıldı: değişiklik paketi #{{ r.changeSet }}. Yeni kayıtlar pasif; "Dersler, konular ve kazanımlar" sayfasından kontrol edip aktif edin.</p>
     }
   </section>`,
   styles: [`.import{padding:1rem;border:1px solid var(--ui-brand-soft);border-radius:.75rem}label{display:grid;gap:.3rem;margin:.5rem 0}
