@@ -13,3 +13,7 @@ app-classification-picker input:focus-visible,
 app-classification-picker select:focus-visible {outline:none;border-color:var(--ds-focus,var(--ui-brand));box-shadow:0 0 0 3px color-mix(in srgb,var(--ds-accent,#F2B33D) 45%,transparent)}
 app-classification-picker select:disabled,
 app-classification-picker input:disabled {background-color:var(--ds-soft,var(--ui-surface-muted));color:var(--ds-muted,var(--ui-text-muted));cursor:not-allowed}
+app-classification-picker .extra summary {cursor:pointer;min-height:40px;display:flex;align-items:center;gap:.35rem;font-weight:600;font-size:.875rem;color:var(--ds-text);list-style:none}
+app-classification-picker .extra summary::-webkit-details-marker {display:none}
+app-classification-picker .extra summary::before {content:'+';display:inline-grid;place-items:center;width:1.3rem;height:1.3rem;border-radius:999px;background:var(--ds-soft)}
+app-classification-picker .extra[open] summary::before {content:'−'}
