@@ -33,13 +33,16 @@
     <nav
         class="flex-1 px-3 py-4 space-y-1 overflow-y-auto overflow-x-hidden scrollbar-thin scrollbar-thumb-gray-200 scrollbar-track-transparent relative">
 
-        <!-- Section Label -->
-        <div *ngIf="!layoutService.isSidebarCollapsed()" class="px-3 pt-2 pb-3">
-            <span
-                class="text-[10px] font-semibold text-[var(--ui-text-muted)]">Menü</span>
-        </div>
-
         @for (item of menuItems(); track item.label) {
+
+        <!-- Group heading above the first item of each group; a thin line when the sidebar is collapsed. -->
+        @if (item.heading) {
+        @if (layoutService.isSidebarCollapsed()) {
+        <div class="mx-3 my-3 border-t border-[var(--ui-border)]" role="separator"></div>
+        } @else {
+        <h2 class="menu-group-heading">{{ item.heading }}</h2>
+        }
+        }
 
         <!-- Standard Link (No Children) -->
         @if (!item.children) {

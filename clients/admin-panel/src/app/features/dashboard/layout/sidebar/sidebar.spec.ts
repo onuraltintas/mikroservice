@@ -1,10 +1,11 @@
 import { signal } from '@angular/core';
+import { provideRouter } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
 import { AuthService } from '../../../../core/auth/auth.service';
 import { ADMIN_PERMISSIONS } from '../../../../core/auth/permissions';
 import { ToasterService } from '../../../../core/services/toaster.service';
 import { LayoutService } from '../../services/layout.service';
-import { SidebarComponent } from './sidebar';
+import { MENU_GROUPS, SidebarComponent } from './sidebar';
 import { IDENTITY_ROUTES } from '../../../identity/identity.routes';
 
 describe('SidebarComponent', () => {
@@ -105,5 +106,41 @@ describe('SidebarComponent', () => {
     const userMenu = component.menuItems().find(item => item.label === 'Kullanıcı işlemleri');
 
     expect(userMenu?.children?.some((item: { route?: string }) => item.route === '/dashboard/identity/legal-pages')).toBe(false);
+  });
+
+  it('groups the menu under headings, with clear names and no "Site:" prefixes', () => {
+    const profile = signal({ roles: ['SystemAdmin'], permissions: Object.values(ADMIN_PERMISSIONS) as string[] });
+    TestBed.configureTestingModule({ imports: [SidebarComponent], providers: [
+      { provide: AuthService, useValue: { userProfile: profile, hasPermission: () => true } },
+      { provide: ToasterService, useValue: { confirm: vi.fn() } },
+      { provide: LayoutService, useValue: { isSidebarCollapsed: signal(false), toggleSidebar: vi.fn() } }, provideRouter([])
+    ] });
+    const fixture = TestBed.createComponent(SidebarComponent);
+    const menu = fixture.componentInstance.menuItems() as { label: string; heading?: string; children?: { label: string; route?: string }[] }[];
+    expect(menu.map(item => item.label)).toEqual(MENU_GROUPS.flatMap(group => group.labels));
+    expect(menu.filter(item => item.heading).map(item => `${item.heading}: ${item.label}`)).toEqual([
+      'Ürünler: Koçluk', 'İçerik: Müfredat', 'Web siteleri: Kurumsal site', 'Hesaplar ve ödeme: Kullanıcı işlemleri', 'Sistem: Destek ve bildirim']);
+    const children = (label: string) => menu.find(item => item.label === label)?.children?.map(child => child.label) ?? [];
+    expect(children('Kurs Yönetimi')).toEqual(['Genel bakış ve kurumlar', 'Panel duyuruları']);
+    expect(children('maxkampüs sitesi')).toEqual(['Ana sayfa', 'Özellikler ve adımlar', 'Müşteri yorumları', 'Sık sorulanlar', 'Blog', 'Sayfalar',
+      'Fiyat sayfası', 'Menüler', 'Görseller']);
+    expect(children('Müfredat')).toEqual(['Dersler, konular ve kazanımlar', 'Kazanım onay kuyruğu', 'Toplu aktarım', 'Değişiklik geçmişi',
+      'Puan tahmini verileri', 'Okul ve program katalogları']);
+    expect(children('Koçluk').some(label => /müfredat|kazanım|katalog|puan/i.test(label))).toBe(false);
+    expect(menu.flatMap(item => [item.label, ...children(item.label)]).filter(label => label.startsWith('Site:'))).toEqual([]);
+    fixture.detectChanges();
+    expect([...(fixture.nativeElement as HTMLElement).querySelectorAll('h2.menu-group-heading')].map(h => h.textContent?.trim()))
+      .toEqual(['Ürünler', 'İçerik', 'Web siteleri', 'Hesaplar ve ödeme', 'Sistem']);
+  });
+
+  it('shows only the groups that have something for the user (no empty headings)', () => {
+    const profile = signal({ roles: ['Editor'], permissions: [ADMIN_PERMISSIONS.contentAuthor] as string[] });
+    TestBed.configureTestingModule({ imports: [SidebarComponent], providers: [
+      { provide: AuthService, useValue: { userProfile: profile, hasPermission: (p: string) => profile().permissions.includes(p) } },
+      { provide: ToasterService, useValue: { confirm: vi.fn() } },
+      { provide: LayoutService, useValue: { isSidebarCollapsed: signal(false), toggleSidebar: vi.fn() } }
+    ] });
+    const menu = TestBed.createComponent(SidebarComponent).componentInstance.menuItems() as { label: string; heading?: string }[];
+    expect(menu.map(item => item.heading ? `${item.heading}: ${item.label}` : item.label)).toEqual(['Ana sayfa', 'İçerik: İçerik Stüdyosu', 'Yapay Zekâ']);
   });
 });
