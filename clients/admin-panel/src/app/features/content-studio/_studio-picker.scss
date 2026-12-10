@@ -1,0 +1,15 @@
+// İçerik Stüdyosu sihirbazının alanları (10.12.2026). Bileşen stili bütçesini aşmamak için genel dosyada; yalnız sihirbazın içinde geçerli.
+
+app-classification-picker input:not([type=radio]):not([type=checkbox]),
+app-classification-picker select {font:inherit;font-weight:400;width:100%;min-height:44px;box-sizing:border-box;padding:.55rem .8rem;border-radius:10px;
+    border:1px solid var(--ds-line,var(--ui-border));background-color:var(--ds-surface,var(--ui-surface));color:var(--ds-text,var(--ui-text));
+    transition:border-color .15s ease,box-shadow .15s ease}
+app-classification-picker select {appearance:none;padding-right:2.2rem;cursor:pointer;
+    background-image:linear-gradient(45deg,transparent 50%,var(--ds-muted) 50%),linear-gradient(135deg,var(--ds-muted) 50%,transparent 50%);
+    background-position:calc(100% - 1.05rem) 52%,calc(100% - .75rem) 52%;background-size:.3rem .3rem,.3rem .3rem;background-repeat:no-repeat}
+app-classification-picker input:hover:not(:disabled),
+app-classification-picker select:hover:not(:disabled) {border-color:var(--ds-field,var(--ui-border-strong))}
+app-classification-picker input:focus-visible,
+app-classification-picker select:focus-visible {outline:none;border-color:var(--ds-focus,var(--ui-brand));box-shadow:0 0 0 3px color-mix(in srgb,var(--ds-accent,#F2B33D) 45%,transparent)}
+app-classification-picker select:disabled,
+app-classification-picker input:disabled {background-color:var(--ds-soft,var(--ui-surface-muted));color:var(--ds-muted,var(--ui-text-muted));cursor:not-allowed}

@@ -31,13 +31,16 @@ export function newQuestionBody(type: string) {
       @if (stimulus) { Ortak metin (bağlam), birden çok sorunun birlikte okuduğu metin, tablo ya da görseldir. Yayımlandıktan sonra sorulara bağlanır. }
       Önce müfredattaki yerini seçin; içeriği bir sonraki adımda yazacaksınız. Ders zorunludur, gerisini sonra da tamamlayabilirsiniz.</p>
     <form class="studio" (ngSubmit)="create()">
-      <div class="card row">
+      <div class="card basics">
+        <h3>Temel bilgiler</h3>
+        <div class="row">
         <label>Kütüphane<select name="library" required [(ngModel)]="libraryId"><option [ngValue]="null">Seçin</option>
           @for (l of libraries(); track l.id) { <option [ngValue]="l.id">{{ l.name }}</option> }</select></label>
         <label class="grow">Başlık (yalnız listede görünür)<input name="title" required maxlength="200" [(ngModel)]="title"></label>
         @if (!stimulus && !form && !media) { <label>Yanıt türü<select name="type" [(ngModel)]="type">
           @for (g of groups; track g) { <optgroup [label]="g">@for (i of byGroup(g); track i.type) { <option [value]="i.type">{{ i.label }}</option> }</optgroup> }
         </select></label> }
+        </div>
       </div>
       <app-classification-picker [value]="classification()" (changed)="classification.set($event)" />
       @if (error()) { <div role="alert"><p>{{ error() }}</p>
@@ -67,11 +70,22 @@ export function newQuestionBody(type: string) {
           }
         </details>
       }
-      <div class="row"><span class="spacer"></span>
-        <button type="submit" class="primary" [disabled]="busy() || !libraryId || !title.trim() || !classification().lessonId">Oluştur ve yazmaya başla</button></div>
+      <div class="card actions" role="group" aria-label="Oluştur">
+        <ul class="ready" aria-label="Gerekenler">
+          <li [class.on]="!!libraryId">Kütüphane</li><li [class.on]="!!title.trim()">Başlık</li><li [class.on]="!!classification().lessonId">Ders</li>
+        </ul>
+        <span class="spacer"></span>
+        <a class="button quiet" routerLink="/dashboard/icerik">Vazgeç</a>
+        <button type="submit" class="primary" [disabled]="busy() || !libraryId || !title.trim() || !classification().lessonId">{{ busy() ? 'Oluşturuluyor…' : 'Oluştur ve yazmaya başla' }}</button></div>
     </form>
   </section>`,
-  styles: [STUDIO_STYLES + `.grow{flex:1;min-width:16rem}.ai summary{cursor:pointer;min-height:40px}.draft{border-top:1px dashed var(--ui-brand-soft);padding-top:.75rem;margin-top:.75rem}`]
+  styles: [STUDIO_STYLES + `.basics{display:grid;gap:.75rem}.basics h3{margin:0}
+    .actions{position:sticky;bottom:.75rem;z-index:2;display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;box-shadow:var(--ds-shadow-hover,var(--ui-shadow-md))}
+    .ready{display:flex;flex-wrap:wrap;gap:.4rem;list-style:none;margin:0;padding:0;font-size:.85rem}
+    .ready li{display:inline-flex;align-items:center;gap:.35rem;padding:.25rem .7rem;border-radius:999px;background:var(--ds-soft);color:var(--ds-muted)}
+    .ready li::before{content:'';width:.5rem;height:.5rem;border-radius:999px;border:1.5px solid currentColor}
+    .ready li.on{background:var(--ds-success-soft);color:var(--ds-success);font-weight:600}.ready li.on::before{content:'✓';border:0;width:auto;height:auto;font-size:.8rem}
+    .grow{flex:1;min-width:16rem}.ai summary{cursor:pointer;min-height:40px}.draft{border-top:1px dashed var(--ui-brand-soft);padding-top:.75rem;margin-top:.75rem}`]
 })
 export class ContentNewPage implements OnInit {
   private readonly studio = inject(ContentStudioService);
