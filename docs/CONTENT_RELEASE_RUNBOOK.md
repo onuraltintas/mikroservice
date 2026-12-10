@@ -13,6 +13,11 @@ Anahtarlar yoksa hiçbir şey değişmez.
    `/api/content/sandbox/` ve `/api/content/media/` yolları sunulur (gateway bu iki yolu oturumsuz geçirir; anahtar adresteki
    imzalı jetondur), panel ve API oturum çerezleri bu alan adına gönderilmez (ayrı alan adı olduğu için gitmez).
    `.env`: `CONTENT_SANDBOX_HOST`, `CONTENT_SANDBOX_KEY` (32+ karakter, başka hiçbir yerde kullanılmayan).
+   Karar (10.12.2026): `sandbox.eduivme.com`. LiteSpeed'de eduivme.com sanal sunucusunun takma adlarına eklenir ve
+   eduivme.com sertifikası bu adla genişletilir (`--expand`); Caddy'de `sandbox.eduivme.com:80` bloğu yalnız bu iki yolu
+   gateway'e geçirir, gerisi 404. Gateway bu iki yolda ziyaretçinin `Host` başlığını korur (`RequestHeaderOriginalHost`);
+   içerik servisi yalnız `CONTENT_SANDBOX_HOST` adına yanıt verir. Caddyfile bağlama (bind-mount) ile okunduğu için
+   değişiklikten sonra `production-edge` yeniden oluşturulur.
 4. Yapay zekâ taslakları ai-service yayına alınana kadar kapalıdır (ADR-005, `docs/AI_RELEASE_RUNBOOK.md`); açmak için `.env`'e
    `AI_SERVICE_URL=http://ai-service:8080`. `CONTENT_AI_API_KEY` artık kullanılmaz, `.env` dosyasından silinebilir.
 
