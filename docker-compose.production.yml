@@ -81,6 +81,8 @@ services:
       AuthRecaptcha__AllowedHostnames__7: ${AUTH_RECAPTCHA_ALLOWED_HOSTNAME_7:-onalsitetakip.com}
       # 28.11.2026: eduivme.com's own contact form and newsletter (site-service asks Identity to check the robot test).
       AuthRecaptcha__AllowedHostnames__8: ${AUTH_RECAPTCHA_ALLOWED_HOSTNAME_8:-eduivme.com}
+      # 10.12.2026: maxöğren öğrenci paneli (MAXOGREN_HOST).
+      AuthRecaptcha__AllowedHostnames__9: ${AUTH_RECAPTCHA_ALLOWED_HOSTNAME_9:-maxogren.eduivme.com}
       DataProtection__CertificatePath: /run/secrets/eduplatform-dataprotection.pfx
       DataProtection__CertificatePassword: ${DATAPROTECTION_CERTIFICATE_PASSWORD:?DATAPROTECTION_CERTIFICATE_PASSWORD must be set}
     depends_on:
