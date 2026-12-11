@@ -3,6 +3,8 @@ import { RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
 import { Catalog, LearningApi, Report, lessonLabel, lessonTone } from '../learning-api';
 import { problem } from '../session';
+import { byGoal } from '../goal';
+import { catchError, of } from 'rxjs';
 
 /** Derslerim (11.12.2026): every lesson the student's packages and teachers open, grouped by exam or grade, with progress. */
 @Component({
@@ -43,11 +45,12 @@ export class LessonsPage {
   readonly catalog = signal<Catalog | null>(null);
   readonly report = signal<Report | null>(null);
   readonly error = signal('');
+  readonly goal = signal<string | null>(null);
   readonly Math = Math;
   readonly groups = computed(() => {
     const c = this.catalog(); const r = this.report();
     const map = new Map<string, { id: string; name: string; tone: string; done: number; total: number; percent: number }[]>();
-    for (const l of c?.lessons ?? []) {
+    for (const l of byGoal(this.goal(), c?.lessons ?? [])) {
       const group = lessonLabel(l) || 'Diğer dersler';
       const done = r?.lessons.find(x => x.lessonId === l.id)?.topicsCompleted ?? 0;
       const list = map.get(group) ?? [];
@@ -61,8 +64,8 @@ export class LessonsPage {
 
   load(): void {
     this.error.set('');
-    forkJoin({ catalog: this.api.catalog(), report: this.api.report() }).subscribe({
-      next: ({ catalog, report }) => { this.catalog.set(catalog); this.report.set(report); },
+    forkJoin({ catalog: this.api.catalog(), report: this.api.report(), goal: this.api.goal().pipe(catchError(() => of({ stage: null }))) }).subscribe({
+      next: ({ catalog, report, goal }) => { this.goal.set(goal.stage); this.catalog.set(catalog); this.report.set(report); },
       error: e => this.error.set(problem(e, 'Derslerin yüklenemedi.'))
     });
   }

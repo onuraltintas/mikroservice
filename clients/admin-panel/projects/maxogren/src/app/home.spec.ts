@@ -31,6 +31,7 @@ describe('maxöğren ana sayfa', () => {
       status: 'Assigned', submittedAt: null, late: false, percent: null, needsGrading: false, items: 2, itemsDone: 1, isOpen: true }]);
     http.expectOne(`${root}/mastery`).flush([{ outcomeId: 'o1', code: 'M.8.1', name: 'Kesir toplama', topicId: 't1', topicName: 'Kesirler', lessonName: 'Matematik',
       answered: 5, percent: 40, level: 'Gap', lastAnsweredAt: '2026-12-10T10:00:00Z' }]);
+    http.expectOne(`${root}/goal`).flush({ stage: 'lgs' });
     await tick();
     http.expectOne(`${root}/assignments/a1`).flush({ assignment: { id: 'a1', title: 'Kesirler', className: '8-A', dueAt: due, itemsDone: 1, items: 2 },
       instructions: null, teacherNote: null, items: [
@@ -52,6 +53,7 @@ describe('maxöğren ana sayfa', () => {
     http.expectOne(`${root}/reports`).flush(report([{ topicId: 't1', lessonId: 'l1', lastActivityAt: '2026-12-11T09:00:00Z' }]));
     http.expectOne(`${root}/assignments`).flush([]);
     http.expectOne(`${root}/mastery`).flush([]);
+    http.expectOne(`${root}/goal`).flush({ stage: 'lgs' });
     await tick();
     http.expectOne(`${root}/topics/t1`).flush({ topicId: 't1', name: 'Veri Analizi', lessonId: 'l1', lessonName: 'Matematik', unitName: 'Ünite', sections: [
       { role: 'Lecture', name: 'Konu anlatımı', items: [{ id: 'v1', contentId: 'c1', contentType: 'Video', title: 'Grafik okuma', role: 'Lecture', roleName: 'Konu anlatımı', sortOrder: 1, requiredForCompletion: false, estimatedMinutes: 6 }] },
@@ -63,6 +65,28 @@ describe('maxöğren ana sayfa', () => {
     expect(el.querySelector('#next-title')?.textContent).toContain('Veri Analizi: Sütun grafiği');
     expect(el.querySelector('.next-go')?.getAttribute('href')).toBe('/icerik/h1');
     expect(el.textContent).toContain('Bekleyen ödevin yok');
+  });
+
+  it('asks what the student studies for, saves the sign-up choice and puts those lessons first', async () => {
+    localStorage.setItem('maxogren.goal', 'yks');
+    const fixture = TestBed.createComponent(HomePage);
+    http.expectOne(`${root}/catalog`).flush({ ...catalog, lessons: [catalog.lessons[0], { id: 'l9', name: 'Matematik', examCode: 'TYT', grade: null, topicCount: 30 }] });
+    http.expectOne(`${root}/reports`).flush(report());
+    http.expectOne(`${root}/assignments`).flush([]);
+    http.expectOne(`${root}/mastery`).flush([]);
+    http.expectOne(`${root}/goal`).flush({ stage: null });
+    await tick();
+    const save = http.expectOne(`${root}/goal`);
+    expect(save.request.method).toBe('PUT');
+    expect(save.request.body).toEqual({ stage: 'yks' });
+    save.flush(null);
+    http.expectOne(`${root}/lessons/l1`).flush({ lesson: catalog.lessons[0], units: [] });
+    fixture.detectChanges(); await tick();
+    const page = fixture.componentInstance;
+    expect(page.goal()).toBe('yks');
+    expect(page.lessons().map(l => l.id)).toEqual(['l9', 'l1']);
+    expect(localStorage.getItem('maxogren.goal')).toBeNull();
+    expect((fixture.nativeElement as HTMLElement).querySelector('#goal-title')).toBeNull();
   });
 
   it('colours lessons and words due dates the Turkish way', () => {

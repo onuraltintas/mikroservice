@@ -5,6 +5,7 @@ import {
   Catalog, LearningApi, MyAssignmentRow, OutcomeMastery, Report, TEST_ROLES, dueText, lessonLabel, lessonTone, minutesText, percentText
 } from '../learning-api';
 import { LearningSession, problem } from '../session';
+import { STAGES, Stage, byGoal, pendingGoal } from '../goal';
 
 /** The one thing the home page offers first, and the steps of the topic or assignment it belongs to. */
 export interface NextStep { kicker: string; title: string; detail: string; link: unknown[]; action: string; steps: { label: string; state: 'done' | 'now' | 'todo' }[] }
@@ -49,6 +50,18 @@ export interface LessonCard { id: string; name: string; label: string; tone: str
     }
 
     @if (report(); as r) {
+      @if (loaded() && !goal() && !savingGoal()) {
+        <section class="card goal reveal" aria-labelledby="goal-title">
+          <h2 id="goal-title">Ne için çalışıyorsun?</h2>
+          <p class="muted">Seçtiğin derslerin konuları önde görünür. Sonra Profilim'den değiştirebilirsin.</p>
+          <div class="goal-options">
+            @for (s of stages; track s.id) {
+              <button type="button" class="goal-option" (click)="chooseGoal(s.id)" [disabled]="savingGoal()">
+                <span class="goal-mark" aria-hidden="true">{{ s.mark }}</span><span><strong>{{ s.name }}</strong><small>{{ s.hint }}</small></span></button>
+            }
+          </div>
+        </section>
+      }
       <section class="stats" aria-label="Özet">
         <div class="stat reveal" data-tone="math"><span>Çalışma süresi</span><strong>{{ minutes(r.studyMinutes) }}</strong></div>
         <div class="stat reveal" data-tone="science"><span>Biten konu</span><strong>{{ r.topicsCompleted }}</strong></div>
@@ -114,6 +127,11 @@ export interface LessonCard { id: string; name: string; label: string; tone: str
     .next-go:hover{filter:brightness(1.05)}
     .next-alt{display:inline-flex;align-items:center;min-height:48px;padding:0 18px;border-radius:12px;border:1px solid var(--mo-hero-muted);color:var(--mo-on-hero);text-decoration:none;font-weight:600}
     .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:20px}
+    .goal{margin-bottom:20px}.goal h2{margin:0 0 4px}.goal p{margin:0 0 14px}
+    .goal-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+    .goal-option{display:flex;gap:12px;align-items:center;text-align:left;padding:14px;border-radius:14px;min-height:64px;background:var(--ds-bg);border:1.5px solid transparent}
+    .goal-option:hover:not(:disabled){border-color:var(--ds-primary)}.goal-option strong{display:block}.goal-option small{color:var(--ds-muted);font-size:14px}
+    .goal-mark{display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:12px;background:var(--ds-primary);color:var(--ds-on-primary);font-weight:700}
     .stat{display:grid;gap:2px;padding:14px 16px;border-radius:14px}.stat span{font-size:14px;font-weight:600}.stat strong{font-size:26px}
     .stat[data-tone='math']{background:var(--ds-math-bg);color:var(--ds-math-fg)}.stat[data-tone='science']{background:var(--ds-success-soft);color:var(--ds-success)}
     .stat[data-tone='violet']{background:var(--mo-violet-bg);color:var(--mo-violet-fg)}.stat[data-tone='turkish']{background:var(--ds-turkish-bg);color:var(--ds-turkish-fg)}
@@ -165,14 +183,27 @@ export class HomePage {
   readonly lessons = computed<LessonCard[]>(() => {
     const c = this.catalog(); const r = this.report();
     if (!c?.hasAccess) return [];
-    return c.lessons.map(l => {
+    return byGoal(this.goal(), c.lessons).map(l => {
       const done = r?.lessons.find(x => x.lessonId === l.id)?.topicsCompleted ?? 0;
       return { id: l.id, name: l.name, label: lessonLabel(l), tone: lessonTone(l.name), done, total: l.topicCount,
         percent: l.topicCount ? Math.min(100, Math.round(done / l.topicCount * 100)) : 0 };
     });
   });
 
+  readonly stages = STAGES;
+  readonly goal = signal<string | null>(null);
+  readonly savingGoal = signal(false);
+
   constructor() { this.load(); }
+
+  /** The goal chosen on the panel (the sign-up's choice is saved on the first visit, see load). */
+  chooseGoal(stage: Stage): void {
+    this.savingGoal.set(true);
+    this.api.setGoal(stage).subscribe({
+      next: () => { this.savingGoal.set(false); this.goal.set(stage); pendingGoal.clear(); },
+      error: e => { this.savingGoal.set(false); this.error.set(problem(e, 'Seçimin kaydedilemedi. Yeniden dene.')); }
+    });
+  }
 
   due(a: MyAssignmentRow) { return dueText(a.dueAt); }
 
@@ -181,10 +212,15 @@ export class HomePage {
     forkJoin({
       catalog: this.api.catalog(), report: this.api.report(),
       assignments: this.api.assignments().pipe(catchError(() => of([] as MyAssignmentRow[]))),
-      mastery: this.api.mastery().pipe(catchError(() => of([] as OutcomeMastery[])))
+      mastery: this.api.mastery().pipe(catchError(() => of([] as OutcomeMastery[]))),
+      goal: this.api.goal().pipe(catchError(() => of({ stage: 'unknown' as string | null })))
     }).subscribe({
-      next: ({ catalog, report, assignments, mastery }) => {
+      next: ({ catalog, report, assignments, mastery, goal }) => {
         this.catalog.set(catalog); this.report.set(report); this.assignments.set(assignments); this.mastery.set(mastery);
+        // "unknown": the goal could not be read; the card is not offered then.
+        this.goal.set(goal.stage);
+        const pending = pendingGoal.get();
+        if (!goal.stage && pending) this.chooseGoal(pending);
         this.loaded.set(true);
         this.findNext();
       },
@@ -235,7 +271,7 @@ export class HomePage {
   }
 
   private firstTopic(): void {
-    const lesson = this.catalog()?.lessons[0];
+    const lesson = byGoal(this.goal(), this.catalog()?.lessons ?? [])[0];
     if (!lesson) return;
     this.api.lesson(lesson.id).subscribe({
       next: page => {

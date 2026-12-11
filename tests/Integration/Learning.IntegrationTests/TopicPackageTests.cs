@@ -296,6 +296,23 @@ public sealed class TopicPackageTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.NoContent, (await student.DeleteAsync($"/api/learning/v1/favorites/{favorite.GetProperty("id").GetGuid()}")).StatusCode);
     }
 
+    // 11.12.2026: the sign-up's "Ne için çalışıyorsun?" step and Profilim keep the student's goal.
+    [Fact]
+    public async Task A_student_chooses_and_changes_what_they_study_for()
+    {
+        var studentId = Guid.NewGuid();
+        _access.Scopes[studentId] = LearningAccessScope.FromEntitlements(["learning.lgs"]);
+        var student = Student(studentId);
+        Assert.Equal(JsonValueKind.Null, (await Json(await student.GetAsync("/api/learning/v1/goal"), HttpStatusCode.OK)).GetProperty("stage").ValueKind);
+        Assert.Equal(HttpStatusCode.BadRequest, (await student.PutAsJsonAsync("/api/learning/v1/goal", new { stage = "uzay" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await student.PutAsJsonAsync("/api/learning/v1/goal", new { stage = "LGS" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await student.PutAsJsonAsync("/api/learning/v1/goal", new { stage = "yks" })).StatusCode);
+        Assert.Equal("yks", (await Json(await student.GetAsync("/api/learning/v1/goal"), HttpStatusCode.OK)).GetProperty("stage").GetString());
+        var other = Guid.NewGuid();
+        _access.Scopes[other] = LearningAccessScope.FromEntitlements(["learning.lgs"]);
+        Assert.Equal(JsonValueKind.Null, (await Json(await Student(other).GetAsync("/api/learning/v1/goal"), HttpStatusCode.OK)).GetProperty("stage").ValueKind);
+    }
+
     // ADR-004 L1.9: "Verilerimi indir" shows what is kept; the account-erasure chain deletes it and may run again.
     [Fact]
     public async Task A_students_data_is_exported_and_erased_with_the_account()

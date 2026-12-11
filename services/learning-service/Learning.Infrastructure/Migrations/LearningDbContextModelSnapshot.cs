@@ -351,6 +351,25 @@ namespace Learning.Infrastructure.Migrations
                     b.ToTable("classes", "learning");
                 });
 
+            modelBuilder.Entity("Learning.Domain.StudyGoal", b =>
+                {
+                    b.Property<Guid>("StudentId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Stage")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("StudentId");
+
+                    b.ToTable("study_goals", "learning");
+                });
+
             modelBuilder.Entity("Learning.Domain.StudyNote", b =>
                 {
                     b.Property<Guid>("Id")

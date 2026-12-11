@@ -22,6 +22,7 @@ public sealed class LearningDbContext(DbContextOptions<LearningDbContext> option
     public DbSet<ContentReport> Reports => Set<ContentReport>();
     public DbSet<TeacherItemAnswer> TeacherAnswers => Set<TeacherItemAnswer>();
     public DbSet<TutorConsent> TutorConsents => Set<TutorConsent>();
+    public DbSet<StudyGoal> Goals => Set<StudyGoal>();
     public DbSet<TutorConversation> TutorConversations => Set<TutorConversation>();
     public DbSet<StudyNote> Notes => Set<StudyNote>();
     public DbSet<ContentRating> Ratings => Set<ContentRating>();
@@ -104,6 +105,13 @@ public sealed class LearningDbContext(DbContextOptions<LearningDbContext> option
             entity.Property(item => item.Outcome).HasConversion<string>().HasMaxLength(20);
             entity.HasIndex(item => new { item.SessionId, item.Index }).IsUnique();
             entity.HasIndex(item => item.ContentId);
+        });
+
+        modelBuilder.Entity<StudyGoal>(entity =>
+        {
+            entity.ToTable("study_goals");
+            entity.HasKey(item => item.StudentId);
+            entity.Property(item => item.Stage).HasMaxLength(20).IsRequired();
         });
 
         modelBuilder.Entity<TutorConsent>(entity =>

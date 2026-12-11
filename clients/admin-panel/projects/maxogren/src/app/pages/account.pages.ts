@@ -7,9 +7,10 @@ import { LegalConsentComponent } from '../account/legal-consent';
 import { LearningSession, problem } from '../session';
 import { LegalAcceptance, LegalPage, PASSWORD_RULE, SignUpApi, passwordLooksValid, problemCode } from '../signup-api';
 import { googleProblem } from './login.page';
+import { STAGES, Stage, pendingGoal } from '../goal';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-type Step = 0 | 1 | 2;
+type Step = 0 | 1 | 2 | 3;
 
 /**
  * 11.12.2026: /kayit as a three-step wizard in the sign-in frame: who you are (or Google), your password, the texts.
@@ -18,7 +19,7 @@ type Step = 0 | 1 | 2;
  */
 @Component({
   selector: 'mo-register', standalone: true, imports: [FormsModule, RouterLink, AuthLayoutComponent, GoogleButtonComponent, LegalConsentComponent],
-  template: `<mo-auth-layout headline="Üç adımda hesabın hazır." sub="Konu anlatımı, etkinlik ve test bir arada; öğretmeninin ödevleri tek listede.">
+  template: `<mo-auth-layout headline="Dört adımda hesabın hazır." sub="Sınavını seçersen ana sayfan ona göre açılır; ilk konun seni bekler.">
     @if (done(); as outcome) {
       <div class="ds-auth__heading"><h1 class="ds-auth__title">{{ outcome === 'sent' ? 'E-postanı doğrula' : 'Hesabın hazır' }}</h1></div>
       @if (outcome === 'sent') {
@@ -42,6 +43,19 @@ type Step = 0 | 1 | 2;
       <form class="ds-auth__form" (ngSubmit)="next()" novalidate>
         @switch (step()) {
           @case (0) {
+            <div class="ds-auth__heading"><h1 class="ds-auth__title">Ne için çalışıyorsun?</h1>
+              <p class="ds-auth__lead">Seçtiğin derslerin konuları önde görünür. Sonra Profilim'den değiştirebilirsin.</p></div>
+            <div class="mo-stages" role="radiogroup" aria-label="Ne için çalışıyorsun?">
+              @for (s of stages; track s.id) {
+                <label class="mo-stage" [class.mo-stage--on]="stage === s.id">
+                  <input type="radio" name="stage" [value]="s.id" [(ngModel)]="stage">
+                  <span class="mo-stage__mark" aria-hidden="true">{{ s.mark }}</span>
+                  <span><strong>{{ s.name }}</strong><small>{{ s.hint }}</small></span></label>
+              }
+            </div>
+            @if (errors()['stage']; as e) { <p class="ds-field__error">{{ e }}</p> }
+          }
+          @case (1) {
             <div class="ds-auth__heading"><h1 class="ds-auth__title">Hesabını aç</h1>
               <p class="ds-auth__lead">maxkoç ya da Master Hızlı Okuma hesabın varsa aynı e-postayı yaz.</p></div>
             <mo-google-button (token)="google($event)" />
@@ -57,7 +71,7 @@ type Step = 0 | 1 | 2;
               <input class="ds-input" name="email" type="email" autocomplete="email" maxlength="254" [(ngModel)]="email" [attr.aria-invalid]="!!errors()['email']"></label>
             @if (errors()['email']; as e) { <p class="ds-field__error">{{ e }}</p> }
           }
-          @case (1) {
+          @case (2) {
             <div class="ds-auth__heading"><h1 class="ds-auth__title">Şifreni belirle</h1>
               <p class="ds-auth__lead">Diğer eduivme hesabının e-postasını yazdıysan o hesabın şifresini yaz.</p></div>
             <div class="ds-field"><label class="ds-field__label" for="register-password">Şifre</label>
@@ -75,7 +89,7 @@ type Step = 0 | 1 | 2;
               <input class="ds-input" name="again" [type]="showPassword() ? 'text' : 'password'" autocomplete="new-password" [(ngModel)]="again" [attr.aria-invalid]="!!errors()['again']"></label>
             @if (errors()['again']; as e) { <p class="ds-field__error">{{ e }}</p> }
           }
-          @case (2) {
+          @case (3) {
             <div class="ds-auth__heading"><h1 class="ds-auth__title">Son adım: onaylar</h1>
               <p class="ds-auth__lead">Hesabını açınca e-postana bir bağlantı gelir; tıklayınca giriş sayfasına geçersin.</p></div>
             <mo-legal-consent (accepted)="legal.set($event)" />
@@ -89,7 +103,7 @@ type Step = 0 | 1 | 2;
         @if (error()) { <p class="ds-alert" role="alert">{{ error() }}</p> }
         <div class="mo-wizard-nav">
           @if (step() > 0) { <button type="button" class="ds-btn ds-btn--secondary" (click)="back()">Geri</button> }
-          <button type="submit" class="ds-btn ds-btn--primary ds-btn--large" [disabled]="busy()">{{ step() < 2 ? 'Devam et' : busy() ? 'Hesap açılıyor' : 'Hesabımı aç' }}</button>
+          <button type="submit" class="ds-btn ds-btn--primary ds-btn--large" [disabled]="busy()">{{ step() < 3 ? 'Devam et' : busy() ? 'Hesap açılıyor' : 'Hesabımı aç' }}</button>
         </div>
       </form>
       <div class="ds-auth__footer"><span>Hesabın var mı? <a class="ds-link" routerLink="/giris">Giriş yap</a></span></div>
@@ -101,7 +115,9 @@ export class RegisterPage {
   private readonly session = inject(LearningSession);
   private readonly googleSignup = inject(GoogleSignup);
   private readonly router = inject(Router);
-  readonly stepNames = ['Hesabın', 'Şifren', 'Onaylar'];
+  readonly stepNames = ['Sınavın', 'Hesabın', 'Şifren', 'Onaylar'];
+  readonly stages = STAGES;
+  stage: Stage | '' = '';
   readonly step = signal<Step>(0);
   readonly legal = signal<LegalAcceptance[] | null>(null);
   readonly errors = signal<Record<string, string>>({});
@@ -119,16 +135,20 @@ export class RegisterPage {
     const errors: Record<string, string> = {};
     this.error.set('');
     if (this.step() === 0) {
+      if (!this.stage) errors['stage'] = 'Ne için çalıştığını seç.';
+    } else if (this.step() === 1) {
       if (!this.firstName.trim()) errors['firstName'] = 'Adını yaz.';
       else if (!this.lastName.trim()) errors['lastName'] = 'Soyadını yaz.';
       if (!EMAIL.test(this.email.trim())) errors['email'] = 'Geçerli bir e-posta adresi yaz.';
-    } else if (this.step() === 1) {
+    } else if (this.step() === 2) {
       if (!this.password) errors['password'] = 'Şifreni yaz.';
       else if (this.password !== this.again) errors['again'] = 'İki şifre aynı değil; ikinci kutuya aynı şifreyi yaz.';
     } else if (!this.legal()) errors['legal'] = 'Devam etmek için metinleri okuyup onayla.';
     this.errors.set(errors);
     if (Object.keys(errors).length) return;
-    if (this.step() < 2) { this.step.set((this.step() + 1) as Step); return; }
+    // The choice waits on this device until the first sign-in saves it to the account (the home page does it).
+    if (this.step() === 0 && this.stage) pendingGoal.set(this.stage);
+    if (this.step() < 3) { this.step.set((this.step() + 1) as Step); return; }
     await this.submit();
   }
 
@@ -147,7 +167,7 @@ export class RegisterPage {
       if (code === 'Identity.UserExists') this.error.set('Bu e-postayla maxöğren hesabın var. Giriş yap; şifreni hatırlamıyorsan yenile.');
       else if (!passwordLooksValid(this.password) && code !== 'Auth.ExistingAccountMfaRequired') {
         // A new account's password breaks the rule: back to that step with the rule next to the field.
-        this.step.set(1); this.errors.set({ password: PASSWORD_RULE }); this.error.set(problem(error, ''));
+        this.step.set(2); this.errors.set({ password: PASSWORD_RULE }); this.error.set(problem(error, ''));
       } else this.error.set(problem(error, 'Hesap açılamadı. Bilgilerini denetleyip yeniden dene.'));
     } finally { this.busy.set(false); }
   }

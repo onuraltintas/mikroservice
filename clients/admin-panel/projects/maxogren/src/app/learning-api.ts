@@ -124,6 +124,9 @@ export class LearningApi {
     return this.http.get<TestHistoryRow[]>(`${this.root}/tests`, { params: topicId ? new HttpParams().set('topicId', topicId) : undefined });
   }
   report(): Observable<Report> { return this.http.get<Report>(`${this.root}/reports`); }
+  /** 11.12.2026: what the student studies for (null until chosen). */
+  goal(): Observable<{ stage: string | null }> { return this.http.get<{ stage: string | null }>(`${this.root}/goal`); }
+  setGoal(stage: string): Observable<void> { return this.http.put<void>(`${this.root}/goal`, { stage }); }
   favorites(): Observable<Favorite[]> { return this.http.get<Favorite[]>(`${this.root}/favorites`); }
   addFavorite(kind: 'Topic' | 'Item', targetId: string): Observable<Favorite> { return this.http.post<Favorite>(`${this.root}/favorites`, { kind, targetId }); }
   removeFavorite(id: string): Observable<void> { return this.http.delete<void>(`${this.root}/favorites/${id}`); }
