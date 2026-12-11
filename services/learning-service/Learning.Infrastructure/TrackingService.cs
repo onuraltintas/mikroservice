@@ -92,4 +92,18 @@ public sealed class TrackingService(LearningDbContext db, PackageItemAccess item
 
     private static NoteView View(StudyNote note) =>
         new(note.Id, note.PackageItemId, note.TopicId, note.Text, note.AtSeconds, note.CreatedAt, note.UpdatedAt);
+
+    public async Task<string?> GoalAsync(Guid studentId, CancellationToken cancellationToken) =>
+        await db.Goals.AsNoTracking().Where(row => row.StudentId == studentId).Select(row => row.Stage).FirstOrDefaultAsync(cancellationToken);
+
+    public async Task<bool> SetGoalAsync(Guid studentId, string? stage, CancellationToken cancellationToken)
+    {
+        var value = stage?.Trim().ToLowerInvariant() ?? string.Empty;
+        if (!StudyGoal.Stages.Contains(value)) return false;
+        var goal = await db.Goals.FirstOrDefaultAsync(row => row.StudentId == studentId, cancellationToken);
+        if (goal is null) db.Goals.Add(StudyGoal.Create(studentId, value, Now));
+        else goal.Change(value, Now);
+        await db.SaveChangesAsync(cancellationToken);
+        return true;
+    }
 }

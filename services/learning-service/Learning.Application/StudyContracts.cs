@@ -92,4 +92,11 @@ public interface ITracking
     Task<bool> RemoveNoteAsync(Guid studentId, Guid noteId, CancellationToken cancellationToken);
     Task<IReadOnlyList<FlaggedQuestion>> FlaggedAsync(Guid studentId, CancellationToken cancellationToken);
     Task<bool> RateAsync(Guid studentId, Guid itemId, int stars, CancellationToken cancellationToken);
+    /// <summary>11.12.2026: what the student studies for; null until they choose.</summary>
+    Task<string?> GoalAsync(Guid studentId, CancellationToken cancellationToken);
+    /// <summary>False when the stage is not one of <c>StudyGoal.Stages</c>.</summary>
+    Task<bool> SetGoalAsync(Guid studentId, string? stage, CancellationToken cancellationToken);
 }
+
+public sealed record GoalView(string? Stage);
+public sealed record GoalRequest(string? Stage);

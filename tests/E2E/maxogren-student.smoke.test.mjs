@@ -281,7 +281,7 @@ test('a student reads a notification and decides what their parent sees (L2.4)',
     await page.locator('.side a[href="/profilim"]').click();
     await page.locator('h1', { hasText: 'Profilim' }).waitFor();
     await page.locator('input[name=firstName]').fill('Ayşe');
-    await page.locator('button', { hasText: 'Kaydet' }).click();
+    await page.locator('button', { hasText: /^Kaydet$/ }).click();
     await page.getByText('Adın kaydedildi').waitFor();
     assert.deepEqual(state.renamed, { firstName: 'Ayşe', lastName: 'Yılmaz' });
     await axe(page, 'profilim');

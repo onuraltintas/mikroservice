@@ -19,6 +19,7 @@ public sealed class LearningPrivacy(LearningDbContext db, TimeProvider clock)
         ["Reports"] = await db.Reports.CountAsync(row => row.StudentId == userId, cancellationToken),
         ["TeacherAnswers"] = await db.TeacherAnswers.CountAsync(row => row.StudentId == userId || row.TeacherId == userId, cancellationToken),
         ["TutorConsents"] = await db.TutorConsents.CountAsync(row => row.StudentId == userId, cancellationToken),
+        ["Goals"] = await db.Goals.CountAsync(row => row.StudentId == userId, cancellationToken),
         ["TutorConversations"] = await db.TutorConversations.CountAsync(row => row.StudentId == userId, cancellationToken),
         ["PackagesEdited"] = await db.Packages.CountAsync(row => row.CreatedBy == userId || row.UpdatedBy == userId, cancellationToken),
         ["ClassMemberships"] = await db.ClassMembers.CountAsync(row => row.StudentId == userId, cancellationToken),
@@ -43,6 +44,7 @@ public sealed class LearningPrivacy(LearningDbContext db, TimeProvider clock)
         // A student's answers to their teachers' questions; a teacher's account takes the answers to their questions with it.
         deleted += await db.TeacherAnswers.Where(row => row.StudentId == userId || row.TeacherId == userId).ExecuteDeleteAsync(cancellationToken);
         deleted += await db.TutorConsents.Where(row => row.StudentId == userId).ExecuteDeleteAsync(cancellationToken);
+        deleted += await db.Goals.Where(row => row.StudentId == userId).ExecuteDeleteAsync(cancellationToken);
         deleted += await db.TutorConversations.Where(row => row.StudentId == userId).ExecuteDeleteAsync(cancellationToken);
         deleted += await db.AssignmentRecipients.Where(row => row.StudentId == userId).ExecuteDeleteAsync(cancellationToken);
         deleted += await db.ClassMembers.Where(row => row.StudentId == userId).ExecuteDeleteAsync(cancellationToken);
@@ -89,7 +91,9 @@ public sealed class LearningPrivacy(LearningDbContext db, TimeProvider clock)
                 .Select(row => new { row.ContentId, row.Stars, row.RatedAt }).ToListAsync(cancellationToken),
             teacherAnswers = await db.TeacherAnswers.AsNoTracking().Where(row => row.StudentId == userId).OrderBy(row => row.AnsweredAt)
                 .Select(row => new { row.TopicId, row.ContentId, row.Title, row.Response, row.Attempts, row.AnsweredAt, row.Score, row.Max,
-                    row.GradePercent, row.GradeNote, row.GradedAt }).ToListAsync(cancellationToken)
+                    row.GradePercent, row.GradeNote, row.GradedAt }).ToListAsync(cancellationToken),
+            goal = await db.Goals.AsNoTracking().Where(row => row.StudentId == userId)
+                .Select(row => new { row.Stage, row.UpdatedAt }).FirstOrDefaultAsync(cancellationToken)
         };
     }
 }

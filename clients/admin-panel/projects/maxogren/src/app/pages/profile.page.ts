@@ -3,6 +3,8 @@ import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../environments/environment';
 import { LearningSession, problem } from '../session';
+import { LearningApi } from '../learning-api';
+import { STAGES, stageName } from '../goal';
 
 interface Me { email: string; firstName: string; lastName: string; hasPassword?: boolean | null }
 
@@ -20,6 +22,15 @@ interface Me { email: string; firstName: string; lastName: string; hasPassword?:
         <label>Ad<input name="firstName" autocomplete="given-name" maxlength="100" required [(ngModel)]="firstName"></label>
         <label>Soyad<input name="lastName" autocomplete="family-name" maxlength="100" required [(ngModel)]="lastName"></label>
         <div><button type="submit" class="primary" [disabled]="busy() || !firstName.trim() || !lastName.trim()">Kaydet</button></div>
+      </form>
+      <form class="card field" (ngSubmit)="saveGoal()" aria-labelledby="goal-title">
+        <h2 id="goal-title">Ne için çalışıyorsun?</h2>
+        <p class="muted">Seçtiğin derslerin konuları ana sayfanda ve Derslerim'de önde görünür; diğer derslerin de açık kalır.</p>
+        <label>Hedefin<select name="stage" [(ngModel)]="stage">
+          <option value="" disabled>Seç</option>
+          @for (s of stages; track s.id) { <option [value]="s.id">{{ s.name }} ({{ s.hint }})</option> }
+        </select></label>
+        <div><button type="submit" [disabled]="busy() || !stage || stage === savedStage">Hedefimi kaydet</button></div>
       </form>
       <form class="card field" (ngSubmit)="changePassword()" aria-labelledby="password-title">
         <h2 id="password-title">Şifre</h2>
@@ -46,12 +57,21 @@ export class ProfilePage {
   readonly error = signal('');
   readonly message = signal('');
   firstName = ''; lastName = ''; current = ''; next = ''; again = '';
+  private readonly learning = inject(LearningApi);
+  readonly stages = STAGES;
+  stage = ''; savedStage = '';
 
   constructor() {
+    this.learning.goal().subscribe({ next: goal => { this.stage = goal.stage ?? ''; this.savedStage = this.stage; }, error: () => undefined });
     this.http.get<Me>(this.base).subscribe({
       next: me => { this.me.set(me); this.firstName = me.firstName; this.lastName = me.lastName; },
       error: e => this.error.set(problem(e, 'Profilin yüklenemedi. Sayfayı yenileyip yeniden dene.'))
     });
+  }
+
+  saveGoal(): void {
+    const stage = this.stage;
+    this.run(this.learning.setGoal(stage), () => { this.savedStage = stage; this.message.set(`Hedefin kaydedildi: ${stageName(stage)}.`); }, 'Hedefin kaydedilemedi. Yeniden dene.');
   }
 
   saveName(): void {

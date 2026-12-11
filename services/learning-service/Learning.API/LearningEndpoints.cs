@@ -164,6 +164,13 @@ public static class LearningEndpoints
             await tracking.EditNoteAsync(LearningAccess.Id(user), noteId, request, cancellationToken) is { } view ? Results.Ok(view) : Results.NotFound());
         student.MapDelete("/notes/{noteId:guid}", async (Guid noteId, ClaimsPrincipal user, ITracking tracking, CancellationToken cancellationToken) =>
             await tracking.RemoveNoteAsync(LearningAccess.Id(user), noteId, cancellationToken) ? Results.NoContent() : Results.NotFound());
+        // 11.12.2026: what the student studies for (sign-up's first step, Profilim).
+        student.MapGet("/goal", async (ClaimsPrincipal user, ITracking tracking, CancellationToken cancellationToken) =>
+            new GoalView(await tracking.GoalAsync(LearningAccess.Id(user), cancellationToken)));
+        student.MapPut("/goal", async (GoalRequest request, ClaimsPrincipal user, ITracking tracking, CancellationToken cancellationToken) =>
+            await tracking.SetGoalAsync(LearningAccess.Id(user), request.Stage, cancellationToken)
+                ? Results.NoContent()
+                : Results.ValidationProblem(new Dictionary<string, string[]> { ["stage"] = ["Ne için çalıştığını listeden seç."] }));
         student.MapGet("/flagged", (ClaimsPrincipal user, ITracking tracking, CancellationToken cancellationToken) =>
             tracking.FlaggedAsync(LearningAccess.Id(user), cancellationToken));
         student.MapPut("/items/{itemId:guid}/rating", async (Guid itemId, RatingRequest request, ClaimsPrincipal user, ITracking tracking,
