@@ -89,8 +89,9 @@ builder.Services.AddOptions<PublicAppUrlOptions>()
             && PublicAppUrlOptions.IsValidOptionalForEnvironment(options.InstitutionPortalUrl, builder.Environment.IsProduction())
             && PublicAppUrlOptions.IsValidOptionalForEnvironment(options.ParentBaseUrl, builder.Environment.IsProduction())
             && PublicAppUrlOptions.IsValidOptionalForEnvironment(options.AdminPanelUrl, builder.Environment.IsProduction())
-            && PublicAppUrlOptions.IsValidOptionalForEnvironment(options.CourseManagementBaseUrl, builder.Environment.IsProduction()),
-        "PublicApp:StaffPortalUrl, InstitutionPortalUrl, ParentBaseUrl, AdminPanelUrl and CourseManagementBaseUrl must be empty or absolute https URLs in production.")
+            && PublicAppUrlOptions.IsValidOptionalForEnvironment(options.CourseManagementBaseUrl, builder.Environment.IsProduction())
+            && PublicAppUrlOptions.IsValidOptionalForEnvironment(options.LearningBaseUrl, builder.Environment.IsProduction()),
+        "PublicApp:StaffPortalUrl, InstitutionPortalUrl, ParentBaseUrl, AdminPanelUrl, CourseManagementBaseUrl and LearningBaseUrl must be empty or absolute https URLs in production.")
     .ValidateOnStart();
 
 // Add services

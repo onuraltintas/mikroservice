@@ -84,7 +84,8 @@ export class LearningSession {
 
   private clear(): void { this.token.set(''); this.claims.set(null); }
 
-  private async captchaToken(action: string): Promise<string | null> {
+  /** A reCAPTCHA token for an Identity call, or null where reCAPTCHA is off. */
+  async captchaToken(action: string): Promise<string | null> {
     const config = await firstValueFrom(this.http.get<{ enabled: boolean; siteKey: string | null }>(`${AUTH}captcha-config`));
     if (!config.enabled) return null;
     if (!config.siteKey) throw new Error('Güvenlik doğrulaması şu anda başlatılamadı. Biraz sonra yeniden dene.');

@@ -53,6 +53,16 @@ describe('Müfredat sihirbazı', () => {
     expect(fixture.nativeElement.textContent).toContain('Hücre');
   });
 
+  it('an older item whose lesson is not among its exams shows its lesson, not an empty box', () => {
+    const { fixture, page, http } = picker({ ...emptyClassification(), examCodes: ['LGS'], lessonId: 'ayt-mat' });
+    http.expectOne(r => r.url.endsWith('/lessons/ayt-mat/tree')).flush({ lesson: lessons[3], units: [], topics: [], outcomes: [] });
+    fixture.detectChanges();
+    expect(page.exam()).toBe('AYT');
+    expect(page.stage()).toBe('lise');
+    expect(page.lessonOptions().map(l => l.id)).toContain('ayt-mat');
+    expect(page.path()).toEqual(['Lise ve YKS', 'Alan Yeterlilik Testleri', 'Matematik']);
+  });
+
   it('a stage with several exams asks for the exam; an exam with one lesson chooses it; other exams can be added', () => {
     const { fixture, page, last, http } = picker();
     page.chooseStage(page.choices().find(c => c.stage.key === 'lise')!); fixture.detectChanges();

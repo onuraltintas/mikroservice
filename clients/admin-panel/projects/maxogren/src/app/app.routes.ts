@@ -3,6 +3,12 @@ import { signedInGuard } from './session';
 
 export const routes: Routes = [
   { path: 'giris', title: 'Giriş · maxöğren', loadComponent: () => import('./pages/login.page').then(m => m.LoginPage) },
+  // 11.12.2026: the student opens an account here, as on maxkoç and Hızlı Okuma.
+  { path: 'kayit', title: 'Kayıt · maxöğren', loadComponent: () => import('./pages/account.pages').then(m => m.RegisterPage) },
+  { path: 'eposta-dogrula', title: 'E-posta doğrulama · maxöğren', loadComponent: () => import('./pages/account.pages').then(m => m.VerifyEmailPage) },
+  { path: 'sifremi-unuttum', title: 'Şifremi unuttum · maxöğren', loadComponent: () => import('./pages/account.pages').then(m => m.ForgotPasswordPage) },
+  { path: 'sifre-yenile', title: 'Yeni şifre · maxöğren', loadComponent: () => import('./pages/account.pages').then(m => m.ResetPasswordPage) },
+  { path: 'yasal/:slug', title: 'Yasal metin · maxöğren', loadComponent: () => import('./pages/account.pages').then(m => m.LegalPageView) },
   {
     path: '', canActivate: [signedInGuard], children: [
       { path: '', title: 'Ana sayfa · maxöğren', loadComponent: () => import('./pages/home.page').then(m => m.HomePage) },
