@@ -228,6 +228,8 @@ public sealed class TopicPackageTests : IAsyncLifetime
 
         progress = await Json(await student.GetAsync($"/api/learning/v1/topics/{FakeCurriculum.Fractions}/progress"), HttpStatusCode.OK);
         Assert.Equal(("Completed", 100.0), (progress.GetProperty("status").GetString(), progress.GetProperty("bestScorePercent").GetDouble()));
+        // 11.12.2026: the submitted test finishes its item too.
+        Assert.Equal((2, 2), (progress.GetProperty("itemsCompleted").GetInt32(), progress.GetProperty("itemsTotal").GetInt32()));
         var lessonProgress = Assert.Single((await Json(await student.GetAsync($"/api/learning/v1/lessons/{FakeCurriculum.Lgs}/progress"), HttpStatusCode.OK)).EnumerateArray());
         Assert.Equal("Completed", lessonProgress.GetProperty("status").GetString());
 

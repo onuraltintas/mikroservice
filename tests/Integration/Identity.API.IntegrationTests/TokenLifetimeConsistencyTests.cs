@@ -55,6 +55,27 @@ public sealed class TokenLifetimeConsistencyTests
             claim.Type == "platform_product" && claim.Value == expectedProduct);
     }
 
+    // 11.12.2026 live test: maxöğren greeted "Merhaba" and a teacher's class list showed the e-mail; the token now names the person.
+    [Fact]
+    public async Task SessionToken_ShouldCarryTheNameWhenTheAccountHasOne()
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["JWT_SECRET"] = "a-secure-test-secret-that-is-at-least-32-characters",
+            ["JWT_ISSUER"] = "test-issuer",
+            ["JWT_AUDIENCE"] = "test-audience"
+        }).Build();
+        var service = new TokenService(configuration, new StubConfigurationService());
+
+        var named = new JwtSecurityTokenHandler().ReadJwtToken(await service.GenerateAccessTokenAsync(
+            User.Create(Guid.NewGuid(), "elif@example.test", "Elif", "Yılmaz"), product: PlatformProduct.Learning));
+        named.Claims.Should().ContainSingle(claim => claim.Type == "given_name" && claim.Value == "Elif");
+        named.Claims.Should().ContainSingle(claim => claim.Type == "family_name" && claim.Value == "Yılmaz");
+
+        var unnamed = new JwtSecurityTokenHandler().ReadJwtToken(await service.GenerateAccessTokenAsync(User.Create(Guid.NewGuid(), "x@example.test")));
+        unnamed.Claims.Should().NotContain(claim => claim.Type == "given_name" || claim.Type == "family_name");
+    }
+
     [Fact]
     public async Task ProductSessionToken_ShouldContainOnlyRolesGrantedForThatProduct()
     {

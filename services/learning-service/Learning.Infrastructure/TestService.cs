@@ -140,6 +140,8 @@ public sealed class TestService(LearningDbContext db, PackageItemAccess items, I
         session.Submit(Now);
         var progress = await study.ProgressAsync(studentId, session.TopicId, session.LessonId, cancellationToken);
         if (session.Kind == TestKind.TopicTest) progress.RecordTest(session.Percent, Now);
+        // An adaptive test borrows its first question's item; it finishes no item of the package.
+        if (session.Kind != TestKind.Adaptive) await study.CompleteItemAsync(studentId, session.PackageItemId, cancellationToken);
         try
         {
             await db.SaveChangesAsync(cancellationToken);

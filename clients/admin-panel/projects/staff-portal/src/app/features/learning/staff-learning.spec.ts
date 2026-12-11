@@ -76,3 +76,29 @@ describe('maxöğren seats in the staff portal', () => {
     http.verify();
   });
 });
+
+// 11.12.2026 live test: a student who joined while the page was open showed up only after a reload.
+describe('maxöğren panel refresh', () => {
+  it('reads the classes, students and assignments again when the teacher comes back to the page', () => {
+    const base = '/api/learning/v1/teacher';
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    const http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(StaffLearningPanelComponent);
+    const klass = (count: number) => [{ id: 'c1', name: '8-A', code: 'ABCD2345', memberCount: count, createdAt: '2026-12-01T00:00:00Z', archivedAt: null }];
+    http.expectOne(`${base}/classes`).flush(klass(0));
+    http.expectOne(`${base}/seats`).flush({ required: false, owner: null, planName: null, endsAt: null, capacity: 0, used: 0, waiting: 0, students: [] });
+    http.expectOne(`${base}/ai-setting`).flush({ enabled: false, institutions: [] });
+    http.expectOne(`${base}/classes/c1/members`).flush([]);
+    http.expectOne(r => r.url === `${base}/assignments`).flush({ items: [], total: 0, page: 1, pageSize: 20 });
+    fixture.detectChanges();
+
+    document.dispatchEvent(new Event('visibilitychange'));
+    http.expectOne(`${base}/classes`).flush(klass(1));
+    http.expectOne(`${base}/classes/c1/members`).flush([{ studentId: 's1', displayName: 'Elif Yılmaz', joinedAt: '2026-12-11T10:00:00Z' }]);
+    http.expectOne(r => r.url === `${base}/assignments`).flush({ items: [], total: 0, page: 1, pageSize: 20 });
+    fixture.detectChanges();
+    expect(fixture.componentInstance.classes()[0].memberCount).toBe(1);
+    expect(fixture.componentInstance.members().map(m => m.displayName)).toEqual(['Elif Yılmaz']);
+    http.verify();
+  });
+});
