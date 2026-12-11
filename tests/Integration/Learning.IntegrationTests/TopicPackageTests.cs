@@ -477,8 +477,24 @@ public sealed class TopicPackageTests : IAsyncLifetime
             var back = await Json(await teacher.DeleteAsync($"/api/learning/v1/teacher/seats/{holder}"), HttpStatusCode.OK);
             Assert.Equal("Released", back.GetProperty("code").GetString());
             Assert.Equal(HttpStatusCode.NotFound, (await Student(holder).GetAsync($"/api/learning/v1/items/{video}")).StatusCode);
+
+            // 11.12.2026: the admin's "abonelik iste / öğretmen ve kurumlar paket alsın" switch off on the Abonelik page: no seats, every assignment opens.
+            _seats.Required = false;
+            var free = Teacher(Guid.NewGuid());
+            var open = await Json(await free.GetAsync("/api/learning/v1/teacher/seats"), HttpStatusCode.OK);
+            Assert.False(open.GetProperty("required").GetBoolean());
+            var freeClass = await Json(await free.PostAsJsonAsync("/api/learning/v1/teacher/classes", new { name = "8-C" }), HttpStatusCode.OK);
+            var pupil = Guid.NewGuid();
+            await Json(await Student(pupil).PostAsJsonAsync("/api/learning/v1/classes/join", new { code = freeClass.GetProperty("code").GetString() }), HttpStatusCode.OK);
+            var freeAssignment = await Json(await free.PostAsJsonAsync("/api/learning/v1/teacher/assignments", new
+            {
+                classId = freeClass.GetProperty("id").GetGuid(), title = "Koltuksuz ödev", dueAt = DateTime.UtcNow.AddDays(7), allowLate = false,
+                packageItemIds = new[] { video, test }
+            }), HttpStatusCode.OK);
+            await Json(await free.PostAsync($"/api/learning/v1/teacher/assignments/{freeAssignment.GetProperty("id").GetGuid()}/publish", null), HttpStatusCode.OK);
+            Assert.Equal(HttpStatusCode.OK, (await Student(pupil).GetAsync($"/api/learning/v1/items/{video}")).StatusCode);
         }
-        finally { _seats.Enabled = false; }
+        finally { _seats.Enabled = false; _seats.Required = true; }
     }
 
     // ADR-004 L4.3: "Öğretmeninden" for the students of the teacher's classes; "Bildir" and the editors' queue.
@@ -712,6 +728,8 @@ public sealed class TopicPackageTests : IAsyncLifetime
     private sealed class FakeSeats : ILearningSeatPools
     {
         public bool Enabled { get; set; }
+        public bool Required { get; set; } = true;
+        public Task<bool> RequiredAsync(Guid teacherId, CancellationToken cancellationToken) => Task.FromResult(Enabled && Required);
         public readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, int> Owners = new();
         public readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, List<Guid>> Held = new();
 
