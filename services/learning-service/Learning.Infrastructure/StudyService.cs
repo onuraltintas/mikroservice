@@ -67,7 +67,9 @@ public sealed class StudyService(LearningDbContext db, PackageItemAccess items, 
             .OrderBy(row => row.LessonName, StringComparer.Create(new("tr-TR"), true)).ToArray();
         return new StudentReport(progress.Count(row => row.Status == TopicStatus.Completed), progress.Count, seconds.Values.Sum() / 60, tests.Count,
             tests.Count == 0 ? (double?)null : Math.Round(tests.Average(row => row.Percent), 1), tests.Sum(row => row.CorrectCount), tests.Sum(row => row.WrongCount),
-            tests.Sum(row => row.EmptyCount), lessons, tests.Take(20).Select(TestService.History).ToArray());
+            tests.Sum(row => row.EmptyCount), lessons, tests.Take(20).Select(TestService.History).ToArray(),
+            progress.Where(row => row.Status == TopicStatus.InProgress).OrderByDescending(row => row.LastActivityAt).Take(3)
+                .Select(row => new RecentTopicRow(row.TopicId, row.LessonId, row.LastActivityAt)).ToArray());
     }
 
     /// <summary>

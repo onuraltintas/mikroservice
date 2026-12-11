@@ -8,7 +8,7 @@ import { problem } from '../session';
 @Component({
   selector: 'mo-lesson', standalone: true, imports: [RouterLink],
   template: `@if (page(); as p) {
-      <nav class="crumbs" aria-label="Konum"><a routerLink="/">Derslerim</a><span aria-hidden="true">›</span><span>{{ p.lesson.name }}</span></nav>
+      <nav class="crumbs" aria-label="Konum"><a routerLink="/derslerim">Derslerim</a><span aria-hidden="true">›</span><span>{{ p.lesson.name }}</span></nav>
       <h1>{{ p.lesson.name }}</h1>
       <p class="lead">{{ label(p.lesson) }} · {{ completed() }} / {{ total() }} konu tamamlandı</p>
       <div class="bar-track" role="progressbar" aria-label="Dersin ilerlemesi" [attr.aria-valuenow]="share()" aria-valuemin="0" aria-valuemax="100">

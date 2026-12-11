@@ -58,9 +58,12 @@ export interface TestResult {
 }
 export interface TestHistoryRow { id: string; topicId: string; lessonId: string; kind: string; submittedAt: string; percent: number; correct: number; wrong: number; empty: number }
 export interface LessonReport { lessonId: string; lessonName: string; topicsCompleted: number; topicsStarted: number; tests: number; averagePercent: number | null; studyMinutes: number }
+export interface RecentTopic { topicId: string; lessonId: string; lastActivityAt: string }
 export interface Report {
   topicsCompleted: number; topicsStarted: number; studyMinutes: number; tests: number; averagePercent: number | null;
   correct: number; wrong: number; empty: number; lessons: LessonReport[]; recentTests: TestHistoryRow[];
+  /** 11.12.2026: topics in progress, last studied first. */
+  recentTopics?: RecentTopic[];
 }
 export interface Favorite { id: string; kind: 'Topic' | 'Item'; targetId: string; createdAt: string }
 export interface Note { id: string; itemId: string; topicId: string; text: string; atSeconds: number | null; createdAt: string; updatedAt: string | null }
@@ -160,4 +163,30 @@ export function minutesText(minutes: number | null | undefined): string {
   if (!minutes) return '—';
   const hours = Math.floor(minutes / 60);
   return hours ? `${hours} sa${minutes % 60 ? ` ${minutes % 60} dk` : ''}` : `${minutes} dk`;
+}
+
+/** The colour family of a lesson's chip and tile (eduivme lesson tags). */
+export type LessonTone = 'math' | 'turkish' | 'science' | 'history' | 'violet';
+export function lessonTone(name: string): LessonTone {
+  const n = name.toLocaleLowerCase('tr-TR');
+  if (/matemati|geometri|sayısal/.test(n)) return 'math';
+  if (/türkçe|edebiyat|dil |ingilizce|almanca|yds|ydt|yökdil|paragraf/.test(n)) return 'turkish';
+  if (/fen|fizik|kimya|biyoloji/.test(n)) return 'science';
+  if (/tarih|inkılap|coğrafya|felsefe|din |sosyal/.test(n)) return 'history';
+  return 'violet';
+}
+
+/** Test roles start a test from the topic page; the others open as content. */
+export const TEST_ROLES: readonly PackageRole[] = ['Practice', 'TopicTest', 'PastQuestions'];
+
+/** "Bugün son gün", "Yarın son gün", "3 gün", or "Süresi geçti". */
+export function dueText(dueAt: string, now = Date.now()): { text: string; urgent: boolean } {
+  const day = 86_400_000;
+  const start = new Date(now); start.setHours(0, 0, 0, 0);
+  const due = new Date(dueAt); const dueDay = new Date(due); dueDay.setHours(0, 0, 0, 0);
+  const days = Math.round((dueDay.getTime() - start.getTime()) / day);
+  if (due.getTime() < now) return { text: 'Süresi geçti', urgent: true };
+  if (days <= 0) return { text: 'Bugün son gün', urgent: true };
+  if (days === 1) return { text: 'Yarın son gün', urgent: true };
+  return { text: `${days} gün`, urgent: false };
 }
