@@ -157,10 +157,12 @@ public sealed class TestService(LearningDbContext db, PackageItemAccess items, I
         if (session is null || session.Status != TestStatus.Submitted) return null;
         var answers = session.Answers.OrderBy(item => item.Index).ToArray();
         var solutions = await Task.WhenAll(answers.Select(answer => content.SolutionAsync(answer.ContentId, answer.VersionNo, cancellationToken)));
+        var media = await Task.WhenAll(answers.Select(answer => content.MediaAsync(answer.ContentId, answer.VersionNo, cancellationToken)));
         return new TestResultView(session.Id, session.TopicId, session.Kind, session.StartedAt, session.SubmittedAt!.Value, session.Score, session.Max,
             session.Percent, session.CorrectCount, session.WrongCount, session.EmptyCount, session.Net, session.NeedsManual,
             answers.Select((answer, i) => new TestResultQuestion(answer.Index, answer.ContentId, answer.VersionNo, answer.Outcome,
-                answer.Score ?? 0, answer.Max ?? 0, Parse(answer.ResponseJson), solutions[i]?.Body, answer.Flagged)).ToArray());
+                answer.Score ?? 0, answer.Max ?? 0, Parse(answer.ResponseJson), solutions[i]?.Body, answer.Flagged,
+                media[i]?.Assets ?? Array.Empty<ContentMediaLink>())).ToArray());
     }
 
     public async Task<IReadOnlyList<TestHistoryRow>> HistoryAsync(Guid studentId, Guid? topicId, CancellationToken cancellationToken)

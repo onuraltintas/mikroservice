@@ -49,6 +49,8 @@ export interface TestSession {
 export interface ResultQuestion {
   index: number; contentId: string; versionNo: number; outcome: AnswerOutcome; score: number; max: number;
   response: { parts?: Record<string, unknown> } | null; solution: Record<string, unknown> | null; flagged: boolean;
+  /** 11.12.2026: the question's images, as in the test. */
+  media?: MediaLink[];
 }
 export interface TestResult {
   id: string; topicId: string; kind: string; startedAt: string; submittedAt: string; score: number; max: number; percent: number;
