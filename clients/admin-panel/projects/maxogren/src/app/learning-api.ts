@@ -163,7 +163,8 @@ export function percentText(value: number | null | undefined): string {
 
 /** "12 dk" or "1 sa 5 dk". */
 export function minutesText(minutes: number | null | undefined): string {
-  if (!minutes) return '—';
+  if (minutes === null || minutes === undefined || Number.isNaN(minutes)) return '—';
+  if (minutes <= 0) return '0 dk';
   const hours = Math.floor(minutes / 60);
   return hours ? `${hours} sa${minutes % 60 ? ` ${minutes % 60} dk` : ''}` : `${minutes} dk`;
 }

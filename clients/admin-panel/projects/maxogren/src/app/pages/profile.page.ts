@@ -5,6 +5,7 @@ import { environment } from '../../environments/environment';
 import { LearningSession, problem } from '../session';
 import { LearningApi } from '../learning-api';
 import { STAGES, stageName } from '../goal';
+import { PASSWORD_RULE, passwordLooksValid } from '../signup-api';
 
 interface Me { email: string; firstName: string; lastName: string; hasPassword?: boolean | null }
 
@@ -39,9 +40,10 @@ interface Me { email: string; firstName: string; lastName: string; hasPassword?:
         } @else {
           <label>Şu anki şifren<input name="current" type="password" autocomplete="current-password" required [(ngModel)]="current"></label>
           <label>Yeni şifre<input name="next" type="password" autocomplete="new-password" minlength="8" required [(ngModel)]="next" aria-describedby="pw-hint"></label>
-          <small id="pw-hint" class="muted">En az 8 karakter; büyük harf, küçük harf ve rakam içersin.</small>
+          <small id="pw-hint" class="muted">{{ rule }}</small>
           <label>Yeni şifre (tekrar)<input name="again" type="password" autocomplete="new-password" required [(ngModel)]="again"></label>
-          <div><button type="submit" [disabled]="busy() || !current || next.length < 8 || next !== again">Şifreyi değiştir</button></div>
+          <div><button type="submit" [disabled]="busy() || !current || !strong(next) || next !== again">Şifreyi değiştir</button></div>
+          @if (next && !strong(next)) { <p class="muted" role="status">{{ rule }}</p> }
           @if (next && again && next !== again) { <p class="muted" role="status">İki yeni şifre aynı değil.</p> }
         }
       </form>
@@ -59,6 +61,9 @@ export class ProfilePage {
   firstName = ''; lastName = ''; current = ''; next = ''; again = '';
   private readonly learning = inject(LearningApi);
   readonly stages = STAGES;
+  /** 11.12.2026: the same rule as the sign-up (Identity's policy), with the sign. */
+  readonly rule = PASSWORD_RULE;
+  readonly strong = passwordLooksValid;
   stage = ''; savedStage = '';
 
   constructor() {
