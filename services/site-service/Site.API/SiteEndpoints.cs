@@ -45,6 +45,13 @@ public static class SiteEndpoints
             return Results.File(file.Content, file.ContentType, enableRangeProcessing: false, entityTag: new Microsoft.Net.Http.Headers.EntityTagHeaderValue($"\"{file.Sha256}\""));
         });
 
+        // maxogren.eduivme.com (11.12.2026): only a home page; the literal address wins over /sites/{siteKey} below.
+        site.MapGet("/sites/maxogren/home", async (HttpContext http, SiteContent content, CancellationToken cancellationToken) =>
+        {
+            Cache(http, 60);
+            return Results.Ok(await content.GetMaxogrenHomeAsync(cancellationToken));
+        });
+
         // maxkampus.com (19.11.2026). The site name is part of the address so a third site needs no new routes.
         var sites = site.MapGroup("/sites/{siteKey}").AddEndpointFilter(KnownSite);
         sites.MapGet("/home", async (string siteKey, HttpContext http, SiteContent content, CancellationToken cancellationToken) =>

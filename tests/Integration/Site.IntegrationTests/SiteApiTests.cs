@@ -106,6 +106,35 @@ public sealed class SiteApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Maxogren_has_its_own_home_that_the_admin_edits()
+    {
+        var client = Client(null);
+        var home = await client.GetFromJsonAsync<MaxogrenHomeView>("/api/site/sites/maxogren/home", Json);
+        Assert.Equal("Her konu, adım adım.", home!.Hero!.Title);
+        Assert.Equal("bir eduivme markası", home.Site!.Subtitle);
+        Assert.Equal(["features", "steps", "audiences", "faq", "cta"], home.Sections.Select(item => item.Slug!).ToArray());
+        Assert.Equal(6, home.Features.Count);
+        Assert.Equal(4, home.Steps.Count);
+        Assert.Equal(3, home.Audiences.Count);
+        Assert.Equal(5, home.Faqs.Count);
+        Assert.Equal(3, home.Menus.Count(item => item.Category == "header"));
+        // Only the home page: the maxkampüs addresses do not answer for maxöğren.
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/site/sites/maxogren/posts")).StatusCode);
+
+        var admin = Client("SystemAdmin");
+        var entries = await admin.GetFromJsonAsync<List<SiteEntryView>>("/api/site-admin/entries?site=maxogren", Json);
+        Assert.All(entries!, item => Assert.Equal(SiteRules.Maxogren, item.Site));
+        var hero = entries!.Single(item => item.Kind == SiteKinds.Hero);
+        var edit = await admin.PutAsJsonAsync($"/api/site-admin/entries/{hero.Id}", new SiteEntryRequest(SiteKinds.Hero, string.Empty, "hero", "Kaldığın yerden devam et.", null, hero.Body, null, null, null,
+            hero.LinkLabel, hero.LinkUrl, null, null, null, null, null, null, null, 0, true, null, Version: hero.Version, Site: SiteRules.Maxogren), Json);
+        Assert.Equal(HttpStatusCode.OK, edit.StatusCode);
+        // A blog post belongs to maxkampüs; the maxöğren site refuses it.
+        var post = await admin.PostAsJsonAsync("/api/site-admin/entries", new SiteEntryRequest(SiteKinds.Post, string.Empty, "deneme", "Deneme", null, "Metin", null, null, null,
+            null, null, null, null, null, null, null, null, null, 0, true, null, Site: SiteRules.Maxogren), Json);
+        Assert.Equal(HttpStatusCode.BadRequest, post.StatusCode);
+    }
+
+    [Fact]
     public async Task Maxkampus_has_its_own_home_and_eduivme_entries_never_show_there()
     {
         var client = Client(null);

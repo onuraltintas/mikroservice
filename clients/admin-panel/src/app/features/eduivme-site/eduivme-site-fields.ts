@@ -9,8 +9,24 @@ export interface SiteAdminViewInfo { view: SiteAdminView; label: string; descrip
 /** What each site is called in the panel and where it lives. */
 export const SITE_INFO: Record<SiteKey, { name: string; url: string; host: string; routeBase: string }> = {
   eduivme: { name: 'eduivme sitesi', url: 'https://eduivme.com', host: 'eduivme.com', routeBase: '/dashboard/eduivme' },
-  maxkampus: { name: 'maxkampüs sitesi', url: 'https://maxkampus.com', host: 'maxkampus.com', routeBase: '/dashboard/maxkampus/site' }
+  maxkampus: { name: 'maxkampüs sitesi', url: 'https://maxkampus.com', host: 'maxkampus.com', routeBase: '/dashboard/maxkampus/site' },
+  maxogren: { name: 'maxöğren sitesi', url: 'https://maxogren.eduivme.com', host: 'maxogren.eduivme.com', routeBase: '/dashboard/maxogren/site' }
 };
+
+/** 11.12.2026: maxogren.eduivme.com's home page (what a visitor sees before signing in). */
+export const MAXOGREN_ADMIN_VIEWS: SiteAdminViewInfo[] = [
+  { view: 'home', label: 'Ana sayfa', description: 'Giriş bölümü, bölüm başlıkları, alt bilgi metni ve arama motoru bilgileri.' },
+  { view: 'features', label: 'Özellikler ve adımlar', description: 'Ana sayfadaki özellik kartları ve "Bir konu nasıl çalışılır" adımları.' },
+  { view: 'audiences', label: 'Kimler için', description: 'Öğrenci, veli ve öğretmen kartları.' },
+  { view: 'faq', label: 'Sık sorulanlar', description: 'Ana sayfadaki sorular ve yanıtları.' },
+  { view: 'menus', label: 'Menüler', description: 'Sitenin üst menüsü ve alt bilgideki bağlantılar.' },
+  { view: 'media', label: 'Görseller', description: 'Giriş bölümünde kullanılabilecek görseller (bütün siteler ortak kullanır).' }
+];
+
+/** The site a screen edits, from its route data. */
+export function siteFromRoute(value: unknown): SiteKey {
+  return value === 'maxkampus' || value === 'maxogren' ? value : 'eduivme';
+}
 
 export const MAXKAMPUS_ADMIN_VIEWS: SiteAdminViewInfo[] = [
   { view: 'home', label: 'Ana sayfa', description: 'Giriş bölümü, bölüm başlıkları, alt bilgi metni ve arama motoru bilgileri.' },
@@ -74,6 +90,14 @@ export const MAXKAMPUS_SECTIONS = [
   { slug: 'cta', label: 'Sayfa sonundaki çağrı' }
 ];
 
+export const MAXOGREN_SECTIONS = [
+  { slug: 'features', label: 'Özellikler bölümü' },
+  { slug: 'steps', label: 'Adımlar bölümü' },
+  { slug: 'audiences', label: 'Kimler için bölümü' },
+  { slug: 'faq', label: 'Sık sorulanlar bölümü' },
+  { slug: 'cta', label: 'Sayfa sonundaki çağrı' }
+];
+
 export const NOTICE_AUDIENCES: { value: NoticeAudience; label: string }[] = [
   { value: 'all', label: 'Herkes' },
   { value: 'owners', label: 'Kurum sahipleri' },
@@ -83,7 +107,7 @@ export const MENU_PLACES = [{ value: 'header', label: 'Üst menü' }, { value: '
 
 /** Sections each site and group may have. */
 export function sectionsFor(site: SiteKey, group: string) {
-  return site === 'maxkampus' ? MAXKAMPUS_SECTIONS : group === '' ? HOME_SECTIONS : PAGE_SECTIONS;
+  return site === 'maxkampus' ? MAXKAMPUS_SECTIONS : site === 'maxogren' ? MAXOGREN_SECTIONS : group === '' ? HOME_SECTIONS : PAGE_SECTIONS;
 }
 
 export const SITE_KIND_FORMS: Record<SiteKind, SiteKindForm> = {
@@ -106,7 +130,7 @@ export const SITE_KIND_FORMS: Record<SiteKind, SiteKindForm> = {
 /** maxkampus.com content pages are long and have no product colour. */
 export function formFor(kind: SiteKind, site: SiteKey): SiteKindForm {
   const form = SITE_KIND_FORMS[kind];
-  if (site !== 'maxkampus') return form;
+  if (site === 'eduivme') return form;
   if (kind === 'page') return { label: 'Sayfa', fields: ['slug', 'title', 'subtitle', 'body', 'image', 'seo'], titleLabel: 'Sayfa adı', subtitleLabel: 'Başlığın altındaki cümle', bodyLabel: 'Sayfa metni', long: true };
   if (kind === 'site') return { ...form, fields: ['title', 'subtitle', 'body', 'seo'], subtitleLabel: 'Marka satırı (örnek: bir eduivme markası)' };
   if (kind === 'section') return { ...form, fields: ['slug', 'title', 'body', 'link'], linkLabel: 'Düğme (yalnız sayfa sonundaki çağrıda)' };

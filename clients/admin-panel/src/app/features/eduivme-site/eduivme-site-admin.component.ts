@@ -8,8 +8,8 @@ import { BillingAdminService, BillingPlan } from '../../core/services/billing-ad
 import { EduivmeSiteService, SiteEntry, SiteKey, SiteKind, SiteMedia, SiteRevision } from '../../core/services/eduivme-site.service';
 import { ToasterService } from '../../core/services/toaster.service';
 import {
-  BRAND_OPTIONS, ICON_OPTIONS, MAXKAMPUS_ADMIN_VIEWS, MENU_PLACES, NOTICE_AUDIENCES, SITE_ADMIN_VIEWS, SITE_INFO, SiteAdminView, SiteDraft,
-  SiteField, draftFrom, emptyDraft, formFor, publishState, requestFrom, sectionsFor
+  BRAND_OPTIONS, ICON_OPTIONS, MAXKAMPUS_ADMIN_VIEWS, MAXOGREN_ADMIN_VIEWS, MENU_PLACES, NOTICE_AUDIENCES, SITE_ADMIN_VIEWS, SITE_INFO, SiteAdminView, SiteDraft,
+  SiteField, draftFrom, emptyDraft, formFor, publishState, requestFrom, sectionsFor, siteFromRoute
 } from './eduivme-site-fields';
 
 interface SiteGroup { title: string; kind: SiteKind; group: string; entries: SiteEntry[]; ordered: boolean; canAdd: boolean; }
@@ -41,9 +41,9 @@ export class EduivmeSiteAdminComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly billing = inject(BillingAdminService);
 
-  readonly site: SiteKey = this.route.snapshot?.data?.['site'] === 'maxkampus' ? 'maxkampus' : 'eduivme';
+  readonly site: SiteKey = siteFromRoute(this.route.snapshot?.data?.['site']);
   readonly siteInfo = SITE_INFO[this.site];
-  readonly views = this.site === 'maxkampus' ? MAXKAMPUS_ADMIN_VIEWS : SITE_ADMIN_VIEWS;
+  readonly views = this.site === 'maxkampus' ? MAXKAMPUS_ADMIN_VIEWS : this.site === 'maxogren' ? MAXOGREN_ADMIN_VIEWS : SITE_ADMIN_VIEWS;
   readonly audiences = NOTICE_AUDIENCES;
   readonly menuPlaces = MENU_PLACES;
   /** The course-management plans of billing, for the pricing page's notes. */
@@ -80,6 +80,16 @@ export class EduivmeSiteAdminComponent implements OnInit {
       // Blog posts are ordered by date, not by hand.
       return { title, kind, group, entries: list, ordered: !form.single && kind !== 'section' && kind !== 'post', canAdd };
     };
+    if (this.site === 'maxogren') {
+      switch (view) {
+        case 'home': return [make('Site ayarları', 'site', ''), make('Giriş bölümü', 'hero', ''), make('Bölüm başlıkları', 'section', '')];
+        case 'features': return [make('Özellikler', 'feature', ''), make('Adımlar', 'step', '')];
+        case 'audiences': return [make('Kimler için kartları', 'audience', '')];
+        case 'faq': return [make('Sorular', 'faq', '')];
+        case 'menus': return [make('Üst menü', 'menu', '', item => item.category === 'header'), make('Alt bilgi', 'menu', '', item => item.category === 'footer')];
+        default: return [];
+      }
+    }
     if (this.site === 'maxkampus') {
       switch (view) {
         case 'home': return [make('Site ayarları', 'site', ''), make('Giriş bölümü', 'hero', ''), make('Bölüm başlıkları', 'section', '')];

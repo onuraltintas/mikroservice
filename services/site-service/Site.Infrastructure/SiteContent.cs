@@ -122,6 +122,17 @@ public sealed record MaxkampusHomeView(
     IReadOnlyList<SitePublicEntry> Menus,
     IReadOnlyList<SitePublicEntry> Plans);
 
+/// <summary>maxogren.eduivme.com's home page (11.12.2026).</summary>
+public sealed record MaxogrenHomeView(
+    SitePublicEntry? Site,
+    SitePublicEntry? Hero,
+    IReadOnlyList<SitePublicEntry> Sections,
+    IReadOnlyList<SitePublicEntry> Features,
+    IReadOnlyList<SitePublicEntry> Steps,
+    IReadOnlyList<SitePublicEntry> Audiences,
+    IReadOnlyList<SitePublicEntry> Faqs,
+    IReadOnlyList<SitePublicEntry> Menus);
+
 public sealed record SitePostPage(int Total, IReadOnlyList<SitePublicEntry> Items, IReadOnlyList<string> Categories);
 public sealed record SiteSitemapItem(string Path, DateTime LastModified);
 public sealed record SiteRevisionView(Guid Id, int Version, DateTime CreatedAt, string Title);
@@ -175,6 +186,16 @@ public sealed class SiteContent(SiteDbContext db, TimeProvider clock)
             entries.Where(item => item.Kind == SiteKinds.Hero).Select(Public).FirstOrDefault(),
             Of(entries, SiteKinds.Section), Of(entries, SiteKinds.Feature), Of(entries, SiteKinds.Step), Of(entries, SiteKinds.Review),
             Of(entries, SiteKinds.Faq), Of(entries, SiteKinds.Menu), Of(entries, SiteKinds.Plan));
+    }
+
+    public async Task<MaxogrenHomeView> GetMaxogrenHomeAsync(CancellationToken cancellationToken)
+    {
+        var entries = await Published(SiteRules.Maxogren).Where(item => SiteKinds.MaxogrenKinds.Contains(item.Kind)).ToListAsync(cancellationToken);
+        return new MaxogrenHomeView(
+            entries.Where(item => item.Kind == SiteKinds.Site).Select(Public).FirstOrDefault(),
+            entries.Where(item => item.Kind == SiteKinds.Hero).Select(Public).FirstOrDefault(),
+            Of(entries, SiteKinds.Section), Of(entries, SiteKinds.Feature), Of(entries, SiteKinds.Step), Of(entries, SiteKinds.Audience),
+            Of(entries, SiteKinds.Faq), Of(entries, SiteKinds.Menu));
     }
 
     /// <summary>A content page of maxkampus.com (/sayfa/{slug}).</summary>
@@ -384,17 +405,20 @@ public sealed class SiteContent(SiteDbContext db, TimeProvider clock)
 
         var site = string.IsNullOrWhiteSpace(request.Site) ? SiteRules.Eduivme : request.Site.Trim();
         var maxkampus = site == SiteRules.Maxkampus;
+        var maxogren = site == SiteRules.Maxogren;
         if (!SiteRules.Sites.Contains(site)) Error("site", "Site bilinmiyor.");
         var kind = request.Kind?.Trim() ?? string.Empty;
         var group = request.Group?.Trim() ?? string.Empty;
         var slug = string.IsNullOrWhiteSpace(request.Slug) ? null : request.Slug.Trim().ToLowerInvariant();
 
         if (maxkampus && group.Length > 0) Error("group", "maxkampüs sitesinde içerik grubu yoktur.");
+        if (maxogren && group.Length > 0) Error("group", "maxöğren sitesinde içerik grubu yoktur.");
         if (group.Length > 0 && !SiteRules.SlugPattern().IsMatch(group)) Error("group", "Sayfa adresi geçersiz.");
-        var kinds = maxkampus ? SiteKinds.MaxkampusKinds : group.Length == 0 ? SiteKinds.HomeKinds : SiteKinds.PageKinds;
+        var kinds = maxkampus ? SiteKinds.MaxkampusKinds : maxogren ? SiteKinds.MaxogrenKinds : group.Length == 0 ? SiteKinds.HomeKinds : SiteKinds.PageKinds;
         if (!kinds.Contains(kind)) Error("kind", maxkampus ? "Bu içerik türü maxkampüs sitesinde kullanılamaz."
+            : maxogren ? "Bu içerik türü maxöğren sitesinde kullanılamaz."
             : group.Length == 0 ? "Bu içerik türü ana sayfada kullanılamaz." : "Bu içerik türü ürün sayfasında kullanılamaz.");
-        if (!maxkampus && group.Length > 0 && !await db.Entries.AnyAsync(item => item.Site == SiteRules.Eduivme && item.Kind == SiteKinds.Page
+        if (!maxkampus && !maxogren && group.Length > 0 && !await db.Entries.AnyAsync(item => item.Site == SiteRules.Eduivme && item.Kind == SiteKinds.Page
                 && item.Group == string.Empty && item.Slug == group, cancellationToken))
             Error("group", "Bu adreste bir ürün sayfası yok.");
 
@@ -428,7 +452,8 @@ public sealed class SiteContent(SiteDbContext db, TimeProvider clock)
                     Error("slug", "Sayfa adresi küçük harf, rakam ve tire içerebilir (örnek: hakkimizda).");
                 break;
             case SiteKinds.Section:
-                var sections = maxkampus ? SiteKinds.MaxkampusSections : group.Length == 0 ? SiteKinds.HomeSections : SiteKinds.PageSections;
+                var sections = maxkampus ? SiteKinds.MaxkampusSections : maxogren ? SiteKinds.MaxogrenSections
+                    : group.Length == 0 ? SiteKinds.HomeSections : SiteKinds.PageSections;
                 if (slug is null || !sections.Contains(slug)) Error("slug", $"Bölüm şunlardan biri olmalı: {string.Join(", ", sections)}.");
                 break;
             case SiteKinds.Page:

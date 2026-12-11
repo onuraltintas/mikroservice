@@ -16,7 +16,7 @@ export const MENU_GROUPS: { heading: string; labels: string[] }[] = [
   { heading: '', labels: ['Ana sayfa'] },
   { heading: 'Ürünler', labels: ['Koçluk', 'Hızlı Okuma', 'Kurs Yönetimi', 'OnAl Site Takip'] },
   { heading: 'İçerik', labels: ['Müfredat', 'İçerik Stüdyosu', 'Yapay Zekâ'] },
-  { heading: 'Web siteleri', labels: ['Kurumsal site', 'maxkampüs sitesi', 'İletişim ve bülten'] },
+  { heading: 'Web siteleri', labels: ['Kurumsal site', 'maxkampüs sitesi', 'maxöğren sitesi', 'İletişim ve bülten'] },
   { heading: 'Hesaplar ve ödeme', labels: ['Kullanıcı işlemleri', 'Abonelik ve ödeme'] },
   { heading: 'Sistem', labels: ['Destek ve bildirim', 'Sistem ayarları'] }
 ];
@@ -496,6 +496,18 @@ export class SidebarComponent {
             site('Menüler', 'menus', '<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" /></svg>'),
             site('Görseller', 'media', '<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z" /></svg>')
           ]
+        });
+      }
+
+      // maxöğren sitesi (11.12.2026): maxogren.eduivme.com's home page, what a visitor sees before signing in.
+      if (isSystemAdmin) {
+        const page = '<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Z" /></svg>';
+        const view = (label: string, slug: string) => ({ label, icon: page, route: `/dashboard/maxogren/site/${slug}`, role: 'SystemAdmin', roleOnly: true });
+        items.push({
+          label: 'maxöğren sitesi',
+          icon: '<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M4.26 10.147a60.438 60.438 0 0 0-.491 6.347A48.62 48.62 0 0 1 12 20.904a48.62 48.62 0 0 1 8.232-4.41 60.46 60.46 0 0 0-.491-6.347m-15.482 0a50.636 50.636 0 0 0-2.658-.813A59.906 59.906 0 0 1 12 3.493a59.903 59.903 0 0 1 10.399 5.84c-.896.248-1.783.52-2.658.814m-15.482 0A50.717 50.717 0 0 1 12 13.489a50.702 50.702 0 0 1 7.74-3.342" /></svg>',
+          children: [view('Ana sayfa', 'home'), view('Özellikler ve adımlar', 'features'), view('Kimler için', 'audiences'),
+            view('Sık sorulanlar', 'faq'), view('Menüler', 'menus'), view('Görseller', 'media')]
         });
       }
 

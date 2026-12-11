@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { signedInGuard } from './session';
+import { signedInGuard, visitorOnly } from './session';
 
 export const routes: Routes = [
   { path: 'giris', title: 'Giriş · maxöğren', loadComponent: () => import('./pages/login.page').then(m => m.LoginPage) },
@@ -10,6 +10,8 @@ export const routes: Routes = [
   { path: 'sifremi-unuttum', title: 'Şifremi unuttum · maxöğren', loadComponent: () => import('./pages/account.pages').then(m => m.ForgotPasswordPage) },
   { path: 'sifre-yenile', title: 'Yeni şifre · maxöğren', loadComponent: () => import('./pages/account.pages').then(m => m.ResetPasswordPage) },
   { path: 'yasal/:slug', title: 'Yasal metin · maxöğren', loadComponent: () => import('./pages/account.pages').then(m => m.LegalPageView) },
+  // 11.12.2026: the site (site-service, edited in the admin panel) for a visitor; the panel below for a student.
+  { path: '', pathMatch: 'full', canMatch: [visitorOnly], title: 'maxöğren', loadComponent: () => import('./pages/landing.page').then(m => m.LandingPage) },
   {
     path: '', canActivate: [signedInGuard], children: [
       { path: '', title: 'Ana sayfa · maxöğren', loadComponent: () => import('./pages/home.page').then(m => m.HomePage) },
