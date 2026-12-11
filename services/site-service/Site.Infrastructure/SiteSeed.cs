@@ -23,6 +23,8 @@ public static class SiteSeed
             written += await MoveCourseManagementAsync(db, now, cancellationToken);
         if (!await db.Entries.AnyAsync(item => item.Site == SiteRules.Maxkampus, cancellationToken))
             written += Add(db, MaxkampusSeed.Entries(), SiteRules.Maxkampus, now);
+        if (!await db.Entries.AnyAsync(item => item.Site == SiteRules.Maxogren, cancellationToken))
+            written += Add(db, MaxogrenSeed.Entries(), SiteRules.Maxogren, now);
         await db.SaveChangesAsync(cancellationToken);
         return written;
     }

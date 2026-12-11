@@ -83,6 +83,14 @@ export const DASHBOARD_ROUTES: Routes = [
         data: { role: 'SystemAdmin', site: 'maxkampus' },
         loadComponent: () => import('../eduivme-site/eduivme-site-admin.component').then(m => m.EduivmeSiteAdminComponent)
     },
+    // 11.12.2026: maxogren.eduivme.com's home page (the same editor, site maxogren).
+    { path: 'maxogren/site', pathMatch: 'full', redirectTo: 'maxogren/site/home' },
+    {
+        path: 'maxogren/site/:view',
+        canActivate: [permissionGuard],
+        data: { role: 'SystemAdmin', site: 'maxogren' },
+        loadComponent: () => import('../eduivme-site/eduivme-site-admin.component').then(m => m.EduivmeSiteAdminComponent)
+    },
     // 28.11.2026: the four sites' contact messages, newsletter addresses and newsletters are one screen with a site picker.
     { path: 'maxkampus/messages', redirectTo: 'forms/maxkampus/messages', pathMatch: 'full' },
     { path: 'maxkampus/subscribers', redirectTo: 'forms/maxkampus/subscribers', pathMatch: 'full' },

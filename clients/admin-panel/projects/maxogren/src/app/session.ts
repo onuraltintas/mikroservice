@@ -1,6 +1,6 @@
 import { HttpClient, HttpErrorResponse, HttpInterceptorFn, HttpRequest } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { CanActivateFn, Router } from '@angular/router';
+import { CanActivateFn, CanMatchFn, Router } from '@angular/router';
 import { catchError, firstValueFrom, from, switchMap, throwError } from 'rxjs';
 import { environment } from '../environments/environment';
 
@@ -161,6 +161,12 @@ export const signedInGuard: CanActivateFn = async (_route, state) => {
   const router = inject(Router);
   if (session.signedIn() || await session.refresh()) return true;
   return router.createUrlTree(['/giris'], { queryParams: state.url && state.url !== '/' ? { donus: state.url } : {} });
+};
+
+/** 11.12.2026: the home address shows the site to a visitor and the panel to a signed-in student. */
+export const visitorOnly: CanMatchFn = async () => {
+  const session = inject(LearningSession);
+  return !(session.signedIn() || await session.refresh());
 };
 
 /** A message a student can act on, from any failed call. */

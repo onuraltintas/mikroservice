@@ -15,7 +15,7 @@
   } @else if (view() === 'media') {
     <section class="card" aria-labelledby="upload-title">
       <h2 id="upload-title">Görsel yükle</h2>
-      <p class="site-admin__muted">PNG, JPEG ya da WebP; en çok 2 MB. Yüklenen görseli giriş bölümünde, kartlarda, yazılarda ve sayfalarda seçebilirsiniz. Görseller eduivme.com ve maxkampus.com için ortaktır.</p>
+      <p class="site-admin__muted">PNG, JPEG ya da WebP; en çok 2 MB. Yüklenen görseli giriş bölümünde, kartlarda, yazılarda ve sayfalarda seçebilirsiniz. Görseller bütün siteler (eduivme.com, maxkampus.com, maxogren.eduivme.com) için ortaktır.</p>
       <div class="form-row">
         <label class="field"><span>Görsel</span><input type="file" accept="image/png,image/jpeg,image/webp" (change)="pickFile($event)"></label>
         <label class="field"><span>Görselin açıklaması (ekran okuyucular için)</span><input [(ngModel)]="uploadAlt" name="uploadAlt" maxlength="500"></label>
@@ -169,7 +169,7 @@
           }
           @if (has('link')) {
             <fieldset class="field"><legend>{{ form()!.linkLabel }}</legend>
-              <span class="field__hint">Adres https:// ile (başka site) ya da / ile ({{ siteInfo.host }} içinde, örnek: {{ site === 'maxkampus' ? '/fiyatlar' : '/urunler/kurs-yonetimi' }}) başlar. Sayfa içindeki bir bölüm için # kullanın.</span>
+              <span class="field__hint">Adres https:// ile (başka site) ya da / ile ({{ siteInfo.host }} içinde, örnek: {{ site === 'maxkampus' ? '/fiyatlar' : site === 'maxogren' ? '/kayit' : '/urunler/kurs-yonetimi' }}) başlar. Sayfa içindeki bir bölüm için # kullanın.</span>
               <div class="form-row">
                 <label class="field"><span>Yazı</span><input [(ngModel)]="d.linkLabel" name="linkLabel" maxlength="80"></label>
                 <label class="field"><span>Adres</span><input [(ngModel)]="d.linkUrl" name="linkUrl" maxlength="500" inputmode="url"></label>

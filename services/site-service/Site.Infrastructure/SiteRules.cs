@@ -43,6 +43,12 @@ public static class SiteKinds
     public static readonly IReadOnlySet<string> MaxkampusKinds = new HashSet<string>
         { Site, Hero, Section, Feature, Step, Review, Faq, Page, Post, Menu, Notice, Plan };
     public static readonly IReadOnlySet<string> MaxkampusSections = new HashSet<string> { "features", "steps", "reviews", "faq", "pricing", "blog", "cta" };
+    /// <summary>
+    /// maxogren.eduivme.com's home page (11.12.2026): like maxkampus.com every entry sits on the site itself; it adds
+    /// "Kimler için" cards and has no blog, prices, pages or panel notices.
+    /// </summary>
+    public static readonly IReadOnlySet<string> MaxogrenKinds = new HashSet<string> { Site, Hero, Section, Feature, Step, Audience, Faq, Menu };
+    public static readonly IReadOnlySet<string> MaxogrenSections = new HashSet<string> { "features", "steps", "audiences", "faq", "cta" };
     public static readonly IReadOnlySet<string> MenuPlaces = new HashSet<string> { "header", "footer" };
     public static readonly IReadOnlySet<string> NoticeAudiences = new HashSet<string> { "all", "owners", "teachers" };
 }
@@ -58,7 +64,8 @@ public static partial class SiteRules
 
     public const string Eduivme = "eduivme";
     public const string Maxkampus = "maxkampus";
-    public static readonly IReadOnlySet<string> Sites = new HashSet<string> { Eduivme, Maxkampus };
+    public const string Maxogren = "maxogren";
+    public static readonly IReadOnlySet<string> Sites = new HashSet<string> { Eduivme, Maxkampus, Maxogren };
     public const string Maxkoc = "maxkoc";
     public const string MasterHizliOkuma = "masterhizliokuma";
     /// <summary>

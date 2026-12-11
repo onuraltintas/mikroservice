@@ -5,7 +5,7 @@ import { environment } from '../../../environments/environment';
 /** eduivme.com and maxkampus.com content (site-service). Kinds: see services/site-service/Site.Infrastructure/SiteRules.cs. */
 export type SiteKind = 'site' | 'hero' | 'section' | 'product' | 'audience' | 'faq' | 'page' | 'feature' | 'step'
   | 'review' | 'post' | 'menu' | 'notice' | 'plan';
-export type SiteKey = 'eduivme' | 'maxkampus';
+export type SiteKey = 'eduivme' | 'maxkampus' | 'maxogren';
 export type NoticeAudience = 'all' | 'owners' | 'teachers';
 export type SiteBrand = 'eduivme' | 'maxkoc' | 'ho' | 'km';
 export const SITE_ICONS = ['calendar', 'check', 'assignment', 'payment', 'building', 'person', 'chart', 'book', 'clock', 'chat', 'star', 'shield', 'users', 'target', 'bolt', 'school', 'mail'] as const;

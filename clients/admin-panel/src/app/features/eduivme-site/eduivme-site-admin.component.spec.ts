@@ -164,3 +164,32 @@ describe('EduivmeSiteAdminComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('İçerik kaydedilemedi; işaretli alanları düzeltin.');
   });
 });
+
+// 11.12.2026: maxogren.eduivme.com's home page is edited with the same screen.
+describe('maxöğren site content', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('reads only maxöğren entries and offers its own sections', async () => {
+    TestBed.configureTestingModule({
+      imports: [EduivmeSiteAdminComponent],
+      providers: [provideHttpClient(), provideHttpClientTesting(),
+        { provide: ActivatedRoute, useValue: { paramMap: new BehaviorSubject(convertToParamMap({ view: 'home' })), snapshot: { data: { site: 'maxogren' } } } },
+        { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } }]
+    });
+    const fixture = TestBed.createComponent(EduivmeSiteAdminComponent);
+    const http = TestBed.inject(HttpTestingController);
+    fixture.detectChanges();
+    http.expectOne('/api/site-admin/entries?site=maxogren').flush([
+      entry({ id: 's1', site: 'maxogren', kind: 'section', slug: 'features', title: 'Özellikler' })
+    ]);
+    http.expectOne('/api/site-admin/media').flush([]);
+    await new Promise(resolve => setTimeout(resolve));
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+    expect(fixture.nativeElement.textContent).toContain('maxöğren sitesi');
+    expect(component.views.map(item => item.view)).toEqual(['home', 'features', 'audiences', 'faq', 'menus', 'media']);
+    const sections = component.groups().find(group => group.kind === 'section')!;
+    component.add(sections);
+    expect(component.draft()).toMatchObject({ site: 'maxogren', kind: 'section', slug: 'steps', brand: null });
+  });
+});
