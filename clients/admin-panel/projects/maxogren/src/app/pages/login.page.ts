@@ -1,11 +1,11 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { LearningSession, problem } from '../session';
 
 /** Giriş: e-posta ve şifre, gerekirse doğrulama kodu. */
 @Component({
-  selector: 'mo-login', standalone: true, imports: [FormsModule],
+  selector: 'mo-login', standalone: true, imports: [FormsModule, RouterLink],
   template: `<section class="login card reveal" aria-labelledby="login-title">
     <h1 id="login-title">maxöğren'e giriş yap</h1>
     <p class="lead">Konu anlatımları, etkinlikler ve konu testleri seni bekliyor.</p>
@@ -22,9 +22,10 @@ import { LearningSession, problem } from '../session';
         <button type="submit" class="primary" [disabled]="busy()">Doğrula</button>
       </form>
     }
-    <p class="muted">maxöğren hesabını paketi alırken ya da öğretmenin seni eklediğinde oluşturursun.</p>
+    <p class="links"><a routerLink="/sifremi-unuttum">Şifremi unuttum</a></p>
+    <p class="muted">Hesabın yok mu? <a routerLink="/kayit">Kayıt ol</a>. maxkoç ya da Master Hızlı Okuma hesabın varsa aynı e-postayla kayıt olup ona maxöğren'i eklersin.</p>
   </section>`,
-  styles: [`.login{max-width:480px;margin:6vh auto}`]
+  styles: [`.login{max-width:480px;margin:6vh auto}.links{margin:12px 0 0}`]
 })
 export class LoginPage {
   private readonly session = inject(LearningSession);

@@ -14,6 +14,7 @@ const CORE_LEGAL_DOCUMENTS: { slug: string; title: string; description: string }
   { slug: 'coaching-terms', title: 'Koçluk kullanım koşulları', description: 'Yalnızca Koçluk servisi için kullanım koşulları.' },
   { slug: 'speed-reading-terms', title: 'Hızlı Okuma kullanım koşulları', description: 'Yalnızca Hızlı Okuma servisi için kullanım koşulları.' },
   { slug: 'course-management-terms', title: 'maxkampüs kullanım ve abonelik koşulları', description: 'maxkampus.com kaydında kabul edilen koşullar; destek erişimi maddesi burada. Yayımlanmadan maxkampüs kaydı açılmaz.' },
+  { slug: 'learning-terms', title: 'maxöğren kullanım koşulları', description: 'maxöğren kaydında kabul edilen koşullar. Yayımlanmadan maxöğren öğrenci kaydı açılmaz.' },
   { slug: 'coaching-newsletter-consent', title: 'Koçluk bülteni onay metni', description: 'Koçluk bülten kaydında gösterilen ve sürümü kanıtlanan onay bildirimi.' },
   { slug: 'speed-reading-newsletter-consent', title: 'Hızlı Okuma bülteni onay metni', description: 'Hızlı Okuma bülten kaydında gösterilen ve sürümü kanıtlanan onay bildirimi.' },
   { slug: 'maxkampus-newsletter-consent', title: 'maxkampüs bülteni onay metni', description: 'maxkampus.com bülten kaydında gösterilen ve sürümü kanıtlanan onay bildirimi. Yayımlanmadan maxkampüs bülten formu kapalı kalır.' },

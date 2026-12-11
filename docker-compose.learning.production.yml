@@ -79,6 +79,11 @@ services:
     networks:
       - edu-network
 
+  # 11.12.2026: verification, password-reset and sign-in links of maxöğren accounts open the student app (they went to maxkoc.com).
+  notification-service:
+    environment:
+      PublicApp__LearningBaseUrl: https://${MAXOGREN_HOST:-maxogren.com}
+
   # Identity waits for maxöğren's answer before it erases an account (L1.9), and its reCAPTCHA accepts the new host.
   identity-service:
     environment:

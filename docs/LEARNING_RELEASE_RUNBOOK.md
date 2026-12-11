@@ -66,6 +66,15 @@ maxöğren yayımlanmış içeriği okur. Bu yüzden içerik servisinin (docs/CO
    - Veli panelinde "maxöğren" sekmesi görünür.
    - Hesap silme zinciri Identity'de "Learning" yanıtını bekler.
 
+## Öğrenci kaydı (11.12.2026)
+- `maxogren…/kayit`: ad, soyad, e-posta, şifre ve üç onay (`kvkk`, `privacy`, `learning-terms`). Yeni hesap e-postasını
+  `/eposta-dogrula` bağlantısıyla doğrular; maxkoç ya da Hızlı Okuma hesabı aynı e-posta ve şifreyle maxöğren'e katılır.
+  `/sifremi-unuttum`, `/sifre-yenile` ve `/yasal/{slug}` de öğrenci uygulamasında.
+- **Kayıt açılmadan önce:** yönetim panelinde Yasal metinler → "maxöğren kullanım koşulları" (`learning-terms`) taslağı
+  oluşturulup hukuk incelemesinden sonra yayımlanır. Yayımlanmamışsa kayıt formu kapalı kalır.
+- E-posta bağlantıları `PublicApp__LearningBaseUrl` ile öğrenci uygulamasına gider (learning katmanı `https://${MAXOGREN_HOST}`
+  verir); notification-service bu katmanla yeniden oluşturulmalıdır.
+
 ## Çalışma yardımcısı (yapay zekâ)
 - maxöğren'deki "Çalışma yardımcısı", `.env` dosyasında `AI_SERVICE_URL` (örn. `http://ai-service:8080`) varsa açılır. Değer yoksa menüde hiç görünmez.
 - ai-service yayını ayrıdır: `docs/AI_RELEASE_RUNBOOK.md`. Kullanım alanı `learning.tutor` yalnız kendi sunucumuzdaki modelle çalışır; yerel model yoksa öğrenci "şu an kullanılamıyor" görür.

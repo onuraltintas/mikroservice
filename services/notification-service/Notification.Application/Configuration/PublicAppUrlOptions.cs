@@ -58,6 +58,23 @@ public sealed class PublicAppUrlOptions
     private bool IsSiteManagement(string? product) =>
         IsSiteManagementProduct(product) && IsValidBaseUrl(SiteManagementBaseUrl);
 
+    /// <summary>
+    /// maxöğren (11.12.2026): the student app, production https://maxogren.eduivme.com. Account e-mails of the "learning"
+    /// product (verification, password reset, sign-in) open its own pages. Empty: the product's links fall back to the
+    /// older behaviour.
+    /// </summary>
+    public string LearningBaseUrl { get; set; } = string.Empty;
+
+    /// <summary>maxöğren account pages (Turkish addresses, as on maxkampus.com).</summary>
+    public const string LearningVerificationPath = "/eposta-dogrula";
+    public const string LearningResetPath = "/sifre-yenile";
+    public const string LearningLoginPath = "/giris";
+
+    public static bool IsLearningProduct(string? product) =>
+        string.Equals(product, "learning", StringComparison.OrdinalIgnoreCase);
+
+    private bool IsLearning(string? product) => IsLearningProduct(product) && IsValidBaseUrl(LearningBaseUrl);
+
     /// <summary>Alan adı planı (18.11.2026): the staff portal of institution managers, e.g. https://kurum.eduivme.com/staff.
     /// Empty means <see cref="StaffPortalUrl"/>.</summary>
     public string InstitutionPortalUrl { get; set; } = string.Empty;
@@ -154,13 +171,15 @@ public sealed class PublicAppUrlOptions
     private static bool IsSpeedReadingProduct(string? role, string? product) => product?.ToLowerInvariant() switch
     {
         "coaching" => false,
+        // maxöğren students are "Student" too; their e-mails are maxöğren's, never Hızlı Okuma's (11.12.2026).
+        "learning" => false,
         "speed-reading" => true,
         _ => IsSpeedReadingRole(role)
     };
 
     /// <summary>Null (older message shape), "coaching" or "speed-reading".</summary>
     public static bool IsKnownProduct(string? product) =>
-        product is null || product.ToLowerInvariant() is "coaching" or "speed-reading" or "course-management" or "site-management";
+        product is null || product.ToLowerInvariant() is "coaching" or "speed-reading" or "course-management" or "site-management" or "learning";
 
     /// <summary>The admin-panel (Coaching site) page that reads <c>userId</c> and <c>token</c>.</summary>
     public const string CoachingEmailVerificationPath = "/auth/confirm-email";
@@ -187,6 +206,7 @@ public sealed class PublicAppUrlOptions
     {
         if (IsCourseManagement(product)) return CourseManagementBaseUrl.TrimEnd('/');
         if (IsSiteManagement(product)) return SiteManagementBaseUrl.TrimEnd('/');
+        if (IsLearning(product)) return LearningBaseUrl.TrimEnd('/');
         var candidate = IsManagementRole(role) && IsValidBaseUrl(AdminPanelUrl)
             ? AdminPanelUrl
             : IsSpeedReadingProduct(role, product) && IsValidBaseUrl(SpeedReadingBaseUrl)
@@ -213,6 +233,7 @@ public sealed class PublicAppUrlOptions
         var value = Uri.EscapeDataString(token);
         if (IsCourseManagement(product)) return $"{baseUrl}{CourseManagementVerificationPath}?userId={id}&token={value}";
         if (IsSiteManagement(product)) return $"{baseUrl}{SiteManagementVerificationPath}?userId={id}&token={value}";
+        if (IsLearning(product)) return $"{baseUrl}{LearningVerificationPath}?userId={id}&token={value}";
         // PR #111 second review H1: each site's own verification page; the Coaching site has no /auth/verify-email.
         return !IsManagementRole(role) && IsSpeedReadingProduct(role, product) && IsValidBaseUrl(SpeedReadingBaseUrl)
             ? $"{baseUrl}{SpeedReadingEmailVerificationPath}?token={value}&userId={id}"
@@ -229,6 +250,8 @@ public sealed class PublicAppUrlOptions
             return $"{baseUrl}{CourseManagementResetPath}?token={Uri.EscapeDataString(token)}&email={Uri.EscapeDataString(email)}";
         if (IsSiteManagement(product))
             return $"{baseUrl}{SiteManagementResetPath}?token={Uri.EscapeDataString(token)}&email={Uri.EscapeDataString(email)}";
+        if (IsLearning(product))
+            return $"{baseUrl}{LearningResetPath}?token={Uri.EscapeDataString(token)}&email={Uri.EscapeDataString(email)}";
         return $"{baseUrl}{PasswordResetPath}?token={Uri.EscapeDataString(token)}&email={Uri.EscapeDataString(email)}";
     }
 
@@ -245,7 +268,7 @@ public sealed class PublicAppUrlOptions
     public string BuildLoginLink(string? role = null) => BuildLoginLink(role, null);
 
     public string BuildLoginLink(string? role, string? product) =>
-        $"{ResolveBaseUrl(role, product)}{(IsCourseManagement(product) ? CourseManagementLoginPath : IsSiteManagement(product) ? SiteManagementLoginPath : "/auth/login")}";
+        $"{ResolveBaseUrl(role, product)}{(IsCourseManagement(product) ? CourseManagementLoginPath : IsSiteManagement(product) ? SiteManagementLoginPath : IsLearning(product) ? LearningLoginPath : "/auth/login")}";
 
     public static string GetApplicationName(string? role) =>
         GetApplicationName(role, null);
@@ -253,6 +276,7 @@ public sealed class PublicAppUrlOptions
     public static string GetApplicationName(string? role, string? product) =>
         string.Equals(product, "course-management", StringComparison.OrdinalIgnoreCase) ? "maxkampüs"
         : IsSiteManagementProduct(product) ? "OnAl Site Takip"
+        : IsLearningProduct(product) ? "maxöğren"
         : IsSpeedReadingProduct(role, product) ? "Master Hızlı Okuma" : IsLearnerRole(role) ? "maxkoç" : "eduivme";
 
     /// <summary>Brand decision 18.11.2026: Koçluk students and parents use maxkoç; teachers, institutions and managers eduivme.</summary>

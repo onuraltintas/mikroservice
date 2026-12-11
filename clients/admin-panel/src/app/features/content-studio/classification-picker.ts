@@ -251,11 +251,16 @@ export class ClassificationPickerComponent implements OnInit {
 
   readonly choices = computed(() => stageChoices(this.exams(), this.lessons()));
 
-  /** The exam the lessons are listed for: the first of the classification's exams, else the chosen lesson's. */
+  /**
+   * The exam the lessons are listed for: the first of the classification's exams, else the chosen lesson's. An older item
+   * whose lesson belongs to none of its exams (e.g. LGS with AYT Matematik, 11.12.2026 live test) follows its lesson, so
+   * the stage, exam and lesson boxes show what is saved instead of an empty lesson.
+   */
   readonly exam = computed(() => {
     const c = this.value();
-    if (c.examCodes.length) return c.examCodes[0];
     const lesson = this.lessons().find(l => l.id === c.lessonId);
+    if (lesson && !c.examCodes.includes(lesson.examCode ?? NO_EXAM)) return lesson.examCode ?? NO_EXAM;
+    if (c.examCodes.length) return c.examCodes[0];
     return lesson ? (lesson.examCode ?? NO_EXAM) : this.pickedExam();
   });
 

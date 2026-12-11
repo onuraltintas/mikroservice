@@ -18,7 +18,8 @@ public class DomainSplitLinkTests
         StaffPortalUrl = "https://ogretmen.eduivme.com/staff",
         InstitutionPortalUrl = "https://kurum.eduivme.com/staff/",
         AdminPanelUrl = "https://admin.eduivme.com",
-        CourseManagementBaseUrl = "https://maxkampus.com"
+        CourseManagementBaseUrl = "https://maxkampus.com",
+        LearningBaseUrl = "https://maxogren.eduivme.com"
     };
 
     // maxkampüs (19.11.2026): account e-mails of Kurs Yönetimi open maxkampus.com's own pages, whatever the role.
@@ -35,6 +36,21 @@ public class DomainSplitLinkTests
         // Without the address set, the old behaviour stays: management links open the admin panel.
         new PublicAppUrlOptions { BaseUrl = "https://maxkoc.com", AdminPanelUrl = "https://admin.eduivme.com" }
             .BuildLoginLink("CourseInstitutionOwner", "course-management").Should().Be("https://admin.eduivme.com/auth/login");
+    }
+
+    // maxöğren (11.12.2026): a maxöğren student's account e-mails open the student app, in maxöğren's name and templates.
+    [Fact]
+    public void LearningLinksOpenMaxogren()
+    {
+        var options = Production();
+        var id = Guid.NewGuid();
+        options.BuildEmailVerificationLink(id, "t", "Student", "learning").Should().Be($"https://maxogren.eduivme.com/eposta-dogrula?userId={id}&token=t");
+        options.BuildPasswordResetLink("t", "ogrenci@example.test", "Student", "learning").Should().StartWith("https://maxogren.eduivme.com/sifre-yenile?token=t&email=");
+        options.BuildLoginLink("Student", "learning").Should().Be("https://maxogren.eduivme.com/giris");
+        PublicAppUrlOptions.GetApplicationName("Student", "learning").Should().Be("maxöğren");
+        PublicAppUrlOptions.GetTemplateName("Auth_VerifyEmail", "Student", "learning").Should().Be("Auth_VerifyEmail");
+        PublicAppUrlOptions.ApplyBranding("Eduİvme hesabınız", "Student", "learning").Should().Be("maxöğren hesabınız");
+        PublicAppUrlOptions.IsKnownProduct("learning").Should().BeTrue();
     }
 
     [Fact]
