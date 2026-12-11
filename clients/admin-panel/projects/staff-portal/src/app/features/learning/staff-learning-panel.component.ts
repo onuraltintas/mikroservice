@@ -97,7 +97,7 @@ export function learningProblem(error: unknown, fallback = 'İşlem tamamlanamad
 
     @if (selected(); as c) {
       <div class="lp-card">
-        <div class="lp-actions"><h3>Ödevler</h3><span class="lp-space"></span><button type="button" class="lp-primary" (click)="startDraft()">Yeni ödev</button></div>
+        <div class="lp-actions"><h3>Ödevler</h3><span class="lp-space"></span><button type="button" (click)="refresh()" [disabled]="busy()">Yenile</button><button type="button" class="lp-primary" (click)="startDraft()">Yeni ödev</button></div>
         @if (assignmentTotal() || assignmentFiltered()) {
           <form class="lp-inline" role="search" aria-label="Ödevleri süz" (ngSubmit)="loadAssignments(1)">
             <label class="lp-field">Başlıkta ara<input type="search" name="assignmentSearch" maxlength="100" autocomplete="off" placeholder="Başlığın bir parçası"
@@ -218,6 +218,10 @@ export class StaffLearningPanelComponent {
 
   constructor() {
     this.loadClasses(); this.loadSeats();
+    // 11.12.2026 live test: a student who joined or handed in while the page was open showed up only after a reload.
+    const onReturn = () => { if (globalThis.document?.visibilityState === 'visible') this.refresh(); };
+    globalThis.document?.addEventListener('visibilitychange', onReturn);
+    this.destroyRef.onDestroy(() => globalThis.document?.removeEventListener('visibilitychange', onReturn));
     this.api.aiSetting().subscribe({ next: s => this.aiSettings.set(s.enabled ? s.institutions : []), error: () => this.aiSettings.set([]) });
   }
 
@@ -242,6 +246,17 @@ export class StaffLearningPanelComponent {
       const parts = (JSON.parse(json) as { parts?: Record<string, unknown> }).parts ?? {};
       return Object.values(parts).map(v => typeof v === 'string' ? v : JSON.stringify(v)).join(' · ');
     } catch { return json; }
+  }
+
+  /** Classes, the open class's students and the assignment page again, quietly (no error banner for a background read). */
+  refresh(): void {
+    this.api.classes().subscribe({ next: list => this.classes.set(list.filter(c => !c.archivedAt)), error: () => undefined });
+    const id = this.classId();
+    if (!id) return;
+    this.api.members(id).subscribe({ next: m => this.members.set(m), error: () => undefined });
+    this.loadAssignments(this.assignmentPage());
+    const open = this.report();
+    if (open) this.api.report(open.assignment.id).subscribe({ next: r => this.report.set(r), error: () => undefined });
   }
 
   loadClasses(): void {

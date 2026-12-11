@@ -70,6 +70,26 @@ public sealed class StudyService(LearningDbContext db, PackageItemAccess items, 
             tests.Sum(row => row.EmptyCount), lessons, tests.Take(20).Select(TestService.History).ToArray());
     }
 
+    /// <summary>
+    /// 11.12.2026 live test: a submitted test finishes its item, as a watched video or a finished activity does, so a practice
+    /// test counts toward the topic (it showed "1 / 3" after the test). The caller saves.
+    /// </summary>
+    internal async Task CompleteItemAsync(Guid studentId, Guid itemId, CancellationToken cancellationToken)
+    {
+        if (itemId == Guid.Empty || await items.FindAsync(studentId, itemId, cancellationToken) is not { } found) return;
+        var record = db.StudyRecords.Local.FirstOrDefault(row => row.StudentId == studentId && row.PackageItemId == itemId)
+            ?? await db.StudyRecords.FirstOrDefaultAsync(row => row.StudentId == studentId && row.PackageItemId == itemId, cancellationToken);
+        if (record is null)
+        {
+            record = StudyRecord.Open(studentId, itemId, found.Item.ContentId, found.TopicId, Now);
+            db.StudyRecords.Add(record);
+        }
+        record.Report(null, 0, completed: true, Now);
+        var progress = await ProgressAsync(studentId, found.TopicId, found.LessonId, cancellationToken);
+        if (progress.Status != TopicStatus.Completed && await CompletesTopicAsync(studentId, found, record, cancellationToken))
+            progress.Complete(Now);
+    }
+
     /// <summary>The student's progress row on the topic, made when they first study it.</summary>
     internal async Task<TopicProgress> ProgressAsync(Guid studentId, Guid topicId, Guid lessonId, CancellationToken cancellationToken)
     {

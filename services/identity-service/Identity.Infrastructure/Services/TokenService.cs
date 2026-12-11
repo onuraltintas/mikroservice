@@ -55,6 +55,10 @@ public class TokenService : ITokenService
                 new Claim(JwtRegisteredClaimNames.Iat, new DateTimeOffset(issuedAt).ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture), ClaimValueTypes.Integer64)
             };
 
+            // 11.12.2026 live test: the apps greet the person and a class list shows their name (maxöğren showed the e-mail).
+            if (!string.IsNullOrWhiteSpace(user.FirstName)) claims.Add(new Claim(JwtRegisteredClaimNames.GivenName, user.FirstName));
+            if (!string.IsNullOrWhiteSpace(user.LastName)) claims.Add(new Claim(JwtRegisteredClaimNames.FamilyName, user.LastName));
+
             if (product.HasValue)
             {
                 claims.Add(new Claim("platform_product", product.Value.ToRouteValue()));
