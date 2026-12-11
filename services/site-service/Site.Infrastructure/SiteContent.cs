@@ -190,7 +190,9 @@ public sealed class SiteContent(SiteDbContext db, TimeProvider clock)
 
     public async Task<MaxogrenHomeView> GetMaxogrenHomeAsync(CancellationToken cancellationToken)
     {
-        var entries = await Published(SiteRules.Maxogren).Where(item => SiteKinds.MaxogrenKinds.Contains(item.Kind)).ToListAsync(cancellationToken);
+        // An array, as on maxkampus.com: EF translates an array's Contains, not a set's.
+        var kinds = SiteKinds.MaxogrenKinds.ToArray();
+        var entries = await Published(SiteRules.Maxogren).Where(item => kinds.Contains(item.Kind)).ToListAsync(cancellationToken);
         return new MaxogrenHomeView(
             entries.Where(item => item.Kind == SiteKinds.Site).Select(Public).FirstOrDefault(),
             entries.Where(item => item.Kind == SiteKinds.Hero).Select(Public).FirstOrDefault(),
