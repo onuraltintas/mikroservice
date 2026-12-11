@@ -1,7 +1,7 @@
 import { Component, effect, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { QuestionPreviewComponent } from '../../../../../src/app/features/content-studio/question-preview';
-import { AnswerOutcome, LearningApi, TestResult, percentText } from '../learning-api';
+import { AnswerOutcome, LearningApi, ResultQuestion, TestResult, percentText } from '../learning-api';
 import { QuestionPlayerComponent } from '../question-player';
 import { problem } from '../session';
 
@@ -26,8 +26,8 @@ import { problem } from '../session';
               <span class="chip" [class.done]="q.outcome === 'Correct'" [class.warn]="q.outcome === 'Wrong' || q.outcome === 'Partial'">{{ outcome(q.outcome) }}</span></div>
             @if (q.solution) {
               <h3>Senin cevabın</h3>
-              <mo-question [value]="q.solution" [responses]="q.response?.parts ?? {}" [readonly]="true" [key]="'r' + q.index" />
-              <details><summary>Doğru cevap ve çözüm</summary><app-question-preview [value]="q.solution" [answers]="true" /></details>
+              <mo-question [value]="q.solution" [responses]="q.response?.parts ?? {}" [readonly]="true" [key]="'r' + q.index" [resolve]="resolverFor(q)" />
+              <details><summary>Doğru cevap ve çözüm</summary><app-question-preview [value]="q.solution" [answers]="true" [resolve]="resolverFor(q)" /></details>
             } @else { <p class="muted">Bu soru artık yayında değil.</p> }
           </section>
         }
@@ -44,8 +44,20 @@ export class ResultPage {
   readonly percent = percentText;
 
   constructor() {
-    effect(() => this.api.result(this.id()).subscribe({ next: r => this.result.set(r), error: e => this.error.set(problem(e, 'Sonuç yüklenemedi.')) }));
+    effect(() => this.api.result(this.id()).subscribe({ next: r => { this.resolvers.clear(); this.result.set(r); }, error: e => this.error.set(problem(e, 'Sonuç yüklenemedi.')) }));
   }
+
+  /** 11.12.2026 live test: the result showed the images' alternative text only; they come with the result now. */
+  resolverFor(question: ResultQuestion) {
+    let resolver = this.resolvers.get(question.index);
+    if (!resolver) {
+      const links = new Map((question.media ?? []).map(link => [link.assetId, link.url]));
+      resolver = (assetId: string) => links.has(assetId) ? Promise.resolve(links.get(assetId)!) : Promise.reject(new Error('missing'));
+      this.resolvers.set(question.index, resolver);
+    }
+    return resolver;
+  }
+  private readonly resolvers = new Map<number, (assetId: string) => Promise<string>>();
 
   net(value: number): string { return value.toLocaleString('tr-TR', { maximumFractionDigits: 2 }); }
   outcome(value: AnswerOutcome): string {

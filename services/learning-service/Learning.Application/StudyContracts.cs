@@ -22,8 +22,9 @@ public sealed record TestSessionView(Guid Id, Guid TopicId, Guid PackageItemId, 
 /// <param name="Response">The answer as the content service scores it: {"parts": {…}}; null clears it.</param>
 public sealed record AnswerRequest(JsonElement? Response, long? DurationMs, bool? Flagged);
 
+/// <param name="Media">11.12.2026 live test: the question's images, as in the test, so the result page shows them too.</param>
 public sealed record TestResultQuestion(int Index, Guid ContentId, int VersionNo, AnswerOutcome Outcome, double Score, double Max,
-    JsonElement? Response, JsonElement? Solution, bool Flagged);
+    JsonElement? Response, JsonElement? Solution, bool Flagged, IReadOnlyList<ContentMediaLink>? Media = null);
 
 public sealed record TestResultView(Guid Id, Guid TopicId, TestKind Kind, DateTime StartedAt, DateTime SubmittedAt, double Score, double Max,
     double Percent, int Correct, int Wrong, int Empty, double Net, bool NeedsManual, IReadOnlyList<TestResultQuestion> Questions);
