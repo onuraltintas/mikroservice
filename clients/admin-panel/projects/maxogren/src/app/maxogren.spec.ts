@@ -30,5 +30,7 @@ describe('maxöğren', () => {
     expect(percentText(null)).toBe('—');
     expect(minutesText(65)).toBe('1 sa 5 dk');
     expect(minutesText(12)).toBe('12 dk');
+    expect(minutesText(0)).toBe('0 dk');
+    expect(minutesText(null)).toBe('—');
   });
 });
