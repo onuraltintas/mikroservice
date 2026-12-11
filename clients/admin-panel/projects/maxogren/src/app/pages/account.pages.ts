@@ -1,117 +1,166 @@
 import { Component, OnInit, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
-import { problem } from '../session';
-import { LEARNING_LEGAL_SLUGS, LegalAcceptance, LegalPage, PASSWORD_RULE, SignUpApi, passwordLooksValid, problemCode } from '../signup-api';
+import { Router, RouterLink } from '@angular/router';
+import { AuthLayoutComponent } from '../account/auth-layout';
+import { GoogleButtonComponent, GoogleSignup } from '../account/google';
+import { LegalConsentComponent } from '../account/legal-consent';
+import { LearningSession, problem } from '../session';
+import { LegalAcceptance, LegalPage, PASSWORD_RULE, SignUpApi, passwordLooksValid, problemCode } from '../signup-api';
+import { googleProblem } from './login.page';
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+type Step = 0 | 1 | 2;
 
 /**
- * 11.12.2026: /kayit. A student opens a maxöğren account (name, e-mail, password, the three texts). A maxkoç or Hızlı Okuma
- * account joins with the same e-mail and its own password. A new account confirms its e-mail before signing in.
+ * 11.12.2026: /kayit as a three-step wizard in the sign-in frame: who you are (or Google), your password, the texts.
+ * A maxkoç or Hızlı Okuma account joins with the same e-mail and its own password (and its code with two-step sign-in).
+ * A new account confirms its e-mail; the link opens /eposta-dogrula, which sends the student on to sign in.
  */
 @Component({
-  selector: 'mo-register', standalone: true, imports: [FormsModule, RouterLink],
-  template: `<section class="account card reveal" aria-labelledby="register-title">
+  selector: 'mo-register', standalone: true, imports: [FormsModule, RouterLink, AuthLayoutComponent, GoogleButtonComponent, LegalConsentComponent],
+  template: `<mo-auth-layout headline="Üç adımda hesabın hazır." sub="Konu anlatımı, etkinlik ve test bir arada; öğretmeninin ödevleri tek listede.">
     @if (done(); as outcome) {
-      <h1 id="register-title">{{ outcome === 'sent' ? 'E-postanı doğrula' : 'Hesabın hazır' }}</h1>
+      <div class="ds-auth__heading"><h1 class="ds-auth__title">{{ outcome === 'sent' ? 'E-postanı doğrula' : 'Hesabın hazır' }}</h1></div>
       @if (outcome === 'sent') {
-        <p>{{ email }} adresine bir bağlantı gönderdik. Bağlantıya tıklayınca hesabın doğrulanır, sonra giriş yaparsın.</p>
-        <p class="muted">E-posta birkaç dakika içinde gelir. Gelmediyse istenmeyen e-posta klasörüne bak.</p>
-        @if (resent()) { <p class="ok" role="status">Bağlantı yeniden gönderildi.</p> }
-        @if (error()) { <p class="alert" role="alert">{{ error() }}</p> }
-        <button type="button" (click)="resend()" [disabled]="busy()">Bağlantıyı yeniden gönder</button>
+        <p>{{ email }} adresine bir bağlantı gönderdik. Bağlantıya tıklayınca hesabın doğrulanır ve giriş sayfasına geçersin.</p>
+        <ul class="mo-tips"><li>E-posta birkaç dakika içinde gelir.</li><li>Gelmediyse istenmeyen e-posta klasörüne bak.</li></ul>
+        @if (resent()) { <p class="mo-success" role="status">Bağlantı yeniden gönderildi.</p> }
+        @if (error()) { <p class="ds-alert" role="alert">{{ error() }}</p> }
+        <button type="button" class="ds-btn ds-btn--secondary" (click)="resend()" [disabled]="busy()">Bağlantıyı yeniden gönder</button>
+        <a class="ds-link" routerLink="/giris">Giriş sayfasına git</a>
       } @else {
         <p>Diğer eduivme hesabın maxöğren'e eklendi. Aynı e-posta ve şifreyle giriş yap.</p>
-        <a class="button primary" routerLink="/giris">Giriş yap</a>
+        <a class="ds-btn ds-btn--primary ds-btn--large ds-btn--block" routerLink="/giris">Giriş yap</a>
       }
     } @else {
-      <h1 id="register-title">maxöğren'e kayıt ol</h1>
-      <p class="lead">Konu anlatımları, etkinlikler ve testlerle çalışmaya başla.</p>
-      <form class="field" (ngSubmit)="submit()" novalidate>
-        <label>Adın<input name="firstName" autocomplete="given-name" maxlength="100" [(ngModel)]="firstName" [attr.aria-invalid]="!!errors()['firstName']"></label>
-        @if (errors()['firstName']; as e) { <p class="field-error">{{ e }}</p> }
-        <label>Soyadın<input name="lastName" autocomplete="family-name" maxlength="100" [(ngModel)]="lastName" [attr.aria-invalid]="!!errors()['lastName']"></label>
-        @if (errors()['lastName']; as e) { <p class="field-error">{{ e }}</p> }
-        <label>E-posta<input name="email" type="email" autocomplete="email" maxlength="254" [(ngModel)]="email" [attr.aria-invalid]="!!errors()['email']"></label>
-        @if (errors()['email']; as e) { <p class="field-error">{{ e }}</p> }
-        <label>Şifre<input name="password" type="password" autocomplete="new-password" [(ngModel)]="password" [attr.aria-invalid]="!!errors()['password']">
-          <small class="muted">{{ rule }} maxkoç ya da Master Hızlı Okuma hesabın varsa onun şifresini yaz.</small></label>
-        @if (errors()['password']; as e) { <p class="field-error">{{ e }}</p> }
-        <label>Şifre (tekrar)<input name="again" type="password" autocomplete="new-password" [(ngModel)]="again" [attr.aria-invalid]="!!errors()['again']"></label>
-        @if (errors()['again']; as e) { <p class="field-error">{{ e }}</p> }
-        @if (needsCode()) {
-          <label>Mevcut hesabının doğrulama kodu<input name="mfaCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" [(ngModel)]="mfaCode"></label>
+      <ol class="mo-steps" aria-label="Kayıt adımları">
+        @for (name of stepNames; track name; let i = $index) {
+          <li [attr.data-state]="i < step() ? 'done' : i === step() ? 'now' : 'next'" [attr.aria-current]="i === step() ? 'step' : null">
+            <span class="mo-steps__bar" aria-hidden="true"></span><span>{{ i + 1 }}. {{ name }}</span></li>
         }
-        <fieldset class="consents">
-          <legend>Onaylar</legend>
-          @if (legalError()) { <p class="alert" role="alert">{{ legalError() }}</p> }
-          @for (page of pages(); track page.slug) {
-            <label class="check"><input type="checkbox" [checked]="accepted.has(page.slug)" (change)="toggle(page, $any($event.target).checked)">
-              <span><a [routerLink]="['/yasal', page.slug]" target="_blank" rel="noopener">{{ page.title }}</a>
-                {{ page.slug === 'learning-terms' ? 'metnini kabul ediyorum.' : 'metnini okudum.' }}</span></label>
+      </ol>
+      <form class="ds-auth__form" (ngSubmit)="next()" novalidate>
+        @switch (step()) {
+          @case (0) {
+            <div class="ds-auth__heading"><h1 class="ds-auth__title">Hesabını aç</h1>
+              <p class="ds-auth__lead">maxkoç ya da Master Hızlı Okuma hesabın varsa aynı e-postayı yaz.</p></div>
+            <mo-google-button (token)="google($event)" />
+            <p class="ds-divider">ya da e-postayla</p>
+            <div class="ds-form-row">
+              <label class="ds-field"><span class="ds-field__label">Adın</span>
+                <input class="ds-input" name="firstName" autocomplete="given-name" maxlength="100" [(ngModel)]="firstName" [attr.aria-invalid]="!!errors()['firstName']"></label>
+              <label class="ds-field"><span class="ds-field__label">Soyadın</span>
+                <input class="ds-input" name="lastName" autocomplete="family-name" maxlength="100" [(ngModel)]="lastName" [attr.aria-invalid]="!!errors()['lastName']"></label>
+            </div>
+            @if (errors()['firstName'] || errors()['lastName']) { <p class="ds-field__error">{{ errors()['firstName'] || errors()['lastName'] }}</p> }
+            <label class="ds-field"><span class="ds-field__label">E-posta</span>
+              <input class="ds-input" name="email" type="email" autocomplete="email" maxlength="254" [(ngModel)]="email" [attr.aria-invalid]="!!errors()['email']"></label>
+            @if (errors()['email']; as e) { <p class="ds-field__error">{{ e }}</p> }
           }
-        </fieldset>
-        @if (errors()['legal']; as e) { <p class="field-error">{{ e }}</p> }
-        @if (error()) { <p class="alert" role="alert">{{ error() }}</p> }
-        <button type="submit" class="primary" [disabled]="busy() || !!legalError()">{{ busy() ? 'Hesap açılıyor…' : 'Hesabımı aç' }}</button>
+          @case (1) {
+            <div class="ds-auth__heading"><h1 class="ds-auth__title">Şifreni belirle</h1>
+              <p class="ds-auth__lead">Diğer eduivme hesabının e-postasını yazdıysan o hesabın şifresini yaz.</p></div>
+            <div class="ds-field"><label class="ds-field__label" for="register-password">Şifre</label>
+              <span class="ds-input-wrap">
+                <input class="ds-input" id="register-password" name="password" [type]="showPassword() ? 'text' : 'password'" autocomplete="new-password" [(ngModel)]="password" [attr.aria-invalid]="!!errors()['password']" aria-describedby="password-rule">
+                <button type="button" class="ds-input-action" (click)="showPassword.set(!showPassword())" [attr.aria-label]="showPassword() ? 'Şifreyi gizle' : 'Şifreyi göster'" [attr.aria-pressed]="showPassword()">
+                  <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2"></path>
+                    <circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"></circle>
+                    @if (showPassword()) { <path d="M4 4l16 16" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path> }</svg>
+                </button>
+              </span>
+              <span class="ds-field__hint" id="password-rule">{{ rule }}</span></div>
+            @if (errors()['password']; as e) { <p class="ds-field__error">{{ e }}</p> }
+            <label class="ds-field"><span class="ds-field__label">Şifre (tekrar)</span>
+              <input class="ds-input" name="again" [type]="showPassword() ? 'text' : 'password'" autocomplete="new-password" [(ngModel)]="again" [attr.aria-invalid]="!!errors()['again']"></label>
+            @if (errors()['again']; as e) { <p class="ds-field__error">{{ e }}</p> }
+          }
+          @case (2) {
+            <div class="ds-auth__heading"><h1 class="ds-auth__title">Son adım: onaylar</h1>
+              <p class="ds-auth__lead">Hesabını açınca e-postana bir bağlantı gelir; tıklayınca giriş sayfasına geçersin.</p></div>
+            <mo-legal-consent (accepted)="legal.set($event)" />
+            @if (needsCode()) {
+              <label class="ds-field"><span class="ds-field__label">Mevcut hesabının doğrulama kodu</span>
+                <input class="ds-input ds-input--code" name="mfaCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" [(ngModel)]="mfaCode"></label>
+            }
+            @if (errors()['legal']; as e) { <p class="ds-field__error">{{ e }}</p> }
+          }
+        }
+        @if (error()) { <p class="ds-alert" role="alert">{{ error() }}</p> }
+        <div class="mo-wizard-nav">
+          @if (step() > 0) { <button type="button" class="ds-btn ds-btn--secondary" (click)="back()">Geri</button> }
+          <button type="submit" class="ds-btn ds-btn--primary ds-btn--large" [disabled]="busy()">{{ step() < 2 ? 'Devam et' : busy() ? 'Hesap açılıyor' : 'Hesabımı aç' }}</button>
+        </div>
       </form>
-      <p class="muted">Hesabın var mı? <a routerLink="/giris">Giriş yap</a></p>
+      <div class="ds-auth__footer"><span>Hesabın var mı? <a class="ds-link" routerLink="/giris">Giriş yap</a></span></div>
     }
-  </section>`,
-  styles: [`.account{max-width:520px;margin:5vh auto}.consents{border:0;padding:0;margin:0;display:grid;gap:10px}.consents legend{font-weight:600;margin-bottom:6px}
-    .check{display:flex;gap:10px;align-items:flex-start;min-height:44px;line-height:1.5}.check input{flex:none;margin-top:4px;inline-size:18px;block-size:18px}
-    .field-error{color:var(--ds-danger);margin:-6px 0 0}small{display:block;font-weight:400;margin-top:4px}`]
+  </mo-auth-layout>`
 })
-export class RegisterPage implements OnInit {
+export class RegisterPage {
   private readonly api = inject(SignUpApi);
-  readonly pages = signal<LegalPage[]>([]);
-  readonly legalError = signal('');
+  private readonly session = inject(LearningSession);
+  private readonly googleSignup = inject(GoogleSignup);
+  private readonly router = inject(Router);
+  readonly stepNames = ['Hesabın', 'Şifren', 'Onaylar'];
+  readonly step = signal<Step>(0);
+  readonly legal = signal<LegalAcceptance[] | null>(null);
   readonly errors = signal<Record<string, string>>({});
   readonly error = signal('');
   readonly busy = signal(false);
   readonly needsCode = signal(false);
+  readonly showPassword = signal(false);
   readonly done = signal<'sent' | 'notRequired' | null>(null);
   readonly resent = signal(false);
   readonly rule = PASSWORD_RULE;
-  readonly accepted = new Set<string>();
   firstName = ''; lastName = ''; email = ''; password = ''; again = ''; mfaCode = '';
 
-  async ngOnInit(): Promise<void> {
-    try { this.pages.set(await Promise.all(LEARNING_LEGAL_SLUGS.map(slug => this.api.legal(slug)))); }
-    catch { this.legalError.set('Kayıt için gereken metinler şu an yüklenemedi, bu yüzden kayıt kapalı. Biraz sonra yeniden dene.'); }
-  }
-
-  toggle(page: LegalPage, on: boolean): void { if (on) this.accepted.add(page.slug); else this.accepted.delete(page.slug); }
-
-  private acceptances(): LegalAcceptance[] | null {
-    const pages = this.pages();
-    return pages.length === LEARNING_LEGAL_SLUGS.length && pages.every(page => this.accepted.has(page.slug))
-      ? pages.map(page => ({ slug: page.slug, version: page.version })) : null;
-  }
-
-  async submit(): Promise<void> {
+  /** Each step checks its own fields; the last one opens the account. */
+  async next(): Promise<void> {
     const errors: Record<string, string> = {};
-    if (!this.firstName.trim()) errors['firstName'] = 'Adını yaz.';
-    if (!this.lastName.trim()) errors['lastName'] = 'Soyadını yaz.';
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(this.email.trim())) errors['email'] = 'Geçerli bir e-posta adresi yaz.';
-    if (!this.password) errors['password'] = 'Şifreni yaz.';
-    else if (this.password !== this.again) errors['again'] = 'İki şifre aynı değil; ikinci kutuya aynı şifreyi yaz.';
-    const legal = this.acceptances();
-    if (!legal) errors['legal'] = 'Devam etmek için metinleri okuyup onayla.';
-    this.errors.set(errors); this.error.set('');
+    this.error.set('');
+    if (this.step() === 0) {
+      if (!this.firstName.trim()) errors['firstName'] = 'Adını yaz.';
+      else if (!this.lastName.trim()) errors['lastName'] = 'Soyadını yaz.';
+      if (!EMAIL.test(this.email.trim())) errors['email'] = 'Geçerli bir e-posta adresi yaz.';
+    } else if (this.step() === 1) {
+      if (!this.password) errors['password'] = 'Şifreni yaz.';
+      else if (this.password !== this.again) errors['again'] = 'İki şifre aynı değil; ikinci kutuya aynı şifreyi yaz.';
+    } else if (!this.legal()) errors['legal'] = 'Devam etmek için metinleri okuyup onayla.';
+    this.errors.set(errors);
     if (Object.keys(errors).length) return;
+    if (this.step() < 2) { this.step.set((this.step() + 1) as Step); return; }
+    await this.submit();
+  }
+
+  back(): void { this.errors.set({}); this.error.set(''); this.step.set(Math.max(0, this.step() - 1) as Step); }
+
+  private async submit(): Promise<void> {
     this.busy.set(true);
     try {
       const outcome = await this.api.register({ firstName: this.firstName.trim(), lastName: this.lastName.trim(), email: this.email.trim(),
-        password: this.password, legalAcceptances: legal!, mfaCode: this.needsCode() ? this.mfaCode.trim() : null });
+        password: this.password, legalAcceptances: this.legal()!, mfaCode: this.needsCode() ? this.mfaCode.trim() : null });
       this.password = ''; this.again = '';
       this.done.set(outcome.verificationEmail);
     } catch (error) {
       const code = problemCode(error);
       if (code === 'Auth.ExistingAccountMfaRequired') this.needsCode.set(true);
-      this.error.set(code === 'Identity.UserExists'
-        ? 'Bu e-postayla maxöğren hesabın var. Giriş yap; şifreni hatırlamıyorsan yenile.'
-        : problem(error, passwordLooksValid(this.password) ? 'Hesap açılamadı. Bilgilerini denetleyip yeniden dene.' : PASSWORD_RULE));
+      if (code === 'Identity.UserExists') this.error.set('Bu e-postayla maxöğren hesabın var. Giriş yap; şifreni hatırlamıyorsan yenile.');
+      else if (!passwordLooksValid(this.password) && code !== 'Auth.ExistingAccountMfaRequired') {
+        // A new account's password breaks the rule: back to that step with the rule next to the field.
+        this.step.set(1); this.errors.set({ password: PASSWORD_RULE }); this.error.set(problem(error, ''));
+      } else this.error.set(problem(error, 'Hesap açılamadı. Bilgilerini denetleyip yeniden dene.'));
     } finally { this.busy.set(false); }
+  }
+
+  async google(idToken: string): Promise<void> {
+    this.busy.set(true); this.error.set('');
+    try {
+      const answer = await this.session.google(idToken);
+      if (answer.registrationToken) { this.googleSignup.start(answer.registrationToken); await this.router.navigateByUrl('/kayit/google'); return; }
+      // An existing maxöğren account: signed in (or its two-step code is asked on the sign-in page).
+      await this.router.navigateByUrl(answer.requiresMfa ? '/giris' : '/');
+    } catch (error) { this.error.set(googleProblem(error)); }
+    finally { this.busy.set(false); }
   }
 
   async resend(): Promise<void> {
@@ -122,61 +171,125 @@ export class RegisterPage implements OnInit {
   }
 }
 
-/** /eposta-dogrula?userId=&token=: the link of the verification e-mail; then sign-in. */
+/** /kayit/google: after Google, a new account accepts the texts; Identity creates nothing before this step. */
 @Component({
-  selector: 'mo-verify', standalone: true, imports: [RouterLink],
-  template: `<section class="account card reveal" aria-labelledby="verify-title">
-    <h1 id="verify-title">E-posta doğrulama</h1>
+  selector: 'mo-google-finish', standalone: true, imports: [FormsModule, RouterLink, AuthLayoutComponent, LegalConsentComponent],
+  template: `<mo-auth-layout headline="Neredeyse hazır." sub="Adın ve e-postan Google'dan gelir; metinleri onaylaman yeter.">
+    <div class="ds-auth__heading"><h1 class="ds-auth__title">Kaydını tamamla</h1>
+      <p class="ds-auth__lead">Google hesabınla devam ediyorsun.</p></div>
+    @if (!token()) {
+      <p class="ds-alert" role="alert">Kayıt işleminin süresi doldu. <a class="ds-link" routerLink="/kayit">Kayıt sayfasına dönüp</a> Google ile yeniden devam et.</p>
+    } @else {
+      <form class="ds-auth__form" (ngSubmit)="submit()" novalidate>
+        <mo-legal-consent (accepted)="legal.set($event)" />
+        @if (error()) { <p class="ds-alert" role="alert">{{ error() }}</p> }
+        <button class="ds-btn ds-btn--primary ds-btn--large ds-btn--block" type="submit" [disabled]="busy()">{{ busy() ? 'Hesap açılıyor' : 'Hesabımı aç' }}</button>
+      </form>
+    }
+  </mo-auth-layout>`
+})
+export class GoogleFinishPage implements OnInit {
+  private readonly session = inject(LearningSession);
+  private readonly signup = inject(GoogleSignup);
+  private readonly router = inject(Router);
+  readonly token = signal<string | null>(null);
+  readonly legal = signal<LegalAcceptance[] | null>(null);
+  readonly busy = signal(false);
+  readonly error = signal('');
+
+  ngOnInit(): void { this.token.set(this.signup.token()); }
+
+  async submit(): Promise<void> {
+    if (!this.legal()) { this.error.set('Devam etmek için metinleri okuyup onayla.'); return; }
+    this.busy.set(true); this.error.set('');
+    try {
+      const answer = await this.session.completeGoogle(this.token()!, this.legal()!);
+      this.signup.clear();
+      await this.router.navigateByUrl(answer.requiresMfa ? '/giris' : '/');
+    } catch (error) {
+      if (problemCode(error) === 'Auth.GoogleRegistrationExpired') { this.signup.clear(); this.token.set(null); }
+      this.error.set(problem(error, 'Hesap açılamadı. Yeniden dene.'));
+    } finally { this.busy.set(false); }
+  }
+}
+
+/** /eposta-dogrula?userId=&token=: the link of the verification e-mail; then on to sign in, or a new link. */
+@Component({
+  selector: 'mo-verify', standalone: true, imports: [FormsModule, RouterLink, AuthLayoutComponent],
+  template: `<mo-auth-layout headline="Bir adım kaldı." sub="E-postanı doğruladıktan sonra çalışmaya başlarsın.">
+    <div class="ds-auth__heading"><h1 class="ds-auth__title">E-posta doğrulama</h1></div>
     @if (state() === 'working') { <p role="status">Doğrulanıyor…</p> }
     @else if (state() === 'ok') {
-      <p class="ok" role="status">{{ already() ? 'Adresin daha önce doğrulanmış.' : 'E-posta adresin doğrulandı.' }} Artık giriş yapabilirsin.</p>
-      <a class="button primary" routerLink="/giris">Giriş yap</a>
+      <p class="mo-success" role="status">{{ already() ? 'Adresin daha önce doğrulanmış.' : 'E-posta adresin doğrulandı.' }} Şimdi giriş yapabilirsin.</p>
+      <a class="ds-btn ds-btn--primary ds-btn--large ds-btn--block" routerLink="/giris">Giriş yap</a>
     } @else {
-      <p class="alert" role="alert">{{ message() }}</p>
-      <a routerLink="/kayit">Kayıt sayfasından yeni bağlantı iste</a>
+      <p class="ds-alert" role="alert">{{ message() }}</p>
+      @if (resent()) { <p class="mo-success" role="status">Bu adrese kayıtlı ve doğrulanmamış bir hesap varsa yeni bağlantı birkaç dakika içinde gelir.</p> }
+      @else {
+        <form class="ds-auth__form" (ngSubmit)="resend()" novalidate>
+          <label class="ds-field"><span class="ds-field__label">E-posta</span>
+            <input class="ds-input" type="email" name="email" autocomplete="email" [(ngModel)]="email"></label>
+          @if (error()) { <p class="ds-field__error">{{ error() }}</p> }
+          <button type="submit" class="ds-btn ds-btn--primary ds-btn--block" [disabled]="busy()">Yeni bağlantı gönder</button>
+        </form>
+      }
+      <a class="ds-link" routerLink="/giris">Giriş sayfasına git</a>
     }
-  </section>`,
-  styles: [`.account{max-width:520px;margin:5vh auto;display:grid;gap:14px}`]
+  </mo-auth-layout>`
 })
 export class VerifyEmailPage implements OnInit {
   private readonly api = inject(SignUpApi);
+  private readonly router = inject(Router);
   readonly userId = input<string | undefined>();
   readonly token = input<string | undefined>();
   readonly state = signal<'working' | 'ok' | 'failed'>('working');
   readonly already = signal(false);
   readonly message = signal('');
+  readonly resent = signal(false);
+  readonly busy = signal(false);
+  readonly error = signal('');
+  email = '';
 
   async ngOnInit(): Promise<void> {
-    if (!this.userId() || !this.token()) { this.message.set('Bağlantı eksik ya da bozuk.'); this.state.set('failed'); return; }
+    if (!this.userId() || !this.token()) { this.message.set('Bağlantı eksik ya da bozuk. E-postanı yaz, yeni bağlantı gönderelim.'); this.state.set('failed'); return; }
     try {
       this.already.set((await this.api.confirmEmail(this.userId()!, this.token()!)).status === 'alreadyConfirmed');
       this.state.set('ok');
+      // As on the other products: after a moment, on to sign in.
+      setTimeout(() => { if (this.router.url.startsWith('/eposta-dogrula')) void this.router.navigateByUrl('/giris'); }, 4000);
     } catch (error) {
       this.message.set(problemCode(error) === 'User.TokenExpired'
-        ? 'Bağlantının süresi dolmuş. Yeni bir doğrulama bağlantısı iste.' : problem(error, 'Bağlantı geçersiz ya da süresi dolmuş.'));
+        ? 'Bağlantının süresi dolmuş. E-postanı yaz, yenisini gönderelim.' : problem(error, 'Bağlantı geçersiz ya da süresi dolmuş. E-postanı yaz, yenisini gönderelim.'));
       this.state.set('failed');
     }
+  }
+
+  async resend(): Promise<void> {
+    if (!EMAIL.test(this.email.trim())) { this.error.set('Geçerli bir e-posta adresi yaz.'); return; }
+    this.busy.set(true); this.error.set('');
+    try { await this.api.resendVerification(this.email.trim()); this.resent.set(true); }
+    catch (error) { this.error.set(problem(error, 'Bağlantı gönderilemedi. Biraz sonra yeniden dene.')); }
+    finally { this.busy.set(false); }
   }
 }
 
 /** /sifremi-unuttum: a reset link to the address (the answer is the same whether the account exists or not). */
 @Component({
-  selector: 'mo-forgot', standalone: true, imports: [FormsModule, RouterLink],
-  template: `<section class="account card reveal" aria-labelledby="forgot-title">
-    <h1 id="forgot-title">Şifremi unuttum</h1>
-    <p class="lead">Hesabının e-posta adresini yaz; şifre yenileme bağlantısı gönderelim.</p>
+  selector: 'mo-forgot', standalone: true, imports: [FormsModule, RouterLink, AuthLayoutComponent],
+  template: `<mo-auth-layout headline="Şifreni yenileyelim." sub="E-postana bir bağlantı gönderiyoruz; yeni şifreni oradan belirlersin.">
+    <div class="ds-auth__heading"><h1 class="ds-auth__title">Şifremi unuttum</h1>
+      <p class="ds-auth__lead">Hesabının e-posta adresini yaz; şifre yenileme bağlantısı gönderelim.</p></div>
     @if (sent()) {
-      <p class="ok" role="status">Bu adrese kayıtlı bir hesap varsa bağlantı birkaç dakika içinde gelir. Gelmediyse istenmeyen e-posta klasörüne bak.</p>
+      <p class="mo-success" role="status">Bu adrese kayıtlı bir hesap varsa bağlantı birkaç dakika içinde gelir. Gelmediyse istenmeyen e-posta klasörüne bak.</p>
     } @else {
-      <form class="field" (ngSubmit)="send()">
-        <label>E-posta<input name="email" type="email" autocomplete="email" [(ngModel)]="email"></label>
-        @if (error()) { <p class="alert" role="alert">{{ error() }}</p> }
-        <button type="submit" class="primary" [disabled]="busy()">Bağlantı gönder</button>
+      <form class="ds-auth__form" (ngSubmit)="send()" novalidate>
+        <label class="ds-field"><span class="ds-field__label">E-posta</span><input class="ds-input" name="email" type="email" autocomplete="email" [(ngModel)]="email"></label>
+        @if (error()) { <p class="ds-alert" role="alert">{{ error() }}</p> }
+        <button type="submit" class="ds-btn ds-btn--primary ds-btn--large ds-btn--block" [disabled]="busy()">Bağlantı gönder</button>
       </form>
     }
-    <p><a routerLink="/giris">Girişe dön</a></p>
-  </section>`,
-  styles: [`.account{max-width:520px;margin:5vh auto}`]
+    <div class="ds-auth__footer"><span><a class="ds-link" routerLink="/giris">Girişe dön</a></span></div>
+  </mo-auth-layout>`
 })
 export class ForgotPasswordPage {
   private readonly api = inject(SignUpApi);
@@ -185,7 +298,7 @@ export class ForgotPasswordPage {
   readonly error = signal('');
   email = '';
   async send(): Promise<void> {
-    if (!this.email.includes('@')) { this.error.set('Geçerli bir e-posta adresi yaz.'); return; }
+    if (!EMAIL.test(this.email.trim())) { this.error.set('Geçerli bir e-posta adresi yaz.'); return; }
     this.busy.set(true); this.error.set('');
     try { await this.api.forgotPassword(this.email.trim()); this.sent.set(true); }
     catch (error) { this.error.set(problem(error, 'Bağlantı gönderilemedi. Biraz sonra yeniden dene.')); }
@@ -195,25 +308,25 @@ export class ForgotPasswordPage {
 
 /** /sifre-yenile?token=&email=: the link of the reset e-mail. */
 @Component({
-  selector: 'mo-reset', standalone: true, imports: [FormsModule, RouterLink],
-  template: `<section class="account card reveal" aria-labelledby="reset-title">
-    <h1 id="reset-title">Yeni şifre belirle</h1>
-    @if (email()) { <p class="lead">{{ email() }} hesabı için.</p> }
+  selector: 'mo-reset', standalone: true, imports: [FormsModule, RouterLink, AuthLayoutComponent],
+  template: `<mo-auth-layout headline="Yeni şifren, yeni başlangıç." sub="Şifreni belirledikten sonra hemen giriş yapabilirsin.">
+    <div class="ds-auth__heading"><h1 class="ds-auth__title">Yeni şifre belirle</h1>
+      @if (email()) { <p class="ds-auth__lead">{{ email() }} hesabı için.</p> }</div>
     @if (done()) {
-      <p class="ok" role="status">Şifren yenilendi. Yeni şifrenle giriş yapabilirsin.</p>
-      <a class="button primary" routerLink="/giris">Giriş yap</a>
+      <p class="mo-success" role="status">Şifren yenilendi. Yeni şifrenle giriş yapabilirsin.</p>
+      <a class="ds-btn ds-btn--primary ds-btn--large ds-btn--block" routerLink="/giris">Giriş yap</a>
     } @else if (!token() || !email()) {
-      <p class="alert" role="alert">Bağlantı eksik ya da bozuk. <a routerLink="/sifremi-unuttum">Yeni bir bağlantı iste</a>.</p>
+      <p class="ds-alert" role="alert">Bağlantı eksik ya da bozuk. <a class="ds-link" routerLink="/sifremi-unuttum">Yeni bir bağlantı iste</a>.</p>
     } @else {
-      <form class="field" (ngSubmit)="save()">
-        <label>Yeni şifre<input name="password" type="password" autocomplete="new-password" [(ngModel)]="password"><small class="muted">{{ rule }}</small></label>
-        <label>Yeni şifre (tekrar)<input name="again" type="password" autocomplete="new-password" [(ngModel)]="again"></label>
-        @if (error()) { <p class="alert" role="alert">{{ error() }} @if (expired()) { <a routerLink="/sifremi-unuttum">Yeni bağlantı iste</a> }</p> }
-        <button type="submit" class="primary" [disabled]="busy()">Şifreyi kaydet</button>
+      <form class="ds-auth__form" (ngSubmit)="save()" novalidate>
+        <label class="ds-field"><span class="ds-field__label">Yeni şifre</span>
+          <input class="ds-input" name="password" type="password" autocomplete="new-password" [(ngModel)]="password"><span class="ds-field__hint">{{ rule }}</span></label>
+        <label class="ds-field"><span class="ds-field__label">Yeni şifre (tekrar)</span><input class="ds-input" name="again" type="password" autocomplete="new-password" [(ngModel)]="again"></label>
+        @if (error()) { <p class="ds-alert" role="alert">{{ error() }} @if (expired()) { <a class="ds-link" routerLink="/sifremi-unuttum">Yeni bağlantı iste</a> }</p> }
+        <button type="submit" class="ds-btn ds-btn--primary ds-btn--large ds-btn--block" [disabled]="busy()">Şifreyi kaydet</button>
       </form>
     }
-  </section>`,
-  styles: [`.account{max-width:520px;margin:5vh auto}small{display:block;font-weight:400;margin-top:4px}`]
+  </mo-auth-layout>`
 })
 export class ResetPasswordPage {
   private readonly api = inject(SignUpApi);
@@ -241,14 +354,14 @@ export class ResetPasswordPage {
 /** /yasal/:slug: a published legal text (the sign-up links here). */
 @Component({
   selector: 'mo-legal', standalone: true,
-  template: `<article class="account card reveal" aria-labelledby="legal-title">
+  template: `<main class="legal-main"><article class="account card reveal" aria-labelledby="legal-title">
     @if (page(); as p) {
       <h1 id="legal-title">{{ p.title }}</h1>
       <p class="muted">Sürüm {{ p.version }}</p>
       @for (part of paragraphs(); track $index) { <p class="text">{{ part }}</p> }
     } @else if (error()) { <h1 id="legal-title">Metin bulunamadı</h1><p class="alert" role="alert">{{ error() }}</p> }
     @else { <p role="status">Yükleniyor…</p> }
-  </article>`,
+  </article></main>`,
   styles: [`.account{max-width:760px;margin:4vh auto}.text{white-space:pre-line;line-height:1.65}`]
 })
 export class LegalPageView implements OnInit {

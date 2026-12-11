@@ -173,7 +173,7 @@ test('a student signs in, studies a topic, takes its test and sees the result an
   await withApp(async (page, base, state) => {
     await page.goto(`${base}/ders/l1`);
     await page.waitForURL(/\/giris\?donus=%2Fders%2Fl1/);
-    await page.locator('h1', { hasText: "maxöğren'e giriş yap" }).waitFor();
+    await page.locator('h1', { hasText: 'Giriş yap' }).waitFor();
     await axe(page, 'giriş');
     await page.locator('input[name=email]').fill('ogrenci@example.test');
     await page.locator('input[name=password]').fill('gizli-sifre');

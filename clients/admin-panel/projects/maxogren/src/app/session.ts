@@ -5,7 +5,11 @@ import { catchError, firstValueFrom, from, switchMap, throwError } from 'rxjs';
 import { environment } from '../environments/environment';
 
 /** What Identity answers on sign-in and refresh. */
-export interface SessionAnswer { accessToken?: string; requiresMfa?: boolean; mfaEnrollmentRequired?: boolean; mfaChallengeToken?: string }
+export interface SessionAnswer {
+  accessToken?: string; requiresMfa?: boolean; mfaEnrollmentRequired?: boolean; mfaChallengeToken?: string; recoveryCodes?: string[];
+  /** Google: a new account, or one without maxöğren, finishes on /kayit/google with this token (5 minutes). */
+  registrationToken?: string; requiresLegalAcceptance?: boolean;
+}
 
 interface Recaptcha { ready(callback: () => void): void; execute(siteKey: string, options: { action: string }): Promise<string> }
 
@@ -46,16 +50,47 @@ export class LearningSession {
     return claims && claims.exp * 1000 > Date.now() + 15_000 ? this.token() : '';
   }
 
-  async login(email: string, password: string): Promise<SessionAnswer> {
+  async login(email: string, password: string, rememberMe = true): Promise<SessionAnswer> {
     const captcha = await this.captchaToken('auth_login');
-    const answer = await firstValueFrom(this.http.post<SessionAnswer>(`${AUTH}learning/login`, { email, password, rememberMe: true },
+    const answer = await firstValueFrom(this.http.post<SessionAnswer>(`${AUTH}learning/login`, { email, password, rememberMe },
       { withCredentials: true, headers: captcha ? { 'X-Auth-Recaptcha-Token': captcha } : {} }));
     if (!answer.requiresMfa) this.apply(answer);
     return answer;
   }
 
-  async verifyMfa(challengeToken: string, code: string): Promise<void> {
-    this.apply(await firstValueFrom(this.http.post<SessionAnswer>(`${AUTH}mfa/verify`, { challengeToken, code }, { withCredentials: true })));
+  /** Google's ID token; a new account answers with a registration token instead of a session. */
+  async google(idToken: string): Promise<SessionAnswer> {
+    const captcha = await this.captchaToken('auth_login');
+    const answer = await firstValueFrom(this.http.post<SessionAnswer>(`${AUTH}learning/google`, { idToken },
+      { withCredentials: true, headers: captcha ? { 'X-Auth-Recaptcha-Token': captcha } : {} }));
+    if (!answer.requiresMfa && !answer.registrationToken) this.apply(answer);
+    return answer;
+  }
+
+  /** /kayit/google: the texts are accepted, Identity opens the account and signs in. */
+  async completeGoogle(registrationToken: string, legalAcceptances: { slug: string; version: number }[]): Promise<SessionAnswer> {
+    const captcha = await this.captchaToken('auth_register');
+    const answer = await firstValueFrom(this.http.post<SessionAnswer>(`${AUTH}learning/google-register-complete`, { registrationToken, legalAcceptances },
+      { withCredentials: true, headers: captcha ? { 'X-Auth-Recaptcha-Token': captcha } : {} }));
+    if (!answer.requiresMfa) this.apply(answer);
+    return answer;
+  }
+
+  /** The six-digit code of the authenticator app, or one recovery code. */
+  async verifyMfa(challengeToken: string, code: string | null, recoveryCode: string | null = null): Promise<void> {
+    this.apply(await firstValueFrom(this.http.post<SessionAnswer>(`${AUTH}mfa/verify`, { challengeToken, code, recoveryCode }, { withCredentials: true })));
+  }
+
+  /** An account whose role requires two-step sign-in sets it up before its first session. */
+  startMfaSetup(challengeToken: string): Promise<{ secret: string; otpAuthUri: string; setupToken: string }> {
+    return firstValueFrom(this.http.post<{ secret: string; otpAuthUri: string; setupToken: string }>(`${AUTH}mfa/setup`, { challengeToken }));
+  }
+
+  /** Turns two-step sign-in on and opens the session; answers the one-time recovery codes. */
+  async enableMfa(challengeToken: string, setupToken: string, code: string): Promise<string[]> {
+    const answer = await firstValueFrom(this.http.post<SessionAnswer>(`${AUTH}mfa/enable`, { challengeToken, setupToken, code }, { withCredentials: true }));
+    this.apply(answer);
+    return answer.recoveryCodes ?? [];
   }
 
   /** One refresh at a time; false when there is no session to renew. */

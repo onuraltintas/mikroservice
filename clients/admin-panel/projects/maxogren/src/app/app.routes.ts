@@ -5,6 +5,7 @@ export const routes: Routes = [
   { path: 'giris', title: 'Giriş · maxöğren', loadComponent: () => import('./pages/login.page').then(m => m.LoginPage) },
   // 11.12.2026: the student opens an account here, as on maxkoç and Hızlı Okuma.
   { path: 'kayit', title: 'Kayıt · maxöğren', loadComponent: () => import('./pages/account.pages').then(m => m.RegisterPage) },
+  { path: 'kayit/google', title: 'Kaydını tamamla · maxöğren', loadComponent: () => import('./pages/account.pages').then(m => m.GoogleFinishPage) },
   { path: 'eposta-dogrula', title: 'E-posta doğrulama · maxöğren', loadComponent: () => import('./pages/account.pages').then(m => m.VerifyEmailPage) },
   { path: 'sifremi-unuttum', title: 'Şifremi unuttum · maxöğren', loadComponent: () => import('./pages/account.pages').then(m => m.ForgotPasswordPage) },
   { path: 'sifre-yenile', title: 'Yeni şifre · maxöğren', loadComponent: () => import('./pages/account.pages').then(m => m.ResetPasswordPage) },
