@@ -1,5 +1,6 @@
 // maxöğren (ADR-004): çivit ve mercan; renkler yalnız --ds-* değişkenlerinden (data-brand="maxogren" <html> üstünde).
 @use '../../../../shared/styles/design-tokens';
+@use '../../../../shared/styles/design-components';
 
 // 11.12.2026 design ("maxöğren tasarım önerisi"): lavender page, dark indigo menu, coloured tiles. Tokens only, no raw hex in components.
 [data-brand='maxogren'] {
@@ -134,7 +135,49 @@ label { display: grid; gap: 6px; font-weight: 500; }
   font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; background: var(--ds-accent); color: var(--ds-on-accent); }
 .tabbar { display: none; }
 .scrim { position: fixed; inset: 0; z-index: 39; background: rgba(25, 26, 46, 0.45); }
-main.bare { max-width: none; padding: 0; }
+.bare { flex: 1; display: flex; flex-direction: column; outline: none; }
+
+// 11.12.2026: sign-in and sign-up in the shared ds-auth frame (as maxkampüs, maxkoç): lavender side, the "i" mark, a sample week.
+.mo-auth { --mo-auth-visual: #DCD8FA; --mo-auth-glow-a: #C9C4FF; --mo-auth-glow-b: #FFC6BE; --mo-auth-stem: #B9B3F5; }
+html.dark .mo-auth { --mo-auth-visual: #1A1840; --mo-auth-glow-a: #2E2A7A; --mo-auth-glow-b: #5A2A33; --mo-auth-stem: #3A3690; }
+.mo-auth .ds-auth__visual { background: var(--mo-auth-visual); }
+.mo-auth__glow { position: absolute !important; border-radius: 50%; filter: blur(60px); opacity: .7; pointer-events: none; }
+.mo-auth__glow--a { width: 420px; height: 420px; right: -120px; top: -80px; background: var(--mo-auth-glow-a); }
+.mo-auth__glow--b { width: 320px; height: 320px; left: -100px; bottom: -60px; background: var(--mo-auth-glow-b); opacity: .75; }
+.mo-auth__mark { position: absolute !important; width: clamp(150px, 15vw, 220px); }
+.mo-auth .ds-auth-mark__stem { fill: var(--mo-auth-stem); opacity: 1; }
+.mo-auth .ds-auth-mark__arc { stroke: var(--ds-primary); opacity: 1; }
+.mo-auth__sample { gap: 12px; }
+.mo-auth__sample-top { display: flex; justify-content: space-between; }
+.mo-auth__sample-top span, .mo-auth__value { color: var(--ds-muted); font-size: 14px; }
+.mo-auth__row { display: flex; align-items: center; gap: 10px; }
+.mo-auth__tag { padding: 2px 8px; border-radius: 6px; font-size: 13px; font-weight: 600; min-width: 84px; }
+.mo-auth__tag[data-tone='math'] { background: var(--ds-math-bg); color: var(--ds-math-fg); }
+.mo-auth__tag[data-tone='science'] { background: var(--ds-science-bg); color: var(--ds-science-fg); }
+.mo-auth__tag[data-tone='turkish'] { background: var(--ds-turkish-bg); color: var(--ds-turkish-fg); }
+.mo-auth__track { flex: 1; height: 8px; border-radius: 4px; background: var(--ds-line); overflow: hidden; }
+.mo-auth__fill { display: block; height: 100%; background: var(--ds-primary); transform-origin: left; animation: ds-auth-fill .9s cubic-bezier(.22, 1, .36, 1) .8s both; }
+.mo-auth__fill--low { background: var(--ds-accent); }
+.mo-auth__logo-bg { fill: var(--ds-primary); } .mo-auth__logo-stem { fill: var(--ds-on-primary); } .mo-auth__logo-dot { fill: var(--ds-accent); }
+html.dark .mo-auth__logo-bg { fill: var(--mo-hero); } html.dark .mo-auth__logo-stem { fill: var(--mo-on-hero); }
+// The app's plain controls must not leak into the shared auth controls.
+.mo-auth .ds-check input { min-height: 0; padding: 0; }
+.mo-auth .ds-input-action { min-height: 0; padding: 0; border: 0; background: transparent; }
+.mo-auth .ds-btn { justify-content: center; }
+.mo-auth .ds-btn--quiet { border: 0; }
+.mo-auth .ds-back-link { border: 0; background: none; padding: 0; cursor: pointer; font: inherit; }
+.mo-auth__theme { min-height: 40px; padding: 0 14px; font-size: 14px; }
+.mo-success { margin: 0; padding: 12px 14px; border-radius: var(--ds-radius-control); background: var(--ds-success-soft); color: var(--ds-success); }
+.mo-tips { margin: 0; padding-left: 20px; color: var(--ds-muted); }
+.mo-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 4px 0 0; padding: 0; list-style: none; font-size: 13px; color: var(--ds-muted); }
+.mo-steps li { display: grid; gap: 6px; }
+.mo-steps__bar { height: 4px; border-radius: 2px; background: var(--ds-line); }
+.mo-steps li[data-state='done'] .mo-steps__bar { background: var(--ds-primary); }
+.mo-steps li[data-state='now'] { color: var(--ds-text); font-weight: 600; }
+.mo-steps li[data-state='now'] .mo-steps__bar { background: var(--ds-accent); }
+.mo-wizard-nav { display: flex; gap: 10px; justify-content: flex-end; }
+.mo-wizard-nav .ds-btn--primary { flex: 1; }
+@media (max-width: 900px) { .mo-auth .ds-auth__main { padding-top: 76px; } }
 @media (max-width: 960px) {
   .side { position: fixed; left: 0; top: 0; bottom: 0; z-index: 40; width: min(300px, 86vw); transform: translateX(-105%);
     transition: transform .25s ease; box-shadow: 8px 0 30px rgba(25, 26, 46, 0.25); }

@@ -21,8 +21,10 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const studentId = 'ce9bec0b-b8cb-4dc0-95c2-6c2067aad855';
 const workspaceId = 'f5384382-060c-4cbc-a825-4d61cd509d60';
 const inviteId = 'ba5a0d8d-15d3-4212-ad98-1b10d32b110f';
+// One expiry for the whole file: a token built a second later must still equal the one the page sent (11.12.2026 flaky run).
+const TOKEN_EXP = Math.floor(Date.now() / 1000) + 3600;
 function jwt(product, userId = studentId) {
-  return `e30.${Buffer.from(JSON.stringify({ sub: userId, platform_product: product, exp: Math.floor(Date.now() / 1000) + 900 })).toString('base64url')}.test-signature`;
+  return `e30.${Buffer.from(JSON.stringify({ sub: userId, platform_product: product, exp: TOKEN_EXP })).toString('base64url')}.test-signature`;
 }
 function authorizationProduct(request) {
   const token = request.headers().authorization?.replace(/^Bearer /, '');

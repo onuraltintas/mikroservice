@@ -87,7 +87,7 @@ export const ICONS: Record<string, string> = {
         </div>
       </div>
     } @else {
-      <main id="main" tabindex="-1" class="bare"><router-outlet /></main>
+      <div id="main" tabindex="-1" class="bare"><router-outlet /></div>
     }`
 })
 export class AppComponent {
