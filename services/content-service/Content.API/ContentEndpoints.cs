@@ -65,11 +65,17 @@ public static class ContentEndpoints
         var studio = app.MapGroup(Prefix).RequireAuthorization(ContentPolicies.Studio).AddEndpointFilter(BodyIssuesFilter);
 
         studio.MapGet("/capabilities", () => Results.Ok(CapabilitiesResponse.Current));
-        studio.MapGet("/me", (ClaimsPrincipal user) => Results.Ok(new
+        studio.MapGet("/me", async (ClaimsPrincipal user, IContentStudioSettings settings, CancellationToken cancellationToken) => Results.Ok(new
         {
             canAuthor = ContentAccess.Has(user, ContentAccess.Author), canReview = ContentAccess.Has(user, ContentAccess.Review),
-            canPublish = ContentAccess.Has(user, ContentAccess.Publish), canManageLibraries = user.IsInRole("SystemAdmin")
+            canPublish = ContentAccess.Has(user, ContentAccess.Publish), canManageLibraries = user.IsInRole("SystemAdmin"),
+            allowSelfApproval = await settings.AllowSelfApprovalAsync(cancellationToken)
         }));
+
+        // 11.12.2026: studio settings; everyone in the studio reads them, the system admin changes them.
+        studio.MapGet("/settings", (IContentStudioSettings settings, CancellationToken cancellationToken) => settings.GetAsync(cancellationToken));
+        admin.MapPut("/settings", (StudioSettingsRequest request, ClaimsPrincipal user, IContentStudioSettings settings, CancellationToken cancellationToken) =>
+            settings.SetAsync(request, UserId(user), cancellationToken));
 
         studio.MapGet("/libraries", (IContentLibraries libraries, CancellationToken cancellationToken) =>
             libraries.ListAsync(cancellationToken));

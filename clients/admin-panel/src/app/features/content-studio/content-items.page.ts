@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ContentItemPage, ContentLibrary, ContentMe, ContentStatus, ContentStudioService, STATUS_LABELS } from './content-studio.service';
+import { StudioSettingsComponent } from './studio-settings';
 import { STUDIO_STYLES, problemText } from './studio-ui';
 import { DIFFICULTY_LABELS } from './curriculum-stages';
 
@@ -12,7 +13,7 @@ const TYPE_LABELS: Record<string, string> = { Question: 'Soru', Stimulus: 'Ortak
 
 /** ADR-002 F1: İçerik Stüdyosu's question list. The filters stay in the address so a list can be shared or come back to. */
 @Component({
-  selector: 'app-content-items', standalone: true, imports: [FormsModule, RouterLink, DatePipe],
+  selector: 'app-content-items', standalone: true, imports: [FormsModule, RouterLink, DatePipe, StudioSettingsComponent],
   template: `<section class="studio" aria-labelledby="items-title">
     <header class="top">
       <div><h2 id="items-title">İçerik Stüdyosu</h2>
@@ -33,6 +34,7 @@ const TYPE_LABELS: Record<string, string> = { Question: 'Soru', Stimulus: 'Ortak
         </div>
       }
     </header>
+    @if (me()?.canManageLibraries) { <app-studio-settings /> }
     <nav class="types" aria-label="İçerik türü">
       @for (t of typeTabs; track t[0]) {
         <button type="button" class="type" [attr.aria-pressed]="filters.type === t[0]" (click)="filters.type = t[0]; search()">{{ t[1] }}</button>

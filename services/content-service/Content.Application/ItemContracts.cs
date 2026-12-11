@@ -155,6 +155,20 @@ public interface IContentItems
 
 /// <summary>
 /// ADR-002 F1: whether whoever wrote or sent a version may also approve it. Off by default ("yazar kendi içeriğini
-/// onaylayamaz"); a one-person team turns it on with Content:Review:AllowSelfApproval.
+/// onaylayamaz"). Since 11.12.2026 the system admin turns it on or off in the panel (<see cref="IContentStudioSettings"/>);
+/// Content:Review:AllowSelfApproval on the server still forces it on.
 /// </summary>
 public sealed record ContentReviewOptions(bool AllowSelfApproval);
+
+/// <summary>The studio settings as the panel shows them. <paramref name="ForcedByServer"/>: the server setting keeps self-approval on.</summary>
+public sealed record StudioSettingsResponse(bool AllowSelfApproval, bool ForcedByServer, DateTime? UpdatedAt);
+
+public sealed record StudioSettingsRequest(bool AllowSelfApproval);
+
+public interface IContentStudioSettings
+{
+    Task<StudioSettingsResponse> GetAsync(CancellationToken cancellationToken);
+    Task<StudioSettingsResponse> SetAsync(StudioSettingsRequest request, Guid by, CancellationToken cancellationToken);
+    /// <summary>Whether the four-eyes rule is off now (the panel's switch or the server setting).</summary>
+    Task<bool> AllowSelfApprovalAsync(CancellationToken cancellationToken);
+}
