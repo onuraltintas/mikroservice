@@ -27,6 +27,12 @@ public sealed record LearningSeatAnswer(bool Done, string Code, LearningSeatPool
 public interface ILearningSeatPools
 {
     bool Enabled { get; }
+    /// <summary>
+    /// Whether teachers need seats now: the billing product's "Bu üründe abonelik iste" or "Öğretmen ve kurumlar paket alsın" switch for maxöğren, as the
+    /// admin sets it on the Abonelik page (11.12.2026, like Koçluk). False where billing is off. When billing cannot be asked the
+    /// answer is true: a seat is never assumed.
+    /// </summary>
+    Task<bool> RequiredAsync(Guid teacherId, CancellationToken cancellationToken);
     /// <summary>The teacher's own pool, otherwise the first running pool of a kurum the teacher administers; null when none.</summary>
     Task<LearningSeatPool?> FindAsync(Guid teacherId, CancellationToken cancellationToken);
     Task<LearningSeatAnswer> AssignAsync(LearningSeatPool pool, Guid studentId, Guid actorId, CancellationToken cancellationToken);

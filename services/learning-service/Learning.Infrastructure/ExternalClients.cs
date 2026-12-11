@@ -187,7 +187,8 @@ public sealed class IdentityLearningParentAccess(HttpClient http, IConfiguration
 
 /// <summary>
 /// ADR-004 L3.3: maxöğren seat pools at the billing service (<c>/internal/billing/v1/seats</c>). The owner is the teacher, or
-/// a kurum the teacher administers (Identity's administered-institutions). Off where billing is off. A failure throws: a
+/// a kurum the teacher administers (Identity's administered-institutions). Off where billing is off or the product's
+/// "abonelik iste / öğretmen ve kurumlar paket alsın" switch is off. A failure throws: a
 /// seat is never assumed.
 /// </summary>
 public sealed class BillingLearningSeatPools(HttpClient http, IConfiguration configuration) : ILearningSeatPools
@@ -197,6 +198,25 @@ public sealed class BillingLearningSeatPools(HttpClient http, IConfiguration con
     private readonly string? _key = configuration["INTERNAL_SERVICE_API_KEY"] ?? configuration["Internal:ServiceApiKey"];
 
     public bool Enabled { get; } = configuration.GetValue("Billing:Enabled", false);
+
+    public async Task<bool> RequiredAsync(Guid teacherId, CancellationToken cancellationToken)
+    {
+        if (!Enabled) return false;
+        try
+        {
+            using var request = Request(HttpMethod.Get, $"{_billing}/internal/billing/v1/entitlements?userId={teacherId:D}&product={BillingProductCodes.Learning}");
+            using var response = await http.SendAsync(request, cancellationToken);
+            if (response.StatusCode == HttpStatusCode.NotFound) return false;
+            response.EnsureSuccessStatusCode();
+            var access = await response.Content.ReadFromJsonAsync<BillingProductAccessResponse>(cancellationToken);
+            return access is null || access.RequireSubscription || access.StaffSeatsRequired;
+        }
+        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException
+            && !cancellationToken.IsCancellationRequested)
+        {
+            return true;
+        }
+    }
 
     public async Task<LearningSeatPool?> FindAsync(Guid teacherId, CancellationToken cancellationToken)
     {

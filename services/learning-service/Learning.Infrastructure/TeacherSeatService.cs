@@ -6,43 +6,57 @@ namespace Learning.Infrastructure;
 
 /// <summary>
 /// ADR-004 L3.3: a teacher gives maxöğren seats to the students of their classes from their own (or their kurum's) package,
-/// and an assignment opens its items only to students who hold a seat of the teacher's pool. Where billing is off every
-/// assignment opens, as before.
+/// and an assignment opens its items only to students who hold a seat of the teacher's pool. Where billing is off, or the
+/// admin turned the product's "abonelik iste / öğretmen ve kurumlar paket alsın" switch off, every assignment opens.
 /// </summary>
 public sealed class TeacherSeatService(LearningDbContext db, ILearningSeatPools pools, IMemoryCache cache) : ITeacherSeats
 {
     private static readonly TimeSpan Fresh = TimeSpan.FromMinutes(1);
 
-    public async Task<TeacherSeats> SeatsAsync(Guid teacherId, CancellationToken cancellationToken) =>
-        await ViewAsync(teacherId, pools.Enabled ? await pools.FindAsync(teacherId, cancellationToken) : null, cancellationToken);
+    public async Task<TeacherSeats> SeatsAsync(Guid teacherId, CancellationToken cancellationToken)
+    {
+        var required = await RequiredAsync(teacherId, cancellationToken);
+        return await ViewAsync(teacherId, required, required ? await pools.FindAsync(teacherId, cancellationToken) : null, cancellationToken);
+    }
+
+    /// <summary>Billing on and the product's "abonelik iste / öğretmen ve kurumlar paket alsın" switch on; remembered for a minute.</summary>
+    private async Task<bool> RequiredAsync(Guid teacherId, CancellationToken cancellationToken)
+    {
+        if (!pools.Enabled) return false;
+        return await cache.GetOrCreateAsync(("learning-seats-required", teacherId), async entry =>
+        {
+            entry.AbsoluteExpirationRelativeToNow = Fresh;
+            return await pools.RequiredAsync(teacherId, cancellationToken);
+        });
+    }
 
     public async Task<SeatChange> GiveAsync(Guid teacherId, Guid studentId, CancellationToken cancellationToken)
     {
-        if (!pools.Enabled) return new(false, "Off", "Bu ortamda koltuk gerekmiyor; ödevler herkese açılır.", await SeatsAsync(teacherId, cancellationToken));
+        if (!await RequiredAsync(teacherId, cancellationToken)) return new(false, "Off", "Bu ortamda koltuk gerekmiyor; ödevler herkese açılır.", await SeatsAsync(teacherId, cancellationToken));
         if (!await MemberAsync(teacherId, studentId, cancellationToken))
             return new(false, "NotMember", "Yalnız sınıflarındaki öğrencilere koltuk verebilirsin.", await SeatsAsync(teacherId, cancellationToken));
         if (await pools.FindAsync(teacherId, cancellationToken) is not { } pool)
-            return new(false, "NoPool", NoPool, await ViewAsync(teacherId, null, cancellationToken));
+            return new(false, "NoPool", NoPool, await ViewAsync(teacherId, true, null, cancellationToken));
         var answer = await pools.AssignAsync(pool, studentId, teacherId, cancellationToken);
         Forget(teacherId);
-        return new(answer.Done, answer.Code, Message(answer), await ViewAsync(teacherId, answer.Pool ?? pool, cancellationToken));
+        return new(answer.Done, answer.Code, Message(answer), await ViewAsync(teacherId, true, answer.Pool ?? pool, cancellationToken));
     }
 
     public async Task<SeatChange> TakeBackAsync(Guid teacherId, Guid studentId, CancellationToken cancellationToken)
     {
-        if (!pools.Enabled) return new(false, "Off", "Bu ortamda koltuk gerekmiyor.", await SeatsAsync(teacherId, cancellationToken));
+        if (!await RequiredAsync(teacherId, cancellationToken)) return new(false, "Off", "Bu ortamda koltuk gerekmiyor.", await SeatsAsync(teacherId, cancellationToken));
         if (await pools.FindAsync(teacherId, cancellationToken) is not { } pool)
-            return new(false, "NoPool", NoPool, await ViewAsync(teacherId, null, cancellationToken));
+            return new(false, "NoPool", NoPool, await ViewAsync(teacherId, true, null, cancellationToken));
         var answer = await pools.ReleaseAsync(pool, studentId, teacherId, cancellationToken);
         Forget(teacherId);
-        return new(answer.Done, answer.Code, Message(answer), await ViewAsync(teacherId, answer.Pool ?? pool, cancellationToken));
+        return new(answer.Done, answer.Code, Message(answer), await ViewAsync(teacherId, true, answer.Pool ?? pool, cancellationToken));
     }
 
     public async Task<ClassSeatsResult?> GiveClassAsync(Guid teacherId, Guid classId, CancellationToken cancellationToken)
     {
         if (!await db.Classes.AnyAsync(row => row.Id == classId && row.OwnerId == teacherId, cancellationToken)) return null;
-        if (!pools.Enabled) return new(0, 0, 0, "Bu ortamda koltuk gerekmiyor; ödevler herkese açılır.", await SeatsAsync(teacherId, cancellationToken));
-        if (await pools.FindAsync(teacherId, cancellationToken) is not { } pool) return new(0, 0, 0, NoPool, await ViewAsync(teacherId, null, cancellationToken));
+        if (!await RequiredAsync(teacherId, cancellationToken)) return new(0, 0, 0, "Bu ortamda koltuk gerekmiyor; ödevler herkese açılır.", await SeatsAsync(teacherId, cancellationToken));
+        if (await pools.FindAsync(teacherId, cancellationToken) is not { } pool) return new(0, 0, 0, NoPool, await ViewAsync(teacherId, true, null, cancellationToken));
         var students = await db.ClassMembers.AsNoTracking().Where(member => member.ClassId == classId).OrderBy(member => member.JoinedAt)
             .Select(member => member.StudentId).ToListAsync(cancellationToken);
         int given = 0, had = 0, refused = 0;
@@ -59,13 +73,13 @@ public sealed class TeacherSeatService(LearningDbContext db, ILearningSeatPools 
         var message = refused == 0
             ? $"{given} öğrenciye koltuk verildi." + (had > 0 ? $" {had} öğrencinin zaten koltuğu vardı." : "")
             : $"{given} öğrenciye koltuk verildi; {refused} öğrenciye yer kalmadı. Ek koltuk alabilir ya da bir koltuğu geri alabilirsin.";
-        return new(given, had, refused, message, await ViewAsync(teacherId, last, cancellationToken));
+        return new(given, had, refused, message, await ViewAsync(teacherId, true, last, cancellationToken));
     }
 
-    /// <summary>Whether the teacher's pool gives the student a seat now; always true where billing is off.</summary>
+    /// <summary>Whether the teacher's pool gives the student a seat now; always true where seats are not required.</summary>
     public async Task<bool> CoversAsync(Guid teacherId, Guid studentId, CancellationToken cancellationToken)
     {
-        if (!pools.Enabled) return true;
+        if (!await RequiredAsync(teacherId, cancellationToken)) return true;
         var covered = await cache.GetOrCreateAsync(Key(teacherId), async entry =>
         {
             entry.AbsoluteExpirationRelativeToNow = Fresh;
@@ -97,7 +111,7 @@ public sealed class TeacherSeatService(LearningDbContext db, ILearningSeatPools 
         await (from member in db.ClassMembers join klass in db.Classes on member.ClassId equals klass.Id
                where klass.OwnerId == teacherId && member.StudentId == studentId select member.Id).AnyAsync(cancellationToken);
 
-    private async Task<TeacherSeats> ViewAsync(Guid teacherId, LearningSeatPool? pool, CancellationToken cancellationToken)
+    private async Task<TeacherSeats> ViewAsync(Guid teacherId, bool required, LearningSeatPool? pool, CancellationToken cancellationToken)
     {
         var members = await (from member in db.ClassMembers.AsNoTracking() join klass in db.Classes.AsNoTracking() on member.ClassId equals klass.Id
                              where klass.OwnerId == teacherId select new { member.StudentId, member.DisplayName }).ToListAsync(cancellationToken);
@@ -108,7 +122,7 @@ public sealed class TeacherSeatService(LearningDbContext db, ILearningSeatPools 
                 return new SeatStudent(group.Key, group.First().DisplayName, seat is { IsSuspended: false }, seat is { IsSuspended: false, IsCovered: true }, seat?.HoldsPlaceUntil);
             })
             .OrderBy(row => row.Name, StringComparer.Create(new("tr-TR"), true)).ToArray();
-        return new TeacherSeats(pools.Enabled, pool?.Owner, pool?.PlanName, pool?.EndsAt, pool?.Capacity ?? 0, pool?.Used ?? 0, pool?.Waiting ?? 0, students);
+        return new TeacherSeats(required, pool?.Owner, pool?.PlanName, pool?.EndsAt, pool?.Capacity ?? 0, pool?.Used ?? 0, pool?.Waiting ?? 0, students);
     }
 
     private void Forget(Guid teacherId) => cache.Remove(Key(teacherId));
