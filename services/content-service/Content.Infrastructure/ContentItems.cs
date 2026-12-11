@@ -15,7 +15,8 @@ namespace Content.Infrastructure;
 public sealed class ContentItems(ContentDbContext db, TimeProvider clock, ICurriculumDirectory curriculum, ContentReviewOptions? review = null,
     IContentAssets? assets = null) : IContentItems
 {
-    private bool AllowSelfApproval => review?.AllowSelfApproval ?? false;
+    private Task<bool> AllowSelfApprovalAsync(CancellationToken cancellationToken) =>
+        new ContentStudioSettingsStore(db, clock, review).AllowSelfApprovalAsync(cancellationToken);
 
     public const int MaxPageSize = 200;
 
@@ -159,7 +160,7 @@ public sealed class ContentItems(ContentDbContext db, TimeProvider clock, ICurri
                     item.SubmitForReview(by, now);
                     break;
                 case ContentItemAction.RequestChanges: item.RequestChanges(by, request.Note, now); break;
-                case ContentItemAction.Approve: item.Approve(by, AllowSelfApproval, request.Note, now); break;
+                case ContentItemAction.Approve: item.Approve(by, await AllowSelfApprovalAsync(cancellationToken), request.Note, now); break;
                 case ContentItemAction.Publish: item.Publish(by, now); break;
                 case ContentItemAction.NewDraft: item.StartNewDraft(by, now); break;
                 case ContentItemAction.Retire: item.Retire(now); break;

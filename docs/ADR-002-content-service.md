@@ -70,6 +70,9 @@ her yerde ayrı ayrı çözülüyor.
 - Sürüm, son düzenleyeni, gönderen ve inceleyeni, tarihleri ve inceleme notunu saklar. Sürümü yazan, son düzenleyen ya
   da incelemeye gönderen kişi onu onaylayamaz (`Content.SelfReview`); tek kişilik ekip `Content:Review:AllowSelfApproval`
   ile buna izin verebilir. Geri gönderme gerekçe ister (5–2000 karakter).
+- 11.12.2026: aynı izin panelden de verilir. Sistem yöneticisi İçerik Stüdyosu'nda "İnceleme kuralı" anahtarıyla dört göz
+  kuralını açar ya da kapatır (`content.studio_settings`, `GET/PUT /api/content/v1/settings`). Sunucu ayarı açıksa panel
+  onu kapatamaz. Onayı kimin verdiği her durumda kaydedilir.
 
 ## F1 ilerleme: dosyalar (9 Aralık 2026)
 

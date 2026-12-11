@@ -78,7 +78,7 @@ async function withPanel(action) {
       const json = body => route.fulfill({ json: body });
       if (path === '/api/auth/refresh-token') return json({ accessToken: token(), tokenType: 'Bearer', expiresInMinutes: 15 });
       const content = path.match(/^\/api\/content\/v1(\/.*)$/)?.[1];
-      if (content === '/me') return json({ canAuthor: true, canReview: true, canPublish: false, canManageLibraries: false });
+      if (content === '/me') return json({ canAuthor: true, canReview: true, canPublish: false, canManageLibraries: false, allowSelfApproval: false });
       if (content === '/libraries') return json([{ id: 'lib', code: 'ortak', name: 'Ortak', ownerType: 'Platform', isActive: true }]);
       const id = content?.match(/^\/items\/([a-z0-9]+)$/)?.[1];
       if (id && items[id] && method === 'GET') return json(items[id]);

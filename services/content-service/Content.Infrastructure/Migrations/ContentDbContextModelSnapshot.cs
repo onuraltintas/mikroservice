@@ -337,6 +337,32 @@ namespace Content.Infrastructure.Migrations
                     b.ToTable("packages", "content");
                 });
 
+            modelBuilder.Entity("Content.Domain.ContentStudioSettings", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("AllowSelfApproval")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("studio_settings", "content");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            AllowSelfApproval = false
+                        });
+                });
+
             modelBuilder.Entity("Content.Domain.ContentVersion", b =>
                 {
                     b.Property<Guid>("Id")

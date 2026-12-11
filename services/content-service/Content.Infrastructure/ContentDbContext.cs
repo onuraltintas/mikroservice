@@ -23,6 +23,7 @@ public sealed class ContentDbContext(DbContextOptions<ContentDbContext> options)
     public DbSet<MediaJob> MediaJobs => Set<MediaJob>();
     public DbSet<ContentPackage> Packages => Set<ContentPackage>();
     public DbSet<ItemStatistic> ItemStatistics => Set<ItemStatistic>();
+    public DbSet<ContentStudioSettings> StudioSettings => Set<ContentStudioSettings>();
 
     /// <summary>The statuses of a version that is still open for editing or review; one per item at most.</summary>
     public const string OpenVersionFilter = "\"Status\" IN ('Draft', 'InReview', 'Approved')";
@@ -156,6 +157,15 @@ public sealed class ContentDbContext(DbContextOptions<ContentDbContext> options)
             entity.Property(package => package.MainLibrary).HasMaxLength(100);
             entity.Property(package => package.Title).HasMaxLength(200);
             entity.HasOne<ContentAsset>().WithOne().HasForeignKey<ContentPackage>(package => package.AssetId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // 11.12.2026: studio settings, one row; the system admin turns self-approval on or off in the panel.
+        modelBuilder.Entity<ContentStudioSettings>(entity =>
+        {
+            entity.ToTable("studio_settings");
+            entity.HasKey(settings => settings.Id);
+            entity.Property(settings => settings.Id).ValueGeneratedNever();
+            entity.HasData(new { Id = ContentStudioSettings.SingletonId, AllowSelfApproval = false });
         });
 
         // ADR-002 F5: item statistics per published question version.

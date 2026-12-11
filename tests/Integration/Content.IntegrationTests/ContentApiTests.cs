@@ -178,6 +178,41 @@ public sealed class ContentApiTests : IAsyncLifetime
         Assert.Equal(1, published.GetProperty("publishedVersionNo").GetInt32());
     }
 
+    // 11.12.2026: the system admin turns the four-eyes rule off and on in the panel; off, the author approves their own version.
+    [Fact]
+    public async Task The_system_admin_lets_authors_approve_their_own_versions_and_turns_it_back()
+    {
+        const string author = "Permissions.Content.Author", review = "Permissions.Content.Review";
+        var admin = Client("SystemAdmin");
+        var writer = Client("Staff", author, review);
+
+        var start = await Json(await writer.GetAsync("/api/content/v1/settings"), HttpStatusCode.OK);
+        Assert.False(start.GetProperty("allowSelfApproval").GetBoolean());
+        Assert.False(start.GetProperty("forcedByServer").GetBoolean());
+        Assert.Equal(HttpStatusCode.Forbidden, (await writer.PutAsJsonAsync("/api/content/v1/settings", new { allowSelfApproval = true })).StatusCode);
+
+        var request = new { libraryId = ContentSeed.EduivmeLibraryId, type = "Question", title = "Kendi onayı", schemaVersion = 1, body = QuestionJson("3/4", "2/6"), classification = Placed() };
+        var created = await Json(await writer.PostAsJsonAsync("/api/content/v1/items", request), HttpStatusCode.Created);
+        var id = created.GetProperty("id").GetGuid();
+        var revision = (await Json(await writer.PostAsJsonAsync($"/api/content/v1/items/{id}/actions/submit", new { revision = created.GetProperty("revision").GetInt32() }),
+            HttpStatusCode.OK)).GetProperty("revision").GetInt32();
+        Assert.Contains("Content.SelfReview", await (await writer.PostAsJsonAsync($"/api/content/v1/items/{id}/actions/approve", new { revision })).Content.ReadAsStringAsync());
+
+        var on = await Json(await admin.PutAsJsonAsync("/api/content/v1/settings", new { allowSelfApproval = true }), HttpStatusCode.OK);
+        Assert.True(on.GetProperty("allowSelfApproval").GetBoolean());
+        Assert.True((await Json(await writer.GetAsync("/api/content/v1/me"), HttpStatusCode.OK)).GetProperty("allowSelfApproval").GetBoolean());
+        var approved = await Json(await writer.PostAsJsonAsync($"/api/content/v1/items/{id}/actions/approve", new { revision }), HttpStatusCode.OK);
+        Assert.Equal("Approved", approved.GetProperty("working").GetProperty("version").GetProperty("status").GetString());
+
+        var off = await Json(await admin.PutAsJsonAsync("/api/content/v1/settings", new { allowSelfApproval = false }), HttpStatusCode.OK);
+        Assert.False(off.GetProperty("allowSelfApproval").GetBoolean());
+        var second = await Json(await writer.PostAsJsonAsync("/api/content/v1/items", request with { title = "Dört göz" }), HttpStatusCode.Created);
+        var secondId = second.GetProperty("id").GetGuid();
+        revision = (await Json(await writer.PostAsJsonAsync($"/api/content/v1/items/{secondId}/actions/submit", new { revision = second.GetProperty("revision").GetInt32() }),
+            HttpStatusCode.OK)).GetProperty("revision").GetInt32();
+        Assert.Equal(HttpStatusCode.BadRequest, (await writer.PostAsJsonAsync($"/api/content/v1/items/{secondId}/actions/approve", new { revision })).StatusCode);
+    }
+
     // ADR-004 L4.1: a teacher's own library: written, published without review, kept out of the platform, offered to the editors.
     [Fact]
     public async Task A_teacher_publishes_in_their_own_library_without_review_and_offers_an_item_to_the_platform()

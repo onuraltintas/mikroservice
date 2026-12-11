@@ -10,7 +10,9 @@ import { environment } from '../../../environments/environment';
 export type ContentType = 'Question' | 'Stimulus' | 'Document' | string;
 export type ContentStatus = 'Draft' | 'InReview' | 'Approved' | 'Published' | 'Retired';
 export type JsonDoc = { type: 'doc'; content?: unknown[] };
-export interface ContentMe { canAuthor: boolean; canReview: boolean; canPublish: boolean; canManageLibraries: boolean }
+export interface ContentMe { canAuthor: boolean; canReview: boolean; canPublish: boolean; canManageLibraries: boolean; allowSelfApproval?: boolean }
+/** 11.12.2026: studio settings; the system admin changes them. */
+export interface StudioSettings { allowSelfApproval: boolean; forcedByServer: boolean; updatedAt: string | null }
 export interface ContentLibrary { id: string; code: string; name: string; ownerType: string; isActive: boolean }
 export interface BodyIssue { level: 'Structure' | 'Completeness'; path: string; code: string; message: string }
 export interface VersionInfo {
@@ -98,6 +100,9 @@ export class ContentStudioService {
   private readonly objectUrls = new Map<string, Observable<string>>();
 
   me() { return this.me$ ??= this.http.get<ContentMe>(`${this.root}/me`).pipe(shareReplay(1)); }
+  settings() { return this.http.get<StudioSettings>(`${this.root}/settings`); }
+  /** Saves the settings and forgets the cached "me", whose allowSelfApproval follows them. */
+  saveSettings(body: { allowSelfApproval: boolean }) { this.me$ = undefined; return this.http.put<StudioSettings>(`${this.root}/settings`, body); }
   libraries() { return this.http.get<ContentLibrary[]>(`${this.root}/libraries`); }
 
   items(query: Record<string, string | number | null | undefined>) {
