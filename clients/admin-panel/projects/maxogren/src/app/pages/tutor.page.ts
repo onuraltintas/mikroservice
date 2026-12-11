@@ -13,7 +13,7 @@ interface Line { who: 'me' | 'helper'; text: string; blocked?: boolean; streamin
  */
 @Component({
   selector: 'mo-tutor', standalone: true, imports: [FormsModule, RouterLink],
-  template: `<nav class="crumbs" aria-label="Konum">@if (id()) { <a [routerLink]="['/konu', id()]">Konuya dön</a> } @else { <a routerLink="/">Derslerim</a> }</nav>
+  template: `<nav class="crumbs" aria-label="Konum">@if (id()) { <a [routerLink]="['/konu', id()]">Konuya dön</a> } @else { <a routerLink="/derslerim">Derslerim</a> }</nav>
     <h1>Çalışma yardımcısı</h1>
     @if (error()) { <p class="alert" role="alert">{{ error() }}</p> }
     @if (!api.status()) { <p class="muted" role="status">Yükleniyor…</p> }
@@ -39,7 +39,7 @@ interface Line { who: 'me' | 'helper'; text: string; blocked?: boolean; streamin
     }
     @else if (!id()) {
       <p class="card empty">Yardımcıyı bir konu sayfasından açarsın: konuyu seç, "Çalışma yardımcısına sor" düğmesine bas.
-        <br><a class="button primary" routerLink="/">Derslerime git</a></p>
+        <br><a class="button primary" routerLink="/derslerim">Derslerime git</a></p>
       <p><button type="button" class="ghost" (click)="withdraw()">Onayımı geri al</button></p>
     }
     @else {

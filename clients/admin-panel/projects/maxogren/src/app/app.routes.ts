@@ -12,6 +12,7 @@ export const routes: Routes = [
   {
     path: '', canActivate: [signedInGuard], children: [
       { path: '', title: 'Ana sayfa · maxöğren', loadComponent: () => import('./pages/home.page').then(m => m.HomePage) },
+      { path: 'derslerim', title: 'Derslerim · maxöğren', loadComponent: () => import('./pages/lessons.page').then(m => m.LessonsPage) },
       { path: 'ders/:id', title: 'Ders · maxöğren', loadComponent: () => import('./pages/lesson.page').then(m => m.LessonPageComponent) },
       { path: 'konu/:id', title: 'Konu · maxöğren', loadComponent: () => import('./pages/topic.page').then(m => m.TopicPageComponent) },
       { path: 'icerik/:id', title: 'İçerik · maxöğren', loadComponent: () => import('./pages/item.page').then(m => m.ItemPage) },

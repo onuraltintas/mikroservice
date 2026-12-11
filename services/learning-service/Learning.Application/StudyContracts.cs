@@ -36,8 +36,12 @@ public sealed record LessonReportRow(Guid LessonId, string LessonName, int Topic
     int StudyMinutes);
 
 /// <summary>"Raporlarım".</summary>
+/// <param name="RecentTopics">11.12.2026: the topics in progress, last studied first (at most 3), for the home page's next step.</param>
 public sealed record StudentReport(int TopicsCompleted, int TopicsStarted, int StudyMinutes, int Tests, double? AveragePercent,
-    int Correct, int Wrong, int Empty, IReadOnlyList<LessonReportRow> Lessons, IReadOnlyList<TestHistoryRow> RecentTests);
+    int Correct, int Wrong, int Empty, IReadOnlyList<LessonReportRow> Lessons, IReadOnlyList<TestHistoryRow> RecentTests,
+    IReadOnlyList<RecentTopicRow>? RecentTopics = null);
+
+public sealed record RecentTopicRow(Guid TopicId, Guid LessonId, DateTime LastActivityAt);
 
 /// <summary>ADR-004 L1.5: study records, tests scored on the server, topic completion and reports.</summary>
 public interface IStudy

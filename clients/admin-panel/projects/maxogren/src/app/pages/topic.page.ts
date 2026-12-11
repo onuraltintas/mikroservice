@@ -11,7 +11,7 @@ const TESTS = new Set(['TopicTest', 'Practice', 'PastQuestions']);
 @Component({
   selector: 'mo-topic', standalone: true, imports: [RouterLink],
   template: `@if (page(); as p) {
-      <nav class="crumbs" aria-label="Konum"><a routerLink="/">Derslerim</a><span aria-hidden="true">›</span>
+      <nav class="crumbs" aria-label="Konum"><a routerLink="/derslerim">Derslerim</a><span aria-hidden="true">›</span>
         <a [routerLink]="['/ders', p.lessonId]">{{ p.lessonName }}</a><span aria-hidden="true">›</span><span>{{ p.unitName }}</span></nav>
       <div class="row head"><h1>{{ p.name }}</h1><span class="spacer"></span>
         <button type="button" class="primary" (click)="adaptive()" [disabled]="busy()">Bana göre soru çöz</button>

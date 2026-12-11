@@ -197,6 +197,9 @@ public sealed class TopicPackageTests : IAsyncLifetime
 
         var studied = await Json(await student.PostAsJsonAsync($"/api/learning/v1/items/{video}/study",
             new { positionSeconds = 95, secondsSpent = 9_999, completed = true }), HttpStatusCode.OK);
+        // 11.12.2026: the topic in progress is offered on the home page.
+        var recent = Assert.Single((await Json(await student.GetAsync("/api/learning/v1/reports"), HttpStatusCode.OK)).GetProperty("recentTopics").EnumerateArray());
+        Assert.Equal(FakeCurriculum.Fractions, recent.GetProperty("topicId").GetGuid());
         Assert.Equal((95, 300), (studied.GetProperty("positionSeconds").GetInt32(), studied.GetProperty("secondsSpent").GetInt32()));
         // The topic has a topic test: finishing the lecture does not complete it.
         var progress = await Json(await student.GetAsync($"/api/learning/v1/topics/{FakeCurriculum.Fractions}/progress"), HttpStatusCode.OK);
