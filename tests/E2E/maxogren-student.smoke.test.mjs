@@ -257,14 +257,16 @@ test('a student reads a notification and decides what their parent sees (L2.4)',
   await withApp(async (page, base, state) => {
     state.signedIn = true; state.joined = true;
     await page.goto(`${base}/`);
-    await page.locator('a.bell[aria-label="Bildirimler, 1 okunmamış"]').waitFor();
-    await page.locator('a.bell').click();
+    // 11.12.2026: the left menu carries the unread count (the bell is the phone's top bar).
+    const inbox = page.locator('.side a[href="/bildirimler"]');
+    await inbox.locator('.nav-badge', { hasText: '1' }).waitFor();
+    await inbox.click();
     await page.locator('h1', { hasText: 'Bildirimler' }).waitFor();
     await page.getByText('Yeni ödev: Kesirler ödevi').waitFor();
     await axe(page, 'bildirimler');
     await page.locator('button.item', { hasText: 'Yeni ödev' }).click();
     await page.getByText('Videoyu izle.').waitFor();
-    await page.locator('a.bell[aria-label="Bildirimler"]').waitFor();
+    await inbox.locator('.nav-badge').waitFor({ state: 'detached' });
 
     await page.locator('nav a', { hasText: 'Velim' }).click();
     await page.locator('button', { hasText: 'Onayla' }).click();
@@ -276,7 +278,7 @@ test('a student reads a notification and decides what their parent sees (L2.4)',
     await page.getByText('Velin maxöğren ilerlemeni artık görmüyor.').waitFor();
     assert.equal(state.learningVisible, false);
 
-    await page.locator('a.who').click();
+    await page.locator('.side a[href="/profilim"]').click();
     await page.locator('h1', { hasText: 'Profilim' }).waitFor();
     await page.locator('input[name=firstName]').fill('Ayşe');
     await page.locator('button', { hasText: 'Kaydet' }).click();
