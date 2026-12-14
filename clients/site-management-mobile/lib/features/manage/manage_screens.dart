@@ -322,39 +322,3 @@ class _BroadcastState extends ConsumerState<BroadcastScreen> {
     }
   }
 }
-
-/// Income/expense summary and the audit report PDF (shared to the phone's apps).
-class ReportsScreen extends ConsumerWidget {
-  const ReportsScreen({super.key});
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final api = ref.read(apiProvider);
-    return Scaffold(
-      appBar: AppBar(title: const Text('Raporlar')),
-      body: Loader<Json>(
-        load: () async => await api.get(api.p('/reports/income-expense')) as Json,
-        builder: (context, r, _) => ListView(padding: const EdgeInsets.all(16), children: [
-          Text('Bu yıl (${date(r['from'] as String)} – ${date(r['to'] as String)})', style: TextStyle(color: context.c.text3)),
-          const SizedBox(height: 10),
-          StatCard(label: 'Tahakkuk', value: money(r['totalAccruedMinorUnits'] as int), icon: Icons.receipt_long_rounded, accent: Accent.finance(context)),
-          const SizedBox(height: 8),
-          StatCard(label: 'Tahsilat', value: money(r['totalCollectedMinorUnits'] as int), icon: Icons.volunteer_activism_rounded, accent: Accent.payment(context), valueColor: context.c.success),
-          const SizedBox(height: 8),
-          StatCard(label: 'Gider', value: money(r['totalExpenseMinorUnits'] as int), icon: Icons.payments_outlined, accent: Accent.ticket(context), valueColor: context.c.danger),
-          Section(title: 'Hesaplar', child: Card(child: Column(children: [for (final a in (r['accounts'] as List).cast<Json>()) ListTile(
-            title: Text(a['name'] as String), subtitle: Text('Giriş ${money(a['inMinorUnits'] as int)} · Çıkış ${money(a['outMinorUnits'] as int)}'),
-            trailing: Text(money(a['closingMinorUnits'] as int), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)))]))),
-          const SizedBox(height: 16),
-          FilledButton.icon(
-            onPressed: () async {
-              try {
-                final b = await api.bytes(api.p('/reports/audit/pdf'));
-                await Share.shareXFiles([XFile.fromData(b, name: 'denetim-raporu.pdf', mimeType: 'application/pdf')], fileNameOverrides: ['denetim-raporu.pdf']);
-              } on ApiError catch (e) { if (context.mounted) toast(context, e.message, error: true); }
-            },
-            icon: const Icon(Icons.picture_as_pdf_rounded), label: const Text('Denetim raporu (PDF)')),
-        ]),
-      ),
-    );
-  }
-}

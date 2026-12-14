@@ -11,6 +11,7 @@ import '../features/manage/manage_screens.dart';
 import '../features/me/me_screens.dart';
 import '../features/onboarding/onboarding_screens.dart';
 import '../features/public/pay_link_screen.dart';
+import '../features/reports/report_screens.dart';
 import '../features/resident/resident_screens.dart';
 import '../features/resident/ticket_screens.dart';
 import 'shell.dart';
@@ -92,6 +93,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/daireler', builder: (_, __) => const UnitsScreen()),
       GoRoute(path: '/uyeler', builder: (_, __) => const MembersScreen()),
       GoRoute(path: '/ayarlar', builder: (_, __) => const SettingsScreen()),
+      GoRoute(path: '/raporlar/:kind', builder: (_, st) => ReportScreen(kind: st.pathParameters['kind']!)),
       ShellRoute(
         builder: (_, st, child) => AppShell(location: st.uri.path, child: child),
         routes: [
