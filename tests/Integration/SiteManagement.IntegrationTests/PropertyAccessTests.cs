@@ -35,6 +35,7 @@ public sealed class PropertyAccessTests(SiteManagementHost host)
         ["POST /units/import"] = M,
         ["GET /units/import-template"] = M,
         ["GET /units/export"] = Sr,
+        ["PUT /units/{unitId:guid}"] = M,
         ["DELETE /units/{unitId:guid}"] = M,
         ["DELETE /occupancies/{occupancyId:guid}"] = M,
         ["DELETE /blocks/{blockId:guid}"] = M,

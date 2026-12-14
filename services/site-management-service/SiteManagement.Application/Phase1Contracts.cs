@@ -160,6 +160,18 @@ public sealed record CreateUnitRequest(
     decimal AreaSquareMeters,
     decimal LandShareRatio);
 
+/// <summary>14.12.2026: a unit's details corrected after it was entered (block, number, floor, type, area, land share).</summary>
+public sealed record UpdateUnitRequest(
+    Guid BlockId,
+    string UnitNumber,
+    int FloorNumber,
+    UnitType UnitType,
+    decimal AreaSquareMeters,
+    decimal LandShareRatio);
+
+/// <summary>The corrected unit, or a code and message when it is not found (both null) or the change is refused.</summary>
+public sealed record UnitUpdateResult(UnitDto? Unit, string? Code = null, string? Message = null);
+
 public sealed record TransferOccupancyRequest(
     OccupancyRole Role,
     string NewFullName,

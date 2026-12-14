@@ -22,6 +22,7 @@ public interface ISiteManagementOperations
     Task<UnitDto?> AddUnitAsync(Guid propertyId, CreateUnitRequest req, Guid actorUserId, CancellationToken ct);
     Task<UnitOccupancyDto?> TransferOccupancyAsync(Guid propertyId, Guid unitId, TransferOccupancyRequest req, Guid actorUserId, CancellationToken ct);
     Task<BulkUnitImportResult> BulkImportUnitsAsync(Guid propertyId, IReadOnlyList<BulkUnitImportRow> rows, Guid actorUserId, CancellationToken ct);
+    Task<UnitUpdateResult> UpdateUnitAsync(Guid propertyId, Guid unitId, UpdateUnitRequest req, Guid actorUserId, CancellationToken ct);
     Task<StructureDeleteResult> DeleteUnitAsync(Guid propertyId, Guid unitId, Guid actorUserId, CancellationToken ct);
     Task<StructureDeleteResult> DeleteOccupancyAsync(Guid propertyId, Guid occupancyId, Guid actorUserId, CancellationToken ct);
     Task<StructureDeleteResult> DeleteBlockAsync(Guid propertyId, Guid blockId, Guid actorUserId, CancellationToken ct);
@@ -31,6 +32,44 @@ public sealed class SiteManagementOperations(SiteManagementDbContext db, TimePro
 {
     private const string InUseMessage =
         "Bu kayda bağlı borç, ödeme, üyelik ya da başka bir işlem var; silinemez. Yalnız yeni eklenmiş ve üzerinde işlem olmayan kayıtlar silinebilir.";
+
+    /// <summary>
+    /// 14.12.2026: corrects a unit entered with a wrong number, floor, area or land share. Charges already written keep their
+    /// amounts; a new area or land share is used from the next charge run on. The number stays unique within its block.
+    /// </summary>
+    public async Task<UnitUpdateResult> UpdateUnitAsync(Guid propertyId, Guid unitId, UpdateUnitRequest req, Guid actorUserId, CancellationToken ct)
+    {
+        var unit = await db.Units.Include(x => x.Block).FirstOrDefaultAsync(x => x.Id == unitId && x.PropertyId == propertyId, ct);
+        if (unit is null) return new UnitUpdateResult(null);
+        var block = unit.BlockId == req.BlockId ? unit.Block
+            : await db.Blocks.FirstOrDefaultAsync(x => x.Id == req.BlockId && x.PropertyId == propertyId, ct);
+        if (block is null) return new UnitUpdateResult(null, "Unit.BlockNotFound", "Seçilen blok bu sitede yok.");
+
+        var number = req.UnitNumber.Trim();
+        var lowered = number.ToLower();
+        if (await db.Units.AnyAsync(x => x.BlockId == block.Id && x.Id != unitId && x.UnitNumber.ToLower() == lowered, ct))
+            return new UnitUpdateResult(null, "Unit.Duplicate", $"{block.Name} içinde {number} numaralı başka bir daire var.");
+
+        var before = new { unit.BlockId, unit.UnitNumber, unit.FloorNumber, unit.UnitType, unit.AreaSquareMeters, unit.LandShareRatio };
+        unit.BlockId = block.Id;
+        unit.UnitNumber = number;
+        unit.FloorNumber = req.FloorNumber;
+        unit.UnitType = req.UnitType;
+        unit.AreaSquareMeters = req.AreaSquareMeters;
+        unit.LandShareRatio = req.LandShareRatio;
+        var after = new { unit.BlockId, unit.UnitNumber, unit.FloorNumber, unit.UnitType, unit.AreaSquareMeters, unit.LandShareRatio };
+        if (!before.Equals(after))
+        {
+            Audit(propertyId, actorUserId, "UnitUpdated", nameof(Unit), unitId, new { Before = before, After = after });
+            await db.SaveChangesAsync(ct);
+        }
+
+        var occupancies = await db.UnitOccupancies.AsNoTracking().Where(x => x.UnitId == unitId && x.IsActive)
+            .Select(o => new UnitOccupancyDto(o.Id, o.Role, o.FullName, o.PhoneNumber, o.Email, o.StartDate, o.EndDate, o.IsActive))
+            .ToListAsync(ct);
+        return new UnitUpdateResult(new UnitDto(unit.Id, block.Id, block.Name, unit.UnitNumber, unit.FloorNumber, unit.UnitType,
+            unit.AreaSquareMeters, unit.LandShareRatio, unit.IsActive, occupancies));
+    }
 
     public async Task<StructureDeleteResult> DeleteUnitAsync(Guid propertyId, Guid unitId, Guid actorUserId, CancellationToken ct)
     {
