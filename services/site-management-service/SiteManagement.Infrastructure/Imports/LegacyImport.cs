@@ -389,6 +389,7 @@ public sealed class LegacyImport(SiteManagementDbContext db, ChargeOperations ch
 
     private static long Minor(decimal tl) => (long)Math.Round(tl * 100m, MidpointRounding.AwayFromZero);
 
+    [return: System.Diagnostics.CodeAnalysis.NotNullIfNotNull(nameof(value))]
     private static string? Clip(string? value, int max) => string.IsNullOrEmpty(value) ? value : value.Length <= max ? value : value[..max];
 
     private static string? Phone(string? value)
