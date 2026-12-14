@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../core/prefs.dart';
 import '../core/session.dart';
 import '../features/auth/auth_screens.dart';
+import '../features/manage/admin_screens.dart';
 import '../features/manage/daily_screens.dart';
 import '../features/manage/manage_screens.dart';
 import '../features/me/me_screens.dart';
@@ -87,6 +88,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/talepler/:id', builder: (_, st) => TicketDetailScreen(id: st.pathParameters['id']!)),
       GoRoute(path: '/daire/:id', builder: (_, st) => UnitScreen(id: st.pathParameters['id']!)),
       GoRoute(path: '/giderler', builder: (_, __) => const ExpensesScreen()),
+      GoRoute(path: '/borclandirma', builder: (_, __) => const ChargeScreen()),
+      GoRoute(path: '/daireler', builder: (_, __) => const UnitsScreen()),
+      GoRoute(path: '/uyeler', builder: (_, __) => const MembersScreen()),
+      GoRoute(path: '/ayarlar', builder: (_, __) => const SettingsScreen()),
       ShellRoute(
         builder: (_, st, child) => AppShell(location: st.uri.path, child: child),
         routes: [

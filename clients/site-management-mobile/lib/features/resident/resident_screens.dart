@@ -324,19 +324,28 @@ class _PaymentResultState extends ConsumerState<PaymentResultScreen> {
   }
 }
 
-class AnnouncementsScreen extends ConsumerWidget {
+class AnnouncementsScreen extends ConsumerStatefulWidget {
   const AnnouncementsScreen({super.key});
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<AnnouncementsScreen> createState() => _AnnouncementsState();
+}
+
+class _AnnouncementsState extends ConsumerState<AnnouncementsScreen> {
+  int _v = 0;
+  @override
+  Widget build(BuildContext context) {
     final api = ref.read(apiProvider);
+    final manager = ref.watch(sessionProvider).isManager;
     return Scaffold(
       appBar: AppBar(title: const Text('Duyurular')),
+      floatingActionButton: manager ? FloatingActionButton.extended(onPressed: _write, icon: const Icon(Icons.edit_rounded), label: const Text('Duyuru yaz')) : null,
       body: Loader<List<dynamic>>(
+        key: ValueKey(_v),
         load: () async => await api.get(api.p('/announcements')) as List,
         builder: (context, list, _) => list.isEmpty
             ? ListView(children: [EmptyView(icon: Icons.campaign_rounded, title: 'Henüz duyuru yok', accent: Accent.announce(context))])
             : ListView.separated(
-                padding: const EdgeInsets.all(16), itemCount: list.length, separatorBuilder: (_, __) => const SizedBox(height: 10),
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 96), itemCount: list.length, separatorBuilder: (_, __) => const SizedBox(height: 10),
                 itemBuilder: (_, i) {
                   final a = list[i] as Json;
                   return Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -347,6 +356,31 @@ class AnnouncementsScreen extends ConsumerWidget {
                 }),
       ),
     );
+  }
+
+  /// 15.12.2026: a manager writes an announcement here; to send it to phones as well, "Duyuru ve mesaj" is the place.
+  Future<void> _write() async {
+    final title = TextEditingController(), body = TextEditingController();
+    var pinned = false;
+    final ok = await showModalBottomSheet<bool>(context: context, isScrollControlled: true, showDragHandle: true, builder: (c) => StatefulBuilder(builder: (c, set) => Padding(
+      padding: EdgeInsets.fromLTRB(20, 0, 20, MediaQuery.of(c).viewInsets.bottom + 20),
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text('Duyuru yaz', style: Theme.of(c).textTheme.titleLarge), const SizedBox(height: 12),
+        TextField(controller: title, maxLength: 160, textCapitalization: TextCapitalization.sentences, decoration: const InputDecoration(labelText: 'Başlık')),
+        TextField(controller: body, maxLines: 5, maxLength: 4000, textCapitalization: TextCapitalization.sentences, decoration: const InputDecoration(labelText: 'Metin')),
+        SwitchListTile(contentPadding: EdgeInsets.zero, value: pinned, onChanged: (v) => set(() => pinned = v), title: const Text('En üstte sabit dursun')),
+        Text('Telefonlara bildirim olarak da gitmesi için “Duyuru ve mesaj” ekranını kullanın.', style: TextStyle(color: c.c.text3, fontSize: 13)),
+        const SizedBox(height: 12),
+        FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Yayınla')),
+      ]))));
+    if (ok != true || title.text.trim().isEmpty || body.text.trim().isEmpty) return;
+    final api = ref.read(apiProvider);
+    try {
+      await api.post(api.p('/announcements'), {'title': title.text.trim(), 'content': body.text.trim(), 'isPinned': pinned});
+      if (mounted) { toast(context, 'Duyuru yayınlandı.'); setState(() => _v++); }
+    } on ApiError catch (e) {
+      if (mounted) toast(context, e.message, error: true);
+    }
   }
 }
 
