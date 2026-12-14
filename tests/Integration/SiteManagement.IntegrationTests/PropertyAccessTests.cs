@@ -94,6 +94,7 @@ public sealed class PropertyAccessTests(SiteManagementHost host)
         ["POST /maintenance/schedules"] = Op,
         ["POST /maintenance/schedules/{scheduleId:guid}/complete"] = Op,
         ["POST /expenses/{expenseId:guid}/attachments"] = M,
+        ["GET /expenses/{expenseId:guid}/attachments"] = O,
         ["GET /attachments/{attachmentId:guid}"] = O,
         ["GET /reports/finance-summary/pdf"] = O,
         ["GET /ledger/{entryId:guid}/receipt/pdf"] = O,

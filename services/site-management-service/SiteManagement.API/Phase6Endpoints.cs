@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
 using SiteManagement.API.Security;
 using SiteManagement.Infrastructure;
@@ -32,6 +33,12 @@ public static class Phase6Endpoints
                 ? Results.Created($"/api/site-management/v1/properties/{propertyId}/attachments/{res.AttachmentId}", res)
                 : Results.BadRequest(new { code = "Attachment.Rejected", message = res.Error });
         }).DisableAntiforgery();
+
+        // 15.12.2026 (mobile): an expense's documents, to open them from the list.
+        readers.MapGet("/expenses/{expenseId:guid}/attachments", async (Guid propertyId, Guid expenseId, SiteManagementDbContext db, CancellationToken ct) =>
+            Results.Ok(await db.ExpenseAttachments.AsNoTracking().Where(a => a.PropertyId == propertyId && a.ExpenseRecordId == expenseId)
+                .OrderBy(a => a.UploadedAtUtc)
+                .Select(a => new { a.Id, FileName = a.OriginalFileName, a.ContentType, a.SizeBytes, a.UploadedAtUtc }).ToListAsync(ct)));
 
         readers.MapGet("/attachments/{attachmentId:guid}", async (
             Guid propertyId,

@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../core/prefs.dart';
 import '../core/session.dart';
 import '../features/auth/auth_screens.dart';
+import '../features/manage/daily_screens.dart';
 import '../features/manage/manage_screens.dart';
 import '../features/me/me_screens.dart';
 import '../features/onboarding/onboarding_screens.dart';
@@ -84,6 +85,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/odeme-sonuc', builder: (_, st) => PaymentResultScreen(intentId: st.uri.queryParameters['odeme'] ?? '')),
       GoRoute(path: '/mesaj', builder: (_, __) => const BroadcastScreen()),
       GoRoute(path: '/talepler/:id', builder: (_, st) => TicketDetailScreen(id: st.pathParameters['id']!)),
+      GoRoute(path: '/daire/:id', builder: (_, st) => UnitScreen(id: st.pathParameters['id']!)),
+      GoRoute(path: '/giderler', builder: (_, __) => const ExpensesScreen()),
       ShellRoute(
         builder: (_, st, child) => AppShell(location: st.uri.path, child: child),
         routes: [
@@ -91,7 +94,8 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(path: '/odemeler', builder: (_, __) => const PaymentsScreen()),
           GoRoute(path: '/talepler', builder: (_, __) => const TicketsScreen()),
           GoRoute(path: '/havaleler', builder: (_, __) => const NoticesScreen()),
-          GoRoute(path: '/tahsilat', builder: (_, __) => const CollectScreen()),
+          GoRoute(path: '/tahsilat', builder: (_, st) => CollectScreen(unitId: st.uri.queryParameters['daire'])),
+          GoRoute(path: '/borclular', builder: (_, __) => const DebtorsScreen()),
           GoRoute(path: '/bildirimler', builder: (_, __) => const InboxScreen()),
           GoRoute(path: '/duyurular', builder: (_, __) => const AnnouncementsScreen()),
           GoRoute(path: '/raporlar', builder: (_, __) => const ReportsScreen()),

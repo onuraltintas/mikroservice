@@ -1,0 +1,413 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../app/theme.dart';
+import '../../core/api.dart';
+import '../../core/format.dart';
+import '../../core/session.dart';
+import '../../ui/kit.dart';
+import '../../ui/widgets.dart';
+
+/// 15.12.2026 (mobil Faz 3a): the manager's daily work — who owes, one flat's card, collecting, expenses.
+
+// ---------------------------------------------------------------- debtors
+
+/// How the debtor list can be narrowed; pure so it is tested.
+class DebtorFilter {
+  const DebtorFilter({this.show = 'late', this.block, this.bucket, this.query = '', this.sort = 'amount'});
+  final String show; // late | debt | all
+  final String? block;
+  final String? bucket;
+  final String query;
+  final String sort; // amount | days | unit
+
+  DebtorFilter copy({String? show, String? block, String? bucket, String? query, String? sort, bool clearBlock = false, bool clearBucket = false}) =>
+      DebtorFilter(show: show ?? this.show, block: clearBlock ? null : block ?? this.block, bucket: clearBucket ? null : bucket ?? this.bucket,
+          query: query ?? this.query, sort: sort ?? this.sort);
+
+  List<Json> apply(List<Json> rows) {
+    final q = query.toLowerCase();
+    final list = rows.where((r) {
+      final balance = r['balanceMinorUnits'] as int;
+      if (show == 'late' && !(balance > 0 && (r['maxOverdueDays'] as int) > 0)) return false;
+      if (show == 'debt' && balance <= 0) return false;
+      if (block != null && r['blockName'] != block) return false;
+      if (bucket != null && r['agingBucket'] != bucket) return false;
+      return q.isEmpty || '${r['blockName']} ${r['unitNumber']} ${r['primaryResidentName'] ?? ''}'.toLowerCase().contains(q);
+    }).toList();
+    int unit(Json a, Json b) {
+      final c = (a['blockName'] as String).compareTo(b['blockName'] as String);
+      if (c != 0) return c;
+      final na = int.tryParse(a['unitNumber'] as String), nb = int.tryParse(b['unitNumber'] as String);
+      return na != null && nb != null ? na.compareTo(nb) : (a['unitNumber'] as String).compareTo(b['unitNumber'] as String);
+    }
+    list.sort(switch (sort) {
+      'days' => (a, b) => (b['maxOverdueDays'] as int).compareTo(a['maxOverdueDays'] as int),
+      'unit' => unit,
+      _ => (a, b) => (b['balanceMinorUnits'] as int).compareTo(a['balanceMinorUnits'] as int),
+    });
+    return list;
+  }
+}
+
+class DebtorsScreen extends ConsumerStatefulWidget {
+  const DebtorsScreen({super.key});
+  @override
+  ConsumerState<DebtorsScreen> createState() => _DebtorsState();
+}
+
+class _DebtorsState extends ConsumerState<DebtorsScreen> {
+  var _f = const DebtorFilter();
+  static const _show = {'late': 'Gecikenler', 'debt': 'Borcu olanlar', 'all': 'Tüm daireler'};
+  static const _sort = {'amount': 'Borca göre', 'days': 'Gecikmeye göre', 'unit': 'Daireye göre'};
+  static const _buckets = ['0–30 Gün', '31–60 Gün', '61–90 Gün', '90+ Gün'];
+
+  @override
+  Widget build(BuildContext context) {
+    final api = ref.read(apiProvider);
+    return Scaffold(
+      appBar: AppBar(title: const Text('Borçlular')),
+      body: CachedLoader<List<dynamic>>(
+        cacheKey: 'debtors-${ref.watch(sessionProvider).siteId}',
+        load: () async => await api.get(api.p('/reports/unit-balances')) as List,
+        builder: (context, data, reload) {
+          final rows = data.cast<Json>();
+          final blocks = rows.map((r) => r['blockName'] as String).toSet().toList()..sort();
+          final shown = _f.apply(rows);
+          final total = shown.fold<int>(0, (s, r) => s + (r['balanceMinorUnits'] as int));
+          return Column(children: [
+            FilterBar(search: _f.query, onSearch: (v) => setState(() => _f = _f.copy(query: v)), filters: [
+              FilterSpec(label: 'Göster', icon: Icons.filter_list_rounded, value: _show[_f.show],
+                  onTap: () async { final v = await pickOne(context, 'Göster', _show, _f.show); if (v != null && v.isNotEmpty) setState(() => _f = _f.copy(show: v)); }),
+              if (blocks.length > 1) FilterSpec(label: 'Blok', icon: Icons.apartment_rounded, value: _f.block,
+                  onTap: () async { final v = await pickOne(context, 'Blok', {for (final b in blocks) b: b}, _f.block); if (v != null) setState(() => _f = v.isEmpty ? _f.copy(clearBlock: true) : _f.copy(block: v)); },
+                  onClear: () => setState(() => _f = _f.copy(clearBlock: true))),
+              FilterSpec(label: 'Gecikme', icon: Icons.hourglass_bottom_rounded, value: _f.bucket,
+                  onTap: () async { final v = await pickOne(context, 'Gecikme', {for (final b in _buckets) b: b}, _f.bucket); if (v != null) setState(() => _f = v.isEmpty ? _f.copy(clearBucket: true) : _f.copy(bucket: v)); },
+                  onClear: () => setState(() => _f = _f.copy(clearBucket: true))),
+              FilterSpec(label: 'Sıra', icon: Icons.sort_rounded, value: _sort[_f.sort],
+                  onTap: () async { final v = await pickOne(context, 'Sıralama', _sort, _f.sort); if (v != null && v.isNotEmpty) setState(() => _f = _f.copy(sort: v)); }),
+            ]),
+            Padding(padding: const EdgeInsets.fromLTRB(20, 4, 20, 4), child: Row(children: [
+              Text('${shown.length} daire', style: TextStyle(color: context.c.text3, fontWeight: FontWeight.w600)),
+              const Spacer(),
+              MoneyText(money(total), danger: total > 0),
+            ])),
+            Expanded(child: RefreshIndicator(onRefresh: reload, child: shown.isEmpty
+                ? ListView(children: [EmptyView(icon: Icons.check_circle_rounded, title: 'Bu süzgeçte daire yok', accent: Accent.finance(context))])
+                : ListView.builder(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), itemCount: shown.length, itemBuilder: (_, i) {
+                    final r = shown[i];
+                    final late = r['maxOverdueDays'] as int;
+                    return Card(child: ListTile(
+                      leading: IconTile(Icons.home_rounded, late > 0 ? Accent.ticket(context) : Accent.structure(context), size: 40),
+                      title: Text('${r['blockName']} / ${r['unitNumber']}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                      subtitle: Text('${r['primaryResidentName'] ?? 'Boş'}${late > 0 ? ' · $late gün' : ''}'),
+                      trailing: MoneyText(money(r['balanceMinorUnits'] as int), danger: late > 0),
+                      onTap: () => context.push('/daire/${r['unitId']}'),
+                    ));
+                  }))),
+          ]);
+        },
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------- one flat
+
+const occupancyRole = {1: 'Kat maliki', 2: 'Kiracı'};
+
+/// Phone links for a person; null when there is no number.
+({Uri call, Uri sms, Uri whatsapp})? phoneLinks(String? phone, {String text = ''}) {
+  final digits = (phone ?? '').replaceAll(RegExp(r'\D'), '');
+  if (digits.length < 10) return null;
+  final national = digits.substring(digits.length - 10);
+  final e164 = '90$national';
+  return (
+    call: Uri(scheme: 'tel', path: '+$e164'),
+    sms: Uri(scheme: 'sms', path: '+$e164', queryParameters: text.isEmpty ? null : {'body': text}),
+    whatsapp: Uri.https('wa.me', '/$e164', text.isEmpty ? null : {'text': text}),
+  );
+}
+
+class UnitScreen extends ConsumerStatefulWidget {
+  const UnitScreen({super.key, required this.id});
+  final String id;
+  @override
+  ConsumerState<UnitScreen> createState() => _UnitState();
+}
+
+class _UnitState extends ConsumerState<UnitScreen> {
+  int _v = 0;
+  @override
+  Widget build(BuildContext context) {
+    final api = ref.read(apiProvider);
+    final s = ref.watch(sessionProvider);
+    return DefaultTabController(length: 3, child: Scaffold(
+      appBar: AppBar(title: const Text('Daire'), bottom: const TabBar(tabs: [Tab(text: 'Hesap'), Tab(text: 'Kişiler'), Tab(text: 'Gönderilenler')])),
+      body: Loader<List<dynamic>>(
+        key: ValueKey(_v),
+        load: () => Future.wait([
+          api.get(api.p('/units/${widget.id}/account')),
+          api.get(api.p('/units/${widget.id}/residents')),
+          api.get(api.p('/units/${widget.id}/messages')),
+          api.get(api.p('/reports/unit-balances')),
+        ]),
+        builder: (context, d, reload) {
+          final account = d[0] as Json;
+          final people = (d[1] as List).cast<Json>();
+          final messages = (d[2] as List).cast<Json>();
+          final row = (d[3] as List).cast<Json>().where((r) => r['unitId'] == widget.id).firstOrNull;
+          final name = row == null ? 'Daire' : '${row['blockName']} / ${row['unitNumber']}';
+          final charges = (account['charges'] as List).cast<Json>()..sort((a, b) => (b['dueDate'] as String).compareTo(a['dueDate'] as String));
+          final open = account['openMinorUnits'] as int, overdue = account['overdueMinorUnits'] as int, credit = account['creditMinorUnits'] as int;
+          final reminder = open > 0 ? '$name için ${money(open)} ödenmemiş aidat/borç görünüyor. Ödemeyi OnAl Site Takip uygulamasından ya da site hesabına havaleyle yapabilirsiniz.' : '';
+          return TabBarView(children: [
+            ListView(padding: const EdgeInsets.all(16), children: [
+              Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(name, style: Theme.of(context).textTheme.titleLarge),
+                const SizedBox(height: 8),
+                Row(children: [
+                  Expanded(child: _Figure('Açık borç', money(open), danger: open > 0)),
+                  Expanded(child: _Figure('Geciken', money(overdue), danger: overdue > 0)),
+                  Expanded(child: _Figure('Avans', money(credit))),
+                ]),
+                if (s.isManager) ...[
+                  const SizedBox(height: 12),
+                  FilledButton.icon(onPressed: () async { await context.push('/tahsilat?daire=${widget.id}'); setState(() => _v++); },
+                      icon: const Icon(Icons.volunteer_activism_rounded), label: const Text('Tahsilat al')),
+                ],
+              ]))),
+              Section(title: 'Borçlar', child: charges.isEmpty
+                  ? Card(child: EmptyView(icon: Icons.receipt_long_rounded, title: 'Borç kaydı yok'))
+                  : Card(child: Column(children: [for (final c in charges.take(60)) ListTile(
+                      dense: true,
+                      title: Text(c['description'] as String, style: const TextStyle(fontWeight: FontWeight.w600)),
+                      subtitle: Text('${c['debtorName']} · ${period(c['period'] as String)} · son ${date(c['dueDate'] as String)}'),
+                      trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
+                        MoneyText(money(c['amountMinorUnits'] as int), size: 14),
+                        Text(switch (c['status'] as int) { 3 => 'Ödendi', 4 => 'İptal', 2 => 'Kısmen', _ => (c['remainingMinorUnits'] as int) > 0 && daysUntil(c['dueDate'] as String) < 0 ? 'Gecikmiş' : 'Açık' },
+                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: c['status'] == 3 ? context.c.success : c['status'] == 4 ? context.c.text3 : context.c.warning)),
+                      ]))]))),
+            ]),
+            ListView(padding: const EdgeInsets.all(16), children: [
+              if (people.isEmpty) Card(child: EmptyView(icon: Icons.person_off_rounded, title: 'Kayıtlı kişi yok')),
+              for (final p in people) _Person(p, reminder: reminder),
+            ]),
+            messages.isEmpty
+                ? ListView(children: [EmptyView(icon: Icons.outbox_rounded, title: 'Gönderilen mesaj yok', text: 'Hatırlatma, makbuz ve duyurular burada görünür.')])
+                : ListView(padding: const EdgeInsets.all(16), children: [Card(child: Column(children: [for (final m in messages) ListTile(
+                    dense: true,
+                    leading: Icon(switch (m['channel']) { 'sms' => Icons.sms_rounded, 'email' => Icons.mail_rounded, _ => Icons.notifications_rounded }, color: context.c.text3),
+                    title: Text(m['title'] as String),
+                    subtitle: Text([m['personName'], m['recipient'], ago(m['sentAtUtc'] as String)].where((x) => x != null && '$x'.isNotEmpty).join(' · ')))]))]),
+          ]);
+        },
+      ),
+    ));
+  }
+}
+
+class _Figure extends StatelessWidget {
+  const _Figure(this.label, this.value, {this.danger = false});
+  final String label, value;
+  final bool danger;
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(label, style: TextStyle(color: context.c.text3, fontSize: 12, fontWeight: FontWeight.w600)),
+        FittedBox(fit: BoxFit.scaleDown, child: MoneyText(value, danger: danger, size: 16)),
+      ]);
+}
+
+class _Person extends StatelessWidget {
+  const _Person(this.p, {required this.reminder});
+  final Json p;
+  final String reminder;
+  @override
+  Widget build(BuildContext context) {
+    final links = phoneLinks(p['phoneNumber'] as String?, text: reminder);
+    final active = p['isActive'] == true;
+    final noContact = p['noContact'] == true;
+    return Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        IconTile(p['role'] == 1 ? Icons.key_rounded : Icons.person_rounded, active ? Accent.member(context) : Accent(context.c.text3, context.c.surface2), size: 40),
+        const SizedBox(width: 12),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(p['fullName'] as String, style: const TextStyle(fontWeight: FontWeight.w800)),
+          Text('${occupancyRole[p['role']] ?? ''} · ${date(p['startDate'] as String)}${p['endDate'] != null ? ' – ${date(p['endDate'] as String)}' : ''}',
+              style: TextStyle(color: context.c.text3, fontSize: 13)),
+        ])),
+        if ((p['openMinorUnits'] as int) > 0) MoneyText(money(p['openMinorUnits'] as int), danger: (p['overdueMinorUnits'] as int) > 0),
+      ]),
+      if (noContact) Padding(padding: const EdgeInsets.only(top: 8), child: Text('Bu kişiye mesaj gönderilmiyor (kendi isteği).', style: TextStyle(color: context.c.text3, fontSize: 12))),
+      if (links != null) Padding(padding: const EdgeInsets.only(top: 10), child: Wrap(spacing: 8, runSpacing: 8, children: [
+        OutlinedButton.icon(onPressed: () => launchUrl(links.call), icon: const Icon(Icons.call_rounded), label: const Text('Ara')),
+        if (!noContact) OutlinedButton.icon(onPressed: () => launchUrl(links.sms), icon: const Icon(Icons.sms_rounded), label: const Text('SMS')),
+        if (!noContact) OutlinedButton.icon(onPressed: () => launchUrl(links.whatsapp, mode: LaunchMode.externalApplication), icon: const Icon(Icons.chat_rounded), label: const Text('WhatsApp')),
+      ])),
+    ])));
+  }
+}
+
+// ---------------------------------------------------------------- expenses
+
+const expenseCategories = ['Elektrik', 'Su', 'Doğalgaz', 'Temizlik', 'Güvenlik', 'Asansör bakım', 'Bahçe', 'Personel maaş', 'SGK', 'Sigorta',
+  'Banka masrafı', 'Tamir-bakım', 'Kırtasiye', 'Diğer'];
+
+class ExpensesScreen extends ConsumerStatefulWidget {
+  const ExpensesScreen({super.key});
+  @override
+  ConsumerState<ExpensesScreen> createState() => _ExpensesState();
+}
+
+class _ExpensesState extends ConsumerState<ExpensesScreen> {
+  var _period = PeriodRange.thisMonth();
+  String? _category;
+  bool _noDocument = false;
+  int _v = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final api = ref.read(apiProvider);
+    final manager = ref.watch(sessionProvider).isManager;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Giderler')),
+      floatingActionButton: manager ? FloatingActionButton.extended(onPressed: _new, icon: const Icon(Icons.add_rounded), label: const Text('Gider ekle')) : null,
+      body: Column(children: [
+        FilterBar(filters: [
+          FilterSpec(label: 'Dönem', icon: Icons.calendar_month_rounded, value: _period.label,
+              onTap: () async { final p = await pickPeriod(context, _period); if (p != null) setState(() => _period = p); }),
+          FilterSpec(label: 'Kategori', icon: Icons.category_rounded, value: _category,
+              onTap: () async { final v = await pickOne(context, 'Kategori', {for (final c in expenseCategories) c: c}, _category); if (v != null) setState(() => _category = v.isEmpty ? null : v); },
+              onClear: () => setState(() => _category = null)),
+          FilterSpec(label: 'Belge', icon: Icons.description_rounded, value: _noDocument ? 'Belgesiz' : null,
+              onTap: () => setState(() => _noDocument = !_noDocument), onClear: () => setState(() => _noDocument = false)),
+        ]),
+        Expanded(child: Loader<List<dynamic>>(
+          key: ValueKey('$_v${_period.fromIso}${_period.toIso}$_category$_noDocument'),
+          load: () async => await api.get(api.p('/expenses'), query: {
+            'from': _period.fromIso, 'to': _period.toIso,
+            if (_category != null) 'category': _category,
+            if (_noDocument) 'hasDocument': false,
+          }) as List,
+          builder: (context, list, reload) {
+            final rows = list.cast<Json>();
+            final total = rows.where((e) => e['isReversed'] != true).fold<int>(0, (s, e) => s + (e['amountMinorUnits'] as int));
+            if (rows.isEmpty) return ListView(children: [EmptyView(icon: Icons.receipt_long_rounded, title: 'Bu dönemde gider yok', accent: Accent.announce(context))]);
+            return ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 96), children: [
+              Padding(padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4), child: Row(children: [
+                Text('${rows.length} gider', style: TextStyle(color: context.c.text3, fontWeight: FontWeight.w600)), const Spacer(), MoneyText(money(total)),
+              ])),
+              for (final e in rows) Card(child: ListTile(
+                leading: IconTile(e['hasDocument'] == true ? Icons.receipt_rounded : Icons.receipt_long_outlined, Accent.announce(context), size: 40),
+                title: Text(e['title'] as String, style: TextStyle(fontWeight: FontWeight.w700, decoration: e['isReversed'] == true ? TextDecoration.lineThrough : null)),
+                subtitle: Text([e['category'], date(e['expenseDate'] as String), if (e['vendorName'] != null) e['vendorName'],
+                  if (e['hasDocument'] != true) 'Belgesiz'].join(' · ')),
+                trailing: MoneyText(money(e['amountMinorUnits'] as int)),
+                onTap: () => _open(e),
+              )),
+            ]);
+          },
+        )),
+      ]),
+    );
+  }
+
+  Future<void> _open(Json e) async {
+    final api = ref.read(apiProvider);
+    List<Json> docs = const [];
+    try { docs = ((await api.get(api.p('/expenses/${e['id']}/attachments'))) as List).cast<Json>(); } catch (_) {}
+    if (!mounted) return;
+    final manager = ref.read(sessionProvider).isManager;
+    await showModalBottomSheet(context: context, showDragHandle: true, builder: (c) => SafeArea(child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(20, 0, 20, 20), children: [
+      Text(e['title'] as String, style: Theme.of(c).textTheme.titleLarge),
+      Text('${e['category']} · ${date(e['expenseDate'] as String)} · ${money(e['amountMinorUnits'] as int)}', style: TextStyle(color: c.c.text3)),
+      if (e['noDocumentReason'] != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text('Belge yok: ${e['noDocumentReason']}')),
+      const SizedBox(height: 8),
+      for (final d in docs) ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.attach_file_rounded), title: Text(d['fileName'] as String),
+          trailing: const Icon(Icons.ios_share_rounded),
+          onTap: () => shareFile(c, () => api.bytes(api.p('/attachments/${d['id']}')), d['fileName'] as String)),
+      if (manager && docs.length < 5) OutlinedButton.icon(onPressed: () async { Navigator.pop(c); await _attach(e['id'] as String); },
+          icon: const Icon(Icons.add_a_photo_rounded), label: const Text('Fiş / fatura ekle')),
+    ])));
+  }
+
+  Future<bool> _attach(String id) async {
+    final source = await showModalBottomSheet<ImageSource>(context: context, builder: (c) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
+      ListTile(leading: const Icon(Icons.photo_camera_rounded), title: const Text('Fotoğraf çek'), onTap: () => Navigator.pop(c, ImageSource.camera)),
+      ListTile(leading: const Icon(Icons.photo_library_rounded), title: const Text('Galeriden seç'), onTap: () => Navigator.pop(c, ImageSource.gallery)),
+    ])));
+    if (source == null) return false;
+    final f = await ImagePicker().pickImage(source: source, imageQuality: 80, maxWidth: 2400);
+    if (f == null) return false;
+    final api = ref.read(apiProvider);
+    try {
+      await api.upload(api.p('/expenses/$id/attachments'), 'file', await f.readAsBytes(), f.name);
+      if (mounted) { toast(context, 'Belge eklendi.'); setState(() => _v++); }
+      return true;
+    } on ApiError catch (e) {
+      if (mounted) toast(context, e.message, error: true);
+      return false;
+    }
+  }
+
+  Future<void> _new() async {
+    final api = ref.read(apiProvider);
+    List<Json> accounts = const [];
+    try { accounts = ((await api.get(api.p('/accounts'))) as List).cast<Json>().where((a) => a['isActive'] == true).toList(); } catch (_) {}
+    if (!mounted) return;
+    final title = TextEditingController(), vendor = TextEditingController(), amount = TextEditingController(), reason = TextEditingController();
+    var category = expenseCategories.first;
+    String? account = accounts.firstOrNull?['id'] as String?;
+    var day = DateTime.now();
+    XFile? photo;
+    final ok = await showModalBottomSheet<bool>(context: context, isScrollControlled: true, showDragHandle: true, builder: (c) => StatefulBuilder(builder: (c, set) => Padding(
+      padding: EdgeInsets.fromLTRB(20, 0, 20, MediaQuery.of(c).viewInsets.bottom + 20),
+      child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text('Gider ekle', style: Theme.of(c).textTheme.titleLarge), const SizedBox(height: 12),
+        DropdownButtonFormField<String>(initialValue: category, decoration: const InputDecoration(labelText: 'Kategori'),
+            items: [for (final k in expenseCategories) DropdownMenuItem(value: k, child: Text(k))], onChanged: (v) => category = v ?? category),
+        const SizedBox(height: 10),
+        TextField(controller: title, textCapitalization: TextCapitalization.sentences, decoration: const InputDecoration(labelText: 'Açıklama', hintText: 'Ör. Kasım elektrik faturası')),
+        const SizedBox(height: 10),
+        TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Tutar (₺)')),
+        const SizedBox(height: 10),
+        TextField(controller: vendor, decoration: const InputDecoration(labelText: 'Firma (isteğe bağlı)')),
+        const SizedBox(height: 10),
+        if (accounts.length > 1) ...[
+          DropdownButtonFormField<String>(initialValue: account, decoration: const InputDecoration(labelText: 'Ödendiği hesap'),
+              items: [for (final a in accounts) DropdownMenuItem(value: a['id'] as String, child: Text(a['name'] as String))], onChanged: (v) => account = v),
+          const SizedBox(height: 10),
+        ],
+        ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.event_rounded), title: Text('Tarih: ${day.day.toString().padLeft(2, '0')}.${day.month.toString().padLeft(2, '0')}.${day.year}'),
+            onTap: () async { final d = await showDatePicker(context: c, initialDate: day, firstDate: DateTime(2020), lastDate: DateTime.now(), locale: const Locale('tr', 'TR')); if (d != null) set(() => day = d); }),
+        OutlinedButton.icon(onPressed: () async { final f = await ImagePicker().pickImage(source: ImageSource.camera, imageQuality: 80, maxWidth: 2400); if (f != null) set(() => photo = f); },
+            icon: Icon(photo == null ? Icons.add_a_photo_rounded : Icons.check_circle_rounded), label: Text(photo == null ? 'Fiş / fatura fotoğrafı çek' : 'Fotoğraf eklendi')),
+        if (photo == null) ...[
+          const SizedBox(height: 8),
+          TextField(controller: reason, decoration: const InputDecoration(labelText: 'Belge yoksa nedeni', hintText: 'Ör. Fatura e-postayla gelecek')),
+        ],
+        const SizedBox(height: 14),
+        FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Kaydet')),
+      ])))));
+    final minor = parseMoney(amount.text);
+    if (ok != true) return;
+    if (minor == null || minor == 0 || title.text.trim().isEmpty || account == null) { if (mounted) toast(context, 'Açıklama, tutar ve hesap gerekli.', error: true); return; }
+    try {
+      final e = await api.post(api.p('/expenses'), {'financialAccountId': account, 'category': category, 'title': title.text.trim(),
+        'vendorName': vendor.text.trim().isEmpty ? null : vendor.text.trim(), 'amountMinorUnits': minor,
+        'expenseDate': '${day.year}-${day.month.toString().padLeft(2, '0')}-${day.day.toString().padLeft(2, '0')}',
+        'hasDocument': false, 'noDocumentReason': photo == null ? (reason.text.trim().isEmpty ? null : reason.text.trim()) : null}) as Json;
+      if (photo != null) {
+        try { await api.upload(api.p('/expenses/${e['id']}/attachments'), 'file', await photo!.readAsBytes(), photo!.name); }
+        on ApiError catch (x) { if (mounted) toast(context, 'Gider kaydedildi; fotoğraf eklenemedi: ${x.message}', error: true); }
+      }
+      if (mounted) { toast(context, 'Gider kaydedildi.'); setState(() => _v++); }
+    } on ApiError catch (x) {
+      if (mounted) toast(context, x.message, error: true);
+    }
+  }
+}

@@ -8,6 +8,7 @@ import '../../app/theme.dart';
 import '../../core/api.dart';
 import '../../core/format.dart';
 import '../../core/session.dart';
+import '../../ui/kit.dart';
 import '../../ui/widgets.dart';
 
 /// Manager, board and auditor home: the site's numbers and what needs attention.
@@ -177,13 +178,16 @@ class _NoticesState extends ConsumerState<NoticesScreen> {
 
 /// Record a cash or transfer payment for a unit.
 class CollectScreen extends ConsumerStatefulWidget {
-  const CollectScreen({super.key});
+  const CollectScreen({super.key, this.unitId});
+  /// 15.12.2026: opened from a flat's card, the payment form opens for that flat at once.
+  final String? unitId;
   @override
   ConsumerState<CollectScreen> createState() => _CollectState();
 }
 
 class _CollectState extends ConsumerState<CollectScreen> {
   String _q = '';
+  bool _opened = false;
   @override
   Widget build(BuildContext context) {
     final api = ref.read(apiProvider);
@@ -196,6 +200,11 @@ class _CollectState extends ConsumerState<CollectScreen> {
               .where((a) => _q.isEmpty || '${a['blockName']} ${a['unitNumber']} ${a['primaryResidentName'] ?? ''}'.toLowerCase().contains(_q.toLowerCase())).toList()
             ..sort((a, b) => (b['balanceMinorUnits'] as int).compareTo(a['balanceMinorUnits'] as int));
           final accounts = (d[1] as List).cast<Json>().where((a) => a['isActive'] == true).toList();
+          final preset = widget.unitId == null || _opened ? null : (d[0] as List).cast<Json>().where((a) => a['unitId'] == widget.unitId).firstOrNull;
+          if (preset != null && ref.read(sessionProvider).isManager) {
+            _opened = true;
+            WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _pay(preset, accounts, reload); });
+          }
           return ListView(padding: const EdgeInsets.all(16), children: [
             TextField(decoration: const InputDecoration(prefixIcon: Icon(Icons.search), labelText: 'Daire ya da kişi ara'), onChanged: (v) => setState(() => _q = v)),
             const SizedBox(height: 10),
@@ -203,7 +212,7 @@ class _CollectState extends ConsumerState<CollectScreen> {
               title: Text('${a['blockName']} / ${a['unitNumber']}', style: const TextStyle(fontWeight: FontWeight.w700)),
               subtitle: Text(a['primaryResidentName'] as String? ?? 'Boş'),
               trailing: Text(money(a['balanceMinorUnits'] as int), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: (a['maxOverdueDays'] as int) > 0 ? context.c.danger : null)),
-              onTap: ref.read(sessionProvider).isManager ? () => _pay(a, accounts, reload) : null)])),
+              onTap: ref.read(sessionProvider).isManager ? () => _pay(a, accounts, reload) : () => context.push('/daire/${a['unitId']}'))])),
           ]);
         },
       ),
@@ -234,8 +243,18 @@ class _CollectState extends ConsumerState<CollectScreen> {
     try {
       final r = await api.post(api.p('/payments'), {'unitId': unit['unitId'], 'financialAccountId': account, 'paymentMethod': method, 'amountMinorUnits': minor,
         'paymentDate': todayIso(), 'description': null}) as Json;
-      if (mounted) toast(context, 'Kaydedildi. Makbuz ${r['receiptNumber']}.');
       await reload();
+      if (!mounted) return;
+      // 15.12.2026: the receipt goes to the payer straight away (WhatsApp, e-posta…).
+      await showDialog(context: context, builder: (c) => AlertDialog(
+        icon: Icon(Icons.check_circle_rounded, color: c.c.success, size: 40),
+        title: const Text('Tahsilat kaydedildi'),
+        content: Text('${unit['blockName']} / ${unit['unitNumber']} · ${money(minor)}\nMakbuz ${r['receiptNumber']}'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Kapat')),
+          FilledButton.icon(icon: const Icon(Icons.ios_share_rounded), label: const Text('Makbuzu paylaş'),
+              onPressed: () => shareFile(c, () => api.bytes(api.p('/ledger/${r['ledgerEntryId']}/receipt/pdf')), 'makbuz-${r['receiptNumber']}.pdf')),
+        ]));
     } on ApiError catch (e) { if (mounted) toast(context, e.message, error: true); }
   }
 }
