@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/theme.dart';
 import '../../core/api.dart';
+import '../../core/prefs.dart';
 import '../../core/session.dart';
 import '../../ui/widgets.dart';
 
@@ -240,4 +241,145 @@ class _InviteState extends ConsumerState<InviteScreen> {
       },
     );
   }
+}
+
+/// 15.12.2026: the verification link of the e-mail, opened in the app.
+class ConfirmEmailScreen extends ConsumerStatefulWidget {
+  const ConfirmEmailScreen({super.key, required this.userId, required this.token});
+  final String userId, token;
+  @override
+  ConsumerState<ConfirmEmailScreen> createState() => _ConfirmEmailState();
+}
+
+class _ConfirmEmailState extends ConsumerState<ConfirmEmailScreen> {
+  String? _error;
+  bool _done = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.userId.isEmpty || widget.token.isEmpty) { _error = 'Bağlantı eksik. E-postadaki bağlantıyı yeniden açın.'; return; }
+    ref.read(sessionProvider.notifier).confirmEmail(widget.userId, widget.token).then((_) {
+      if (mounted) setState(() => _done = true);
+    }).catchError((Object e) {
+      if (mounted) setState(() => _error = e is ApiError ? e.message : 'Doğrulanamadı.');
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => _AuthScaffold(
+        title: _done ? 'E-postanız doğrulandı' : _error != null ? 'Doğrulanamadı' : 'Doğrulanıyor…',
+        subtitle: _done ? 'Artık giriş yapabilirsiniz.' : _error,
+        children: [
+          if (!_done && _error == null) const Center(child: CircularProgressIndicator()),
+          if (_done || _error != null) FilledButton(onPressed: () => context.go('/giris'), child: const Text('Girişe git')),
+        ],
+      );
+}
+
+/// 15.12.2026: the password reset link of the e-mail, opened in the app.
+class ResetPasswordScreen extends ConsumerStatefulWidget {
+  const ResetPasswordScreen({super.key, required this.email, required this.token});
+  final String email, token;
+  @override
+  ConsumerState<ResetPasswordScreen> createState() => _ResetPasswordState();
+}
+
+class _ResetPasswordState extends ConsumerState<ResetPasswordScreen> {
+  final _pw = TextEditingController(), _pw2 = TextEditingController();
+  bool _busy = false, _show = false, _done = false;
+  String? _error;
+
+  @override
+  void dispose() { _pw.dispose(); _pw2.dispose(); super.dispose(); }
+
+  static bool strong(String p) => p.length >= 8 && p.contains(RegExp(r'[A-Z]')) && p.contains(RegExp(r'[a-z]')) && p.contains(RegExp(r'[0-9]'));
+
+  Future<void> _submit() async {
+    if (!strong(_pw.text)) { setState(() => _error = 'Şifre en az 8 karakter olmalı; büyük harf, küçük harf ve rakam içermeli.'); return; }
+    if (_pw.text != _pw2.text) { setState(() => _error = 'Şifreler birbiriyle aynı değil.'); return; }
+    setState(() { _busy = true; _error = null; });
+    try {
+      await ref.read(sessionProvider.notifier).resetPassword(widget.email, widget.token, _pw.text);
+      if (mounted) setState(() => _done = true);
+    } on ApiError catch (e) {
+      if (mounted) setState(() { _busy = false; _error = e.message; });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.email.isEmpty || widget.token.isEmpty) {
+      return _AuthScaffold(title: 'Bağlantı eksik', subtitle: 'E-postadaki bağlantıyı yeniden açın ya da yeni bağlantı isteyin.',
+          children: [FilledButton(onPressed: () => context.go('/sifremi-unuttum'), child: const Text('Yeni bağlantı iste'))]);
+    }
+    if (_done) {
+      return _AuthScaffold(title: 'Şifreniz değişti', subtitle: 'Yeni şifrenizle giriş yapabilirsiniz.',
+          children: [FilledButton(onPressed: () => context.go('/giris'), child: const Text('Girişe git'))]);
+    }
+    return _AuthScaffold(title: 'Yeni şifre', subtitle: widget.email, children: [
+      TextField(controller: _pw, obscureText: !_show, autofillHints: const [AutofillHints.newPassword], onChanged: (_) => setState(() {}),
+          decoration: InputDecoration(labelText: 'Yeni şifre', helperText: 'En az 8 karakter; büyük-küçük harf ve rakam',
+              suffixIcon: IconButton(onPressed: () => setState(() => _show = !_show), icon: Icon(_show ? Icons.visibility_off : Icons.visibility),
+                  tooltip: _show ? 'Şifreyi gizle' : 'Şifreyi göster'))),
+      const SizedBox(height: 12),
+      TextField(controller: _pw2, obscureText: !_show, autofillHints: const [AutofillHints.newPassword], onChanged: (_) => setState(() {}),
+          onSubmitted: (_) => _submit(),
+          decoration: InputDecoration(labelText: 'Yeni şifre (tekrar)',
+              errorText: _pw2.text.isNotEmpty && _pw2.text != _pw.text ? 'Şifreler birbiriyle aynı değil.' : null)),
+      if (_error != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_error!, style: TextStyle(color: context.c.danger))),
+      const SizedBox(height: 16),
+      FilledButton(onPressed: _busy ? null : _submit, child: _busy
+          ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('Şifreyi kaydet')),
+    ]);
+  }
+}
+
+/// 15.12.2026: three short pages on first launch, the last one asking for notifications with the reason.
+class IntroScreen extends ConsumerStatefulWidget {
+  const IntroScreen({super.key});
+  @override
+  ConsumerState<IntroScreen> createState() => _IntroState();
+}
+
+class _IntroState extends ConsumerState<IntroScreen> {
+  final _pages = PageController();
+  int _i = 0;
+  static const _items = [
+    (Icons.account_balance_wallet_rounded, 'Borcunuzu görün, hemen ödeyin', 'Aidat, ısınma ve diğer borçlar tek yerde. Kartla ya da havaleyle ödeyin, makbuzunuzu saklayın.'),
+    (Icons.build_rounded, 'Talebinizi fotoğrafla bildirin', 'Arıza ya da isteğinizi yönetime iletin; ne zaman ele alındığını buradan takip edin.'),
+    (Icons.notifications_active_rounded, 'Son ödeme gününü kaçırmayın', 'Yeni borç, son ödeme günü ve ödeme onayı için bildirim gönderelim. İzni bir sonraki adımda telefonunuz soracak.'),
+  ];
+
+  @override
+  void dispose() { _pages.dispose(); super.dispose(); }
+
+  Future<void> _finish() async {
+    await ref.read(prefsProvider.notifier).markIntroSeen();
+    if (mounted) context.go('/giris');
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        body: SafeArea(child: Column(children: [
+          Align(alignment: Alignment.centerRight, child: TextButton(onPressed: _finish, child: const Text('Geç'))),
+          Expanded(child: PageView(controller: _pages, onPageChanged: (i) => setState(() => _i = i), children: [
+            for (final (icon, title, text) in _items) Padding(padding: const EdgeInsets.all(32), child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Container(width: 96, height: 96, decoration: BoxDecoration(color: context.c.brandSoft, borderRadius: BorderRadius.circular(28)),
+                  child: Icon(icon, size: 48, color: context.c.brandStrong)),
+              const SizedBox(height: 28),
+              Text(title, textAlign: TextAlign.center, style: Theme.of(context).textTheme.headlineSmall),
+              const SizedBox(height: 12),
+              Text(text, textAlign: TextAlign.center, style: TextStyle(color: context.c.text2, fontSize: 16, height: 1.5)),
+            ])),
+          ])),
+          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            for (var n = 0; n < _items.length; n++) AnimatedContainer(duration: const Duration(milliseconds: 200), margin: const EdgeInsets.all(4),
+                width: n == _i ? 22 : 8, height: 8, decoration: BoxDecoration(color: n == _i ? context.c.brand : context.c.border, borderRadius: BorderRadius.circular(4))),
+          ]),
+          Padding(padding: const EdgeInsets.all(24), child: SizedBox(width: double.infinity, child: FilledButton(
+            onPressed: () => _i < _items.length - 1 ? _pages.nextPage(duration: const Duration(milliseconds: 250), curve: Curves.easeOut) : _finish(),
+            child: Text(_i < _items.length - 1 ? 'Devam' : 'Başlayalım')))),
+        ])),
+      );
 }

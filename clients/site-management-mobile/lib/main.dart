@@ -10,6 +10,7 @@ import 'app/links.dart';
 import 'app/router.dart';
 import 'app/theme.dart';
 import 'core/api.dart';
+import 'core/prefs.dart';
 import 'core/push.dart';
 import 'core/session.dart';
 
@@ -34,6 +35,7 @@ class _SiteTakipAppState extends ConsumerState<SiteTakipApp> {
   @override
   void initState() {
     super.initState();
+    ref.read(prefsProvider.notifier).load();
     ref.read(sessionProvider.notifier).bootstrap();
     _links = AppLinks().uriLinkStream.listen(_open, onError: (_) {});
   }
@@ -63,6 +65,7 @@ class _SiteTakipAppState extends ConsumerState<SiteTakipApp> {
       debugShowCheckedModeBanner: false,
       theme: buildTheme(Brightness.light),
       darkTheme: buildTheme(Brightness.dark),
+      themeMode: ref.watch(prefsProvider).theme,
       locale: const Locale('tr', 'TR'),
       supportedLocales: const [Locale('tr', 'TR')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,

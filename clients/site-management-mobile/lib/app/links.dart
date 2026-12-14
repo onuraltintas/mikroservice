@@ -8,6 +8,9 @@ String? mobileRoute(String? link) {
   if (path.isEmpty) path = '/';
   final q = uri.hasQuery ? '?${uri.query}' : '';
   if (path.startsWith('/davet/')) return path;
+  // 15.12.2026: e-mail verification, password reset and a personal payment link open in the app as well.
+  if (path.startsWith('/o/')) return '$path$q';
+  if (path == '/eposta-dogrula' || path == '/sifre-yenile') return '$path$q';
   return switch (path) {
     '/' => '/',
     '/odemeler' => '/odemeler',

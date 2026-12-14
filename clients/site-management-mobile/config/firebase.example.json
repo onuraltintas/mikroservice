@@ -1,0 +1,8 @@
+{
+  "API_BASE_URL": "https://onalsitetakip.com",
+  "WEB_BASE_URL": "https://onalsitetakip.com",
+  "FIREBASE_API_KEY": "Firebase konsolu → Proje ayarları → Genel → Android uygulaması: API anahtarı",
+  "FIREBASE_APP_ID": "1:000000000000:android:0000000000000000",
+  "FIREBASE_SENDER_ID": "000000000000",
+  "FIREBASE_PROJECT_ID": "proje-kimligi"
+}

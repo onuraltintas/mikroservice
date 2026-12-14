@@ -39,6 +39,7 @@ class SessionState {
   bool get isOversight => has(const [Role.manager, Role.board, Role.auditor]);
   bool get isAuditorOnly => has(const [Role.auditor]) && !isBoard;
   bool get isResident => has(const [Role.owner, Role.tenant]);
+  bool get isStaff => has(const [Role.staff]);
   String get firstName => ((profile?['fullName'] as String?) ?? '').split(' ').first;
 
   SessionState copyWith({bool? ready, String? token, bool clearToken = false, Json? profile, List<SiteRef>? sites, String? siteId}) => SessionState(
@@ -108,6 +109,11 @@ class SessionController extends StateNotifier<SessionState> {
   }
 
   Future<void> forgot(String email) => api.post('$_auth/forgot-password', {'email': email.trim()});
+
+  /// 15.12.2026: the links in the verification and reset e-mails open in the app too.
+  Future<void> confirmEmail(String userId, String token) => api.post('$_auth/confirm-email', {'userId': userId, 'token': token});
+  Future<void> resetPassword(String email, String token, String password) =>
+      api.post('$_auth/reset-password', {'email': email.trim(), 'token': token, 'newPassword': password});
 
   /// 07.12.2026: an account whose e-mail is not verified yet asks for the link again (same call as the web site).
   Future<void> resendVerification(String email) => api.post('$_auth/resend-verification-email', {'email': email.trim()});

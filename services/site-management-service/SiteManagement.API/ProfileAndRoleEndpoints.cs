@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Microsoft.EntityFrameworkCore;
 using SiteManagement.Application;
 using SiteManagement.API.Security;
 using SiteManagement.Infrastructure;
@@ -75,6 +76,38 @@ public static class ProfileAndRoleEndpoints
 
             var saved = await ops.CompleteMyProfileAsync(GetUserId(user), GetEmail(user), request, ct);
             return Results.Ok(saved);
+        });
+
+        // ---- 15.12.2026: account deletion asked from the app (Google Play / KVKK). Recorded once a month at most; the company
+        // address gets an e-mail, and the admin erases the account with the existing KVKK flow. ----
+        api.MapPost("/me/deletion-request", async (
+            AccountDeletionRequest? request,
+            ClaimsPrincipal user,
+            SiteManagementDbContext db,
+            SiteManagement.Infrastructure.Notifications.NotificationOperations notifications,
+            TimeProvider time,
+            CancellationToken ct) =>
+        {
+            var userId = GetUserId(user);
+            var now = time.GetUtcNow();
+            var since = now.AddDays(-30);
+            var already = await db.AuditLogEntries.AnyAsync(a => a.ActorUserId == userId && a.Action == "AccountDeletionRequested" && a.CreatedAtUtc >= since, ct);
+            if (!already)
+            {
+                var reason = (request?.Reason ?? "").Trim();
+                db.AuditLogEntries.Add(new SiteManagement.Domain.AuditLogEntry
+                {
+                    Id = Guid.NewGuid(), ActorUserId = userId, Action = "AccountDeletionRequested", EntityType = "Account", EntityId = userId.ToString(),
+                    DetailsJson = System.Text.Json.JsonSerializer.Serialize(new { Reason = reason.Length > 500 ? reason[..500] : reason }), CreatedAtUtc = now
+                });
+                await db.SaveChangesAsync(ct);
+                var company = await db.CompanyProfiles.AsNoTracking().Select(c => c.Email).FirstOrDefaultAsync(ct);
+                if (!string.IsNullOrWhiteSpace(company))
+                    await notifications.NotifyAsync(new SiteManagement.Infrastructure.Notifications.NotificationRequest(null, [], "uyelik",
+                        "Hesap silme talebi", $"Kullanıcı {userId} ({GetEmail(user)}) uygulamadan hesabının silinmesini istedi.\nGerekçe: {(reason.Length == 0 ? "belirtilmedi" : reason)}\nYönetim panelinde KVKK silme akışıyla tamamlayın.",
+                        null, Push: false, Email: true, ExtraEmails: [company]), ct);
+            }
+            return Results.Accepted(value: new { message = "Talebiniz alındı. Hesabınız ve kişisel verileriniz en geç 30 gün içinde silinir; işlem bitince e-postayla bilgi verilir." });
         });
 
         // ---- Davet Linki Kabul ----
@@ -166,3 +199,5 @@ public static class ProfileAndRoleEndpoints
     private static string? GetEmail(ClaimsPrincipal user) =>
         user.FindFirstValue(ClaimTypes.Email) ?? user.FindFirstValue("email");
 }
+
+public sealed record AccountDeletionRequest(string? Reason);

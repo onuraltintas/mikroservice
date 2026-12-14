@@ -46,3 +46,9 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# 15.12.2026: release key and Firebase values stay on the build machine
+/android/key.properties
+*.jks
+*.keystore
+/config/firebase.json
