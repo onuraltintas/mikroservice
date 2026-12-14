@@ -37,6 +37,18 @@ public static class ChargeEndpoints
             Results.Ok(await ops.UpsertChargeTypeAsync(propertyId, null, request, UserId(user), ct)));
         managers.MapPut("/charge-types/{typeId:guid}", async (Guid propertyId, Guid typeId, UpsertChargeTypeRequest request, ClaimsPrincipal user, ChargeOperations ops, CancellationToken ct) =>
             Results.Ok(await ops.UpsertChargeTypeAsync(propertyId, typeId, request, UserId(user), ct)));
+        // ---- Exemptions (14.12.2026): the manager's or the caretaker's flat pays none of the chosen charge types ----
+        readers.MapGet("/exemptions", async (Guid propertyId, ChargeOperations ops, CancellationToken ct) =>
+            Results.Ok(await ops.GetExemptionsAsync(propertyId, ct)));
+        managers.MapPost("/exemptions", async (Guid propertyId, UpsertExemptionRequest request, ClaimsPrincipal user, ChargeOperations ops, CancellationToken ct) =>
+            Results.Ok(await ops.CreateExemptionAsync(propertyId, request, UserId(user), ct)));
+        managers.MapPut("/exemptions/{exemptionId:guid}", async (Guid propertyId, Guid exemptionId, UpsertExemptionRequest request, ClaimsPrincipal user, ChargeOperations ops, CancellationToken ct) =>
+            await ops.UpdateExemptionAsync(propertyId, exemptionId, request, UserId(user), ct) is { } dto ? Results.Ok(dto) : Results.NotFound());
+        managers.MapPost("/exemptions/{exemptionId:guid}/end", async (Guid propertyId, Guid exemptionId, EndExemptionRequest request, ClaimsPrincipal user, ChargeOperations ops, CancellationToken ct) =>
+            await ops.EndExemptionAsync(propertyId, exemptionId, request.EndDate, UserId(user), ct) is { } dto ? Results.Ok(dto) : Results.NotFound());
+        managers.MapPost("/exemptions/{exemptionId:guid}/move", async (Guid propertyId, Guid exemptionId, MoveExemptionRequest request, ClaimsPrincipal user, ChargeOperations ops, CancellationToken ct) =>
+            await ops.MoveExemptionAsync(propertyId, exemptionId, request, UserId(user), ct) is { } dto ? Results.Ok(dto) : Results.NotFound());
+
         readers.MapGet("/coefficients", async (Guid propertyId, ChargeOperations ops, CancellationToken ct) =>
             Results.Ok(await ops.GetCoefficientsAsync(propertyId, ct)));
         managers.MapPut("/coefficients", async (Guid propertyId, SetCoefficientsRequest request, ClaimsPrincipal user, ChargeOperations ops, CancellationToken ct) =>

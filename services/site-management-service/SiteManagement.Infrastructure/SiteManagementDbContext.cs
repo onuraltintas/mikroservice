@@ -37,6 +37,7 @@ public sealed class SiteManagementDbContext(DbContextOptions<SiteManagementDbCon
     public DbSet<ExpenseAttachment> ExpenseAttachments => Set<ExpenseAttachment>();
     public DbSet<ChargeType> ChargeTypes => Set<ChargeType>();
     public DbSet<UnitChargeCoefficient> UnitChargeCoefficients => Set<UnitChargeCoefficient>();
+    public DbSet<UnitExemption> UnitExemptions => Set<UnitExemption>();
     public DbSet<ChargeBatch> ChargeBatches => Set<ChargeBatch>();
     public DbSet<Charge> Charges => Set<Charge>();
     public DbSet<PaymentAllocation> PaymentAllocations => Set<PaymentAllocation>();
@@ -378,6 +379,14 @@ public sealed class SiteManagementDbContext(DbContextOptions<SiteManagementDbCon
             entity.HasKey(x => x.Id);
             entity.Property(x => x.Coefficient).HasPrecision(9, 4);
             entity.HasIndex(x => new { x.PropertyId, x.UnitId, x.ChargeTypeId }).IsUnique();
+        });
+
+        modelBuilder.Entity<UnitExemption>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Note).HasMaxLength(200);
+            entity.Property(x => x.ChargeTypeIdsJson).HasMaxLength(4000).IsRequired();
+            entity.HasIndex(x => new { x.PropertyId, x.UnitId });
         });
 
         modelBuilder.Entity<ChargeBatch>(entity =>

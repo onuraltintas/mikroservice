@@ -1,3 +1,4 @@
+import { ExemptionsPanel } from './exemptions.panel';
 import { Component, effect, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -13,14 +14,14 @@ import { ModalComponent } from '../../ui/modal.component';
 import { PageHeaderComponent } from '../../ui/page-header.component';
 import { MoneyPipe, TrDatePipe, TrDateTimePipe } from '../../ui/pipes';
 
-type Tab = 'finans' | 'hesaplar' | 'kart' | 'bildirim' | 'donem' | 'plan';
+type Tab = 'finans' | 'hesaplar' | 'muafiyet' | 'kart' | 'bildirim' | 'donem' | 'plan';
 
 @Component({
   selector: 'app-settings',
-  imports: [FormsModule, RouterLink, LucideDynamicIcon, PageHeaderComponent, ModalComponent, MoneyPipe, TrDatePipe, TrDateTimePipe],
+  imports: [FormsModule, RouterLink, LucideDynamicIcon, PageHeaderComponent, ModalComponent, MoneyPipe, TrDatePipe, TrDateTimePipe, ExemptionsPanel],
   template: `
     <div class="page">
-      <app-page-header title="Site ayarları" subtitle="Gecikme tazminatı, hesaplar, kartla ödeme, hatırlatmalar ve abonelik" icon="settings" module="m-structure" />
+      <app-page-header title="Site ayarları" subtitle="Gecikme tazminatı, hesaplar, muafiyetler, kartla ödeme, hatırlatmalar ve abonelik" icon="settings" module="m-structure" />
       <div class="segmented self-start">@for (t of tabs; track t.id) { <button [class.active]="tab() === t.id" (click)="tab.set(t.id)">{{ t.label }}</button> }</div>
 
       @if (tab() === 'finans' && fin(); as f) {
@@ -48,6 +49,8 @@ type Tab = 'finans' | 'hesaplar' | 'kart' | 'bildirim' | 'donem' | 'plan';
         </div>
         <button class="btn btn-primary self-start" (click)="saveFinance()" [disabled]="busy()"><svg lucideIcon="check"></svg>Kaydet</button>
       }
+
+      @if (tab() === 'muafiyet') { <app-exemptions /> }
 
       @if (tab() === 'hesaplar') {
         <div class="grid gap-3 md:grid-cols-2 stagger">
@@ -187,7 +190,7 @@ export class SettingsPage {
   readonly validIban = validIban;
   readonly lastMonth = thisPeriod(-1);
   readonly tabs: { id: Tab; label: string }[] = [
-    { id: 'finans', label: 'Finans' }, { id: 'hesaplar', label: 'Hesaplar' }, { id: 'kart', label: 'Kartla ödeme' },
+    { id: 'finans', label: 'Finans' }, { id: 'hesaplar', label: 'Hesaplar' }, { id: 'muafiyet', label: 'Muafiyetler' }, { id: 'kart', label: 'Kartla ödeme' },
     { id: 'bildirim', label: 'Hatırlatmalar' }, { id: 'donem', label: 'Dönem kilidi' }, { id: 'plan', label: 'Abonelik' }
   ];
   readonly tab = signal<Tab>('finans');

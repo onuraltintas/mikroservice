@@ -167,3 +167,11 @@ export interface ApiError { code?: string; message?: string; }
 
 /** Result of the unit-and-resident import (07.12.2026). */
 export interface UnitImportResult { createdBlocks: number; createdUnits: number; createdOccupancies: number; skippedDuplicates: number; warnings: string[]; }
+
+/** 14.12.2026: Site ayarları → Muafiyetler. */
+export enum ExemptionReason { Manager = 1, Caretaker = 2, Other = 3 }
+export interface Exemption {
+  id: string; unitId: string; blockName: string; unitNumber: string; reason: ExemptionReason; note?: string | null;
+  chargeTypeIds: string[]; startDate: string; endDate?: string | null; isActive: boolean;
+}
+export interface UpsertExemption { unitId: string; reason: ExemptionReason; note?: string | null; chargeTypeIds: string[]; startDate: string; }

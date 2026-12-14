@@ -363,13 +363,18 @@ public sealed class ChargeOperations(SiteManagementDbContext db, TimeProvider ti
 
         var coefficients = await db.UnitChargeCoefficients.AsNoTracking()
             .Where(c => c.PropertyId == propertyId && (c.ChargeTypeId == null || c.ChargeTypeId == type.Id)).ToListAsync(ct);
+        // 14.12.2026: an exempt unit (the manager's flat, say) pays none of this type; its share goes to the others.
+        var exempt = await ExemptUnitsAsync(propertyId, type.Id, periodStart, ct);
+        foreach (var unit in units.Where(u => exempt.ContainsKey(u.Id)))
+            warnings.Add($"{unit.Block?.Name} {unit.UnitNumber}: muaf ({ExemptionLabel(exempt[unit.Id])}); borç yazılmayacak.");
         decimal Coefficient(Guid unitId) =>
-            coefficients.FirstOrDefault(c => c.UnitId == unitId && c.ChargeTypeId == type.Id)?.Coefficient
+            exempt.ContainsKey(unitId) ? 0m
+            : coefficients.FirstOrDefault(c => c.UnitId == unitId && c.ChargeTypeId == type.Id)?.Coefficient
             ?? coefficients.FirstOrDefault(c => c.UnitId == unitId && c.ChargeTypeId == null)?.Coefficient
             ?? 1m;
 
         IReadOnlyDictionary<Guid, long> amounts = custom is { Count: > 0 }
-            ? custom.Where(c => c.AmountMinorUnits > 0).GroupBy(c => c.UnitId).ToDictionary(g => g.Key, g => g.Sum(c => c.AmountMinorUnits))
+            ? custom.Where(c => c.AmountMinorUnits > 0 && !exempt.ContainsKey(c.UnitId)).GroupBy(c => c.UnitId).ToDictionary(g => g.Key, g => g.Sum(c => c.AmountMinorUnits))
             : ChargeEngine.Distribute(method, amount,
                 units.Select(u => new ChargeEngine.UnitWeight(u.Id, u.LandShareRatio, u.AreaSquareMeters, Coefficient(u.Id))).ToList(),
                 rotation: periodStart.Month);
@@ -402,6 +407,136 @@ public sealed class ChargeOperations(SiteManagementDbContext db, TimeProvider ti
 
         return (type, lines, warnings.Distinct().ToList());
     }
+
+    // ---------------- Exemptions (14.12.2026) ----------------
+
+    private static string ExemptionLabel(ExemptionReason reason) => reason switch
+    {
+        ExemptionReason.Manager => "Yönetici",
+        ExemptionReason.Caretaker => "Kapıcı",
+        _ => "Diğer"
+    };
+
+    private static List<Guid> TypesOf(UnitExemption e) => JsonSerializer.Deserialize<List<Guid>>(e.ChargeTypeIdsJson) ?? [];
+
+    private static bool ActiveOn(UnitExemption e, DateOnly day) => e.StartDate <= day && (e.EndDate is null || e.EndDate >= day);
+
+    /// <summary>The units exempt from <paramref name="chargeTypeId"/> on <paramref name="day"/>, with the reason.</summary>
+    private async Task<Dictionary<Guid, ExemptionReason>> ExemptUnitsAsync(Guid propertyId, Guid chargeTypeId, DateOnly day, CancellationToken ct)
+    {
+        var rows = await db.UnitExemptions.AsNoTracking()
+            .Where(e => e.PropertyId == propertyId && e.StartDate <= day && (e.EndDate == null || e.EndDate >= day)).ToListAsync(ct);
+        var result = new Dictionary<Guid, ExemptionReason>();
+        foreach (var row in rows.Where(r => TypesOf(r).Contains(chargeTypeId)))
+            result.TryAdd(row.UnitId, row.Reason);
+        return result;
+    }
+
+    public async Task<IReadOnlyList<ExemptionDto>> GetExemptionsAsync(Guid propertyId, CancellationToken ct)
+    {
+        var today = Today;
+        var rows = await (from e in db.UnitExemptions.AsNoTracking()
+                          join u in db.Units on e.UnitId equals u.Id
+                          join b in db.Blocks on u.BlockId equals b.Id
+                          where e.PropertyId == propertyId
+                          select new { e, b.Name, u.UnitNumber }).ToListAsync(ct);
+        return rows
+            .Select(x => new ExemptionDto(x.e.Id, x.e.UnitId, x.Name, x.UnitNumber, x.e.Reason, x.e.Note, TypesOf(x.e), x.e.StartDate, x.e.EndDate,
+                ActiveOn(x.e, today) || x.e.StartDate > today))
+            .OrderByDescending(x => x.IsActive).ThenBy(x => x.Reason).ThenByDescending(x => x.StartDate).ToList();
+    }
+
+    private async Task ValidateExemptionAsync(Guid propertyId, UpsertExemptionRequest req, Guid? exemptionId, CancellationToken ct)
+    {
+        if (!Enum.IsDefined(req.Reason)) throw new FinanceRuleException("Exemption.Reason", "Muafiyet nedeni geçerli değil.");
+        if ((req.Note?.Trim().Length ?? 0) > 200) throw new FinanceRuleException("Exemption.Note", "Not en çok 200 karakter olabilir.");
+        if (!await db.Units.AnyAsync(u => u.Id == req.UnitId && u.PropertyId == propertyId, ct))
+            throw new FinanceRuleException("Exemption.Unit", "Daire bu siteye ait değil.");
+        var types = req.ChargeTypeIds?.Distinct().ToList() ?? [];
+        if (types.Count == 0) throw new FinanceRuleException("Exemption.Types", "En az bir borç türü seçin.");
+        var valid = await db.ChargeTypes.CountAsync(t => t.PropertyId == propertyId && types.Contains(t.Id) && t.Code != LateFeeCode, ct);
+        if (valid != types.Count) throw new FinanceRuleException("Exemption.Types", "Seçilen borç türlerinden biri bu sitede yok.");
+
+        var others = await db.UnitExemptions.AsNoTracking()
+            .Where(e => e.PropertyId == propertyId && e.Id != exemptionId && (e.EndDate == null || e.EndDate >= req.StartDate)).ToListAsync(ct);
+        if (others.Any(e => e.UnitId == req.UnitId))
+            throw new FinanceRuleException("Exemption.Overlap", "Bu dairenin bu tarihte geçerli bir muafiyeti zaten var; onu düzenleyin.");
+        if (req.Reason == ExemptionReason.Manager && others.Any(e => e.Reason == ExemptionReason.Manager))
+            throw new FinanceRuleException("Exemption.ManagerExists", "Yönetici dairesi zaten tanımlı. Yönetici değiştiyse \"Başka daireye taşı\"yı kullanın.");
+    }
+
+    public async Task<ExemptionDto> CreateExemptionAsync(Guid propertyId, UpsertExemptionRequest req, Guid actor, CancellationToken ct)
+    {
+        await ValidateExemptionAsync(propertyId, req, null, ct);
+        var row = new UnitExemption
+        {
+            Id = Guid.NewGuid(), PropertyId = propertyId, UnitId = req.UnitId, Reason = req.Reason, Note = Clean(req.Note),
+            ChargeTypeIdsJson = JsonSerializer.Serialize(req.ChargeTypeIds.Distinct().ToList()), StartDate = req.StartDate,
+            CreatedByUserId = actor, CreatedAtUtc = Now, UpdatedAtUtc = Now
+        };
+        db.UnitExemptions.Add(row);
+        Audit(propertyId, actor, "ExemptionCreated", nameof(UnitExemption), row.Id.ToString(), req);
+        await db.SaveChangesAsync(ct);
+        return (await GetExemptionsAsync(propertyId, ct)).First(x => x.Id == row.Id);
+    }
+
+    public async Task<ExemptionDto?> UpdateExemptionAsync(Guid propertyId, Guid id, UpsertExemptionRequest req, Guid actor, CancellationToken ct)
+    {
+        var row = await db.UnitExemptions.FirstOrDefaultAsync(e => e.Id == id && e.PropertyId == propertyId, ct);
+        if (row is null) return null;
+        if (row.UnitId != req.UnitId)
+            throw new FinanceRuleException("Exemption.UnitChange", "Daireyi değiştirmek için \"Başka daireye taşı\"yı kullanın.");
+        if (row.EndDate is { } end && end < req.StartDate)
+            throw new FinanceRuleException("Exemption.Dates", "Başlangıç bitişten sonra olamaz.");
+        await ValidateExemptionAsync(propertyId, req, id, ct);
+        row.Reason = req.Reason;
+        row.Note = Clean(req.Note);
+        row.ChargeTypeIdsJson = JsonSerializer.Serialize(req.ChargeTypeIds.Distinct().ToList());
+        row.StartDate = req.StartDate;
+        row.UpdatedAtUtc = Now;
+        Audit(propertyId, actor, "ExemptionUpdated", nameof(UnitExemption), id.ToString(), req);
+        await db.SaveChangesAsync(ct);
+        return (await GetExemptionsAsync(propertyId, ct)).First(x => x.Id == id);
+    }
+
+    public async Task<ExemptionDto?> EndExemptionAsync(Guid propertyId, Guid id, DateOnly endDate, Guid actor, CancellationToken ct)
+    {
+        var row = await db.UnitExemptions.FirstOrDefaultAsync(e => e.Id == id && e.PropertyId == propertyId, ct);
+        if (row is null) return null;
+        if (endDate < row.StartDate.AddDays(-1))
+            throw new FinanceRuleException("Exemption.Dates", "Bitiş başlangıçtan önce olamaz.");
+        row.EndDate = endDate;
+        row.UpdatedAtUtc = Now;
+        Audit(propertyId, actor, "ExemptionEnded", nameof(UnitExemption), id.ToString(), new { EndDate = endDate });
+        await db.SaveChangesAsync(ct);
+        return (await GetExemptionsAsync(propertyId, ct)).First(x => x.Id == id);
+    }
+
+    /// <summary>The manager changed, say: the exemption ends the day before <see cref="MoveExemptionRequest.Date"/> and starts on the new unit.</summary>
+    public async Task<ExemptionDto?> MoveExemptionAsync(Guid propertyId, Guid id, MoveExemptionRequest req, Guid actor, CancellationToken ct)
+    {
+        var row = await db.UnitExemptions.FirstOrDefaultAsync(e => e.Id == id && e.PropertyId == propertyId, ct);
+        if (row is null) return null;
+        if (row.UnitId == req.UnitId) throw new FinanceRuleException("Exemption.SameUnit", "Muafiyet zaten bu dairede.");
+        if (req.Date <= row.StartDate) throw new FinanceRuleException("Exemption.Dates", "Taşıma tarihi muafiyetin başlangıcından sonra olmalıdır.");
+        if (row.EndDate is { } end && end < req.Date) throw new FinanceRuleException("Exemption.Ended", "Bu muafiyet o tarihten önce bitmiş.");
+
+        // The old row ends the day before, so it is left out of the overlap check of the new one.
+        await ValidateExemptionAsync(propertyId, new UpsertExemptionRequest(req.UnitId, row.Reason, row.Note, TypesOf(row), req.Date), row.Id, ct);
+        row.EndDate = req.Date.AddDays(-1);
+        row.UpdatedAtUtc = Now;
+        var moved = new UnitExemption
+        {
+            Id = Guid.NewGuid(), PropertyId = propertyId, UnitId = req.UnitId, Reason = row.Reason, Note = row.Note,
+            ChargeTypeIdsJson = row.ChargeTypeIdsJson, StartDate = req.Date, CreatedByUserId = actor, CreatedAtUtc = Now, UpdatedAtUtc = Now
+        };
+        db.UnitExemptions.Add(moved);
+        Audit(propertyId, actor, "ExemptionMoved", nameof(UnitExemption), row.Id.ToString(), new { From = row.UnitId, To = req.UnitId, req.Date, NewId = moved.Id });
+        await db.SaveChangesAsync(ct);
+        return (await GetExemptionsAsync(propertyId, ct)).First(x => x.Id == moved.Id);
+    }
+
+    private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     // ---------------- Recurring plans ----------------
 

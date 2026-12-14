@@ -84,6 +84,11 @@ export class ApiService {
   // ---- Charges ----
   financeSettings(): Observable<M.FinanceSettings> { return this.http.get<M.FinanceSettings>(this.p('/finance/settings')); }
   saveFinanceSettings(body: M.FinanceSettings) { return this.http.put<M.FinanceSettings>(this.p('/finance/settings'), body); }
+  exemptions(): Observable<M.Exemption[]> { return this.http.get<M.Exemption[]>(this.p('/exemptions')); }
+  createExemption(body: M.UpsertExemption) { return this.http.post<M.Exemption>(this.p('/exemptions'), body); }
+  updateExemption(id: string, body: M.UpsertExemption) { return this.http.put<M.Exemption>(this.p(`/exemptions/${id}`), body); }
+  endExemption(id: string, endDate: string) { return this.http.post<M.Exemption>(this.p(`/exemptions/${id}/end`), { endDate }); }
+  moveExemption(id: string, unitId: string, date: string) { return this.http.post<M.Exemption>(this.p(`/exemptions/${id}/move`), { unitId, date }); }
   chargeTypes(): Observable<M.ChargeType[]> { return this.http.get<M.ChargeType[]>(this.p('/charge-types')); }
   saveChargeType(id: string | null, body: unknown) { return id ? this.http.put<M.ChargeType>(this.p(`/charge-types/${id}`), body) : this.http.post<M.ChargeType>(this.p('/charge-types'), body); }
   coefficients(): Observable<{ unitId: string; chargeTypeId?: string | null; coefficient: number }[]> { return this.http.get<{ unitId: string; chargeTypeId?: string | null; coefficient: number }[]>(this.p('/coefficients')); }
