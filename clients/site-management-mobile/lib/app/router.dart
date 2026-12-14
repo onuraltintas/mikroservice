@@ -5,11 +5,15 @@ import 'package:go_router/go_router.dart';
 import '../core/prefs.dart';
 import '../core/session.dart';
 import '../features/auth/auth_screens.dart';
+import '../features/manage/admin_screens.dart';
+import '../features/manage/daily_screens.dart';
 import '../features/manage/manage_screens.dart';
 import '../features/me/me_screens.dart';
 import '../features/onboarding/onboarding_screens.dart';
 import '../features/public/pay_link_screen.dart';
+import '../features/reports/report_screens.dart';
 import '../features/resident/resident_screens.dart';
+import '../features/staff/staff_screens.dart';
 import '../features/resident/ticket_screens.dart';
 import 'shell.dart';
 import 'theme.dart';
@@ -47,8 +51,9 @@ String? redirectFor(SessionState s, Uri uri, {bool introSeen = true}) {
   const manager = ['/mesaj', '/uyeler', '/ayarlar'];
   if (manager.any(loc.startsWith) && !s.isManager) return '/';
   if (loc.startsWith('/raporlar') && !s.isOversight) return '/';
-  const staffish = ['/ziyaretciler', '/kargolar', '/rezervasyonlar', '/bakim'];
+  const staffish = ['/ziyaretciler', '/kargolar', '/rezervasyonlar'];
   if (staffish.any(loc.startsWith) && !(s.isStaff || s.isBoard || s.isResident)) return '/';
+  if (loc.startsWith('/bakim') && !(s.isStaff || s.isBoard)) return '/';
   return null;
 }
 
@@ -84,6 +89,15 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/odeme-sonuc', builder: (_, st) => PaymentResultScreen(intentId: st.uri.queryParameters['odeme'] ?? '')),
       GoRoute(path: '/mesaj', builder: (_, __) => const BroadcastScreen()),
       GoRoute(path: '/talepler/:id', builder: (_, st) => TicketDetailScreen(id: st.pathParameters['id']!)),
+      GoRoute(path: '/daire/:id', builder: (_, st) => UnitScreen(id: st.pathParameters['id']!)),
+      GoRoute(path: '/giderler', builder: (_, __) => const ExpensesScreen()),
+      GoRoute(path: '/borclandirma', builder: (_, __) => const ChargeScreen()),
+      GoRoute(path: '/daireler', builder: (_, __) => const UnitsScreen()),
+      GoRoute(path: '/uyeler', builder: (_, __) => const MembersScreen()),
+      GoRoute(path: '/ayarlar', builder: (_, __) => const SettingsScreen()),
+      GoRoute(path: '/rezervasyonlar', builder: (_, __) => const ReservationsScreen()),
+      GoRoute(path: '/bakim', builder: (_, __) => const MaintenanceScreen()),
+      GoRoute(path: '/raporlar/:kind', builder: (_, st) => ReportScreen(kind: st.pathParameters['kind']!)),
       ShellRoute(
         builder: (_, st, child) => AppShell(location: st.uri.path, child: child),
         routes: [
@@ -91,7 +105,10 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(path: '/odemeler', builder: (_, __) => const PaymentsScreen()),
           GoRoute(path: '/talepler', builder: (_, __) => const TicketsScreen()),
           GoRoute(path: '/havaleler', builder: (_, __) => const NoticesScreen()),
-          GoRoute(path: '/tahsilat', builder: (_, __) => const CollectScreen()),
+          GoRoute(path: '/tahsilat', builder: (_, st) => CollectScreen(unitId: st.uri.queryParameters['daire'])),
+          GoRoute(path: '/borclular', builder: (_, __) => const DebtorsScreen()),
+          GoRoute(path: '/ziyaretciler', builder: (_, __) => const VisitorsScreen()),
+          GoRoute(path: '/kargolar', builder: (_, __) => const ParcelsScreen()),
           GoRoute(path: '/bildirimler', builder: (_, __) => const InboxScreen()),
           GoRoute(path: '/duyurular', builder: (_, __) => const AnnouncementsScreen()),
           GoRoute(path: '/raporlar', builder: (_, __) => const ReportsScreen()),

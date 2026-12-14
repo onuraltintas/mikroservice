@@ -34,19 +34,32 @@ class ResidentHome extends ConsumerWidget {
           Container(
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(borderRadius: BorderRadius.circular(22),
-                gradient: LinearGradient(colors: [context.c.brand, context.c.brandStrong], begin: Alignment.topLeft, end: Alignment.bottomRight)),
+                // 15.12.2026: in dark mode a deep teal card (a bright one glares at night); text stays white on both.
+                gradient: LinearGradient(colors: Theme.of(context).brightness == Brightness.dark ? const [Color(0xFF115E59), Color(0xFF134E4A)] : [context.c.brand, context.c.brandStrong],
+                    begin: Alignment.topLeft, end: Alignment.bottomRight)),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Ödenecek toplam', style: TextStyle(color: context.c.onBrand.withValues(alpha: .85), fontWeight: FontWeight.w600)),
-              Text(money(open), style: Theme.of(context).textTheme.headlineMedium?.copyWith(color: context.c.onBrand)),
+              Text('Ödenecek toplam', style: TextStyle(color: Colors.white.withValues(alpha: .85), fontWeight: FontWeight.w600)),
+              Text(money(open), style: Theme.of(context).textTheme.headlineMedium?.copyWith(color: Colors.white)),
               const SizedBox(height: 4),
               Text(overdue > 0 ? '${money(overdue)} gecikmiş' : charges.isEmpty ? 'Açık borcunuz yok. Teşekkürler!' : 'Son ödeme: ${date(charges.first['dueDate'] as String)}',
-                  style: TextStyle(color: context.c.onBrand, fontWeight: FontWeight.w600)),
+                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
               const SizedBox(height: 14),
               FilledButton.icon(
                 style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: const Color(0xFF115E59)),
                 onPressed: () => context.go('/odemeler'), icon: const Icon(Icons.payments_rounded), label: const Text('Öde')),
             ]),
           ).animate().fadeIn().slideY(begin: .08),
+          // 15.12.2026: the gate and bookings, one tap from home.
+          Padding(padding: const EdgeInsets.only(top: 14), child: Row(children: [
+            for (final (label, icon, path) in const [('Ziyaretçi', Icons.badge_rounded, '/ziyaretciler'), ('Kargolarım', Icons.inventory_2_rounded, '/kargolar'),
+              ('Rezervasyon', Icons.event_available_rounded, '/rezervasyonlar')])
+              Expanded(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: Card(child: InkWell(
+                borderRadius: BorderRadius.circular(16), onTap: () => context.push(path),
+                child: Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Column(children: [
+                  Icon(icon, color: context.c.brand), const SizedBox(height: 4),
+                  Text(label, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                ])))))),
+          ])),
           if (charges.isNotEmpty) Section(title: 'Açık borçlar', child: Card(child: Column(children: [for (final c in charges.take(4)) _ChargeTile(c)]))),
           Section(
             title: 'Duyurular',
@@ -324,19 +337,28 @@ class _PaymentResultState extends ConsumerState<PaymentResultScreen> {
   }
 }
 
-class AnnouncementsScreen extends ConsumerWidget {
+class AnnouncementsScreen extends ConsumerStatefulWidget {
   const AnnouncementsScreen({super.key});
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<AnnouncementsScreen> createState() => _AnnouncementsState();
+}
+
+class _AnnouncementsState extends ConsumerState<AnnouncementsScreen> {
+  int _v = 0;
+  @override
+  Widget build(BuildContext context) {
     final api = ref.read(apiProvider);
+    final manager = ref.watch(sessionProvider).isManager;
     return Scaffold(
       appBar: AppBar(title: const Text('Duyurular')),
+      floatingActionButton: manager ? FloatingActionButton.extended(onPressed: _write, icon: const Icon(Icons.edit_rounded), label: const Text('Duyuru yaz')) : null,
       body: Loader<List<dynamic>>(
+        key: ValueKey(_v),
         load: () async => await api.get(api.p('/announcements')) as List,
         builder: (context, list, _) => list.isEmpty
             ? ListView(children: [EmptyView(icon: Icons.campaign_rounded, title: 'Henüz duyuru yok', accent: Accent.announce(context))])
             : ListView.separated(
-                padding: const EdgeInsets.all(16), itemCount: list.length, separatorBuilder: (_, __) => const SizedBox(height: 10),
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 96), itemCount: list.length, separatorBuilder: (_, __) => const SizedBox(height: 10),
                 itemBuilder: (_, i) {
                   final a = list[i] as Json;
                   return Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -348,6 +370,31 @@ class AnnouncementsScreen extends ConsumerWidget {
       ),
     );
   }
+
+  /// 15.12.2026: a manager writes an announcement here; to send it to phones as well, "Duyuru ve mesaj" is the place.
+  Future<void> _write() async {
+    final title = TextEditingController(), body = TextEditingController();
+    var pinned = false;
+    final ok = await showModalBottomSheet<bool>(context: context, isScrollControlled: true, showDragHandle: true, builder: (c) => StatefulBuilder(builder: (c, set) => Padding(
+      padding: EdgeInsets.fromLTRB(20, 0, 20, MediaQuery.of(c).viewInsets.bottom + 20),
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text('Duyuru yaz', style: Theme.of(c).textTheme.titleLarge), const SizedBox(height: 12),
+        TextField(controller: title, maxLength: 160, textCapitalization: TextCapitalization.sentences, decoration: const InputDecoration(labelText: 'Başlık')),
+        TextField(controller: body, maxLines: 5, maxLength: 4000, textCapitalization: TextCapitalization.sentences, decoration: const InputDecoration(labelText: 'Metin')),
+        SwitchListTile(contentPadding: EdgeInsets.zero, value: pinned, onChanged: (v) => set(() => pinned = v), title: const Text('En üstte sabit dursun')),
+        Text('Telefonlara bildirim olarak da gitmesi için “Duyuru ve mesaj” ekranını kullanın.', style: TextStyle(color: c.c.text3, fontSize: 13)),
+        const SizedBox(height: 12),
+        FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Yayınla')),
+      ]))));
+    if (ok != true || title.text.trim().isEmpty || body.text.trim().isEmpty) return;
+    final api = ref.read(apiProvider);
+    try {
+      await api.post(api.p('/announcements'), {'title': title.text.trim(), 'content': body.text.trim(), 'isPinned': pinned});
+      if (mounted) { toast(context, 'Duyuru yayınlandı.'); setState(() => _v++); }
+    } on ApiError catch (e) {
+      if (mounted) toast(context, e.message, error: true);
+    }
+  }
 }
 
 class TicketsScreen extends ConsumerStatefulWidget {
@@ -358,6 +405,8 @@ class TicketsScreen extends ConsumerStatefulWidget {
 
 class _TicketsState extends ConsumerState<TicketsScreen> {
   int _v = 0;
+  String _show = 'open';
+  static const _shows = {'open': 'Açık', 'done': 'Kapanan', 'all': 'Tümü'};
 
   @override
   Widget build(BuildContext context) {
@@ -369,16 +418,24 @@ class _TicketsState extends ConsumerState<TicketsScreen> {
       body: Loader<List<dynamic>>(
         key: ValueKey(_v),
         load: () async => await api.get(api.p('/tickets')) as List,
-        builder: (context, list, _) => list.isEmpty
-            ? ListView(children: [EmptyView(icon: Icons.build_rounded, title: 'Talep yok', accent: Accent.ticket(context))])
-            : ListView(padding: const EdgeInsets.all(16), children: [
-                for (final t in list.cast<Json>()) Card(child: ListTile(
+        builder: (context, all, _) {
+          final list = all.cast<Json>().where((t) => _show == 'all' || (_show == 'open') == ((t['status'] as int) <= 2)).toList();
+          return Column(children: [
+            Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 0), child: Align(alignment: Alignment.centerLeft, child: SegmentedButton<String>(
+              segments: [for (final e in _shows.entries) ButtonSegment(value: e.key, label: Text(e.value))],
+              selected: {_show}, showSelectedIcon: false, onSelectionChanged: (v) => setState(() => _show = v.first)))),
+            Expanded(child: list.isEmpty
+            ? ListView(children: [EmptyView(icon: Icons.build_rounded, title: _show == 'open' ? 'Açık talep yok' : 'Talep yok', accent: Accent.ticket(context))])
+            : ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 96), children: [
+                for (final t in list) Card(child: ListTile(
                   leading: IconTile(t['hasPhotoAttachment'] == true ? Icons.photo_camera_back_rounded : Icons.build_rounded, Accent.ticket(context), size: 40),
                   title: Text(t['title'] as String, style: const TextStyle(fontWeight: FontWeight.w700)),
                   subtitle: Text('${t['category']} · ${ago(t['updatedAtUtc'] as String)}${t['managerNote'] != null ? '\nYönetim: ${t['managerNote']}' : ''}'),
                   trailing: Pill(ticketStatus[t['status']] ?? '', fg: ticketAccent(context, t['status'] as int).fg, bg: ticketAccent(context, t['status'] as int).bg),
                   onTap: () async { await context.push('/talepler/${t['id']}'); if (mounted) setState(() => _v++); })),
-              ]),
+              ])),
+          ]);
+        },
       ),
     );
   }

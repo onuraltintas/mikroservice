@@ -52,3 +52,5 @@ app.*.map.json
 *.jks
 *.keystore
 /config/firebase.json
+# Screen-test pictures (test_screens), made locally for a visual check.
+/test_screens/goldens/

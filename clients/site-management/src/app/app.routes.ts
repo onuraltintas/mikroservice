@@ -48,6 +48,11 @@ export const APP_ROUTES: Routes = [
           { path: 'odeme-sonuc', loadComponent: () => import('./features/resident/payment-result.page').then(m => m.PaymentResultPage), title: 'Ödeme sonucu' },
           { path: 'duyurular', loadComponent: () => import('./features/community/announcements.page').then(m => m.AnnouncementsPage), title: 'Duyurular' },
           { path: 'talepler', loadComponent: () => import('./features/community/tickets.page').then(m => m.TicketsPage), title: 'Talepler' },
+          // 15.12.2026 (Faz 5): the gate, parcels, bookings and maintenance.
+          { path: 'ziyaretciler', canActivate: [roleGuard], data: { roles: [...MB, R.Staff, R.Owner, R.Tenant] }, loadComponent: () => import('./features/community/life.pages').then(m => m.VisitorsPage), title: 'Ziyaretçiler' },
+          { path: 'kargolar', canActivate: [roleGuard], data: { roles: [...MB, R.Staff, R.Owner, R.Tenant] }, loadComponent: () => import('./features/community/life.pages').then(m => m.ParcelsPage), title: 'Kargolar' },
+          { path: 'rezervasyonlar', canActivate: [roleGuard], data: { roles: [...MB, R.Staff, R.Owner, R.Tenant] }, loadComponent: () => import('./features/community/life.pages').then(m => m.ReservationsPage), title: 'Rezervasyonlar' },
+          { path: 'bakim', canActivate: [roleGuard], data: { roles: [...MB, R.Staff] }, loadComponent: () => import('./features/community/life.pages').then(m => m.MaintenancePage), title: 'Bakım planı' },
           { path: 'raporlar', canActivate: [roleGuard], data: { roles: OVERSIGHT }, loadComponent: () => import('./features/reports/reports.page').then(m => m.ReportsPage), title: 'Raporlar' },
           {
             path: 'yonetim', children: [

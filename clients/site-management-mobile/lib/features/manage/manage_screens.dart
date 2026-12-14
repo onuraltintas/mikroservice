@@ -8,6 +8,7 @@ import '../../app/theme.dart';
 import '../../core/api.dart';
 import '../../core/format.dart';
 import '../../core/session.dart';
+import '../../ui/kit.dart';
 import '../../ui/widgets.dart';
 
 /// Manager, board and auditor home: the site's numbers and what needs attention.
@@ -29,9 +30,11 @@ class ManagerHome extends ConsumerWidget {
           ..sort((a, b) => (b['maxOverdueDays'] as int).compareTo(a['maxOverdueDays'] as int));
         final pending = (d[2] as List).length;
         return ListView(padding: const EdgeInsets.all(16), children: [
-          GridView.count(
-            crossAxisCount: MediaQuery.of(context).size.width > 600 ? 4 : 2, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
-            mainAxisSpacing: 10, crossAxisSpacing: 10, childAspectRatio: 1.55,
+          // 15.12.2026: the tiles grow with the phone's text size (a fixed aspect ratio cut them at 140 %).
+          GridView(
+            shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: MediaQuery.of(context).size.width > 600 ? 4 : 2,
+                mainAxisSpacing: 10, crossAxisSpacing: 10, mainAxisExtent: 70 + 46 * MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 2.0)),
             children: [
               _Tile('Kasa ve banka', money(f['totalCashAndBankMinorUnits'] as int), Icons.account_balance_rounded, Accent.payment(context)),
               _Tile('Tahsilat oranı', '%${f['collectionRatePercent']}', Icons.donut_large_rounded, Accent.finance(context)),
@@ -177,13 +180,16 @@ class _NoticesState extends ConsumerState<NoticesScreen> {
 
 /// Record a cash or transfer payment for a unit.
 class CollectScreen extends ConsumerStatefulWidget {
-  const CollectScreen({super.key});
+  const CollectScreen({super.key, this.unitId});
+  /// 15.12.2026: opened from a flat's card, the payment form opens for that flat at once.
+  final String? unitId;
   @override
   ConsumerState<CollectScreen> createState() => _CollectState();
 }
 
 class _CollectState extends ConsumerState<CollectScreen> {
   String _q = '';
+  bool _opened = false;
   @override
   Widget build(BuildContext context) {
     final api = ref.read(apiProvider);
@@ -196,6 +202,11 @@ class _CollectState extends ConsumerState<CollectScreen> {
               .where((a) => _q.isEmpty || '${a['blockName']} ${a['unitNumber']} ${a['primaryResidentName'] ?? ''}'.toLowerCase().contains(_q.toLowerCase())).toList()
             ..sort((a, b) => (b['balanceMinorUnits'] as int).compareTo(a['balanceMinorUnits'] as int));
           final accounts = (d[1] as List).cast<Json>().where((a) => a['isActive'] == true).toList();
+          final preset = widget.unitId == null || _opened ? null : (d[0] as List).cast<Json>().where((a) => a['unitId'] == widget.unitId).firstOrNull;
+          if (preset != null && ref.read(sessionProvider).isManager) {
+            _opened = true;
+            WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _pay(preset, accounts, reload); });
+          }
           return ListView(padding: const EdgeInsets.all(16), children: [
             TextField(decoration: const InputDecoration(prefixIcon: Icon(Icons.search), labelText: 'Daire ya da kişi ara'), onChanged: (v) => setState(() => _q = v)),
             const SizedBox(height: 10),
@@ -203,7 +214,7 @@ class _CollectState extends ConsumerState<CollectScreen> {
               title: Text('${a['blockName']} / ${a['unitNumber']}', style: const TextStyle(fontWeight: FontWeight.w700)),
               subtitle: Text(a['primaryResidentName'] as String? ?? 'Boş'),
               trailing: Text(money(a['balanceMinorUnits'] as int), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: (a['maxOverdueDays'] as int) > 0 ? context.c.danger : null)),
-              onTap: ref.read(sessionProvider).isManager ? () => _pay(a, accounts, reload) : null)])),
+              onTap: ref.read(sessionProvider).isManager ? () => _pay(a, accounts, reload) : () => context.push('/daire/${a['unitId']}'))])),
           ]);
         },
       ),
@@ -234,8 +245,18 @@ class _CollectState extends ConsumerState<CollectScreen> {
     try {
       final r = await api.post(api.p('/payments'), {'unitId': unit['unitId'], 'financialAccountId': account, 'paymentMethod': method, 'amountMinorUnits': minor,
         'paymentDate': todayIso(), 'description': null}) as Json;
-      if (mounted) toast(context, 'Kaydedildi. Makbuz ${r['receiptNumber']}.');
       await reload();
+      if (!mounted) return;
+      // 15.12.2026: the receipt goes to the payer straight away (WhatsApp, e-posta…).
+      await showDialog(context: context, builder: (c) => AlertDialog(
+        icon: Icon(Icons.check_circle_rounded, color: c.c.success, size: 40),
+        title: const Text('Tahsilat kaydedildi'),
+        content: Text('${unit['blockName']} / ${unit['unitNumber']} · ${money(minor)}\nMakbuz ${r['receiptNumber']}'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Kapat')),
+          FilledButton.icon(icon: const Icon(Icons.ios_share_rounded), label: const Text('Makbuzu paylaş'),
+              onPressed: () => shareFile(c, () => api.bytes(api.p('/ledger/${r['ledgerEntryId']}/receipt/pdf')), 'makbuz-${r['receiptNumber']}.pdf')),
+        ]));
     } on ApiError catch (e) { if (mounted) toast(context, e.message, error: true); }
   }
 }
@@ -301,41 +322,5 @@ class _BroadcastState extends ConsumerState<BroadcastScreen> {
     } on ApiError catch (e) {
       if (mounted) { setState(() => _busy = false); toast(context, e.message, error: true); }
     }
-  }
-}
-
-/// Income/expense summary and the audit report PDF (shared to the phone's apps).
-class ReportsScreen extends ConsumerWidget {
-  const ReportsScreen({super.key});
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final api = ref.read(apiProvider);
-    return Scaffold(
-      appBar: AppBar(title: const Text('Raporlar')),
-      body: Loader<Json>(
-        load: () async => await api.get(api.p('/reports/income-expense')) as Json,
-        builder: (context, r, _) => ListView(padding: const EdgeInsets.all(16), children: [
-          Text('Bu yıl (${date(r['from'] as String)} – ${date(r['to'] as String)})', style: TextStyle(color: context.c.text3)),
-          const SizedBox(height: 10),
-          StatCard(label: 'Tahakkuk', value: money(r['totalAccruedMinorUnits'] as int), icon: Icons.receipt_long_rounded, accent: Accent.finance(context)),
-          const SizedBox(height: 8),
-          StatCard(label: 'Tahsilat', value: money(r['totalCollectedMinorUnits'] as int), icon: Icons.volunteer_activism_rounded, accent: Accent.payment(context), valueColor: context.c.success),
-          const SizedBox(height: 8),
-          StatCard(label: 'Gider', value: money(r['totalExpenseMinorUnits'] as int), icon: Icons.payments_outlined, accent: Accent.ticket(context), valueColor: context.c.danger),
-          Section(title: 'Hesaplar', child: Card(child: Column(children: [for (final a in (r['accounts'] as List).cast<Json>()) ListTile(
-            title: Text(a['name'] as String), subtitle: Text('Giriş ${money(a['inMinorUnits'] as int)} · Çıkış ${money(a['outMinorUnits'] as int)}'),
-            trailing: Text(money(a['closingMinorUnits'] as int), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)))]))),
-          const SizedBox(height: 16),
-          FilledButton.icon(
-            onPressed: () async {
-              try {
-                final b = await api.bytes(api.p('/reports/audit/pdf'));
-                await Share.shareXFiles([XFile.fromData(b, name: 'denetim-raporu.pdf', mimeType: 'application/pdf')], fileNameOverrides: ['denetim-raporu.pdf']);
-              } on ApiError catch (e) { if (context.mounted) toast(context, e.message, error: true); }
-            },
-            icon: const Icon(Icons.picture_as_pdf_rounded), label: const Text('Denetim raporu (PDF)')),
-        ]),
-      ),
-    );
   }
 }

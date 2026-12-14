@@ -169,6 +169,23 @@ export class ApiService {
   tickets(): Observable<M.Ticket[]> { return this.http.get<M.Ticket[]>(this.p('/tickets')); }
   createTicket(body: { unitId: string | null; category: string; title: string; description: string; hasPhotoAttachment: boolean }) { return this.http.post<M.Ticket>(this.p('/tickets'), body); }
   updateTicket(id: string, status: number, managerNote: string | null) { return this.http.patch<M.Ticket>(this.p(`/tickets/${id}/status`), { status, managerNote }); }
+  /** 15.12.2026: the gate, parcels, bookings and maintenance (Faz 5). */
+  visitorPasses(scope?: string): Observable<M.VisitorPass[]> { return this.http.get<M.VisitorPass[]>(this.p('/visitors/passes'), { params: scope ? { scope } : {} }); }
+  createVisitorPass(body: { unitId: string; visitorName: string; vehiclePlate: string | null; validFromUtc: string; validUntilUtc: string }) { return this.http.post<M.VisitorPass>(this.p('/visitors/passes'), body); }
+  checkInPass(id: string) { return this.http.post<{ message: string }>(this.p(`/visitors/passes/${id}/check-in`), {}); }
+  checkInCode(qrToken: string) { return this.http.post<{ message: string }>(this.p('/visitors/check-in'), { qrToken }); }
+  revokePass(id: string) { return this.http.post<void>(this.p(`/visitors/passes/${id}/revoke`), {}); }
+  parcels(status?: number): Observable<M.Parcel[]> { return this.http.get<M.Parcel[]>(this.p('/parcels'), { params: status ? { status } : {} }); }
+  createParcel(body: { unitId: string; carrierName: string; trackingCode: string | null }) { return this.http.post<M.Parcel>(this.p('/parcels'), body); }
+  deliverParcel(id: string) { return this.http.post<M.Parcel>(this.p(`/parcels/${id}/deliver`), {}); }
+  facilities(): Observable<M.Facility[]> { return this.http.get<M.Facility[]>(this.p('/facilities')); }
+  createFacility(name: string) { return this.http.post<M.Facility>(this.p('/facilities'), { name, maxConcurrentCapacity: 1 }); }
+  reservations(facilityId?: string): Observable<M.Reservation[]> { return this.http.get<M.Reservation[]>(this.p('/facilities/reservations'), { params: facilityId ? { facilityId } : {} }); }
+  reserve(body: { facilityId: string; unitId: string; startsAtUtc: string; endsAtUtc: string }) { return this.http.post<M.Reservation>(this.p('/facilities/reservations'), body); }
+  cancelReservation(id: string) { return this.http.post<void>(this.p(`/facilities/reservations/${id}/cancel`), {}); }
+  maintenance(): Observable<M.MaintenanceItem[]> { return this.http.get<M.MaintenanceItem[]>(this.p('/maintenance/schedules')); }
+  createMaintenance(body: { assetName: string; vendorName: string | null; intervalDays: number; nextDueDate: string }) { return this.http.post<M.MaintenanceItem>(this.p('/maintenance/schedules'), body); }
+  completeMaintenance(id: string) { return this.http.post<M.MaintenanceItem>(this.p(`/maintenance/schedules/${id}/complete`), { completedDate: null }); }
   /** 15.12.2026: a request's messages and photos. */
   ticketThread(id: string): Observable<M.TicketThread> { return this.http.get<M.TicketThread>(this.p(`/tickets/${id}/thread`)); }
   ticketComment(id: string, body: string) { return this.http.post<M.TicketComment>(this.p(`/tickets/${id}/comments`), { body }); }
