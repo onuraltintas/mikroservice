@@ -49,6 +49,7 @@ builder.Services.AddScoped<SiteManagement.Infrastructure.Payments.PaymentChannel
 // Card payments and statement reading: the shared payment service (28.11.2026).
 builder.Services.AddHttpClient<SiteManagement.Infrastructure.Payments.IPaymentService, SiteManagement.Infrastructure.Payments.PaymentServiceClient>(c => c.Timeout = TimeSpan.FromSeconds(30));
 builder.Services.AddScoped<SiteManagement.Infrastructure.Payments.CardPaymentOperations>();
+builder.Services.AddScoped<SiteManagement.Infrastructure.Payments.PayLinkOperations>();
 builder.Services.AddScoped<SiteManagement.Infrastructure.Notifications.NotificationOperations>();
 builder.Services.AddHttpClient<SiteManagement.Infrastructure.Notifications.IInboxReadCounts, SiteManagement.Infrastructure.Notifications.NotificationInboxReadCounts>(c => c.Timeout = TimeSpan.FromSeconds(5));
 builder.Services.AddScoped<SiteManagement.Infrastructure.Reports.ReportOperations>();
@@ -198,6 +199,7 @@ app.MapPhase2FinanceEndpoints();
 app.MapChargeEndpoints();
 app.MapPaymentChannelEndpoints();
 app.MapCardPaymentEndpoints();
+app.MapPayLinkEndpoints();
 app.MapNotificationEndpoints();
 app.MapReportEndpoints();
 app.MapPlanAndCompanyEndpoints();

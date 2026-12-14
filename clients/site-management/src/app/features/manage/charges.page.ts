@@ -4,7 +4,7 @@ import { LucideDynamicIcon } from '@lucide/angular';
 import { ApiService } from '../../core/api.service';
 import {
   ASSIGNMENT_LABEL, Charge, ChargeBatch, ChargeBatchStatus, ChargePreview, ChargeRequest, ChargeStatus, ChargeType, CHARGE_STATUS_LABEL,
-  DISTRIBUTION_LABEL, RecurringPlan, Structure
+  DISTRIBUTION_LABEL, RecurringPlan, Structure, AmountFileResult
 } from '../../core/models';
 import { daysUntil, money, parseMoney, period, thisPeriod } from '../../core/format';
 import { SessionService, errorText } from '../../core/session.service';
@@ -145,14 +145,47 @@ type Tab = 'borclar' | 'partiler' | 'planlar' | 'turler' | 'katsayilar';
     <!-- Charge wizard -->
     <app-modal [open]="wizard()" title="Borçlandır" subtitle="Önce önizleyin; yayınladığınızda borçlular bildirim alır." (closed)="wizard.set(false)">
       <div class="stack">
+        <!-- 14.12.2026: every unit its own amount, from an Excel list (the heat cost company's, say). -->
+        <div class="segmented self-start"><button [class.active]="!fileMode()" (click)="setFileMode(false)">Tutar ve dağıtım</button>
+          <button [class.active]="fileMode()" (click)="setFileMode(true)"><svg lucideIcon="file-spreadsheet"></svg>Excel'den, daire başına tutar</button></div>
+        @if (fileMode()) {
+          <div class="stack gap-2 p-3 rounded-[var(--r-md)]" style="border:1px solid var(--c-border)">
+            <p class="text-sm muted">Sayaç firmasının askı listesini ya da "Daire" ve "Tutar" sütunu olan herhangi bir Excel'i yükleyin. Daireler kendiliğinden eşleşir;
+              tüketim ve %70/%30 payları borç açıklamasına eklenir, sakin kendi tutarının nasıl çıktığını görür.</p>
+            <div class="row"><input type="file" class="input flex-1" accept=".xlsx,.csv" (change)="pickAmountFile($any($event.target))" aria-label="Tutar listesi" />
+              <button class="btn btn-secondary" (click)="readAmountFile()" [disabled]="busy() || !amountFileInput"><svg lucideIcon="upload"></svg>Oku</button></div>
+            @if (amountFile(); as f) {
+              <div class="row text-sm"><strong class="flex-1">{{ f.title || 'Tutar listesi' }}</strong>
+                <span class="chip">{{ matchedRows() }} / {{ f.rows.length }} daire eşleşti</span><span class="num font-bold">{{ fileTotal() | money }}</span></div>
+              @if (f.fileTotalMinorUnits && f.fileTotalMinorUnits !== f.totalMinorUnits) { <p class="hint" style="color:var(--c-danger)">Dosyadaki toplam {{ f.fileTotalMinorUnits | money }}</p> }
+              <div class="max-h-64 overflow-y-auto list">
+                @for (r of f.rows; track r.line) {
+                  <div class="list-item py-2 text-sm">
+                    <span class="w-28 shrink-0 truncate" [title]="r.label">{{ r.label }}</span>
+                    <select class="select flex-1 min-w-0" [ngModel]="r.unitId ?? ''" (ngModelChange)="mapRow(r.line, $event)" [attr.aria-label]="r.label + ' dairesi'">
+                      <option value="">— atla —</option>
+                      @for (u of units(); track u.id) { <option [value]="u.id">{{ u.blockName }} / {{ u.unitNumber }}</option> }
+                    </select>
+                    <span class="num font-bold w-24 text-right">{{ r.amountMinorUnits | money }}</span></div>
+                }
+              </div>
+              @if (f.warnings.length) {
+                <div class="alert alert-warning"><svg lucideIcon="triangle-exclamation-point"></svg><div class="text-sm">@for (w of f.warnings; track w) { <p>{{ w }}</p> }</div></div>
+              }
+            }
+          </div>
+        }
         <div class="grid sm:grid-cols-2 gap-3">
           <div class="field"><label for="wt">Borç türü</label><select id="wt" class="select" [(ngModel)]="req.chargeTypeId" (ngModelChange)="preview.set(null)">@for (t of activeTypes(); track t.id) { <option [value]="t.id">{{ t.name }}</option> }</select></div>
+          @if (!fileMode()) {
           <div class="field"><label for="wm">Dağıtım</label><select id="wm" class="select" [(ngModel)]="req.method" (ngModelChange)="preview.set(null)">@for (m of methods; track m.id) { <option [ngValue]="m.id">{{ m.label }}</option> }</select></div>
           <div class="field"><label for="wa">{{ req.method === 1 ? 'Daire başı tutar (₺)' : 'Toplam tutar (₺)' }}</label><input id="wa" class="input num" inputmode="decimal" [(ngModel)]="amount" (ngModelChange)="preview.set(null)" placeholder="0,00" /></div>
+          }
           <div class="field"><label for="wp">Dönem</label><input id="wp" class="input" type="month" [(ngModel)]="req.period" (ngModelChange)="preview.set(null)" /></div>
           <div class="field"><label for="wd">Son ödeme tarihi</label><input id="wd" class="input" type="date" [(ngModel)]="req.dueDate" (ngModelChange)="preview.set(null)" /></div>
           <div class="field"><label for="wx">Açıklama</label><input id="wx" class="input" [(ngModel)]="req.description" (ngModelChange)="preview.set(null)" [placeholder]="defaultDescription()" maxlength="200" /></div>
         </div>
+        @if (!fileMode()) {
         <div class="field"><span class="label">Kimlere</span>
           <div class="segmented self-start"><button [class.active]="scope === 'all'" (click)="scope = 'all'; preview.set(null)">Tüm daireler</button>
             <button [class.active]="scope === 'blocks'" (click)="scope = 'blocks'; preview.set(null)">Bloklar</button><button [class.active]="scope === 'units'" (click)="scope = 'units'; preview.set(null)">Daireler</button></div></div>
@@ -165,6 +198,7 @@ type Tab = 'borclar' | 'partiler' | 'planlar' | 'turler' | 'katsayilar';
           </div>
         }
         <label class="check"><input type="checkbox" [(ngModel)]="includeVacant" (ngModelChange)="preview.set(null)" />Boş daireler de borçlansın (malike yazılır)</label>
+        }
 
         @if (preview(); as p) {
           <div class="card overflow-hidden" style="box-shadow:none">
@@ -173,6 +207,7 @@ type Tab = 'borclar' | 'partiler' | 'planlar' | 'turler' | 'katsayilar';
               @for (l of p.lines; track l.unitId) {
                 <div class="list-item py-2 text-sm"><span class="font-semibold w-32 shrink-0 truncate">{{ l.blockName }} / {{ l.unitNumber }}</span><span class="flex-1 truncate">{{ l.debtorName }}</span>
                   @if (l.debtorRole) { <span class="chip">{{ l.debtorRole === 1 ? 'Malik' : 'Kiracı' }}</span> }<span class="num font-bold w-28 text-right">{{ l.amountMinorUnits | money }}</span></div>
+                @if (l.note) { <p class="text-xs muted px-4 -mt-1 pb-2">{{ l.note }}</p> }
               }
             </div>
           </div>
@@ -259,6 +294,11 @@ export class ChargesPage {
   readonly busy = signal(false);
   readonly wizard = signal(false);
   readonly preview = signal<ChargePreview | null>(null);
+  readonly fileMode = signal(false);
+  readonly amountFile = signal<AmountFileResult | null>(null);
+  amountFileInput: File | null = null;
+  readonly matchedRows = computed(() => this.amountFile()?.rows.filter(r => r.unitId).length ?? 0);
+  readonly fileTotal = computed(() => this.amountFile()?.rows.filter(r => r.unitId).reduce((t, r) => t + r.amountMinorUnits, 0) ?? 0);
   readonly plan = signal<(Omit<RecurringPlan, 'id' | 'nextPeriods' | 'lastGeneratedPeriod'> & { id: string | null }) | null>(null);
   readonly type = signal<(Omit<ChargeType, 'id' | 'code' | 'isSystem'> & { id: string | null }) | null>(null);
 
@@ -328,10 +368,43 @@ export class ChargesPage {
   openWizard(): void {
     this.req = { ...this.blankRequest(), chargeTypeId: this.activeTypes().find(t => t.code === 'AIDAT')?.id ?? this.activeTypes()[0]?.id ?? '' };
     this.amount = ''; this.scope = 'all'; this.pickBlocks.clear(); this.pickUnits.clear(); this.includeVacant = true; this.preview.set(null);
+    this.fileMode.set(false); this.amountFile.set(null); this.amountFileInput = null;
     this.wizard.set(true);
   }
 
+  setFileMode(on: boolean): void { this.fileMode.set(on); this.preview.set(null); }
+  pickAmountFile(input: HTMLInputElement): void { this.amountFileInput = input.files?.[0] ?? null; this.amountFile.set(null); this.preview.set(null); }
+
+  /** Reads the list; the period, the due date and (for a heat cost list) the heating type come from the file when it says them. */
+  readAmountFile(): void {
+    if (!this.amountFileInput) return;
+    this.busy.set(true);
+    this.api.amountFile(this.amountFileInput).subscribe({
+      next: f => {
+        this.busy.set(false); this.amountFile.set(f); this.preview.set(null);
+        if (f.period) this.req.period = f.period;
+        if (f.dueDate) this.req.dueDate = f.dueDate;
+        const heating = this.activeTypes().find(t => t.code === 'ISINMA');
+        if (heating && f.rows.some(r => (r.note ?? '').includes('kWh'))) this.req.chargeTypeId = heating.id;
+      },
+      error: e => { this.busy.set(false); this.toast.error(errorText(e, 'Dosya okunamadı.')); }
+    });
+  }
+
+  mapRow(line: number, unitId: string): void {
+    this.amountFile.update(f => f && { ...f, rows: f.rows.map(r => r.line === line ? { ...r, unitId: unitId || null } : r) });
+    this.preview.set(null);
+  }
+
   private build(publish: boolean): ChargeRequest | null {
+    if (this.fileMode()) {
+      const rows = this.amountFile()?.rows.filter(r => r.unitId) ?? [];
+      if (rows.length === 0) { this.toast.error('Önce dosyayı okuyun; en az bir daire eşleşmeli.'); return null; }
+      if (new Set(rows.map(r => r.unitId)).size !== rows.length) { this.toast.error('Aynı daire iki satıra seçilmiş.'); return null; }
+      if (!this.req.chargeTypeId) { this.toast.error('Borç türünü seçin.'); return null; }
+      return { ...this.req, method: 1, amountMinorUnits: 0, description: this.req.description.trim() || this.defaultDescription(), publish,
+        scope: { includeVacant: true }, customAmounts: rows.map(r => ({ unitId: r.unitId!, amountMinorUnits: r.amountMinorUnits, note: r.note ?? null })) };
+    }
     const amount = parseMoney(this.amount);
     if (!amount) { this.toast.error('Tutarı yazın.'); return null; }
     if (!this.req.chargeTypeId) { this.toast.error('Borç türünü seçin.'); return null; }

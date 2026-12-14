@@ -60,7 +60,7 @@ export interface CompanyProfile {
 // ---- Structure ----
 export interface Occupancy { id: string; role: OccupancyRole; fullName: string; phoneNumber?: string | null; email?: string | null; startDate: string; endDate?: string | null; isActive: boolean; }
 /** 14.12.2026: everyone who has lived in or owned a unit, with their own charges. */
-export interface Resident extends Occupancy { hasAccount: boolean; chargedMinorUnits: number; paidMinorUnits: number; openMinorUnits: number; overdueMinorUnits: number; }
+export interface Resident extends Occupancy { hasAccount: boolean; chargedMinorUnits: number; paidMinorUnits: number; openMinorUnits: number; overdueMinorUnits: number; noContact: boolean; }
 export interface Unit { id: string; blockId: string; blockName: string; unitNumber: string; floorNumber: number; unitType: UnitType; areaSquareMeters: number; landShareRatio: number; isActive: boolean; activeOccupancies: Occupancy[]; }
 export interface Block { id: string; name: string; floorCount: number; isDefault: boolean; units: Unit[]; }
 export interface Structure { propertyId: string; propertyName: string; propertyType: PropertyType; monthlyLateFeePercent: number; unitCapacityLimit: number; blocks: Block[]; }
@@ -74,8 +74,19 @@ export interface Charge {
 }
 export interface ChargeBatch { id: string; kind: ChargeBatchKind; status: ChargeBatchStatus; chargeTypeId: string; period: string; description: string; totalMinorUnits: number; lineCount: number; dueDate: string; createdAtUtc: string; publishedAtUtc?: string | null; }
 export interface ChargeScopeInput { blockIds?: string[] | null; unitIds?: string[] | null; unitTypes?: UnitType[] | null; includeVacant: boolean; excludedUnitIds?: string[] | null; }
-export interface ChargeRequest { chargeTypeId: string; method: DistributionMethod; amountMinorUnits: number; period: string; dueDate: string; description: string; scope?: ChargeScopeInput | null; customAmounts?: { unitId: string; amountMinorUnits: number }[] | null; publish: boolean; }
-export interface ChargePreviewLine { unitId: string; blockName: string; unitNumber: string; occupancyId?: string | null; debtorRole?: OccupancyRole | null; debtorName: string; amountMinorUnits: number; }
+export interface ChargeRequest { chargeTypeId: string; method: DistributionMethod; amountMinorUnits: number; period: string; dueDate: string; description: string; scope?: ChargeScopeInput | null; customAmounts?: { unitId: string; amountMinorUnits: number; note?: string | null }[] | null; publish: boolean; }
+export interface ChargePreviewLine { unitId: string; blockName: string; unitNumber: string; occupancyId?: string | null; debtorRole?: OccupancyRole | null; debtorName: string; amountMinorUnits: number; note?: string | null; }
+/** 14.12.2026: per-unit amounts read from an Excel list (a heat cost company's, say). */
+export interface AmountFileRow { line: number; label: string; unitId?: string | null; unitName?: string | null; amountMinorUnits: number; note?: string | null; }
+export interface AmountFileResult { title?: string | null; period?: string | null; dueDate?: string | null; billMinorUnits?: number | null; totalMinorUnits: number;
+  fileTotalMinorUnits?: number | null; rows: AmountFileRow[]; warnings: string[]; }
+/** 14.12.2026: a message the site sent to someone of a unit (address masked). */
+export interface UnitMessage { sentAtUtc: string; channel: 'push' | 'email' | 'sms'; recipient: string; category: string; title: string; personName?: string | null; }
+/** 14.12.2026: the public page of a resident's personal payment link. */
+export interface PayLinkCharge { id: string; description: string; dueDate: string; remainingMinorUnits: number; overdue: boolean; cardPayable: boolean; }
+export interface PayLink { siteName: string; unitLabel: string; personName: string; charges: PayLinkCharge[]; totalMinorUnits: number; cardPayableMinorUnits: number;
+  cardEnabled: boolean; commissionPercent: number; commissionPassedToResident: boolean;
+  accounts: { name: string; bankName?: string | null; iban?: string | null; accountHolderName?: string | null }[]; contactStopped: boolean; }
 export interface ChargePreview { totalMinorUnits: number; lines: ChargePreviewLine[]; warnings: string[]; }
 export interface RecurringPlan {
   id: string; chargeTypeId: string; name: string; method: DistributionMethod; amountMinorUnits: number; frequencyMonths: number; createDayOfMonth: number;

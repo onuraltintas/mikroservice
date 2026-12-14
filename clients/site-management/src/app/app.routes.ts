@@ -26,7 +26,8 @@ export const APP_ROUTES: Routes = [
       { path: 'sifremi-unuttum', loadComponent: () => import('./features/auth/forgot.page').then(m => m.ForgotPage), title: 'Şifremi unuttum' },
       { path: 'sifre-yenile', loadComponent: () => import('./features/auth/reset.page').then(m => m.ResetPage), title: 'Yeni şifre' },
       { path: 'eposta-dogrula', loadComponent: () => import('./features/auth/confirm.page').then(m => m.ConfirmPage), title: 'E-posta doğrulama' },
-      { path: 'davet/:token', loadComponent: () => import('./features/auth/invite.page').then(m => m.InvitePage), title: 'Davet' }
+      { path: 'davet/:token', loadComponent: () => import('./features/auth/invite.page').then(m => m.InvitePage), title: 'Davet' },
+      { path: 'o/:token', loadComponent: () => import('./features/public/pay.page').then(m => m.PayLinkPage), title: 'Ödeme — OnAl Site Takip' }
     ]
   },
   {

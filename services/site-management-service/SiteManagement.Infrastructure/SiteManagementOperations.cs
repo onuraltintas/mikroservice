@@ -82,6 +82,9 @@ public sealed class SiteManagementOperations(SiteManagementDbContext db, TimePro
         if (await StructureReferences.AnyAsync(db, [unitId], [.. occupancies.Select(x => x.Id)], ct))
             return StructureDeleteResult.Blocked("Unit.InUse", InUseMessage);
 
+        var occIds = occupancies.Select(o => o.Id).ToList();
+        db.MessageLogs.RemoveRange(await db.MessageLogs.Where(m => m.UnitId == unitId || (m.OccupancyId != null && occIds.Contains(m.OccupancyId.Value))).ToListAsync(ct));
+        db.PaymentLinks.RemoveRange(await db.PaymentLinks.Where(l => occIds.Contains(l.OccupancyId)).ToListAsync(ct));
         db.UnitOccupancies.RemoveRange(occupancies);
         db.Units.Remove(unit);
         Audit(propertyId, actorUserId, "UnitDeleted", nameof(Unit), unitId, new { unit.BlockId, unit.UnitNumber, Occupancies = occupancies.Count });
@@ -98,6 +101,8 @@ public sealed class SiteManagementOperations(SiteManagementDbContext db, TimePro
         if (await StructureReferences.AnyAsync(db, [], [occupancyId], ct))
             return StructureDeleteResult.Blocked("Occupancy.InUse", InUseMessage);
 
+        db.MessageLogs.RemoveRange(await db.MessageLogs.Where(m => m.OccupancyId == occupancyId).ToListAsync(ct));
+        db.PaymentLinks.RemoveRange(await db.PaymentLinks.Where(l => l.OccupancyId == occupancyId).ToListAsync(ct));
         db.UnitOccupancies.Remove(occupancy);
         Audit(propertyId, actorUserId, "UnitOccupancyDeleted", nameof(UnitOccupancy), occupancyId, new { occupancy.UnitId, occupancy.Role });
         await db.SaveChangesAsync(ct);
@@ -622,11 +627,12 @@ public sealed class SiteManagementOperations(SiteManagementDbContext db, TimePro
         if (phone is { Length: > 32 }) return new OccupancyUpdateResult(null, "Occupancy.PhoneTooLong", "Telefon en çok 32 karakter olabilir.");
         if (email is { Length: > 160 }) return new OccupancyUpdateResult(null, "Occupancy.EmailTooLong", "E-posta en çok 160 karakter olabilir.");
 
-        var before = new { occ.FullName, occ.PhoneNumber, occ.Email };
+        var before = new { occ.FullName, occ.PhoneNumber, occ.Email, occ.NoContact };
         occ.FullName = name;
         occ.PhoneNumber = phone;
         occ.Email = email;
-        var after = new { occ.FullName, occ.PhoneNumber, occ.Email };
+        if (req.NoContact is { } noContact) occ.NoContact = noContact;
+        var after = new { occ.FullName, occ.PhoneNumber, occ.Email, occ.NoContact };
         if (!before.Equals(after))
         {
             if (before.FullName != name)

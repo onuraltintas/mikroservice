@@ -192,7 +192,8 @@ public sealed class ChargeOperations(SiteManagementDbContext db, TimeProvider ti
             {
                 Id = Guid.NewGuid(), PropertyId = propertyId, BatchId = batch.Id, UnitId = line.UnitId, UnitOccupancyId = line.OccupancyId,
                 DebtorRole = line.DebtorRole, DebtorName = line.DebtorName, ChargeTypeId = type.Id, Period = req.Period,
-                Description = batch.Description, AmountMinorUnits = line.AmountMinorUnits, EntryDate = periodStart, DueDate = req.DueDate,
+                Description = line.Note is { Length: > 0 } note ? Trim320($"{batch.Description} · {note}") : batch.Description,
+                AmountMinorUnits = line.AmountMinorUnits, EntryDate = periodStart, DueDate = req.DueDate,
                 Status = ChargeStatus.Open, CreatedByUserId = actor, CreatedAtUtc = Now
             });
         }
@@ -366,13 +367,22 @@ public sealed class ChargeOperations(SiteManagementDbContext db, TimeProvider ti
         // 14.12.2026: an exempt unit (the manager's flat, say) pays none of this type; its share goes to the others.
         var exempt = await ExemptUnitsAsync(propertyId, type.Id, periodStart, ct);
         foreach (var unit in units.Where(u => exempt.ContainsKey(u.Id)))
-            warnings.Add($"{unit.Block?.Name} {unit.UnitNumber}: muaf ({ExemptionLabel(exempt[unit.Id])}); borç yazılmayacak.");
+        {
+            // 14.12.2026: with per-unit amounts (a heat cost list), the exempt flat's own amount is not charged; the site pays it.
+            var own = custom?.Where(c => c.UnitId == unit.Id).Sum(c => c.AmountMinorUnits) ?? 0;
+            warnings.Add(own > 0
+                ? $"{unit.Block?.Name} {unit.UnitNumber}: muaf ({ExemptionLabel(exempt[unit.Id])}); {(own / 100m).ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("tr-TR"))} TL borç yazılmayacak, siteden karşılanır."
+                : $"{unit.Block?.Name} {unit.UnitNumber}: muaf ({ExemptionLabel(exempt[unit.Id])}); borç yazılmayacak.");
+        }
         decimal Coefficient(Guid unitId) =>
             exempt.ContainsKey(unitId) ? 0m
             : coefficients.FirstOrDefault(c => c.UnitId == unitId && c.ChargeTypeId == type.Id)?.Coefficient
             ?? coefficients.FirstOrDefault(c => c.UnitId == unitId && c.ChargeTypeId == null)?.Coefficient
             ?? 1m;
 
+        var notes = custom is { Count: > 0 }
+            ? custom.Where(c => !string.IsNullOrWhiteSpace(c.Note)).GroupBy(c => c.UnitId).ToDictionary(g => g.Key, g => g.First().Note!.Trim())
+            : [];
         IReadOnlyDictionary<Guid, long> amounts = custom is { Count: > 0 }
             ? custom.Where(c => c.AmountMinorUnits > 0 && !exempt.ContainsKey(c.UnitId)).GroupBy(c => c.UnitId).ToDictionary(g => g.Key, g => g.Sum(c => c.AmountMinorUnits))
             : ChargeEngine.Distribute(method, amount,
@@ -401,7 +411,8 @@ public sealed class ChargeOperations(SiteManagementDbContext db, TimeProvider ti
             {
                 if (share.OccupancyId is null)
                     warnings.Add($"{unit.Block?.Name} {unit.UnitNumber}: malik tanımsız; borç daireye yazılacak.");
-                lines.Add(new ChargePreviewLine(unit.Id, unit.Block?.Name ?? "", unit.UnitNumber, share.OccupancyId, share.Role, share.Name, share.AmountMinorUnits));
+                lines.Add(new ChargePreviewLine(unit.Id, unit.Block?.Name ?? "", unit.UnitNumber, share.OccupancyId, share.Role, share.Name, share.AmountMinorUnits,
+                    notes.GetValueOrDefault(unit.Id)));
             }
         }
 
@@ -881,8 +892,25 @@ public sealed class ChargeOperations(SiteManagementDbContext db, TimeProvider ti
                 var mine = charges.Where(c => c.UnitOccupancyId == o.Id).ToList();
                 return new ResidentDto(o.Id, o.Role, o.FullName, o.PhoneNumber, o.Email, o.StartDate, o.EndDate, o.IsActive, o.IdentityUserId != null,
                     mine.Sum(c => c.AmountMinorUnits), mine.Sum(c => c.PaidMinorUnits), mine.Sum(c => c.AmountMinorUnits - c.PaidMinorUnits),
-                    mine.Where(c => c.DueDate < today).Sum(c => c.AmountMinorUnits - c.PaidMinorUnits));
+                    mine.Where(c => c.DueDate < today).Sum(c => c.AmountMinorUnits - c.PaidMinorUnits), o.NoContact);
             }).ToList();
+    }
+
+    /// <summary>14.12.2026: the last messages sent to the unit's present and past residents (newest first).</summary>
+    public async Task<IReadOnlyList<UnitMessageDto>?> GetUnitMessagesAsync(Guid propertyId, Guid unitId, CancellationToken ct)
+    {
+        if (!await db.Units.AnyAsync(u => u.Id == unitId && u.PropertyId == propertyId, ct)) return null;
+        var people = await db.UnitOccupancies.AsNoTracking().Where(o => o.PropertyId == propertyId && o.UnitId == unitId)
+            .Select(o => new { o.Id, o.IdentityUserId, o.FullName }).ToListAsync(ct);
+        var occIds = people.Select(p => p.Id).ToList();
+        var userIds = people.Where(p => p.IdentityUserId != null).Select(p => p.IdentityUserId!.Value).ToList();
+        var rows = await db.MessageLogs.AsNoTracking()
+            .Where(m => m.PropertyId == propertyId && (m.UnitId == unitId || (m.OccupancyId != null && occIds.Contains(m.OccupancyId.Value))
+                || (m.UnitId == null && m.UserId != null && userIds.Contains(m.UserId.Value))))
+            .OrderByDescending(m => m.CreatedAtUtc).Take(100).ToListAsync(ct);
+        string? Who(MessageLog m) =>
+            people.FirstOrDefault(p => (m.OccupancyId != null && p.Id == m.OccupancyId) || (m.UserId != null && p.IdentityUserId == m.UserId))?.FullName;
+        return rows.Select(m => new UnitMessageDto(m.CreatedAtUtc, m.Channel, m.Recipient, m.Category, m.Title, Who(m))).ToList();
     }
 
     // ---------------- Periods ----------------

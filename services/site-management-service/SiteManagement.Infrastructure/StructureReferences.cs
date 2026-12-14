@@ -17,6 +17,8 @@ public static class StructureReferences
         foreach (var entity in db.Model.GetEntityTypes())
         {
             if (entity.IsOwned() || entity.HasSharedClrType || entity.GetTableName() is null) continue;
+            // 14.12.2026: the message log and payment links are not records that keep a unit; they go with it.
+            if (entity.ClrType == typeof(MessageLog) || entity.ClrType == typeof(PaymentLink)) continue;
             foreach (var property in entity.GetProperties())
             {
                 if (property.ClrType != typeof(Guid) && property.ClrType != typeof(Guid?)) continue;

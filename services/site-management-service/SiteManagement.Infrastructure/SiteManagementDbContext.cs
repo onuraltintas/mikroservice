@@ -47,6 +47,8 @@ public sealed class SiteManagementDbContext(DbContextOptions<SiteManagementDbCon
     public DbSet<PropertyCardSettings> PropertyCardSettings => Set<PropertyCardSettings>();
     public DbSet<NotificationPreference> NotificationPreferences => Set<NotificationPreference>();
     public DbSet<SmsDispatch> SmsDispatches => Set<SmsDispatch>();
+    public DbSet<MessageLog> MessageLogs => Set<MessageLog>();
+    public DbSet<PaymentLink> PaymentLinks => Set<PaymentLink>();
     public DbSet<Broadcast> Broadcasts => Set<Broadcast>();
     public DbSet<NotificationOutboxItem> NotificationOutbox => Set<NotificationOutboxItem>();
     public DbSet<BudgetLine> BudgetLines => Set<BudgetLine>();
@@ -262,6 +264,26 @@ public sealed class SiteManagementDbContext(DbContextOptions<SiteManagementDbCon
             entity.Property(x => x.ExternalEventId).HasMaxLength(160).IsRequired();
             entity.Property(x => x.Status).HasMaxLength(40).IsRequired();
             entity.HasIndex(x => new { x.ProviderKey, x.ExternalEventId }).IsUnique();
+        });
+
+        modelBuilder.Entity<MessageLog>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Channel).HasMaxLength(16).IsRequired();
+            entity.Property(x => x.Recipient).HasMaxLength(80).IsRequired();
+            entity.Property(x => x.Category).HasMaxLength(40).IsRequired();
+            entity.Property(x => x.Title).HasMaxLength(160).IsRequired();
+            entity.HasIndex(x => new { x.PropertyId, x.UnitId, x.CreatedAtUtc });
+            entity.HasIndex(x => new { x.PropertyId, x.OccupancyId });
+            entity.HasIndex(x => new { x.PropertyId, x.UserId });
+        });
+
+        modelBuilder.Entity<PaymentLink>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.TokenHash).HasMaxLength(64).IsRequired();
+            entity.HasIndex(x => x.TokenHash).IsUnique();
+            entity.HasIndex(x => new { x.PropertyId, x.OccupancyId });
         });
 
         modelBuilder.Entity<ReminderDispatchLog>(entity =>

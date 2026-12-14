@@ -34,7 +34,8 @@ public sealed record ChargeScopeInput(
     bool IncludeVacant = true,
     IReadOnlyList<Guid>? ExcludedUnitIds = null);
 
-public sealed record UnitAmountInput(Guid UnitId, long AmountMinorUnits);
+/// <summary>14.12.2026: <paramref name="Note"/> (from an amount list, say) is added to that unit's charge description.</summary>
+public sealed record UnitAmountInput(Guid UnitId, long AmountMinorUnits, string? Note = null);
 
 public sealed record ChargeRequest(
     Guid ChargeTypeId,
@@ -48,7 +49,8 @@ public sealed record ChargeRequest(
     bool Publish);
 
 public sealed record ChargePreviewLine(
-    Guid UnitId, string BlockName, string UnitNumber, Guid? OccupancyId, OccupancyRole? DebtorRole, string DebtorName, long AmountMinorUnits);
+    Guid UnitId, string BlockName, string UnitNumber, Guid? OccupancyId, OccupancyRole? DebtorRole, string DebtorName, long AmountMinorUnits,
+    string? Note = null);
 
 public sealed record ChargePreviewResult(long TotalMinorUnits, IReadOnlyList<ChargePreviewLine> Lines, IReadOnlyList<string> Warnings);
 
@@ -102,7 +104,10 @@ public sealed record UnitAccountDto(
 /// <summary>14.12.2026: everyone who has lived in or owned a unit, past and present, with what each was charged and still owes.</summary>
 public sealed record ResidentDto(
     Guid Id, OccupancyRole Role, string FullName, string? PhoneNumber, string? Email, DateOnly StartDate, DateOnly? EndDate, bool IsActive,
-    bool HasAccount, long ChargedMinorUnits, long PaidMinorUnits, long OpenMinorUnits, long OverdueMinorUnits);
+    bool HasAccount, long ChargedMinorUnits, long PaidMinorUnits, long OpenMinorUnits, long OverdueMinorUnits, bool NoContact = false);
+
+/// <summary>14.12.2026: a message the site sent to someone of a unit; the address is masked.</summary>
+public sealed record UnitMessageDto(DateTimeOffset SentAtUtc, string Channel, string Recipient, string Category, string Title, string? PersonName);
 
 public sealed record LateFeeRunResult(int ChargesCreated, long TotalMinorUnits);
 
