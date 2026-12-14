@@ -3,18 +3,18 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { ApiService } from '../../core/api.service';
-import { AgingRow, Block, Structure, Unit, UnitImportResult } from '../../core/models';
+import { AgingRow, Block, Occupancy, Resident, Structure, Unit, UnitImportResult } from '../../core/models';
 import { saveBlob, todayIso } from '../../core/format';
 import { SessionService, errorText } from '../../core/session.service';
 import { ToastService } from '../../core/toast.service';
 import { ConfirmService } from '../../ui/confirm.service';
 import { ModalComponent } from '../../ui/modal.component';
 import { PageHeaderComponent } from '../../ui/page-header.component';
-import { MoneyPipe } from '../../ui/pipes';
+import { MoneyPipe, TrDatePipe } from '../../ui/pipes';
 
 @Component({
   selector: 'app-structure',
-  imports: [FormsModule, RouterLink, LucideDynamicIcon, PageHeaderComponent, ModalComponent, MoneyPipe],
+  imports: [FormsModule, RouterLink, LucideDynamicIcon, PageHeaderComponent, ModalComponent, MoneyPipe, TrDatePipe],
   styles: [`
     .unit { border:1px solid var(--c-border); border-radius:var(--r-md); padding:.75rem; background:var(--c-surface); display:flex; flex-direction:column; gap:.35rem; text-align:left; cursor:pointer; transition: border-color var(--d-fast) ease, transform var(--d-base) var(--ease); font: inherit; color: inherit; }
     .unit:hover { border-color: var(--c-m-structure); transform: translateY(-1px); }
@@ -81,14 +81,48 @@ import { MoneyPipe } from '../../ui/pipes';
             }
           }
           @for (o of u.activeOccupancies; track o.id) {
-            <div class="row p-3 rounded-[var(--r-md)]" style="background:var(--c-surface-2)">
-              <span class="icon-tile m-member" style="width:2.25rem;height:2.25rem"><svg lucideIcon="user"></svg></span>
-              <div class="flex-1"><p class="font-bold">{{ o.fullName }} <span class="chip ml-1">{{ o.role === 1 ? 'Kat maliki' : 'Kiracı' }}</span></p><p class="text-sm muted">{{ o.phoneNumber ?? '' }} {{ o.email ?? '' }} · {{ o.startDate }}'den beri</p></div>
-              @if (session.isManager()) {
-                <button type="button" class="btn btn-ghost btn-icon btn-sm" (click)="removeOccupancy(o.id, o.fullName)" [disabled]="busy()" [attr.aria-label]="o.fullName + ' kaydını sil'" title="Kaydı sil"><svg lucideIcon="trash"></svg></button>
-              }
-            </div>
+            @if (editOcc() === o.id) {
+              <!-- 14.12.2026: a wrong name, phone or e-mail is corrected here; dates and money stay as they are. -->
+              <div class="stack p-3 rounded-[var(--r-md)]" style="border:1px solid var(--c-border)">
+                <h3>{{ o.role === 1 ? 'Kat maliki' : 'Kiracı' }} bilgileri</h3>
+                <div class="grid sm:grid-cols-3 gap-3">
+                  <div class="field"><label for="on">Ad soyad</label><input id="on" class="input" maxlength="160" [(ngModel)]="oName" /></div>
+                  <div class="field"><label for="op">Telefon</label><input id="op" class="input" type="tel" maxlength="32" [(ngModel)]="oPhone" /></div>
+                  <div class="field"><label for="oe">E-posta</label><input id="oe" class="input" type="email" maxlength="160" [(ngModel)]="oEmail" /></div>
+                </div>
+                <p class="hint">Yalnız yazım düzeltmesi içindir. Kişi değiştiyse aşağıdaki "Sakin değişikliği"ni kullanın.</p>
+                <div class="row justify-end"><button type="button" class="btn btn-secondary" (click)="editOcc.set(null)">Vazgeç</button>
+                  <button type="button" class="btn btn-primary" (click)="saveOccupancy(o)" [disabled]="busy() || !oName.trim()">Kaydet</button></div>
+              </div>
+            } @else {
+              <div class="row p-3 rounded-[var(--r-md)]" style="background:var(--c-surface-2)">
+                <span class="icon-tile m-member" style="width:2.25rem;height:2.25rem"><svg lucideIcon="user"></svg></span>
+                <div class="flex-1"><p class="font-bold">{{ o.fullName }} <span class="chip ml-1">{{ o.role === 1 ? 'Kat maliki' : 'Kiracı' }}</span></p>
+                  <p class="text-sm muted">{{ o.phoneNumber ?? '' }} {{ o.email ?? '' }} · {{ o.startDate | trDate }}'den beri</p>
+                  @if (openOf(o.id) > 0) { <p class="text-sm num font-bold" style="color:var(--c-danger)">Açık borç {{ openOf(o.id) | money }}</p> }</div>
+                @if (session.isManager()) {
+                  <button type="button" class="btn btn-ghost btn-icon btn-sm" (click)="startOccEdit(o)" [disabled]="busy()" [attr.aria-label]="o.fullName + ' bilgilerini düzenle'" title="Bilgileri düzenle"><svg lucideIcon="pencil"></svg></button>
+                  <button type="button" class="btn btn-ghost btn-icon btn-sm" (click)="removeOccupancy(o.id, o.fullName)" [disabled]="busy()" [attr.aria-label]="o.fullName + ' kaydını sil'" title="Kaydı sil"><svg lucideIcon="trash"></svg></button>
+                }
+              </div>
+            }
           } @empty { <p class="muted">Bu dairede kayıtlı kimse yok.</p> }
+          @if (pastResidents().length) {
+            <!-- 14.12.2026: people who lived in or owned the unit before, with what they still owe. -->
+            <details class="stack" [open]="pastOpenDebt() > 0">
+              <summary class="cursor-pointer font-semibold">Eski sakinler ({{ pastResidents().length }})@if (pastOpenDebt() > 0) { <span class="num" style="color:var(--c-danger)"> · açık borç {{ pastOpenDebt() | money }}</span> }</summary>
+              <div class="stack gap-2 mt-2">
+                @for (r of pastResidents(); track r.id) {
+                  <div class="row p-3 rounded-[var(--r-md)]" style="border:1px solid var(--c-border)">
+                    <div class="flex-1"><p class="font-semibold">{{ r.fullName }} <span class="chip ml-1">{{ r.role === 1 ? 'Kat maliki' : 'Kiracı' }}</span></p>
+                      <p class="text-sm muted">{{ r.startDate | trDate }} – {{ r.endDate | trDate }}@if (r.phoneNumber) { · {{ r.phoneNumber }} }</p>
+                      <p class="text-sm num">Borç {{ r.chargedMinorUnits | money }} · Ödenen {{ r.paidMinorUnits | money }} ·
+                        <span [style.color]="r.openMinorUnits > 0 ? 'var(--c-danger)' : null" [class.font-bold]="r.openMinorUnits > 0">Açık {{ r.openMinorUnits | money }}</span></p></div>
+                  </div>
+                }
+              </div>
+            </details>
+          }
           @if (session.isManager()) {
             <h3 class="mt-2">Sakin değişikliği</h3>
             <div class="segmented self-start"><button [class.active]="tRole === 1" (click)="tRole = 1">Kat maliki</button><button [class.active]="tRole === 2" (click)="tRole = 2">Kiracı</button></div>
@@ -99,12 +133,18 @@ import { MoneyPipe } from '../../ui/pipes';
               <div class="field"><label for="te">E-posta</label><input id="te" class="input" type="email" [(ngModel)]="tEmail" /></div>
             </div>
             <label class="check"><input type="checkbox" [(ngModel)]="tClose" />Önceki {{ tRole === 1 ? 'malikin' : 'kiracının' }} kaydını bu tarihte kapat</label>
+            @if (leavingDebt(); as debt) {
+              <!-- 14.12.2026: the person leaving still owes; that debt stays with them and does not pass to the new person. -->
+              <div class="alert alert-warning" role="status"><svg lucideIcon="triangle-exclamation-point"></svg>
+                <div class="stack gap-2"><span><strong>{{ leavingNames() }}</strong> adına <strong class="num">{{ debt | money }}</strong> ödenmemiş borç var. Bu borç onda kalır, yeni kişiye geçmez.</span>
+                  <label class="check"><input type="checkbox" [(ngModel)]="ackDebt" />Biliyorum, borç eski kişide kalsın</label></div></div>
+            }
             <p class="hint">Borçlar gün sayısına ya da dönem başına göre (Site ayarları → Finans) eski ve yeni kişiye bölünür. Uygulamaya girmesi için ayrıca davet gönderin.</p>
             <div class="row justify-end">
               <button type="button" class="btn btn-ghost mr-auto" style="color:var(--c-danger)" (click)="removeUnit(u)" [disabled]="busy()"><svg lucideIcon="trash"></svg>Daireyi sil</button>
               <a class="btn btn-ghost" routerLink="/panel/yonetim/uyeler" [queryParams]="{ daire: u.id }"><svg lucideIcon="user-plus"></svg>Davet gönder</a>
               <a class="btn btn-secondary" routerLink="/panel/yonetim/tahsilat"><svg lucideIcon="hand-coins"></svg>Hesabı</a>
-              <button class="btn btn-primary" (click)="transfer()" [disabled]="busy() || !tName.trim()">Kaydet</button>
+              <button class="btn btn-primary" (click)="transfer()" [disabled]="busy() || !tName.trim() || (leavingDebt() > 0 && !ackDebt)">Kaydet</button>
             </div>
           }
         </div>
@@ -183,7 +223,10 @@ export class StructurePage {
   readonly blockOpen = signal(false);
   readonly unitOpen = signal(false);
   readonly importOpen = signal(false);
-  tRole = 2; tName = ''; tPhone = ''; tEmail = ''; tDate = todayIso(); tClose = true;
+  tRole = 2; tName = ''; tPhone = ''; tEmail = ''; tDate = todayIso(); tClose = true; ackDebt = false;
+  readonly residents = signal<Resident[]>([]);
+  readonly editOcc = signal<string | null>(null);
+  oName = ''; oPhone = ''; oEmail = '';
   bName = ''; bFloors = 5;
   uBlock = ''; uNumber = ''; uFloor = 1; uType = 1; uArea = 0; uLand = 0;
   csv = '';
@@ -197,13 +240,15 @@ export class StructurePage {
   readonly allUnits = computed(() => this.blocks().flatMap(b => b.units));
   readonly vacant = computed(() => this.allUnits().filter(u => u.activeOccupancies.length === 0).length);
   readonly summary = computed(() => `${this.blocks().length} blok · ${this.allUnits().length} daire`);
+  readonly pastResidents = computed(() => this.residents().filter(r => !r.isActive));
+  readonly pastOpenDebt = computed(() => this.pastResidents().reduce((t, r) => t + r.openMinorUnits, 0));
 
   constructor() {
     effect(() => { if (this.session.propertyId()) this.load(); });
   }
 
   load(): void {
-    this.api.structure().subscribe(s => { this.structure.set(s); if (this.unit()) this.unit.set(this.allUnits().find(u => u.id === this.unit()!.id) ?? null); });
+    this.api.structure().subscribe(s => { this.structure.set(s); if (this.unit()) this.unit.set(this.allUnits().find(u => u.id === this.unit()!.id) ?? null); this.loadResidents(); });
     if (this.session.has(1, 2)) this.api.aging().subscribe({ next: a => this.aging.set(a), error: () => {} });
   }
 
@@ -214,13 +259,44 @@ export class StructurePage {
   balance(id: string): number { return this.aging().find(a => a.unitId === id)?.balanceMinorUnits ?? 0; }
   late(id: string): boolean { return (this.aging().find(a => a.unitId === id)?.maxOverdueDays ?? 0) > 0; }
 
-  select(u: Unit): void { this.unit.set(u); this.editing.set(false); this.tName = ''; this.tPhone = ''; this.tEmail = ''; this.tDate = todayIso(); this.tRole = u.activeOccupancies.some(o => o.role === 1) ? 2 : 1; }
+  select(u: Unit): void {
+    this.unit.set(u); this.editing.set(false); this.editOcc.set(null); this.ackDebt = false;
+    this.tName = ''; this.tPhone = ''; this.tEmail = ''; this.tDate = todayIso(); this.tRole = u.activeOccupancies.some(o => o.role === 1) ? 2 : 1;
+    this.residents.set([]);
+    this.loadResidents();
+  }
+
+  /** 14.12.2026: everyone who lived in or owned the selected unit, with their own balance (books readers only). */
+  loadResidents(): void {
+    const u = this.unit();
+    if (!u || !this.session.isOversight()) { this.residents.set([]); return; }
+    this.api.residents(u.id).subscribe({ next: r => { if (this.unit()?.id === u.id) this.residents.set(r); }, error: () => this.residents.set([]) });
+  }
+
+  openOf(occupancyId: string): number { return this.residents().find(r => r.id === occupancyId)?.openMinorUnits ?? 0; }
+
+  /** What the people a resident change would close still owe (0 when nothing is closed). */
+  leavingDebt(): number {
+    if (!this.tClose) return 0;
+    return this.residents().filter(r => r.isActive && r.role === this.tRole).reduce((t, r) => t + r.openMinorUnits, 0);
+  }
+  leavingNames(): string { return this.residents().filter(r => r.isActive && r.role === this.tRole && r.openMinorUnits > 0).map(r => r.fullName).join(', '); }
+
+  startOccEdit(o: Occupancy): void { this.oName = o.fullName; this.oPhone = o.phoneNumber ?? ''; this.oEmail = o.email ?? ''; this.editOcc.set(o.id); }
+
+  saveOccupancy(o: Occupancy): void {
+    this.busy.set(true);
+    this.api.updateOccupancy(o.id, { fullName: this.oName.trim(), phoneNumber: this.oPhone.trim() || null, email: this.oEmail.trim() || null }).subscribe({
+      next: () => { this.busy.set(false); this.editOcc.set(null); this.toast.success('Sakin bilgileri kaydedildi.'); this.load(); },
+      error: e => { this.busy.set(false); this.toast.error(errorText(e, 'Kaydedilemedi.')); }
+    });
+  }
 
   transfer(): void {
     this.busy.set(true);
     this.api.transferOccupancy(this.unit()!.id, { role: this.tRole, newFullName: this.tName.trim(), phoneNumber: this.tPhone.trim() || null, email: this.tEmail.trim() || null,
-      effectiveDate: this.tDate, closePreviousActiveOfSameRole: this.tClose }).subscribe({
-      next: () => { this.busy.set(false); this.toast.success('Sakin kaydedildi.'); this.load(); },
+      effectiveDate: this.tDate, closePreviousActiveOfSameRole: this.tClose, acknowledgeOpenDebt: this.ackDebt }).subscribe({
+      next: () => { this.busy.set(false); this.ackDebt = false; this.tName = ''; this.tPhone = ''; this.tEmail = ''; this.toast.success('Sakin kaydedildi.'); this.load(); },
       error: e => { this.busy.set(false); this.toast.error(errorText(e)); }
     });
   }

@@ -196,8 +196,19 @@ public static class Phase1Endpoints
             if (string.IsNullOrWhiteSpace(request.NewFullName))
                 return Results.BadRequest(new { code = "Occupancy.NameRequired", message = "Yeni sakin adı zorunludur." });
 
-            var created = await ops.TransferOccupancyAsync(propertyId, unitId, request, GetUserId(user), ct);
-            return created is null ? Results.NotFound() : Results.Ok(created);
+            var result = await ops.TransferOccupancyAsync(propertyId, unitId, request, GetUserId(user), ct);
+            if (result is null) return Results.NotFound();
+            return result.Code is null ? Results.Ok(result.Occupancy)
+                : Results.Conflict(new { code = result.Code, message = result.Message, openMinorUnits = result.OpenMinorUnits });
+        });
+
+        // 14.12.2026: a resident's name, phone or e-mail corrected.
+        managers.MapPut("/properties/{propertyId:guid}/occupancies/{occupancyId:guid}", async (
+            Guid propertyId, Guid occupancyId, UpdateOccupancyRequest request, ClaimsPrincipal user, ISiteManagementOperations ops, CancellationToken ct) =>
+        {
+            var result = await ops.UpdateOccupancyAsync(propertyId, occupancyId, request, GetUserId(user), ct);
+            if (result.Occupancy is not null) return Results.Ok(result.Occupancy);
+            return result.Code is null ? Results.NotFound() : Results.BadRequest(new { code = result.Code, message = result.Message });
         });
 
         managers.MapPost("/properties/{propertyId:guid}/units/bulk-import-csv", async (

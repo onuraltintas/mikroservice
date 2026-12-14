@@ -99,6 +99,11 @@ public sealed record PaymentResultDto(Guid LedgerEntryId, string ReceiptNumber, 
 public sealed record UnitAccountDto(
     Guid UnitId, IReadOnlyList<ChargeDto> Charges, long OpenMinorUnits, long OverdueMinorUnits, long CreditMinorUnits);
 
+/// <summary>14.12.2026: everyone who has lived in or owned a unit, past and present, with what each was charged and still owes.</summary>
+public sealed record ResidentDto(
+    Guid Id, OccupancyRole Role, string FullName, string? PhoneNumber, string? Email, DateOnly StartDate, DateOnly? EndDate, bool IsActive,
+    bool HasAccount, long ChargedMinorUnits, long PaidMinorUnits, long OpenMinorUnits, long OverdueMinorUnits);
+
 public sealed record LateFeeRunResult(int ChargesCreated, long TotalMinorUnits);
 
 public sealed record PeriodLockDto(string Period, DateTimeOffset LockedAtUtc);

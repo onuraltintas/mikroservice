@@ -865,6 +865,26 @@ public sealed class ChargeOperations(SiteManagementDbContext db, TimeProvider ti
             await CreditOfUnitAsync(propertyId, unitId, ct));
     }
 
+    /// <summary>14.12.2026: the unit's residents, current ones first, each with their own charges; null when the unit is not here.</summary>
+    public async Task<IReadOnlyList<ResidentDto>?> GetResidentsAsync(Guid propertyId, Guid unitId, CancellationToken ct)
+    {
+        if (!await db.Units.AnyAsync(u => u.Id == unitId && u.PropertyId == propertyId, ct)) return null;
+        var people = await db.UnitOccupancies.AsNoTracking().Where(o => o.PropertyId == propertyId && o.UnitId == unitId).ToListAsync(ct);
+        var charges = await db.Charges.AsNoTracking()
+            .Where(c => c.PropertyId == propertyId && c.UnitId == unitId && c.Status != ChargeStatus.Cancelled && c.UnitOccupancyId != null)
+            .Select(c => new { c.UnitOccupancyId, c.AmountMinorUnits, c.PaidMinorUnits, c.DueDate }).ToListAsync(ct);
+        var today = Today;
+        return people
+            .OrderByDescending(o => o.IsActive).ThenByDescending(o => o.EndDate ?? DateOnly.MaxValue).ThenByDescending(o => o.StartDate)
+            .Select(o =>
+            {
+                var mine = charges.Where(c => c.UnitOccupancyId == o.Id).ToList();
+                return new ResidentDto(o.Id, o.Role, o.FullName, o.PhoneNumber, o.Email, o.StartDate, o.EndDate, o.IsActive, o.IdentityUserId != null,
+                    mine.Sum(c => c.AmountMinorUnits), mine.Sum(c => c.PaidMinorUnits), mine.Sum(c => c.AmountMinorUnits - c.PaidMinorUnits),
+                    mine.Where(c => c.DueDate < today).Sum(c => c.AmountMinorUnits - c.PaidMinorUnits));
+            }).ToList();
+    }
+
     // ---------------- Periods ----------------
 
     public async Task<IReadOnlyList<PeriodLockDto>> GetLocksAsync(Guid propertyId, CancellationToken ct) =>

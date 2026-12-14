@@ -66,6 +66,9 @@ export class ApiService {
   }
   deleteUnit(unitId: string) { return this.http.delete(`${BASE}/properties/${this.session.propertyId()}/units/${unitId}`); }
   deleteOccupancy(occupancyId: string) { return this.http.delete(`${BASE}/properties/${this.session.propertyId()}/occupancies/${occupancyId}`); }
+  updateOccupancy(occupancyId: string, body: { fullName: string; phoneNumber: string | null; email: string | null }) {
+    return this.http.put<M.Occupancy>(`${BASE}/properties/${this.session.propertyId()}/occupancies/${occupancyId}`, body);
+  }
   deleteBlock(blockId: string) { return this.http.delete(`${BASE}/properties/${this.session.propertyId()}/blocks/${blockId}`); }
   /** 07.12.2026: the unit-and-resident list as an Excel file (or CSV), filled in from the template. */
   importUnitsFile(file: File) {
@@ -110,6 +113,7 @@ export class ApiService {
   reversePayment(entryId: string, reason: string) { return this.http.post<void>(this.p(`/payments/${entryId}/reverse`), { reason }); }
   runLateFees() { return this.http.post<{ chargesCreated: number; totalMinorUnits: number }>(this.p('/late-fees/run'), {}); }
   unitAccount(unitId: string): Observable<M.UnitAccount> { return this.http.get<M.UnitAccount>(this.p(`/units/${unitId}/account`)); }
+  residents(unitId: string): Observable<M.Resident[]> { return this.http.get<M.Resident[]>(this.p(`/units/${unitId}/residents`)); }
   myCharges(): Observable<M.UnitAccount[]> { return this.http.get<M.UnitAccount[]>(this.p('/me/charges')); }
   periodLocks(): Observable<M.PeriodLock[]> { return this.http.get<M.PeriodLock[]>(this.p('/period-locks')); }
   lockPeriod(period: string) { return this.http.post<void>(this.p('/period-locks'), { period }); }

@@ -112,6 +112,8 @@ public static class ChargeEndpoints
             Results.Ok(await ops.RunLateFeesAsync(propertyId, Today(time), UserId(user), ct)));
 
         // ---- Accounts ----
+        readers.MapGet("/units/{unitId:guid}/residents", async (Guid propertyId, Guid unitId, ChargeOperations ops, CancellationToken ct) =>
+            await ops.GetResidentsAsync(propertyId, unitId, ct) is { } list ? Results.Ok(list) : Results.NotFound());
         readers.MapGet("/units/{unitId:guid}/account", async (Guid propertyId, Guid unitId, ChargeOperations ops, CancellationToken ct) =>
             Results.Ok(await ops.GetUnitAccountAsync(propertyId, unitId, null, ct)));
 

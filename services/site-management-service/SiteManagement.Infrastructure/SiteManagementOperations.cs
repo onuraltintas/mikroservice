@@ -20,7 +20,8 @@ public interface ISiteManagementOperations
     Task<PropertyStructureDto?> GetPropertyStructureAsync(Guid propertyId, CancellationToken ct);
     Task<BlockDto?> AddBlockAsync(Guid propertyId, CreateBlockRequest req, Guid actorUserId, CancellationToken ct);
     Task<UnitDto?> AddUnitAsync(Guid propertyId, CreateUnitRequest req, Guid actorUserId, CancellationToken ct);
-    Task<UnitOccupancyDto?> TransferOccupancyAsync(Guid propertyId, Guid unitId, TransferOccupancyRequest req, Guid actorUserId, CancellationToken ct);
+    Task<TransferOccupancyResult?> TransferOccupancyAsync(Guid propertyId, Guid unitId, TransferOccupancyRequest req, Guid actorUserId, CancellationToken ct);
+    Task<OccupancyUpdateResult> UpdateOccupancyAsync(Guid propertyId, Guid occupancyId, UpdateOccupancyRequest req, Guid actorUserId, CancellationToken ct);
     Task<BulkUnitImportResult> BulkImportUnitsAsync(Guid propertyId, IReadOnlyList<BulkUnitImportRow> rows, Guid actorUserId, CancellationToken ct);
     Task<UnitUpdateResult> UpdateUnitAsync(Guid propertyId, Guid unitId, UpdateUnitRequest req, Guid actorUserId, CancellationToken ct);
     Task<StructureDeleteResult> DeleteUnitAsync(Guid propertyId, Guid unitId, Guid actorUserId, CancellationToken ct);
@@ -538,18 +539,31 @@ public sealed class SiteManagementOperations(SiteManagementDbContext db, TimePro
         return new UnitDto(unit.Id, block.Id, block.Name, unit.UnitNumber, unit.FloorNumber, unit.UnitType, unit.AreaSquareMeters, unit.LandShareRatio, unit.IsActive, []);
     }
 
-    public async Task<UnitOccupancyDto?> TransferOccupancyAsync(
+    public async Task<TransferOccupancyResult?> TransferOccupancyAsync(
         Guid propertyId, Guid unitId, TransferOccupancyRequest req, Guid actorUserId, CancellationToken ct)
     {
         var unitExists = await db.Units.AnyAsync(x => x.Id == unitId && x.PropertyId == propertyId, ct);
         if (!unitExists) return null;
 
         var now = timeProvider.GetUtcNow();
+        long openOfLeaving = 0;
+        var previous = new List<UnitOccupancy>();
         if (req.ClosePreviousActiveOfSameRole)
         {
-            var previous = await db.UnitOccupancies
+            previous = await db.UnitOccupancies
                 .Where(x => x.PropertyId == propertyId && x.UnitId == unitId && x.Role == req.Role && x.IsActive)
                 .ToListAsync(ct);
+
+            // 14.12.2026: the debt of the person leaving stays with them; the manager says so knowingly.
+            var ids = previous.Select(p => p.Id).ToList();
+            openOfLeaving = ids.Count == 0 ? 0 : await db.Charges
+                .Where(c => c.PropertyId == propertyId && c.UnitOccupancyId.HasValue && ids.Contains(c.UnitOccupancyId.Value)
+                    && c.Status != ChargeStatus.Cancelled && c.Status != ChargeStatus.Paid)
+                .SumAsync(c => c.AmountMinorUnits - c.PaidMinorUnits, ct);
+            if (openOfLeaving > 0 && !req.AcknowledgeOpenDebt)
+                return new TransferOccupancyResult(null, "Occupancy.OpenDebt",
+                    $"{string.Join(", ", previous.Select(p => p.FullName))} adına {openOfLeaving / 100m:N2} TL ödenmemiş borç var. Bu borç onda kalır; yeni kişiye geçmez.",
+                    openOfLeaving);
 
             foreach (var oldOcc in previous)
             {
@@ -581,11 +595,47 @@ public sealed class SiteManagementOperations(SiteManagementDbContext db, TimePro
             Action = "UnitOccupancyTransferred",
             EntityType = nameof(UnitOccupancy),
             EntityId = nextOcc.Id.ToString(),
+            DetailsJson = openOfLeaving > 0
+                ? System.Text.Json.JsonSerializer.Serialize(new { LeavingOccupancyIds = previous.Select(p => p.Id), OpenDebtLeftMinorUnits = openOfLeaving })
+                : null,
             CreatedAtUtc = now
         });
 
         await db.SaveChangesAsync(ct);
-        return new UnitOccupancyDto(nextOcc.Id, nextOcc.Role, nextOcc.FullName, nextOcc.PhoneNumber, nextOcc.Email, nextOcc.StartDate, nextOcc.EndDate, nextOcc.IsActive);
+        return new TransferOccupancyResult(new UnitOccupancyDto(nextOcc.Id, nextOcc.Role, nextOcc.FullName, nextOcc.PhoneNumber, nextOcc.Email,
+            nextOcc.StartDate, nextOcc.EndDate, nextOcc.IsActive));
+    }
+
+    /// <summary>
+    /// 14.12.2026: corrects a resident's name, phone or e-mail (a typo, a new number). Their charges carry the name they
+    /// were written to, so the open and past charges of this person show the corrected name too; amounts never change.
+    /// </summary>
+    public async Task<OccupancyUpdateResult> UpdateOccupancyAsync(Guid propertyId, Guid occupancyId, UpdateOccupancyRequest req, Guid actorUserId, CancellationToken ct)
+    {
+        var occ = await db.UnitOccupancies.FirstOrDefaultAsync(x => x.Id == occupancyId && x.PropertyId == propertyId, ct);
+        if (occ is null) return new OccupancyUpdateResult(null);
+        var name = (req.FullName ?? "").Trim();
+        if (name.Length == 0) return new OccupancyUpdateResult(null, "Occupancy.NameRequired", "Ad soyad zorunludur.");
+        if (name.Length > 160) return new OccupancyUpdateResult(null, "Occupancy.NameTooLong", "Ad soyad en çok 160 karakter olabilir.");
+        var phone = string.IsNullOrWhiteSpace(req.PhoneNumber) ? null : req.PhoneNumber.Trim();
+        var email = string.IsNullOrWhiteSpace(req.Email) ? null : req.Email.Trim();
+        if (phone is { Length: > 32 }) return new OccupancyUpdateResult(null, "Occupancy.PhoneTooLong", "Telefon en çok 32 karakter olabilir.");
+        if (email is { Length: > 160 }) return new OccupancyUpdateResult(null, "Occupancy.EmailTooLong", "E-posta en çok 160 karakter olabilir.");
+
+        var before = new { occ.FullName, occ.PhoneNumber, occ.Email };
+        occ.FullName = name;
+        occ.PhoneNumber = phone;
+        occ.Email = email;
+        var after = new { occ.FullName, occ.PhoneNumber, occ.Email };
+        if (!before.Equals(after))
+        {
+            if (before.FullName != name)
+                await db.Charges.Where(c => c.PropertyId == propertyId && c.UnitOccupancyId == occupancyId)
+                    .ExecuteUpdateAsync(u => u.SetProperty(c => c.DebtorName, name), ct);
+            Audit(propertyId, actorUserId, "OccupancyUpdated", nameof(UnitOccupancy), occupancyId, new { Before = before, After = after });
+            await db.SaveChangesAsync(ct);
+        }
+        return new OccupancyUpdateResult(new UnitOccupancyDto(occ.Id, occ.Role, occ.FullName, occ.PhoneNumber, occ.Email, occ.StartDate, occ.EndDate, occ.IsActive));
     }
 
     public async Task<BulkUnitImportResult> BulkImportUnitsAsync(
