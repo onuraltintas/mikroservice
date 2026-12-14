@@ -43,6 +43,16 @@ public static class Phase1Endpoints
         // ---- SystemAdmin Endpoints (consumed by clients/admin-panel) ----
         var adminGroup = app.MapGroup("/api/site-management/v1/admin").RequireAuthorization("SiteManagementAdmin");
 
+        // 14.12.2026: the old desktop program's history moved into an empty site once; dryRun reports without writing.
+        adminGroup.MapGet("/properties/{propertyId:guid}/legacy-import", async (Guid propertyId, SiteManagement.Infrastructure.Imports.LegacyImport import, CancellationToken ct) =>
+            await import.TargetAsync(propertyId, ct) is { } target ? Results.Ok(target) : Results.NotFound());
+        adminGroup.MapPost("/properties/{propertyId:guid}/legacy-import", async (
+            Guid propertyId, LegacyImportRequest request, ClaimsPrincipal user, SiteManagement.Infrastructure.Imports.LegacyImport import, CancellationToken ct) =>
+        {
+            try { return Results.Ok(await import.RunAsync(propertyId, request, GetUserId(user), ct)); }
+            catch (LegacyImportException ex) { return Results.BadRequest(new { code = ex.Code, message = ex.Message, errors = ex.Errors }); }
+        }).WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(20 * 1024 * 1024));
+
         adminGroup.MapGet("/cms/sections", async (ISiteManagementOperations ops, CancellationToken ct) =>
             Results.Ok(await ops.GetAllCmsSectionsAsync(ct)));
 

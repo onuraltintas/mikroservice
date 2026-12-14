@@ -102,7 +102,7 @@ public sealed class ChargeOperations(SiteManagementDbContext db, TimeProvider ti
             type.LateFeeApplies, type.CardPayable, type.IsSystem, type.IsActive, type.SortOrder);
     }
 
-    private async Task EnsureDefaultTypesAsync(Guid propertyId, CancellationToken ct)
+    internal async Task EnsureDefaultTypesAsync(Guid propertyId, CancellationToken ct)
     {
         if (await db.ChargeTypes.AnyAsync(t => t.PropertyId == propertyId, ct)) return;
         var now = Now;

@@ -42,6 +42,7 @@ builder.Services.AddScoped<ISiteManagementPhase5Operations, SiteManagementPhase5
 builder.Services.AddScoped<ISiteManagementProfileAndRoleOperations, SiteManagementProfileAndRoleOperations>();
 builder.Services.AddScoped<ISitePdfReportService, QuestPdfReportService>();
 builder.Services.AddScoped<ChargeOperations>();
+builder.Services.AddScoped<SiteManagement.Infrastructure.Imports.LegacyImport>();
 builder.Services.AddSingleton(new SiteManagement.Infrastructure.Payments.SiteFileStorageOptions(
     builder.Configuration["SiteManagement:Attachments:RootPath"] ?? Path.Combine(Path.GetTempPath(), "site-management-attachments")));
 builder.Services.AddScoped<SiteManagement.Infrastructure.Payments.PaymentChannelOperations>();
