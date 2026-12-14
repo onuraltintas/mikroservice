@@ -183,3 +183,31 @@ public sealed class PeriodLock
     public Guid LockedByUserId { get; set; }
     public DateTimeOffset LockedAtUtc { get; set; }
 }
+
+/// <summary>14.12.2026: why a unit pays none of some charge types (the manager's or the caretaker's flat, say).</summary>
+public enum ExemptionReason
+{
+    Manager = 1,
+    Caretaker = 2,
+    Other = 3
+}
+
+/// <summary>
+/// 14.12.2026: a unit that pays none of the listed charge types from <see cref="StartDate"/> until <see cref="EndDate"/>.
+/// A charge run leaves it out (its share goes to the other units); charges already written are not changed.
+/// </summary>
+public sealed class UnitExemption
+{
+    public Guid Id { get; set; }
+    public Guid PropertyId { get; set; }
+    public Guid UnitId { get; set; }
+    public ExemptionReason Reason { get; set; } = ExemptionReason.Other;
+    public string? Note { get; set; }
+    /// <summary>JSON array of charge type ids.</summary>
+    public string ChargeTypeIdsJson { get; set; } = "[]";
+    public DateOnly StartDate { get; set; }
+    public DateOnly? EndDate { get; set; }
+    public Guid CreatedByUserId { get; set; }
+    public DateTimeOffset CreatedAtUtc { get; set; }
+    public DateTimeOffset UpdatedAtUtc { get; set; }
+}

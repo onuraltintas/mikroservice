@@ -178,7 +178,17 @@ public sealed record TransferOccupancyRequest(
     string? PhoneNumber,
     string? Email,
     DateOnly EffectiveDate,
-    bool ClosePreviousActiveOfSameRole);
+    bool ClosePreviousActiveOfSameRole,
+    bool AcknowledgeOpenDebt = false);
+
+/// <summary>14.12.2026: a resident change. Refused with <c>Occupancy.OpenDebt</c> while the person leaving still owes and the
+/// manager has not acknowledged that the debt stays with them.</summary>
+public sealed record TransferOccupancyResult(UnitOccupancyDto? Occupancy, string? Code = null, string? Message = null, long OpenMinorUnits = 0);
+
+/// <summary>14.12.2026: corrects a resident's name, phone or e-mail; dates, role and the money stay as they are.</summary>
+public sealed record UpdateOccupancyRequest(string FullName, string? PhoneNumber, string? Email);
+
+public sealed record OccupancyUpdateResult(UnitOccupancyDto? Occupancy, string? Code = null, string? Message = null);
 
 public sealed record BulkUnitImportRow(
     string BlockName,

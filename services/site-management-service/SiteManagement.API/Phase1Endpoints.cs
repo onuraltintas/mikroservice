@@ -43,6 +43,16 @@ public static class Phase1Endpoints
         // ---- SystemAdmin Endpoints (consumed by clients/admin-panel) ----
         var adminGroup = app.MapGroup("/api/site-management/v1/admin").RequireAuthorization("SiteManagementAdmin");
 
+        // 14.12.2026: the old desktop program's history moved into an empty site once; dryRun reports without writing.
+        adminGroup.MapGet("/properties/{propertyId:guid}/legacy-import", async (Guid propertyId, SiteManagement.Infrastructure.Imports.LegacyImport import, CancellationToken ct) =>
+            await import.TargetAsync(propertyId, ct) is { } target ? Results.Ok(target) : Results.NotFound());
+        adminGroup.MapPost("/properties/{propertyId:guid}/legacy-import", async (
+            Guid propertyId, LegacyImportRequest request, ClaimsPrincipal user, SiteManagement.Infrastructure.Imports.LegacyImport import, CancellationToken ct) =>
+        {
+            try { return Results.Ok(await import.RunAsync(propertyId, request, GetUserId(user), ct)); }
+            catch (LegacyImportException ex) { return Results.BadRequest(new { code = ex.Code, message = ex.Message, errors = ex.Errors }); }
+        }).WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(20 * 1024 * 1024));
+
         adminGroup.MapGet("/cms/sections", async (ISiteManagementOperations ops, CancellationToken ct) =>
             Results.Ok(await ops.GetAllCmsSectionsAsync(ct)));
 
@@ -186,8 +196,19 @@ public static class Phase1Endpoints
             if (string.IsNullOrWhiteSpace(request.NewFullName))
                 return Results.BadRequest(new { code = "Occupancy.NameRequired", message = "Yeni sakin adı zorunludur." });
 
-            var created = await ops.TransferOccupancyAsync(propertyId, unitId, request, GetUserId(user), ct);
-            return created is null ? Results.NotFound() : Results.Ok(created);
+            var result = await ops.TransferOccupancyAsync(propertyId, unitId, request, GetUserId(user), ct);
+            if (result is null) return Results.NotFound();
+            return result.Code is null ? Results.Ok(result.Occupancy)
+                : Results.Conflict(new { code = result.Code, message = result.Message, openMinorUnits = result.OpenMinorUnits });
+        });
+
+        // 14.12.2026: a resident's name, phone or e-mail corrected.
+        managers.MapPut("/properties/{propertyId:guid}/occupancies/{occupancyId:guid}", async (
+            Guid propertyId, Guid occupancyId, UpdateOccupancyRequest request, ClaimsPrincipal user, ISiteManagementOperations ops, CancellationToken ct) =>
+        {
+            var result = await ops.UpdateOccupancyAsync(propertyId, occupancyId, request, GetUserId(user), ct);
+            if (result.Occupancy is not null) return Results.Ok(result.Occupancy);
+            return result.Code is null ? Results.NotFound() : Results.BadRequest(new { code = result.Code, message = result.Message });
         });
 
         managers.MapPost("/properties/{propertyId:guid}/units/bulk-import-csv", async (

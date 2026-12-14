@@ -89,6 +89,7 @@ import { MoneyPipe, TrDatePipe } from '../../ui/pipes';
           <span class="icon-tile m-finance" style="width:4rem;height:4rem;border-radius:20px;animation:pop var(--d-slow) var(--ease)"><svg lucideIcon="circle-check"></svg></span>
           <h2>Tahsilat kaydedildi</h2><p class="muted">Makbuz no <strong>{{ r.receiptNumber }}</strong> · {{ r.allocations.length }} borca mahsup edildi
             @if (r.creditMinorUnits > 0) { · {{ r.creditMinorUnits | money }} avans } </p>
+          @if (autoReceipt()) { <p class="hint">Elden ödeme: makbuz PDF'i kendiliğinden indirildi. Gerekirse aşağıdan yeniden indirin.</p> }
           <div class="row"><button class="btn btn-secondary" (click)="receipt(r.ledgerEntryId, r.receiptNumber)"><svg lucideIcon="file-down"></svg>Makbuz PDF</button><button class="btn btn-primary" (click)="payOpen.set(false)">Tamam</button></div>
         </div>
       } @else {
@@ -169,14 +170,22 @@ export class CollectionsPage {
     this.payOpen.set(true);
   }
 
+  readonly autoReceipt = signal(false);
+
   pay(): void {
     const amount = parseMoney(this.payAmount);
     if (!amount) { this.toast.error('Tutarı yazın.'); return; }
     if (!this.payAccount) { this.toast.error('Hesap seçin (Site ayarları → Hesaplar).'); return; }
     this.busy.set(true);
+    const method = this.payMethod;
     this.api.recordPayment({ unitId: this.unit()!.id, financialAccountId: this.payAccount, paymentMethod: this.payMethod, amountMinorUnits: amount,
       paymentDate: this.payDate, description: this.payDesc.trim() || null }).subscribe({
-      next: r => { this.busy.set(false); this.result.set(r); this.pick(this.unit()!); this.loadPayments(); this.api.aging().subscribe(a => this.aging.set(a)); },
+      next: r => {
+        this.busy.set(false); this.result.set(r); this.pick(this.unit()!); this.loadPayments(); this.api.aging().subscribe(a => this.aging.set(a));
+        // 14.12.2026: a cash payment hands the resident a receipt at once; a transfer's receipt stays one click away.
+        this.autoReceipt.set(method === 1);
+        if (method === 1 && r.receiptNumber) this.receipt(r.ledgerEntryId, r.receiptNumber);
+      },
       error: e => { this.busy.set(false); this.toast.error(errorText(e)); }
     });
   }

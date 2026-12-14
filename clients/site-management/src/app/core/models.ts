@@ -59,6 +59,8 @@ export interface CompanyProfile {
 
 // ---- Structure ----
 export interface Occupancy { id: string; role: OccupancyRole; fullName: string; phoneNumber?: string | null; email?: string | null; startDate: string; endDate?: string | null; isActive: boolean; }
+/** 14.12.2026: everyone who has lived in or owned a unit, with their own charges. */
+export interface Resident extends Occupancy { hasAccount: boolean; chargedMinorUnits: number; paidMinorUnits: number; openMinorUnits: number; overdueMinorUnits: number; }
 export interface Unit { id: string; blockId: string; blockName: string; unitNumber: string; floorNumber: number; unitType: UnitType; areaSquareMeters: number; landShareRatio: number; isActive: boolean; activeOccupancies: Occupancy[]; }
 export interface Block { id: string; name: string; floorCount: number; isDefault: boolean; units: Unit[]; }
 export interface Structure { propertyId: string; propertyName: string; propertyType: PropertyType; monthlyLateFeePercent: number; unitCapacityLimit: number; blocks: Block[]; }
@@ -167,3 +169,11 @@ export interface ApiError { code?: string; message?: string; }
 
 /** Result of the unit-and-resident import (07.12.2026). */
 export interface UnitImportResult { createdBlocks: number; createdUnits: number; createdOccupancies: number; skippedDuplicates: number; warnings: string[]; }
+
+/** 14.12.2026: Site ayarları → Muafiyetler. */
+export enum ExemptionReason { Manager = 1, Caretaker = 2, Other = 3 }
+export interface Exemption {
+  id: string; unitId: string; blockName: string; unitNumber: string; reason: ExemptionReason; note?: string | null;
+  chargeTypeIds: string[]; startDate: string; endDate?: string | null; isActive: boolean;
+}
+export interface UpsertExemption { unitId: string; reason: ExemptionReason; note?: string | null; chargeTypeIds: string[]; startDate: string; }

@@ -66,6 +66,9 @@ export class ApiService {
   }
   deleteUnit(unitId: string) { return this.http.delete(`${BASE}/properties/${this.session.propertyId()}/units/${unitId}`); }
   deleteOccupancy(occupancyId: string) { return this.http.delete(`${BASE}/properties/${this.session.propertyId()}/occupancies/${occupancyId}`); }
+  updateOccupancy(occupancyId: string, body: { fullName: string; phoneNumber: string | null; email: string | null }) {
+    return this.http.put<M.Occupancy>(`${BASE}/properties/${this.session.propertyId()}/occupancies/${occupancyId}`, body);
+  }
   deleteBlock(blockId: string) { return this.http.delete(`${BASE}/properties/${this.session.propertyId()}/blocks/${blockId}`); }
   /** 07.12.2026: the unit-and-resident list as an Excel file (or CSV), filled in from the template. */
   importUnitsFile(file: File) {
@@ -84,6 +87,11 @@ export class ApiService {
   // ---- Charges ----
   financeSettings(): Observable<M.FinanceSettings> { return this.http.get<M.FinanceSettings>(this.p('/finance/settings')); }
   saveFinanceSettings(body: M.FinanceSettings) { return this.http.put<M.FinanceSettings>(this.p('/finance/settings'), body); }
+  exemptions(): Observable<M.Exemption[]> { return this.http.get<M.Exemption[]>(this.p('/exemptions')); }
+  createExemption(body: M.UpsertExemption) { return this.http.post<M.Exemption>(this.p('/exemptions'), body); }
+  updateExemption(id: string, body: M.UpsertExemption) { return this.http.put<M.Exemption>(this.p(`/exemptions/${id}`), body); }
+  endExemption(id: string, endDate: string) { return this.http.post<M.Exemption>(this.p(`/exemptions/${id}/end`), { endDate }); }
+  moveExemption(id: string, unitId: string, date: string) { return this.http.post<M.Exemption>(this.p(`/exemptions/${id}/move`), { unitId, date }); }
   chargeTypes(): Observable<M.ChargeType[]> { return this.http.get<M.ChargeType[]>(this.p('/charge-types')); }
   saveChargeType(id: string | null, body: unknown) { return id ? this.http.put<M.ChargeType>(this.p(`/charge-types/${id}`), body) : this.http.post<M.ChargeType>(this.p('/charge-types'), body); }
   coefficients(): Observable<{ unitId: string; chargeTypeId?: string | null; coefficient: number }[]> { return this.http.get<{ unitId: string; chargeTypeId?: string | null; coefficient: number }[]>(this.p('/coefficients')); }
@@ -105,6 +113,7 @@ export class ApiService {
   reversePayment(entryId: string, reason: string) { return this.http.post<void>(this.p(`/payments/${entryId}/reverse`), { reason }); }
   runLateFees() { return this.http.post<{ chargesCreated: number; totalMinorUnits: number }>(this.p('/late-fees/run'), {}); }
   unitAccount(unitId: string): Observable<M.UnitAccount> { return this.http.get<M.UnitAccount>(this.p(`/units/${unitId}/account`)); }
+  residents(unitId: string): Observable<M.Resident[]> { return this.http.get<M.Resident[]>(this.p(`/units/${unitId}/residents`)); }
   myCharges(): Observable<M.UnitAccount[]> { return this.http.get<M.UnitAccount[]>(this.p('/me/charges')); }
   periodLocks(): Observable<M.PeriodLock[]> { return this.http.get<M.PeriodLock[]>(this.p('/period-locks')); }
   lockPeriod(period: string) { return this.http.post<void>(this.p('/period-locks'), { period }); }
