@@ -39,6 +39,15 @@ export const NAV: NavGroup[] = [
     ]
   },
   {
+    // 15.12.2026 (Faz 5)
+    title: 'Site yaşamı', items: [
+      { label: 'Ziyaretçiler', icon: 'user-plus', link: '/panel/ziyaretciler', module: 'm-member', roles: [...MB, R.Staff, ...RES] },
+      { label: 'Kargolar', icon: 'package', link: '/panel/kargolar', module: 'm-notice', roles: [...MB, R.Staff, ...RES] },
+      { label: 'Rezervasyonlar', icon: 'calendar', link: '/panel/rezervasyonlar', module: 'm-structure', roles: [...MB, R.Staff, ...RES] },
+      { label: 'Bakım planı', icon: 'wrench', link: '/panel/bakim', module: 'm-structure', roles: [...MB, R.Staff] }
+    ]
+  },
+  {
     title: 'Rapor ve ayarlar', items: [
       { label: 'Raporlar', short: 'Rapor', icon: 'chart-column', link: '/panel/raporlar', module: 'm-report', roles: [...MB, R.Auditor] },
       { label: 'Site ayarları', icon: 'settings', link: '/panel/yonetim/ayarlar', module: 'm-structure', roles: [R.Manager] }

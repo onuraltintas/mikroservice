@@ -49,6 +49,17 @@ class ResidentHome extends ConsumerWidget {
                 onPressed: () => context.go('/odemeler'), icon: const Icon(Icons.payments_rounded), label: const Text('Öde')),
             ]),
           ).animate().fadeIn().slideY(begin: .08),
+          // 15.12.2026: the gate and bookings, one tap from home.
+          Padding(padding: const EdgeInsets.only(top: 14), child: Row(children: [
+            for (final (label, icon, path) in const [('Ziyaretçi', Icons.badge_rounded, '/ziyaretciler'), ('Kargolarım', Icons.inventory_2_rounded, '/kargolar'),
+              ('Rezervasyon', Icons.event_available_rounded, '/rezervasyonlar')])
+              Expanded(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: Card(child: InkWell(
+                borderRadius: BorderRadius.circular(16), onTap: () => context.push(path),
+                child: Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Column(children: [
+                  Icon(icon, color: context.c.brand), const SizedBox(height: 4),
+                  Text(label, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                ])))))),
+          ])),
           if (charges.isNotEmpty) Section(title: 'Açık borçlar', child: Card(child: Column(children: [for (final c in charges.take(4)) _ChargeTile(c)]))),
           Section(
             title: 'Duyurular',

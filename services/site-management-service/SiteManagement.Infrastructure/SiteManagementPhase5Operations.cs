@@ -95,8 +95,8 @@ public sealed class SiteManagementPhase5Operations(SiteManagementDbContext db, T
             VisitorName = req.VisitorName.Trim(),
             VehiclePlate = req.VehiclePlate?.Trim().ToUpperInvariant(),
             QrToken = $"SMQR-{Guid.NewGuid():N}"[..20].ToUpperInvariant(),
-            ValidFromUtc = req.ValidFromUtc,
-            ValidUntilUtc = req.ValidUntilUtc,
+            ValidFromUtc = req.ValidFromUtc.ToUniversalTime(),
+            ValidUntilUtc = req.ValidUntilUtc.ToUniversalTime(),
             Status = VisitorPassStatus.Active
         };
         db.VisitorPasses.Add(pass);
@@ -187,6 +187,8 @@ public sealed class SiteManagementPhase5Operations(SiteManagementDbContext db, T
     public async Task<(bool Succeeded, string? ConflictReason, ReservationDto? Reservation)> ReserveFacilityAsync(
         Guid propertyId, CreateReservationRequest req, Guid actorUserId, CancellationToken ct)
     {
+        // 15.12.2026: a time sent with a local offset (+03:00) is stored as UTC (PostgreSQL takes only UTC here).
+        req = req with { StartsAtUtc = req.StartsAtUtc.ToUniversalTime(), EndsAtUtc = req.EndsAtUtc.ToUniversalTime() };
         if (req.EndsAtUtc <= req.StartsAtUtc)
             return (false, "Bitiş saati başlangıç saatinden sonra olmalıdır.", null);
 

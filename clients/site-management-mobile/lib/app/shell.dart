@@ -94,7 +94,7 @@ List<(String, List<MoreItem>)> moreFor(SessionState s) {
 
 /// The routes that exist; a "Daha fazla" item whose screen comes in a later phase is hidden until then.
 const builtRoutes = {'/', '/odemeler', '/talepler', '/havaleler', '/tahsilat', '/bildirimler', '/hesap', '/duyurular', '/raporlar', '/mesaj', '/daha-fazla',
-  '/borclular', '/giderler', '/borclandirma', '/daireler', '/uyeler', '/ayarlar'};
+  '/borclular', '/giderler', '/borclandirma', '/daireler', '/uyeler', '/ayarlar', '/ziyaretciler', '/kargolar', '/rezervasyonlar', '/bakim'};
 
 List<NavTab> visibleTabs(SessionState s) => tabsFor(s).where((t) => builtRoutes.contains(t.path)).toList();
 

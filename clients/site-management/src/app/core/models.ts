@@ -147,6 +147,11 @@ export interface Broadcast { id: string; target: BroadcastTarget; title: string;
 // ---- Community ----
 export interface Announcement { id: string; title: string; content: string; isPinned: boolean; createdAtUtc: string; }
 export interface Ticket { id: string; unitId?: string | null; category: string; title: string; description: string; hasPhotoAttachment: boolean; status: TicketStatus; managerNote?: string | null; createdAtUtc: string; updatedAtUtc: string; }
+export interface VisitorPass { id: string; unitId: string; unit: string; visitorName: string; vehiclePlate?: string | null; qrToken: string; validFromUtc: string; validUntilUtc: string; status: number; checkedInAtUtc?: string | null; }
+export interface Parcel { id: string; unitId: string; unit: string; carrierName: string; trackingCode?: string | null; status: number; receivedAtUtc: string; deliveredAtUtc?: string | null; }
+export interface Facility { id: string; name: string; maxConcurrentCapacity: number; }
+export interface Reservation { id: string; facilityId: string; unit?: string | null; startsAtUtc: string; endsAtUtc: string; mine: boolean; }
+export interface MaintenanceItem { id: string; assetName: string; vendorName?: string | null; intervalDays: number; lastCompletedDate?: string | null; nextDueDate: string; isOverdue: boolean; }
 export interface TicketComment { id: string; authorName: string; fromManagement: boolean; mine: boolean; body: string; createdAtUtc: string; }
 export interface TicketThread { ticket: Ticket; unit?: string | null; openedBy: string; comments: TicketComment[]; photos: string[]; canUpdateStatus: boolean; }
 export interface MyPaymentLine { description: string; period: string; amountMinorUnits: number; }
