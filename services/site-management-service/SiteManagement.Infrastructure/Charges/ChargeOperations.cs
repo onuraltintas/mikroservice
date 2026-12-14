@@ -367,7 +367,13 @@ public sealed class ChargeOperations(SiteManagementDbContext db, TimeProvider ti
         // 14.12.2026: an exempt unit (the manager's flat, say) pays none of this type; its share goes to the others.
         var exempt = await ExemptUnitsAsync(propertyId, type.Id, periodStart, ct);
         foreach (var unit in units.Where(u => exempt.ContainsKey(u.Id)))
-            warnings.Add($"{unit.Block?.Name} {unit.UnitNumber}: muaf ({ExemptionLabel(exempt[unit.Id])}); borç yazılmayacak.");
+        {
+            // 14.12.2026: with per-unit amounts (a heat cost list), the exempt flat's own amount is not charged; the site pays it.
+            var own = custom?.Where(c => c.UnitId == unit.Id).Sum(c => c.AmountMinorUnits) ?? 0;
+            warnings.Add(own > 0
+                ? $"{unit.Block?.Name} {unit.UnitNumber}: muaf ({ExemptionLabel(exempt[unit.Id])}); {(own / 100m).ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("tr-TR"))} TL borç yazılmayacak, siteden karşılanır."
+                : $"{unit.Block?.Name} {unit.UnitNumber}: muaf ({ExemptionLabel(exempt[unit.Id])}); borç yazılmayacak.");
+        }
         decimal Coefficient(Guid unitId) =>
             exempt.ContainsKey(unitId) ? 0m
             : coefficients.FirstOrDefault(c => c.UnitId == unitId && c.ChargeTypeId == type.Id)?.Coefficient

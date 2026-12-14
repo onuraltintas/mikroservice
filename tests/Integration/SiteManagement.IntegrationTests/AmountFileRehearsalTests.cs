@@ -80,5 +80,20 @@ public sealed class AmountFileRehearsalTests(SiteManagementHost host)
         Assert.True(preview.IsSuccessStatusCode, p.ToString());
         Assert.Equal(result.GetProperty("totalMinorUnits").GetInt64(), p.GetProperty("totalMinorUnits").GetInt64());
         Assert.Contains("kWh", p.GetProperty("lines")[0].GetProperty("note").GetString());
+
+        // The caretaker's flat exempt from heating: its amount is not charged; the site pays it.
+        var g0 = rows.Single(r => r.GetProperty("unitName").GetString()!.EndsWith("/ G-0")).GetProperty("unitId").GetGuid();
+        var exemption = await client.PostAsJsonAsync(Url("/exemptions"), new { unitId = g0, reason = 2, note = "Görevli dairesi", chargeTypeIds = new[] { heating }, startDate = "2026-01-01" });
+        Assert.True(exemption.IsSuccessStatusCode, await exemption.Content.ReadAsStringAsync());
+        var again = await client.PostAsJsonAsync(Url("/charges/preview"), new
+        {
+            chargeTypeId = heating, method = 1, amountMinorUnits = 0, period = "2026-10", dueDate = "2026-11-16", description = "Ekim 2026 ısınma",
+            scope = new { includeVacant = true },
+            customAmounts = rows.Select(r => new { unitId = r.GetProperty("unitId").GetGuid(), amountMinorUnits = r.GetProperty("amountMinorUnits").GetInt64() }),
+            publish = false
+        });
+        var q = JsonDocument.Parse(await again.Content.ReadAsStringAsync()).RootElement;
+        Assert.Equal(result.GetProperty("totalMinorUnits").GetInt64() - 1_506_74, q.GetProperty("totalMinorUnits").GetInt64());
+        Assert.Contains(q.GetProperty("warnings").EnumerateArray(), w => w.GetString()!.Contains("1.506,74 TL borç yazılmayacak, siteden karşılanır"));
     }
 }
