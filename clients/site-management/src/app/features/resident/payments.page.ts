@@ -2,7 +2,7 @@ import { Component, computed, effect, inject, input, signal } from '@angular/cor
 import { FormsModule } from '@angular/forms';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { ApiService } from '../../core/api.service';
-import { Charge, ChargeStatus, CHARGE_STATUS_LABEL, PaymentInfo, PaymentNotice, PaymentNoticeStatus, UnitAccount } from '../../core/models';
+import { Charge, ChargeStatus, CHARGE_STATUS_LABEL, MyPayment, PaymentInfo, PaymentNotice, PaymentNoticeStatus, UnitAccount } from '../../core/models';
 import { daysUntil, money, parseMoney, saveBlob, todayIso } from '../../core/format';
 import { SessionService, errorText } from '../../core/session.service';
 import { ToastService } from '../../core/toast.service';
@@ -121,6 +121,23 @@ import { MoneyPipe, PeriodPipe, TrDatePipe } from '../../ui/pipes';
       }
 
       @if (tab() === 'gecmis') {
+        <div class="card overflow-hidden">
+          <div class="px-5 pt-4 pb-2 row justify-between"><h3>Ödemelerim</h3><span class="muted text-sm">Makbuzlarınızı buradan indirin</span></div>
+          <div class="list">
+            @for (p of payments(); track p.id) {
+              <div class="list-item items-start">
+                <span class="icon-tile m-payment" style="width:2.25rem;height:2.25rem"><svg [lucideIcon]="p.method === 4 ? 'credit-card' : p.method === 1 ? 'banknote' : 'landmark'"></svg></span>
+                <div class="flex-1 min-w-0">
+                  <p class="font-semibold">{{ p.amountMinorUnits | money }} · {{ p.date | trDate }}</p>
+                  <p class="text-xs muted">{{ methodText(p.method) }} · {{ p.unit }}@if (p.receiptNumber) { · Makbuz {{ p.receiptNumber }} }</p>
+                  @for (l of p.lines; track $index) { <p class="text-xs text-2">{{ l.description }} · {{ l.period | period }}: {{ l.amountMinorUnits | money }}</p> }
+                </div>
+                @if (p.reversed) { <span class="chip chip-danger">İptal edildi</span> }
+                @else if (p.receiptNumber) { <button class="btn btn-ghost btn-sm" (click)="myReceipt(p.id, p.receiptNumber)"><svg lucideIcon="file-down"></svg>Makbuz</button> }
+              </div>
+            } @empty { <p class="px-5 pb-5 muted text-sm">Henüz ödemeniz yok.</p> }
+          </div>
+        </div>
         <div class="table-wrap">
           <table class="table">
             <thead><tr><th>Borç</th><th>Dönem</th><th>Son ödeme</th><th class="right">Tutar</th><th class="right">Ödenen</th><th>Durum</th></tr></thead>
@@ -146,6 +163,7 @@ export class PaymentsPage {
   readonly accounts = signal<UnitAccount[]>([]);
   readonly info = signal<PaymentInfo | null>(null);
   readonly notices = signal<PaymentNotice[]>([]);
+  readonly payments = signal<MyPayment[]>([]);
   readonly loaded = signal(false);
   readonly busy = signal(false);
   readonly selected = signal<Set<string>>(new Set());
@@ -172,6 +190,12 @@ export class PaymentsPage {
     }, error: () => this.loaded.set(true) });
     this.api.paymentInfo().subscribe(i => { this.info.set(i); this.noticeUnit ||= i.units[0]?.unitId ?? ''; this.noticeAccount ||= i.accounts[0]?.id ?? ''; });
     this.api.notices().subscribe(n => this.notices.set(n));
+    this.api.myPayments().subscribe(p => this.payments.set(p));
+  }
+
+  methodText(m?: number | null): string { return m === 1 ? 'Elden' : m === 4 ? 'Kart' : m === 2 || m === 3 ? 'Havale' : 'Ödeme'; }
+  myReceipt(id: string, no: string): void {
+    this.api.download(this.api.myReceiptUrl(id)).subscribe({ next: b => saveBlob(b, `makbuz-${no}.pdf`), error: e => this.toast.error(errorText(e)) });
   }
 
   openOf(a: UnitAccount): Charge[] { return a.charges.filter(c => c.status === ChargeStatus.Open || c.status === ChargeStatus.PartiallyPaid).sort((x, y) => x.dueDate.localeCompare(y.dueDate)); }
@@ -212,6 +236,6 @@ export class PaymentsPage {
   }
 
   receiptPdf(n: PaymentNotice): void {
-    this.api.download(this.api.receiptPdfUrl(n.paymentLedgerEntryId!)).subscribe({ next: b => saveBlob(b, `makbuz-${n.receiptNumber ?? n.id}.pdf`), error: e => this.toast.error(errorText(e)) });
+    this.api.download(this.api.myReceiptUrl(n.paymentLedgerEntryId!)).subscribe({ next: b => saveBlob(b, `makbuz-${n.receiptNumber ?? n.id}.pdf`), error: e => this.toast.error(errorText(e)) });
   }
 }

@@ -2,44 +2,62 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../core/prefs.dart';
 import '../core/session.dart';
 import '../features/auth/auth_screens.dart';
 import '../features/manage/manage_screens.dart';
 import '../features/me/me_screens.dart';
 import '../features/onboarding/onboarding_screens.dart';
+import '../features/public/pay_link_screen.dart';
 import '../features/resident/resident_screens.dart';
+import '../features/resident/ticket_screens.dart';
 import 'shell.dart';
 import 'theme.dart';
 
-const _guest = ['/giris', '/kayit', '/sifremi-unuttum'];
+const _guest = ['/giris', '/kayit', '/sifremi-unuttum', '/tanitim'];
+
+/// Pages anyone opens from a link, signed in or not: e-mail verification, password reset, a personal payment link.
+const _open = ['/eposta-dogrula', '/sifre-yenile', '/o/', '/davet/'];
+
+/// Signed-in pages any role may open (the rest are checked against the role below).
+const _anyRole = ['/', '/katil', '/hesap', '/bildirimler', '/duyurular', '/talepler', '/odeme', '/daha-fazla'];
 
 /// Where a user in this session state should be sent when opening [uri]; null means stay.
 /// While the session loads the app waits on the splash, remembering the address (a deep link) in `to`.
-String? redirectFor(SessionState s, Uri uri) {
+String? redirectFor(SessionState s, Uri uri, {bool introSeen = true}) {
   final loc = uri.path;
   if (!s.ready) return loc == '/acilis' ? null : '/acilis?to=${Uri.encodeComponent(uri.toString())}';
   if (loc == '/acilis') {
     final to = uri.queryParameters['to'];
     return to == null || to.startsWith('/acilis') ? '/' : to;
   }
+  if (_open.any(loc.startsWith)) return null;
   final guest = _guest.any(loc.startsWith);
-  if (loc.startsWith('/davet/')) return null;
-  if (!s.signedIn) return guest ? null : '/giris';
+  if (!s.signedIn) {
+    if (!introSeen && loc != '/tanitim') return '/tanitim';
+    return guest ? null : '/giris';
+  }
   if (guest) return '/';
   if (!s.profileDone) return loc == '/profil-tamamla' ? null : '/profil-tamamla';
   if (loc == '/profil-tamamla') return '/';
   if (s.sites.isEmpty) return loc == '/katil' || loc == '/hesap' ? null : '/katil';
-  if (loc == '/' || loc == '/katil' || loc == '/hesap' || loc == '/bildirimler' || loc == '/duyurular' || loc == '/talepler' || loc.startsWith('/odeme')) return null;
-  const board = ['/havaleler', '/tahsilat'];
+  if (_anyRole.any((p) => p == '/' ? loc == '/' : loc.startsWith(p))) return null;
+  const board = ['/havaleler', '/tahsilat', '/borclular', '/daire', '/giderler', '/borclandirma', '/daireler'];
   if (board.any(loc.startsWith) && !s.isBoard) return '/';
-  if (loc.startsWith('/mesaj') && !s.isManager) return '/';
+  const manager = ['/mesaj', '/uyeler', '/ayarlar'];
+  if (manager.any(loc.startsWith) && !s.isManager) return '/';
   if (loc.startsWith('/raporlar') && !s.isOversight) return '/';
+  const staffish = ['/ziyaretciler', '/kargolar', '/rezervasyonlar', '/bakim'];
+  if (staffish.any(loc.startsWith) && !(s.isStaff || s.isBoard || s.isResident)) return '/';
   return null;
 }
 
 /// Lets go_router re-run redirects whenever the session changes.
 class _SessionListenable extends ChangeNotifier {
-  _SessionListenable(Ref ref) { ref.listen(sessionProvider, (_, __) => notifyListeners()); }
+  _SessionListenable(Ref ref) {
+    ref.listen(sessionProvider, (_, __) => notifyListeners());
+    ref.listen(prefsProvider, (_, __) => notifyListeners());
+  }
 }
 
 final routerProvider = Provider<GoRouter>((ref) {
@@ -48,9 +66,15 @@ final routerProvider = Provider<GoRouter>((ref) {
   return GoRouter(
     initialLocation: '/acilis',
     refreshListenable: listen,
-    redirect: (_, st) => redirectFor(ref.read(sessionProvider), st.uri),
+    redirect: (_, st) => redirectFor(ref.read(sessionProvider), st.uri, introSeen: ref.read(prefsProvider).introSeen),
     routes: [
       GoRoute(path: '/acilis', builder: (_, __) => const SplashScreen()),
+      GoRoute(path: '/tanitim', builder: (_, __) => const IntroScreen()),
+      GoRoute(path: '/eposta-dogrula', builder: (_, st) => ConfirmEmailScreen(
+          userId: st.uri.queryParameters['userId'] ?? '', token: st.uri.queryParameters['token'] ?? '')),
+      GoRoute(path: '/sifre-yenile', builder: (_, st) => ResetPasswordScreen(
+          email: st.uri.queryParameters['email'] ?? '', token: st.uri.queryParameters['token'] ?? '')),
+      GoRoute(path: '/o/:token', builder: (_, st) => PayLinkScreen(token: st.pathParameters['token']!, intentId: st.uri.queryParameters['odeme'])),
       GoRoute(path: '/giris', builder: (_, st) => LoginScreen(invite: st.uri.queryParameters['invite'])),
       GoRoute(path: '/kayit', builder: (_, st) => RegisterScreen(invite: st.uri.queryParameters['invite'])),
       GoRoute(path: '/sifremi-unuttum', builder: (_, __) => const ForgotScreen()),
@@ -58,9 +82,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/profil-tamamla', builder: (_, __) => const CompleteProfileScreen()),
       GoRoute(path: '/katil', builder: (_, __) => const JoinScreen()),
       GoRoute(path: '/odeme-sonuc', builder: (_, st) => PaymentResultScreen(intentId: st.uri.queryParameters['odeme'] ?? '')),
-      GoRoute(path: '/duyurular', builder: (_, __) => const AnnouncementsScreen()),
       GoRoute(path: '/mesaj', builder: (_, __) => const BroadcastScreen()),
-      GoRoute(path: '/raporlar', builder: (_, __) => const ReportsScreen()),
+      GoRoute(path: '/talepler/:id', builder: (_, st) => TicketDetailScreen(id: st.pathParameters['id']!)),
       ShellRoute(
         builder: (_, st, child) => AppShell(location: st.uri.path, child: child),
         routes: [
@@ -70,6 +93,9 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(path: '/havaleler', builder: (_, __) => const NoticesScreen()),
           GoRoute(path: '/tahsilat', builder: (_, __) => const CollectScreen()),
           GoRoute(path: '/bildirimler', builder: (_, __) => const InboxScreen()),
+          GoRoute(path: '/duyurular', builder: (_, __) => const AnnouncementsScreen()),
+          GoRoute(path: '/raporlar', builder: (_, __) => const ReportsScreen()),
+          GoRoute(path: '/daha-fazla', builder: (_, __) => const MoreScreen()),
           GoRoute(path: '/hesap', builder: (_, __) => const ProfileScreen()),
         ],
       ),

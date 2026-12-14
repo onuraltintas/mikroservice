@@ -1,4 +1,7 @@
+using System.Buffers.Binary;
+using System.Net.Sockets;
 using System.Security.Cryptography;
+using System.Text;
 using Microsoft.EntityFrameworkCore;
 using SiteManagement.Domain;
 
@@ -22,6 +25,47 @@ public sealed class UnavailableSiteAttachmentScanner : ISiteAttachmentScanner
         Task.FromResult((false, (string?)"Dosya yükleme şu anda kapalı: virüs taraması yapılandırılmadı."));
 }
 
+/// <summary>
+/// 15.12.2026: files are checked by the shared ClamAV daemon (clamd INSTREAM over TCP) before they are stored; when the
+/// scanner cannot be reached the file is refused with a message, never stored unchecked.
+/// </summary>
+public sealed class ClamAvSiteAttachmentScanner(string host, int port, TimeSpan timeout) : ISiteAttachmentScanner
+{
+    public async Task<(bool IsClean, string? Reason)> ScanAsync(byte[] content, string fileName, CancellationToken ct)
+    {
+        try
+        {
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            limit.CancelAfter(timeout);
+            using var client = new TcpClient();
+            await client.ConnectAsync(host, port, limit.Token);
+            await using var network = client.GetStream();
+            await network.WriteAsync("zINSTREAM\0"u8.ToArray(), limit.Token);
+            var length = new byte[sizeof(int)];
+            for (var offset = 0; offset < content.Length; offset += 64 * 1024)
+            {
+                var size = Math.Min(64 * 1024, content.Length - offset);
+                BinaryPrimitives.WriteInt32BigEndian(length, size);
+                await network.WriteAsync(length, limit.Token);
+                await network.WriteAsync(content.AsMemory(offset, size), limit.Token);
+            }
+            await network.WriteAsync(new byte[sizeof(int)], limit.Token);
+            await network.FlushAsync(limit.Token);
+            var response = new List<byte>(128);
+            var one = new byte[1];
+            while (response.Count < 4096 && await network.ReadAsync(one, limit.Token) == 1 && one[0] is not ((byte)'\n' or 0)) response.Add(one[0]);
+            var text = Encoding.UTF8.GetString(response.ToArray()).Trim();
+            if (text.EndsWith("OK", StringComparison.OrdinalIgnoreCase)) return (true, null);
+            if (text.Contains("FOUND", StringComparison.OrdinalIgnoreCase)) return (false, "Dosyada zararlı içerik bulundu; yüklenmedi.");
+            return (false, "Dosya taranamadı; biraz sonra yeniden deneyin.");
+        }
+        catch (Exception ex) when (ex is SocketException or IOException or OperationCanceledException && !ct.IsCancellationRequested)
+        {
+            return (false, "Dosya taranamadı; biraz sonra yeniden deneyin.");
+        }
+    }
+}
+
 public sealed record AttachmentUploadResult(bool Succeeded, string? Error, Guid? AttachmentId, string? FileName, long SizeBytes);
 
 public interface ISiteAttachmentService
@@ -30,6 +74,9 @@ public interface ISiteAttachmentService
         Guid propertyId, Guid expenseId, string fileName, byte[] content, Guid actorUserId, CancellationToken ct);
     Task<(bool Found, byte[]? Bytes, string? ContentType, string? FileName)> DownloadExpenseAttachmentAsync(
         Guid propertyId, Guid attachmentId, CancellationToken ct);
+    /// <summary>15.12.2026: a photo on a request; JPEG or PNG, at most <see cref="LocalSiteAttachmentService.MaxTicketPhotos"/> per request.</summary>
+    Task<AttachmentUploadResult> UploadTicketPhotoAsync(Guid propertyId, Guid ticketId, string fileName, byte[] content, Guid actorUserId, CancellationToken ct);
+    Task<(bool Found, byte[]? Bytes, string? ContentType)> DownloadTicketPhotoAsync(Guid propertyId, Guid ticketId, Guid photoId, CancellationToken ct);
 }
 
 public sealed class LocalSiteAttachmentService(
@@ -39,6 +86,7 @@ public sealed class LocalSiteAttachmentService(
     string storageRootPath) : ISiteAttachmentService
 {
     public const long MaxFileSizeBytes = 10 * 1024 * 1024; // 10 MiB
+    public const int MaxTicketPhotos = 4;
 
     public static (bool Valid, string? ContentType, string? Error) ValidateMagicBytes(byte[] content, string fileName)
     {
@@ -118,6 +166,43 @@ public sealed class LocalSiteAttachmentService(
 
         await db.SaveChangesAsync(ct);
         return new AttachmentUploadResult(true, null, entity.Id, entity.OriginalFileName, entity.SizeBytes);
+    }
+
+    public async Task<AttachmentUploadResult> UploadTicketPhotoAsync(Guid propertyId, Guid ticketId, string fileName, byte[] content, Guid actorUserId, CancellationToken ct)
+    {
+        var (valid, contentType, err) = ValidateMagicBytes(content, fileName);
+        if (!valid) return new AttachmentUploadResult(false, err, null, null, 0);
+        if (contentType == "application/pdf") return new AttachmentUploadResult(false, "Talebe yalnızca fotoğraf (JPEG ya da PNG) eklenir.", null, null, 0);
+        if (!await db.MaintenanceTickets.AnyAsync(x => x.Id == ticketId && x.PropertyId == propertyId, ct))
+            return new AttachmentUploadResult(false, "Talep bulunamadı.", null, null, 0);
+        if (await db.TicketPhotos.CountAsync(x => x.TicketId == ticketId, ct) >= MaxTicketPhotos)
+            return new AttachmentUploadResult(false, $"Bir talebe en çok {MaxTicketPhotos} fotoğraf eklenir.", null, null, 0);
+        var (clean, scanReason) = await scanner.ScanAsync(content, fileName, ct);
+        if (!clean) return new AttachmentUploadResult(false, scanReason ?? "Dosya güvenlik taramasından geçemedi.", null, null, 0);
+
+        var id = Guid.NewGuid();
+        var relPath = Path.Combine(propertyId.ToString("N"), "tickets", $"{id:N}{(contentType == "image/png" ? ".png" : ".jpg")}");
+        var fullPath = Path.Combine(storageRootPath, relPath);
+        Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
+        await File.WriteAllBytesAsync(fullPath, content, ct);
+        var now = timeProvider.GetUtcNow();
+        db.TicketPhotos.Add(new TicketPhoto
+        {
+            Id = id, PropertyId = propertyId, TicketId = ticketId, ContentType = contentType!, SizeBytes = content.LongLength, StorageRelativePath = relPath,
+            Sha256Hex = Convert.ToHexString(SHA256.HashData(content)).ToLowerInvariant(), UploadedByUserId = actorUserId, UploadedAtUtc = now
+        });
+        var ticket = await db.MaintenanceTickets.FirstAsync(x => x.Id == ticketId, ct);
+        ticket.HasPhotoAttachment = true;
+        await db.SaveChangesAsync(ct);
+        return new AttachmentUploadResult(true, null, id, Path.GetFileName(fileName), content.LongLength);
+    }
+
+    public async Task<(bool Found, byte[]? Bytes, string? ContentType)> DownloadTicketPhotoAsync(Guid propertyId, Guid ticketId, Guid photoId, CancellationToken ct)
+    {
+        var photo = await db.TicketPhotos.AsNoTracking().FirstOrDefaultAsync(x => x.Id == photoId && x.TicketId == ticketId && x.PropertyId == propertyId, ct);
+        if (photo is null) return (false, null, null);
+        var fullPath = Path.Combine(storageRootPath, photo.StorageRelativePath);
+        return File.Exists(fullPath) ? (true, await File.ReadAllBytesAsync(fullPath, ct), photo.ContentType) : (false, null, null);
     }
 
     public async Task<(bool Found, byte[]? Bytes, string? ContentType, string? FileName)> DownloadExpenseAttachmentAsync(

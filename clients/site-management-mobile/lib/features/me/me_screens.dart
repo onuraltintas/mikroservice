@@ -8,6 +8,8 @@ import '../../app/theme.dart';
 import '../../core/api.dart';
 import '../../core/config.dart';
 import '../../core/format.dart';
+import '../../core/prefs.dart';
+import '../../core/push.dart';
 import '../../core/session.dart';
 import '../../ui/widgets.dart';
 
@@ -137,6 +139,34 @@ class _ProfileState extends ConsumerState<ProfileScreen> {
     }
   }
 
+  /// 15.12.2026: account deletion from the app (Google Play, KVKK). The request is recorded and the company erases the
+  /// account; the user is told what happens next. Paid dues stay in the site's books as the law requires.
+  Future<void> _askDeletion() async {
+    final reason = TextEditingController();
+    final ok = await showDialog<bool>(context: context, builder: (c) => AlertDialog(
+      title: const Text('Hesabınız silinsin mi?'),
+      content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('Hesabınız ve kişisel verileriniz (ad, telefon, e-posta) en geç 30 gün içinde silinir. Sitenin muhasebe kayıtlarındaki tutarlar yasa gereği kalır, adınız kaldırılır.'),
+        const SizedBox(height: 12),
+        TextField(controller: reason, maxLines: 2, decoration: const InputDecoration(labelText: 'Gerekçe (isteğe bağlı)')),
+      ]),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Vazgeç')),
+        FilledButton(style: FilledButton.styleFrom(backgroundColor: c.c.danger), onPressed: () => Navigator.pop(c, true), child: const Text('Silinmesini istiyorum')),
+      ],
+    ));
+    if (ok != true || !mounted) return;
+    try {
+      final r = await ref.read(apiProvider).post('/api/site-management/v1/me/deletion-request', {'reason': reason.text.trim()}) as Json;
+      if (mounted) {
+        await showDialog<void>(context: context, builder: (c) => AlertDialog(title: const Text('Talebiniz alındı'),
+            content: Text(r['message'] as String? ?? ''), actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('Tamam'))]));
+      }
+    } on ApiError catch (e) {
+      if (mounted) toast(context, e.message, error: true);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = ref.watch(sessionProvider);
@@ -174,7 +204,19 @@ class _ProfileState extends ConsumerState<ProfileScreen> {
             ]))),
           SwitchListTile(value: _p!['quietHours'] == true, onChanged: (v) => _save({..._p!, 'quietHours': v}),
               title: const Text('Sessiz saatler'), subtitle: const Text('22:00–08:00 arası bildirimler sabah gelir')),
+          ListTile(leading: const Icon(Icons.volume_up_rounded), title: const Text('Ses ve titreşim'),
+              subtitle: const Text('Telefonun ayarlarında her bildirim türü için ayrı açılır, kısılır'),
+              trailing: const Icon(Icons.open_in_new_rounded), onTap: Push.openSettings),
         ]))),
+        Section(title: 'Görünüm', child: Card(child: Padding(padding: const EdgeInsets.all(12), child: SegmentedButton<ThemeMode>(
+          segments: const [
+            ButtonSegment(value: ThemeMode.system, label: Text('Telefon'), icon: Icon(Icons.brightness_auto_rounded)),
+            ButtonSegment(value: ThemeMode.light, label: Text('Açık'), icon: Icon(Icons.light_mode_rounded)),
+            ButtonSegment(value: ThemeMode.dark, label: Text('Koyu'), icon: Icon(Icons.dark_mode_rounded)),
+          ],
+          selected: {ref.watch(prefsProvider).theme},
+          onSelectionChanged: (v) => ref.read(prefsProvider.notifier).setTheme(v.first),
+        )))),
         Section(title: 'Yardım', child: Card(child: Column(children: [
           ListTile(leading: const Icon(Icons.language_rounded), title: const Text('Web paneli'), subtitle: const Text('Site kurulumu ve ayrıntılı yönetim'),
               onTap: () => launchUrl(Uri.parse('${AppConfig.webBaseUrl}/panel'), mode: LaunchMode.externalApplication)),
@@ -182,6 +224,8 @@ class _ProfileState extends ConsumerState<ProfileScreen> {
               onTap: () => launchUrl(Uri.parse('https://wa.me/905057072005'), mode: LaunchMode.externalApplication)),
           ListTile(leading: const Icon(Icons.policy_rounded), title: const Text('KVKK ve gizlilik'),
               onTap: () => launchUrl(Uri.parse('${AppConfig.webBaseUrl}/yasal/kvkk'), mode: LaunchMode.inAppBrowserView)),
+          ListTile(leading: Icon(Icons.person_remove_rounded, color: context.c.danger), title: Text('Hesabımı sil', style: TextStyle(color: context.c.danger)),
+              subtitle: const Text('Hesabınız ve kişisel verileriniz silinir'), onTap: _askDeletion),
         ]))),
         const SizedBox(height: 16),
         OutlinedButton.icon(

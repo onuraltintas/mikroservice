@@ -1,10 +1,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.VIBRATE"/>
     <application
         android:label="Site Takip"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
+        <!-- 15.12.2026: a push without a channel goes to "Yönetim"; the app creates the channels at start. -->
+        <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="yonetim"/>
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -32,6 +35,9 @@
                 <category android:name="android.intent.category.BROWSABLE"/>
                 <data android:scheme="https" android:host="onalsitetakip.com" android:pathPrefix="/davet/"/>
                 <data android:scheme="https" android:host="onalsitetakip.com" android:pathPrefix="/panel/odeme-sonuc"/>
+                <data android:scheme="https" android:host="onalsitetakip.com" android:pathPrefix="/o/"/>
+                <data android:scheme="https" android:host="onalsitetakip.com" android:pathPrefix="/eposta-dogrula"/>
+                <data android:scheme="https" android:host="onalsitetakip.com" android:pathPrefix="/sifre-yenile"/>
             </intent-filter>
             <meta-data android:name="flutter_deeplinking_enabled" android:value="false"/>
         </activity>

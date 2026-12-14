@@ -28,6 +28,7 @@ dependencies:
   path_provider: ^2.1.6
   intl: ^0.20.3
   google_fonts: ^9.0.0
+  flutter_local_notifications: ^23.1.0
 
 dev_dependencies:
   flutter_test:

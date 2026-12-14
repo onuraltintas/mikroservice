@@ -69,6 +69,11 @@ services:
       SiteManagement__TrialDays: ${SITE_MANAGEMENT_TRIAL_DAYS:-30}
       SiteManagement__TrialUnitLimit: ${SITE_MANAGEMENT_TRIAL_UNIT_LIMIT:-300}
       SiteManagement__Attachments__RootPath: /var/lib/site-management/attachments
+      # 15.12.2026: receipts, expense documents and request photos are scanned by the shared ClamAV (docker-compose.production.yml)
+      # before they are stored; without it every upload is refused.
+      SiteManagement__Attachments__Scanner__Provider: ClamAv
+      SiteManagement__Attachments__Scanner__Host: clamav
+      SiteManagement__Attachments__Scanner__Port: "3310"
       DataProtection__KeysPath: /var/lib/eduplatform/data-protection-keys
       DataProtection__CertificatePath: /run/secrets/eduplatform-dataprotection.pfx
       DataProtection__CertificatePassword: ${DATAPROTECTION_CERTIFICATE_PASSWORD:?DATAPROTECTION_CERTIFICATE_PASSWORD must be set}

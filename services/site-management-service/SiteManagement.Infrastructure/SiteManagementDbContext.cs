@@ -35,6 +35,8 @@ public sealed class SiteManagementDbContext(DbContextOptions<SiteManagementDbCon
     public DbSet<PropertyInvitation> PropertyInvitations => Set<PropertyInvitation>();
     public DbSet<PropertyJoinRequest> PropertyJoinRequests => Set<PropertyJoinRequest>();
     public DbSet<ExpenseAttachment> ExpenseAttachments => Set<ExpenseAttachment>();
+    public DbSet<TicketComment> TicketComments => Set<TicketComment>();
+    public DbSet<TicketPhoto> TicketPhotos => Set<TicketPhoto>();
     public DbSet<ChargeType> ChargeTypes => Set<ChargeType>();
     public DbSet<UnitChargeCoefficient> UnitChargeCoefficients => Set<UnitChargeCoefficient>();
     public DbSet<UnitExemption> UnitExemptions => Set<UnitExemption>();
@@ -373,6 +375,23 @@ public sealed class SiteManagementDbContext(DbContextOptions<SiteManagementDbCon
             entity.Property(x => x.RejectionReason).HasMaxLength(320);
             entity.HasIndex(x => new { x.PropertyId, x.Status });
             entity.HasIndex(x => new { x.RequesterIdentityUserId, x.Status });
+        });
+
+        // 15.12.2026: a request's messages and photos.
+        modelBuilder.Entity<TicketComment>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.AuthorName).HasMaxLength(120).IsRequired();
+            entity.Property(x => x.Body).HasMaxLength(2000).IsRequired();
+            entity.HasIndex(x => new { x.TicketId, x.CreatedAtUtc });
+        });
+        modelBuilder.Entity<TicketPhoto>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.ContentType).HasMaxLength(80).IsRequired();
+            entity.Property(x => x.StorageRelativePath).HasMaxLength(400).IsRequired();
+            entity.Property(x => x.Sha256Hex).HasMaxLength(64).IsRequired();
+            entity.HasIndex(x => x.TicketId);
         });
 
         modelBuilder.Entity<ExpenseAttachment>(entity =>

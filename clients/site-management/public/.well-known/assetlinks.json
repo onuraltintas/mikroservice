@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.onalyazilim.sitetakip",
+      "sha256_cert_fingerprints": ["FC:DF:6A:B7:88:F5:83:E5:36:AB:06:8C:ED:35:22:D6:CD:89:5E:DD:59:FB:7F:09:E2:FA:12:B2:5F:E8:32:03"]
+    }
+  }
+]

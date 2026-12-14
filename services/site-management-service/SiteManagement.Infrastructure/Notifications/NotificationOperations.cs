@@ -22,6 +22,19 @@ public static class NotificationCategories
     public const string Visitor = "ziyaretci";
     public const string Membership = "uyelik";
     public static readonly string[] All = [Charge, Reminder, Payment, Notice, Announcement, Ticket, Parcel, Visitor, Membership];
+
+    /// <summary>
+    /// 15.12.2026: the phone's notification channel for a category; the app creates these channels and each one can be
+    /// muted on its own in the phone's settings.
+    /// </summary>
+    public static string Channel(string category) => category switch
+    {
+        Charge or Reminder or Payment => "odemeler",
+        Ticket => "talepler",
+        Announcement => "duyurular",
+        Parcel or Visitor => "kapi",
+        _ => "yonetim"
+    };
 }
 
 /// <summary>SMS message kinds; each has its own switch in the site's settings (28.11.2026).</summary>
@@ -142,11 +155,17 @@ public sealed class NotificationOperations(
             await publish.Publish(new InboxNotificationsRequestedV1(Guid.NewGuid(), PushApp, users, request.Category, Cut(request.Title, 160), Cut(request.Body, 1000),
                 request.Link, request.PropertyId?.ToString(), request.BroadcastId), ct);
         // Push goes through notification-service (28.11.2026); in quiet hours it is held back until 08:00.
+        var pushData = new Dictionary<string, string>
+        {
+            ["category"] = request.Category, ["channel"] = NotificationCategories.Channel(request.Category)
+        };
+        if (request.PropertyId is { } pushProperty) pushData["siteId"] = pushProperty.ToString();
         if (pushNow.Count > 0)
-            await publish.Publish(new PushNotificationRequestedV1(Guid.NewGuid(), PushApp, pushNow, Cut(request.Title, 160), Cut(request.Body, 500), request.Link), ct);
+            await publish.Publish(new PushNotificationRequestedV1(Guid.NewGuid(), PushApp, pushNow, Cut(request.Title, 160), Cut(request.Body, 500), request.Link,
+                pushData), ct);
         if (pushMorning.Count > 0)
             await publish.Publish(new PushNotificationRequestedV1(Guid.NewGuid(), PushApp, pushMorning, Cut(request.Title, 160), Cut(request.Body, 500), request.Link,
-                NotBeforeUtc: QuietHoursEnd), ct);
+                pushData, QuietHoursEnd), ct);
         await db.SaveChangesAsync(ct);
     }
 

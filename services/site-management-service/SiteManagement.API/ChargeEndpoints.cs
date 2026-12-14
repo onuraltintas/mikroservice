@@ -135,23 +135,22 @@ public static class ChargeEndpoints
         // A resident's own charges: a tenant only theirs; an owner theirs, plus the tenant's when the site allows it.
         members.MapGet("/me/charges", async (Guid propertyId, HttpContext http, SiteManagementDbContext db, ChargeOperations ops, CancellationToken ct) =>
         {
-            var access = PropertyAccessContext.Get(http);
-            var mine = await db.UnitOccupancies.AsNoTracking()
-                .Where(o => o.PropertyId == propertyId && o.IdentityUserId == access.UserId).ToListAsync(ct);
-            var ownerSees = await db.Properties.AsNoTracking().Where(p => p.Id == propertyId).Select(p => p.OwnerSeesTenantBalance).FirstAsync(ct);
+            var visible = await VisibleAsync(db, propertyId, PropertyAccessContext.Get(http).UserId, ct);
             var result = new List<UnitAccountDto>();
-            foreach (var unitId in mine.Select(o => o.UnitId).Distinct())
-            {
-                var occupancyIds = mine.Where(o => o.UnitId == unitId).Select(o => o.Id).ToHashSet();
-                if (ownerSees && mine.Any(o => o.UnitId == unitId && o.Role == OccupancyRole.Owner && o.IsActive))
-                {
-                    var tenants = await db.UnitOccupancies.AsNoTracking()
-                        .Where(o => o.UnitId == unitId && o.Role == OccupancyRole.Tenant).Select(o => o.Id).ToListAsync(ct);
-                    occupancyIds.UnionWith(tenants);
-                }
-                result.Add(await ops.GetUnitAccountAsync(propertyId, unitId, occupancyIds, ct));
-            }
+            foreach (var (unitId, occupancyIds) in visible) result.Add(await ops.GetUnitAccountAsync(propertyId, unitId, occupancyIds, ct));
             return Results.Ok(result);
+        });
+
+        // 15.12.2026 (mobile): what a resident paid, with what each payment covered; the same people as for the charges.
+        members.MapGet("/me/payments", async (Guid propertyId, HttpContext http, SiteManagementDbContext db, CancellationToken ct) =>
+            Results.Ok(await MyPaymentsAsync(db, propertyId, PropertyAccessContext.Get(http).UserId, null, ct)));
+        members.MapGet("/me/payments/{entryId:guid}/receipt/pdf", async (Guid propertyId, Guid entryId, HttpContext http, SiteManagementDbContext db,
+            ISitePdfReportService pdf, CancellationToken ct) =>
+        {
+            var mine = await MyPaymentsAsync(db, propertyId, PropertyAccessContext.Get(http).UserId, entryId, ct);
+            if (mine.Count == 0) return Results.NotFound();
+            var bytes = await pdf.GeneratePaymentReceiptPdfAsync(propertyId, entryId, ct);
+            return bytes is null ? Results.NotFound() : Results.File(bytes, "application/pdf", $"makbuz-{mine[0].ReceiptNumber ?? entryId.ToString("N")}.pdf");
         });
 
         // ---- Period closing (the lock is lifted only by SystemAdmin) ----
@@ -172,6 +171,62 @@ public static class ChargeEndpoints
         });
     }
 
+    /// <summary>The units a user lives in or owns and, for each, whose records they may see (an owner also the tenant's when the site allows it).</summary>
+    private static async Task<List<(Guid UnitId, HashSet<Guid> Occupancies)>> VisibleAsync(SiteManagementDbContext db, Guid propertyId, Guid userId, CancellationToken ct)
+    {
+        var mine = await db.UnitOccupancies.AsNoTracking()
+            .Where(o => o.PropertyId == propertyId && o.IdentityUserId == userId).ToListAsync(ct);
+        var ownerSees = await db.Properties.AsNoTracking().Where(p => p.Id == propertyId).Select(p => p.OwnerSeesTenantBalance).FirstAsync(ct);
+        var result = new List<(Guid, HashSet<Guid>)>();
+        foreach (var unitId in mine.Select(o => o.UnitId).Distinct())
+        {
+            var occupancyIds = mine.Where(o => o.UnitId == unitId).Select(o => o.Id).ToHashSet();
+            if (ownerSees && mine.Any(o => o.UnitId == unitId && o.Role == OccupancyRole.Owner && o.IsActive))
+            {
+                var tenants = await db.UnitOccupancies.AsNoTracking()
+                    .Where(o => o.UnitId == unitId && o.Role == OccupancyRole.Tenant).Select(o => o.Id).ToListAsync(ct);
+                occupancyIds.UnionWith(tenants);
+            }
+            result.Add((unitId, occupancyIds));
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// 15.12.2026: payments on the user's units made by someone they may see, or that paid a charge of someone they may
+    /// see; a payment taken back is marked, not hidden.
+    /// </summary>
+    private static async Task<List<MyPaymentDto>> MyPaymentsAsync(SiteManagementDbContext db, Guid propertyId, Guid userId, Guid? onlyEntry, CancellationToken ct)
+    {
+        var visible = await VisibleAsync(db, propertyId, userId, ct);
+        if (visible.Count == 0) return [];
+        var units = visible.Select(v => v.UnitId).ToList();
+        var occupancies = visible.SelectMany(v => v.Occupancies).ToList();
+        var payments = await db.LedgerEntries.AsNoTracking()
+            .Where(e => e.PropertyId == propertyId && e.EntryType == LedgerEntryType.PaymentCredit && e.UnitId != null && units.Contains(e.UnitId.Value)
+                && (onlyEntry == null || e.Id == onlyEntry))
+            .ToListAsync(ct);
+        var ids = payments.Select(p => p.Id).ToList();
+        var lines = await (from a in db.PaymentAllocations.AsNoTracking()
+                           join c in db.Charges.AsNoTracking() on a.ChargeId equals c.Id
+                           where ids.Contains(a.PaymentLedgerEntryId)
+                           select new { a.PaymentLedgerEntryId, c.UnitOccupancyId, c.Description, c.Period, a.AmountMinorUnits, a.IsReleased }).ToListAsync(ct);
+        var reversed = await db.LedgerEntries.AsNoTracking()
+            .Where(e => e.ReversalOfEntryId != null && ids.Contains(e.ReversalOfEntryId.Value)).Select(e => e.ReversalOfEntryId!.Value).ToListAsync(ct);
+        var unitNames = await (from u in db.Units.AsNoTracking()
+                               join b in db.Blocks.AsNoTracking() on u.BlockId equals b.Id
+                               where units.Contains(u.Id)
+                               select new { u.Id, Name = b.Name + " / " + u.UnitNumber }).ToDictionaryAsync(x => x.Id, x => x.Name, ct);
+        return payments
+            .Where(p => p.UnitOccupancyId is { } who && occupancies.Contains(who)
+                || lines.Any(l => l.PaymentLedgerEntryId == p.Id && l.UnitOccupancyId is { } debtor && occupancies.Contains(debtor)))
+            .OrderByDescending(p => p.EntryDate).ThenByDescending(p => p.CreatedAtUtc)
+            .Select(p => new MyPaymentDto(p.Id, p.UnitId!.Value, unitNames.GetValueOrDefault(p.UnitId.Value) ?? "", p.EntryDate, p.AmountMinorUnits,
+                p.PaymentMethod, p.ReceiptNumber, p.Description, reversed.Contains(p.Id),
+                lines.Where(l => l.PaymentLedgerEntryId == p.Id && !l.IsReleased && (l.UnitOccupancyId is null || occupancies.Contains(l.UnitOccupancyId.Value))).Select(l => new MyPaymentLine(l.Description, l.Period, l.AmountMinorUnits)).ToList()))
+            .ToList();
+    }
+
     private static Guid UserId(ClaimsPrincipal user) => Guid.TryParse(user.FindFirstValue("sub"), out var id) ? id : Guid.Empty;
 
     private static DateOnly Today(TimeProvider time) =>
@@ -180,3 +235,9 @@ public static class ChargeEndpoints
     public sealed record ReasonPayload(string? Reason);
     public sealed record PeriodPayload(string? Period);
 }
+
+/// <summary>15.12.2026: one of a resident's payments, with the charges it paid.</summary>
+public sealed record MyPaymentDto(Guid Id, Guid UnitId, string Unit, DateOnly Date, long AmountMinorUnits, PaymentMethod? Method, string? ReceiptNumber,
+    string Description, bool Reversed, IReadOnlyList<MyPaymentLine> Lines);
+
+public sealed record MyPaymentLine(string Description, string Period, long AmountMinorUnits);

@@ -1,8 +1,8 @@
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { ApiService } from '../../core/api.service';
-import { PaymentInfo, Ticket, TicketStatus, TICKET_STATUS_LABEL } from '../../core/models';
+import { PaymentInfo, Ticket, TicketStatus, TicketThread, TICKET_STATUS_LABEL } from '../../core/models';
 import { SessionService, errorText } from '../../core/session.service';
 import { ToastService } from '../../core/toast.service';
 import { EmptyStateComponent } from '../../ui/empty-state.component';
@@ -35,7 +35,10 @@ const CATEGORIES = ['Arıza', 'Temizlik', 'Güvenlik', 'Asansör', 'Bahçe', 'Ot
               @if (t.managerNote) { <p class="text-sm mt-2 p-2.5 rounded-[var(--r-sm)]" style="background:var(--c-surface-2)"><strong>Yönetim:</strong> {{ t.managerNote }}</p> }
               <p class="text-xs muted mt-2">{{ t.createdAtUtc | ago }}</p>
             </div>
-            @if (canManage() && t.status !== 4) { <button class="btn btn-secondary btn-sm" (click)="edit(t)">Güncelle</button> }
+            <div class="stack gap-2 items-end">
+              <button class="btn btn-ghost btn-sm" (click)="openThread(t.id)"><svg lucideIcon="messages-square"></svg>Mesajlar@if (t.hasPhotoAttachment) { <svg lucideIcon="image" aria-label="fotoğraflı"></svg> }</button>
+              @if (canManage() && t.status !== 4) { <button class="btn btn-secondary btn-sm" (click)="edit(t)">Güncelle</button> }
+            </div>
           </div>
         } @empty {
           <div class="card"><app-empty title="Talep yok" [text]="session.isResident() ? 'Bir arıza ya da isteğiniz olduğunda buradan iletebilirsiniz.' : null" icon="wrench" module="m-ticket" /></div>
@@ -54,6 +57,35 @@ const CATEGORIES = ['Arıza', 'Temizlik', 'Güvenlik', 'Asansör', 'Bahçe', 'Ot
         <div class="row justify-end"><button class="btn btn-secondary" (click)="open.set(false)">Vazgeç</button>
           <button class="btn btn-primary" (click)="create()" [disabled]="busy() || !title.trim() || !description.trim()"><svg lucideIcon="send"></svg>Gönder</button></div>
       </div>
+    </app-modal>
+
+    <app-modal [open]="!!thread()" [title]="thread()?.ticket?.title ?? 'Talep'" [subtitle]="threadInfo()" (closed)="closeThread()">
+      @if (thread(); as th) {
+        <div class="stack">
+          <p class="whitespace-pre-line text-2">{{ th.ticket.description }}</p>
+          @if (photoUrls().length || th.ticket.status !== 4) {
+            <div class="row gap-2 flex-wrap">
+              @for (u of photoUrls(); track u) { <a [href]="u" target="_blank" rel="noopener"><img [src]="u" alt="Talep fotoğrafı" class="size-24 object-cover rounded-[var(--r-sm)] border" /></a> }
+              @if (th.ticket.status !== 4 && th.photos.length < 4) {
+                <label class="btn btn-secondary btn-sm"><svg lucideIcon="image-plus"></svg>Fotoğraf ekle<input type="file" accept="image/jpeg,image/png" class="sr-only" (change)="addPhoto($event)" /></label>
+              }
+            </div>
+          }
+          <div class="stack gap-2">
+            @for (c of th.comments; track c.id) {
+              <div class="p-3 rounded-[var(--r-md)] max-w-[85%]" [class.self-end]="c.mine" [style.background]="c.mine ? 'var(--c-brand-tint)' : 'var(--c-surface-2)'">
+                <p class="text-xs font-semibold text-2">{{ c.authorName }}@if (c.fromManagement) { · Yönetim }</p>
+                <p class="whitespace-pre-line">{{ c.body }}</p>
+                <p class="text-xs muted">{{ c.createdAtUtc | ago }}</p>
+              </div>
+            } @empty { <p class="muted text-sm">Henüz mesaj yok.</p> }
+          </div>
+          @if (th.ticket.status !== 4) {
+            <div class="field"><label for="tm">Mesaj</label><textarea id="tm" class="textarea" rows="2" [(ngModel)]="reply" maxlength="2000"></textarea></div>
+            <div class="row justify-end"><button class="btn btn-primary" (click)="send()" [disabled]="busy() || !reply.trim()"><svg lucideIcon="send"></svg>Gönder</button></div>
+          }
+        </div>
+      }
     </app-modal>
 
     <app-modal [open]="!!editing()" title="Talebi güncelle" [subtitle]="editing()?.title ?? null" (closed)="editing.set(null)">
@@ -79,9 +111,42 @@ export class TicketsPage {
   readonly busy = signal(false);
   readonly canManage = computed(() => this.session.has(1, 2, 6));
   readonly shown = computed(() => this.items().filter(t => this.filter() === 'all' || (this.filter() === 'open') === (t.status <= TicketStatus.InProgress)));
-  category = 'Arıza'; unitId = ''; title = ''; description = ''; newStatus = 2; note = '';
+  category = 'Arıza'; unitId = ''; title = ''; description = ''; newStatus = 2; note = ''; reply = '';
+  /** 15.12.2026: ?talep=<id> (a notification's link) opens that request's messages. */
+  readonly talep = input<string>();
+  readonly thread = signal<TicketThread | null>(null);
+  readonly photoUrls = signal<string[]>([]);
+  readonly threadInfo = computed(() => { const t = this.thread(); return t ? [t.ticket.category, t.unit, t.openedBy, this.label(t.ticket.status)].filter(x => !!x).join(' · ') : null; });
 
-  constructor() { effect(() => { if (this.session.propertyId()) this.load(); }); }
+  constructor() {
+    effect(() => { if (this.session.propertyId()) this.load(); });
+    effect(() => { const id = this.talep(); if (id && this.session.propertyId()) this.openThread(id); });
+  }
+
+  openThread(id: string): void {
+    this.api.ticketThread(id).subscribe({
+      next: t => {
+        this.thread.set(t);
+        this.photoUrls().forEach(u => URL.revokeObjectURL(u));
+        this.photoUrls.set([]);
+        t.photos.forEach(p => this.api.download(this.api.ticketPhotoUrl(id, p)).subscribe(b => this.photoUrls.update(l => [...l, URL.createObjectURL(b)])));
+      },
+      error: e => this.toast.error(errorText(e, 'Talep açılamadı.'))
+    });
+  }
+  closeThread(): void { this.photoUrls().forEach(u => URL.revokeObjectURL(u)); this.photoUrls.set([]); this.thread.set(null); this.load(); }
+  send(): void {
+    const t = this.thread(); if (!t) return;
+    this.busy.set(true);
+    this.api.ticketComment(t.ticket.id, this.reply.trim()).subscribe({
+      next: () => { this.busy.set(false); this.reply = ''; this.openThread(t.ticket.id); },
+      error: e => { this.busy.set(false); this.toast.error(errorText(e)); }
+    });
+  }
+  addPhoto(ev: Event): void {
+    const t = this.thread(); const file = (ev.target as HTMLInputElement).files?.[0]; if (!t || !file) return;
+    this.api.uploadTicketPhoto(t.ticket.id, file).subscribe({ next: () => this.openThread(t.ticket.id), error: e => this.toast.error(errorText(e, 'Fotoğraf eklenemedi.')) });
+  }
 
   load(): void {
     this.api.tickets().subscribe(t => this.items.set([...t].sort((a, b) => b.createdAtUtc.localeCompare(a.createdAtUtc))));
