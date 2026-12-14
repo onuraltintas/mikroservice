@@ -60,6 +60,10 @@ class Api {
     return api;
   }
 
+  /// Screen tests answer the requests themselves (test_screens/).
+  @visibleForTesting
+  static Api forTesting(Dio dio) => Api._(dio);
+
   String p(String path) => '/api/site-management/v1/properties/$propertyId$path';
 
   Future<T> _send<T>(Future<Response<dynamic>> Function() call) async {
