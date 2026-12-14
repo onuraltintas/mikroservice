@@ -99,3 +99,38 @@ public sealed class SmsDispatch
     public int Month { get; set; }
     public DateTimeOffset CreatedAtUtc { get; set; }
 }
+
+/// <summary>
+/// 14.12.2026: every message the site sent to a resident (push, e-mail or SMS), shown on the unit card. The address is
+/// kept masked; the text itself is not stored.
+/// </summary>
+public sealed class MessageLog
+{
+    public Guid Id { get; set; }
+    public Guid PropertyId { get; set; }
+    public Guid? UnitId { get; set; }
+    public Guid? OccupancyId { get; set; }
+    public Guid? UserId { get; set; }
+    /// <summary>push, email or sms.</summary>
+    public string Channel { get; set; } = string.Empty;
+    /// <summary>Masked phone or e-mail ("0532 *** ** 45", "a***@ornek.com"); empty for push.</summary>
+    public string Recipient { get; set; } = string.Empty;
+    public string Category { get; set; } = string.Empty;
+    public string Title { get; set; } = string.Empty;
+    public DateTimeOffset CreatedAtUtc { get; set; }
+}
+
+/// <summary>
+/// 14.12.2026: a personal payment link for one resident, sent in a reminder. Whoever holds it sees that resident's open
+/// charges and can pay them by card or see the site's IBAN; only its hash is stored and it expires.
+/// </summary>
+public sealed class PaymentLink
+{
+    public Guid Id { get; set; }
+    public Guid PropertyId { get; set; }
+    public Guid OccupancyId { get; set; }
+    public string TokenHash { get; set; } = string.Empty;
+    public DateTimeOffset ExpiresAtUtc { get; set; }
+    public DateTimeOffset CreatedAtUtc { get; set; }
+    public DateTimeOffset? LastOpenedAtUtc { get; set; }
+}

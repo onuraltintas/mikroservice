@@ -99,11 +99,23 @@ public sealed class CardPaymentOperations(
 
     public async Task<CardPaymentStartDto> StartAsync(Guid propertyId, Guid userId, StartCardPaymentRequest req, CardBuyer buyer, string webBase, CancellationToken ct)
     {
-        var s = await db.PropertyCardSettings.AsNoTracking().FirstOrDefaultAsync(x => x.PropertyId == propertyId && x.IsEnabled, ct)
-            ?? throw new FinanceRuleException("Card.Disabled", "Bu sitede kartla ödeme açık değil.");
-
         var mine = await db.UnitOccupancies.AsNoTracking().Where(o => o.PropertyId == propertyId && o.UnitId == req.UnitId && o.IdentityUserId == userId)
             .Select(o => o.Id).ToListAsync(ct);
+        return await StartForAsync(propertyId, req.UnitId, mine, req.ChargeIds, userId, buyer,
+            id => $"{webBase.TrimEnd('/')}/panel/odeme-sonuc?odeme={id}", ct);
+    }
+
+    /// <summary>
+    /// The open card-payable charges of <paramref name="occupancyIds"/> in one unit, paid in one checkout. 14.12.2026: also
+    /// started from a resident's personal payment link, with no signed-in payer.
+    /// </summary>
+    public async Task<CardPaymentStartDto> StartForAsync(Guid propertyId, Guid unitId, IReadOnlyCollection<Guid> occupancyIds, IReadOnlyList<Guid>? chargeIds,
+        Guid? payerUserId, CardBuyer buyer, Func<Guid, string> returnUrl, CancellationToken ct)
+    {
+        var s = await db.PropertyCardSettings.AsNoTracking().FirstOrDefaultAsync(x => x.PropertyId == propertyId && x.IsEnabled, ct)
+            ?? throw new FinanceRuleException("Card.Disabled", "Bu sitede kartla ödeme açık değil.");
+        var mine = occupancyIds.ToList();
+        var req = new StartCardPaymentRequest(unitId, chargeIds);
         var payable = await db.Charges.AsNoTracking()
             .Where(c => c.PropertyId == propertyId && c.UnitId == req.UnitId && c.UnitOccupancyId != null && mine.Contains(c.UnitOccupancyId.Value)
                 && (c.Status == ChargeStatus.Open || c.Status == ChargeStatus.PartiallyPaid))
@@ -120,7 +132,7 @@ public sealed class CardPaymentOperations(
         {
             Id = Guid.NewGuid(), PropertyId = propertyId, UnitId = req.UnitId, ProviderKey = "pending", AmountMinorUnits = principal,
             CommissionMinorUnits = commission, TotalMinorUnits = total, ChargeIdsJson = JsonSerializer.Serialize(payable.Select(c => c.Id)),
-            PayerUserId = userId, Currency = "TRY", Status = PaymentIntentStatus.Pending, CreatedAtUtc = Now
+            PayerUserId = payerUserId, Currency = "TRY", Status = PaymentIntentStatus.Pending, CreatedAtUtc = Now
         };
         db.PaymentIntents.Add(intent);
         await db.SaveChangesAsync(ct);
@@ -131,7 +143,7 @@ public sealed class CardPaymentOperations(
         {
             checkout = await payments.StartAsync(propertyId, intent.Id, total, $"{property.Name} aidat ödemesi",
                 new PaymentBuyer(buyer.Name, buyer.Surname, buyer.Email, buyer.Phone, buyer.Ip, property.City, property.Address ?? property.Name),
-                $"{webBase.TrimEnd('/')}/panel/odeme-sonuc?odeme={intent.Id}", ct);
+                returnUrl(intent.Id), ct);
         }
         catch (FinanceRuleException ex)
         {

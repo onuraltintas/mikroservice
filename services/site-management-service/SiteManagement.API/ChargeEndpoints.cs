@@ -112,6 +112,21 @@ public static class ChargeEndpoints
             Results.Ok(await ops.RunLateFeesAsync(propertyId, Today(time), UserId(user), ct)));
 
         // ---- Accounts ----
+        readers.MapGet("/units/{unitId:guid}/messages", async (Guid propertyId, Guid unitId, ChargeOperations ops, CancellationToken ct) =>
+            await ops.GetUnitMessagesAsync(propertyId, unitId, ct) is { } list ? Results.Ok(list) : Results.NotFound());
+
+        // 14.12.2026: per-unit amounts from an Excel list (a heat cost company's, say), for a charge where every unit owes a different amount.
+        managers.MapPost("/charges/amount-file", async (Guid propertyId, IFormFile file, SiteManagementDbContext db, CancellationToken ct) =>
+        {
+            if (file.Length == 0 || file.Length > 5 * 1024 * 1024)
+                return Results.BadRequest(new { code = "AmountFile.Size", message = "Dosya 5 MB'tan küçük olmalıdır." });
+            await using var ms = new MemoryStream();
+            await file.CopyToAsync(ms, ct);
+            var bytes = ms.ToArray();
+            if (SiteManagement.Infrastructure.Imports.UnitImportFile.IsOldExcel(bytes))
+                return Results.BadRequest(new { code = "AmountFile.OldExcel", message = "Eski Excel (.xls) dosyası okunamıyor. Excel'de .xlsx olarak kaydedip yükleyin." });
+            return Results.Ok(await SiteManagement.Infrastructure.Imports.ChargeAmountFile.ReadAsync(db, propertyId, bytes, ct));
+        }).DisableAntiforgery();
         readers.MapGet("/units/{unitId:guid}/residents", async (Guid propertyId, Guid unitId, ChargeOperations ops, CancellationToken ct) =>
             await ops.GetResidentsAsync(propertyId, unitId, ct) is { } list ? Results.Ok(list) : Results.NotFound());
         readers.MapGet("/units/{unitId:guid}/account", async (Guid propertyId, Guid unitId, ChargeOperations ops, CancellationToken ct) =>

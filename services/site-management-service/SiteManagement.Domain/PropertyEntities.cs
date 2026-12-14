@@ -141,6 +141,8 @@ public sealed class UnitOccupancy
     public DateOnly? EndDate { get; set; }
     public bool IsActive { get; set; } = true;
     public DateTimeOffset CreatedAtUtc { get; set; }
+    /// <summary>14.12.2026: the manager turned SMS and e-mail off for this person (they asked not to get them).</summary>
+    public bool NoContact { get; set; }
 
     public Unit? Unit { get; set; }
 }

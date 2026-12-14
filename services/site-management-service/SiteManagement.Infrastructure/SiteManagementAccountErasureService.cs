@@ -48,6 +48,12 @@ public sealed class SiteManagementAccountErasureService(
             occ.EndDate ??= DateOnly.FromDateTime(now.UtcDateTime);
         }
 
+        // 14.12.2026: the masked addresses in the message log and the person's payment links go too.
+        var occIds = occupancies.Select(o => o.Id).ToList();
+        foreach (var log in await db.MessageLogs.Where(m => m.UserId == identityUserId || (m.OccupancyId != null && occIds.Contains(m.OccupancyId.Value))).ToListAsync(ct))
+            log.Recipient = "";
+        db.PaymentLinks.RemoveRange(await db.PaymentLinks.Where(l => occIds.Contains(l.OccupancyId)).ToListAsync(ct));
+
         var memberships = await db.PropertyMemberships.Where(x => x.IdentityUserId == identityUserId && x.IsActive).ToListAsync(ct);
         foreach (var m in memberships)
             m.IsActive = false;

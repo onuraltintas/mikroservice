@@ -40,7 +40,8 @@ public static class SmsKinds
 public sealed record NotificationRequest(
     Guid? PropertyId, IReadOnlyCollection<Guid> UserIds, string Category, string Title, string Body, string? Link,
     bool Push = true, bool Email = false, bool Mandatory = false, Guid? BroadcastId = null,
-    IReadOnlyCollection<string>? ExtraEmails = null, string? ActionText = null, string? SmsKind = null);
+    IReadOnlyCollection<string>? ExtraEmails = null, string? ActionText = null, string? SmsKind = null,
+    Guid? UnitId = null, IReadOnlyCollection<Guid>? Contacts = null);
 
 /// <summary><paramref name="SmsOff"/> null on save keeps the stored SMS choices (older clients do not send them).</summary>
 public sealed record NotificationPreferencesDto(IReadOnlyList<string> PushOff, IReadOnlyList<string> EmailOff, bool QuietHours, IReadOnlyList<string> Categories,
@@ -107,7 +108,7 @@ public sealed class NotificationOperations(
         var siteName = request.PropertyId is { } pid
             ? await db.Properties.AsNoTracking().Where(p => p.Id == pid).Select(p => p.Name).FirstOrDefaultAsync(ct) ?? "OnAl Site Takip"
             : "OnAl Site Takip";
-        var emails = new List<string>();
+        var emails = new List<(string Address, Guid? User)>();
         var pushNow = new List<Guid>();
         var pushMorning = new List<Guid>();
 
@@ -120,18 +121,22 @@ public sealed class NotificationOperations(
             var deferPush = wantsPush && (pref?.QuietHours ?? true) && IsQuietHour;
             if (wantsPush) (deferPush ? pushMorning : pushNow).Add(user);
             var wantsEmail = request.Email && (request.Mandatory || !emailOff.Contains(request.Category));
-            if (wantsEmail && profiles.GetValueOrDefault(user)?.Email is { Length: > 3 } email) emails.Add(email);
+            if (wantsEmail && profiles.GetValueOrDefault(user)?.Email is { Length: > 3 } email) emails.Add((email, user));
         }
-        if (request.ExtraEmails is not null) emails.AddRange(request.ExtraEmails);
+        if (request.ExtraEmails is not null) emails.AddRange(request.ExtraEmails.Select(e => (e, (Guid?)null)));
         if (request is { SmsKind: { } smsKind, PropertyId: { } smsProperty })
             await QueueSmsAsync(smsProperty, siteName, smsKind, users, prefs, profiles, request, ct);
 
-        foreach (var email in emails.Distinct(StringComparer.OrdinalIgnoreCase))
+        foreach (var (email, user) in emails.DistinctBy(e => e.Address, StringComparer.OrdinalIgnoreCase))
         {
             await publish.Publish(new SiteManagementEmailRequestedV1(Guid.NewGuid(), request.PropertyId, siteName, email, request.Title,
                 request.Title, request.Body.Split('\n', StringSplitOptions.RemoveEmptyEntries), request.Link is null ? null : WebBase + request.Link,
                 request.ActionText ?? "Görüntüle", $"{WebBase}/panel/profil/bildirimler"), ct);
+            if (user is { } u) Log(request, u, null, request.UnitId, "email", MaskEmail(email));
         }
+        foreach (var user in pushNow.Concat(pushMorning)) Log(request, user, null, request.UnitId, "push", "");
+        if (request is { Contacts.Count: > 0, PropertyId: { } contactProperty })
+            await ContactAsync(contactProperty, siteName, request, ct);
         // The in-app inbox (28.11.2026) and push live in notification-service; in quiet hours push is held back until 08:00.
         if (users.Count > 0)
             await publish.Publish(new InboxNotificationsRequestedV1(Guid.NewGuid(), PushApp, users, request.Category, Cut(request.Title, 160), Cut(request.Body, 1000),
@@ -202,6 +207,7 @@ public sealed class NotificationOperations(
             }
             await publish.Publish(new SiteManagementTextRequestedV1(Guid.NewGuid(), propertyId, user, phone, text), ct);
             db.SmsDispatches.Add(new SmsDispatch { Id = Guid.NewGuid(), PropertyId = propertyId, UserId = user, Kind = kind, Month = MonthKey, CreatedAtUtc = Now });
+            Log(request, user, null, request.UnitId, "sms", MaskPhone(phone));
             remaining--; queued++;
         }
         return queued;
@@ -214,6 +220,99 @@ public sealed class NotificationOperations(
         var off = (await db.NotificationPreferences.AsNoTracking().Where(p => users.Contains(p.UserId)).Select(p => new { p.UserId, p.SmsOffJson }).ToListAsync(ct))
             .Where(p => Off(p.SmsOffJson).Contains(category)).Select(p => p.UserId).ToHashSet();
         return profiles.Count(p => SmsPhone(p.PhoneNumber) is not null && !off.Contains(p.IdentityUserId));
+    }
+
+    // ---------------- Residents without an account (14.12.2026) ----------------
+
+    /// <summary>
+    /// A resident with no app account gets the same finance messages by e-mail and, where the site allows that kind, by
+    /// SMS, at the phone and address on their resident record. Each carries a personal payment link; its page also lets
+    /// them stop these messages. People the manager marked "no contact" get nothing.
+    /// </summary>
+    private async Task ContactAsync(Guid propertyId, string siteName, NotificationRequest request, CancellationToken ct)
+    {
+        var ids = request.Contacts!.Distinct().ToList();
+        var people = await db.UnitOccupancies.AsNoTracking()
+            .Where(o => o.PropertyId == propertyId && ids.Contains(o.Id) && o.IdentityUserId == null && !o.NoContact).ToListAsync(ct);
+        if (people.Count == 0) return;
+        var property = await db.Properties.AsNoTracking().FirstAsync(p => p.Id == propertyId, ct);
+        var smsKind = request.SmsKind;
+        var smsOn = smsKind is not null && SmsAllowed(property, smsKind);
+        var remaining = smsOn ? property.SmsMonthlyLimit - await SmsUsedThisMonthAsync(propertyId, ct)
+            - db.SmsDispatches.Local.Count(d => d.PropertyId == propertyId && d.Month == MonthKey) : 0;
+        foreach (var person in people)
+        {
+            var email = person.Email is { Length: > 3 } e && e.Contains('@') ? e.Trim() : null;
+            var phone = smsOn ? SmsPhone(person.PhoneNumber) : null;
+            if (email is null && phone is null) continue;
+            var link = $"{WebBase}/o/{NewPaymentLink(propertyId, person.Id)}";
+            if (email is not null && (request.Email || request.Push))
+            {
+                await publish.Publish(new SiteManagementEmailRequestedV1(Guid.NewGuid(), propertyId, siteName, email, request.Title, request.Title,
+                    request.Body.Split('\n', StringSplitOptions.RemoveEmptyEntries), link, "Borcumu gör ve öde", link), ct);
+                Log(request, null, person.Id, person.UnitId, "email", MaskEmail(email));
+            }
+            if (phone is not null)
+            {
+                if (remaining <= 0)
+                {
+                    logger.LogInformation("Site {Property} reached its monthly SMS allowance; residents without an account get e-mail only.", propertyId);
+                    continue;
+                }
+                await publish.Publish(new SiteManagementTextRequestedV1(Guid.NewGuid(), propertyId, Guid.Empty, phone, SmsTextWithLink(siteName, request.Title, request.Body, link)), ct);
+                db.SmsDispatches.Add(new SmsDispatch { Id = Guid.NewGuid(), PropertyId = propertyId, UserId = Guid.Empty, Kind = smsKind!, Month = MonthKey, CreatedAtUtc = Now });
+                Log(request, null, person.Id, person.UnitId, "sms", MaskPhone(phone));
+                remaining--;
+            }
+        }
+    }
+
+    /// <summary>A new personal payment link (12 random letters and digits, 60 days); only its hash is stored.</summary>
+    public string NewPaymentLink(Guid propertyId, Guid occupancyId)
+    {
+        const string alphabet = "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        var token = new string(System.Security.Cryptography.RandomNumberGenerator.GetItems<char>(alphabet, 12));
+        db.PaymentLinks.Add(new PaymentLink
+        {
+            Id = Guid.NewGuid(), PropertyId = propertyId, OccupancyId = occupancyId, TokenHash = HashToken(token),
+            CreatedAtUtc = Now, ExpiresAtUtc = Now.AddDays(60)
+        });
+        return token;
+    }
+
+    public static string HashToken(string token) =>
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(token))).ToLowerInvariant();
+
+    /// <summary>The SMS text cut so the link always fits in one message.</summary>
+    public static string SmsTextWithLink(string siteName, string title, string body, string link)
+    {
+        var room = SmsKinds.MaxLength - link.Length - 1;
+        var text = string.Join(' ', $"{siteName}: {title.TrimEnd('.')}. {body}".Split((char[])[' ', '\n', '\r', '\t'], StringSplitOptions.RemoveEmptyEntries));
+        if (text.Length > room) text = text[..Math.Max(0, room - 1)].TrimEnd() + "…";
+        return $"{text} {link}";
+    }
+
+    private void Log(NotificationRequest request, Guid? user, Guid? occupancy, Guid? unit, string channel, string recipient)
+    {
+        if (request.PropertyId is not { } propertyId) return;
+        db.MessageLogs.Add(new MessageLog
+        {
+            Id = Guid.NewGuid(), PropertyId = propertyId, UnitId = unit, OccupancyId = occupancy, UserId = user, Channel = channel,
+            Recipient = Cut(recipient, 80), Category = Cut(request.Category, 40), Title = Cut(request.Title, 160), CreatedAtUtc = Now
+        });
+    }
+
+    public static string MaskPhone(string phone)
+    {
+        var d = new string(phone.Where(char.IsDigit).ToArray());
+        if (d.Length == 10) d = "0" + d;
+        return d.Length >= 6 ? $"{d[..4]} *** ** {d[^2..]}" : "***";
+    }
+
+    public static string MaskEmail(string email)
+    {
+        var at = email.IndexOf('@');
+        return at <= 0 ? "***" : $"{email[0]}***{email[at..]}";
     }
 
     // ---------------- Outbox ----------------
@@ -254,15 +353,14 @@ public sealed class NotificationOperations(
                 var batch = await db.ChargeBatches.AsNoTracking().FirstOrDefaultAsync(b => b.Id == item.RefId, ct);
                 if (batch is null || batch.Status != ChargeBatchStatus.Published) return;
                 var lines = await db.Charges.AsNoTracking().Where(c => c.BatchId == batch.Id && c.UnitOccupancyId != null)
-                    .Select(c => new { c.UnitOccupancyId, c.AmountMinorUnits, c.DueDate }).ToListAsync(ct);
+                    .Select(c => new { c.UnitOccupancyId, c.UnitId, c.AmountMinorUnits, c.DueDate }).ToListAsync(ct);
                 foreach (var group in lines.GroupBy(l => l.UnitOccupancyId!.Value))
                 {
                     var users = await DebtorUsersAsync([group.Key], ct);
-                    if (users.Count == 0) continue;
                     var due = group.Min(g => g.DueDate);
                     await NotifyAsync(new NotificationRequest(item.PropertyId, users, NotificationCategories.Charge, $"Yeni borç: {batch.Description}",
                         $"{Money(group.Sum(g => g.AmountMinorUnits))} tutarında borç eklendi. Son ödeme: {due:dd.MM.yyyy}.", "/panel/odemeler",
-                        Push: true, Email: true, Mandatory: true, ActionText: "Öde"), ct);
+                        Push: true, Email: true, Mandatory: true, ActionText: "Öde", UnitId: group.First().UnitId, Contacts: [group.Key]), ct);
                 }
                 return;
             }
@@ -276,7 +374,8 @@ public sealed class NotificationOperations(
                 var users = await DebtorUsersAsync(occupancies, ct);
                 await NotifyAsync(new NotificationRequest(item.PropertyId, users, NotificationCategories.Payment, "Ödemeniz alındı",
                     $"{Money(entry.AmountMinorUnits)} tahsil edildi. Makbuz no: {entry.ReceiptNumber}.", "/panel/odemeler",
-                    Push: true, Email: true, Mandatory: true, ActionText: "Makbuzu gör", SmsKind: SmsKinds.Payment), ct);
+                    Push: true, Email: true, Mandatory: true, ActionText: "Makbuzu gör", SmsKind: SmsKinds.Payment,
+                    UnitId: entry.UnitId, Contacts: occupancies), ct);
                 return;
             }
             case NotificationEventKind.NoticeCreated:
@@ -410,26 +509,50 @@ public sealed class NotificationOperations(
         var sent = (await db.ReminderDispatchLogs.AsNoTracking().Where(r => ids.Contains(r.LedgerEntryId)).Select(r => new { r.LedgerEntryId, r.ReminderKind }).ToListAsync(ct))
             .Select(r => (r.LedgerEntryId, r.ReminderKind)).ToHashSet();
 
-        var count = 0;
+        // Each charge and kind is reminded once. 14.12.2026: what one person gets on the same day in the same stage (before,
+        // on or after the due date) goes as one message, so three charges mean one SMS, not three.
+        var due = new List<(Charge Charge, string Kind, string Stage)>();
         foreach (var charge in open)
         {
             var days = today.DayNumber - charge.DueDate.DayNumber;
-            string? kind = null, title = null;
-            var remaining = Money(charge.AmountMinorUnits - charge.PaidMinorUnits);
-            if (p.ReminderDaysBefore > 0 && days == -p.ReminderDaysBefore) { kind = $"Before{p.ReminderDaysBefore}"; title = $"Son ödeme {charge.DueDate:dd.MM.yyyy}"; }
-            else if (p.ReminderOnDueDate && days == 0) { kind = "Due"; title = "Bugün son ödeme günü"; }
-            else if (overdueDays.Contains(days)) { kind = $"Overdue{days}"; title = $"Ödemeniz {days} gün gecikti"; }
+            string? kind = null, stage = null;
+            if (p.ReminderDaysBefore > 0 && days == -p.ReminderDaysBefore) { kind = $"Before{p.ReminderDaysBefore}"; stage = "before"; }
+            else if (p.ReminderOnDueDate && days == 0) { kind = "Due"; stage = "due"; }
+            else if (overdueDays.Contains(days)) { kind = $"Overdue{days}"; stage = "overdue"; }
             if (kind is null || sent.Contains((charge.Id, kind))) continue;
-
             // ReminderDispatchLog.LedgerEntryId holds the charge id here (one row per charge and kind; unique index).
             db.ReminderDispatchLogs.Add(new ReminderDispatchLog { Id = Guid.NewGuid(), PropertyId = propertyId, LedgerEntryId = charge.Id, ReminderKind = kind, DispatchedAtUtc = Now });
-            var users = await DebtorUsersAsync([charge.UnitOccupancyId!.Value], ct);
-            if (kind.StartsWith("Overdue") && p.NotifyOwnerOfTenantDebt && charge.DebtorRole == OccupancyRole.Tenant)
-                users.AddRange(await db.UnitOccupancies.AsNoTracking().Where(o => o.UnitId == charge.UnitId && o.IsActive && o.Role == OccupancyRole.Owner && o.IdentityUserId != null)
-                    .Select(o => o.IdentityUserId!.Value).ToListAsync(ct));
-            await NotifyAsync(new NotificationRequest(propertyId, users, NotificationCategories.Reminder, title!,
-                $"{charge.Description}: kalan {remaining}.", "/panel/odemeler", Push: true, Email: !kind.StartsWith("Before"), Mandatory: true, ActionText: "Öde",
-                SmsKind: kind.StartsWith("Overdue") ? SmsKinds.Overdue : SmsKinds.BeforeDue), ct);
+            due.Add((charge, kind, stage!));
+        }
+
+        var count = 0;
+        foreach (var group in due.GroupBy(d => (d.Charge.UnitOccupancyId!.Value, d.Stage)))
+        {
+            var items = group.OrderBy(d => d.Charge.DueDate).ToList();
+            var first = items[0].Charge;
+            var stage = group.Key.Stage;
+            var title = stage switch
+            {
+                "before" => $"Son ödeme {first.DueDate:dd.MM.yyyy}",
+                "due" => "Bugün son ödeme günü",
+                _ => $"Ödemeniz {today.DayNumber - first.DueDate.DayNumber} gün gecikti"
+            };
+            var remaining = items.Sum(d => d.Charge.AmountMinorUnits - d.Charge.PaidMinorUnits);
+            var body = items.Count == 1
+                ? $"{first.Description}: kalan {Money(remaining)}."
+                : $"{items.Count} borç ({string.Join(", ", items.Select(d => d.Charge.Description).Distinct())}): toplam kalan {Money(remaining)}.";
+            var users = await DebtorUsersAsync([group.Key.Item1], ct);
+            var contacts = new List<Guid> { group.Key.Item1 };
+            if (stage == "overdue" && p.NotifyOwnerOfTenantDebt && first.DebtorRole == OccupancyRole.Tenant)
+            {
+                var owners = await db.UnitOccupancies.AsNoTracking().Where(o => o.UnitId == first.UnitId && o.IsActive && o.Role == OccupancyRole.Owner)
+                    .Select(o => new { o.Id, o.IdentityUserId }).ToListAsync(ct);
+                users.AddRange(owners.Where(o => o.IdentityUserId != null).Select(o => o.IdentityUserId!.Value));
+                contacts.AddRange(owners.Where(o => o.IdentityUserId == null).Select(o => o.Id));
+            }
+            await NotifyAsync(new NotificationRequest(propertyId, users, NotificationCategories.Reminder, title, body, "/panel/odemeler",
+                Push: true, Email: stage != "before", Mandatory: true, ActionText: "Öde",
+                SmsKind: stage == "overdue" ? SmsKinds.Overdue : SmsKinds.BeforeDue, UnitId: first.UnitId, Contacts: contacts), ct);
             count++;
         }
         await db.SaveChangesAsync(ct);

@@ -186,7 +186,8 @@ public sealed record TransferOccupancyRequest(
 public sealed record TransferOccupancyResult(UnitOccupancyDto? Occupancy, string? Code = null, string? Message = null, long OpenMinorUnits = 0);
 
 /// <summary>14.12.2026: corrects a resident's name, phone or e-mail; dates, role and the money stay as they are.</summary>
-public sealed record UpdateOccupancyRequest(string FullName, string? PhoneNumber, string? Email);
+/// <summary><paramref name="NoContact"/>: no SMS or e-mail to this person (null keeps the current choice).</summary>
+public sealed record UpdateOccupancyRequest(string FullName, string? PhoneNumber, string? Email, bool? NoContact = null);
 
 public sealed record OccupancyUpdateResult(UnitOccupancyDto? Occupancy, string? Code = null, string? Message = null);
 

@@ -5,6 +5,7 @@ Disallow: /panel
 Disallow: /giris
 Disallow: /kayit
 Disallow: /davet/
+Disallow: /o/
 Disallow: /sifremi-unuttum
 Disallow: /sifre-yenile
 Disallow: /eposta-dogrula

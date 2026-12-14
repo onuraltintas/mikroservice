@@ -66,7 +66,7 @@ export class ApiService {
   }
   deleteUnit(unitId: string) { return this.http.delete(`${BASE}/properties/${this.session.propertyId()}/units/${unitId}`); }
   deleteOccupancy(occupancyId: string) { return this.http.delete(`${BASE}/properties/${this.session.propertyId()}/occupancies/${occupancyId}`); }
-  updateOccupancy(occupancyId: string, body: { fullName: string; phoneNumber: string | null; email: string | null }) {
+  updateOccupancy(occupancyId: string, body: { fullName: string; phoneNumber: string | null; email: string | null; noContact?: boolean | null }) {
     return this.http.put<M.Occupancy>(`${BASE}/properties/${this.session.propertyId()}/occupancies/${occupancyId}`, body);
   }
   deleteBlock(blockId: string) { return this.http.delete(`${BASE}/properties/${this.session.propertyId()}/blocks/${blockId}`); }
@@ -97,6 +97,8 @@ export class ApiService {
   coefficients(): Observable<{ unitId: string; chargeTypeId?: string | null; coefficient: number }[]> { return this.http.get<{ unitId: string; chargeTypeId?: string | null; coefficient: number }[]>(this.p('/coefficients')); }
   saveCoefficients(body: { chargeTypeId?: string | null; units: { unitId: string; coefficient: number }[] }) { return this.http.put(this.p('/coefficients'), body); }
   previewCharges(body: M.ChargeRequest): Observable<M.ChargePreview> { return this.http.post<M.ChargePreview>(this.p('/charges/preview'), body); }
+  amountFile(file: File): Observable<M.AmountFileResult> { const f = new FormData(); f.append('file', file, file.name); return this.http.post<M.AmountFileResult>(this.p('/charges/amount-file'), f); }
+  unitMessages(unitId: string): Observable<M.UnitMessage[]> { return this.http.get<M.UnitMessage[]>(this.p(`/units/${unitId}/messages`)); }
   createCharges(body: M.ChargeRequest): Observable<M.ChargeBatch> { return this.http.post<M.ChargeBatch>(this.p('/charges'), body); }
   charges(q?: { unitId?: string; status?: number; period?: string }): Observable<M.Charge[]> { return this.http.get<M.Charge[]>(this.p('/charges'), { params: params(q) }); }
   cancelCharge(id: string, reason: string) { return this.http.post<void>(this.p(`/charges/${id}/cancel`), { reason }); }

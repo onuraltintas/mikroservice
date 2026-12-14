@@ -128,6 +128,8 @@ public sealed class PropertyAccessTests(SiteManagementHost host)
         ["POST /late-fees/run"] = M,
         ["GET /units/{unitId:guid}/account"] = O,
         ["GET /units/{unitId:guid}/residents"] = O,
+        ["GET /units/{unitId:guid}/messages"] = O,
+        ["POST /charges/amount-file"] = M,
         ["GET /me/charges"] = Any,
         ["GET /period-locks"] = O,
         ["POST /period-locks"] = M,
