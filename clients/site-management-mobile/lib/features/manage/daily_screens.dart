@@ -172,7 +172,9 @@ class _UnitState extends ConsumerState<UnitScreen> {
                 const SizedBox(height: 8),
                 Row(children: [
                   Expanded(child: _Figure('Açık borç', money(open), danger: open > 0)),
+                  const SizedBox(width: 10),
                   Expanded(child: _Figure('Geciken', money(overdue), danger: overdue > 0)),
+                  const SizedBox(width: 10),
                   Expanded(child: _Figure('Avans', money(credit))),
                 ]),
                 if (s.isManager) ...[
@@ -186,12 +188,13 @@ class _UnitState extends ConsumerState<UnitScreen> {
                   : Card(child: Column(children: [for (final c in charges.take(60)) ListTile(
                       dense: true,
                       title: Text(c['description'] as String, style: const TextStyle(fontWeight: FontWeight.w600)),
-                      subtitle: Text('${c['debtorName']} · ${period(c['period'] as String)} · son ${date(c['dueDate'] as String)}'),
-                      trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
-                        MoneyText(money(c['amountMinorUnits'] as int), size: 14),
-                        Text(switch (c['status'] as int) { 3 => 'Ödendi', 4 => 'İptal', 2 => 'Kısmen', _ => (c['remainingMinorUnits'] as int) > 0 && daysUntil(c['dueDate'] as String) < 0 ? 'Gecikmiş' : 'Açık' },
-                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: c['status'] == 3 ? context.c.success : c['status'] == 4 ? context.c.text3 : context.c.warning)),
-                      ]))]))),
+                      // The status sits in the subtitle so large text never squeezes it out of the row.
+                      subtitle: Text.rich(TextSpan(children: [
+                        TextSpan(text: '${c['debtorName']} · ${period(c['period'] as String)} · son ${date(c['dueDate'] as String)} · '),
+                        TextSpan(text: switch (c['status'] as int) { 3 => 'Ödendi', 4 => 'İptal', 2 => 'Kısmen', _ => (c['remainingMinorUnits'] as int) > 0 && daysUntil(c['dueDate'] as String) < 0 ? 'Gecikmiş' : 'Açık' },
+                            style: TextStyle(fontWeight: FontWeight.w700, color: c['status'] == 3 ? context.c.success : c['status'] == 4 ? context.c.text3 : context.c.warning)),
+                      ])),
+                      trailing: MoneyText(money(c['amountMinorUnits'] as int), size: 14))]))),
             ]),
             ListView(padding: const EdgeInsets.all(16), children: [
               if (people.isEmpty) Card(child: EmptyView(icon: Icons.person_off_rounded, title: 'Kayıtlı kişi yok')),

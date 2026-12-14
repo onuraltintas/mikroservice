@@ -152,10 +152,14 @@ class AppShell extends ConsumerWidget {
     return Scaffold(
       appBar: appBar,
       body: child,
-      bottomNavigationBar: tabs.length < 2 ? null : NavigationBar(
-        selectedIndex: selected,
-        onDestinationSelected: go,
-        destinations: [for (final t in tabs) NavigationDestination(icon: Icon(t.icon), selectedIcon: Icon(t.selected), label: t.label)],
+      // 15.12.2026: tab labels grow with the phone's text size only up to 120 % (five labels must fit one line).
+      bottomNavigationBar: tabs.length < 2 ? null : MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.2)),
+        child: NavigationBar(
+          selectedIndex: selected,
+          onDestinationSelected: go,
+          destinations: [for (final t in tabs) NavigationDestination(icon: Icon(t.icon), selectedIcon: Icon(t.selected), label: t.label, tooltip: t.label)],
+        ),
       ),
     );
   }

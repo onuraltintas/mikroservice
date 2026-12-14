@@ -40,7 +40,7 @@ Future<void> _font(String family, List<String> files) async {
   await loader.load();
 }
 
-Future<void> _shot(WidgetTester t, String name, List<int> roles, String path, Brightness b) async {
+Future<void> _shot(WidgetTester t, String name, List<int> roles, String path, Brightness b, {double textScale = 1}) async {
   t.view.physicalSize = const Size(1170, 2532);
   t.view.devicePixelRatio = 3;
   final dio = Dio(BaseOptions(baseUrl: 'https://test'))..httpClientAdapter = _Fake();
@@ -52,7 +52,8 @@ Future<void> _shot(WidgetTester t, String name, List<int> roles, String path, Br
   await t.pumpWidget(UncontrolledProviderScope(container: container, child: MaterialApp.router(
     debugShowCheckedModeBanner: false, theme: buildTheme(b, googleFonts: false), themeMode: ThemeMode.light,
     locale: const Locale('tr', 'TR'), supportedLocales: const [Locale('tr', 'TR')], localizationsDelegates: GlobalMaterialLocalizations.delegates,
-    routerConfig: router)));
+    routerConfig: router,
+    builder: (context, child) => MediaQuery(data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(textScale)), child: child!))));
   router.go(path);
   for (var i = 0; i < 30; i++) { await t.pump(const Duration(milliseconds: 100)); }
   await t.runAsync(() => Future.delayed(const Duration(milliseconds: 50)));
@@ -88,6 +89,11 @@ void main() {
     ('11-talepler', [Role.manager], '/talepler'),
     ('12-uyeler', [Role.manager], '/uyeler'),
   ];
+  // Large text (phone setting 140 %): nothing may overflow or be cut.
+  for (final (name, roles, path) in const <(String, List<int>, String)>[('20-buyuk-yazi-sakin', [Role.tenant], '/'), ('21-buyuk-yazi-borclular', [Role.manager], '/borclular'),
+      ('22-buyuk-yazi-daire', [Role.manager], '/daire/u1')]) {
+    testWidgets('$name', (t) => _shot(t, name, roles, path, Brightness.light, textScale: 1.4));
+  }
   for (final (name, roles, path) in screens) {
     for (final b in Brightness.values) {
       testWidgets('$name ${b.name}', (t) => _shot(t, name, roles, path, b));

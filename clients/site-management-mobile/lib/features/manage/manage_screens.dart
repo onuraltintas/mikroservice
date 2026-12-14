@@ -30,9 +30,11 @@ class ManagerHome extends ConsumerWidget {
           ..sort((a, b) => (b['maxOverdueDays'] as int).compareTo(a['maxOverdueDays'] as int));
         final pending = (d[2] as List).length;
         return ListView(padding: const EdgeInsets.all(16), children: [
-          GridView.count(
-            crossAxisCount: MediaQuery.of(context).size.width > 600 ? 4 : 2, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
-            mainAxisSpacing: 10, crossAxisSpacing: 10, childAspectRatio: 1.55,
+          // 15.12.2026: the tiles grow with the phone's text size (a fixed aspect ratio cut them at 140 %).
+          GridView(
+            shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: MediaQuery.of(context).size.width > 600 ? 4 : 2,
+                mainAxisSpacing: 10, crossAxisSpacing: 10, mainAxisExtent: 70 + 46 * MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 2.0)),
             children: [
               _Tile('Kasa ve banka', money(f['totalCashAndBankMinorUnits'] as int), Icons.account_balance_rounded, Accent.payment(context)),
               _Tile('Tahsilat oranı', '%${f['collectionRatePercent']}', Icons.donut_large_rounded, Accent.finance(context)),
