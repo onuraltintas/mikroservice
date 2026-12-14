@@ -120,6 +120,9 @@ export class ApiService {
   periodLocks(): Observable<M.PeriodLock[]> { return this.http.get<M.PeriodLock[]>(this.p('/period-locks')); }
   lockPeriod(period: string) { return this.http.post<void>(this.p('/period-locks'), { period }); }
   receiptPdfUrl(entryId: string) { return this.p(`/ledger/${entryId}/receipt/pdf`); }
+  /** 15.12.2026: a resident's own payments and receipts (the ledger receipt above is for management). */
+  myPayments(): Observable<M.MyPayment[]> { return this.http.get<M.MyPayment[]>(this.p('/me/payments')); }
+  myReceiptUrl(entryId: string) { return this.p(`/me/payments/${entryId}/receipt/pdf`); }
 
   // ---- Payment channels ----
   accounts(): Observable<M.Account[]> { return this.http.get<M.Account[]>(this.p('/accounts')); }
@@ -166,6 +169,11 @@ export class ApiService {
   tickets(): Observable<M.Ticket[]> { return this.http.get<M.Ticket[]>(this.p('/tickets')); }
   createTicket(body: { unitId: string | null; category: string; title: string; description: string; hasPhotoAttachment: boolean }) { return this.http.post<M.Ticket>(this.p('/tickets'), body); }
   updateTicket(id: string, status: number, managerNote: string | null) { return this.http.patch<M.Ticket>(this.p(`/tickets/${id}/status`), { status, managerNote }); }
+  /** 15.12.2026: a request's messages and photos. */
+  ticketThread(id: string): Observable<M.TicketThread> { return this.http.get<M.TicketThread>(this.p(`/tickets/${id}/thread`)); }
+  ticketComment(id: string, body: string) { return this.http.post<M.TicketComment>(this.p(`/tickets/${id}/comments`), { body }); }
+  uploadTicketPhoto(id: string, file: File) { const f = new FormData(); f.append('file', file); return this.http.post<{ id: string }>(this.p(`/tickets/${id}/photos`), f); }
+  ticketPhotoUrl(id: string, photoId: string) { return this.p(`/tickets/${id}/photos/${photoId}`); }
 
   // ---- Members ----
   members(): Observable<{ members: M.Member[]; pendingInvitations: M.Invitation[] }> { return this.http.get<{ members: M.Member[]; pendingInvitations: M.Invitation[] }>(this.p('/members')); }

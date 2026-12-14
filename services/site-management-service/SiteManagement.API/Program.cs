@@ -67,7 +67,12 @@ builder.Services.AddScoped<ISiteManagementAccountErasureService, SiteManagementA
 // service and push to notification-service (28.11.2026).
 builder.Services.AddPersistentDataProtection(builder.Configuration, "EduPlatform.SiteManagement", builder.Environment.IsProduction());
 // Review K6: the pass-through scanner only in Development/Testing; elsewhere uploads stay closed until ClamAV is wired.
-if (builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing"))
+// 15.12.2026: SiteManagement:Attachments:Scanner:Provider=ClamAv sends every file to the shared clamd first.
+var scanner = builder.Configuration.GetSection("SiteManagement:Attachments:Scanner");
+if (string.Equals(scanner["Provider"], "ClamAv", StringComparison.OrdinalIgnoreCase))
+    builder.Services.AddSingleton<ISiteAttachmentScanner>(new ClamAvSiteAttachmentScanner(scanner["Host"] ?? "clamav",
+        int.TryParse(scanner["Port"], out var clamPort) ? clamPort : 3310, TimeSpan.FromSeconds(int.TryParse(scanner["TimeoutSeconds"], out var clamWait) ? clamWait : 20)));
+else if (builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing"))
     builder.Services.AddSingleton<ISiteAttachmentScanner, DevelopmentSiteAttachmentScanner>();
 else
     builder.Services.AddSingleton<ISiteAttachmentScanner, UnavailableSiteAttachmentScanner>();

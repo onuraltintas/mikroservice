@@ -10,6 +10,7 @@ import '../features/me/me_screens.dart';
 import '../features/onboarding/onboarding_screens.dart';
 import '../features/public/pay_link_screen.dart';
 import '../features/resident/resident_screens.dart';
+import '../features/resident/ticket_screens.dart';
 import 'shell.dart';
 import 'theme.dart';
 
@@ -82,6 +83,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/katil', builder: (_, __) => const JoinScreen()),
       GoRoute(path: '/odeme-sonuc', builder: (_, st) => PaymentResultScreen(intentId: st.uri.queryParameters['odeme'] ?? '')),
       GoRoute(path: '/mesaj', builder: (_, __) => const BroadcastScreen()),
+      GoRoute(path: '/talepler/:id', builder: (_, st) => TicketDetailScreen(id: st.pathParameters['id']!)),
       ShellRoute(
         builder: (_, st, child) => AppShell(location: st.uri.path, child: child),
         routes: [

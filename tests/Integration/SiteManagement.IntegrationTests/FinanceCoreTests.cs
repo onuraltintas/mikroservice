@@ -236,6 +236,42 @@ public sealed class FinanceCoreTests(SiteManagementHost host)
     }
 
     [Fact]
+    public async Task A_resident_sees_their_payments_with_what_each_paid_and_downloads_only_their_receipts()
+    {
+        // 15.12.2026 (mobile): payment history and receipts for residents.
+        var site = await NewSiteAsync();
+        var aidat = await TypeAsync(site, "AIDAT");
+        var demirbas = await TypeAsync(site, "DEMIRBAS");
+        await Json(await ChargeAsync(site, aidat, 150_000, "2026-11", "2026-11-10", units: [site.Units[0]]));
+        await Json(await ChargeAsync(site, demirbas, 80_000, "2026-11", "2026-11-30", units: [site.Units[0]]));
+        await Json(await ChargeAsync(site, aidat, 150_000, "2026-11", "2026-11-10", units: [site.Units[1]]));
+        var paid = await Json(await site.Client.PostAsJsonAsync(site.Url("/payments"), new
+        {
+            unitId = site.Units[0], financialAccountId = site.Account, paymentMethod = 1, amountMinorUnits = 230_000, paymentDate = "2026-11-05", description = "Nakit"
+        }));
+        var other = await Json(await site.Client.PostAsJsonAsync(site.Url("/payments"), new
+        {
+            unitId = site.Units[1], financialAccountId = site.Account, paymentMethod = 1, amountMinorUnits = 150_000, paymentDate = "2026-11-05", description = "Nakit"
+        }));
+
+        var tenant = host.Client(site.Tenant);
+        var tenantPayments = await Json(await tenant.GetAsync(site.Url("/me/payments")));
+        var mine = Assert.Single(tenantPayments.EnumerateArray());
+        Assert.Equal(230_000, mine.GetProperty("amountMinorUnits").GetInt64());
+        Assert.Equal(paid.GetProperty("receiptNumber").GetString(), mine.GetProperty("receiptNumber").GetString());
+        Assert.False(mine.GetProperty("reversed").GetBoolean());
+        // The tenant sees only the part that paid their own charge; the owner sees both.
+        Assert.Equal(150_000, Assert.Single(mine.GetProperty("lines").EnumerateArray()).GetProperty("amountMinorUnits").GetInt64());
+        var ownerPayments = await Json(await host.Client(site.Owner).GetAsync(site.Url("/me/payments")));
+        Assert.Equal(2, ownerPayments[0].GetProperty("lines").GetArrayLength());
+
+        var receipt = await tenant.GetAsync(site.Url($"/me/payments/{paid.GetProperty("ledgerEntryId").GetGuid()}/receipt/pdf"));
+        Assert.Equal(HttpStatusCode.OK, receipt.StatusCode);
+        Assert.Equal("application/pdf", receipt.Content.Headers.ContentType!.MediaType);
+        Assert.Equal(HttpStatusCode.NotFound, (await tenant.GetAsync(site.Url($"/me/payments/{other.GetProperty("ledgerEntryId").GetGuid()}/receipt/pdf"))).StatusCode);
+    }
+
+    [Fact]
     public async Task Cancelling_a_batch_reverses_it_and_returns_the_paid_amount_to_credit()
     {
         var site = await NewSiteAsync();
