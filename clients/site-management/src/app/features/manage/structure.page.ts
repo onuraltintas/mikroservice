@@ -59,6 +59,27 @@ import { MoneyPipe } from '../../ui/pipes';
     <app-modal [open]="!!unit()" [title]="unit() ? unit()!.blockName + ' / ' + unit()!.unitNumber : ''" [subtitle]="unit() ? unit()!.areaSquareMeters + ' m² · arsa payı ' + unit()!.landShareRatio : null" (closed)="unit.set(null)">
       @if (unit(); as u) {
         <div class="stack">
+          @if (session.isManager()) {
+            @if (editing()) {
+              <!-- 14.12.2026: a unit entered with a wrong number, floor, area or land share is corrected here. -->
+              <div class="stack p-3 rounded-[var(--r-md)]" style="border:1px solid var(--c-border)">
+                <h3>Daire bilgileri</h3>
+                <div class="grid sm:grid-cols-2 gap-3">
+                  <div class="field"><label for="eb">Blok</label><select id="eb" class="select" [(ngModel)]="eBlock">@for (b of blocks(); track b.id) { <option [value]="b.id">{{ b.name }}</option> }</select></div>
+                  <div class="field"><label for="en">Daire no</label><input id="en" class="input" maxlength="32" [(ngModel)]="eNumber" /></div>
+                  <div class="field"><label for="ef">Kat</label><input id="ef" class="input" type="number" [(ngModel)]="eFloor" /></div>
+                  <div class="field"><label for="et">Tür</label><select id="et" class="select" [(ngModel)]="eType"><option [ngValue]="1">Konut</option><option [ngValue]="2">Dükkân</option><option [ngValue]="3">Ofis</option><option [ngValue]="4">Ortak alan</option></select></div>
+                  <div class="field"><label for="ea">Brüt m²</label><input id="ea" class="input" type="number" min="0" [(ngModel)]="eArea" /></div>
+                  <div class="field"><label for="el">Arsa payı</label><input id="el" class="input" type="number" min="0" step="0.0001" [(ngModel)]="eLand" /></div>
+                </div>
+                <p class="hint">Yazılmış borçlar değişmez; yeni m² ve arsa payı bundan sonraki borçlandırmalarda kullanılır.</p>
+                <div class="row justify-end"><button type="button" class="btn btn-secondary" (click)="editing.set(false)">Vazgeç</button>
+                  <button type="button" class="btn btn-primary" (click)="saveUnit(u)" [disabled]="busy() || !eNumber.trim()">Bilgileri kaydet</button></div>
+              </div>
+            } @else {
+              <button type="button" class="btn btn-secondary self-start" (click)="startEdit(u)"><svg lucideIcon="pencil"></svg>Bilgileri düzenle</button>
+            }
+          }
           @for (o of u.activeOccupancies; track o.id) {
             <div class="row p-3 rounded-[var(--r-md)]" style="background:var(--c-surface-2)">
               <span class="icon-tile m-member" style="width:2.25rem;height:2.25rem"><svg lucideIcon="user"></svg></span>
@@ -155,6 +176,8 @@ export class StructurePage {
   readonly structure = signal<Structure | null>(null);
   readonly aging = signal<AgingRow[]>([]);
   readonly unit = signal<Unit | null>(null);
+  readonly editing = signal(false);
+  eBlock = ''; eNumber = ''; eFloor = 1; eType = 1; eArea = 0; eLand = 0;
   readonly q = signal('');
   readonly busy = signal(false);
   readonly blockOpen = signal(false);
@@ -191,7 +214,7 @@ export class StructurePage {
   balance(id: string): number { return this.aging().find(a => a.unitId === id)?.balanceMinorUnits ?? 0; }
   late(id: string): boolean { return (this.aging().find(a => a.unitId === id)?.maxOverdueDays ?? 0) > 0; }
 
-  select(u: Unit): void { this.unit.set(u); this.tName = ''; this.tPhone = ''; this.tEmail = ''; this.tDate = todayIso(); this.tRole = u.activeOccupancies.some(o => o.role === 1) ? 2 : 1; }
+  select(u: Unit): void { this.unit.set(u); this.editing.set(false); this.tName = ''; this.tPhone = ''; this.tEmail = ''; this.tDate = todayIso(); this.tRole = u.activeOccupancies.some(o => o.role === 1) ? 2 : 1; }
 
   transfer(): void {
     this.busy.set(true);
@@ -205,6 +228,21 @@ export class StructurePage {
   addBlock(): void {
     this.busy.set(true);
     this.api.addBlock({ name: this.bName.trim(), floorCount: +this.bFloors }).subscribe({ next: () => { this.busy.set(false); this.blockOpen.set(false); this.bName = ''; this.load(); }, error: e => { this.busy.set(false); this.toast.error(errorText(e)); } });
+  }
+
+  startEdit(u: Unit): void {
+    this.eBlock = u.blockId; this.eNumber = u.unitNumber; this.eFloor = u.floorNumber; this.eType = u.unitType;
+    this.eArea = u.areaSquareMeters; this.eLand = u.landShareRatio;
+    this.editing.set(true);
+  }
+
+  saveUnit(u: Unit): void {
+    this.busy.set(true);
+    this.api.updateUnit(u.id, { blockId: this.eBlock, unitNumber: this.eNumber.trim(), floorNumber: +this.eFloor, unitType: +this.eType,
+      areaSquareMeters: +this.eArea || 0, landShareRatio: +this.eLand || 0 }).subscribe({
+      next: () => { this.busy.set(false); this.editing.set(false); this.toast.success('Daire bilgileri kaydedildi.'); this.load(); },
+      error: e => { this.busy.set(false); this.toast.error(errorText(e, 'Kaydedilemedi.')); }
+    });
   }
 
   /**

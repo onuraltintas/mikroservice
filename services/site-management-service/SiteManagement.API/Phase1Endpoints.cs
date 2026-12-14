@@ -236,6 +236,21 @@ public static class Phase1Endpoints
 
         // 07.12.2026: a unit, a resident record or an empty block entered by mistake (an import, say) can be removed while nothing
         // refers to it yet; anything with charges, payments, an account or a membership is refused with 409.
+        // 14.12.2026: a unit's details corrected (a wrong number, floor, area or land share from an import, say).
+        managers.MapPut("/properties/{propertyId:guid}/units/{unitId:guid}", async (
+            Guid propertyId, Guid unitId, UpdateUnitRequest request, ClaimsPrincipal user, ISiteManagementOperations ops, CancellationToken ct) =>
+        {
+            if (ValidateUnit(request) is { } invalid) return Results.BadRequest(new { code = "Unit.Invalid", message = invalid });
+            var result = await ops.UpdateUnitAsync(propertyId, unitId, request, GetUserId(user), ct);
+            return result switch
+            {
+                { Unit: { } unit } => Results.Ok(unit),
+                { Code: null } => Results.NotFound(),
+                { Code: "Unit.BlockNotFound" } => Results.BadRequest(new { code = result.Code, message = result.Message }),
+                _ => Results.Conflict(new { code = result.Code, message = result.Message })
+            };
+        });
+
         managers.MapDelete("/properties/{propertyId:guid}/units/{unitId:guid}", async (Guid propertyId, Guid unitId, ClaimsPrincipal user, ISiteManagementOperations ops, CancellationToken ct) =>
             DeleteResult(await ops.DeleteUnitAsync(propertyId, unitId, GetUserId(user), ct)));
         managers.MapDelete("/properties/{propertyId:guid}/occupancies/{occupancyId:guid}", async (Guid propertyId, Guid occupancyId, ClaimsPrincipal user, ISiteManagementOperations ops, CancellationToken ct) =>
@@ -251,6 +266,18 @@ public static class Phase1Endpoints
             Results.File(SiteManagement.Infrastructure.Imports.UnitImportFile.Template(),
                 SiteManagement.Infrastructure.Imports.UnitImportFile.XlsxContentType,
                 SiteManagement.Infrastructure.Imports.UnitImportFile.TemplateFileName));
+    }
+
+    private static string? ValidateUnit(UpdateUnitRequest r)
+    {
+        var number = r.UnitNumber?.Trim() ?? "";
+        if (number.Length == 0) return "Daire numarası zorunludur.";
+        if (number.Length > 32) return "Daire numarası en çok 32 karakter olabilir.";
+        if (r.FloorNumber is < -10 or > 200) return "Kat -10 ile 200 arasında olmalıdır.";
+        if (!Enum.IsDefined(r.UnitType)) return "Daire türü geçerli değil.";
+        if (r.AreaSquareMeters is < 0 or > 1_000_000) return "Metrekare 0 ile 1.000.000 arasında olmalıdır.";
+        if (r.LandShareRatio is < 0 or > 9999) return "Arsa payı 0 ile 9999 arasında olmalıdır.";
+        return null;
     }
 
     private static IResult DeleteResult(StructureDeleteResult result) => result.Outcome switch
