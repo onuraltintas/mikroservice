@@ -40,6 +40,7 @@ public sealed class FcmPushProvider(HttpClient http, IMemoryCache cache, ILogger
 {
     public const string TokenEndpoint = "https://oauth2.googleapis.com/token";
     public const string SendEndpoint = "https://fcm.googleapis.com/v1/projects/{0}/messages:send";
+    private static readonly JsonSerializerOptions SkipNulls = new() { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
 
     public async Task<IReadOnlyList<PushTokenResult>> SendAsync(PushAccount account, IReadOnlyList<string> tokens, string title, string body,
         IReadOnlyDictionary<string, string> data, CancellationToken ct)
@@ -52,7 +53,7 @@ public sealed class FcmPushProvider(HttpClient http, IMemoryCache cache, ILogger
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, endpoint)
             {
-                Content = JsonContent.Create(new { message = new { token, notification = new { title, body }, data } })
+                Content = JsonContent.Create(new { message = Message(token, title, body, data) }, options: SkipNulls)
             };
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
             try
@@ -69,6 +70,28 @@ public sealed class FcmPushProvider(HttpClient http, IMemoryCache cache, ILogger
             }
         }
         return results;
+    }
+
+    /// <summary>
+    /// 15.12.2026: the message rings and vibrates. Android gets high priority, the default sound and the app's channel
+    /// from data["channel"] (the app creates its channels: each can be muted on its own in the phone's settings);
+    /// iOS gets the default sound. The data map (with "link") goes along for the tap.
+    /// </summary>
+    public static object Message(string token, string title, string body, IReadOnlyDictionary<string, string> data)
+    {
+        var channel = data.TryGetValue("channel", out var c) && !string.IsNullOrWhiteSpace(c) ? c : null;
+        return new
+        {
+            token,
+            notification = new { title, body },
+            data,
+            android = new
+            {
+                priority = "HIGH",
+                notification = new { channel_id = channel, sound = "default", default_vibrate_timings = true, notification_priority = "PRIORITY_HIGH" }
+            },
+            apns = new { headers = new Dictionary<string, string> { ["apns-priority"] = "10" }, payload = new { aps = new { sound = "default" } } }
+        };
     }
 
     public static PushTokenOutcome Classify(HttpStatusCode status, string body) => status switch

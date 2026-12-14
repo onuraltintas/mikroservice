@@ -15,12 +15,15 @@ val keyProps = Properties().apply {
 
 android {
     namespace = "com.onalyazilim.sitetakip"
-    compileSdk = flutter.compileSdkVersion
+    // 15.12.2026: flutter_local_notifications 23 and androidx.core 1.19 compile against API 37 (targetSdk is unchanged).
+    compileSdk = maxOf(flutter.compileSdkVersion, 37)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        // 15.12.2026: flutter_local_notifications (notification channels) needs java.time on older Androids.
+        isCoreLibraryDesugaringEnabled = true
     }
 
     defaultConfig {
@@ -70,4 +73,8 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }

@@ -9,6 +9,7 @@ import '../../core/api.dart';
 import '../../core/config.dart';
 import '../../core/format.dart';
 import '../../core/prefs.dart';
+import '../../core/push.dart';
 import '../../core/session.dart';
 import '../../ui/widgets.dart';
 
@@ -203,6 +204,9 @@ class _ProfileState extends ConsumerState<ProfileScreen> {
             ]))),
           SwitchListTile(value: _p!['quietHours'] == true, onChanged: (v) => _save({..._p!, 'quietHours': v}),
               title: const Text('Sessiz saatler'), subtitle: const Text('22:00–08:00 arası bildirimler sabah gelir')),
+          ListTile(leading: const Icon(Icons.volume_up_rounded), title: const Text('Ses ve titreşim'),
+              subtitle: const Text('Telefonun ayarlarında her bildirim türü için ayrı açılır, kısılır'),
+              trailing: const Icon(Icons.open_in_new_rounded), onTap: Push.openSettings),
         ]))),
         Section(title: 'Görünüm', child: Card(child: Padding(padding: const EdgeInsets.all(12), child: SegmentedButton<ThemeMode>(
           segments: const [

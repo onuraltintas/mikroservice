@@ -63,7 +63,21 @@ public sealed class PushTests
         send.Request.Headers.Authorization!.ToString().Should().Be("Bearer ya29.test");
         using var json = JsonDocument.Parse(send.Body!);
         json.RootElement.GetProperty("message").GetProperty("data").GetProperty("link").GetString().Should().Be("/panel/odemeler");
+        var message = json.RootElement.GetProperty("message");
+        message.GetProperty("android").GetProperty("priority").GetString().Should().Be("HIGH", "15.12.2026: the phone rings");
+        message.GetProperty("android").GetProperty("notification").GetProperty("sound").GetString().Should().Be("default");
+        message.GetProperty("android").GetProperty("notification").TryGetProperty("channel_id", out _).Should().BeFalse("no channel was asked for");
+        message.GetProperty("apns").GetProperty("payload").GetProperty("aps").GetProperty("sound").GetString().Should().Be("default");
         handler.Calls.Count(c => c.Request.RequestUri!.Host == "oauth2.googleapis.com").Should().Be(1, "the access token is reused");
+    }
+
+    [Fact]
+    public async Task TheChannelTheAppAskedForGoesToAndroid()
+    {
+        var (fcm, handler) = Fcm(_ => Json(HttpStatusCode.OK, """{"name":"projects/x/messages/1"}"""));
+        await fcm.SendAsync(Account, ["token-a"], "Talebiniz yanıtlandı", "Asansör", new Dictionary<string, string> { ["link"] = "/talepler", ["channel"] = "talepler" }, default);
+        using var json = JsonDocument.Parse(handler.Calls[1].Body!);
+        json.RootElement.GetProperty("message").GetProperty("android").GetProperty("notification").GetProperty("channel_id").GetString().Should().Be("talepler");
     }
 
     [Theory]

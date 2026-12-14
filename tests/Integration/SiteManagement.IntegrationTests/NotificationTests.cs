@@ -224,6 +224,10 @@ public sealed class NotificationTests(SiteManagementHost host)
         Assert.Equal("site-takip", push.GetProperty("app").GetString());
         Assert.Equal(new[] { site.TenantId }, push.GetProperty("userIds").EnumerateArray().Select(u => u.GetGuid()));
         Assert.Equal("/panel/odemeler", push.GetProperty("link").GetString());
+        // 15.12.2026: the phone files it under its "Ödemeler ve hatırlatmalar" channel.
+        Assert.Equal("borc", push.GetProperty("data").GetProperty("category").GetString());
+        Assert.Equal("odemeler", push.GetProperty("data").GetProperty("channel").GetString());
+        Assert.Equal(site.Id.ToString(), push.GetProperty("data").GetProperty("siteId").GetString());
         // In quiet hours (22:00-08:00 Istanbul) the push waits for 08:00; otherwise it goes at once.
         if (push.TryGetProperty("notBeforeUtc", out var notBefore) && notBefore.ValueKind == JsonValueKind.String)
             Assert.Equal(8, TimeZoneInfo.ConvertTime(notBefore.GetDateTimeOffset(), TimeZoneInfo.FindSystemTimeZoneById("Europe/Istanbul")).Hour);
