@@ -32,37 +32,64 @@ public static class LearningEndpoints
                     || db.Enrollments.Any(enrollment => enrollment.StudentId == student.Id
                     && enrollment.Status == EnrollmentStatus.Active
                     && db.Groups.Any(group => group.Id == enrollment.GroupId && group.TeacherUserId == UserId(user)))));
+            var viewer = UserId(user);
+            // A teacher sees the contact of the students he added himself only (15.12.2026).
             return Results.Ok(await students.OrderByDescending(student => student.IsActive).ThenBy(student => EF.Functions.Collate(student.DisplayName, TurkishCollation.Name)).ThenBy(student => student.Id)
                 .Skip(pageSkip).Take(pageSize)
-                .Select(student => new { student.Id, student.UserId, student.DisplayName, student.Email, student.PhoneNumber, student.IsActive,
-                    student.EmailsMuted }).ToListAsync(ct));
+                .Select(student => new { student.Id, student.UserId, student.DisplayName,
+                    Email = isOwner || student.CreatedByUserId == viewer ? student.Email : null,
+                    PhoneNumber = isOwner || student.CreatedByUserId == viewer ? student.PhoneNumber : null,
+                    student.IsActive, student.EmailsMuted, createdByMe = student.CreatedByUserId == viewer }).ToListAsync(ct));
         });
 
+        // The owner, or since 15.12.2026 a teacher: the teacher's student goes into one of his groups or becomes his
+        // one-to-one student, so that he sees it.
         api.MapPost("/workspaces/{workspaceId:guid}/students", async (Guid workspaceId, CreateStudentRequest request, ClaimsPrincipal user, CourseManagementDbContext db, WorkspaceBillingPlans billing, CancellationToken ct) =>
         {
-            if (!await IsOwner(db, workspaceId, UserId(user), ct)) return Results.NotFound();
+            var userId = UserId(user);
+            var isOwner = await IsOwner(db, workspaceId, userId, ct);
+            if (!isOwner && !await IsActiveMember(db, workspaceId, userId, ct)) return Results.NotFound();
             if (request.Id == Guid.Empty || string.IsNullOrWhiteSpace(request.DisplayName)
                 || request.DisplayName.Trim().Length > 200 || request.Email?.Trim().Length > 320 || request.PhoneNumber?.Trim().Length > 40)
                 return Results.BadRequest(new { code = "Student.InvalidInput" });
+            if (request.GroupId is Guid requestedGroup && !await db.Groups.AnyAsync(group => group.Id == requestedGroup
+                    && group.WorkspaceId == workspaceId && group.ArchivedAt == null && (isOwner || group.TeacherUserId == userId), ct))
+                return Results.BadRequest(new { code = "Student.InvalidGroup" });
+            var oneToOneTeacher = request.OneToOneTeacherUserId is { } wanted && wanted != Guid.Empty ? wanted : (Guid?)null;
+            if (oneToOneTeacher is Guid teacherId && (isOwner
+                    ? teacherId != userId && !await IsActiveTeacher(db, workspaceId, teacherId, ct)
+                    : teacherId != userId))
+                return Results.BadRequest(new { code = "Student.InvalidTeacher" });
+            if (!isOwner && request.GroupId is null) oneToOneTeacher = userId;
+
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
             await WorkspaceStudentCapacity.LockWorkspaceAsync(db, workspaceId, ct);
             if (!await WorkspaceStudentCapacity.CanAddAsync(db, billing, workspaceId, 1, ct))
                 return Results.Conflict(new { code = "Student.ActiveLimitReached" });
-            var student = StudentRecord.Create(request.Id, workspaceId, request.DisplayName, request.Email, request.PhoneNumber, DateTimeOffset.UtcNow);
+            var now = DateTimeOffset.UtcNow;
+            var student = StudentRecord.Create(request.Id, workspaceId, request.DisplayName, request.Email, request.PhoneNumber, now, userId);
+            if (oneToOneTeacher is not null) student.SetOneToOneTeacher(oneToOneTeacher);
             db.Students.Add(student);
-            AddAudit(db, workspaceId, UserId(user), student.Id, "Student.Created");
+            AddAudit(db, workspaceId, userId, student.Id, "Student.Created");
             await db.SaveChangesAsync(ct);
+            if (request.GroupId is Guid groupId)
+            {
+                await GroupEndpoints.JoinAsync(db, workspaceId, groupId, student.Id, userId, now, ct);
+                await db.SaveChangesAsync(ct);
+            }
             await transaction.CommitAsync(ct);
             return Results.Created($"/api/course-management/v1/workspaces/{workspaceId}/students/{student.Id}", StudentView(student));
         });
 
         api.MapPost("/workspaces/{workspaceId:guid}/imports/students/preview", async (Guid workspaceId, PreviewStudentCsvRequest request, ClaimsPrincipal user, CourseManagementDbContext db, CancellationToken ct) =>
         {
-            if (!await IsOwner(db, workspaceId, UserId(user), ct)) return Results.NotFound();
+            var actor = await ImportActorAsync(db, workspaceId, UserId(user), ct);
+            if (actor is null) return Results.NotFound();
             try
             {
                 var document = StudentCsvImportParser.Parse(request.Csv);
-                return Results.Ok(await BuildStudentCsvPreview(workspaceId, request.Csv!, document, db, ct));
+                var assignments = await StudentImportAssignments.LoadAsync(db, workspaceId, actor, ct);
+                return Results.Ok(await BuildStudentCsvPreview(workspaceId, request.Csv!, document, assignments, db, ct));
             }
             catch (StudentCsvImportParseException exception)
             {
@@ -73,19 +100,22 @@ public static class LearningEndpoints
         api.MapPost("/workspaces/{workspaceId:guid}/imports/students", async (Guid workspaceId, CommitStudentCsvRequest request, ClaimsPrincipal user, CourseManagementDbContext db, WorkspaceBillingPlans billing, CancellationToken ct) =>
         {
             var userId = UserId(user);
-            if (!await IsOwner(db, workspaceId, userId, ct)) return Results.NotFound();
+            var actor = await ImportActorAsync(db, workspaceId, userId, ct);
+            if (actor is null) return Results.NotFound();
             if (string.IsNullOrWhiteSpace(request.PreviewId)) return Results.BadRequest(new { code = "StudentImport.PreviewRequired" });
             if (request.GroupId is Guid importGroupId)
             {
                 var importGroup = await db.Groups.AsNoTracking().SingleOrDefaultAsync(item => item.Id == importGroupId && item.WorkspaceId == workspaceId, ct);
                 if (importGroup is null) return Results.NotFound();
                 if (importGroup.ArchivedAt is not null) return Results.Conflict(new { code = "Group.Archived" });
+                if (!actor.IsOwner && importGroup.TeacherUserId != userId) return Results.BadRequest(new { code = "StudentImport.InvalidGroup" });
             }
             StudentCsvImportPreviewResponse preview;
+            var assignments = await StudentImportAssignments.LoadAsync(db, workspaceId, actor, ct);
             try
             {
                 var document = StudentCsvImportParser.Parse(request.Csv);
-                preview = await BuildStudentCsvPreview(workspaceId, request.Csv!, document, db, ct);
+                preview = await BuildStudentCsvPreview(workspaceId, request.Csv!, document, assignments, db, ct);
             }
             catch (StudentCsvImportParseException exception)
             {
@@ -102,7 +132,8 @@ public static class LearningEndpoints
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
             await WorkspaceStudentCapacity.LockWorkspaceAsync(db, workspaceId, ct);
             var currentDocument = StudentCsvImportParser.Parse(request.Csv!);
-            var currentPreview = await BuildStudentCsvPreview(workspaceId, request.Csv!, currentDocument, db, ct);
+            var currentAssignments = await StudentImportAssignments.LoadAsync(db, workspaceId, actor, ct);
+            var currentPreview = await BuildStudentCsvPreview(workspaceId, request.Csv!, currentDocument, currentAssignments, db, ct);
             if (!string.Equals(request.PreviewId, currentPreview.PreviewId, StringComparison.Ordinal))
                 return Results.Conflict(new { code = "StudentImport.PreviewChanged" });
             if (currentPreview.InvalidCount > 0)
@@ -110,26 +141,56 @@ public static class LearningEndpoints
             if (!await WorkspaceStudentCapacity.CanAddAsync(db, billing, workspaceId, currentPreview.ReadyCount, ct))
                 return Results.Conflict(new { code = "Student.ActiveLimitReached" });
 
-            var imported = new List<Guid>();
+            // Each ready row with what its group, teacher and guardian cells resolved to (15.12.2026).
+            var now = DateTimeOffset.UtcNow;
+            var sourceRows = currentDocument.Rows.ToDictionary(row => row.RowNumber);
+            var imported = new List<(Guid StudentId, ResolvedStudentImportRow Resolved)>();
             foreach (var row in currentPreview.Rows.Where(row => row.Status == "Ready"))
             {
                 var studentId = ImportedStudentId(currentPreview.PreviewId, row.RowNumber);
-                var student = StudentRecord.Create(studentId, workspaceId, row.DisplayName, row.Email, row.PhoneNumber, DateTimeOffset.UtcNow);
+                var resolved = currentAssignments.Resolve(sourceRows[row.RowNumber]);
+                var student = StudentRecord.Create(studentId, workspaceId, row.DisplayName, row.Email, row.PhoneNumber, now, userId);
+                if (actor.IsOwner && resolved.TeacherUserId is Guid teacher) student.SetOneToOneTeacher(teacher);
                 db.Students.Add(student);
                 AddAudit(db, workspaceId, userId, student.Id, "Student.Imported");
-                imported.Add(studentId);
+                imported.Add((studentId, resolved));
             }
             await db.SaveChangesAsync(ct);
+
             var joined = 0;
-            if (request.GroupId is Guid groupId)
+            var guardiansLinked = 0;
+            var guardians = new StudentImportAssignments.GuardianFinder(imported.Any(item => item.Resolved.GuardianName is not null)
+                ? await db.Guardians.Where(guardian => guardian.WorkspaceId == workspaceId).ToListAsync(ct) : []);
+            foreach (var (studentId, resolved) in imported)
             {
-                foreach (var studentId in imported)
-                    if (await GroupEndpoints.JoinAsync(db, workspaceId, groupId, studentId, userId, DateTimeOffset.UtcNow, ct)) joined++;
-                await db.SaveChangesAsync(ct);
+                var groupId = resolved.GroupId ?? request.GroupId;
+                var inGroup = groupId is Guid targetGroup
+                    && await GroupEndpoints.JoinAsync(db, workspaceId, targetGroup, studentId, userId, now, ct);
+                if (inGroup) joined++;
+                // A teacher's student that is in none of his groups becomes his one-to-one student, so that he sees it.
+                if (!actor.IsOwner && groupId is null)
+                    (await db.Students.SingleAsync(student => student.Id == studentId, ct)).SetOneToOneTeacher(userId);
+
+                if (resolved.GuardianName is null) continue;
+                var guardian = guardians.Find(resolved.GuardianName, resolved.GuardianEmail, resolved.GuardianPhone);
+                if (guardian is null)
+                {
+                    guardian = GuardianContact.Create(Guid.NewGuid(), workspaceId, resolved.GuardianName, resolved.GuardianEmail,
+                        resolved.GuardianPhone, now);
+                    db.Guardians.Add(guardian);
+                    guardians.Add(guardian);
+                    AddAudit(db, workspaceId, userId, guardian.Id, "GuardianContact.Created");
+                }
+                var link = StudentGuardianLink.Create(Guid.NewGuid(), workspaceId, studentId, guardian.Id,
+                    resolved.Relationship ?? GuardianRelationship.Parent, now);
+                db.StudentGuardianLinks.Add(link);
+                AddAudit(db, workspaceId, userId, link.Id, "StudentGuardian.Linked");
+                guardiansLinked++;
             }
+            await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
             return Results.Ok(new StudentCsvImportCommitResponse(currentPreview.PreviewId,
-                currentPreview.ReadyCount, currentPreview.ImportedCount, joined));
+                currentPreview.ReadyCount, currentPreview.ImportedCount, joined, guardiansLinked));
         });
 
         api.MapPost("/workspaces/{workspaceId:guid}/imports/legacy-students/preview", async (Guid workspaceId,
@@ -190,13 +251,15 @@ public static class LearningEndpoints
         api.MapPut("/workspaces/{workspaceId:guid}/students/{studentId:guid}", async (Guid workspaceId, Guid studentId, UpdateStudentRequest request, ClaimsPrincipal user, CourseManagementDbContext db, WorkspaceBillingPlans billing, CancellationToken ct) =>
         {
             var userId = UserId(user);
-            if (!await IsOwner(db, workspaceId, userId, ct)) return Results.NotFound();
+            var isOwner = await IsOwner(db, workspaceId, userId, ct);
+            if (!isOwner && !await IsActiveMember(db, workspaceId, userId, ct)) return Results.NotFound();
             if (string.IsNullOrWhiteSpace(request.DisplayName) || request.DisplayName.Trim().Length > 200
                 || request.Email?.Trim().Length > 320 || request.PhoneNumber?.Trim().Length > 40)
                 return Results.BadRequest(new { code = "Student.InvalidInput" });
             var student = await db.Students.SingleOrDefaultAsync(item => item.Id == studentId && item.WorkspaceId == workspaceId, ct);
             if (student is null) return Results.NotFound();
-            var isOwner = await IsOwner(db, workspaceId, userId, ct);
+            // A teacher corrects the name and contact of a student he added himself (15.12.2026); archiving stays the owner's.
+            if (!isOwner && (student.CreatedByUserId != userId || request.IsActive != student.IsActive)) return Results.NotFound();
             if (!isOwner && (!student.IsActive || (student.OneToOneTeacherUserId != userId
                     && !await db.Enrollments.AnyAsync(enrollment => enrollment.StudentId == studentId
                     && enrollment.WorkspaceId == workspaceId && enrollment.Status == EnrollmentStatus.Active
@@ -243,16 +306,26 @@ public static class LearningEndpoints
             var userId = UserId(user);
             if (!await CanManageWorkspace(db, workspaceId, userId, ct)) return Results.NotFound();
             var guardians = db.Guardians.AsNoTracking().Where(guardian => guardian.WorkspaceId == workspaceId);
-            if (!await IsOwner(db, workspaceId, userId, ct))
+            var isOwner = await IsOwner(db, workspaceId, userId, ct);
+            if (!isOwner)
                 guardians = guardians.Where(guardian => db.StudentGuardianLinks.Any(link => link.GuardianContactId == guardian.Id
                     && link.WorkspaceId == workspaceId && link.IsActive
                     && (db.Students.Any(student => student.Id == link.StudentId && student.WorkspaceId == workspaceId && student.OneToOneTeacherUserId == userId)
                     || db.Enrollments.Any(enrollment => enrollment.StudentId == link.StudentId && enrollment.WorkspaceId == workspaceId
                         && enrollment.Status == EnrollmentStatus.Active
                         && db.Groups.Any(group => group.Id == enrollment.GroupId && group.TeacherUserId == userId)))));
+            // A teacher sees a guardian's contact only through a student he added himself (15.12.2026).
             return Results.Ok(await guardians
                 .OrderBy(guardian => guardian.DisplayName).Take(200)
-                .Select(guardian => new { guardian.Id, guardian.DisplayName, guardian.Email, guardian.PhoneNumber }).ToListAsync(ct));
+                .Select(guardian => new
+                {
+                    guardian.Id,
+                    guardian.DisplayName,
+                    Email = isOwner || db.StudentGuardianLinks.Any(link => link.GuardianContactId == guardian.Id && link.IsActive
+                        && db.Students.Any(student => student.Id == link.StudentId && student.CreatedByUserId == userId)) ? guardian.Email : null,
+                    PhoneNumber = isOwner || db.StudentGuardianLinks.Any(link => link.GuardianContactId == guardian.Id && link.IsActive
+                        && db.Students.Any(student => student.Id == link.StudentId && student.CreatedByUserId == userId)) ? guardian.PhoneNumber : null
+                }).ToListAsync(ct));
         });
 
         api.MapPut("/workspaces/{workspaceId:guid}/guardians/{guardianId:guid}", async (Guid workspaceId, Guid guardianId, UpdateGuardianContactRequest request, ClaimsPrincipal user, CourseManagementDbContext db, CancellationToken ct) =>
@@ -272,25 +345,35 @@ public static class LearningEndpoints
 
         api.MapGet("/workspaces/{workspaceId:guid}/students/{studentId:guid}/guardians", async (Guid workspaceId, Guid studentId, ClaimsPrincipal user, CourseManagementDbContext db, CancellationToken ct) =>
         {
-            if (!await CanManageStudent(db, workspaceId, studentId, UserId(user), ct)) return Results.NotFound();
+            var userId = UserId(user);
+            if (!await CanManageStudent(db, workspaceId, studentId, userId, ct)) return Results.NotFound();
+            var contactVisible = await ContactVisibleAsync(db, workspaceId, studentId, userId, ct);
             return Results.Ok(await db.StudentGuardianLinks.AsNoTracking()
                 .Join(db.Guardians.AsNoTracking(), link => link.GuardianContactId, guardian => guardian.Id, (link, guardian) => new { link, guardian })
                 .Where(item => item.link.WorkspaceId == workspaceId && item.link.StudentId == studentId && item.link.IsActive)
                 .OrderBy(item => item.guardian.DisplayName)
-                .Select(item => new { item.guardian.Id, item.guardian.DisplayName, item.guardian.Email, item.guardian.PhoneNumber,
+                .Select(item => new { item.guardian.Id, item.guardian.DisplayName,
+                    Email = contactVisible ? item.guardian.Email : null, PhoneNumber = contactVisible ? item.guardian.PhoneNumber : null,
                     relationship = item.link.Relationship.ToString() }).ToListAsync(ct));
         });
 
         api.MapPost("/workspaces/{workspaceId:guid}/students/{studentId:guid}/guardians", async (Guid workspaceId, Guid studentId, LinkGuardianRequest request, ClaimsPrincipal user, CourseManagementDbContext db, CancellationToken ct) =>
         {
             var userId = UserId(user);
-            if (!await IsOwner(db, workspaceId, userId, ct)) return Results.NotFound();
+            var isOwner = await IsOwner(db, workspaceId, userId, ct);
+            if (!isOwner && !await TeacherAddedStudentAsync(db, workspaceId, studentId, userId, ct)) return Results.NotFound();
             if (request.GuardianId == Guid.Empty || !Enum.IsDefined(request.Relationship))
                 return Results.BadRequest(new { code = "Guardian.InvalidInput" });
             var student = await db.Students.SingleOrDefaultAsync(item => item.Id == studentId && item.WorkspaceId == workspaceId && item.IsActive, ct);
             if (student is null) return Results.NotFound();
 
             var guardian = await db.Guardians.SingleOrDefaultAsync(item => item.Id == request.GuardianId && item.WorkspaceId == workspaceId, ct);
+            // A teacher writes a new guardian, or links one already linked to a student he added; never another guardian of
+            // the workspace, whose contact he would then see (15.12.2026).
+            if (!isOwner && guardian is not null && !await db.StudentGuardianLinks.AnyAsync(link => link.GuardianContactId == guardian.Id
+                    && link.WorkspaceId == workspaceId && link.IsActive
+                    && db.Students.Any(item => item.Id == link.StudentId && item.CreatedByUserId == userId), ct))
+                return Results.NotFound();
             if (guardian is null)
             {
                 if (await db.Guardians.AnyAsync(item => item.Id == request.GuardianId, ct)) return Results.Conflict(new { code = "Guardian.WorkspaceConflict" });
@@ -326,7 +409,8 @@ public static class LearningEndpoints
         api.MapDelete("/workspaces/{workspaceId:guid}/students/{studentId:guid}/guardians/{guardianId:guid}", async (Guid workspaceId, Guid studentId, Guid guardianId, ClaimsPrincipal user, CourseManagementDbContext db, CancellationToken ct) =>
         {
             var userId = UserId(user);
-            if (!await IsOwner(db, workspaceId, userId, ct)) return Results.NotFound();
+            if (!await IsOwner(db, workspaceId, userId, ct) && !await TeacherAddedStudentAsync(db, workspaceId, studentId, userId, ct))
+                return Results.NotFound();
             var link = await db.StudentGuardianLinks.SingleOrDefaultAsync(item => item.WorkspaceId == workspaceId
                 && item.StudentId == studentId && item.GuardianContactId == guardianId, ct);
             if (link is null) return Results.NotFound();
@@ -1993,8 +2077,30 @@ public static class LearningEndpoints
             rows.Count(row => row.Status == "Duplicate"), rows);
     }
 
+    /// <summary>
+    /// Contact visibility (15.12.2026, product decision): the owner sees every contact; a teacher sees the e-mail and phone of
+    /// a student he added himself, and of that student's guardians, and no other.
+    /// </summary>
+    private static async Task<bool> ContactVisibleAsync(CourseManagementDbContext db, Guid workspaceId, Guid studentId, Guid userId,
+        CancellationToken ct) =>
+        await IsOwner(db, workspaceId, userId, ct)
+        || await db.Students.AnyAsync(student => student.Id == studentId && student.WorkspaceId == workspaceId && student.CreatedByUserId == userId, ct);
+
+    /// <summary>An active teacher who added this student himself and still teaches him (15.12.2026).</summary>
+    private static async Task<bool> TeacherAddedStudentAsync(CourseManagementDbContext db, Guid workspaceId, Guid studentId, Guid userId,
+        CancellationToken ct) =>
+        await db.Students.AnyAsync(student => student.Id == studentId && student.WorkspaceId == workspaceId && student.IsActive
+            && student.CreatedByUserId == userId, ct)
+        && await CanManageStudent(db, workspaceId, studentId, userId, ct);
+
+    /// <summary>The owner, or an active teacher (15.12.2026), may import students; anyone else gets null.</summary>
+    private static async Task<StudentImportActor?> ImportActorAsync(CourseManagementDbContext db, Guid workspaceId, Guid userId, CancellationToken ct) =>
+        await IsOwner(db, workspaceId, userId, ct) ? new StudentImportActor(userId, true)
+        : await IsActiveMember(db, workspaceId, userId, ct) ? new StudentImportActor(userId, false)
+        : null;
+
     private static async Task<StudentCsvImportPreviewResponse> BuildStudentCsvPreview(Guid workspaceId, string csv,
-        StudentCsvImportDocument document, CourseManagementDbContext db, CancellationToken ct)
+        StudentCsvImportDocument document, StudentImportAssignments assignments, CourseManagementDbContext db, CancellationToken ct)
     {
         var previewId = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{workspaceId:N}\n{csv}"))).ToLowerInvariant();
         var validRows = document.Rows.Where(row => row.IsValid).ToArray();
@@ -2059,7 +2165,16 @@ public static class LearningEndpoints
             }
 
             seenRows.Add(duplicateKey, row.RowNumber);
-            rows.Add(new StudentCsvImportPreviewRow(row.RowNumber, "Ready", row.DisplayName, row.Email, row.PhoneNumber, null));
+            // Group, one-to-one teacher and guardian cells (15.12.2026): a cell that cannot be resolved stops the row.
+            var resolved = assignments.Resolve(row);
+            if (resolved.Error is not null)
+            {
+                rows.Add(new StudentCsvImportPreviewRow(row.RowNumber, "Invalid", row.DisplayName, row.Email, row.PhoneNumber, resolved.Error));
+                continue;
+            }
+            rows.Add(new StudentCsvImportPreviewRow(row.RowNumber, "Ready", row.DisplayName, row.Email, row.PhoneNumber, null,
+                resolved.GroupName, resolved.TeacherName, resolved.GuardianName,
+                resolved.Relationship is { } relationship ? StudentImportAssignments.RelationshipLabel(relationship) : null));
         }
 
         return new StudentCsvImportPreviewResponse(previewId,
@@ -2087,14 +2202,23 @@ public static class LearningEndpoints
         bool IsActive, string? Error);
 }
 
-public sealed record CreateStudentRequest(Guid Id, string DisplayName, string? Email, string? PhoneNumber);
+/// <summary>
+/// <paramref name="GroupId"/> and <paramref name="OneToOneTeacherUserId"/> (15.12.2026): where the new student goes. A teacher
+/// may name one of his groups or himself; without a group his student becomes his one-to-one student.
+/// </summary>
+public sealed record CreateStudentRequest(Guid Id, string DisplayName, string? Email, string? PhoneNumber,
+    Guid? GroupId = null, Guid? OneToOneTeacherUserId = null);
 public sealed record PreviewStudentCsvRequest(string? Csv);
-/// <summary><paramref name="GroupId"/>: the imported students join this group too (23.11.2026); null keeps them unplaced.</summary>
+/// <summary><paramref name="GroupId"/>: the imported students join this group too (23.11.2026); null keeps them unplaced.
+/// A row's own group cell (15.12.2026) wins over it.</summary>
 public sealed record CommitStudentCsvRequest(string? PreviewId, string? Csv, Guid? GroupId = null);
-public sealed record StudentCsvImportPreviewRow(int RowNumber, string Status, string DisplayName, string? Email, string? PhoneNumber, string? Error);
+/// <summary>The trailing fields show what a ready row's group, teacher and guardian cells resolved to (15.12.2026).</summary>
+public sealed record StudentCsvImportPreviewRow(int RowNumber, string Status, string DisplayName, string? Email, string? PhoneNumber, string? Error,
+    string? GroupName = null, string? TeacherName = null, string? GuardianName = null, string? Relationship = null);
 public sealed record StudentCsvImportPreviewResponse(string PreviewId, int ReadyCount, int ImportedCount, int InvalidCount,
     int DuplicateCount, IReadOnlyList<StudentCsvImportPreviewRow> Rows);
-public sealed record StudentCsvImportCommitResponse(string PreviewId, int CreatedCount, int AlreadyImportedCount, int JoinedGroupCount = 0);
+public sealed record StudentCsvImportCommitResponse(string PreviewId, int CreatedCount, int AlreadyImportedCount, int JoinedGroupCount = 0,
+    int GuardianLinkedCount = 0);
 public sealed record LegacyStudentImportRequest(string? PreviewId, string? SourceSystem, IReadOnlyList<string>? SelectedFields,
     IReadOnlyList<LegacyStudentImportInputRow>? Rows);
 public sealed record LegacyStudentImportInputRow(Guid SourceRecordId, string? DisplayName, string? Email, bool IsActive);

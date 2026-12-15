@@ -41,8 +41,10 @@ public static class StudentSearchEndpoints
             if (!string.IsNullOrWhiteSpace(q))
             {
                 var term = $"%{q.Trim().Replace("%", "").Replace("_", "")}%";
+                // A teacher's search never matches a contact he may not see (15.12.2026).
                 students = students.Where(item => EF.Functions.ILike(item.DisplayName, term)
-                    || item.Email != null && EF.Functions.ILike(item.Email, term) || item.PhoneNumber != null && EF.Functions.ILike(item.PhoneNumber, term)
+                    || (!teacher || item.CreatedByUserId == userId) && (item.Email != null && EF.Functions.ILike(item.Email, term)
+                        || item.PhoneNumber != null && EF.Functions.ILike(item.PhoneNumber, term))
                     || db.StudentGuardianLinks.Any(link => link.StudentId == item.Id && link.IsActive
                         && db.Guardians.Any(guardian => guardian.Id == link.GuardianContactId && EF.Functions.ILike(guardian.DisplayName, term))));
             }
@@ -82,6 +84,7 @@ public static class StudentSearchEndpoints
             var rows = await students.Skip(skip ?? 0).Take(take ?? 25).Select(item => new
             {
                 item.Id, item.DisplayName, item.Email, item.PhoneNumber, item.IsActive, item.EmailsMuted, item.CreatedAt, item.OneToOneTeacherUserId,
+                item.CreatedByUserId,
                 groups = (from enrollment in db.Enrollments
                     join courseGroup in db.Groups on enrollment.GroupId equals courseGroup.Id
                     join courseItem in db.Courses on courseGroup.CourseId equals courseItem.Id
@@ -96,7 +99,11 @@ public static class StudentSearchEndpoints
                 total, skip = skip ?? 0, take = take ?? 25,
                 items = rows.Select(row => new
                 {
-                    row.Id, row.DisplayName, email = teacher ? null : row.Email, phoneNumber = teacher ? null : row.PhoneNumber,
+                    // A teacher sees the contact of the students he added himself only (15.12.2026).
+                    row.Id, row.DisplayName,
+                    email = teacher && row.CreatedByUserId != userId ? null : row.Email,
+                    phoneNumber = teacher && row.CreatedByUserId != userId ? null : row.PhoneNumber,
+                    createdByMe = row.CreatedByUserId == userId,
                     row.IsActive, row.EmailsMuted, row.CreatedAt, row.OneToOneTeacherUserId, row.groups, row.guardianCount, row.guardianWithoutEmail,
                     overdueAmount = owner ? debts.GetValueOrDefault(row.Id) : (decimal?)null
                 })

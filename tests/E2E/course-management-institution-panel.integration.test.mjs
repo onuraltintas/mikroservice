@@ -574,6 +574,129 @@ test('institution panel: switched-off student portal and files, teacher homework
     assert.equal(csvCommit.status, 200, await csvCommit.clone().text());
     assert.equal((await csvCommit.json()).joinedGroupCount, 1, 'the CSV students join the chosen group');
     assert.equal((await (await call(`${ws}/groups`, owner)).json()).find(item => item.id === csvGroup).studentCount, 1);
+
+    // Bulk teacher e-mail invitations: valid, invalid, duplicate; non-owner blocked; >100 refused; pending renewed.
+    const bulkValidId = randomUUID();
+    const bulkMixed = await call(`${ws}/teacher-email-invitations/bulk`, owner, 'POST', {
+      items: [
+        { id: bulkValidId, email: ' TEST-Toplu@Example.com ', displayName: 'TEST Toplu Öğretmen' },
+        { id: randomUUID(), email: 'gecersiz-adres', displayName: 'Hatalı' },
+        { id: randomUUID(), email: 'test-toplu@example.com', displayName: 'Tekrar' }
+      ]
+    });
+    assert.equal(bulkMixed.status, 200, await bulkMixed.clone().text());
+    const bulkMixedBody = await bulkMixed.json();
+    assert.deepEqual((({ sent, renewed, skipped }) => ({ sent, renewed, skipped }))(bulkMixedBody), { sent: 1, renewed: 0, skipped: 2 });
+    assert.deepEqual(bulkMixedBody.rows.map(row => ({ rowIndex: row.rowIndex, status: row.status })), [
+      { rowIndex: 0, status: 'Sent' },
+      { rowIndex: 1, status: 'InvalidEmail' },
+      { rowIndex: 2, status: 'Duplicate' }
+    ]);
+    assert.equal(bulkMixedBody.rows[0].invitation.id, bulkValidId);
+    assert.equal(bulkMixedBody.rows[0].invitation.displayName, 'TEST Toplu Öğretmen');
+
+    // Sending an already pending address in bulk renews it instead of creating a duplicate.
+    const bulkRenew = await call(`${ws}/teacher-email-invitations/bulk`, owner, 'POST', {
+      items: [{ id: randomUUID(), email: 'test-toplu@example.com', displayName: 'TEST Toplu Güncel' }]
+    });
+    assert.equal(bulkRenew.status, 200, await bulkRenew.clone().text());
+    const bulkRenewBody = await bulkRenew.json();
+    assert.deepEqual((({ sent, renewed, skipped }) => ({ sent, renewed, skipped }))(bulkRenewBody), { sent: 0, renewed: 1, skipped: 0 });
+    assert.equal(bulkRenewBody.rows[0].status, 'Renewed');
+    assert.equal(bulkRenewBody.rows[0].invitation.id, bulkValidId);
+
+    // Non-owner (teacher) gets 404; empty or >100 items get 400 Invitation.InvalidBulk.
+    assert.equal((await call(`${ws}/teacher-email-invitations/bulk`, teacher, 'POST', {
+      items: [{ id: randomUUID(), email: 'yasak@example.com', displayName: null }]
+    })).status, 404, 'only the owner sends bulk invitations');
+    const bulkEmpty = await call(`${ws}/teacher-email-invitations/bulk`, owner, 'POST', { items: [] });
+    assert.equal(bulkEmpty.status, 400);
+    assert.equal((await bulkEmpty.json()).code, 'Invitation.InvalidBulk');
+    const tooManyItems = Array.from({ length: 101 }, (_, i) => ({ id: randomUUID(), email: `ogretmen${i}@example.com`, displayName: null }));
+    const bulkTooMany = await call(`${ws}/teacher-email-invitations/bulk`, owner, 'POST', { items: tooManyItems });
+    assert.equal(bulkTooMany.status, 400);
+    assert.equal((await bulkTooMany.json()).code, 'Invitation.InvalidBulk');
+
+    // Student import with group, one-to-one teacher and guardian columns (15.12.2026).
+    const siblings = 'ad;e-posta;grup;öğretmen;veli adı;veli e-posta;yakınlık\n'
+      + 'TEST Kardeş Bir;kardes1@example.com;TEST CSV;;TEST Veli;veli@example.com;Anne\n'
+      + 'TEST Kardeş İki;kardes2@example.com;;TEST Öğretmen;TEST Veli;VELI@example.com;\n';
+    const siblingsPreview = await (await call(`${ws}/imports/students/preview`, owner, 'POST', { csv: siblings })).json();
+    assert.equal(siblingsPreview.readyCount, 2, JSON.stringify(siblingsPreview));
+    assert.ok(siblingsPreview.rows[0].groupName.endsWith('/ TEST CSV'), 'the group is shown with its course');
+    assert.equal(siblingsPreview.rows[1].teacherName, 'TEST Öğretmen');
+    assert.deepEqual(siblingsPreview.rows.map(row => row.relationship), ['Anne', 'Veli']);
+    const siblingsCommit = await call(`${ws}/imports/students`, owner, 'POST', { previewId: siblingsPreview.previewId, csv: siblings });
+    assert.equal(siblingsCommit.status, 200, await siblingsCommit.clone().text());
+    assert.deepEqual((({ createdCount, joinedGroupCount, guardianLinkedCount }) => ({ createdCount, joinedGroupCount, guardianLinkedCount }))(
+      await siblingsCommit.json()), { createdCount: 2, joinedGroupCount: 1, guardianLinkedCount: 2 });
+    assert.equal((await (await call(`${ws}/guardians`, owner)).json()).filter(item => item.email === 'veli@example.com').length, 1,
+      'two siblings share one guardian');
+    const siblingRows = (await (await call(`${ws}/students/search?q=Karde%C5%9F&status=all&take=10`, owner)).json()).items;
+    assert.equal(siblingRows.find(item => item.displayName === 'TEST Kardeş İki').oneToOneTeacherUserId, teacherId);
+    const kardesBir = siblingRows.find(item => item.displayName === 'TEST Kardeş Bir');
+    assert.deepEqual(kardesBir.groups.map(item => item.name), ['TEST CSV']);
+
+    // A cell that matches nothing stops the row, and so the import.
+    const unknownGroupCsv = 'ad;grup\nTEST Gruba Yok;YOK GRUP\n';
+    const unknownGroupPreview = await (await call(`${ws}/imports/students/preview`, owner, 'POST', { csv: unknownGroupCsv })).json();
+    assert.equal(unknownGroupPreview.invalidCount, 1);
+    assert.equal(unknownGroupPreview.rows[0].error, 'Grup bulunamadı: YOK GRUP');
+    const unknownGroupCommit = await call(`${ws}/imports/students`, owner, 'POST', { previewId: unknownGroupPreview.previewId, csv: unknownGroupCsv });
+    assert.equal((await unknownGroupCommit.json()).code, 'StudentImport.ResolveRows');
+
+    // A teacher adds students too, and sees the contact of his own students only.
+    const ownStudentId = randomUUID();
+    const ownStudent = await call(`${ws}/students`, teacher, 'POST', { id: ownStudentId, displayName: 'TEST Öğretmenin Öğrencisi',
+      email: 'kendi@example.com', phoneNumber: '0532 000 00 01' });
+    assert.equal(ownStudent.status, 201, await ownStudent.clone().text());
+    const teacherList = await (await call(`${ws}/students`, teacher)).json();
+    const ownRow = teacherList.find(item => item.id === ownStudentId);
+    assert.deepEqual((({ email, phoneNumber, createdByMe }) => ({ email, phoneNumber, createdByMe }))(ownRow),
+      { email: 'kendi@example.com', phoneNumber: '0532 000 00 01', createdByMe: true }, 'his own student: contact visible');
+    const othersRow = teacherList.find(item => item.id === kardesBir.id);
+    assert.ok(othersRow, 'the owner\'s student in his group is listed');
+    assert.equal(othersRow.email, null, 'but without the contact');
+    const teacherSearch = (await (await call(`${ws}/students/search?q=kardes1&take=10`, teacher)).json()).items;
+    assert.equal(teacherSearch.length, 0, 'a teacher cannot find a student by a contact he may not see');
+    assert.equal((await (await call(`${ws}/students/${kardesBir.id}/guardians`, teacher)).json())[0].email, null);
+    assert.equal((await (await call(`${ws}/students/search?q=kendi&take=10`, teacher)).json()).items[0].oneToOneTeacherUserId, teacherId,
+      'a student without a group becomes the teacher\'s one-to-one student');
+
+    // A teacher edits his own student but does not archive him, and cannot use another teacher's group.
+    assert.equal((await call(`${ws}/students/${ownStudentId}`, teacher, 'PUT', { displayName: 'TEST Öğretmenin Öğrencisi',
+      email: 'kendi@example.com', phoneNumber: '0532 000 00 02', isActive: true })).status, 200);
+    assert.equal((await call(`${ws}/students/${ownStudentId}`, teacher, 'PUT', { displayName: 'TEST Öğretmenin Öğrencisi',
+      email: 'kendi@example.com', phoneNumber: '0532 000 00 02', isActive: false })).status, 404, 'archiving stays the owner\'s');
+    assert.equal((await call(`${ws}/students/${kardesBir.id}`, teacher, 'PUT', { displayName: 'TEST Kardeş Bir',
+      email: null, phoneNumber: null, isActive: true })).status, 404, 'not a student he added');
+    const ownerGroup = randomUUID();
+    assert.equal((await call(`${ws}/groups`, owner, 'POST', { id: ownerGroup, courseId, teacherUserId: ownerId, name: 'TEST Sahip Grubu' })).status, 201);
+    const foreignCsv = 'ad;grup\nTEST Yabancı Grup;TEST Sahip Grubu\n';
+    const foreignPreview = await (await call(`${ws}/imports/students/preview`, teacher, 'POST', { csv: foreignCsv })).json();
+    assert.equal(foreignPreview.rows[0].error, 'Bu grup sizin değil: TEST Sahip Grubu');
+    const plainCsv = 'ad;e-posta\nTEST Öğretmen Aktarımı;aktarim@example.com\n';
+    const plainPreview = await (await call(`${ws}/imports/students/preview`, teacher, 'POST', { csv: plainCsv })).json();
+    assert.equal((await (await call(`${ws}/imports/students`, teacher, 'POST', { previewId: plainPreview.previewId, csv: plainCsv,
+      groupId: ownerGroup })).json()).code, 'StudentImport.InvalidGroup');
+    const plainCommit = await call(`${ws}/imports/students`, teacher, 'POST', { previewId: plainPreview.previewId, csv: plainCsv });
+    assert.equal(plainCommit.status, 200, await plainCommit.clone().text());
+    assert.equal((await (await call(`${ws}/students`, teacher)).json()).find(item => item.email === 'aktarim@example.com')?.createdByMe, true);
+    const ownerGuardian = (await (await call(`${ws}/guardians`, owner)).json()).find(item => item.email === 'veli@example.com');
+    assert.equal((await call(`${ws}/students/${ownStudentId}/guardians`, teacher, 'POST', { guardianId: ownerGuardian.id,
+      displayName: null, email: null, phoneNumber: null, relationship: 1 })).status, 404, 'no linking another guardian of the workspace');
+    assert.equal((await call(`${ws}/students/${ownStudentId}/guardians`, teacher, 'POST', { guardianId: randomUUID(),
+      displayName: 'TEST Öğretmenin Velisi', email: 'ogretmen-veli@example.com', phoneNumber: null, relationship: 3 })).status, 201);
+    assert.equal((await call(`${ws}/imports/students/preview`, outsider, 'POST', { csv: plainCsv })).status, 404);
+
+    // Reports as PDF files (15.12.2026).
+    const pdf = await call(`${ws}/documents/pdf`, teacher, 'POST', { title: 'Öğrenci listesi', scope: 'TEST',
+      sections: [{ headers: ['Öğrenci', 'Durum'], rows: [['Şule Çağ', 'Etkin']] }] });
+    assert.equal(pdf.status, 200, await pdf.clone().text());
+    assert.equal(pdf.headers.get('content-type'), 'application/pdf');
+    assert.equal(Buffer.from(await pdf.arrayBuffer()).subarray(0, 5).toString('ascii'), '%PDF-');
+    assert.equal((await call(`${ws}/documents/pdf`, outsider, 'POST', { title: 'X', sections: [{ headers: ['A'], rows: [] }] })).status, 404);
+    assert.equal((await (await call(`${ws}/documents/pdf`, owner, 'POST', { title: 'X', sections: [] })).json()).code, 'Pdf.InvalidDocument');
   } finally {
     child.kill();
     stub.close();

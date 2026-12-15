@@ -11,6 +11,7 @@
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
     <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore" />
+    <PackageReference Include="QuestPDF" />
     <ProjectReference Include="../CourseManagement.Infrastructure/CourseManagement.Infrastructure.csproj" />
     <ProjectReference Include="../../../shared/EduPlatform.Shared.Contracts/EduPlatform.Shared.Contracts.csproj" />
     <ProjectReference Include="../../../shared/EduPlatform.Shared.Infrastructure/EduPlatform.Shared.Infrastructure.csproj" />

@@ -166,6 +166,26 @@ export function problemText(error: unknown, fallback = 'İşlem tamamlanamadı. 
   if (status === 0) return 'Sunucuya ulaşılamadı. Bağlantınızı kontrol edip yeniden deneyin.';
   return fallback;
 }
+/** Same as problemText, but also parses a JSON error body when HttpClient returned a Blob (e.g. PDF downloads). */
+export async function problemTextAsync(error: unknown, fallback = 'İşlem tamamlanamadı. Bilgileri kontrol edip yeniden deneyin.'): Promise<string> {
+  const err = error as { error?: unknown; status?: number } | null;
+  const body = err?.error;
+  if (body instanceof Blob) {
+    try {
+      const text = typeof body.text === 'function'
+        ? await body.text()
+        : await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result ?? ''));
+            reader.onerror = () => reject(reader.error);
+            reader.readAsText(body);
+          });
+      const parsed = JSON.parse(text) as { code?: string };
+      return problemText({ ...err, error: parsed }, fallback);
+    } catch { /* Non-JSON blob: fall back to status / fallback text. */ }
+  }
+  return problemText(error, fallback);
+}
 
 /** Filters live after the section in the address (#ogrenciler?q=ali&take=25) so a refresh keeps them. */
 export function readHashQuery(): URLSearchParams {

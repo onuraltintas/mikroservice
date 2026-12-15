@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 namespace CourseManagement.API;
 
 public sealed record TeacherEmailInvitationRequest(Guid Id, string? Email, string? DisplayName = null);
+public sealed record TeacherEmailInvitationBulkRequest(IReadOnlyList<TeacherEmailInvitationRequest>? Items);
 public sealed record AcceptTeacherInvitationRequest(string? DisplayName);
 
 /// <summary>
@@ -16,6 +17,20 @@ public sealed record AcceptTeacherInvitationRequest(string? DisplayName);
 /// </summary>
 public static class TeacherInvitationEndpoints
 {
+    private const int MaxBulkItems = 100;
+
+    private enum SendOutcomeStatus
+    {
+        Sent,
+        Renewed,
+        AlreadyAccepted,
+        InvalidEmail,
+        RequestConflict
+    }
+
+    private sealed record SendOutcome(SendOutcomeStatus Status, object? Invitation = null);
+    private sealed record BulkTeacherInvitationRow(int RowIndex, string Email, string Status, object? Invitation);
+
     public static void MapTeacherInvitationEndpoints(this RouteGroupBuilder api, WebApplication app)
     {
         api.MapPost("/workspaces/{workspaceId:guid}/teacher-email-invitations", async (Guid workspaceId, TeacherEmailInvitationRequest request,
@@ -23,31 +38,77 @@ public static class TeacherInvitationEndpoints
         {
             var workspace = await OwnedAsync(db, workspaceId, user, ct);
             if (workspace is null) return Results.NotFound();
-            string? email;
-            try { email = WorkspaceEmailSettings.NormalizeEmail(request.Email); }
-            catch (ArgumentException) { email = null; }
-            if (email is null || request.Id == Guid.Empty) return Results.BadRequest(new { code = "Invitation.InvalidEmail" });
 
-            var now = DateTimeOffset.UtcNow;
-            var existing = await db.TeacherEmailInvitations.SingleOrDefaultAsync(item => item.Id == request.Id, ct);
-            if (existing is not null && (existing.WorkspaceId != workspaceId || existing.Email != email))
-                return Results.Conflict(new { code = "Invitation.RequestConflict" });
-            // A second invitation to the same address renews the open one: new link, new expiry.
-            existing ??= await db.TeacherEmailInvitations.SingleOrDefaultAsync(item => item.WorkspaceId == workspaceId && item.Email == email
-                && item.Status == InvitationStatus.Pending, ct);
-            if (existing is { Status: InvitationStatus.Accepted }) return Results.Conflict(new { code = "Invitation.AlreadyAccepted" });
-            string code;
-            if (existing is null)
+            var outcome = await SendAsync(workspace, request, UserId(user), DateTimeOffset.UtcNow, db, publisher, emailOptions, ct);
+            return outcome.Status switch
             {
-                (existing, code) = TeacherEmailInvitation.Create(request.Id, workspaceId, email, UserId(user), now);
-                db.TeacherEmailInvitations.Add(existing);
+                SendOutcomeStatus.InvalidEmail => Results.BadRequest(new { code = "Invitation.InvalidEmail" }),
+                SendOutcomeStatus.RequestConflict => Results.Conflict(new { code = "Invitation.RequestConflict" }),
+                SendOutcomeStatus.AlreadyAccepted => Results.Conflict(new { code = "Invitation.AlreadyAccepted" }),
+                _ => await SaveAndReturnAsync(db, outcome.Invitation!, ct)
+            };
+        });
+
+        api.MapPost("/workspaces/{workspaceId:guid}/teacher-email-invitations/bulk", async (Guid workspaceId, TeacherEmailInvitationBulkRequest request,
+            ClaimsPrincipal user, CourseManagementDbContext db, IPublishEndpoint publisher, CourseEmailOptions emailOptions, CancellationToken ct) =>
+        {
+            var workspace = await OwnedAsync(db, workspaceId, user, ct);
+            if (workspace is null) return Results.NotFound();
+            var items = request.Items;
+            if (items is null || items.Count is 0 or > MaxBulkItems)
+                return Results.BadRequest(new { code = "Invitation.InvalidBulk" });
+
+            var userId = UserId(user);
+            var now = DateTimeOffset.UtcNow;
+            var seenEmails = new HashSet<string>(StringComparer.Ordinal);
+            var rows = new List<BulkTeacherInvitationRow>(items.Count);
+            int sent = 0, renewed = 0, skipped = 0;
+
+            for (var index = 0; index < items.Count; index++)
+            {
+                var item = items[index];
+                var email = TryNormalizeEmail(item?.Email);
+                if (email is null || item is null || item.Id == Guid.Empty)
+                {
+                    skipped++;
+                    rows.Add(new BulkTeacherInvitationRow(index, email ?? item?.Email?.Trim() ?? string.Empty, "InvalidEmail", null));
+                    continue;
+                }
+                if (!seenEmails.Add(email))
+                {
+                    skipped++;
+                    rows.Add(new BulkTeacherInvitationRow(index, email, "Duplicate", null));
+                    continue;
+                }
+
+                var outcome = await SendAsync(workspace, item, userId, now, db, publisher, emailOptions, ct);
+                switch (outcome.Status)
+                {
+                    case SendOutcomeStatus.Sent:
+                        sent++;
+                        rows.Add(new BulkTeacherInvitationRow(index, email, "Sent", outcome.Invitation));
+                        break;
+                    case SendOutcomeStatus.Renewed:
+                        renewed++;
+                        rows.Add(new BulkTeacherInvitationRow(index, email, "Renewed", outcome.Invitation));
+                        break;
+                    case SendOutcomeStatus.AlreadyAccepted:
+                        skipped++;
+                        rows.Add(new BulkTeacherInvitationRow(index, email, "AlreadyAccepted", null));
+                        break;
+                    case SendOutcomeStatus.RequestConflict:
+                        skipped++;
+                        rows.Add(new BulkTeacherInvitationRow(index, email, "RequestConflict", null));
+                        break;
+                    default:
+                        skipped++;
+                        rows.Add(new BulkTeacherInvitationRow(index, email, "InvalidEmail", null));
+                        break;
+                }
             }
-            else code = existing.Renew(now);
-            if (request.DisplayName is not null) existing.SetDisplayName(request.DisplayName);
-            await publisher.Publish(InvitationEmail(emailOptions, workspace.Name, email, code), ct);
-            db.AuditEntries.Add(WorkspaceAuditEntry.Create(workspaceId, UserId(user), existing.Id, "TeacherInvitation.Sent"));
-            await db.SaveChangesAsync(ct);
-            return Results.Ok(View(existing, now));
+
+            if (sent + renewed > 0) await db.SaveChangesAsync(ct);
+            return Results.Ok(new { sent, renewed, skipped, rows });
         });
 
         api.MapGet("/workspaces/{workspaceId:guid}/teacher-email-invitations", async (Guid workspaceId, ClaimsPrincipal user,
@@ -121,6 +182,57 @@ public static class TeacherInvitationEndpoints
             var status = row.Status == InvitationStatus.Pending && row.ExpiresAt <= DateTimeOffset.UtcNow ? "Expired" : row.Status.ToString();
             return Results.Ok(new { workspaceName = row.Name, email = row.Email, status, expiresAt = row.ExpiresAt });
         }).AllowAnonymous();
+    }
+
+    private static async Task<IResult> SaveAndReturnAsync(CourseManagementDbContext db, object invitation, CancellationToken ct)
+    {
+        await db.SaveChangesAsync(ct);
+        return Results.Ok(invitation);
+    }
+
+    private static async Task<SendOutcome> SendAsync(Workspace workspace, TeacherEmailInvitationRequest request, Guid userId,
+        DateTimeOffset now, CourseManagementDbContext db, IPublishEndpoint publisher, CourseEmailOptions emailOptions, CancellationToken ct)
+    {
+        var email = TryNormalizeEmail(request.Email);
+        if (email is null || request.Id == Guid.Empty)
+            return new SendOutcome(SendOutcomeStatus.InvalidEmail);
+
+        var existing = await db.TeacherEmailInvitations.FindAsync([request.Id], ct);
+        if (existing is not null && (existing.WorkspaceId != workspace.Id || existing.Email != email))
+            return new SendOutcome(SendOutcomeStatus.RequestConflict);
+
+        // A second invitation to the same address renews the open one: new link, new expiry.
+        existing ??= await db.TeacherEmailInvitations.SingleOrDefaultAsync(item => item.WorkspaceId == workspace.Id && item.Email == email
+            && item.Status == InvitationStatus.Pending, ct);
+        // As before: only the same request id pointing at an accepted invitation is refused. A teacher who left (or was
+        // removed) can be invited again with a new request.
+        if (existing is { Status: InvitationStatus.Accepted })
+            return new SendOutcome(SendOutcomeStatus.AlreadyAccepted);
+
+        string code;
+        SendOutcomeStatus status;
+        if (existing is null)
+        {
+            (existing, code) = TeacherEmailInvitation.Create(request.Id, workspace.Id, email, userId, now);
+            db.TeacherEmailInvitations.Add(existing);
+            status = SendOutcomeStatus.Sent;
+        }
+        else
+        {
+            code = existing.Renew(now);
+            status = SendOutcomeStatus.Renewed;
+        }
+
+        if (request.DisplayName is not null) existing.SetDisplayName(request.DisplayName);
+        await publisher.Publish(InvitationEmail(emailOptions, workspace.Name, email, code), ct);
+        db.AuditEntries.Add(WorkspaceAuditEntry.Create(workspace.Id, userId, existing.Id, "TeacherInvitation.Sent"));
+        return new SendOutcome(status, View(existing, now));
+    }
+
+    private static string? TryNormalizeEmail(string? raw)
+    {
+        try { return WorkspaceEmailSettings.NormalizeEmail(raw); }
+        catch (ArgumentException) { return null; }
     }
 
     public static CourseManagementOwnerEmailRequestedV1 InvitationEmail(CourseEmailOptions options, string workspaceName, string email, string code) => new(

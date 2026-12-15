@@ -57,6 +57,7 @@ export const PROBLEM_TEXTS: Record<string, string> = {
   'Invitation.AccountNotFound': 'Bu e-postayla bir hesap yok. Öğretmen önce hesap açmalı.',
   'Invitation.AlreadyPending': 'Bu kişiye gönderilmiş bir davet zaten bekliyor.',
   'Invitation.AlreadyAccepted': 'Bu davet zaten kabul edilmiş.',
+  'Invitation.InvalidBulk': 'Dosyada gönderilecek öğretmen yok ya da 100\'den fazla satır var.',
   'Invitation.InvalidEmail': 'E-posta adresini kontrol edin.',
   'Invitation.InvalidTarget': 'Davet edilecek kişiyi kontrol edin.',
   'Invitation.NotAvailable': 'Bu davet artık geçerli değil.',
@@ -101,7 +102,8 @@ export const PROBLEM_TEXTS: Record<string, string> = {
   // Students and guardians
   'Student.ActiveLimitReached': 'Planınızın öğrenci sınırına ulaştınız.',
   'Student.Archived': 'Öğrenci arşivde; önce arşivden çıkarın.',
-  'Student.InvalidTeacher': 'Seçilen öğretmen bu kurumda değil ya da daveti geçersiz.',
+  'Student.InvalidGroup': 'Bu gruba öğrenci ekleyemezsiniz; kendi gruplarınızdan birini seçin.',
+  'Student.InvalidTeacher': 'Seçilen birebir öğretmen bu kurumda değil.',
   'Student.InvalidInput': 'Öğrenci bilgilerini kontrol edin; ad gerekli, e-posta ve telefon doğru yazılmalı.',
   'Student.InvalidPage': 'Sayfa bilgisi hatalı; sayfayı yenileyin.',
   'Student.InvalidSearch': 'Arama metnini kısaltın.',
@@ -128,6 +130,7 @@ export const PROBLEM_TEXTS: Record<string, string> = {
   'StudentImport.PreviewChanged': 'Dosya önizlemeden sonra değişti. Dosyayı yeniden seçin.',
   'StudentImport.PreviewRequired': 'Önce dosyayı seçip önizlemeyi görün.',
   'StudentImport.ResolveRows': 'Hatalı satırları düzeltin ya da çıkarın.',
+  'StudentImport.InvalidGroup': 'Seçtiğiniz grup sizin değil; kendi gruplarınızdan birini seçin.',
 
   // Finance
   'FeeAgreement.ActiveAgreementExists': 'Bu öğrencinin bu kurs için açık bir ücret anlaşması var.',
@@ -178,5 +181,10 @@ export const PROBLEM_TEXTS: Record<string, string> = {
   'SubscriptionAudit.InvalidPagination': 'Sayfa bilgisi hatalı; sayfayı yenileyin.',
   'SupportAccess.InvalidRange': 'Tarih aralığı hatalı.',
   'SupportAccess.LessonCharged': 'Ücreti işlenmiş ders destek ekibince değiştirilemez.',
-  'Auth.MfaRequired': 'Bu işlem için iki adımlı doğrulama gerekli.'
+  'Auth.MfaRequired': 'Bu işlem için iki adımlı doğrulama gerekli.',
+
+  // PDF documents
+  'Pdf.TooManyRows': 'Rapor PDF için çok uzun (en çok 5.000 satır). Excel olarak indirin.',
+  'Pdf.TooManyColumns': 'Rapor PDF için çok geniş. Excel olarak indirin.',
+  'Pdf.InvalidDocument': 'PDF hazırlanamadı.'
 };
