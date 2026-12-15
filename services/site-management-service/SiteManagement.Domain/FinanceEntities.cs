@@ -51,7 +51,9 @@ public enum BankLineMatchStatus
     Unmatched = 1,
     Suggested = 2,
     Applied = 3,
-    Ignored = 4
+    Ignored = 4,
+    /// <summary>The money is already in the books (entered by hand or imported); the line only points at that entry.</summary>
+    AlreadyRecorded = 5
 }
 
 public sealed class FinancialAccount

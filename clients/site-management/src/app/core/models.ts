@@ -13,7 +13,7 @@ export enum AccountType { Cash = 1, Bank = 2 }
 export enum AllocationOrder { LateFeeFirst = 1, PrincipalFirst = 2 }
 export enum MidMonthMoveRule { PeriodStart = 1, ProratedByDays = 2 }
 export enum BankLineDirection { In = 1, Out = 2 }
-export enum BankLineMatchStatus { Unmatched = 1, Suggested = 2, Applied = 3, Ignored = 4 }
+export enum BankLineMatchStatus { Unmatched = 1, Suggested = 2, Applied = 3, Ignored = 4, AlreadyRecorded = 5 }
 export enum BroadcastTarget { Everyone = 1, Blocks = 2, Units = 3, Debtors = 4, Owners = 5, Tenants = 6, Staff = 7 }
 export enum BudgetLineKind { Income = 1, Expense = 2 }
 export enum PaymentIntentStatus { Pending = 1, Succeeded = 2, Failed = 3, Cancelled = 4, Refunded = 5 }
@@ -118,8 +118,12 @@ export interface StatementLine {
   counterpartyName?: string | null; counterpartyIban?: string | null; matchStatus: BankLineMatchStatus; matchScore: number; suggestedUnitId?: string | null;
   suggestedUnitLabel?: string | null; matchedNoticeId?: string | null; suggestedExpenseCategory?: string | null; appliedLedgerEntryId?: string | null;
 }
-export interface StatementImport { importId: string; newLines: number; skippedDuplicates: number; autoApplied: number; lines: StatementLine[]; }
-export interface StatementDecision { lineId: string; targetUnitId?: string | null; expenseCategory?: string | null; ignore: boolean; saveAsRule: boolean; }
+export interface StatementImport {
+  importId: string; newLines: number; skippedDuplicates: number; autoApplied: number; lines: StatementLine[];
+  skippedBeforeCutoff: number; cutoff?: string | null; gapWarning?: string | null; alreadyRecorded: number;
+}
+export interface StatementStatus { financialAccountId: string; lastStatementDate?: string | null; }
+export interface StatementDecision { lineId: string; targetUnitId?: string | null; expenseCategory?: string | null; ignore: boolean; saveAsRule: boolean; force?: boolean; }
 export interface CardSettings {
   providerKey: string; isEnabled: boolean; testMode: boolean; merchantIdOrApiKey?: string | null; hasSecret: boolean; hasSalt: boolean;
   commissionPercent: number; passCommissionToResident: boolean; minAmountMinorUnits: number; settlementAccountId?: string | null; updatedAtUtc?: string | null;

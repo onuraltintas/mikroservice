@@ -12,16 +12,27 @@ namespace SiteManagement.Application;
 /// </summary>
 public static class BankStatementCsvParser
 {
+    /// <summary>A category from the expense list of the web panel (Elektrik, Su, Doğalgaz…); "Diğer" when nothing fits.</summary>
     public static string SuggestExpenseCategory(string description, string? counterparty)
     {
-        var text = $"{description} {counterparty}".ToUpperInvariant();
-        if (text.Contains("ELEKTRİK") || text.Contains("ELEKTRIK") || text.Contains("BEDAŞ") || text.Contains("ENERJİ")) return "Elektrik";
-        if (text.Contains("İSKİ") || text.Contains("ASKİ") || text.Contains("SU FATURA")) return "Su";
-        if (text.Contains("DOĞALGAZ") || text.Contains("DOGALGAZ") || text.Contains("İGDAŞ")) return "Doğalgaz";
-        if (text.Contains("ASANSÖR") || text.Contains("ASANSOR")) return "Asansör Bakımı";
-        if (text.Contains("TEMİZLİK") || text.Contains("TEMIZLIK")) return "Temizlik";
-        if (text.Contains("GÜVENLİK") || text.Contains("GUVENLIK")) return "Güvenlik";
-        if (text.Contains("BAHÇE") || text.Contains("PEYZAJ")) return "Bahçe & Peyzaj";
-        return "Genel Gider";
+        var text = " " + Fold($"{description} {counterparty}") + " ";
+        bool Has(params string[] words) => words.Any(w => text.Contains(w, StringComparison.Ordinal));
+        bool Word(string word) => System.Text.RegularExpressions.Regex.IsMatch(text, $@"\b{word}\b");
+        if (Word("SGK") || Has("SOSYAL GUVENLIK")) return "SGK";
+        if (Has("ASANSOR")) return "Asansör bakım";
+        if (Has("ELEKTRIK", "ENERJI", "BEDAS", "CAMLIBEL")) return "Elektrik";
+        if (Has("DOGALGAZ", "DOGAL GAZ", "IGDAS") || Word("GAZ")) return "Doğalgaz";
+        if (Word("ISKI") || Word("ASKI") || Has(" SU FATURA", " SU TAHSILAT", " SU IDARESI")) return "Su";
+        if (Has("TEMIZLIK")) return "Temizlik";
+        if (Has("GUVENLIK")) return "Güvenlik";
+        if (Has("BAHCE", "PEYZAJ")) return "Bahçe";
+        if (Word("MAAS") || Has("MAAS ", "PERSONEL UCRET")) return "Personel maaş";
+        if (Has("SIGORTA")) return "Sigorta";
+        if (Has("MASRAF", "KOMISYON", "BSMV", "HESAP ISLETIM")) return "Banka masrafı";
+        return "Diğer";
     }
+
+    private static string Fold(string value) => value.ToUpperInvariant()
+        .Replace('İ', 'I').Replace('Ş', 'S').Replace('Ğ', 'G').Replace('Ü', 'U').Replace('Ö', 'O').Replace('Ç', 'C').Replace('ı', 'I')
+        .Replace("I\u0307", "I");
 }

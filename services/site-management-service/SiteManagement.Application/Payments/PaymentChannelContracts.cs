@@ -32,8 +32,13 @@ public sealed record StatementLineDto(
     string? SuggestedUnitLabel, Guid? MatchedNoticeId, string? SuggestedExpenseCategory, Guid? AppliedLedgerEntryId);
 
 public sealed record StatementImportResultDto(
-    Guid ImportId, int NewLines, int SkippedDuplicates, int AutoApplied, IReadOnlyList<StatementLineDto> Lines);
+    Guid ImportId, int NewLines, int SkippedDuplicates, int AutoApplied, IReadOnlyList<StatementLineDto> Lines,
+    int SkippedBeforeCutoff = 0, DateOnly? Cutoff = null, string? GapWarning = null, int AlreadyRecorded = 0);
 
-public sealed record StatementLineDecision(Guid LineId, Guid? TargetUnitId, string? ExpenseCategory, bool Ignore, bool SaveAsRule);
+/// <summary>The last day already read from this account's statements; lines before it are not taken again.</summary>
+public sealed record StatementStatusDto(Guid FinancialAccountId, DateOnly? LastStatementDate);
+
+/// <summary><paramref name="Force"/>: record a line marked as already recorded anyway.</summary>
+public sealed record StatementLineDecision(Guid LineId, Guid? TargetUnitId, string? ExpenseCategory, bool Ignore, bool SaveAsRule, bool Force = false);
 
 public sealed record StatementApplyResultDto(int Payments, int Expenses, int LinkedToNotices, int Ignored, int RulesSaved);

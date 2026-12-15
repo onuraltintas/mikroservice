@@ -136,9 +136,13 @@ export class ApiService {
   noticeReceiptUrl(id: string) { return this.p(`/payment-notices/${id}/receipt`); }
   approveNotice(id: string) { return this.http.post<M.PaymentNotice>(this.p(`/payment-notices/${id}/approve`), {}); }
   rejectNotice(id: string, reason: string) { return this.http.post<M.PaymentNotice>(this.p(`/payment-notices/${id}/reject`), { reason }); }
-  uploadStatement(accountId: string, file: File) {
+  uploadStatement(accountId: string, file: File, notBefore?: string | null) {
     const f = new FormData(); f.append('file', file); f.append('financialAccountId', accountId);
+    if (notBefore) f.append('notBefore', notBefore);
     return this.http.post<M.StatementImport>(this.p('/bank-statements/upload'), f);
+  }
+  statementStatus(accountId: string): Observable<M.StatementStatus> {
+    return this.http.get<M.StatementStatus>(this.p('/bank-statements/status'), { params: { financialAccountId: accountId } });
   }
   statementLines(importId: string): Observable<M.StatementLine[]> { return this.http.get<M.StatementLine[]>(this.p(`/bank-statements/${importId}/lines`)); }
   applyStatement(importId: string, decisions: M.StatementDecision[]) { return this.http.post<{ payments: number; expenses: number; linkedToNotices: number; ignored: number; rulesSaved: number }>(this.p(`/bank-statements/${importId}/apply`), { decisions }); }

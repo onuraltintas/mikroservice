@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Claims;
 using System.Text;
 using SiteManagement.API.Security;
@@ -79,17 +80,26 @@ public static class PaymentChannelEndpoints
 
         // ---- Statements (Excel, CSV, MT940) ----
         managers.MapPost("/bank-statements/upload", async (Guid propertyId, IFormFile file, [Microsoft.AspNetCore.Mvc.FromForm] Guid financialAccountId,
-            ClaimsPrincipal user, PaymentChannelOperations ops, CancellationToken ct) =>
+            [Microsoft.AspNetCore.Mvc.FromForm] string? notBefore, ClaimsPrincipal user, PaymentChannelOperations ops, CancellationToken ct) =>
         {
             if (file.Length == 0 || file.Length > 10 * 1024 * 1024)
                 return Results.BadRequest(new { code = "Statement.Size", message = "Ekstre 10 MB'tan küçük olmalıdır." });
+            DateOnly? since = null;
+            if (!string.IsNullOrWhiteSpace(notBefore))
+            {
+                if (!DateOnly.TryParseExact(notBefore, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day))
+                    return Results.BadRequest(new { code = "Statement.NotBefore", message = "Başlangıç tarihi okunamadı." });
+                since = day;
+            }
             await using var ms = new MemoryStream();
             await file.CopyToAsync(ms, ct);
-            return Results.Ok(await ops.ImportStatementAsync(propertyId, financialAccountId, file.FileName, ms.ToArray(), UserId(user), ct));
+            return Results.Ok(await ops.ImportStatementAsync(propertyId, financialAccountId, file.FileName, ms.ToArray(), UserId(user), ct, since));
         }).DisableAntiforgery();
+        readers.MapGet("/bank-statements/status", async (Guid propertyId, Guid financialAccountId, PaymentChannelOperations ops, CancellationToken ct) =>
+            Results.Ok(await ops.GetStatementStatusAsync(propertyId, financialAccountId, ct)));
         managers.MapPost("/bank-statements/import", async (Guid propertyId, TextStatementPayload payload, ClaimsPrincipal user, PaymentChannelOperations ops, CancellationToken ct) =>
             Results.Ok(await ops.ImportStatementAsync(propertyId, payload.FinancialAccountId, payload.SourceFileName ?? "ekstre.csv",
-                Encoding.UTF8.GetBytes(payload.Content ?? ""), UserId(user), ct)));
+                Encoding.UTF8.GetBytes(payload.Content ?? ""), UserId(user), ct, payload.NotBefore)));
         readers.MapGet("/bank-statements/{importId:guid}/lines", async (Guid propertyId, Guid importId, PaymentChannelOperations ops, CancellationToken ct) =>
             Results.Ok(await ops.GetLinesAsync(propertyId, importId, ct)));
         managers.MapPost("/bank-statements/{importId:guid}/apply", async (Guid propertyId, Guid importId, ApplyPayload payload, ClaimsPrincipal user,
@@ -99,6 +109,6 @@ public static class PaymentChannelEndpoints
 
     private static Guid UserId(ClaimsPrincipal user) => Guid.TryParse(user.FindFirstValue("sub"), out var id) ? id : Guid.Empty;
 
-    public sealed record TextStatementPayload(Guid FinancialAccountId, string? SourceFileName, string? Content);
+    public sealed record TextStatementPayload(Guid FinancialAccountId, string? SourceFileName, string? Content, DateOnly? NotBefore = null);
     public sealed record ApplyPayload(IReadOnlyList<StatementLineDecision>? Decisions);
 }
