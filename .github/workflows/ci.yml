@@ -791,8 +791,59 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      # 15.12.2026: the NDK and the Gradle distribution were downloaded on every run, and a broken download failed the
+      # job twice in one day (and with it every production image). Both are cached now, and the NDK is fetched with retries.
+      - name: Android NDK version
+        id: ndk
+        run: |
+          root="${FLUTTER_ROOT:-$(dirname "$(dirname "$(readlink -f "$(command -v flutter)")")")}"
+          version=$(grep -hoE 'val ndkVersion: String = "[0-9.]+"' "$root/packages/flutter_tools/gradle/src/main/kotlin/FlutterExtension.kt" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
+          test -n "$version" || { echo "::error::Flutter's NDK version was not found"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "sdk=$ANDROID_HOME" >> "$GITHUB_OUTPUT"
+          echo "NDK $version"
+
+      - name: Cache Android NDK
+        id: ndk-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.ndk.outputs.sdk }}/ndk/${{ steps.ndk.outputs.version }}
+          key: android-ndk-${{ runner.os }}-${{ steps.ndk.outputs.version }}
+
+      - name: Install Android NDK
+        if: steps.ndk-cache.outputs.cache-hit != 'true'
+        run: |
+          # "yes" ends with SIGPIPE when sdkmanager stops reading; with pipefail that would fail a good install.
+          set +o pipefail
+          ndk="$ANDROID_HOME/ndk/${{ steps.ndk.outputs.version }}"
+          test -f "$ndk/source.properties" && { echo "NDK already on the runner"; exit 0; }
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$sdkmanager" || sdkmanager="$(command -v sdkmanager)"
+          for attempt in 1 2 3; do
+            rm -rf "$ndk"
+            if yes | "$sdkmanager" --install "ndk;${{ steps.ndk.outputs.version }}" > /dev/null && test -f "$ndk/source.properties"; then
+              echo "NDK installed (attempt $attempt)"; exit 0
+            fi
+            echo "::warning::NDK download failed (attempt $attempt)"; sleep $((attempt * 20))
+          done
+          exit 1
+
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('clients/site-management-mobile/android/**/*.gradle*', 'clients/site-management-mobile/android/gradle/wrapper/gradle-wrapper.properties', 'clients/site-management-mobile/pubspec.lock') }}
+          restore-keys: gradle-${{ runner.os }}-
+
+      # A download inside Gradle can still break; one more try costs little and a real compile error fails both.
       - name: Android build
-        run: flutter build apk --debug
+        run: |
+          flutter build apk --debug && exit 0
+          echo "::warning::Android build failed once; trying again"
+          sleep 20
+          flutter build apk --debug
 
   course-management-messaging-integration:
     name: Course Management RabbitMQ and PostgreSQL integration
