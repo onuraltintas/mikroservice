@@ -37,7 +37,7 @@ const EMAIL_KINDS = [
   { kind: 'PaymentReceived', value: 7, label: 'Ödeme alındı', hint: 'Ödeme kaydedilince' }
 ];
 
-interface FeePlan { model: number; amount: number | null; count: number; firstDue: string; unit: number; sessions: number; expiresOn: string; courseId: string; }
+interface FeePlan { model: number; amount: number | null; count: number; firstDue: string; unit: number; sessions: number; expiresOn: string; courseId: string; description: string; }
 interface SchedulePlan { days: boolean[]; time: string; duration: number; roomId: string; endsOn: string; }
 
 /**
@@ -460,7 +460,7 @@ export class SetupWizardComponent implements OnInit {
 
   readonly steps = STEPS;
   readonly kinds = KINDS;
-  readonly models = FEE_MODELS;
+  readonly models = FEE_MODELS.filter(m => m.value !== 5);
   readonly amounts = AMOUNTS;
   /** Room sizes and group names follow the institution kind (15.12.2026: small rooms and age groups for arts). */
   get capacities(): number[] { return capacitiesFor(this.profileKind); }
@@ -715,7 +715,7 @@ export class SetupWizardComponent implements OnInit {
   feeOf(key: string): FeePlan {
     let fee = this.fees.get(key);
     if (!fee) {
-      fee = { model: key.startsWith('s:') ? 3 : 2, amount: null, count: 9, firstDue: this.today(), unit: 1, sessions: 8, expiresOn: '', courseId: '' };
+      fee = { model: key.startsWith('s:') ? 3 : 2, amount: null, count: 9, firstDue: this.today(), unit: 1, sessions: 8, expiresOn: '', courseId: '', description: '' };
       this.fees.set(key, fee);
     }
     return fee;

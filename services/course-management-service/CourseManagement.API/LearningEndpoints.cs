@@ -39,7 +39,7 @@ public static class LearningEndpoints
                 .Select(student => new { student.Id, student.UserId, student.DisplayName,
                     Email = isOwner || student.CreatedByUserId == viewer ? student.Email : null,
                     PhoneNumber = isOwner || student.CreatedByUserId == viewer ? student.PhoneNumber : null,
-                    student.IsActive, student.EmailsMuted, createdByMe = student.CreatedByUserId == viewer }).ToListAsync(ct));
+                    student.IsActive, student.EmailsMuted, createdByMe = student.CreatedByUserId == viewer, student.BirthDate, student.IsTrial }).ToListAsync(ct));
         });
 
         // The owner, or since 15.12.2026 a teacher: the teacher's student goes into one of his groups or becomes his
@@ -52,6 +52,8 @@ public static class LearningEndpoints
             if (request.Id == Guid.Empty || string.IsNullOrWhiteSpace(request.DisplayName)
                 || request.DisplayName.Trim().Length > 200 || request.Email?.Trim().Length > 320 || request.PhoneNumber?.Trim().Length > 40)
                 return Results.BadRequest(new { code = "Student.InvalidInput" });
+            if (!StudentRecord.IsValidBirthDate(request.BirthDate, DateTimeOffset.UtcNow))
+                return Results.BadRequest(new { code = "Student.InvalidBirthDate" });
             if (request.GroupId is Guid requestedGroup && !await db.Groups.AnyAsync(group => group.Id == requestedGroup
                     && group.WorkspaceId == workspaceId && group.ArchivedAt == null && (isOwner || group.TeacherUserId == userId), ct))
                 return Results.BadRequest(new { code = "Student.InvalidGroup" });
@@ -67,7 +69,8 @@ public static class LearningEndpoints
             if (!await WorkspaceStudentCapacity.CanAddAsync(db, billing, workspaceId, 1, ct))
                 return Results.Conflict(new { code = "Student.ActiveLimitReached" });
             var now = DateTimeOffset.UtcNow;
-            var student = StudentRecord.Create(request.Id, workspaceId, request.DisplayName, request.Email, request.PhoneNumber, now, userId);
+            var student = StudentRecord.Create(request.Id, workspaceId, request.DisplayName, request.Email, request.PhoneNumber, now, userId,
+                request.BirthDate, request.IsTrial);
             if (oneToOneTeacher is not null) student.SetOneToOneTeacher(oneToOneTeacher);
             db.Students.Add(student);
             AddAudit(db, workspaceId, userId, student.Id, "Student.Created");
@@ -149,7 +152,9 @@ public static class LearningEndpoints
             {
                 var studentId = ImportedStudentId(currentPreview.PreviewId, row.RowNumber);
                 var resolved = currentAssignments.Resolve(sourceRows[row.RowNumber]);
-                var student = StudentRecord.Create(studentId, workspaceId, row.DisplayName, row.Email, row.PhoneNumber, now, userId);
+                var source = sourceRows[row.RowNumber];
+                var student = StudentRecord.Create(studentId, workspaceId, row.DisplayName, row.Email, row.PhoneNumber, now, userId,
+                    source.BirthDate, source.IsTrial);
                 if (actor.IsOwner && resolved.TeacherUserId is Guid teacher) student.SetOneToOneTeacher(teacher);
                 db.Students.Add(student);
                 AddAudit(db, workspaceId, userId, student.Id, "Student.Imported");
@@ -256,6 +261,8 @@ public static class LearningEndpoints
             if (string.IsNullOrWhiteSpace(request.DisplayName) || request.DisplayName.Trim().Length > 200
                 || request.Email?.Trim().Length > 320 || request.PhoneNumber?.Trim().Length > 40)
                 return Results.BadRequest(new { code = "Student.InvalidInput" });
+            if (!StudentRecord.IsValidBirthDate(request.BirthDate, DateTimeOffset.UtcNow))
+                return Results.BadRequest(new { code = "Student.InvalidBirthDate" });
             var student = await db.Students.SingleOrDefaultAsync(item => item.Id == studentId && item.WorkspaceId == workspaceId, ct);
             if (student is null) return Results.NotFound();
             // A teacher corrects the name and contact of a student he added himself (15.12.2026); archiving stays the owner's.
@@ -277,6 +284,13 @@ public static class LearningEndpoints
             }
 
             student.Update(request.DisplayName, request.Email, request.PhoneNumber);
+            // 15.12.2026: a missing birth date keeps the one on file unless ClearBirthDate; a missing IsTrial keeps the state.
+            if (request.BirthDate is not null || request.ClearBirthDate) student.SetBirthDate(request.BirthDate, DateTimeOffset.UtcNow);
+            if (request.IsTrial is bool trial && trial != student.IsTrial)
+            {
+                student.SetTrial(trial);
+                AddAudit(db, workspaceId, userId, student.Id, trial ? "Student.MarkedTrial" : "Student.Enrolled");
+            }
             if (!request.IsActive && student.IsActive)
             {
                 student.SetActive(false);
@@ -2174,7 +2188,8 @@ public static class LearningEndpoints
             }
             rows.Add(new StudentCsvImportPreviewRow(row.RowNumber, "Ready", row.DisplayName, row.Email, row.PhoneNumber, null,
                 resolved.GroupName, resolved.TeacherName, resolved.GuardianName,
-                resolved.Relationship is { } relationship ? StudentImportAssignments.RelationshipLabel(relationship) : null));
+                resolved.Relationship is { } relationship ? StudentImportAssignments.RelationshipLabel(relationship) : null,
+                row.BirthDate, row.IsTrial));
         }
 
         return new StudentCsvImportPreviewResponse(previewId,
@@ -2192,7 +2207,8 @@ public static class LearningEndpoints
         .Where(student => student.WorkspaceId == workspaceId && student.IsActive && student.UserId != null
             && studentIds.Contains(student.Id))
         .Select(student => student.UserId!.Value).Distinct().ToArrayAsync(ct);
-    private static object StudentView(StudentRecord student) => new { student.Id, student.UserId, student.DisplayName, student.Email, student.PhoneNumber, student.IsActive };
+    private static object StudentView(StudentRecord student) => new { student.Id, student.UserId, student.DisplayName, student.Email, student.PhoneNumber, student.IsActive,
+        student.BirthDate, student.IsTrial };
     private static void AddAudit(CourseManagementDbContext db, Guid workspaceId, Guid actorId, Guid targetId, string action) =>
         db.AuditEntries.Add(WorkspaceAuditEntry.Create(workspaceId, actorId, targetId, action));
 
@@ -2207,14 +2223,15 @@ public static class LearningEndpoints
 /// may name one of his groups or himself; without a group his student becomes his one-to-one student.
 /// </summary>
 public sealed record CreateStudentRequest(Guid Id, string DisplayName, string? Email, string? PhoneNumber,
-    Guid? GroupId = null, Guid? OneToOneTeacherUserId = null);
+    Guid? GroupId = null, Guid? OneToOneTeacherUserId = null, DateOnly? BirthDate = null, bool IsTrial = false);
 public sealed record PreviewStudentCsvRequest(string? Csv);
 /// <summary><paramref name="GroupId"/>: the imported students join this group too (23.11.2026); null keeps them unplaced.
 /// A row's own group cell (15.12.2026) wins over it.</summary>
 public sealed record CommitStudentCsvRequest(string? PreviewId, string? Csv, Guid? GroupId = null);
 /// <summary>The trailing fields show what a ready row's group, teacher and guardian cells resolved to (15.12.2026).</summary>
 public sealed record StudentCsvImportPreviewRow(int RowNumber, string Status, string DisplayName, string? Email, string? PhoneNumber, string? Error,
-    string? GroupName = null, string? TeacherName = null, string? GuardianName = null, string? Relationship = null);
+    string? GroupName = null, string? TeacherName = null, string? GuardianName = null, string? Relationship = null,
+    DateOnly? BirthDate = null, bool IsTrial = false);
 public sealed record StudentCsvImportPreviewResponse(string PreviewId, int ReadyCount, int ImportedCount, int InvalidCount,
     int DuplicateCount, IReadOnlyList<StudentCsvImportPreviewRow> Rows);
 public sealed record StudentCsvImportCommitResponse(string PreviewId, int CreatedCount, int AlreadyImportedCount, int JoinedGroupCount = 0,
@@ -2228,7 +2245,10 @@ public sealed record LegacyStudentImportPreviewResponse(string PreviewId, string
     int ReadyCount, int ImportedCount, int InvalidCount, int ConflictCount, int DuplicateCount,
     IReadOnlyList<LegacyStudentImportPreviewRow> Rows);
 public sealed record LegacyStudentImportCommitResponse(string PreviewId, int CreatedCount, int AlreadyImportedCount);
-public sealed record UpdateStudentRequest(string DisplayName, string? Email, string? PhoneNumber, bool IsActive);
+/// <summary>15.12.2026: <paramref name="BirthDate"/> null keeps the date on file unless <paramref name="ClearBirthDate"/>;
+/// <paramref name="IsTrial"/> null keeps the trial state (older callers send neither).</summary>
+public sealed record UpdateStudentRequest(string DisplayName, string? Email, string? PhoneNumber, bool IsActive,
+    DateOnly? BirthDate = null, bool ClearBirthDate = false, bool? IsTrial = null);
 public sealed record UpdateGuardianContactRequest(string DisplayName, string? Email, string? PhoneNumber);
 public sealed record LinkGuardianRequest(Guid GuardianId, string? DisplayName, string? Email, string? PhoneNumber, GuardianRelationship Relationship);
 public sealed record CreateCourseRequest(Guid Id, string Name, string Subject);

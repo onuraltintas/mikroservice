@@ -2,16 +2,10 @@ import { Component, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CourseInstallment, CourseManagementService, CourseFinanceSummary, CourseFinanceWorkspaceReport } from '../../course-management.service';
 import { CoursePanelApi, PanelInstallmentRow, PanelPaymentRow, PanelStudentRow } from '../panel-api.service';
-import { createFeeAgreementWithInstallments } from '../fee-agreements';
+import { FEE_MODELS, createFeeAgreementWithInstallments } from '../fee-agreements';
 import { CoursePanelState, formatDate, formatDateTime, formatMoney, problemText, readHashQuery, sameStudentName, writeHashQuery } from '../panel-state';
 
 type Tab = 'debts' | 'payments';
-const MODELS = [
-  { value: 1, label: 'Dönemlik, taksitli', hint: 'Toplam ücret, eşit taksitlere bölünür.' },
-  { value: 2, label: 'Aylık sabit', hint: 'Her ay aynı tutar; seçtiğiniz ay sayısı kadar taksit açılır.' },
-  { value: 3, label: 'Ders ya da saat başı', hint: 'Ders tamamlandıkça borç yazılır; yoklamada "gelmedi" olsa da yazılır.' },
-  { value: 4, label: 'Ders paketi', hint: 'Belirli sayıda ders hakkı; her tamamlanan ders bir hak düşer.' }
-] as const;
 
 /** Tahsilat: debts and payments with filters and pages, taking a payment and setting up a student's fee. Owner only. */
 @Component({
@@ -192,7 +186,7 @@ const MODELS = [
               @for (course of state.courses(); track course.id) { <option [value]="course.id">{{ course.name }}</option> }</select></label>
             <label class="field">Ücret türü<select [(ngModel)]="form.model">@for (model of models; track model.value) { <option [ngValue]="model.value">{{ model.label }}</option> }</select>
               <span class="hint">{{ modelHint(form.model) }}</span></label>
-            <label class="field">{{ form.model === 1 ? 'Toplam tutar (TL)' : form.model === 2 ? 'Aylık tutar (TL)' : form.model === 3 ? 'Birim ücret (TL)' : 'Paket tutarı (TL)' }}
+            <label class="field">{{ form.model === 1 ? 'Toplam tutar (TL)' : form.model === 2 ? 'Aylık tutar (TL)' : form.model === 3 ? 'Birim ücret (TL)' : form.model === 4 ? 'Paket tutarı (TL)' : 'Tutar (TL)' }}
               <input type="number" min="0.01" step="0.01" [(ngModel)]="form.amount"></label>
             @if (form.model === 1 || form.model === 2) {
               <label class="field">{{ form.model === 1 ? 'Taksit sayısı' : 'Kaç ay' }}<input type="number" min="1" max="24" [(ngModel)]="form.count"></label>
@@ -205,6 +199,10 @@ const MODELS = [
               <label class="field">Ders sayısı<input type="number" min="1" max="500" [(ngModel)]="form.sessions"></label>
               <label class="field">Son kullanım<input type="date" [(ngModel)]="form.expiresOn"></label>
               <label class="field">Ödeme günü<input type="date" [(ngModel)]="form.firstDue"></label>
+            }
+            @if (form.model === 5) {
+              <label class="field">Ne için?<input [(ngModel)]="form.description" maxlength="120" placeholder="Kostüm, kitap, enstrüman kirası…"></label>
+              <label class="field">Son ödeme günü<input type="date" [(ngModel)]="form.firstDue"></label>
             }
           </div>
           @if ((form.model === 3 || form.model === 4) && form.studentId && form.courseId && !inCourseGroup(form.studentId, form.courseId)) {
@@ -226,7 +224,7 @@ export class FinanceSectionComponent {
   readonly state = inject(CoursePanelState);
   private readonly api = inject(CoursePanelApi);
   private readonly service = inject(CourseManagementService);
-  readonly models = MODELS;
+  readonly models = FEE_MODELS;
   readonly tab = signal<Tab>('debts');
   readonly summary = signal<CourseFinanceSummary | null>(null);
   /** Lesson packages with lessons left: the panel showed them nowhere but in a printed report (20.11.2026 live test). */
@@ -239,8 +237,8 @@ export class FinanceSectionComponent {
   reverseReason = '';
   readonly date = formatDate;
   readonly payment = signal<{ studentId: string; studentName: string; amount: number; method: 1 | 2; day: string; note: string } | null>(null);
-  readonly agreement = signal<{ studentId: string; studentName: string; courseId: string; model: 1 | 2 | 3 | 4; amount: number; count: number;
-    firstDue: string; unit: 1 | 2; sessions: number; expiresOn: string } | null>(null);
+  readonly agreement = signal<{ studentId: string; studentName: string; courseId: string; model: 1 | 2 | 3 | 4 | 5; amount: number; count: number;
+    firstDue: string; unit: 1 | 2; sessions: number; expiresOn: string; description: string } | null>(null);
   readonly openInstallments = signal<CourseInstallment[]>([]);
   readonly studentOptions = signal<PanelStudentRow[]>([]);
   readonly busy = signal(false);
@@ -271,7 +269,7 @@ export class FinanceSectionComponent {
     const course = this.state.courses().find(item => item.id === courseId);
     return !student || !course || student.groups.some(group => group.courseName === course.name);
   }
-  modelHint(model: number): string { return MODELS.find(item => item.value === model)?.hint ?? ''; }
+  modelHint(model: number): string { return FEE_MODELS.find(item => item.value === model)?.hint ?? ''; }
 
   async reload(): Promise<void> {
     const id = this.state.id();
@@ -376,7 +374,7 @@ export class FinanceSectionComponent {
   openAgreement(): void {
     this.dialogError.set('');
     this.agreement.set({ studentId: '', studentName: '', courseId: this.state.courses()[0]?.id ?? '', model: 1, amount: 0, count: 8,
-      firstDue: this.today(), unit: 1, sessions: 8, expiresOn: '' });
+      firstDue: this.today(), unit: 1, sessions: 8, expiresOn: '', description: '' });
   }
 
   async saveAgreement(): Promise<void> {

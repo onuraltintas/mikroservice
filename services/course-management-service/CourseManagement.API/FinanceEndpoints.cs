@@ -116,7 +116,7 @@ public static class FinanceEndpoints
             {
                 var plannedAmount = await db.Installments.Where(item => item.FeeAgreementId == agreementId
                     && item.ReversalOfInstallmentId == null).SumAsync(item => (decimal?)item.Amount, ct) ?? 0m;
-                if (agreement.Model is FeeModel.Term or FeeModel.LessonPackage && plannedAmount != agreement.Amount)
+                if (agreement.Model is FeeModel.Term or FeeModel.LessonPackage or FeeModel.OneTime && plannedAmount != agreement.Amount)
                     return Results.Conflict(new { code = "FeeAgreement.InstallmentsDoNotMatchAmount" });
                 agreement.Close(DateTimeOffset.UtcNow);
                 AddAudit(db, workspaceId, user, agreement.Id, "Finance.AgreementClosed");

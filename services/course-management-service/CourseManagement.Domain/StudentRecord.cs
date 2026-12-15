@@ -17,8 +17,13 @@ public sealed class StudentRecord
     /// <summary>The institution stopped e-mails about this student (to the student and the guardians).</summary>
     public bool EmailsMuted { get; private set; }
 
+    /// <summary>Date of birth (15.12.2026): art, music and sports groups are formed by age. Optional.</summary>
+    public DateOnly? BirthDate { get; private set; }
+    /// <summary>A trial student (15.12.2026): attends one or two lessons before enrolling, so no fee agreement is expected.</summary>
+    public bool IsTrial { get; private set; }
+
     public static StudentRecord Create(Guid id, Guid workspaceId, string displayName, string? email, string? phoneNumber, DateTimeOffset now,
-        Guid? createdByUserId = null)
+        Guid? createdByUserId = null, DateOnly? birthDate = null, bool isTrial = false)
     {
         if (id == Guid.Empty || workspaceId == Guid.Empty) throw new ArgumentException("Student and workspace identifiers are required.");
         return new StudentRecord
@@ -29,9 +34,24 @@ public sealed class StudentRecord
             Email = Optional(email, 320, nameof(email))?.ToLowerInvariant(),
             PhoneNumber = Optional(phoneNumber, 40, nameof(phoneNumber)),
             CreatedAt = now,
-            CreatedByUserId = createdByUserId == Guid.Empty ? null : createdByUserId
+            CreatedByUserId = createdByUserId == Guid.Empty ? null : createdByUserId,
+            BirthDate = ValidBirthDate(birthDate, now),
+            IsTrial = isTrial
         };
     }
+
+    /// <summary>A birth date between 1900 and today, or none.</summary>
+    public static bool IsValidBirthDate(DateOnly? birthDate, DateTimeOffset now) =>
+        birthDate is null || birthDate.Value >= new DateOnly(1900, 1, 1) && birthDate.Value <= DateOnly.FromDateTime(now.UtcDateTime.AddDays(1));
+
+    public void SetBirthDate(DateOnly? birthDate, DateTimeOffset now) => BirthDate = ValidBirthDate(birthDate, now);
+
+    /// <summary>Marks the student as on trial, or enrolls him ("kayda çevir").</summary>
+    public void SetTrial(bool isTrial) => IsTrial = isTrial;
+
+    private static DateOnly? ValidBirthDate(DateOnly? birthDate, DateTimeOffset now) => IsValidBirthDate(birthDate, now)
+        ? birthDate
+        : throw new ArgumentOutOfRangeException(nameof(birthDate), "Birth date must be between 1900 and today.");
 
     public void LinkAccount(Guid userId)
     {
@@ -65,6 +85,7 @@ public sealed class StudentRecord
         DisplayName = "Silinmiş öğrenci";
         Email = null;
         PhoneNumber = null;
+        BirthDate = null;
     }
 
     private static string Required(string value, int maxLength, string parameter)

@@ -8,7 +8,7 @@ namespace CourseManagement.Application;
 /// </summary>
 public sealed record StudentCsvImportRow(int RowNumber, string DisplayName, string? Email, string? PhoneNumber, string? Error,
     string? Group = null, string? Teacher = null, string? GuardianName = null, string? GuardianEmail = null,
-    string? GuardianPhone = null, string? Relationship = null)
+    string? GuardianPhone = null, string? Relationship = null, DateOnly? BirthDate = null, bool IsTrial = false)
 {
     public bool IsValid => Error is null;
     public bool HasGuardian => GuardianName is not null || GuardianEmail is not null || GuardianPhone is not null || Relationship is not null;
@@ -26,7 +26,10 @@ public static class StudentCsvImportParser
     public const int MaximumCsvLength = 1_000_000;
     public const int MaximumRows = 500;
 
-    public static StudentCsvImportDocument Parse(string? csv)
+    public static StudentCsvImportDocument Parse(string? csv) => Parse(csv, DateOnly.FromDateTime(DateTime.UtcNow));
+
+    /// <summary><paramref name="today"/>: a birth date after it is an error.</summary>
+    public static StudentCsvImportDocument Parse(string? csv, DateOnly today)
     {
         if (string.IsNullOrEmpty(csv)) throw new StudentCsvImportParseException("StudentImport.EmptyFile");
         if (csv.Length > MaximumCsvLength) throw new StudentCsvImportParseException("StudentImport.FileTooLarge");
@@ -68,6 +71,8 @@ public static class StudentCsvImportParser
         var guardianEmailIndex = Array.IndexOf(normalizedHeaders, GuardianEmail);
         var guardianPhoneIndex = Array.IndexOf(normalizedHeaders, GuardianPhone);
         var relationshipIndex = Array.IndexOf(normalizedHeaders, Relationship);
+        var birthDateIndex = Array.IndexOf(normalizedHeaders, BirthDate);
+        var trialIndex = Array.IndexOf(normalizedHeaders, Trial);
         var rows = new List<StudentCsvImportRow>();
         while (!parser.EndOfData)
         {
@@ -100,6 +105,10 @@ public static class StudentCsvImportParser
             var guardianEmail = Optional(fields, guardianEmailIndex)?.ToLowerInvariant();
             var guardianPhone = Optional(fields, guardianPhoneIndex);
             var relationship = Optional(fields, relationshipIndex);
+            var birthDateText = Optional(fields, birthDateIndex);
+            var birthDate = ParseBirthDate(birthDateText);
+            var trialText = Optional(fields, trialIndex);
+            var trial = ParseYesNo(trialText);
             var hasGuardian = guardianName is not null || guardianEmail is not null || guardianPhone is not null || relationship is not null;
             var error = displayName.Length < 1 ? "Öğrenci adı boş; ad sütununu doldurun."
                 : displayName.Length > 200 ? "Öğrenci adı en fazla 200 karakter olabilir."
@@ -112,9 +121,12 @@ public static class StudentCsvImportParser
                 : guardianEmail?.Length > 320 ? "Veli e-postası en fazla 320 karakter olabilir."
                 : guardianPhone?.Length > 40 ? "Veli telefonu en fazla 40 karakter olabilir."
                 : relationship is not null && ParseRelationship(relationship) is null ? "Yakınlık anne, baba, veli, vasi ya da diğer olmalı."
+                : birthDateText is not null && birthDate is null ? "Doğum tarihi gün.ay.yıl biçiminde olmalı (ör. 14.03.2015)."
+                : birthDate < new DateOnly(1900, 1, 1) || birthDate > today ? "Doğum tarihi 1900 ile bugün arasında olmalı."
+                : trialText is not null && trial is null ? "Deneme sütunu evet ya da hayır olmalı."
                 : null;
             rows.Add(new StudentCsvImportRow(rowNumber, displayName, email, phoneNumber, error,
-                group, teacher, guardianName, guardianEmail, guardianPhone, relationship));
+                group, teacher, guardianName, guardianEmail, guardianPhone, relationship, birthDate, trial ?? false));
         }
 
         return new StudentCsvImportDocument(rows);
@@ -129,6 +141,38 @@ public static class StudentCsvImportParser
     private const string GuardianEmail = "guardianemail";
     private const string GuardianPhone = "guardianphone";
     private const string Relationship = "relationship";
+    private const string BirthDate = "birthdate";
+    private const string Trial = "trial";
+
+    private static readonly string[] BirthDateFormats =
+        ["d.M.yyyy", "dd.MM.yyyy", "d/M/yyyy", "dd/MM/yyyy", "d-M-yyyy", "dd-MM-yyyy", "yyyy-MM-dd", "yyyy-M-d", "d.M.yy", "dd.MM.yy"];
+
+    /// <summary>
+    /// A birth date as people write it in Turkey ("14.03.2015", "14/3/2015", "2015-03-14"), or as Excel stores a date cell
+    /// (days since 30.12.1899, e.g. "42077"); null when the text is none of these (15.12.2026).
+    /// </summary>
+    public static DateOnly? ParseBirthDate(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        var value = text.Trim();
+        // An Excel date cell, maybe with a time part ("42077.5").
+        if (double.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var serial)
+            && serial >= 1 && serial < 2_958_466 && !value.Contains('-') && !value.Contains('/') && value.Count(letter => letter == '.') <= 1
+            && (value.IndexOf('.') is < 0 or > 4))
+            return new DateOnly(1899, 12, 30).AddDays((int)Math.Floor(serial));
+        // "14.03.2015 00:00" from a CSV saved by Excel.
+        var datePart = value.Split(' ', StringSplitOptions.RemoveEmptyEntries)[0];
+        return DateOnly.TryParseExact(datePart, BirthDateFormats, System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.None, out var date) ? date : null;
+    }
+
+    /// <summary>"evet", "e", "x", "1", "var" (and English yes/true) is yes; "hayır", "h", "0", "yok" is no; else null.</summary>
+    public static bool? ParseYesNo(string? text) => text?.Trim() is "✓" or "✔" ? true : Fold(text ?? string.Empty) switch
+    {
+        "evet" or "e" or "x" or "1" or "var" or "yes" or "true" or "deneme" => true,
+        "hayir" or "h" or "0" or "yok" or "no" or "false" or "" => false,
+        _ => null
+    };
 
     /// <summary>
     /// The relationship a cell names, as the value of the domain's GuardianRelationship (Parent 1, Mother 2, Father 3,
@@ -164,7 +208,9 @@ public static class StudentCsvImportParser
         ["velieposta"] = GuardianEmail, ["veliemail"] = GuardianEmail, ["velimail"] = GuardianEmail, ["veliepostaadresi"] = GuardianEmail,
         ["velitelefon"] = GuardianPhone, ["velitelefonu"] = GuardianPhone, ["velitel"] = GuardianPhone, ["veligsm"] = GuardianPhone,
         ["velicep"] = GuardianPhone,
-        ["yakinlik"] = Relationship, ["yakinlikderecesi"] = Relationship, ["veliyakinlik"] = Relationship, ["veliyakinligi"] = Relationship
+        ["yakinlik"] = Relationship, ["yakinlikderecesi"] = Relationship, ["veliyakinlik"] = Relationship, ["veliyakinligi"] = Relationship,
+        ["dogumtarihi"] = BirthDate, ["dogumtarih"] = BirthDate, ["dogum"] = BirthDate, ["dt"] = BirthDate, ["birthdate"] = BirthDate,
+        ["deneme"] = Trial, ["denemedersi"] = Trial, ["denemeogrencisi"] = Trial, ["trial"] = Trial
     };
 
     /// <summary>The column a header names, or null for a column the import does not read.</summary>

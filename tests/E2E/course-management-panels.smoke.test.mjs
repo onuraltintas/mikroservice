@@ -473,7 +473,7 @@ test('course teacher creates a profile, independent workspace and targeted invit
         const body = request.postDataJSON();
         assert.equal(body.studentId, financeStudentId);
         assert.equal(body.courseId, financeCourseId);
-        const agreement = { ...body, model: ({ 1: 'Term', 2: 'MonthlyFixed', 3: 'PerLesson', 4: 'LessonPackage' })[body.model],
+        const agreement = { ...body, model: ({ 1: 'Term', 2: 'MonthlyFixed', 3: 'PerLesson', 4: 'LessonPackage', 5: 'OneTime' })[body.model],
           billingUnit: body.billingUnit === 1 ? 'Lesson' : body.billingUnit === 2 ? 'Hour' : null,
           isActive: true, createdAt: new Date().toISOString(), closedAt: null };
         financeAgreements.push(agreement);

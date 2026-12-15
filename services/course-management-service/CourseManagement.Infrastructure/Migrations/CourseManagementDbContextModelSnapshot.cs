@@ -694,7 +694,7 @@ namespace CourseManagement.Infrastructure.Migrations
 
                     b.HasIndex("WorkspaceId", "StudentId", "CourseId")
                         .IsUnique()
-                        .HasFilter("\"IsActive\" = TRUE");
+                        .HasFilter("\"IsActive\" = TRUE AND \"Model\" <> 5");
 
                     b.HasIndex("WorkspaceId", "StudentId", "Model", "IsActive");
 
@@ -1238,6 +1238,9 @@ namespace CourseManagement.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<DateOnly?>("BirthDate")
+                        .HasColumnType("date");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -1260,6 +1263,11 @@ namespace CourseManagement.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
                         .HasDefaultValue(true);
+
+                    b.Property<bool>("IsTrial")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
 
                     b.Property<Guid?>("OneToOneTeacherUserId")
                         .HasColumnType("uuid");
