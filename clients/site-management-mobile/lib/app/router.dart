@@ -107,7 +107,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(path: '/talepler', builder: (_, __) => const TicketsScreen()),
           GoRoute(path: '/havaleler', builder: (_, __) => const NoticesScreen()),
           GoRoute(path: '/tahsilat', builder: (_, st) => CollectScreen(unitId: st.uri.queryParameters['daire'])),
-          GoRoute(path: '/borclular', builder: (_, __) => const DebtorsScreen()),
+          GoRoute(path: '/borclular', builder: (_, st) => DebtorsScreen(remind: st.uri.queryParameters['hatirlat'] == '1')),
           GoRoute(path: '/ziyaretciler', builder: (_, __) => const VisitorsScreen()),
           GoRoute(path: '/kargolar', builder: (_, __) => const ParcelsScreen()),
           GoRoute(path: '/bildirimler', builder: (_, __) => const InboxScreen()),

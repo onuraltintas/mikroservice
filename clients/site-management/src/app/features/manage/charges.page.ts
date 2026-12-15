@@ -341,7 +341,8 @@ export class ChargesPage {
 
   loadCharges(): void {
     const status = this.fStatus === null ? undefined : this.fStatus === 0 ? undefined : this.fStatus;
-    this.api.charges({ status, period: this.fPeriod || undefined }).subscribe(list =>
+    // 15.12.2026: open debts are filtered on the server; the list has a limit and years of paid history must not push them out.
+    this.api.charges({ status, period: this.fPeriod || undefined, open: this.fStatus === null || undefined }).subscribe(list =>
       this.charges.set(this.fStatus === null ? list.filter(c => c.status === ChargeStatus.Open || c.status === ChargeStatus.PartiallyPaid) : list));
   }
 

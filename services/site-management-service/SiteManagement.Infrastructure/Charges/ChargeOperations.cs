@@ -302,17 +302,23 @@ public sealed class ChargeOperations(SiteManagementDbContext db, TimeProvider ti
             .OrderByDescending(b => b.CreatedAtUtc).Take(200).ToListAsync(ct)).Select(ToDto).ToList();
 
     public async Task<IReadOnlyList<ChargeDto>> GetChargesAsync(Guid propertyId, Guid? batchId, Guid? unitId, ChargeStatus? status,
-        string? period, IReadOnlyCollection<Guid>? occupancyIds, CancellationToken ct)
+        string? period, IReadOnlyCollection<Guid>? occupancyIds, CancellationToken ct, bool openOnly = false)
     {
         var query = db.Charges.AsNoTracking().Where(c => c.PropertyId == propertyId);
         if (batchId is { } b) query = query.Where(c => c.BatchId == b);
         if (unitId is { } u) query = query.Where(c => c.UnitId == u);
         if (status is { } s) query = query.Where(c => c.Status == s);
+        if (openOnly) query = query.Where(c => c.Status == ChargeStatus.Open || c.Status == ChargeStatus.PartiallyPaid);
         if (!string.IsNullOrWhiteSpace(period)) query = query.Where(c => c.Period == period);
         if (occupancyIds is not null) query = query.Where(c => c.UnitOccupancyId.HasValue && occupancyIds.Contains(c.UnitOccupancyId.Value));
         // Drafts are not debts yet: only the manager's batch view shows them.
         if (batchId is null) query = query.Where(c => db.ChargeBatches.Any(x => x.Id == c.BatchId && x.Status != ChargeBatchStatus.Draft));
-        return await ProjectAsync(query.OrderBy(c => c.DueDate).ThenBy(c => c.UnitId).Take(2000), ct);
+        // The site-wide list shows the newest first, so the limit drops the oldest history, never this month's debts
+        // (15.12.2026: an imported site with 2231 debts lost its open ones). A unit's or a batch's list stays oldest first.
+        var ordered = batchId is null && unitId is null && occupancyIds is null
+            ? query.OrderByDescending(c => c.DueDate).ThenBy(c => c.UnitId)
+            : query.OrderBy(c => c.DueDate).ThenBy(c => c.UnitId);
+        return await ProjectAsync(ordered.Take(2000), ct);
     }
 
     private async Task<IReadOnlyList<ChargeDto>> ProjectAsync(IQueryable<Charge> query, CancellationToken ct) =>

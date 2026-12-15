@@ -88,10 +88,11 @@ void main() {
     ('10-daha-fazla', [Role.manager], '/daha-fazla'),
     ('11-talepler', [Role.manager], '/talepler'),
     ('12-uyeler', [Role.manager], '/uyeler'),
+    ('13-borclular-hatirlat', [Role.manager], '/borclular?hatirlat=1'),
   ];
   // Large text (phone setting 140 %): nothing may overflow or be cut.
   for (final (name, roles, path) in const <(String, List<int>, String)>[('20-buyuk-yazi-sakin', [Role.tenant], '/'), ('21-buyuk-yazi-borclular', [Role.manager], '/borclular'),
-      ('22-buyuk-yazi-daire', [Role.manager], '/daire/u1')]) {
+      ('22-buyuk-yazi-daire', [Role.manager], '/daire/u1'), ('23-buyuk-yazi-yonetici-ana', [Role.manager], '/')]) {
     testWidgets('$name', (t) => _shot(t, name, roles, path, Brightness.light, textScale: 1.4));
   }
   for (final (name, roles, path) in screens) {

@@ -41,6 +41,13 @@ public static class NotificationEndpoints
         managers.MapPost("/broadcasts", async (Guid propertyId, BroadcastRequest request, ClaimsPrincipal user, NotificationOperations ops, CancellationToken ct) =>
             Results.Ok(await ops.CreateBroadcastAsync(propertyId, request, UserId(user), ct)));
 
+        // 15.12.2026: the manager picks debtor units and reminds them now, by the channels he chooses.
+        managers.MapPost("/debt-reminders", async (Guid propertyId, DebtReminderRequest request, NotificationOperations ops, CancellationToken ct) =>
+        {
+            try { return Results.Ok(await ops.SendDebtRemindersAsync(propertyId, request, ct)); }
+            catch (FinanceRuleException ex) { return Results.BadRequest(new { code = ex.Code, message = ex.Message }); }
+        });
+
         // Reminders run on their own every hour; a manager can run today's check now.
         managers.MapPost("/reminders/run-due-check", async (Guid propertyId, NotificationOperations ops, TimeProvider time, CancellationToken ct) =>
         {

@@ -9,6 +9,7 @@ import { SessionService } from '../../core/session.service';
 import { daysUntil, money } from '../../core/format';
 import { StatCardComponent } from '../../ui/stat-card.component';
 import { MoneyPipe, TrDatePipe, AgoPipe } from '../../ui/pipes';
+import { QuickCollectService } from '../manage/quick-collect';
 
 function orElse<S, T>(v: T): OperatorFunction<S, S | T> { return catchError(() => of(v)); }
 
@@ -23,6 +24,8 @@ function orElse<S, T>(v: T): OperatorFunction<S, S | T> { return catchError(() =
     .action:hover { transform: translateY(-2px); border-color: var(--accent); text-decoration:none; }
     .hero { background: radial-gradient(600px circle at 0% 0%, color-mix(in srgb, var(--c-brand-2) 35%, transparent), transparent 60%), linear-gradient(135deg, var(--c-brand), var(--c-brand-strong)); color: #fff; }
     html.dark .hero { color: var(--c-on-brand); }
+    .debtor-link { color: inherit; text-decoration: none; transition: background-color var(--d-fast) ease; }
+    .debtor-link:hover { text-decoration: none; background: color-mix(in srgb, var(--c-brand-tint) 60%, transparent); }
   `],
   template: `
     <div class="page">
@@ -82,6 +85,85 @@ function orElse<S, T>(v: T): OperatorFunction<S, S | T> { return catchError(() =
           <section class="grid-cards">@for (i of [1,2,3,4]; track i) { <div class="card card-pad"><div class="skeleton h-16"></div></div> }</section>
         }
 
+        <!-- Prominent debtors card -->
+        <section class="card overflow-hidden">
+          <div class="row px-5 pt-4 pb-3 border-b border-[var(--c-border)]">
+            <span class="icon-tile m-ticket"><svg lucideIcon="hand-coins"></svg></span>
+            <div class="flex-1 min-w-0">
+              <h2>Borçlular</h2>
+              @if (agingLoaded()) {
+                <p class="text-sm muted num">
+                  Toplam açık: <strong class="text-[var(--c-text)]">{{ totalOpen() | money }}</strong> ({{ allDebtors().length }} daire)
+                </p>
+              }
+            </div>
+            @if (agingLoaded() && overdueCount() > 0) {
+              <span class="chip chip-danger num">{{ overdueTotal() | money }} gecikmiş · {{ overdueCount() }} daire</span>
+            }
+          </div>
+
+          @if (!agingLoaded()) {
+            <div class="p-5"><div class="skeleton h-28"></div></div>
+          } @else if (topDebtors().length === 0) {
+            <div class="px-5 py-8 text-center stack items-center gap-2">
+              <span class="icon-tile m-finance"><svg lucideIcon="circle-check"></svg></span>
+              <p class="font-semibold">Açık borç yok. Tüm daireler ödemiş.</p>
+            </div>
+          } @else {
+            <div class="list">
+              @for (d of topDebtors(); track d.unitId) {
+                <div class="list-item !p-0 gap-0">
+                  @if (!session.isAuditorOnly()) {
+                    <a routerLink="/panel/yonetim/tahsilat" [queryParams]="{ daire: d.unitId }"
+                       class="debtor-link flex-1 min-w-0 flex items-center gap-3 px-4 py-3 max-md:min-h-[44px]">
+                      <span class="flex-1 min-w-0">
+                        <span class="block font-semibold truncate">{{ d.blockName }} / {{ d.unitNumber }}</span>
+                        <span class="block text-xs muted truncate">{{ d.primaryResidentName ?? 'Boş daire' }}</span>
+                      </span>
+                      <span class="text-right shrink-0">
+                        <span class="block num font-bold" [style.color]="d.maxOverdueDays > 0 ? 'var(--c-danger)' : null">{{ d.balanceMinorUnits | money }}</span>
+                        @if (d.maxOverdueDays > 0) { <span class="block text-xs font-semibold" style="color:var(--c-danger)">{{ d.maxOverdueDays }} gün gecikti</span> }
+                      </span>
+                    </a>
+                  } @else {
+                    <div class="flex-1 min-w-0 flex items-center gap-3 px-4 py-3">
+                      <span class="flex-1 min-w-0">
+                        <span class="block font-semibold truncate">{{ d.blockName }} / {{ d.unitNumber }}</span>
+                        <span class="block text-xs muted truncate">{{ d.primaryResidentName ?? 'Boş daire' }}</span>
+                      </span>
+                      <span class="text-right shrink-0">
+                        <span class="block num font-bold" [style.color]="d.maxOverdueDays > 0 ? 'var(--c-danger)' : null">{{ d.balanceMinorUnits | money }}</span>
+                        @if (d.maxOverdueDays > 0) { <span class="block text-xs font-semibold" style="color:var(--c-danger)">{{ d.maxOverdueDays }} gün gecikti</span> }
+                      </span>
+                    </div>
+                  }
+                  @if (session.isManager()) {
+                    <button type="button"
+                            class="btn btn-secondary btn-sm max-md:min-h-[44px] mr-3 shrink-0"
+                            (click)="quickCollectDebtor(d)"
+                            [disabled]="quickCollect.busy() === d.unitId"
+                            [attr.aria-label]="d.blockName + ' / ' + d.unitNumber + ' tamamını tahsil et'">
+                      <svg lucideIcon="check-check"></svg>Tahsil et
+                    </button>
+                  }
+                </div>
+              }
+            </div>
+          }
+
+          <div class="row px-4 py-3 border-t border-[var(--c-border)]">
+            @if (!session.isAuditorOnly()) {
+              <a routerLink="/panel/yonetim/tahsilat" class="btn btn-ghost btn-sm max-md:min-h-[44px]">Tüm borçlular<svg lucideIcon="arrow-right"></svg></a>
+              <span class="spacer"></span>
+              @if (session.isManager()) {
+                <a routerLink="/panel/yonetim/tahsilat" [queryParams]="{ hatirlat: 1 }" class="btn btn-secondary btn-sm max-md:min-h-[44px]"><svg lucideIcon="bell-ring"></svg>Hatırlat</a>
+              }
+            } @else {
+              <a routerLink="/panel/raporlar" [queryParams]="{ sekme: 'yaslandirma' }" class="btn btn-ghost btn-sm max-md:min-h-[44px]">Yaşlandırma raporu<svg lucideIcon="arrow-right"></svg></a>
+            }
+          </div>
+        </section>
+
         <section class="grid gap-4 xl:grid-cols-[1fr_1.3fr]">
           <div class="card card-pad row gap-6 m-finance">
             <div class="ring" [style.--p]="summary()?.collectionRatePercent ?? 0" role="img" [attr.aria-label]="'Tahsilat oranı yüzde ' + (summary()?.collectionRatePercent ?? 0)">
@@ -126,22 +208,6 @@ function orElse<S, T>(v: T): OperatorFunction<S, S | T> { return catchError(() =
             </div>
           </section>
         }
-
-        @if (!session.isAuditorOnly() && debtors().length > 0) {
-          <section class="card overflow-hidden">
-            <div class="row px-5 pt-4 pb-2"><h3 class="flex-1">En çok geciken daireler</h3><a routerLink="/panel/raporlar" [queryParams]="{ sekme: 'yaslandirma' }" class="text-sm font-semibold">Yaşlandırma</a></div>
-            <div class="list">
-              @for (d of debtors(); track d.unitId) {
-                <div class="list-item">
-                  <span class="icon-tile m-ticket" style="width:2.25rem;height:2.25rem"><svg lucideIcon="house"></svg></span>
-                  <div class="flex-1 min-w-0"><p class="font-semibold">{{ d.blockName }} / {{ d.unitNumber }}</p><p class="text-xs muted truncate">{{ d.primaryResidentName ?? 'Boş daire' }} · {{ d.maxOverdueDays }} gün</p></div>
-                  <span class="chip chip-danger">{{ d.agingBucket }}</span>
-                  <span class="num font-bold w-28 text-right">{{ d.balanceMinorUnits | money }}</span>
-                </div>
-              }
-            </div>
-          </section>
-        }
       }
 
       @if (session.isStaff() && !session.isOversight() && !session.isResident()) {
@@ -156,11 +222,13 @@ function orElse<S, T>(v: T): OperatorFunction<S, S | T> { return catchError(() =
 export class DashboardPage {
   readonly session = inject(SessionService);
   readonly live = inject(LiveService);
+  readonly quickCollect = inject(QuickCollectService);
   private readonly api = inject(ApiService);
   readonly summary = signal<FinanceSummary | null>(null);
   readonly accounts = signal<UnitAccount[]>([]);
   readonly announcements = signal<Announcement[]>([]);
   readonly aging = signal<AgingRow[]>([]);
+  readonly agingLoaded = signal(false);
   readonly plans = signal<RecurringPlan[] | null>(null);
   readonly finAccounts = signal<Account[] | null>(null);
   readonly cardEnabled = signal<boolean | null>(null);
@@ -171,7 +239,11 @@ export class DashboardPage {
   readonly myOpen = computed(() => this.accounts().reduce((s, a) => s + a.openMinorUnits, 0));
   readonly myOverdue = computed(() => this.accounts().reduce((s, a) => s + a.overdueMinorUnits, 0));
   readonly nextDue = computed(() => this.myCharges()[0] ?? null);
-  readonly debtors = computed(() => this.aging().filter(a => a.balanceMinorUnits > 0 && a.maxOverdueDays > 0).sort((a, b) => b.maxOverdueDays - a.maxOverdueDays).slice(0, 5));
+  readonly allDebtors = computed(() => this.aging().filter(a => a.balanceMinorUnits > 0).sort((a, b) => b.balanceMinorUnits - a.balanceMinorUnits));
+  readonly topDebtors = computed(() => this.allDebtors().slice(0, 8));
+  readonly totalOpen = computed(() => this.allDebtors().reduce((s, a) => s + a.balanceMinorUnits, 0));
+  readonly overdueCount = computed(() => this.allDebtors().filter(a => a.maxOverdueDays > 0).length);
+  readonly overdueTotal = computed(() => this.allDebtors().filter(a => a.maxOverdueDays > 0).reduce((s, a) => s + a.balanceMinorUnits, 0));
   readonly checklist = computed(() => {
     const items: { text: string; icon: string; link: string; query?: Record<string, string | number> }[] = [];
     if (this.plans() && this.plans()!.length === 0) items.push({ text: 'Aylık aidat planı oluşturun', icon: 'repeat', link: '/panel/yonetim/borclandirma', query: { sekme: 'planlar', yeni: 1 } });
@@ -192,13 +264,21 @@ export class DashboardPage {
     if (this.session.isResident() || this.session.has(1, 2, 6)) this.api.announcements().pipe(orElse([] as Announcement[])).subscribe(a => this.announcements.set(a));
     if (this.session.isOversight()) {
       this.api.financeSummary().pipe(orElse(null)).subscribe(s => this.summary.set(s));
-      if (!this.session.isAuditorOnly()) this.api.aging().pipe(orElse([] as AgingRow[])).subscribe(a => this.aging.set(a));
+      this.api.aging().pipe(orElse([] as AgingRow[])).subscribe(a => { this.aging.set(a); this.agingLoaded.set(true); });
     }
     if (this.session.isManager()) {
       forkJoin({ plans: this.api.plans().pipe(orElse([] as RecurringPlan[])), acc: this.api.accounts().pipe(orElse([] as Account[])),
         card: this.api.cardSettings().pipe(orElse(null)), members: this.api.members().pipe(orElse(null)) })
         .subscribe(r => { this.plans.set(r.plans); this.finAccounts.set(r.acc); this.cardEnabled.set(!!r.card?.isEnabled); this.memberCount.set(r.members ? r.members.members.length : null); });
     }
+  }
+
+  async quickCollectDebtor(d: AgingRow): Promise<void> {
+    const ok = await this.quickCollect.collect(
+      { id: d.unitId, label: `${d.blockName} / ${d.unitNumber}`, balance: d.balanceMinorUnits },
+      this.finAccounts() ?? undefined
+    );
+    if (ok) this.load();
   }
 
   fmt(v: number): string { return money(v); }

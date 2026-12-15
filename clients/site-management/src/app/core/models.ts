@@ -143,6 +143,7 @@ export interface NotificationSettings {
 }
 export interface RecipientPreview { recipientCount: number; smsAllowed: boolean; smsRecipientCount: number; smsRemaining: number; }
 export interface Broadcast { id: string; target: BroadcastTarget; title: string; push: boolean; email: boolean; sms?: boolean; scheduledAtUtc: string; sentAtUtc?: string | null; recipientCount: number; readCount: number | null; }
+export interface DebtReminderResult { units: number; people: number; unreachable: number; smsAllowed: boolean; }
 
 // ---- Community ----
 export interface Announcement { id: string; title: string; content: string; isPinned: boolean; createdAtUtc: string; }
