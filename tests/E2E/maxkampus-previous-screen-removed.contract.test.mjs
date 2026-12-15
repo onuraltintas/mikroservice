@@ -19,7 +19,8 @@ test('the earlier screen and its menu entry are gone', () => {
 test('the student statement moved to the student card', () => {
   const students = read(feature + 'panel/sections/students.component.ts');
   assert.match(students, /Ekstreyi indir \(Excel\)/);
-  assert.match(students, /Ekstreyi yazdır/);
-  assert.match(students, /buildCourseStudentAccountCsv\(/);
-  assert.match(students, /buildCourseStudentAccountPrintHtml\(/);
+  // 15.12.2026: the statement is a server-rendered PDF and a Turkish Excel workbook (no print window).
+  assert.match(students, /Ekstreyi indir \(PDF\)/);
+  assert.match(students, /courseStudentStatementRows\(/);
+  assert.match(students, /courseStudentStatementPdf\(/);
 });
