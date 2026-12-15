@@ -141,7 +141,7 @@ export interface NotificationSettings {
   /** SMS (28.11.2026): the manager's switches; the monthly allowance is given by OnAl and read-only here. */
   smsBeforeDue: boolean; smsOverdue: boolean; smsPaymentReceived: boolean; smsBroadcast: boolean; smsMonthlyLimit: number; smsUsedThisMonth: number;
 }
-export interface RecipientPreview { recipientCount: number; smsAllowed: boolean; smsRecipientCount: number; smsRemaining: number; }
+export interface RecipientPreview { recipientCount: number; smsAllowed: boolean; smsRecipientCount: number; smsRemaining: number; contactCount?: number; }
 export interface Broadcast { id: string; target: BroadcastTarget; title: string; push: boolean; email: boolean; sms?: boolean; scheduledAtUtc: string; sentAtUtc?: string | null; recipientCount: number; readCount: number | null; }
 export interface DebtReminderResult { units: number; people: number; unreachable: number; smsAllowed: boolean; }
 

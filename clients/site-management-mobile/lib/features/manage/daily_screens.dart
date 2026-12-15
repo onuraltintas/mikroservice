@@ -173,17 +173,25 @@ class _DebtorsState extends ConsumerState<DebtorsScreen> {
                         secondary: MoneyText(money(r['balanceMinorUnits'] as int), danger: late > 0),
                       ));
                     }
-                    return Card(child: ListTile(
-                      leading: IconTile(Icons.home_rounded, late > 0 ? Accent.ticket(context) : Accent.structure(context), size: 40),
-                      title: Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
-                      subtitle: Text('${r['primaryResidentName'] ?? 'Boş'}${late > 0 ? ' · $late gün' : ''}', maxLines: 1, overflow: TextOverflow.ellipsis),
-                      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                        MoneyText(money(r['balanceMinorUnits'] as int), danger: late > 0),
-                        // 15.12.2026: the whole debt by transfer in one tap (asks first).
-                        if (manager && owes) IconButton(tooltip: 'Tamamını tahsil et', icon: Icon(Icons.done_all_rounded, color: context.c.brand),
-                            onPressed: () async { if (await quickCollect(context, ref, unitId: id, label: label)) await reload(); }),
-                      ]),
+                    return Card(child: InkWell(
+                      borderRadius: BorderRadius.circular(16),
                       onTap: () => context.push('/daire/$id'),
+                      child: Padding(padding: const EdgeInsets.fromLTRB(16, 12, 10, 12), child: Row(children: [
+                        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(label, style: const TextStyle(fontWeight: FontWeight.w700), maxLines: 1, overflow: TextOverflow.ellipsis),
+                          Text('${r['primaryResidentName'] ?? 'Boş'}${late > 0 ? ' · $late gün' : ''}', maxLines: 1, overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 13, color: late > 0 ? context.c.danger : context.c.text3)),
+                        ])),
+                        const SizedBox(width: 8),
+                        MoneyText(money(r['balanceMinorUnits'] as int), danger: late > 0),
+                        // 15.12.2026: collect here; the sheet starts at the whole debt and takes any amount.
+                        if (manager && owes) ...[
+                          const SizedBox(width: 8),
+                          FilledButton.tonal(style: FilledButton.styleFrom(minimumSize: const Size(0, 40), padding: const EdgeInsets.symmetric(horizontal: 14)),
+                              onPressed: () async { if (await showCollectSheet(context, ref, unitId: id, label: label)) await reload(); },
+                              child: const Text('Tahsil et')),
+                        ],
+                      ])),
                     ));
                   }))),
           ]);
@@ -256,8 +264,8 @@ class _UnitState extends ConsumerState<UnitScreen> {
                 ]),
                 if (s.isManager) ...[
                   const SizedBox(height: 12),
-                  FilledButton.icon(onPressed: () async { await context.push('/tahsilat?daire=${widget.id}'); setState(() => _v++); },
-                      icon: const Icon(Icons.volunteer_activism_rounded), label: const Text('Tahsilat al')),
+                  FilledButton.icon(onPressed: () async { if (await showCollectSheet(context, ref, unitId: widget.id, label: name)) setState(() => _v++); },
+                      icon: const Icon(Icons.volunteer_activism_rounded), label: const Text('Tahsil et')),
                 ],
               ]))),
               Section(title: 'Borçlar', child: charges.isEmpty

@@ -2,6 +2,8 @@
 @import '@fontsource-variable/inter';
 @import '@fontsource-variable/plus-jakarta-sans';
 @import 'tailwindcss';
+/* 15.12.2026: our .list-item is a flex row; Tailwind's own list-item utility (display: list-item) overrode it on every page. */
+@source not inline("list-item");
 @import './styles/tokens.css';
 
 @custom-variant dark (&:where(.dark, .dark *));
@@ -111,7 +113,7 @@ html.dark .card { box-shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 10px 24px -12px rgb(
 .switch input:checked::after { transform: translateX(1.1rem); }
 .segmented { display: inline-flex; padding: 4px; gap: 4px; background: var(--c-surface-2); border-radius: var(--r-md); flex-wrap: wrap; }
 .segmented button { border: 0; background: transparent; padding: 0.45rem 0.85rem; border-radius: var(--r-sm); font: 600 0.86rem var(--font-body); color: var(--c-text-2); cursor: pointer; min-height: 36px; }
-.segmented button.active { background: var(--c-surface); color: var(--c-text); box-shadow: 0 1px 3px rgb(15 23 42 / 0.12); }
+.segmented button.active { background: var(--c-surface); color: var(--c-brand-strong); box-shadow: 0 1px 3px rgb(15 23 42 / 0.12), inset 0 0 0 1.5px var(--c-brand); }
 
 /* ---------- Chips & badges ---------- */
 .chip { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.2rem 0.6rem; border-radius: 999px; font-size: 0.76rem; font-weight: 700; line-height: 1.5; white-space: nowrap; background: var(--c-surface-2); color: var(--c-text-2); }
@@ -158,10 +160,15 @@ html.dark .chip-brand { color: var(--c-brand); }
 .alert-success svg { color: var(--c-success); }
 
 /* Native dialog used by app-modal */
-dialog.modal { margin: auto; inset: 0; border: 0; padding: 0; background: transparent; max-width: min(640px, calc(100vw - 1.5rem)); width: 100%; color: var(--c-text); }
+dialog.modal { margin: auto; inset: 0; border: 0; padding: 0; background: transparent; max-width: min(640px, calc(100vw - 1.5rem)); width: 100%; color: var(--c-text);
+  max-height: 100dvh; overflow: hidden; /* only .modal-body scrolls */ }
 dialog.modal::backdrop { background: rgb(15 23 42 / 0.5); backdrop-filter: blur(3px); }
 dialog.modal[open] .modal-body { animation: modal-in var(--d-base) var(--ease) both; }
-.modal-body { background: var(--c-surface); border-radius: var(--r-xl); border: 1px solid var(--c-border); box-shadow: 0 30px 60px -20px rgb(15 23 42 / 0.45); max-height: calc(100dvh - 2rem); overflow: auto; }
+.modal-body { background: var(--c-surface); border-radius: var(--r-xl); border: 1px solid var(--c-border); box-shadow: 0 30px 60px -20px rgb(15 23 42 / 0.45); max-height: calc(100dvh - 2rem); overflow: auto; overscroll-behavior: contain; }
+/* 15.12.2026: one scroll only — the page behind an open dialog stays still, and a dialog's actions stay in view at its bottom. */
+html:has(dialog.modal[open]) { overflow: hidden; }
+.modal-footer { position: sticky; bottom: 0; z-index: 1; display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; padding: 0.85rem 1.25rem calc(0.85rem + env(safe-area-inset-bottom));
+  background: var(--c-surface); border-top: 1px solid var(--c-border); }
 @media (max-width: 640px) {
   dialog.modal { margin: auto 0 0; max-width: 100vw; width: 100vw; }
   .modal-body { border-radius: var(--r-xl) var(--r-xl) 0 0; }

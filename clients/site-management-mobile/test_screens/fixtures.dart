@@ -63,6 +63,8 @@ dynamic answer(String path, Map<String, dynamic> q) {
     },
     '/finance/summary' => {'totalCashAndBankMinorUnits': 18452000, 'collectionRatePercent': 87, 'totalOverdueMinorUnits': 1147050, 'totalExpenseMinorUnits': 4230000},
     '/reports/unit-balances' => _balances,
+    '/accounts' => [{'id': 'f1', 'name': 'Çınar Sitesi Yönetimi Ziraat hesabı', 'accountType': 2, 'isActive': true, 'iban': 'TR12 0001 0000 0000 0000 0000 01'}],
+    '/broadcasts/preview' => {'recipientCount': 3, 'smsAllowed': false, 'smsRecipientCount': 0, 'smsRemaining': 0, 'contactCount': 38},
     '/units/u1/account' => {'unitId': 'u1', 'charges': _charges, 'openMinorUnits': 232050, 'overdueMinorUnits': 82050, 'creditMinorUnits': 0},
     '/units/u1/residents' => [
       {'id': 'o1', 'role': 2, 'fullName': 'Ayşe Yılmaz', 'phoneNumber': '05321112233', 'email': null, 'startDate': '2025-09-01', 'endDate': null, 'isActive': true, 'hasAccount': true,

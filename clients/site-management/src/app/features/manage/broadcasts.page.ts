@@ -29,7 +29,9 @@ import { TrDateTimePipe } from '../../ui/pipes';
             <div class="max-h-40 overflow-y-auto grid grid-cols-3 sm:grid-cols-5 gap-1.5 p-2 rounded-[var(--r-md)]" style="background:var(--c-surface-2)">
               @for (u of units(); track u.id) { <label class="check text-sm"><input type="checkbox" [checked]="ids().has(u.id)" (change)="flip(u.id)" />{{ u.unitNumber }}</label> }</div>
           }
-          <p class="text-sm"><svg lucideIcon="users" class="size-4 inline -mt-0.5"></svg> <strong>{{ count() ?? '…' }}</strong> kişiye gidecek</p>
+          <!-- 15.12.2026: residents with no app account get it by e-mail (or SMS) at the contact on their record. -->
+          <p class="text-sm"><svg lucideIcon="users" class="size-4 inline -mt-0.5"></svg> <strong>{{ count() === null ? '…' : count()! + (sms()?.contactCount ?? 0) }}</strong> kişiye gidecek
+            @if ((sms()?.contactCount ?? 0) > 0) { <span class="muted">· {{ count() }} uygulamada, {{ sms()?.contactCount }} uygulaması olmayan sakine e-posta ya da SMS ile</span> }</p>
           <div class="field"><label for="bt">Başlık</label><input id="bt" class="input" [(ngModel)]="title" maxlength="160" placeholder="Ör. Yarın 10:00–14:00 su kesintisi" /></div>
           <div class="field"><label for="bb">Mesaj</label><textarea id="bb" class="textarea" rows="5" [(ngModel)]="body" maxlength="2000"></textarea><span class="hint text-right">{{ body.length }}/2000</span></div>
           <div class="row">

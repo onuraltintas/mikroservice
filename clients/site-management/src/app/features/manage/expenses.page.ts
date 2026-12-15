@@ -41,7 +41,7 @@ const CATEGORIES = ['Elektrik', 'Su', 'Doğalgaz', 'Temizlik', 'Güvenlik', 'Asa
                 <td class="whitespace-nowrap">{{ x.expenseDate | trDate }}</td>
                 <td><span class="chip">{{ x.category }}</span></td>
                 <td><p class="font-semibold">{{ x.title }}</p>@if (x.vendorName) { <p class="text-xs muted">{{ x.vendorName }}</p> }</td>
-                <td class="text-sm">{{ accountName(x.financialAccountId) }}</td>
+                <td class="text-sm max-w-48"><span class="block truncate" [title]="accountName(x.financialAccountId)">{{ accountName(x.financialAccountId) }}</span></td>
                 <td>@if (x.hasDocument) { <span class="chip chip-success">Var</span> } @else { <span class="chip chip-warning" [title]="x.noDocumentReason ?? ''">Yok</span> }
                   @if (x.sharedWithResidents) { <span class="chip chip-info" title="Malik ve kiracılar görüyor">Sakinlere açık</span> }</td>
                 <td class="right num font-bold">@if (x.isReversed) { <s>{{ x.amountMinorUnits | money }}</s> } @else { {{ x.amountMinorUnits | money }} }</td>
@@ -71,7 +71,13 @@ const CATEGORIES = ['Elektrik', 'Su', 'Doğalgaz', 'Temizlik', 'Güvenlik', 'Asa
         </div>
         <label class="switch"><input type="checkbox" [(ngModel)]="hasDocument" /><span>Fatura ya da fiş var</span></label>
         @if (!hasDocument) { <div class="field"><label for="er">Belge neden yok?</label><input id="er" class="input" [(ngModel)]="reason" placeholder="Ör. Fatura sonra gelecek" /></div> }
-        <div class="row justify-end"><button class="btn btn-secondary" (click)="open.set(false)">Vazgeç</button><button class="btn btn-primary" (click)="save()" [disabled]="busy()">Kaydet</button></div>
+        @else {
+          <!-- 15.12.2026: the bill itself (PDF or photo) can be attached while the expense is entered. -->
+          <div class="field"><label for="ef">Fatura ya da fiş <span class="muted font-normal">(PDF ya da fotoğraf, isteğe bağlı)</span></label>
+            <input id="ef" class="input" type="file" accept="application/pdf,image/jpeg,image/png" (change)="newFile = $any($event.target).files?.[0] ?? null" /></div>
+          <label class="switch"><input type="checkbox" [(ngModel)]="newShare" /><span>Malik ve kiracılar görsün (yakıt, elektrik, su faturası gibi)</span></label>
+        }
+        <div class="row justify-end sticky bottom-0 -mx-5 -mb-5 px-5 py-3 border-t border-[var(--c-border)] bg-[var(--c-surface)]"><button class="btn btn-ghost" (click)="open.set(false)">Vazgeç</button><button class="btn btn-primary" (click)="save()" [disabled]="busy()">Kaydet</button></div>
       </div>
     </app-modal>
     <app-modal [open]="!!docsOf()" title="Fiş ve fatura" [subtitle]="docsOf()?.title ?? null" (closed)="docsOf.set(null)">
@@ -113,6 +119,7 @@ export class ExpensesPage {
   readonly total = computed(() => this.live().reduce((s, x) => s + x.amountMinorUnits, 0));
   from = `${new Date().getFullYear()}-01-01`; to = todayIso(); doc: boolean | null = null;
   category = ''; amount = ''; title = ''; vendor = ''; date = todayIso(); accountId = ''; hasDocument = true; reason = '';
+  newFile: File | null = null; newShare = false;
 
   constructor() {
     effect(() => { if (this.session.propertyId()) { this.load(); this.api.accounts().subscribe(a => { this.accounts.set(a.filter(x => x.isActive)); this.accountId ||= this.accounts()[0]?.id ?? ''; }); } });
@@ -137,7 +144,7 @@ export class ExpensesPage {
       error: e => this.toast.error(errorText(e)) });
   }
   accountName(id: string): string { return this.accounts().find(a => a.id === id)?.name ?? ''; }
-  openNew(): void { this.category = ''; this.amount = ''; this.title = ''; this.vendor = ''; this.date = todayIso(); this.hasDocument = true; this.reason = ''; this.open.set(true); }
+  openNew(): void { this.category = ''; this.amount = ''; this.title = ''; this.vendor = ''; this.date = todayIso(); this.hasDocument = true; this.reason = ''; this.newFile = null; this.newShare = false; this.open.set(true); }
 
   save(): void {
     const amount = parseMoney(this.amount);
@@ -146,7 +153,15 @@ export class ExpensesPage {
     this.busy.set(true);
     this.api.recordExpense({ financialAccountId: this.accountId, category: this.category.trim(), title: this.title.trim(), vendorName: this.vendor.trim() || null,
       amountMinorUnits: amount, expenseDate: this.date, hasDocument: this.hasDocument, noDocumentReason: this.hasDocument ? null : this.reason.trim() }).subscribe({
-      next: () => { this.busy.set(false); this.open.set(false); this.toast.success('Gider kaydedildi.'); this.load(); },
+      next: (created: { id: string }) => {
+        const file = this.hasDocument ? this.newFile : null, share = this.hasDocument && this.newShare;
+        const done = (text: string) => { this.busy.set(false); this.open.set(false); this.toast.success(text); this.load(); };
+        if (!file && !share) { done('Gider kaydedildi.'); return; }
+        // The file goes up first; sharing waits for it, since a shared bill without its file shows nothing to residents.
+        const shareIt = () => share ? this.api.shareExpense(created.id, true).subscribe({ next: () => done('Gider ve belge kaydedildi; sakinler görüyor.'), error: () => done('Gider kaydedildi; paylaşılamadı.') }) : done('Gider ve belge kaydedildi.');
+        if (file) this.api.uploadExpenseAttachment(created.id, file).subscribe({ next: () => shareIt(), error: e => done('Gider kaydedildi; belge yüklenemedi: ' + errorText(e)) });
+        else shareIt();
+      },
       error: e => { this.busy.set(false); this.toast.error(errorText(e)); }
     });
   }

@@ -5,22 +5,29 @@ import { LucideDynamicIcon } from '@lucide/angular';
 @Component({
   selector: 'app-stat',
   imports: [LucideDynamicIcon, RouterLink],
+  // 15.12.2026: big amounts (₺2.657.004,35) stay on one line and shrink with the card, so every card in a row is as tall.
+  styles: [`
+    :host { display: block; container-type: inline-size; }
+    .stat-value { white-space: nowrap; font-size: clamp(1.05rem, 8.6cqi, 1.5rem); line-height: 1.2; overflow: hidden; text-overflow: ellipsis; }
+    /* A narrow card gives its width to the amount: the icon goes. */
+    @container (max-width: 330px) { .icon-tile { display: none; } }
+  `],
   template: `
     @if (link()) {
-      <a [routerLink]="link()" class="card card-pad card-hover card-accent flex items-start gap-4 no-underline" [class]="module()" style="text-decoration:none;color:inherit">
+      <a [routerLink]="link()" class="card card-pad card-hover card-accent flex items-start gap-4 no-underline h-full" [class]="module()" style="text-decoration:none;color:inherit">
         <span class="icon-tile"><svg [lucideIcon]="icon()"></svg></span>
-        <div class="min-w-0">
+        <div class="min-w-0 flex-1">
           <p class="text-sm muted font-semibold">{{ label() }}</p>
-          <p class="font-display num text-2xl font-extrabold mt-0.5" [style.color]="tone() ? 'var(--c-' + tone() + ')' : null">{{ value() }}</p>
+          <p class="stat-value font-display num font-extrabold mt-0.5" [style.color]="tone() ? 'var(--c-' + tone() + ')' : null" [title]="value()">{{ value() }}</p>
           @if (hint()) { <p class="text-xs muted mt-1">{{ hint() }}</p> }
         </div>
       </a>
     } @else {
-      <div class="card card-pad card-accent flex items-start gap-4" [class]="module()">
+      <div class="card card-pad card-accent flex items-start gap-4 h-full" [class]="module()">
         <span class="icon-tile"><svg [lucideIcon]="icon()"></svg></span>
-        <div class="min-w-0">
+        <div class="min-w-0 flex-1">
           <p class="text-sm muted font-semibold">{{ label() }}</p>
-          <p class="font-display num text-2xl font-extrabold mt-0.5" [style.color]="tone() ? 'var(--c-' + tone() + ')' : null">{{ value() }}</p>
+          <p class="stat-value font-display num font-extrabold mt-0.5" [style.color]="tone() ? 'var(--c-' + tone() + ')' : null" [title]="value()">{{ value() }}</p>
           @if (hint()) { <p class="text-xs muted mt-1">{{ hint() }}</p> }
         </div>
       </div>

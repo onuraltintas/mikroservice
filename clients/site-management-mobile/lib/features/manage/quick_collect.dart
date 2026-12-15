@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../app/theme.dart';
 import '../../core/api.dart';
 import '../../core/format.dart';
 import '../../core/session.dart';
 import '../../ui/kit.dart';
 import '../../ui/widgets.dart';
+import 'manage_screens.dart' show attachPaymentReceipt;
 
 /// Financial account types returned by GET /accounts.
 const accountTypeCash = 1;
@@ -97,65 +99,120 @@ String debtReminderResultMessage(Json result, {required bool smsRequested}) {
 String formatEditableAmount(int minorUnits) =>
     minorUnits <= 0 ? '' : (minorUnits / 100).toStringAsFixed(2).replaceAll('.', ',');
 
-/// One-tap full-balance collection via bank transfer with confirmation dialog and receipt snack.
-Future<bool> quickCollect(
-  BuildContext context,
-  WidgetRef ref, {
-  required String unitId,
-  required String label,
-}) async {
+/// 15.12.2026: the one payment sheet of the app (home, Tahsilat, Borçlular, a flat's card). The amount starts at the
+/// flat's whole open debt and can be changed; "Tamamı" puts it back. Transfer is the default; picking debts is folded
+/// away. Returns true when a payment was saved.
+Future<bool> showCollectSheet(BuildContext context, WidgetRef ref, {required String unitId, required String label}) async {
   final api = ref.read(apiProvider);
+  Json account;
+  List<Json> accounts;
   try {
-    final res = await Future.wait([
-      api.get(api.p('/units/$unitId/account')),
-      api.get(api.p('/accounts')),
-    ]);
-    final account = res[0] as Json;
-    final accounts = (res[1] as List).cast<Json>();
-
-    final amount = quickCollectAmount(account);
-    if (amount <= 0) {
-      if (context.mounted) toast(context, 'Açık borç yok.');
-      return false;
-    }
-
-    final dest = defaultPaymentAccount(accounts);
-    if (dest == null) {
-      if (context.mounted) toast(context, 'Aktif hesap bulunamadı.', error: true);
-      return false;
-    }
-
-    if (!context.mounted) return false;
-    final ok = await confirm(
-      context,
-      'Tamamını tahsil et',
-      '$label · ${money(amount)} havale olarak ${dest['name']} hesabına işlensin mi? Makbuz kesilir.',
-      ok: 'Tahsil et',
-    );
-    if (!ok) return false;
-
-    final r = await api.post(api.p('/payments'), {
-      'unitId': unitId,
-      'financialAccountId': dest['id'],
-      'paymentMethod': 2,
-      'amountMinorUnits': amount,
-      'paymentDate': todayIso(),
-      'description': 'Tahsilat',
-    }) as Json;
-
-    final receipt = r['receiptNumber']?.toString();
-    if (context.mounted) {
-      toast(
-        context,
-        receipt != null && receipt.isNotEmpty ? 'Tahsilat kaydedildi · makbuz $receipt' : 'Tahsilat kaydedildi.',
-      );
-    }
-    return true;
+    final res = await Future.wait([api.get(api.p('/units/$unitId/account')), api.get(api.p('/accounts'))]);
+    account = res[0] as Json;
+    accounts = (res[1] as List).cast<Json>().where((a) => a['isActive'] == true).toList();
   } on ApiError catch (e) {
     if (context.mounted) toast(context, e.message, error: true);
     return false;
-  } catch (_) {
-    if (context.mounted) toast(context, 'Bir sorun oluştu. Lütfen tekrar deneyin.', error: true);
+  }
+  if (!context.mounted) return false;
+  final open = openChargesByDueDate(account);
+  final full = quickCollectAmount(account) < 0 ? 0 : quickCollectAmount(account);
+  final overdue = (account['overdueMinorUnits'] as num?)?.toInt() ?? 0;
+  final picked = <String>{};
+  final amount = TextEditingController(text: formatEditableAmount(full));
+  var method = 2;
+  String? accountId = defaultPaymentAccount(accounts)?['id'] as String?;
+
+  final go = await showModalBottomSheet<bool>(context: context, isScrollControlled: true, useSafeArea: true, showDragHandle: true,
+    builder: (c) => StatefulBuilder(builder: (c, set) {
+      final typed = parseMoney(amount.text) ?? 0;
+      final hint = typed <= 0 || full <= 0 ? null : typed < full ? 'Kısmi ödeme · kalan ${money(full - typed)}'
+          : typed > full ? 'Fazlası ${money(typed - full)} avans olarak kalır' : 'Borcun tamamı kapanır';
+      return Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.of(c).viewInsets.bottom),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Flexible(child: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 8), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text('Tahsilat · $label', style: Theme.of(c).textTheme.titleLarge),
+            const SizedBox(height: 12),
+            Container(padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: c.c.surface2, borderRadius: BorderRadius.circular(14)),
+              child: Column(children: [
+                Row(children: [Expanded(child: Text('Açık borç', style: TextStyle(color: c.c.text3, fontWeight: FontWeight.w600))), MoneyText(money(full))]),
+                if (overdue > 0) Padding(padding: const EdgeInsets.only(top: 4), child: Row(children: [
+                  Expanded(child: Text('Gecikmiş', style: TextStyle(color: c.c.danger, fontSize: 13))), MoneyText(money(overdue), danger: true, size: 13)])),
+              ])),
+            const SizedBox(height: 14),
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(child: TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+                  decoration: const InputDecoration(labelText: 'Alınan tutar (₺)'), onChanged: (_) => set(() {}))),
+              const SizedBox(width: 8),
+              Padding(padding: const EdgeInsets.only(top: 6), child: OutlinedButton(
+                  onPressed: full > 0 ? () => set(() { picked.clear(); amount.text = formatEditableAmount(full); }) : null, child: const Text('Tamamı'))),
+            ]),
+            if (hint != null) Padding(padding: const EdgeInsets.only(top: 6),
+                child: Text(hint, style: TextStyle(fontSize: 12, color: typed < full ? c.c.text3 : c.c.success))),
+            const SizedBox(height: 14),
+            SegmentedButton<int>(segments: const [ButtonSegment(value: 2, label: Text('Havale/EFT')), ButtonSegment(value: 1, label: Text('Nakit'))],
+                selected: {method}, onSelectionChanged: (v) => set(() => method = v.first)),
+            const SizedBox(height: 12),
+            if (accounts.length > 1)
+              DropdownButtonFormField<String>(initialValue: accountId, isExpanded: true, decoration: const InputDecoration(labelText: 'Hesap'),
+                  items: [for (final a in accounts) DropdownMenuItem(value: a['id'] as String, child: Text(a['name'] as String, overflow: TextOverflow.ellipsis))],
+                  onChanged: (v) => accountId = v)
+            else if (accounts.isNotEmpty)
+              Text('Hesap: ${accounts.first['name']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: c.c.text3, fontSize: 13)),
+            if (open.length > 1) Theme(data: Theme.of(c).copyWith(dividerColor: Colors.transparent), child: ExpansionTile(
+              tilePadding: EdgeInsets.zero, initiallyExpanded: picked.isNotEmpty,
+              title: Text(picked.isEmpty ? 'Belirli borçları kapat (isteğe bağlı)' : '${picked.length} borç seçili', style: const TextStyle(fontWeight: FontWeight.w700)),
+              children: [
+                for (final ch in open) CheckboxListTile(
+                  dense: true, contentPadding: EdgeInsets.zero, controlAffinity: ListTileControlAffinity.leading,
+                  value: picked.contains(ch['id']),
+                  onChanged: (v) => set(() {
+                    v == true ? picked.add(ch['id'] as String) : picked.remove(ch['id']);
+                    amount.text = formatEditableAmount(selectedChargeSummary(open, picked, fallbackOpenMinorUnits: full).amountMinorUnits);
+                  }),
+                  title: Row(children: [
+                    Expanded(child: Text(ch['description'] as String? ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600))),
+                    const SizedBox(width: 8), Text(money(ch['remainingMinorUnits'] as int), style: const TextStyle(fontWeight: FontWeight.w800)),
+                  ]),
+                  subtitle: Text('Son ödeme ${date(ch['dueDate'] as String)}', style: TextStyle(color: daysUntil(ch['dueDate'] as String) < 0 ? c.c.danger : c.c.text3)),
+                ),
+                Text(picked.isEmpty ? 'Seçmezseniz en eski borçtan başlayarak kapanır.' : 'Seçilenler önce kapanır; fazlası avans olur.',
+                    style: TextStyle(color: c.c.text3, fontSize: 12)),
+              ],
+            )),
+          ]))),
+          // The action stays in view under the scrolling form.
+          SafeArea(top: false, child: Padding(padding: const EdgeInsets.fromLTRB(20, 8, 20, 12), child: FilledButton.icon(
+            onPressed: typed > 0 && accountId != null ? () => Navigator.pop(c, true) : null,
+            icon: const Icon(Icons.check_rounded),
+            label: Text(typed > 0 ? '${money(typed)} tahsil et' : 'Tahsil et')))),
+        ]),
+      );
+    }));
+  final minor = parseMoney(amount.text);
+  if (go != true || minor == null || minor <= 0 || accountId == null || !context.mounted) return false;
+  final chargeIds = selectedChargeSummary(open, picked, fallbackOpenMinorUnits: full).chargeIds;
+  try {
+    final r = await api.post(api.p('/payments'), {'unitId': unitId, 'financialAccountId': accountId, 'paymentMethod': method, 'amountMinorUnits': minor,
+      'paymentDate': todayIso(), 'description': null, 'chargeIds': ?chargeIds}) as Json;
+    if (!context.mounted) return true;
+    // The receipt goes to the payer straight away (WhatsApp, e-posta…); a transfer's bank receipt can be attached.
+    await showDialog(context: context, builder: (c) => AlertDialog(
+      icon: Icon(Icons.check_circle_rounded, color: c.c.success, size: 40),
+      title: const Text('Tahsilat kaydedildi'),
+      content: Text('$label · ${money(minor)}\nMakbuz ${r['receiptNumber']}'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c), child: const Text('Kapat')),
+        if (method == 2) TextButton.icon(icon: const Icon(Icons.attach_file_rounded), label: const Text('Dekont ekle'),
+            onPressed: () => attachPaymentReceipt(c, ref, r['ledgerEntryId'] as String)),
+        FilledButton.icon(icon: const Icon(Icons.ios_share_rounded), label: const Text('Makbuz'),
+            onPressed: () => shareFile(c, () => api.bytes(api.p('/ledger/${r['ledgerEntryId']}/receipt/pdf')), 'makbuz-${r['receiptNumber']}.pdf')),
+      ]));
+    return true;
+  } on ApiError catch (e) {
+    if (context.mounted) toast(context, e.message, error: true);
     return false;
   }
 }
