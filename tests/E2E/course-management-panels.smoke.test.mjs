@@ -652,7 +652,8 @@ test('course teacher creates a profile, independent workspace and targeted invit
     const statementDownload = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Ekstreyi indir (Excel)' }).click();
     const statementFile = await statementDownload;
-    assert.match(statementFile.suggestedFilename(), /^ogrenci-ekstresi-[0-9a-f-]+\.xlsx$/i);
+    // 15.12.2026: the file is named after the student (Turkish letters folded), not the record id.
+    assert.match(statementFile.suggestedFilename(), /^ogrenci-ekstresi-finans-ogrencisi[a-z0-9-]*\.xlsx$/);
     assert.equal(displayName, 'Öğretmen adı');
   }, '/staff/');
 });
