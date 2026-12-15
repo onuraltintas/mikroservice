@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../../app/theme.dart';
 import '../../core/api.dart';
@@ -148,12 +147,9 @@ class _NoticesState extends ConsumerState<NoticesScreen> {
     );
   }
 
-  Future<void> _receipt(Json n) async {
+  Future<void> _receipt(Json n) {
     final api = ref.read(apiProvider);
-    try {
-      final b = await api.bytes(api.p('/payment-notices/${n['id']}/receipt'));
-      await Share.shareXFiles([XFile.fromData(b, name: 'dekont-${n['unitNumber']}')]);
-    } on ApiError catch (e) { if (mounted) toast(context, e.message, error: true); }
+    return shareFile(context, () => api.bytes(api.p('/payment-notices/${n['id']}/receipt')), 'dekont-${n['blockName']}-${n['unitNumber']}');
   }
 
   Future<void> _approve(Json n) async {
@@ -254,6 +250,9 @@ class _CollectState extends ConsumerState<CollectScreen> {
         content: Text('${unit['blockName']} / ${unit['unitNumber']} · ${money(minor)}\nMakbuz ${r['receiptNumber']}'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c), child: const Text('Kapat')),
+          // 15.12.2026: a transfer's bank receipt (photo or PDF) goes with the payment; the resident sees it too.
+          if (method == 2) TextButton.icon(icon: const Icon(Icons.attach_file_rounded), label: const Text('Dekont ekle'),
+              onPressed: () => attachPaymentReceipt(c, ref, r['ledgerEntryId'] as String)),
           FilledButton.icon(icon: const Icon(Icons.ios_share_rounded), label: const Text('Makbuzu paylaş'),
               onPressed: () => shareFile(c, () => api.bytes(api.p('/ledger/${r['ledgerEntryId']}/receipt/pdf')), 'makbuz-${r['receiptNumber']}.pdf')),
         ]));
@@ -322,5 +321,18 @@ class _BroadcastState extends ConsumerState<BroadcastScreen> {
     } on ApiError catch (e) {
       if (mounted) { setState(() => _busy = false); toast(context, e.message, error: true); }
     }
+  }
+}
+
+/// 15.12.2026: the manager attaches a bank receipt (photo or PDF) to a payment; one per payment, a new one replaces it.
+Future<void> attachPaymentReceipt(BuildContext context, WidgetRef ref, String ledgerEntryId) async {
+  final doc = await pickDocument(context, title: 'Dekont ekle');
+  if (doc == null) return;
+  final api = ref.read(apiProvider);
+  try {
+    await api.upload(api.p('/payments/$ledgerEntryId/receipt-file'), 'file', doc.bytes, doc.name);
+    if (context.mounted) toast(context, 'Dekont eklendi.');
+  } on ApiError catch (e) {
+    if (context.mounted) toast(context, e.message, error: true);
   }
 }

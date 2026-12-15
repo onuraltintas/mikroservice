@@ -58,6 +58,12 @@ public sealed class FinanceScheduler(IServiceScopeFactory scopes, TimeProvider t
                 }
             }
             logger.LogInformation("Site Takip finance run: {Batches} recurring batches, {Fees} late fees, {Reminders} reminders.", recurring.BatchesCreated, fees, reminders);
+            // 15.12.2026: old bank receipts and photos of closed requests are removed (SiteManagement:Retention).
+            db.ChangeTracker.Clear();
+            var removed = await scope.ServiceProvider.GetRequiredService<Files.SiteFileOperations>().RunRetentionAsync(ct);
+            if (removed.NoticeReceipts + removed.PaymentReceipts + removed.TicketPhotos + removed.ExpenseDocuments > 0)
+                logger.LogInformation("Site Takip file retention: {Notices} notice receipts, {Payments} payment receipts, {Photos} request photos, {Docs} expense documents removed.",
+                    removed.NoticeReceipts, removed.PaymentReceipts, removed.TicketPhotos, removed.ExpenseDocuments);
         }
         finally
         {

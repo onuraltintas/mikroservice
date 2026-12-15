@@ -128,7 +128,7 @@ export interface CardStart { intentId: string; providerKey: string; principalMin
 export interface CardStatus { intentId: string; status: PaymentIntentStatus; totalMinorUnits: number; receiptNumber?: string | null; failureReason?: string | null; }
 
 // ---- Expenses ----
-export interface Expense { id: string; financialAccountId: string; category: string; title: string; vendorName?: string | null; amountMinorUnits: number; expenseDate: string; hasDocument: boolean; noDocumentReason?: string | null; createdAtUtc: string; ledgerEntryId?: string | null; isReversed: boolean; }
+export interface Expense { id: string; financialAccountId: string; category: string; title: string; vendorName?: string | null; amountMinorUnits: number; expenseDate: string; hasDocument: boolean; noDocumentReason?: string | null; createdAtUtc: string; ledgerEntryId?: string | null; isReversed: boolean; sharedWithResidents?: boolean; }
 export interface FinanceSummary { totalCashAndBankMinorUnits: number; totalAssessedMinorUnits: number; totalCollectedMinorUnits: number; totalExpenseMinorUnits: number; totalOverdueMinorUnits: number; documentedExpenseCount: number; undocumentedExpenseCount: number; collectionRatePercent: number; }
 
 // ---- Notifications ----
@@ -147,6 +147,8 @@ export interface Broadcast { id: string; target: BroadcastTarget; title: string;
 // ---- Community ----
 export interface Announcement { id: string; title: string; content: string; isPinned: boolean; createdAtUtc: string; }
 export interface Ticket { id: string; unitId?: string | null; category: string; title: string; description: string; hasPhotoAttachment: boolean; status: TicketStatus; managerNote?: string | null; createdAtUtc: string; updatedAtUtc: string; }
+export interface ExpenseFile { id: string; fileName: string; contentType: string; sizeBytes: number; uploadedAtUtc: string; }
+export interface SharedInvoice { id: string; category: string; title: string; vendorName?: string | null; amountMinorUnits: number; expenseDate: string; files: { id: string; fileName: string; contentType: string }[]; }
 export interface VisitorPass { id: string; unitId: string; unit: string; visitorName: string; vehiclePlate?: string | null; qrToken: string; validFromUtc: string; validUntilUtc: string; status: number; checkedInAtUtc?: string | null; }
 export interface Parcel { id: string; unitId: string; unit: string; carrierName: string; trackingCode?: string | null; status: number; receivedAtUtc: string; deliveredAtUtc?: string | null; }
 export interface Facility { id: string; name: string; maxConcurrentCapacity: number; }
@@ -155,7 +157,7 @@ export interface MaintenanceItem { id: string; assetName: string; vendorName?: s
 export interface TicketComment { id: string; authorName: string; fromManagement: boolean; mine: boolean; body: string; createdAtUtc: string; }
 export interface TicketThread { ticket: Ticket; unit?: string | null; openedBy: string; comments: TicketComment[]; photos: string[]; canUpdateStatus: boolean; }
 export interface MyPaymentLine { description: string; period: string; amountMinorUnits: number; }
-export interface MyPayment { id: string; unitId: string; unit: string; date: string; amountMinorUnits: number; method?: number | null; receiptNumber?: string | null; description: string; reversed: boolean; lines: MyPaymentLine[]; }
+export interface MyPayment { id: string; unitId: string; unit: string; date: string; amountMinorUnits: number; method?: number | null; receiptNumber?: string | null; description: string; reversed: boolean; lines: MyPaymentLine[]; hasReceiptFile?: boolean; }
 
 // ---- Members ----
 export interface Member { membershipId: string; identityUserId: string; fullName: string; email?: string | null; phoneNumber?: string | null; role: PropertyRole; createdAtUtc: string; }

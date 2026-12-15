@@ -112,6 +112,8 @@ public sealed class ExpenseRecord
     public DateOnly ExpenseDate { get; set; }
     public bool HasDocument { get; set; }
     public string? NoDocumentReason { get; set; }
+    /// <summary>15.12.2026: the manager shows this bill (fuel, electricity, water…) to owners and tenants.</summary>
+    public bool SharedWithResidents { get; set; }
     public Guid CreatedByUserId { get; set; }
     public DateTimeOffset CreatedAtUtc { get; set; }
 }

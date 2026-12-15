@@ -32,7 +32,8 @@ public sealed record ExpenseListItemDto(
     string? NoDocumentReason,
     DateTimeOffset CreatedAtUtc,
     Guid? LedgerEntryId = null,
-    bool IsReversed = false);
+    bool IsReversed = false,
+    bool SharedWithResidents = false);
 
 public sealed record PropertyFinanceSummaryDto(
     long TotalCashAndBankMinorUnits,

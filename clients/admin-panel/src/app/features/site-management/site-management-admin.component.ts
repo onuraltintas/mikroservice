@@ -5,6 +5,7 @@ import { finalize } from 'rxjs';
 import { ToasterService } from '../../core/services/toaster.service';
 import { SiteContentEditorComponent } from './site-content-editor.component';
 import { SiteLegacyImportComponent } from './legacy-import.component';
+import { SiteFilesComponent } from './site-files.component';
 import {
   AdminPropertyItem,
   ContactInquiryItem,
@@ -13,7 +14,7 @@ import {
   SiteManagementAdminService
 } from './site-management-admin.service';
 
-type AdminTab = 'overview' | 'properties' | 'company' | 'content' | 'inquiries' | 'legacy';
+type AdminTab = 'overview' | 'properties' | 'company' | 'content' | 'inquiries' | 'legacy' | 'files';
 
 const COMPANY_FIELDS: { key: keyof SiteCompanyProfile; label: string; type?: string; wide?: boolean }[] = [
   { key: 'brandName', label: 'Marka adı' }, { key: 'legalName', label: 'Ticari unvan', wide: true }, { key: 'domain', label: 'Alan adı' },
@@ -29,7 +30,7 @@ const COMPANY_FIELDS: { key: keyof SiteCompanyProfile; label: string; type?: str
 @Component({
   selector: 'app-site-management-admin',
   standalone: true,
-  imports: [CommonModule, FormsModule, SiteContentEditorComponent, SiteLegacyImportComponent],
+  imports: [CommonModule, FormsModule, SiteContentEditorComponent, SiteLegacyImportComponent, SiteFilesComponent],
   template: `
     <section class="ui-page space-y-6" aria-labelledby="site-admin-title">
       <header class="ui-page-header">
@@ -51,6 +52,7 @@ const COMPANY_FIELDS: { key: keyof SiteCompanyProfile; label: string; type?: str
         <button type="button" [class]="tab() === 'content' ? 'primary' : 'secondary'" (click)="switchTab('content')">Site içeriği</button>
         <button type="button" [class]="tab() === 'inquiries' ? 'primary' : 'secondary'" (click)="switchTab('inquiries')">İletişim mesajları @if (pendingCount()) { <span class="ui-status ui-status--warning">{{ pendingCount() }}</span> }</button>
         <button type="button" [class]="tab() === 'legacy' ? 'primary' : 'secondary'" (click)="switchTab('legacy')">Eski programdan aktar</button>
+        <button type="button" [class]="tab() === 'files' ? 'primary' : 'secondary'" (click)="switchTab('files')">Dosyalar</button>
       </nav>
 
       @if (error()) {
@@ -199,6 +201,7 @@ const COMPANY_FIELDS: { key: keyof SiteCompanyProfile; label: string; type?: str
 
       <!-- TAB 5: ONE-TIME MOVE FROM THE OLD DESKTOP PROGRAM (14.12.2026) -->
       @if (tab() === 'legacy') { <app-site-legacy-import [properties]="properties()" /> }
+      @if (tab() === 'files') { <app-site-files [properties]="properties()" /> }
 
       <!-- TAB 4: CONTACT MESSAGES (answered from here by e-mail, 28.11.2026) -->
       @if (tab() === 'inquiries') {
@@ -302,6 +305,7 @@ export class SiteManagementAdminComponent implements OnInit {
       case 'overview': this.loadOverview(); break;
       case 'properties': this.loadProperties(); break;
       case 'legacy': this.loadProperties(); break;
+      case 'files': this.loadProperties(); break;
       case 'company': this.loadCompany(); break;
       case 'content': break;
       case 'inquiries': this.loadInquiries(); break;

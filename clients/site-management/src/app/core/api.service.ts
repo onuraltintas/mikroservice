@@ -169,6 +169,17 @@ export class ApiService {
   tickets(): Observable<M.Ticket[]> { return this.http.get<M.Ticket[]>(this.p('/tickets')); }
   createTicket(body: { unitId: string | null; category: string; title: string; description: string; hasPhotoAttachment: boolean }) { return this.http.post<M.Ticket>(this.p('/tickets'), body); }
   updateTicket(id: string, status: number, managerNote: string | null) { return this.http.patch<M.Ticket>(this.p(`/tickets/${id}/status`), { status, managerNote }); }
+  /** 15.12.2026: receipts on payments and bills shown to residents. */
+  uploadPaymentReceipt(entryId: string, file: File) { const f = new FormData(); f.append('file', file); return this.http.post<void>(this.p(`/payments/${entryId}/receipt-file`), f); }
+  paymentReceiptUrl(entryId: string) { return this.p(`/payments/${entryId}/receipt-file`); }
+  myPaymentReceiptUrl(entryId: string) { return this.p(`/me/payments/${entryId}/receipt-file`); }
+  expenseAttachments(id: string): Observable<M.ExpenseFile[]> { return this.http.get<M.ExpenseFile[]>(this.p(`/expenses/${id}/attachments`)); }
+  uploadExpenseAttachment(id: string, file: File) { const f = new FormData(); f.append('file', file); return this.http.post<unknown>(this.p(`/expenses/${id}/attachments`), f); }
+  deleteExpenseAttachment(id: string, fileId: string) { return this.http.delete<void>(this.p(`/expenses/${id}/attachments/${fileId}`)); }
+  expenseAttachmentUrl(fileId: string) { return this.p(`/attachments/${fileId}`); }
+  shareExpense(id: string, share: boolean) { return this.http.put<void>(this.p(`/expenses/${id}/share`), { share }); }
+  sharedInvoices(): Observable<M.SharedInvoice[]> { return this.http.get<M.SharedInvoice[]>(this.p('/shared-invoices')); }
+  sharedInvoiceFileUrl(expenseId: string, fileId: string) { return this.p(`/shared-invoices/${expenseId}/files/${fileId}`); }
   /** 15.12.2026: the gate, parcels, bookings and maintenance (Faz 5). */
   visitorPasses(scope?: string): Observable<M.VisitorPass[]> { return this.http.get<M.VisitorPass[]>(this.p('/visitors/passes'), { params: scope ? { scope } : {} }); }
   createVisitorPass(body: { unitId: string; visitorName: string; vehiclePlate: string | null; validFromUtc: string; validUntilUtc: string }) { return this.http.post<M.VisitorPass>(this.p('/visitors/passes'), body); }

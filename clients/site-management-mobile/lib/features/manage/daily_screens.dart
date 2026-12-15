@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/theme.dart';
@@ -308,7 +307,7 @@ class _ExpensesState extends ConsumerState<ExpensesScreen> {
                 leading: IconTile(e['hasDocument'] == true ? Icons.receipt_rounded : Icons.receipt_long_outlined, Accent.announce(context), size: 40),
                 title: Text(e['title'] as String, style: TextStyle(fontWeight: FontWeight.w700, decoration: e['isReversed'] == true ? TextDecoration.lineThrough : null)),
                 subtitle: Text([e['category'], date(e['expenseDate'] as String), if (e['vendorName'] != null) e['vendorName'],
-                  if (e['hasDocument'] != true) 'Belgesiz'].join(' · ')),
+                  if (e['hasDocument'] != true) 'Belgesiz', if (e['sharedWithResidents'] == true) 'Sakinlere açık'].join(' · ')),
                 trailing: MoneyText(money(e['amountMinorUnits'] as int)),
                 onTap: () => _open(e),
               )),
@@ -325,30 +324,46 @@ class _ExpensesState extends ConsumerState<ExpensesScreen> {
     try { docs = ((await api.get(api.p('/expenses/${e['id']}/attachments'))) as List).cast<Json>(); } catch (_) {}
     if (!mounted) return;
     final manager = ref.read(sessionProvider).isManager;
-    await showModalBottomSheet(context: context, showDragHandle: true, builder: (c) => SafeArea(child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(20, 0, 20, 20), children: [
+    var shared = e['sharedWithResidents'] == true;
+    await showModalBottomSheet(context: context, showDragHandle: true, isScrollControlled: true, builder: (c) => StatefulBuilder(builder: (c, set) => SafeArea(child: ListView(
+      shrinkWrap: true, padding: const EdgeInsets.fromLTRB(20, 0, 20, 20), children: [
       Text(e['title'] as String, style: Theme.of(c).textTheme.titleLarge),
       Text('${e['category']} · ${date(e['expenseDate'] as String)} · ${money(e['amountMinorUnits'] as int)}', style: TextStyle(color: c.c.text3)),
       if (e['noDocumentReason'] != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text('Belge yok: ${e['noDocumentReason']}')),
       const SizedBox(height: 8),
-      for (final d in docs) ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.attach_file_rounded), title: Text(d['fileName'] as String),
-          trailing: const Icon(Icons.ios_share_rounded),
-          onTap: () => shareFile(c, () => api.bytes(api.p('/attachments/${d['id']}')), d['fileName'] as String)),
+      for (final d in docs) ListTile(contentPadding: EdgeInsets.zero,
+          leading: Icon((d['contentType'] as String) == 'application/pdf' ? Icons.picture_as_pdf_rounded : Icons.image_rounded),
+          title: Text(d['fileName'] as String),
+          onTap: () => shareFile(c, () => api.bytes(api.p('/attachments/${d['id']}')), d['fileName'] as String),
+          trailing: manager ? IconButton(tooltip: 'Belgeyi sil', icon: Icon(Icons.delete_outline_rounded, color: c.c.danger), onPressed: () async {
+            if (!await confirm(c, 'Belge silinsin mi?', '${d['fileName']} kalıcı olarak silinir.', ok: 'Sil', danger: true)) return;
+            try {
+              await api.delete(api.p('/expenses/${e['id']}/attachments/${d['id']}'));
+              set(() => docs = docs.where((x) => x['id'] != d['id']).toList());
+              setState(() => _v++);
+            } on ApiError catch (x) { if (c.mounted) toast(c, x.message, error: true); }
+          }) : const Icon(Icons.ios_share_rounded)),
+      // 15.12.2026: bills (fuel, electricity, water…) the manager chooses to show owners and tenants.
+      if (manager && docs.isNotEmpty) SwitchListTile(contentPadding: EdgeInsets.zero, value: shared,
+          title: const Text('Sakinler görsün'), subtitle: const Text('Malik ve kiracılar “Site faturaları”nda açar'),
+          onChanged: (v) async {
+            try {
+              await api.put(api.p('/expenses/${e['id']}/share'), {'share': v});
+              set(() => shared = v);
+              setState(() => _v++);
+            } on ApiError catch (x) { if (c.mounted) toast(c, x.message, error: true); }
+          }),
       if (manager && docs.length < 5) OutlinedButton.icon(onPressed: () async { Navigator.pop(c); await _attach(e['id'] as String); },
-          icon: const Icon(Icons.add_a_photo_rounded), label: const Text('Fiş / fatura ekle')),
-    ])));
+          icon: const Icon(Icons.attach_file_rounded), label: const Text('Fiş / fatura ekle (fotoğraf ya da PDF)')),
+    ]))));
   }
 
   Future<bool> _attach(String id) async {
-    final source = await showModalBottomSheet<ImageSource>(context: context, builder: (c) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
-      ListTile(leading: const Icon(Icons.photo_camera_rounded), title: const Text('Fotoğraf çek'), onTap: () => Navigator.pop(c, ImageSource.camera)),
-      ListTile(leading: const Icon(Icons.photo_library_rounded), title: const Text('Galeriden seç'), onTap: () => Navigator.pop(c, ImageSource.gallery)),
-    ])));
-    if (source == null) return false;
-    final f = await ImagePicker().pickImage(source: source, imageQuality: 80, maxWidth: 2400);
-    if (f == null) return false;
+    final doc = await pickDocument(context, title: 'Fiş / fatura ekle', maxBytes: 10 * 1024 * 1024);
+    if (doc == null) return false;
     final api = ref.read(apiProvider);
     try {
-      await api.upload(api.p('/expenses/$id/attachments'), 'file', await f.readAsBytes(), f.name);
+      await api.upload(api.p('/expenses/$id/attachments'), 'file', doc.bytes, doc.name);
       if (mounted) { toast(context, 'Belge eklendi.'); setState(() => _v++); }
       return true;
     } on ApiError catch (e) {
@@ -366,7 +381,8 @@ class _ExpensesState extends ConsumerState<ExpensesScreen> {
     var category = expenseCategories.first;
     String? account = accounts.firstOrNull?['id'] as String?;
     var day = DateTime.now();
-    XFile? photo;
+    PickedDocument? photo;
+    var share = false;
     final ok = await showModalBottomSheet<bool>(context: context, isScrollControlled: true, showDragHandle: true, builder: (c) => StatefulBuilder(builder: (c, set) => Padding(
       padding: EdgeInsets.fromLTRB(20, 0, 20, MediaQuery.of(c).viewInsets.bottom + 20),
       child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -387,8 +403,11 @@ class _ExpensesState extends ConsumerState<ExpensesScreen> {
         ],
         ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.event_rounded), title: Text('Tarih: ${day.day.toString().padLeft(2, '0')}.${day.month.toString().padLeft(2, '0')}.${day.year}'),
             onTap: () async { final d = await showDatePicker(context: c, initialDate: day, firstDate: DateTime(2020), lastDate: DateTime.now(), locale: const Locale('tr', 'TR')); if (d != null) set(() => day = d); }),
-        OutlinedButton.icon(onPressed: () async { final f = await ImagePicker().pickImage(source: ImageSource.camera, imageQuality: 80, maxWidth: 2400); if (f != null) set(() => photo = f); },
-            icon: Icon(photo == null ? Icons.add_a_photo_rounded : Icons.check_circle_rounded), label: Text(photo == null ? 'Fiş / fatura fotoğrafı çek' : 'Fotoğraf eklendi')),
+        OutlinedButton.icon(onPressed: () async { final f = await pickDocument(c, title: 'Fiş / fatura ekle', maxBytes: 10 * 1024 * 1024); if (f != null) set(() => photo = f); },
+            icon: Icon(photo == null ? Icons.attach_file_rounded : Icons.check_circle_rounded),
+            label: Text(photo == null ? 'Fiş / fatura ekle (fotoğraf ya da PDF)' : 'Eklendi: ${photo!.name}')),
+        if (photo != null) SwitchListTile(contentPadding: EdgeInsets.zero, value: share, onChanged: (v) => set(() => share = v),
+            title: const Text('Sakinler görsün'), subtitle: const Text('Yakıt, elektrik, su gibi faturalar için')),
         if (photo == null) ...[
           const SizedBox(height: 8),
           TextField(controller: reason, decoration: const InputDecoration(labelText: 'Belge yoksa nedeni', hintText: 'Ör. Fatura e-postayla gelecek')),
@@ -405,8 +424,10 @@ class _ExpensesState extends ConsumerState<ExpensesScreen> {
         'expenseDate': '${day.year}-${day.month.toString().padLeft(2, '0')}-${day.day.toString().padLeft(2, '0')}',
         'hasDocument': false, 'noDocumentReason': photo == null ? (reason.text.trim().isEmpty ? null : reason.text.trim()) : null}) as Json;
       if (photo != null) {
-        try { await api.upload(api.p('/expenses/${e['id']}/attachments'), 'file', await photo!.readAsBytes(), photo!.name); }
-        on ApiError catch (x) { if (mounted) toast(context, 'Gider kaydedildi; fotoğraf eklenemedi: ${x.message}', error: true); }
+        try {
+          await api.upload(api.p('/expenses/${e['id']}/attachments'), 'file', photo!.bytes, photo!.name);
+          if (share) await api.put(api.p('/expenses/${e['id']}/share'), {'share': true});
+        } on ApiError catch (x) { if (mounted) toast(context, 'Gider kaydedildi; belge eklenemedi: ${x.message}', error: true); }
       }
       if (mounted) { toast(context, 'Gider kaydedildi.'); setState(() => _v++); }
     } on ApiError catch (x) {

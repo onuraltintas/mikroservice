@@ -1170,6 +1170,9 @@ namespace SiteManagement.Infrastructure.Migrations
                     b.Property<Guid>("PropertyId")
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("SharedWithResidents")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(180)
@@ -1184,6 +1187,8 @@ namespace SiteManagement.Infrastructure.Migrations
                     b.HasIndex("PropertyId", "ExpenseDate");
 
                     b.HasIndex("PropertyId", "HasDocument");
+
+                    b.HasIndex("PropertyId", "SharedWithResidents");
 
                     b.ToTable("ExpenseRecords");
                 });
@@ -1782,6 +1787,52 @@ namespace SiteManagement.Infrastructure.Migrations
                     b.HasIndex("PropertyId", "UnitId");
 
                     b.ToTable("PaymentNotices");
+                });
+
+            modelBuilder.Entity("SiteManagement.Domain.PaymentReceiptFile", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<Guid>("LedgerEntryId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("OriginalFileName")
+                        .IsRequired()
+                        .HasMaxLength(260)
+                        .HasColumnType("character varying(260)");
+
+                    b.Property<Guid>("PropertyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("StorageRelativePath")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)");
+
+                    b.Property<DateTimeOffset>("UploadedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UploadedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LedgerEntryId")
+                        .IsUnique();
+
+                    b.HasIndex("UploadedAtUtc");
+
+                    b.ToTable("PaymentReceiptFiles");
                 });
 
             modelBuilder.Entity("SiteManagement.Domain.PaymentWebhookLog", b =>

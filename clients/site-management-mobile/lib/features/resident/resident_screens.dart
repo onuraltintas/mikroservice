@@ -22,7 +22,8 @@ class ResidentHome extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final api = ref.read(apiProvider);
     return Loader<List<dynamic>>(
-      load: () => Future.wait([api.get(api.p('/me/charges')), api.get(api.p('/announcements'))]),
+      load: () => Future.wait([api.get(api.p('/me/charges')), api.get(api.p('/announcements')),
+        api.get(api.p('/shared-invoices')).catchError((_) => <dynamic>[])]),
       builder: (context, data, reload) {
         final accounts = (data[0] as List).cast<Json>();
         final open = accounts.fold<int>(0, (s, a) => s + (a['openMinorUnits'] as int));
@@ -30,6 +31,7 @@ class ResidentHome extends ConsumerWidget {
         final charges = accounts.expand((a) => (a['charges'] as List).cast<Json>()).where(_open).toList()
           ..sort((a, b) => (a['dueDate'] as String).compareTo(b['dueDate'] as String));
         final ann = (data[1] as List).cast<Json>();
+        final bills = (data[2] as List).cast<Json>();
         return ListView(padding: const EdgeInsets.all(16), children: [
           Container(
             padding: const EdgeInsets.all(20),
@@ -61,6 +63,13 @@ class ResidentHome extends ConsumerWidget {
                 ])))))),
           ])),
           if (charges.isNotEmpty) Section(title: 'Açık borçlar', child: Card(child: Column(children: [for (final c in charges.take(4)) _ChargeTile(c)]))),
+          // 15.12.2026: only when the manager has shared bills (fuel, electricity, water…).
+          if (bills.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 12), child: Card(child: ListTile(
+            leading: IconTile(Icons.receipt_long_rounded, Accent.finance(context), size: 40),
+            title: const Text('Site faturaları', style: TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: Text('${bills.first['title']}${bills.length > 1 ? ' ve ${bills.length - 1} fatura daha' : ''}'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => context.push('/faturalar')))),
           Section(
             title: 'Duyurular',
             action: TextButton(onPressed: () => context.push('/duyurular'), child: const Text('Tümü')),
@@ -183,7 +192,7 @@ class _TransferTabState extends ConsumerState<_TransferTab> {
   late final _amount = TextEditingController(text: widget.suggested > 0 ? (widget.suggested / 100).toStringAsFixed(2).replaceAll('.', ',') : '');
   late final _sender = TextEditingController(text: ref.read(sessionProvider).profile?['fullName'] as String? ?? '');
   String? _unit, _account;
-  XFile? _receipt;
+  PickedDocument? _receipt;
   bool _busy = false;
 
   @override
@@ -212,8 +221,9 @@ class _TransferTabState extends ConsumerState<_TransferTab> {
       const SizedBox(height: 10),
       TextField(controller: _sender, decoration: const InputDecoration(labelText: 'Gönderen adı')),
       const SizedBox(height: 10),
-      OutlinedButton.icon(onPressed: () async { final f = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 80); setState(() => _receipt = f); },
-          icon: const Icon(Icons.attach_file_rounded), label: Text(_receipt == null ? 'Dekont ekle (isteğe bağlı)' : 'Dekont: ${_receipt!.name}')),
+      OutlinedButton.icon(onPressed: () async { final f = await pickDocument(context, title: 'Dekont ekle'); if (f != null) setState(() => _receipt = f); },
+          icon: Icon(_receipt == null ? Icons.attach_file_rounded : (_receipt!.isPdf ? Icons.picture_as_pdf_rounded : Icons.image_rounded)),
+          label: Text(_receipt == null ? 'Dekont ekle: fotoğraf ya da PDF (isteğe bağlı)' : 'Dekont: ${_receipt!.name}')),
       const SizedBox(height: 10),
       FilledButton.icon(onPressed: _busy || _unit == null || _account == null ? null : _send, icon: const Icon(Icons.send_rounded), label: const Text('Bildirimi gönder')),
       ],
@@ -234,7 +244,7 @@ class _TransferTabState extends ConsumerState<_TransferTab> {
     try {
       final n = await api.post(api.p('/payment-notices'), {'unitId': _unit, 'financialAccountId': _account, 'amountMinorUnits': amount, 'transferDate': todayIso(),
         'senderName': _sender.text.trim(), 'chargeIds': widget.chargeIds.isEmpty ? null : widget.chargeIds}) as Json;
-      if (_receipt != null) await api.upload(api.p('/payment-notices/${n['id']}/receipt'), 'file', await _receipt!.readAsBytes(), _receipt!.name);
+      if (_receipt != null) await api.upload(api.p('/payment-notices/${n['id']}/receipt'), 'file', _receipt!.bytes, _receipt!.name);
       if (mounted) toast(context, 'Bildiriminiz yönetime iletildi.');
       await widget.onSent();
     } on ApiError catch (e) {
@@ -283,9 +293,14 @@ class PaymentHistory extends ConsumerWidget {
                 Expanded(child: Text('${l['description']} · ${period(l['period'] as String)}', style: TextStyle(color: context.c.text2))),
                 MoneyText(money(l['amountMinorUnits'] as int), size: 14, weight: FontWeight.w600),
               ])),
-              if (p['receiptNumber'] != null && p['reversed'] != true) Align(alignment: Alignment.centerRight, child: TextButton.icon(
-                onPressed: () => shareFile(context, () => api.bytes(api.p('/me/payments/${p['id']}/receipt/pdf')), 'makbuz-${p['receiptNumber']}.pdf'),
-                icon: const Icon(Icons.ios_share_rounded), label: const Text('Makbuzu paylaş'))),
+              Wrap(alignment: WrapAlignment.end, spacing: 4, children: [
+                if (p['hasReceiptFile'] == true) TextButton.icon(
+                  onPressed: () => shareFile(context, () => api.bytes(api.p('/me/payments/${p['id']}/receipt-file')), 'dekont-${p['date']}'),
+                  icon: const Icon(Icons.description_rounded), label: const Text('Dekont')),
+                if (p['receiptNumber'] != null && p['reversed'] != true) TextButton.icon(
+                  onPressed: () => shareFile(context, () => api.bytes(api.p('/me/payments/${p['id']}/receipt/pdf')), 'makbuz-${p['receiptNumber']}.pdf'),
+                  icon: const Icon(Icons.ios_share_rounded), label: const Text('Makbuzu paylaş')),
+              ]),
             ],
           )),
         ]);
@@ -500,5 +515,34 @@ class _TicketsState extends ConsumerState<TicketsScreen> {
     } on ApiError catch (e) {
       if (mounted) toast(context, e.message, error: true);
     }
+  }
+}
+
+/// 15.12.2026: the bills the manager shared (fuel, electricity, water…), to open or share.
+class SharedInvoicesScreen extends ConsumerWidget {
+  const SharedInvoicesScreen({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final api = ref.read(apiProvider);
+    return Scaffold(
+      appBar: AppBar(title: const Text('Site faturaları')),
+      body: Loader<List<dynamic>>(
+        load: () async => await api.get(api.p('/shared-invoices')) as List,
+        builder: (context, list, _) => list.isEmpty
+            ? ListView(children: [EmptyView(icon: Icons.receipt_long_rounded, title: 'Paylaşılan fatura yok', accent: Accent.finance(context))])
+            : ListView(padding: const EdgeInsets.all(16), children: [for (final b in list.cast<Json>()) Card(child: Padding(padding: const EdgeInsets.all(14),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    Expanded(child: Text(b['title'] as String, style: const TextStyle(fontWeight: FontWeight.w800))),
+                    MoneyText(money(b['amountMinorUnits'] as int)),
+                  ]),
+                  Text([b['category'], if (b['vendorName'] != null) b['vendorName'], date(b['expenseDate'] as String)].join(' · '), style: TextStyle(color: context.c.text3)),
+                  Wrap(spacing: 4, children: [for (final f in (b['files'] as List).cast<Json>()) TextButton.icon(
+                    onPressed: () => shareFile(context, () => api.bytes(api.p('/shared-invoices/${b['id']}/files/${f['id']}')), f['fileName'] as String),
+                    icon: Icon((f['contentType'] as String) == 'application/pdf' ? Icons.picture_as_pdf_rounded : Icons.image_rounded),
+                    label: Text(f['fileName'] as String, overflow: TextOverflow.ellipsis))]),
+                ])))]),
+      ),
+    );
   }
 }

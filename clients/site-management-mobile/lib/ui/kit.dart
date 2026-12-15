@@ -1,8 +1,10 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
@@ -251,12 +253,55 @@ class _CachedLoaderState<T> extends State<CachedLoader<T>> {
 
 // ---------------------------------------------------------------- files
 
+/// A file the user picked: a photo (made smaller on the phone) or a PDF.
+class PickedDocument {
+  const PickedDocument(this.name, this.bytes);
+  final String name;
+  final Uint8List bytes;
+  bool get isPdf => name.toLowerCase().endsWith('.pdf');
+}
+
+/// 15.12.2026: a receipt or a bill from the camera, the gallery or a PDF (bank apps and e-invoices give PDFs).
+/// Photos are scaled to at most 2000 px and compressed, so a receipt takes some 200–400 KB on the server.
+Future<PickedDocument?> pickDocument(BuildContext context, {String title = 'Belge ekle', int maxBytes = 5 * 1024 * 1024}) async {
+  final source = await showModalBottomSheet<String>(context: context, showDragHandle: true, builder: (c) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
+    Padding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 8), child: Align(alignment: Alignment.centerLeft, child: Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)))),
+    ListTile(leading: const Icon(Icons.photo_camera_rounded), title: const Text('Fotoğraf çek'), onTap: () => Navigator.pop(c, 'camera')),
+    ListTile(leading: const Icon(Icons.photo_library_rounded), title: const Text('Galeriden seç'), onTap: () => Navigator.pop(c, 'gallery')),
+    ListTile(leading: const Icon(Icons.picture_as_pdf_rounded), title: const Text('PDF seç'), subtitle: const Text('Bankanın ya da e-faturanın PDF’i'), onTap: () => Navigator.pop(c, 'pdf')),
+  ])));
+  if (source == null) return null;
+  PickedDocument? doc;
+  if (source == 'pdf') {
+    final r = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: const ['pdf'], withData: true);
+    final f = r?.files.singleOrNull;
+    if (f?.bytes != null) doc = PickedDocument(f!.name, f.bytes!);
+  } else {
+    final x = await ImagePicker().pickImage(source: source == 'camera' ? ImageSource.camera : ImageSource.gallery, imageQuality: 70, maxWidth: 2000, maxHeight: 2000);
+    if (x != null) doc = PickedDocument(x.name.toLowerCase().endsWith('.png') ? x.name : '${x.name.split('.').first}.jpg', await x.readAsBytes());
+  }
+  if (doc != null && doc.bytes.length > maxBytes) {
+    if (context.mounted) toast(context, 'Dosya ${maxBytes ~/ (1024 * 1024)} MB’tan büyük; daha küçük bir dosya seçin.', error: true);
+    return null;
+  }
+  return doc;
+}
+
 /// Hands a file (Excel, PDF) to the phone's share sheet: WhatsApp, e-mail, Drive…
-Future<void> shareFile(BuildContext context, Future<Uint8List> Function() bytes, String name) async {
-  final mime = name.endsWith('.pdf') ? 'application/pdf'
-      : name.endsWith('.xlsx') ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'application/octet-stream';
+/// The extension a file needs, from its first bytes (a receipt may be a PDF or a photo).
+String sniffExtension(Uint8List b) {
+  if (b.length >= 4 && b[0] == 0x25 && b[1] == 0x50 && b[2] == 0x44 && b[3] == 0x46) return '.pdf';
+  if (b.length >= 3 && b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF) return '.jpg';
+  if (b.length >= 4 && b[0] == 0x89 && b[1] == 0x50 && b[2] == 0x4E && b[3] == 0x47) return '.png';
+  return '';
+}
+
+Future<void> shareFile(BuildContext context, Future<Uint8List> Function() bytes, String fileName) async {
   try {
     final b = await bytes();
+    final name = fileName.contains('.') ? fileName : '$fileName${sniffExtension(b)}';
+    final mime = name.endsWith('.pdf') ? 'application/pdf' : name.endsWith('.jpg') ? 'image/jpeg' : name.endsWith('.png') ? 'image/png'
+        : name.endsWith('.xlsx') ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'application/octet-stream';
     await Share.shareXFiles([XFile.fromData(b, name: name, mimeType: mime)], fileNameOverrides: [name]);
   } on ApiError catch (e) {
     if (context.mounted) toast(context, e.message, error: true);
