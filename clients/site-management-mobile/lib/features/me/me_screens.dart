@@ -10,6 +10,7 @@ import '../../core/config.dart';
 import '../../core/format.dart';
 import '../../core/prefs.dart';
 import '../../core/push.dart';
+import '../../core/reminders.dart';
 import '../../core/session.dart';
 import '../../ui/widgets.dart';
 
@@ -204,6 +205,7 @@ class _ProfileState extends ConsumerState<ProfileScreen> {
             ]))),
           SwitchListTile(value: _p!['quietHours'] == true, onChanged: (v) => _save({..._p!, 'quietHours': v}),
               title: const Text('Sessiz saatler'), subtitle: const Text('22:00–08:00 arası bildirimler sabah gelir')),
+          const _DueReminderSwitch(),
           ListTile(leading: const Icon(Icons.volume_up_rounded), title: const Text('Ses ve titreşim'),
               subtitle: const Text('Telefonun ayarlarında her bildirim türü için ayrı açılır, kısılır'),
               trailing: const Icon(Icons.open_in_new_rounded), onTap: Push.openSettings),
@@ -237,4 +239,27 @@ class _ProfileState extends ConsumerState<ProfileScreen> {
       ]),
     );
   }
+}
+
+/// 15.12.2026: the phone's own due-date reminders (3 days before, on the day, 3 days after), on or off for this phone.
+class _DueReminderSwitch extends StatefulWidget {
+  const _DueReminderSwitch();
+  @override
+  State<_DueReminderSwitch> createState() => _DueReminderSwitchState();
+}
+
+class _DueReminderSwitchState extends State<_DueReminderSwitch> {
+  bool? _on;
+  @override
+  void initState() {
+    super.initState();
+    DueReminders.enabled().then((v) { if (mounted) setState(() => _on = v); });
+  }
+
+  @override
+  Widget build(BuildContext context) => SwitchListTile(
+    value: _on ?? true,
+    onChanged: _on == null ? null : (v) async { setState(() => _on = v); await DueReminders.setEnabled(v); },
+    title: const Text('Son ödeme hatırlatması'),
+    subtitle: const Text('Bu telefon son ödeme gününden 3 gün önce, o gün ve gecikmede saat 10:00\'da hatırlatır'));
 }
