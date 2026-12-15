@@ -83,6 +83,7 @@ public sealed class PropertyAccessTests(SiteManagementHost host)
         ["GET /broadcasts"] = M,
         ["POST /broadcasts/preview"] = M,
         ["POST /broadcasts"] = M,
+        ["POST /debt-reminders"] = M,
         ["POST /meters/distribute"] = M,
         ["POST /visitors/passes"] = Any,
         ["POST /visitors/check-in"] = Op,

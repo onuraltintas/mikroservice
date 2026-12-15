@@ -78,6 +78,13 @@ public sealed record RecipientPreviewDto(int RecipientCount, bool SmsAllowed, in
 
 public sealed record ReminderRunResult(int Sent);
 
+/// <summary>15.12.2026: a reminder the manager sends now to the debtors of the chosen units.</summary>
+public sealed record DebtReminderRequest(IReadOnlyList<Guid> UnitIds, bool Push, bool Email, bool Sms, string? Note);
+
+/// <param name="Units">Units that had an open debt.</param><param name="People">Debtors reminded (one message each).</param>
+/// <param name="Unreachable">Debtors with no app account, e-mail or (when SMS is on) phone.</param>
+public sealed record DebtReminderResult(int Units, int People, int Unreachable, bool SmsAllowed);
+
 /// <summary>
 /// Plan section 3: one place that notifies a user — the in-app box always, push and e-mail by preference. Finance
 /// messages (debts, reminders, receipts) are mandatory: a user picks the channel, not whether. Push waits for 08:00 in
@@ -432,6 +439,57 @@ public sealed class NotificationOperations(
                 return;
             }
         }
+    }
+
+    // ---------------- Manager's debt reminders (15.12.2026) ----------------
+
+    public async Task<DebtReminderResult> SendDebtRemindersAsync(Guid propertyId, DebtReminderRequest req, CancellationToken ct)
+    {
+        if (req.UnitIds is not { Count: > 0 }) throw new FinanceRuleException("DebtReminder.Units", "Daire seçin.");
+        if (req.UnitIds.Count > 500) throw new FinanceRuleException("DebtReminder.Units", "Bir seferde en çok 500 daire seçilebilir.");
+        if (!req.Push && !req.Email && !req.Sms) throw new FinanceRuleException("DebtReminder.Channel", "En az bir kanal seçin.");
+        var note = req.Note?.Trim();
+        if (note is { Length: > 300 }) throw new FinanceRuleException("DebtReminder.Note", "Not en çok 300 karakter olabilir.");
+        var unitIds = req.UnitIds.Distinct().ToArray();
+        if (await db.Units.CountAsync(u => u.PropertyId == propertyId && unitIds.Contains(u.Id), ct) != unitIds.Length)
+            throw new FinanceRuleException("DebtReminder.Units", "Seçilen daire bu sitede değil.");
+        var property = await db.Properties.AsNoTracking().FirstAsync(p => p.Id == propertyId, ct);
+        var smsAllowed = SmsAllowed(property, SmsKinds.Overdue);
+        var today = DateOnly.FromDateTime(LocalNow);
+
+        var open = await db.Charges.AsNoTracking()
+            .Where(c => c.PropertyId == propertyId && unitIds.Contains(c.UnitId) && c.UnitOccupancyId != null
+                && (c.Status == ChargeStatus.Open || c.Status == ChargeStatus.PartiallyPaid))
+            .Where(c => db.ChargeBatches.Any(b => b.Id == c.BatchId && b.Status == ChargeBatchStatus.Published))
+            .ToListAsync(ct);
+        var groups = open.GroupBy(c => c.UnitOccupancyId!.Value).ToList();
+        var occupancyIds = groups.Select(g => g.Key).ToList();
+        var people = await db.UnitOccupancies.AsNoTracking().Where(o => occupancyIds.Contains(o.Id))
+            .Select(o => new { o.Id, o.IdentityUserId, o.Email, o.PhoneNumber, o.NoContact }).ToDictionaryAsync(o => o.Id, ct);
+
+        var reached = 0; var unreachable = 0;
+        foreach (var group in groups)
+        {
+            var person = people.GetValueOrDefault(group.Key);
+            var hasAccount = person?.IdentityUserId is not null;
+            var canContact = person is { NoContact: false } && (req.Email && person.Email is { Length: > 3 } e && e.Contains('@')
+                || req.Sms && smsAllowed && SmsPhone(person.PhoneNumber) is not null);
+            if (!hasAccount && !canContact) { unreachable++; continue; }
+            var items = group.OrderBy(c => c.DueDate).ToList();
+            var remaining = items.Sum(c => c.AmountMinorUnits - c.PaidMinorUnits);
+            var late = items.Where(c => c.DueDate < today).ToList();
+            var title = late.Count > 0 ? "Gecikmiş borcunuz var" : "Borç hatırlatması";
+            var body = items.Count == 1
+                ? $"{items[0].Description}: kalan {Money(remaining)}."
+                : $"{items.Count} borç: toplam kalan {Money(remaining)}" + (late.Count > 0 ? $", gecikmiş {Money(late.Sum(c => c.AmountMinorUnits - c.PaidMinorUnits))}." : ".");
+            if (!string.IsNullOrEmpty(note)) body += "\n" + note;
+            var users = await DebtorUsersAsync([group.Key], ct);
+            await NotifyAsync(new NotificationRequest(propertyId, users, NotificationCategories.Reminder, title, body, "/panel/odemeler",
+                Push: req.Push, Email: req.Email, Mandatory: true, ActionText: "Öde",
+                SmsKind: req.Sms ? SmsKinds.Overdue : null, UnitId: items[0].UnitId, Contacts: [group.Key]), ct);
+            reached++;
+        }
+        return new DebtReminderResult(groups.Select(g => g.First().UnitId).Distinct().Count(), reached, unreachable, smsAllowed);
     }
 
     // ---------------- Recipients ----------------

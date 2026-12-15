@@ -9,6 +9,7 @@ import '../../core/format.dart';
 import '../../core/session.dart';
 import '../../ui/kit.dart';
 import '../../ui/widgets.dart';
+import 'quick_collect.dart';
 
 /// 15.12.2026 (mobil Faz 3a): the manager's daily work — who owes, one flat's card, collecting, expenses.
 
@@ -53,7 +54,9 @@ class DebtorFilter {
 }
 
 class DebtorsScreen extends ConsumerStatefulWidget {
-  const DebtorsScreen({super.key});
+  const DebtorsScreen({super.key, this.remind = false});
+  /// 15.12.2026: opened from the home card's "Hatırlat", the list starts in selection mode.
+  final bool remind;
   @override
   ConsumerState<DebtorsScreen> createState() => _DebtorsState();
 }
@@ -63,17 +66,70 @@ class _DebtorsState extends ConsumerState<DebtorsScreen> {
   static const _show = {'late': 'Gecikenler', 'debt': 'Borcu olanlar', 'all': 'Tüm daireler'};
   static const _sort = {'amount': 'Borca göre', 'days': 'Gecikmeye göre', 'unit': 'Daireye göre'};
   static const _buckets = ['0–30 Gün', '31–60 Gün', '61–90 Gün', '90+ Gün'];
+  // 15.12.2026: selection mode for a reminder to chosen debtors.
+  bool _select = false;
+  bool _autoSelected = false;
+  final _picked = <String>{};
+  List<Json> _rows = const [];
+
+  bool _owes(Json r) => (r['balanceMinorUnits'] as int) > 0;
+
+  void _startSelect() => setState(() {
+        _select = true;
+        _picked..clear()..addAll(_rows.where((r) => _owes(r) && (r['maxOverdueDays'] as int) > 0).map((r) => r['unitId'] as String));
+      });
+
+  Future<void> _send() async {
+    var push = true, email = true, sms = false;
+    final note = TextEditingController();
+    final go = await showModalBottomSheet<bool>(context: context, isScrollControlled: true, builder: (c) => StatefulBuilder(builder: (c, set) => Padding(
+      padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(c).viewInsets.bottom + 20),
+      child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text('Hatırlatma · ${_picked.length} daire', style: Theme.of(c).textTheme.titleLarge),
+        const SizedBox(height: 6),
+        SwitchListTile(contentPadding: EdgeInsets.zero, value: push, onChanged: (v) => set(() => push = v), title: const Text('Uygulama bildirimi')),
+        SwitchListTile(contentPadding: EdgeInsets.zero, value: email, onChanged: (v) => set(() => email = v), title: const Text('E-posta')),
+        SwitchListTile(contentPadding: EdgeInsets.zero, value: sms, onChanged: (v) => set(() => sms = v), title: const Text('SMS'),
+            subtitle: const Text('Site SMS hakkı açıksa gönderilir')),
+        Text('Uygulama hesabı olmayan sakinlere kişisel ödeme bağlantısı e-posta ya da SMS ile gider.', style: TextStyle(color: c.c.text3, fontSize: 12)),
+        const SizedBox(height: 10),
+        TextField(controller: note, maxLength: 300, maxLines: 3, decoration: const InputDecoration(labelText: 'Not (isteğe bağlı)')),
+        const SizedBox(height: 8),
+        FilledButton.icon(onPressed: push || email || sms ? () => Navigator.pop(c, true) : null, icon: const Icon(Icons.send_rounded), label: const Text('Gönder')),
+      ])))));
+    if (go != true || !mounted) return;
+    if (!await confirm(context, 'Borç hatırlatması', '${_picked.length} daireye hatırlatma gönderilsin mi?', ok: 'Gönder')) return;
+    final api = ref.read(apiProvider);
+    try {
+      final r = await api.post(api.p('/debt-reminders'), {'unitIds': _picked.toList(), 'push': push, 'email': email, 'sms': sms,
+        'note': note.text.trim().isEmpty ? null : note.text.trim()}) as Json;
+      if (!mounted) return;
+      toast(context, debtReminderResultMessage(r, smsRequested: sms));
+      setState(() { _select = false; _picked.clear(); });
+    } on ApiError catch (e) { if (mounted) toast(context, e.message, error: true); }
+  }
 
   @override
   Widget build(BuildContext context) {
     final api = ref.read(apiProvider);
+    final manager = ref.watch(sessionProvider).isManager;
     return Scaffold(
-      appBar: AppBar(title: const Text('Borçlular')),
+      appBar: AppBar(title: Text(_select ? '${_picked.length} daire seçildi' : 'Borçlular'), actions: [
+        if (manager && !_select) IconButton(tooltip: 'Borçlulara hatırlat', icon: const Icon(Icons.notifications_active_rounded), onPressed: _startSelect),
+        if (_select) TextButton(onPressed: () => setState(() { _select = false; _picked.clear(); }), child: const Text('Vazgeç')),
+      ]),
+      bottomNavigationBar: _select ? SafeArea(child: Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 8), child: FilledButton.icon(
+          onPressed: _picked.isEmpty ? null : _send, icon: const Icon(Icons.send_rounded), label: Text('${_picked.length} daireye hatırlat')))) : null,
       body: CachedLoader<List<dynamic>>(
         cacheKey: 'debtors-${ref.watch(sessionProvider).siteId}',
         load: () async => await api.get(api.p('/reports/unit-balances')) as List,
         builder: (context, data, reload) {
           final rows = data.cast<Json>();
+          _rows = rows;
+          if (widget.remind && manager && !_autoSelected) {
+            _autoSelected = true;
+            WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _startSelect(); });
+          }
           final blocks = rows.map((r) => r['blockName'] as String).toSet().toList()..sort();
           final shown = _f.apply(rows);
           final total = shown.fold<int>(0, (s, r) => s + (r['balanceMinorUnits'] as int));
@@ -95,17 +151,39 @@ class _DebtorsState extends ConsumerState<DebtorsScreen> {
               const Spacer(),
               MoneyText(money(total), danger: total > 0),
             ])),
+            if (_select) Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Row(children: [
+              TextButton(onPressed: () => setState(() => _picked.addAll(shown.where(_owes).map((r) => r['unitId'] as String))), child: const Text('Tümünü seç')),
+              TextButton(onPressed: () => setState(_picked.clear), child: const Text('Hiçbiri')),
+            ])),
             Expanded(child: RefreshIndicator(onRefresh: reload, child: shown.isEmpty
                 ? ListView(children: [EmptyView(icon: Icons.check_circle_rounded, title: 'Bu süzgeçte daire yok', accent: Accent.finance(context))])
                 : ListView.builder(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), itemCount: shown.length, itemBuilder: (_, i) {
                     final r = shown[i];
                     final late = r['maxOverdueDays'] as int;
+                    final id = r['unitId'] as String;
+                    final label = '${r['blockName']} / ${r['unitNumber']}';
+                    final owes = _owes(r);
+                    if (_select) {
+                      return Card(child: CheckboxListTile(
+                        value: _picked.contains(id),
+                        onChanged: owes ? (v) => setState(() => v == true ? _picked.add(id) : _picked.remove(id)) : null,
+                        controlAffinity: ListTileControlAffinity.leading,
+                        title: Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
+                        subtitle: Text('${r['primaryResidentName'] ?? 'Boş'}${late > 0 ? ' · $late gün' : ''}', maxLines: 1, overflow: TextOverflow.ellipsis),
+                        secondary: MoneyText(money(r['balanceMinorUnits'] as int), danger: late > 0),
+                      ));
+                    }
                     return Card(child: ListTile(
                       leading: IconTile(Icons.home_rounded, late > 0 ? Accent.ticket(context) : Accent.structure(context), size: 40),
-                      title: Text('${r['blockName']} / ${r['unitNumber']}', style: const TextStyle(fontWeight: FontWeight.w700)),
-                      subtitle: Text('${r['primaryResidentName'] ?? 'Boş'}${late > 0 ? ' · $late gün' : ''}'),
-                      trailing: MoneyText(money(r['balanceMinorUnits'] as int), danger: late > 0),
-                      onTap: () => context.push('/daire/${r['unitId']}'),
+                      title: Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
+                      subtitle: Text('${r['primaryResidentName'] ?? 'Boş'}${late > 0 ? ' · $late gün' : ''}', maxLines: 1, overflow: TextOverflow.ellipsis),
+                      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                        MoneyText(money(r['balanceMinorUnits'] as int), danger: late > 0),
+                        // 15.12.2026: the whole debt by transfer in one tap (asks first).
+                        if (manager && owes) IconButton(tooltip: 'Tamamını tahsil et', icon: Icon(Icons.done_all_rounded, color: context.c.brand),
+                            onPressed: () async { if (await quickCollect(context, ref, unitId: id, label: label)) await reload(); }),
+                      ]),
+                      onTap: () => context.push('/daire/$id'),
                     ));
                   }))),
           ]);

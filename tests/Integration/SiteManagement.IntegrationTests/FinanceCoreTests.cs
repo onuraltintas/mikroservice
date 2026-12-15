@@ -309,4 +309,57 @@ public sealed class FinanceCoreTests(SiteManagementHost host)
         await scheduler.RunOnceAsync(CancellationToken.None);
         Assert.Equal(site.Units.Length, (await ChargesAsync(site)).Count(c => c.GetProperty("period").GetString() == "2026-11"));
     }
+
+    [Fact]
+    public async Task The_site_wide_list_is_newest_first_and_open_true_returns_only_open_debts()
+    {
+        // 15.12.2026: an imported site had more debts than the list's limit; its open debts, the newest, fell off the list.
+        var site = await NewSiteAsync();
+        var aidat = await TypeAsync(site, "AIDAT");
+        foreach (var (period, due) in new[] { ("2026-10", "2026-10-10"), ("2026-11", "2026-11-10"), ("2026-12", "2026-12-10") })
+            await Json(await ChargeAsync(site, aidat, 150_000, period, due, units: [site.Units[1]]));
+        await Json(await site.Client.PostAsJsonAsync(site.Url("/payments"), new
+        {
+            unitId = site.Units[1], financialAccountId = site.Account, paymentMethod = 1, amountMinorUnits = 200_000, paymentDate = "2026-10-05", description = "Nakit"
+        }));
+
+        var all = await ChargesAsync(site);
+        Assert.Equal(["2026-12", "2026-11", "2026-10"], all.Select(c => c.GetProperty("period").GetString()).ToArray());
+
+        var open = (await Json(await site.Client.GetAsync(site.Url("/charges?open=true")))).EnumerateArray().ToArray();
+        Assert.Equal(["2026-12", "2026-11"], open.Select(c => c.GetProperty("period").GetString()).ToArray());
+        Assert.Equal(250_000, open.Sum(c => c.GetProperty("remainingMinorUnits").GetInt64()));
+
+        // A unit's own list stays oldest first.
+        var unit = (await Json(await site.Client.GetAsync(site.Url($"/charges?unitId={site.Units[1]}")))).EnumerateArray().ToArray();
+        Assert.Equal("2026-10", unit[0].GetProperty("period").GetString());
+    }
+
+    [Fact]
+    public async Task A_manager_reminds_chosen_debtors_now_and_learns_who_could_not_be_reached()
+    {
+        var site = await NewSiteAsync();
+        var aidat = await TypeAsync(site, "AIDAT");
+        await Json(await ChargeAsync(site, aidat, 150_000, "2026-11", "2026-11-10"));
+
+        // Unit 1's debtor is the tenant with an account; unit 2's owner has no account and no e-mail yet.
+        var first = await Json(await site.Client.PostAsJsonAsync(site.Url("/debt-reminders"),
+            new { unitIds = site.Units, push = true, email = true, sms = false, note = "Lütfen ay sonuna kadar ödeyin." }));
+        Assert.Equal(2, first.GetProperty("units").GetInt32());
+        Assert.Equal(1, first.GetProperty("people").GetInt32());
+        Assert.Equal(1, first.GetProperty("unreachable").GetInt32());
+
+        await using (var db = host.NewDb())
+        {
+            var owner = await db.UnitOccupancies.SingleAsync(o => o.UnitId == site.Units[1]);
+            owner.Email = "malik2@example.com";
+            await db.SaveChangesAsync();
+        }
+        var second = await Json(await site.Client.PostAsJsonAsync(site.Url("/debt-reminders"), new { unitIds = new[] { site.Units[1] }, push = false, email = true, sms = false }));
+        Assert.Equal(1, second.GetProperty("people").GetInt32());
+        Assert.Equal(0, second.GetProperty("unreachable").GetInt32());
+
+        var none = await site.Client.PostAsJsonAsync(site.Url("/debt-reminders"), new { unitIds = site.Units, push = false, email = false, sms = false });
+        Assert.Equal(HttpStatusCode.BadRequest, none.StatusCode);
+    }
 }

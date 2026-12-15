@@ -9,6 +9,7 @@ import '../../core/format.dart';
 import '../../core/session.dart';
 import '../../ui/kit.dart';
 import '../../ui/widgets.dart';
+import 'quick_collect.dart';
 
 /// Manager, board and auditor home: the site's numbers and what needs attention.
 class ManagerHome extends ConsumerWidget {
@@ -25,10 +26,10 @@ class ManagerHome extends ConsumerWidget {
       ]),
       builder: (context, d, reload) {
         final f = d[0] as Json;
-        final debtors = (d[1] as List).cast<Json>().where((a) => (a['balanceMinorUnits'] as int) > 0 && (a['maxOverdueDays'] as int) > 0).toList()
-          ..sort((a, b) => (b['maxOverdueDays'] as int).compareTo(a['maxOverdueDays'] as int));
         final pending = (d[2] as List).length;
         return ListView(padding: const EdgeInsets.all(16), children: [
+          // 15.12.2026: who owes comes first; one tap collects a flat's whole debt.
+          if (!s.isAuditorOnly) ...[DebtorsCard(rows: (d[1] as List).cast<Json>(), manager: s.isManager, onChanged: reload), const SizedBox(height: 14)],
           // 15.12.2026: the tiles grow with the phone's text size (a fixed aspect ratio cut them at 140 %).
           GridView(
             shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
@@ -51,12 +52,6 @@ class ManagerHome extends ConsumerWidget {
               if (s.isManager) ...[const SizedBox(width: 10), Expanded(child: _Action('Mesaj', Icons.send_rounded, Accent.announce(context), () => context.push('/mesaj')))],
             ]),
           ],
-          if (debtors.isNotEmpty) Section(title: 'En çok geciken daireler', child: Card(child: Column(children: [
-            for (final a in debtors.take(6)) ListTile(
-              leading: IconTile(Icons.home_rounded, Accent.ticket(context), size: 38),
-              title: Text('${a['blockName']} / ${a['unitNumber']}', style: const TextStyle(fontWeight: FontWeight.w700)),
-              subtitle: Text('${a['primaryResidentName'] ?? 'Boş'} · ${a['maxOverdueDays']} gün'),
-              trailing: Text(money(a['balanceMinorUnits'] as int), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: context.c.danger)))]))),
           Section(title: 'Site', child: Card(child: Column(children: [
             if (s.isBoard) ListTile(
               leading: IconTile(Icons.build_rounded, Accent.ticket(context), size: 40),
@@ -70,6 +65,75 @@ class ManagerHome extends ConsumerWidget {
           ]))),
         ]);
       },
+    );
+  }
+}
+
+/// 15.12.2026: the home screen's debtor card: totals, the five largest debts, collect in one tap, remind.
+class DebtorsCard extends ConsumerWidget {
+  const DebtorsCard({super.key, required this.rows, required this.manager, required this.onChanged});
+  final List<Json> rows;
+  final bool manager;
+  final Future<void> Function() onChanged;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final sum = summarizeDebtors(rows);
+    final muted = TextStyle(color: context.c.text3, fontWeight: FontWeight.w600);
+    return Card(child: Padding(padding: const EdgeInsets.fromLTRB(16, 14, 8, 6), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Padding(padding: const EdgeInsets.only(right: 8), child: Row(children: [
+        IconTile(Icons.volunteer_activism_rounded, Accent.payment(context), size: 40),
+        const SizedBox(width: 12),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Borçlular', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+          Text(sum.debtorCount == 0 ? 'Açık borç yok' : '${sum.debtorCount} daire · ${money(sum.totalOpenMinorUnits)}', style: muted,
+              maxLines: 1, overflow: TextOverflow.ellipsis),
+          if (sum.overdueCount > 0) Text('${money(sum.overdueMinorUnits)} gecikmiş · ${sum.overdueCount} daire',
+              style: TextStyle(color: context.c.danger, fontWeight: FontWeight.w700), maxLines: 1, overflow: TextOverflow.ellipsis),
+        ])),
+      ])),
+      const SizedBox(height: 6),
+      if (sum.topDebtors.isEmpty)
+        Padding(padding: const EdgeInsets.symmetric(vertical: 14), child: Text('Açık borç yok. Tüm daireler ödemiş.', textAlign: TextAlign.center, style: muted))
+      else
+        for (final r in sum.topDebtors) _DebtorRow(row: r, manager: manager, onChanged: onChanged),
+      Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        TextButton.icon(onPressed: () => context.push('/borclular'), icon: const Icon(Icons.list_alt_rounded), label: const Text('Tüm borçlular')),
+        if (manager && sum.debtorCount > 0)
+          TextButton.icon(onPressed: () => context.push('/borclular?hatirlat=1'), icon: const Icon(Icons.notifications_active_rounded), label: const Text('Hatırlat')),
+      ]),
+    ])));
+  }
+}
+
+class _DebtorRow extends ConsumerWidget {
+  const _DebtorRow({required this.row, required this.manager, required this.onChanged});
+  final Json row;
+  final bool manager;
+  final Future<void> Function() onChanged;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final late = (row['maxOverdueDays'] as num?)?.toInt() ?? 0;
+    final label = '${row['blockName']} / ${row['unitNumber']}';
+    final id = row['unitId'] as String;
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      // A manager lands on the payment form for this flat; board members see the flat's card.
+      onTap: () => manager ? context.go('/tahsilat?daire=$id') : context.push('/daire/$id'),
+      child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 52), child: Row(children: [
+        Expanded(child: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(label, style: const TextStyle(fontWeight: FontWeight.w700), maxLines: 1, overflow: TextOverflow.ellipsis),
+          Text('${row['primaryResidentName'] ?? 'Boş'}${late > 0 ? ' · $late gün gecikti' : ''}', maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 12, color: late > 0 ? context.c.danger : context.c.text3)),
+        ]))),
+        const SizedBox(width: 8),
+        MoneyText(money(row['balanceMinorUnits'] as int), danger: late > 0),
+        if (manager) IconButton(
+          tooltip: 'Tamamını tahsil et',
+          icon: Icon(Icons.done_all_rounded, color: context.c.brand),
+          onPressed: () async { if (await quickCollect(context, ref, unitId: id, label: label)) await onChanged(); },
+        ) else const SizedBox(width: 8),
+      ])),
     );
   }
 }
@@ -218,29 +282,73 @@ class _CollectState extends ConsumerState<CollectScreen> {
   }
 
   Future<void> _pay(Json unit, List<Json> accounts, Future<void> Function() reload) async {
-    final amount = TextEditingController(text: ((unit['balanceMinorUnits'] as int) / 100).toStringAsFixed(2).replaceAll('.', ','));
+    final api = ref.read(apiProvider);
+    final label = '${unit['blockName']} / ${unit['unitNumber']}';
+    // 15.12.2026: the flat's open debts are listed; ticking some closes those first and fills the amount.
+    Json unitAccount;
+    try {
+      unitAccount = await api.get(api.p('/units/${unit['unitId']}/account')) as Json;
+    } on ApiError catch (e) { if (mounted) toast(context, e.message, error: true); return; }
+    if (!mounted) return;
+    final open = openChargesByDueDate(unitAccount);
+    final full = quickCollectAmount(unitAccount);
+    final picked = <String>{};
+    final amount = TextEditingController(text: formatEditableAmount(full));
     var method = 1;
-    String? account = accounts.firstOrNull?['id'] as String?;
-    final ok = await showModalBottomSheet<bool>(context: context, isScrollControlled: true, builder: (c) => StatefulBuilder(builder: (c, set) => Padding(
+    String? account = defaultPaymentAccount(accounts)?['id'] as String?;
+    final action = await showModalBottomSheet<String>(context: context, isScrollControlled: true, builder: (c) => StatefulBuilder(builder: (c, set) => Padding(
       padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(c).viewInsets.bottom + 20),
-      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text('Tahsilat · ${unit['blockName']} / ${unit['unitNumber']}', style: Theme.of(c).textTheme.titleLarge), const SizedBox(height: 12),
+      child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text('Tahsilat · $label', style: Theme.of(c).textTheme.titleLarge), const SizedBox(height: 12),
+        if (open.isNotEmpty) ...[
+          Text('Kapatılacak borçlar (isteğe bağlı)', style: TextStyle(color: c.c.text3, fontWeight: FontWeight.w700, fontSize: 13)),
+          ConstrainedBox(constraints: const BoxConstraints(maxHeight: 240), child: ListView(shrinkWrap: true, children: [
+            for (final ch in open) CheckboxListTile(
+              dense: true, contentPadding: EdgeInsets.zero, controlAffinity: ListTileControlAffinity.leading,
+              value: picked.contains(ch['id']),
+              onChanged: (v) => set(() {
+                v == true ? picked.add(ch['id'] as String) : picked.remove(ch['id']);
+                amount.text = formatEditableAmount(selectedChargeSummary(open, picked, fallbackOpenMinorUnits: full).amountMinorUnits);
+              }),
+              title: Row(children: [
+                Expanded(child: Text(ch['description'] as String? ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600))),
+                const SizedBox(width: 8),
+                Text(money(ch['remainingMinorUnits'] as int), style: const TextStyle(fontWeight: FontWeight.w800)),
+              ]),
+              subtitle: Text('Son ödeme ${date(ch['dueDate'] as String)}',
+                  style: TextStyle(color: daysUntil(ch['dueDate'] as String) < 0 ? c.c.danger : c.c.text3)),
+            ),
+          ])),
+          Text(picked.isEmpty ? 'Hiçbiri seçilmezse en eski borçtan başlayarak kapanır.' : 'Seçilen ${picked.length} borç önce kapanır; fazlası avans olur.',
+              style: TextStyle(color: c.c.text3, fontSize: 12)),
+          const SizedBox(height: 12),
+        ],
         SegmentedButton<int>(segments: const [ButtonSegment(value: 1, label: Text('Nakit')), ButtonSegment(value: 2, label: Text('Havale/EFT'))],
             selected: {method}, onSelectionChanged: (v) => set(() => method = v.first)),
         const SizedBox(height: 10),
         TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Tutar (₺)')),
         const SizedBox(height: 10),
         DropdownButtonFormField<String>(initialValue: account, decoration: const InputDecoration(labelText: 'Hesap'),
-            items: [for (final a in accounts) DropdownMenuItem(value: a['id'] as String, child: Text(a['name'] as String))], onChanged: (v) => account = v),
+            items: [for (final a in accounts) DropdownMenuItem(value: a['id'] as String, child: Text(a['name'] as String, overflow: TextOverflow.ellipsis))],
+            isExpanded: true, onChanged: (v) => account = v),
         const SizedBox(height: 14),
-        FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Kaydet')),
-      ]))));
+        FilledButton(onPressed: () => Navigator.pop(c, 'save'), child: const Text('Kaydet')),
+        if (full > 0) ...[
+          const SizedBox(height: 6),
+          OutlinedButton.icon(onPressed: () => Navigator.pop(c, 'quick'), icon: const Icon(Icons.done_all_rounded),
+              label: Text('Tamamını tahsil et (${money(full)}, havale)')),
+        ],
+      ])))));
+    if (action == 'quick') {
+      if (mounted && await quickCollect(context, ref, unitId: unit['unitId'] as String, label: label)) await reload();
+      return;
+    }
     final minor = parseMoney(amount.text);
-    if (ok != true || minor == null || minor == 0 || account == null) return;
-    final api = ref.read(apiProvider);
+    if (action != 'save' || minor == null || minor == 0 || account == null) return;
+    final chargeIds = selectedChargeSummary(open, picked, fallbackOpenMinorUnits: full).chargeIds;
     try {
       final r = await api.post(api.p('/payments'), {'unitId': unit['unitId'], 'financialAccountId': account, 'paymentMethod': method, 'amountMinorUnits': minor,
-        'paymentDate': todayIso(), 'description': null}) as Json;
+        'paymentDate': todayIso(), 'description': null, 'chargeIds': ?chargeIds}) as Json;
       await reload();
       if (!mounted) return;
       // 15.12.2026: the receipt goes to the payer straight away (WhatsApp, e-posta…).

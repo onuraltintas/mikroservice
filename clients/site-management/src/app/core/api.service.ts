@@ -100,7 +100,7 @@ export class ApiService {
   amountFile(file: File): Observable<M.AmountFileResult> { const f = new FormData(); f.append('file', file, file.name); return this.http.post<M.AmountFileResult>(this.p('/charges/amount-file'), f); }
   unitMessages(unitId: string): Observable<M.UnitMessage[]> { return this.http.get<M.UnitMessage[]>(this.p(`/units/${unitId}/messages`)); }
   createCharges(body: M.ChargeRequest): Observable<M.ChargeBatch> { return this.http.post<M.ChargeBatch>(this.p('/charges'), body); }
-  charges(q?: { unitId?: string; status?: number; period?: string }): Observable<M.Charge[]> { return this.http.get<M.Charge[]>(this.p('/charges'), { params: params(q) }); }
+  charges(q?: { unitId?: string; status?: number; period?: string; open?: boolean }): Observable<M.Charge[]> { return this.http.get<M.Charge[]>(this.p('/charges'), { params: params(q) }); }
   cancelCharge(id: string, reason: string) { return this.http.post<void>(this.p(`/charges/${id}/cancel`), { reason }); }
   batches(): Observable<M.ChargeBatch[]> { return this.http.get<M.ChargeBatch[]>(this.p('/charge-batches')); }
   batchCharges(id: string): Observable<M.Charge[]> { return this.http.get<M.Charge[]>(this.p(`/charge-batches/${id}/charges`)); }
@@ -162,6 +162,9 @@ export class ApiService {
     return this.http.post<M.Broadcast>(this.p('/broadcasts'), body);
   }
   runReminders() { return this.http.post<{ sent: number }>(this.p('/reminders/run-due-check'), {}); }
+  sendDebtReminders(body: { unitIds: string[]; push: boolean; email: boolean; sms: boolean; note?: string | null }): Observable<M.DebtReminderResult> {
+    return this.http.post<M.DebtReminderResult>(this.p('/debt-reminders'), body);
+  }
 
   // ---- Community ----
   announcements(): Observable<M.Announcement[]> { return this.http.get<M.Announcement[]>(this.p('/announcements')); }

@@ -66,8 +66,9 @@ public static class ChargeEndpoints
             return Results.Created($"/api/site-management/v1/properties/{propertyId}/charge-batches",
                 await ops.CreateAsync(propertyId, request, kind, UserId(user), ct));
         });
-        readers.MapGet("/charges", async (Guid propertyId, Guid? unitId, ChargeStatus? status, string? period, ChargeOperations ops, CancellationToken ct) =>
-            Results.Ok(await ops.GetChargesAsync(propertyId, null, unitId, status, period, null, ct)));
+        // 15.12.2026: open=true asks for open and partly paid debts on the server; a site with years of history has more than the list's limit.
+        readers.MapGet("/charges", async (Guid propertyId, Guid? unitId, ChargeStatus? status, string? period, bool? open, ChargeOperations ops, CancellationToken ct) =>
+            Results.Ok(await ops.GetChargesAsync(propertyId, null, unitId, status, period, null, ct, open == true)));
         managers.MapPost("/charges/{chargeId:guid}/cancel", async (Guid propertyId, Guid chargeId, ReasonPayload payload, ClaimsPrincipal user, ChargeOperations ops, CancellationToken ct) =>
         {
             await ops.CancelChargeAsync(propertyId, chargeId, payload.Reason ?? "", UserId(user), ct);
