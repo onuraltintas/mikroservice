@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:file_picker/file_picker.dart';
+import 'package:file_selector/file_selector.dart' as fs;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -273,9 +273,8 @@ Future<PickedDocument?> pickDocument(BuildContext context, {String title = 'Belg
   if (source == null) return null;
   PickedDocument? doc;
   if (source == 'pdf') {
-    final r = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: const ['pdf'], withData: true);
-    final f = r?.files.singleOrNull;
-    if (f?.bytes != null) doc = PickedDocument(f!.name, f.bytes!);
+    final f = await fs.openFile(acceptedTypeGroups: const [fs.XTypeGroup(label: 'PDF', extensions: ['pdf'], mimeTypes: ['application/pdf'])]);
+    if (f != null) doc = PickedDocument(f.name.toLowerCase().endsWith('.pdf') ? f.name : '${f.name}.pdf', await f.readAsBytes());
   } else {
     final x = await ImagePicker().pickImage(source: source == 'camera' ? ImageSource.camera : ImageSource.gallery, imageQuality: 70, maxWidth: 2000, maxHeight: 2000);
     if (x != null) doc = PickedDocument(x.name.toLowerCase().endsWith('.png') ? x.name : '${x.name.split('.').first}.jpg', await x.readAsBytes());
