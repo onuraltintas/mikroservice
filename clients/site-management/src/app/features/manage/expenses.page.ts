@@ -2,7 +2,7 @@ import { Component, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { ApiService } from '../../core/api.service';
-import { Account, Expense } from '../../core/models';
+import { Account, Expense, ExpenseFile } from '../../core/models';
 import { money, parseMoney, saveBlob, todayIso } from '../../core/format';
 import { SessionService, errorText } from '../../core/session.service';
 import { ToastService } from '../../core/toast.service';
@@ -42,9 +42,11 @@ const CATEGORIES = ['Elektrik', 'Su', 'Doğalgaz', 'Temizlik', 'Güvenlik', 'Asa
                 <td><span class="chip">{{ x.category }}</span></td>
                 <td><p class="font-semibold">{{ x.title }}</p>@if (x.vendorName) { <p class="text-xs muted">{{ x.vendorName }}</p> }</td>
                 <td class="text-sm">{{ accountName(x.financialAccountId) }}</td>
-                <td>@if (x.hasDocument) { <span class="chip chip-success">Var</span> } @else { <span class="chip chip-warning" [title]="x.noDocumentReason ?? ''">Yok</span> }</td>
+                <td>@if (x.hasDocument) { <span class="chip chip-success">Var</span> } @else { <span class="chip chip-warning" [title]="x.noDocumentReason ?? ''">Yok</span> }
+                  @if (x.sharedWithResidents) { <span class="chip chip-info" title="Malik ve kiracılar görüyor">Sakinlere açık</span> }</td>
                 <td class="right num font-bold">@if (x.isReversed) { <s>{{ x.amountMinorUnits | money }}</s> } @else { {{ x.amountMinorUnits | money }} }</td>
                 <td class="right whitespace-nowrap">
+                  <button class="btn btn-ghost btn-sm" (click)="openDocs(x)" aria-label="Belgeler"><svg lucideIcon="paperclip"></svg></button>
                   @if (session.isManager() && !x.isReversed) {
                     @if (!x.hasDocument) { <button class="btn btn-ghost btn-sm" (click)="markDoc(x)" title="Belge geldi"><svg lucideIcon="file-text"></svg></button> }
                     @if (x.ledgerEntryId) { <button class="btn btn-ghost btn-sm" (click)="reverse(x)" aria-label="Gideri iptal et"><svg lucideIcon="rotate-ccw"></svg></button> }
@@ -72,6 +74,28 @@ const CATEGORIES = ['Elektrik', 'Su', 'Doğalgaz', 'Temizlik', 'Güvenlik', 'Asa
         <div class="row justify-end"><button class="btn btn-secondary" (click)="open.set(false)">Vazgeç</button><button class="btn btn-primary" (click)="save()" [disabled]="busy()">Kaydet</button></div>
       </div>
     </app-modal>
+    <app-modal [open]="!!docsOf()" title="Fiş ve fatura" [subtitle]="docsOf()?.title ?? null" (closed)="docsOf.set(null)">
+      <div class="stack">
+        <div class="list">
+          @for (d of docs(); track d.id) {
+            <div class="list-item">
+              <span class="icon-tile m-announce" style="width:2.25rem;height:2.25rem"><svg [lucideIcon]="d.contentType === 'application/pdf' ? 'file-text' : 'image'"></svg></span>
+              <div class="flex-1 min-w-0"><p class="font-semibold truncate">{{ d.fileName }}</p><p class="text-xs muted">{{ (d.sizeBytes / 1024).toFixed(0) }} KB</p></div>
+              <button class="btn btn-ghost btn-sm" (click)="downloadDoc(d)" aria-label="İndir"><svg lucideIcon="download"></svg></button>
+              @if (session.isManager()) { <button class="btn btn-ghost btn-sm" (click)="deleteDoc(d)" aria-label="Sil"><svg lucideIcon="trash"></svg></button> }
+            </div>
+          } @empty { <p class="muted text-sm">Belge yok.</p> }
+        </div>
+        @if (session.isManager()) {
+          <label class="btn btn-secondary self-start"><svg lucideIcon="upload"></svg>Fiş / fatura yükle (PDF ya da fotoğraf)
+            <input type="file" accept="application/pdf,image/jpeg,image/png" class="sr-only" (change)="uploadDoc($event)" /></label>
+          @if (docs().length) {
+            <label class="switch"><input type="checkbox" [checked]="docsOf()?.sharedWithResidents" (change)="share($any($event.target).checked)" />
+              <span>Sakinler görsün <span class="muted font-normal">(yakıt, elektrik, su gibi faturalar)</span></span></label>
+          }
+        }
+      </div>
+    </app-modal>
   `
 })
 export class ExpensesPage {
@@ -95,6 +119,23 @@ export class ExpensesPage {
   }
 
   load(): void { this.api.expenses({ from: this.from, to: this.to, hasDocument: this.doc ?? undefined }).subscribe(x => this.items.set([...x].sort((a, b) => b.expenseDate.localeCompare(a.expenseDate)))); }
+  readonly docsOf = signal<Expense | null>(null);
+  readonly docs = signal<ExpenseFile[]>([]);
+  openDocs(x: Expense): void { this.docsOf.set(x); this.docs.set([]); this.api.expenseAttachments(x.id).subscribe(d => this.docs.set(d)); }
+  downloadDoc(d: ExpenseFile): void { this.api.download(this.api.expenseAttachmentUrl(d.id)).subscribe({ next: b => saveBlob(b, d.fileName), error: e => this.toast.error(errorText(e)) }); }
+  uploadDoc(ev: Event): void {
+    const x = this.docsOf(); const file = (ev.target as HTMLInputElement).files?.[0]; if (!x || !file) return;
+    this.api.uploadExpenseAttachment(x.id, file).subscribe({ next: () => { this.openDocs(x); this.load(); }, error: e => this.toast.error(errorText(e, 'Belge yüklenemedi.')) });
+  }
+  deleteDoc(d: ExpenseFile): void {
+    const x = this.docsOf(); if (!x) return;
+    this.api.deleteExpenseAttachment(x.id, d.id).subscribe({ next: () => { this.openDocs(x); this.load(); }, error: e => this.toast.error(errorText(e)) });
+  }
+  share(on: boolean): void {
+    const x = this.docsOf(); if (!x) return;
+    this.api.shareExpense(x.id, on).subscribe({ next: () => { this.docsOf.set({ ...x, sharedWithResidents: on }); this.load(); this.toast.success(on ? 'Sakinler bu faturayı görüyor.' : 'Fatura sakinlerden gizlendi.'); },
+      error: e => this.toast.error(errorText(e)) });
+  }
   accountName(id: string): string { return this.accounts().find(a => a.id === id)?.name ?? ''; }
   openNew(): void { this.category = ''; this.amount = ''; this.title = ''; this.vendor = ''; this.date = todayIso(); this.hasDocument = true; this.reason = ''; this.open.set(true); }
 

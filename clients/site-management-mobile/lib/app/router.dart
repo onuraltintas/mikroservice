@@ -24,7 +24,7 @@ const _guest = ['/giris', '/kayit', '/sifremi-unuttum', '/tanitim'];
 const _open = ['/eposta-dogrula', '/sifre-yenile', '/o/', '/davet/'];
 
 /// Signed-in pages any role may open (the rest are checked against the role below).
-const _anyRole = ['/', '/katil', '/hesap', '/bildirimler', '/duyurular', '/talepler', '/odeme', '/daha-fazla'];
+const _anyRole = ['/', '/katil', '/hesap', '/bildirimler', '/duyurular', '/talepler', '/odeme', '/daha-fazla', '/faturalar'];
 
 /// Where a user in this session state should be sent when opening [uri]; null means stay.
 /// While the session loads the app waits on the splash, remembering the address (a deep link) in `to`.
@@ -88,6 +88,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/katil', builder: (_, __) => const JoinScreen()),
       GoRoute(path: '/odeme-sonuc', builder: (_, st) => PaymentResultScreen(intentId: st.uri.queryParameters['odeme'] ?? '')),
       GoRoute(path: '/mesaj', builder: (_, __) => const BroadcastScreen()),
+      GoRoute(path: '/faturalar', builder: (_, __) => const SharedInvoicesScreen()),
       GoRoute(path: '/talepler/:id', builder: (_, st) => TicketDetailScreen(id: st.pathParameters['id']!)),
       GoRoute(path: '/daire/:id', builder: (_, st) => UnitScreen(id: st.pathParameters['id']!)),
       GoRoute(path: '/giderler', builder: (_, __) => const ExpensesScreen()),

@@ -152,6 +152,13 @@ public static class ChargeEndpoints
             var bytes = await pdf.GeneratePaymentReceiptPdfAsync(propertyId, entryId, ct);
             return bytes is null ? Results.NotFound() : Results.File(bytes, "application/pdf", $"makbuz-{mine[0].ReceiptNumber ?? entryId.ToString("N")}.pdf");
         });
+        // 15.12.2026: the bank receipt (dekont) of a payment the resident may see.
+        members.MapGet("/me/payments/{entryId:guid}/receipt-file", async (Guid propertyId, Guid entryId, HttpContext http, SiteManagementDbContext db,
+            SiteManagement.Infrastructure.Files.SiteFileOperations files, CancellationToken ct) =>
+        {
+            if ((await MyPaymentsAsync(db, propertyId, PropertyAccessContext.Get(http).UserId, entryId, ct)).Count == 0) return Results.NotFound();
+            return await files.PaymentReceiptAsync(propertyId, entryId, ct) is { } f ? Results.File(f.Bytes, f.ContentType, f.FileName) : Results.NotFound();
+        });
 
         // ---- Period closing (the lock is lifted only by SystemAdmin) ----
         readers.MapGet("/period-locks", async (Guid propertyId, ChargeOperations ops, CancellationToken ct) =>
@@ -217,13 +224,18 @@ public static class ChargeEndpoints
                                join b in db.Blocks.AsNoTracking() on u.BlockId equals b.Id
                                where units.Contains(u.Id)
                                select new { u.Id, Name = b.Name + " / " + u.UnitNumber }).ToDictionaryAsync(x => x.Id, x => x.Name, ct);
+        var own = await db.PaymentReceiptFiles.AsNoTracking().Where(f => ids.Contains(f.LedgerEntryId)).Select(f => f.LedgerEntryId).ToListAsync(ct);
+        var fromNotices = await db.PaymentNotices.AsNoTracking()
+            .Where(n => n.PaymentLedgerEntryId != null && ids.Contains(n.PaymentLedgerEntryId.Value) && n.ReceiptPath != null).Select(n => n.PaymentLedgerEntryId!.Value).ToListAsync(ct);
+        var withFile = own.Concat(fromNotices).ToHashSet();
         return payments
             .Where(p => p.UnitOccupancyId is { } who && occupancies.Contains(who)
                 || lines.Any(l => l.PaymentLedgerEntryId == p.Id && l.UnitOccupancyId is { } debtor && occupancies.Contains(debtor)))
             .OrderByDescending(p => p.EntryDate).ThenByDescending(p => p.CreatedAtUtc)
             .Select(p => new MyPaymentDto(p.Id, p.UnitId!.Value, unitNames.GetValueOrDefault(p.UnitId.Value) ?? "", p.EntryDate, p.AmountMinorUnits,
                 p.PaymentMethod, p.ReceiptNumber, p.Description, reversed.Contains(p.Id),
-                lines.Where(l => l.PaymentLedgerEntryId == p.Id && !l.IsReleased && (l.UnitOccupancyId is null || occupancies.Contains(l.UnitOccupancyId.Value))).Select(l => new MyPaymentLine(l.Description, l.Period, l.AmountMinorUnits)).ToList()))
+                lines.Where(l => l.PaymentLedgerEntryId == p.Id && !l.IsReleased && (l.UnitOccupancyId is null || occupancies.Contains(l.UnitOccupancyId.Value))).Select(l => new MyPaymentLine(l.Description, l.Period, l.AmountMinorUnits)).ToList(),
+                withFile.Contains(p.Id)))
             .ToList();
     }
 
@@ -238,6 +250,6 @@ public static class ChargeEndpoints
 
 /// <summary>15.12.2026: one of a resident's payments, with the charges it paid.</summary>
 public sealed record MyPaymentDto(Guid Id, Guid UnitId, string Unit, DateOnly Date, long AmountMinorUnits, PaymentMethod? Method, string? ReceiptNumber,
-    string Description, bool Reversed, IReadOnlyList<MyPaymentLine> Lines);
+    string Description, bool Reversed, IReadOnlyList<MyPaymentLine> Lines, bool HasReceiptFile = false);
 
 public sealed record MyPaymentLine(string Description, string Period, long AmountMinorUnits);

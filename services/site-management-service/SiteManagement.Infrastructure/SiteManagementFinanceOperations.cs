@@ -128,7 +128,7 @@ public sealed class SiteManagementFinanceOperations(SiteManagementDbContext db, 
             .Select(x => new ExpenseListItemDto(
                 x.Id, x.FinancialAccountId, x.Category, x.Title, x.VendorName,
                 x.AmountMinorUnits, x.ExpenseDate, x.HasDocument, x.NoDocumentReason, x.CreatedAtUtc, x.LedgerEntryId,
-                x.LedgerEntryId != null && db.LedgerEntries.Any(e => e.ReversalOfEntryId == x.LedgerEntryId)))
+                x.LedgerEntryId != null && db.LedgerEntries.Any(e => e.ReversalOfEntryId == x.LedgerEntryId), x.SharedWithResidents))
             .ToListAsync(ct);
     }
 

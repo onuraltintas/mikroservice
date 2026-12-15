@@ -2,7 +2,7 @@ import { Component, computed, effect, inject, input, signal } from '@angular/cor
 import { FormsModule } from '@angular/forms';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { ApiService } from '../../core/api.service';
-import { Charge, ChargeStatus, CHARGE_STATUS_LABEL, MyPayment, PaymentInfo, PaymentNotice, PaymentNoticeStatus, UnitAccount } from '../../core/models';
+import { Charge, ChargeStatus, CHARGE_STATUS_LABEL, MyPayment, PaymentInfo, SharedInvoice, PaymentNotice, PaymentNoticeStatus, UnitAccount } from '../../core/models';
 import { daysUntil, money, parseMoney, saveBlob, todayIso } from '../../core/format';
 import { SessionService, errorText } from '../../core/session.service';
 import { ToastService } from '../../core/toast.service';
@@ -22,6 +22,7 @@ import { MoneyPipe, PeriodPipe, TrDatePipe } from '../../ui/pipes';
         <button [class.active]="tab() === 'borclar'" (click)="tab.set('borclar')">Açık borçlar</button>
         <button [class.active]="tab() === 'havale'" (click)="tab.set('havale')">Havale ile öde</button>
         <button [class.active]="tab() === 'gecmis'" (click)="tab.set('gecmis')">Geçmiş</button>
+        @if (bills().length) { <button [class.active]="tab() === 'faturalar'" (click)="tab.set('faturalar')">Site faturaları</button> }
       </div>
 
       @if (tab() === 'borclar') {
@@ -120,6 +121,19 @@ import { MoneyPipe, PeriodPipe, TrDatePipe } from '../../ui/pipes';
         </div>
       }
 
+      @if (tab() === 'faturalar') {
+        <div class="card overflow-hidden"><div class="list">
+          @for (b of bills(); track b.id) {
+            <div class="list-item items-start">
+              <span class="icon-tile m-finance" style="width:2.25rem;height:2.25rem"><svg lucideIcon="receipt-text"></svg></span>
+              <div class="flex-1 min-w-0"><p class="font-semibold">{{ b.title }} · {{ b.amountMinorUnits | money }}</p>
+                <p class="text-xs muted">{{ b.category }}@if (b.vendorName) { · {{ b.vendorName }} } · {{ b.expenseDate | trDate }}</p></div>
+              @for (f of b.files; track f.id) { <button class="btn btn-ghost btn-sm" (click)="bill(b.id, f.id, f.fileName)"><svg lucideIcon="file-down"></svg>{{ f.contentType === 'application/pdf' ? 'PDF' : 'Görsel' }}</button> }
+            </div>
+          }
+        </div></div>
+      }
+
       @if (tab() === 'gecmis') {
         <div class="card overflow-hidden">
           <div class="px-5 pt-4 pb-2 row justify-between"><h3>Ödemelerim</h3><span class="muted text-sm">Makbuzlarınızı buradan indirin</span></div>
@@ -133,7 +147,10 @@ import { MoneyPipe, PeriodPipe, TrDatePipe } from '../../ui/pipes';
                   @for (l of p.lines; track $index) { <p class="text-xs text-2">{{ l.description }} · {{ l.period | period }}: {{ l.amountMinorUnits | money }}</p> }
                 </div>
                 @if (p.reversed) { <span class="chip chip-danger">İptal edildi</span> }
-                @else if (p.receiptNumber) { <button class="btn btn-ghost btn-sm" (click)="myReceipt(p.id, p.receiptNumber)"><svg lucideIcon="file-down"></svg>Makbuz</button> }
+                @else {
+                  @if (p.hasReceiptFile) { <button class="btn btn-ghost btn-sm" (click)="myDekont(p.id)"><svg lucideIcon="file-text"></svg>Dekont</button> }
+                  @if (p.receiptNumber) { <button class="btn btn-ghost btn-sm" (click)="myReceipt(p.id, p.receiptNumber)"><svg lucideIcon="file-down"></svg>Makbuz</button> }
+                }
               </div>
             } @empty { <p class="px-5 pb-5 muted text-sm">Henüz ödemeniz yok.</p> }
           </div>
@@ -159,11 +176,12 @@ export class PaymentsPage {
   private readonly session = inject(SessionService);
   private readonly toast = inject(ToastService);
   readonly sekme = input<string>();
-  readonly tab = signal<'borclar' | 'havale' | 'gecmis'>('borclar');
+  readonly tab = signal<'borclar' | 'havale' | 'gecmis' | 'faturalar'>('borclar');
   readonly accounts = signal<UnitAccount[]>([]);
   readonly info = signal<PaymentInfo | null>(null);
   readonly notices = signal<PaymentNotice[]>([]);
   readonly payments = signal<MyPayment[]>([]);
+  readonly bills = signal<SharedInvoice[]>([]);
   readonly loaded = signal(false);
   readonly busy = signal(false);
   readonly selected = signal<Set<string>>(new Set());
@@ -191,8 +209,15 @@ export class PaymentsPage {
     this.api.paymentInfo().subscribe(i => { this.info.set(i); this.noticeUnit ||= i.units[0]?.unitId ?? ''; this.noticeAccount ||= i.accounts[0]?.id ?? ''; });
     this.api.notices().subscribe(n => this.notices.set(n));
     this.api.myPayments().subscribe(p => this.payments.set(p));
+    this.api.sharedInvoices().subscribe({ next: b => this.bills.set(b), error: () => this.bills.set([]) });
   }
 
+  myDekont(id: string): void {
+    this.api.download(this.api.myPaymentReceiptUrl(id)).subscribe({ next: b => saveBlob(b, `dekont${b.type === 'application/pdf' ? '.pdf' : '.jpg'}`), error: e => this.toast.error(errorText(e)) });
+  }
+  bill(expenseId: string, fileId: string, name: string): void {
+    this.api.download(this.api.sharedInvoiceFileUrl(expenseId, fileId)).subscribe({ next: b => saveBlob(b, name), error: e => this.toast.error(errorText(e)) });
+  }
   methodText(m?: number | null): string { return m === 1 ? 'Elden' : m === 4 ? 'Kart' : m === 2 || m === 3 ? 'Havale' : 'Ödeme'; }
   myReceipt(id: string, no: string): void {
     this.api.download(this.api.myReceiptUrl(id)).subscribe({ next: b => saveBlob(b, `makbuz-${no}.pdf`), error: e => this.toast.error(errorText(e)) });

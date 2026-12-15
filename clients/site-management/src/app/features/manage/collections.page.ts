@@ -74,6 +74,10 @@ import { MoneyPipe, TrDatePipe } from '../../ui/pipes';
                   @if (p.isReversed) { <span class="chip chip-danger">İptal</span> }
                   <span class="num font-bold">{{ p.amountMinorUnits | money }}</span>
                   <button class="btn btn-ghost btn-sm" (click)="receipt(p.id, p.receiptNumber)" aria-label="Makbuzu indir"><svg lucideIcon="file-down"></svg></button>
+                  @if (session.isManager() && !p.isReversed && p.paymentMethod !== 4) {
+                    <label class="btn btn-ghost btn-sm" title="Dekont ekle (PDF ya da fotoğraf)"><svg lucideIcon="paperclip"></svg><input type="file" accept="application/pdf,image/jpeg,image/png" class="sr-only" (change)="attachDekont(p.id, $event)" /></label>
+                  }
+                  <button class="btn btn-ghost btn-sm" (click)="dekont(p.id)" title="Dekontu aç" aria-label="Dekontu aç"><svg lucideIcon="file-text"></svg></button>
                   @if (session.isManager() && !p.isReversed) { <button class="btn btn-ghost btn-sm" (click)="reverse(p)" aria-label="Tahsilatı iptal et"><svg lucideIcon="rotate-ccw"></svg></button> }
                 </div>
               } @empty { <p class="px-5 pb-5 muted text-sm">Henüz tahsilat yok.</p> }
@@ -90,7 +94,9 @@ import { MoneyPipe, TrDatePipe } from '../../ui/pipes';
           <h2>Tahsilat kaydedildi</h2><p class="muted">Makbuz no <strong>{{ r.receiptNumber }}</strong> · {{ r.allocations.length }} borca mahsup edildi
             @if (r.creditMinorUnits > 0) { · {{ r.creditMinorUnits | money }} avans } </p>
           @if (autoReceipt()) { <p class="hint">Elden ödeme: makbuz PDF'i kendiliğinden indirildi. Gerekirse aşağıdan yeniden indirin.</p> }
-          <div class="row"><button class="btn btn-secondary" (click)="receipt(r.ledgerEntryId, r.receiptNumber)"><svg lucideIcon="file-down"></svg>Makbuz PDF</button><button class="btn btn-primary" (click)="payOpen.set(false)">Tamam</button></div>
+          <div class="row flex-wrap justify-center"><button class="btn btn-secondary" (click)="receipt(r.ledgerEntryId, r.receiptNumber)"><svg lucideIcon="file-down"></svg>Makbuz PDF</button>
+            <label class="btn btn-secondary"><svg lucideIcon="paperclip"></svg>Dekont ekle<input type="file" accept="application/pdf,image/jpeg,image/png" class="sr-only" (change)="attachDekont(r.ledgerEntryId, $event)" /></label>
+            <button class="btn btn-primary" (click)="payOpen.set(false)">Tamam</button></div>
         </div>
       } @else {
         <div class="stack">
@@ -193,6 +199,16 @@ export class CollectionsPage {
   receipt(entryId: string, no?: string | null): void {
     this.api.download(this.api.receiptPdfUrl(entryId)).subscribe({ next: b => saveBlob(b, `makbuz-${no ?? entryId}.pdf`), error: e => this.toast.error(errorText(e)) });
   }
+  /** 15.12.2026: a bank receipt (PDF or photo) on a payment; the resident sees it with the payment. */
+  attachDekont(entryId: string, ev: Event): void {
+    const file = (ev.target as HTMLInputElement).files?.[0]; if (!file) return;
+    this.api.uploadPaymentReceipt(entryId, file).subscribe({ next: () => this.toast.success('Dekont eklendi.'), error: e => this.toast.error(errorText(e, 'Dekont yüklenemedi.')) });
+  }
+  dekont(entryId: string): void {
+    this.api.download(this.api.paymentReceiptUrl(entryId)).subscribe({ next: b => saveBlob(b, `dekont-${entryId.slice(0, 8)}${b.type === 'application/pdf' ? '.pdf' : '.jpg'}`),
+      error: () => this.toast.error('Bu tahsilatın dekontu yok.') });
+  }
+
 
   async reverse(p: LedgerRow): Promise<void> {
     const r = await this.confirm.ask({ title: 'Tahsilat iptal edilsin mi?', text: `${p.blockName} / ${p.unitNumber} · ${money(p.amountMinorUnits)}. Mahsup edilen borçlar yeniden açılır; defterde iptal kaydı oluşur.`,

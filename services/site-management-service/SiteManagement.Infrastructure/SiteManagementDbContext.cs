@@ -37,6 +37,7 @@ public sealed class SiteManagementDbContext(DbContextOptions<SiteManagementDbCon
     public DbSet<ExpenseAttachment> ExpenseAttachments => Set<ExpenseAttachment>();
     public DbSet<TicketComment> TicketComments => Set<TicketComment>();
     public DbSet<TicketPhoto> TicketPhotos => Set<TicketPhoto>();
+    public DbSet<PaymentReceiptFile> PaymentReceiptFiles => Set<PaymentReceiptFile>();
     public DbSet<ChargeType> ChargeTypes => Set<ChargeType>();
     public DbSet<UnitChargeCoefficient> UnitChargeCoefficients => Set<UnitChargeCoefficient>();
     public DbSet<UnitExemption> UnitExemptions => Set<UnitExemption>();
@@ -164,6 +165,7 @@ public sealed class SiteManagementDbContext(DbContextOptions<SiteManagementDbCon
             entity.Property(x => x.NoDocumentReason).HasMaxLength(240);
             entity.HasIndex(x => new { x.PropertyId, x.ExpenseDate });
             entity.HasIndex(x => new { x.PropertyId, x.HasDocument });
+            entity.HasIndex(x => new { x.PropertyId, x.SharedWithResidents });
         });
 
         modelBuilder.Entity<BankStatementImport>(entity =>
@@ -384,6 +386,15 @@ public sealed class SiteManagementDbContext(DbContextOptions<SiteManagementDbCon
             entity.Property(x => x.AuthorName).HasMaxLength(120).IsRequired();
             entity.Property(x => x.Body).HasMaxLength(2000).IsRequired();
             entity.HasIndex(x => new { x.TicketId, x.CreatedAtUtc });
+        });
+        modelBuilder.Entity<PaymentReceiptFile>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.OriginalFileName).HasMaxLength(260).IsRequired();
+            entity.Property(x => x.ContentType).HasMaxLength(80).IsRequired();
+            entity.Property(x => x.StorageRelativePath).HasMaxLength(400).IsRequired();
+            entity.HasIndex(x => x.LedgerEntryId).IsUnique();
+            entity.HasIndex(x => x.UploadedAtUtc);
         });
         modelBuilder.Entity<TicketPhoto>(entity =>
         {

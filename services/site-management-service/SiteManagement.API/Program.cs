@@ -42,6 +42,9 @@ builder.Services.AddScoped<ISiteManagementPhase5Operations, SiteManagementPhase5
 builder.Services.AddScoped<ISiteManagementProfileAndRoleOperations, SiteManagementProfileAndRoleOperations>();
 builder.Services.AddScoped<ISitePdfReportService, QuestPdfReportService>();
 builder.Services.AddScoped<ChargeOperations>();
+// 15.12.2026: receipts on payments, bills shown to residents and how long files are kept (SiteManagement:Retention).
+builder.Services.AddSingleton(SiteManagement.Infrastructure.Files.SiteFileRetention.From(builder.Configuration));
+builder.Services.AddScoped<SiteManagement.Infrastructure.Files.SiteFileOperations>();
 builder.Services.AddScoped<SiteManagement.Infrastructure.Imports.LegacyImport>();
 builder.Services.AddSingleton(new SiteManagement.Infrastructure.Payments.SiteFileStorageOptions(
     builder.Configuration["SiteManagement:Attachments:RootPath"] ?? Path.Combine(Path.GetTempPath(), "site-management-attachments")));
@@ -214,6 +217,7 @@ app.MapPhase3Endpoints();
 app.MapPhase5Endpoints();
 app.MapProfileAndRoleEndpoints();
 app.MapPhase6Endpoints();
+app.MapFileEndpoints();
 
 app.Run();
 
