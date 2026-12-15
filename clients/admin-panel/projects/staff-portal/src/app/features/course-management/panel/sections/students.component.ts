@@ -1,14 +1,26 @@
-import { EXCEL_ACCEPT, blobBytes, saveXlsx, spreadsheetAsCsvText } from '../../../../../../../../src/app/shared/spreadsheet';
+import { saveXlsx } from '../../../../../../../../src/app/shared/spreadsheet';
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { CourseManagementService, CourseStudentAccount, StudentCsvImportCommit, StudentCsvImportPreview, StudentCsvImportRow, StudentGuardianLink } from '../../course-management.service';
+import { CourseManagementService, CourseStudentAccount, StudentCsvImportCommit, StudentGuardianLink } from '../../course-management.service';
 import { courseStudentStatementPdf, courseStudentStatementRows, foldTurkishFileName } from '../../course-management-reports';
 import { CoursePanelApi, PanelSentEmail, PanelStudentFilter, PanelStudentPage, PanelStudentRow, saveBlob } from '../panel-api.service';
 import { CoursePanelState, fullRoomNotice, formatDate, formatDateTime, formatMoney, problemText, problemTextAsync, readHashQuery, writeHashQuery } from '../panel-state';
 import { PanelConfirm } from '../panel-confirm';
 import { LegacyImportComponent, legacySources } from './legacy-import.component';
+import { StudentImportComponent, groupsForStudentPlacement, studentImportCommitSummary } from './student-import.component';
 import { StaffAuthService } from '../../../../auth/staff-auth.service';
-import { ageOf, formatBirthDate } from '../student-age';
+import { ageOf } from '../student-age';
+
+export {
+  STUDENT_TEMPLATE,
+  formatImportGuardian,
+  groupsForStudentPlacement,
+  readCsvText,
+  studentFileText,
+  studentImportCommitSummary,
+  studentImportPreviewColumns,
+  type StudentImportPreviewColumns
+} from './student-import.component';
 
 const RELATIONSHIPS = [{ value: 2, label: 'Annesi' }, { value: 3, label: 'Babası' }, { value: 4, label: 'Yasal vasisi' }, { value: 1, label: 'Velisi' }, { value: 5, label: 'Diğer' }];
 
@@ -21,7 +33,7 @@ const RELATIONSHIPS = [{ value: 2, label: 'Annesi' }, { value: 3, label: 'Babas�
 @Component({
   selector: 'course-students-section',
   standalone: true,
-  imports: [FormsModule, LegacyImportComponent],
+  imports: [FormsModule, LegacyImportComponent, StudentImportComponent],
   styleUrl: '../panel.scss',
   styles: `
     .who { display: inline-flex; align-items: center; gap: 12px; }
@@ -54,7 +66,7 @@ const RELATIONSHIPS = [{ value: 2, label: 'Annesi' }, { value: 3, label: 'Babas�
       @if (!state.readOnly()) {
         <div class="actions">
           @if (canImportFromProducts()) { <button type="button" class="btn-secondary" (click)="importOpen.set(!importOpen())">Başka üründen aktar</button> }
-          <button type="button" class="btn-secondary" (click)="csvName.set(''); csvPreview.set(null); cardError.set(''); csvGroupId = ''; csvOpen.set(true)">Toplu ekle (Excel)</button>
+          <button type="button" class="btn-secondary" (click)="csvOpen.set(true)">Toplu ekle (Excel)</button>
           <button type="button" class="btn" (click)="openNew()">Öğrenci ekle</button>
         </div>
       }
@@ -286,63 +298,7 @@ const RELATIONSHIPS = [{ value: 2, label: 'Annesi' }, { value: 3, label: 'Babas�
       <div class="dialog-backdrop" (click)="csvOpen.set(false)">
         <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="csv-title" (click)="$event.stopPropagation()">
           <h2 id="csv-title">Excel ile toplu öğrenci ekleme</h2>
-          <p class="muted" style="margin: 0">İlk satır başlık olsun; yalnız <strong>ad</strong> sütunu zorunlu. Önce önizleme gösterilir; aynı kişiler iki kez eklenmez.</p>
-          <div><button type="button" class="btn-secondary btn-small" (click)="studentTemplate()">Şablonu indir (Excel)</button></div>
-          <p class="muted" style="margin: 0; font-size: 13px">{{ state.isOwner()
-            ? 'Grup, öğretmen ve veli sütunları isteğe bağlı. Grup adını panelde yazdığı gibi yazın; iki kursta aynı adlı grup varsa “Kurs adı / Grup adı” yazın. Öğretmen sütununa birebir öğretmenin adını ya da e-postasını yazın.'
-            : 'Grup sütununa yalnız kendi gruplarınızı yazabilirsiniz; grubu boş kalan öğrenci sizin birebir öğrenciniz olur.' }}</p>
-          <div class="file-pick">
-            <input id="csv-file" class="file-pick__input" type="file" [accept]="excelAccept" (change)="pickCsv($event)">
-            <label for="csv-file" class="btn-secondary file-pick__button">Dosya seç</label>
-            <span class="file-pick__name" aria-live="polite">{{ csvName() || 'Dosya seçilmedi' }}</span>
-          </div>
-          @if (csvPreview(); as preview) {
-            <p>{{ preview.readyCount }} eklenecek, {{ preview.duplicateCount + preview.importedCount }} zaten var, {{ preview.invalidCount }} hatalı.</p>
-            @if (preview.invalidCount) {
-              <ul>@for (row of invalidRows(); track row.rowNumber) { <li>{{ row.rowNumber }}. satır: {{ row.error }}</li> }</ul>
-              <p class="banner" style="margin: 0">Hatalı satırları dosyada düzeltip dosyayı yeniden seçin; hatalı satır varken öğrenci eklenmez.</p>
-            } @else if (preview.duplicateCount + preview.importedCount) {
-              <p class="muted" style="margin: 0">Zaten kayıtlı öğrenciler atlanır, yeniden eklenmez.</p>
-            }
-            @if (readyRows().length) {
-              <!-- The names to be added, so Turkish letters can be checked before saving (20.11.2026 live test). -->
-              <div class="csv-preview">
-                <table class="table">
-                  <caption class="muted">Eklenecekler{{ preview.readyCount > readyRows().length ? ' (ilk ' + readyRows().length + ')' : '' }}</caption>
-                  <thead><tr>
-                    <th scope="col">Ad</th><th scope="col">E-posta</th><th scope="col">Telefon</th>
-                    @if (previewColumns().group) { <th scope="col">Grup</th> }
-                    @if (previewColumns().teacher) { <th scope="col">Öğretmen</th> }
-                    @if (previewColumns().guardian) { <th scope="col">Veli</th> }
-                    @if (previewColumns().birthDate) { <th scope="col">Doğum tarihi</th> }
-                    @if (previewColumns().trial) { <th scope="col">Deneme</th> }
-                  </tr></thead>
-                  <tbody>@for (row of readyRows(); track row.rowNumber) {
-                    <tr>
-                      <td>{{ row.displayName }}</td><td>{{ row.email ?? '–' }}</td><td class="num">{{ row.phoneNumber ?? '–' }}</td>
-                      @if (previewColumns().group) { <td>{{ row.groupName || '–' }}</td> }
-                      @if (previewColumns().teacher) { <td>{{ row.teacherName || '–' }}</td> }
-                      @if (previewColumns().guardian) { <td>{{ formatGuardian(row) }}</td> }
-                      @if (previewColumns().birthDate) { <td class="num">{{ birthDate(row.birthDate) || '–' }}</td> }
-                      @if (previewColumns().trial) { <td>{{ row.isTrial ? 'Deneme' : '–' }}</td> }
-                    </tr>
-                  }</tbody>
-                </table>
-              </div>
-            }
-          }
-          @if (csvPreview()?.readyCount && assignableGroups().length) {
-            <label class="field">Grubu boş satırları bu gruba koy (isteğe bağlı)<select [(ngModel)]="csvGroupId">
-              <option value="">Gruba koyma, sonra kartından eklerim</option>@for (group of assignableGroups(); track group.id) { <option [value]="group.id">{{ group.courseName }}, {{ group.name }}</option> }</select>
-              <span class="hint">{{ state.isOwner()
-                ? 'Zaten kayıtlı olup atlanan öğrenciler bu gruba eklenmez; onları listeden seçip ekleyebilirsiniz.'
-                : 'Zaten kayıtlı olup atlanan öğrenciler bu gruba eklenmez. Grubu boş kalan yeni öğrenciler sizin birebir öğrenciniz olur.' }}</span></label>
-          }
-          @if (cardError()) { <p class="alert" role="alert">{{ cardError() }}</p> }
-          <div class="dialog-actions">
-            <button type="button" class="btn-secondary" (click)="csvOpen.set(false)">Vazgeç</button>
-            <button type="button" class="btn" (click)="commitCsv()" [disabled]="!csvPreview()?.readyCount || !!csvPreview()?.invalidCount || busy()">Öğrencileri ekle</button>
-          </div>
+          <course-student-import [currentUserId]="currentUserId()" (imported)="onImported($event)" (cancelled)="csvOpen.set(false)" />
         </section>
       </div>
     }
@@ -372,35 +328,24 @@ export class StudentsSectionComponent {
   readonly emails = signal<PanelSentEmail[]>([]);
   readonly account = signal<CourseStudentAccount | null>(null);
   readonly csvOpen = signal(false);
-  readonly csvPreview = signal<StudentCsvImportPreview | null>(null);
-  readonly csvName = signal('');
-  readonly readyRows = computed(() => (this.csvPreview()?.rows ?? []).filter(row => row.status === 'Ready').slice(0, 50));
-  readonly invalidRows = computed(() => (this.csvPreview()?.rows ?? []).filter(row => row.status === 'Invalid').slice(0, 20));
-  readonly previewColumns = computed(() => studentImportPreviewColumns(this.readyRows()));
   /** Groups this user may place new or imported students into: all active groups for the owner, own groups for a teacher. */
   readonly assignableGroups = computed(() => groupsForStudentPlacement(
-    this.state.groups(), this.state.isOwner(), this.state.myUserId() || this.auth.getCurrentUserId() || ''));
-  readonly formatGuardian = formatImportGuardian;
+    this.state.groups(), this.state.isOwner(), this.state.myUserId() || this.currentUserId()));
   readonly age = ageOf;
-  readonly birthDate = formatBirthDate;
-  private csvText = '';
-  readonly excelAccept = EXCEL_ACCEPT;
-
-  /** The student list template: student contact plus optional group, teacher and guardian columns. */
-  studentTemplate(): void { saveXlsx(STUDENT_TEMPLATE, 'ogrenci-listesi-sablonu.xlsx', 'Öğrenciler'); }
   filter: Required<Pick<PanelStudentFilter, 'q' | 'courseId' | 'groupId' | 'teacherId' | 'status' | 'sort' | 'skip' | 'take'>> = {
     q: '', courseId: '', groupId: '', teacherId: '', status: 'active', sort: 'name', skip: 0, take: 25
   };
   overdueChoice: '' | 'yes' | 'no' = '';
   enrollGroupId = '';
-  /** 23.11.2026: students picked on the list (active ones on the current page), a group for them, a group for a CSV file. */
+  /** 23.11.2026: students picked on the list (active ones on the current page), a group for them. */
   readonly selected = signal<string[]>([]);
   readonly canPick = computed(() => this.state.isOwner() && !this.state.readOnly() && this.state.groups().length > 0);
   readonly movingFrom = signal('');
   bulkGroupId = '';
   moveGroupId = '';
-  csvGroupId = '';
   guardian = { displayName: '', email: '', phoneNumber: '', relationship: 2 };
+
+  protected currentUserId(): string { return this.auth.getCurrentUserId() ?? ''; }
 
   groupsForCourse() {
     return this.filter.courseId ? this.state.groups().filter(group => group.courseId === this.filter.courseId) : this.state.groups();
@@ -736,93 +681,10 @@ export class StudentsSectionComponent {
     }, muted ? 'Bu öğrenci ve velilerine e-posta gönderilmeyecek.' : 'E-postalar yeniden açıldı.');
   }
 
-  async pickCsv(event: Event): Promise<void> {
-    const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
-    this.csvPreview.set(null);
-    this.cardError.set('');
-    this.csvName.set(file?.name ?? '');
-    if (!file) return;
-    if (file.size > 1_000_000) { this.cardError.set('Dosya en çok 1 MB olabilir.'); return; }
-    // 07.12.2026: an Excel file (first sheet) is read here and sent as the text the service reads.
-    try { this.csvText = await studentFileText(file); }
-    catch (error) { this.cardError.set(error instanceof Error ? error.message : 'Dosya okunamadı.'); input.value = ''; return; }
-    // The same file can be chosen again after it is fixed.
-    input.value = '';
-    try { this.csvPreview.set(await this.service.previewStudentCsv(this.state.id(), this.csvText)); }
-    catch (error) { this.cardError.set(problemText(error, 'Dosya okunamadı. İlk satırda ad, e-posta, telefon başlıkları olmalı.')); }
+  async onImported(result: StudentCsvImportCommit): Promise<void> {
+    this.csvOpen.set(false);
+    this.notice.set(studentImportCommitSummary(result));
+    await this.load();
+    if (result.joinedGroupCount) await this.state.refreshLists();
   }
-
-  async commitCsv(): Promise<void> {
-    const preview = this.csvPreview();
-    if (!preview) return;
-    await this.act(async () => {
-      const group = this.assignableGroups().find(item => item.id === this.csvGroupId);
-      const result = await this.service.commitStudentCsv(this.state.id(), preview.previewId, this.csvText, group?.id ?? null);
-      this.csvOpen.set(false);
-      this.csvPreview.set(null);
-      this.notice.set(studentImportCommitSummary(result));
-      await this.load();
-      if (result.joinedGroupCount) await this.state.refreshLists();
-    }, '');
-  }
-}
-
-export const STUDENT_TEMPLATE = [
-  ['ad', 'e-posta', 'telefon', 'grup', 'öğretmen', 'veli adı', 'veli e-posta', 'veli telefonu', 'yakınlık', 'doğum tarihi', 'deneme'],
-  ['Ayşe Yılmaz', 'ayse@ornek.com', '0532 111 22 33', '8-A', '', 'Fatma Yılmaz', 'fatma@ornek.com', '0532 999 88 77', 'anne', '14.03.2015', 'hayır']
-];
-
-export interface StudentImportPreviewColumns {
-  group: boolean;
-  teacher: boolean;
-  guardian: boolean;
-  birthDate: boolean;
-  trial: boolean;
-}
-
-/** Optional preview columns are shown only when at least one ready row has a value for them. */
-export function studentImportPreviewColumns(rows: readonly StudentCsvImportRow[]): StudentImportPreviewColumns {
-  const ready = rows.filter(row => row.status === 'Ready');
-  return {
-    group: ready.some(row => !!row.groupName?.trim()),
-    teacher: ready.some(row => !!row.teacherName?.trim()),
-    guardian: ready.some(row => !!row.guardianName?.trim()),
-    birthDate: ready.some(row => !!row.birthDate?.trim()),
-    trial: ready.some(row => !!row.isTrial)
-  };
-}
-
-/** Guardian cell in the bulk student import preview table. */
-export function formatImportGuardian(row: Pick<StudentCsvImportRow, 'guardianName' | 'relationship'>): string {
-  const name = row.guardianName?.trim();
-  if (!name) return '–';
-  const relationship = row.relationship?.trim();
-  return relationship ? `${name} (${relationship})` : name;
-}
-
-/** Summary shown after a bulk Excel/CSV student import commits. */
-export function studentImportCommitSummary(result: Pick<StudentCsvImportCommit, 'createdCount' | 'joinedGroupCount' | 'guardianLinkedCount'>): string {
-  const parts = [`${result.createdCount} öğrenci eklendi`];
-  if (result.joinedGroupCount) parts.push(`${result.joinedGroupCount} öğrenci gruba kondu`);
-  if (result.guardianLinkedCount) parts.push(`${result.guardianLinkedCount} veli bağlandı`);
-  return `${parts.join(', ')}.`;
-}
-
-/** Groups a staff member may place new or imported students into (owner: all active groups; teacher: own groups only). */
-export function groupsForStudentPlacement<T extends { teacherUserId: string }>(groups: readonly T[], isOwner: boolean, currentUserId: string): T[] {
-  if (isOwner) return [...groups];
-  return currentUserId ? groups.filter(group => group.teacherUserId === currentUserId) : [];
-}
-
-/** A student list file as the text the service reads: an Excel workbook's first sheet, or a CSV (older files). */
-export async function studentFileText(file: File): Promise<string> {
-  const bytes = await blobBytes(file);
-  return bytes[0] === 0x50 && bytes[1] === 0x4B ? spreadsheetAsCsvText(file) : readCsvText(bytes.buffer as ArrayBuffer);
-}
-
-/** Excel in Turkish saves CSV as Windows-1254, not UTF-8; read UTF-8 when the bytes are valid UTF-8. */
-export function readCsvText(bytes: ArrayBuffer): string {
-  try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
-  catch { return new TextDecoder('windows-1254').decode(bytes); }
 }

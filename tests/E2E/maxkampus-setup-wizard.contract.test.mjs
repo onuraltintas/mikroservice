@@ -46,3 +46,15 @@ test('everything the guide does can also be done by hand', () => {
   assert.match(teachers, /Öğretmenin adı soyadı/);
   assert.match(teachers, /grup öğretmensiz kalır/);
 });
+
+test('the guide and the Öğretmenler/Öğrenciler pages share one Excel tool each (15.12.2026)', () => {
+  const guide = read(`${panel}/sections/setup-wizard.component.ts`);
+  assert.match(guide, /<course-teacher-bulk-invite \(sent\)="reload\(\)"/);
+  assert.match(guide, /<course-student-import \[showCancel\]="false"/);
+  assert.doesNotMatch(guide, /pickCsv\(|commitCsv\(/, 'the guide has no import code of its own');
+  assert.match(read(`${panel}/sections/teachers.component.ts`), /<course-teacher-bulk-invite/);
+  assert.match(read(`${panel}/sections/students.component.ts`), /<course-student-import/);
+  const invite = read(`${panel}/sections/teacher-bulk-invite.component.ts`);
+  assert.match(invite, /Toplu davet \(Excel\)/);
+  assert.match(invite, /Tek seferde en çok 100 öğretmen davet edilebilir\./);
+});
