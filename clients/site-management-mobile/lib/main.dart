@@ -46,9 +46,16 @@ class _SiteTakipAppState extends ConsumerState<SiteTakipApp> {
     super.dispose();
   }
 
-  void _open(Uri uri) {
+  Future<void> _open(Uri uri) async {
     final to = mobileRoute(uri.toString());
-    if (to != null) ref.read(routerProvider).go(to);
+    if (to == null) return;
+    // 15.12.2026: a due reminder names its site; with several sites the app switches to it first.
+    final site = uri.queryParameters['site'];
+    final session = ref.read(sessionProvider);
+    if (site != null && site != session.siteId && session.sites.any((s) => s.id == site)) {
+      await ref.read(sessionProvider.notifier).select(site);
+    }
+    ref.read(routerProvider).go(to);
   }
 
   @override

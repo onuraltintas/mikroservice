@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../app/theme.dart';
 import '../../core/api.dart';
 import '../../core/format.dart';
+import '../../core/reminders.dart';
 import '../../core/session.dart';
 import '../../ui/kit.dart';
 import '../../ui/widgets.dart';
@@ -32,6 +33,8 @@ class ResidentHome extends ConsumerWidget {
           ..sort((a, b) => (a['dueDate'] as String).compareTo(b['dueDate'] as String));
         final ann = (data[1] as List).cast<Json>();
         final bills = (data[2] as List).cast<Json>();
+        final site = ref.read(sessionProvider).site;
+        if (site != null) DueReminders.sync(propertyId: site.id, siteName: site.name, openCharges: charges);
         return ListView(padding: const EdgeInsets.all(16), children: [
           Container(
             padding: const EdgeInsets.all(20),

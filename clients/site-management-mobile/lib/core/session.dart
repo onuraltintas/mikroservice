@@ -5,6 +5,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'api.dart';
 import 'config.dart';
 import 'push.dart';
+import 'reminders.dart';
 
 /// Property roles as the API numbers them.
 class Role {
@@ -147,6 +148,7 @@ class SessionController extends StateNotifier<SessionState> {
 
   Future<void> logout() async {
     await Push.unregister(api);
+    await DueReminders.cancelAll();
     try { await api.post('$_auth/revoke-token'); } catch (_) {}
     _signOutLocal();
   }
