@@ -784,6 +784,16 @@ jobs:
       - name: Routing and link tests
         run: flutter test
 
+      # 15.12.2026: a plugin can pass analyze and tests and still not compile for Android; build the APK (debug key, no Firebase).
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Android build
+        run: flutter build apk --debug
+
   course-management-messaging-integration:
     name: Course Management RabbitMQ and PostgreSQL integration
     runs-on: ubuntu-latest
