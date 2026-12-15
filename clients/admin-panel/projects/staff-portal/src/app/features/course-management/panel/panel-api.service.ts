@@ -19,7 +19,7 @@ export interface BulkTeacherInvitationResult {
 /** Setup guide (20.11.2026): each step's state, read from the data on the server. */
 export type SetupStepId = 'profile' | 'teachers' | 'rooms' | 'courses' | 'students' | 'fees' | 'schedule' | 'emails';
 export interface PanelSetup {
-  name: string; institutionCategory: 'School' | 'PrivateCourse' | 'StudyCenter' | 'OnlinePlatform' | null; closed: boolean;
+  name: string; institutionCategory: 'School' | 'PrivateCourse' | 'StudyCenter' | 'OnlinePlatform' | 'ArtsAndSports' | null; closed: boolean;
   steps: { id: SetupStepId; status: 'done' | 'skipped' | 'open' }[];
   counts: { teachers: number; invited: number; rooms: number; courses: number; groups: number; students: number; unplaced: number; withoutFee: number; futureLessons: number };
 }

@@ -69,10 +69,11 @@ describe('setup guide', () => {
     fixture.componentInstance.goTo('profile');
     fixture.detectChanges();
     const cards = Array.from(element.querySelectorAll<HTMLButtonElement>('.choice'));
-    expect(cards.map(card => card.querySelector('strong')?.textContent)).toEqual(['Kurs / dershane', 'Etüt merkezi', 'Okul', 'Çevrim içi']);
-    cards[1].click();
+    expect(cards.map(card => card.querySelector('strong')?.textContent))
+      .toEqual(['Kurs / dershane', 'Sanat, müzik ve spor', 'Etüt merkezi', 'Okul', 'Çevrim içi']);
+    cards[2].click();
     fixture.detectChanges();
-    expect(cards[1].getAttribute('aria-pressed')).toBe('true');
+    expect(cards[2].getAttribute('aria-pressed')).toBe('true');
     await fixture.componentInstance.next();
     expect(saved).toEqual([['w1', 'TEST Kurs', 3]]);
     expect(fixture.componentInstance.current()).toBe('teachers');

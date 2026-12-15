@@ -11,12 +11,11 @@ import {
   LegacyStudentSourceRow, LegacyTeacherSourceRow
 } from '../../course-management-legacy-import.service';
 import { CoursePanelState, problemText } from '../panel-state';
+import { INSTITUTION_KIND_LABEL } from '../institution-kinds';
 
 type Tab = 'students' | 'teachers' | 'institution';
 const SOURCE_LABEL: Record<LegacyStudentSource, string> = { coaching: 'maxkoç', 'speed-reading': 'Master Hızlı Okuma' };
-const CATEGORY_LABEL: Record<LegacyInstitutionCategory, string> = {
-  School: 'Okul', PrivateCourse: 'Kurs / dershane', StudyCenter: 'Etüt merkezi', OnlinePlatform: 'Çevrim içi'
-};
+const CATEGORY_LABEL: Record<LegacyInstitutionCategory, string> = INSTITUTION_KIND_LABEL;
 
 /** The other products where this person manages an institution: only those can be moved from. */
 export function legacySources(products: { product: string; roles: string[] }[]): LegacyStudentSource[] {

@@ -7,6 +7,7 @@ import { CoursePanelState, PanelSection, formatMoney, fullRoomNotice, problemTex
 import { FEE_MODELS, createFeeAgreementWithInstallments } from '../fee-agreements';
 import { STUDENT_TEMPLATE, studentFileText } from './students.component';
 import { EXCEL_ACCEPT, saveXlsx } from '../../../../../../../../src/app/shared/spreadsheet';
+import { INSTITUTION_KINDS, capacitiesFor, courseIdeasFor, groupIdeasFor } from '../institution-kinds';
 
 type StepId = SetupStepId | 'summary';
 const STEPS: { id: StepId; title: string; question: string }[] = [
@@ -20,26 +21,12 @@ const STEPS: { id: StepId; title: string; question: string }[] = [
   { id: 'emails', title: 'Veli bildirimleri', question: 'Velilere hangi e-postalar gitsin?' },
   { id: 'summary', title: 'Özet', question: 'Kurulumunuz ne durumda?' }
 ];
-const KINDS = [
-  { value: 2, label: 'Kurs / dershane', hint: 'LGS, YKS, dil ve benzeri kurslar', key: 'PrivateCourse' },
-  { value: 3, label: 'Etüt merkezi', hint: 'Etüt, ödev ve okul destek dersleri', key: 'StudyCenter' },
-  { value: 1, label: 'Okul', hint: 'Okul bünyesindeki kurslar', key: 'School' },
-  { value: 4, label: 'Çevrim içi', hint: 'Dersler internetten yapılıyor', key: 'OnlinePlatform' }
-] as const;
-const COURSE_IDEAS: Record<number, { name: string; subject: string }[]> = {
-  2: [{ name: 'LGS Matematik', subject: 'Matematik' }, { name: 'LGS Fen Bilimleri', subject: 'Fen Bilimleri' }, { name: 'LGS Türkçe', subject: 'Türkçe' },
-    { name: 'YKS Matematik', subject: 'Matematik' }, { name: 'YKS Türkçe', subject: 'Türkçe' }, { name: 'İngilizce', subject: 'İngilizce' }],
-  3: [{ name: 'Ödev etüdü', subject: 'Etüt' }, { name: 'Matematik etüdü', subject: 'Matematik' }, { name: 'Okuma etüdü', subject: 'Türkçe' },
-    { name: 'Fen etüdü', subject: 'Fen Bilimleri' }],
-  1: [{ name: 'Destekleme ve yetiştirme', subject: 'Genel' }, { name: 'Matematik kursu', subject: 'Matematik' }, { name: 'İngilizce kursu', subject: 'İngilizce' }],
-  4: [{ name: 'Canlı Matematik', subject: 'Matematik' }, { name: 'Canlı İngilizce', subject: 'İngilizce' }, { name: 'Birebir özel ders', subject: 'Özel ders' }]
-};
-const GROUP_IDEAS = ['5-A', '6-A', '7-A', '8-A', '8-B', '9-A', '10-A', '11-A', '12-A', 'Hafta içi', 'Hafta sonu', 'Mezun'];
-const CAPACITIES = [6, 8, 10, 12, 16, 20, 25, 30];
+// The kinds and their suggestions live in ../institution-kinds.ts (15.12.2026: "Sanat, müzik ve spor" added).
+const KINDS = INSTITUTION_KINDS;
 const AMOUNTS = [500, 1000, 1500, 2000, 2500, 3000, 4000, 5000];
 const DAYS = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
 const TIMES = ['09:00', '10:00', '11:00', '13:00', '14:00', '15:00', '16:00', '17:00', '18:00', '19:00', '20:00'];
-const DURATIONS = [{ value: 40, label: '40 dk' }, { value: 45, label: '45 dk' }, { value: 60, label: '1 saat' }, { value: 90, label: '1,5 saat' }, { value: 120, label: '2 saat' }];
+const DURATIONS = [{ value: 30, label: '30 dk' }, { value: 40, label: '40 dk' }, { value: 45, label: '45 dk' }, { value: 60, label: '1 saat' }, { value: 90, label: '1,5 saat' }, { value: 120, label: '2 saat' }];
 const EMAIL_KINDS = [
   { kind: 'Absence', value: 1, label: 'Devamsızlık', hint: 'Öğrenci "gelmedi" işaretlenince' },
   { kind: 'HomeworkNotDone', value: 2, label: 'Yapılmayan ödev', hint: 'Ödev "yapmadı" ya da "eksik" işaretlenince' },
@@ -475,8 +462,9 @@ export class SetupWizardComponent implements OnInit {
   readonly kinds = KINDS;
   readonly models = FEE_MODELS;
   readonly amounts = AMOUNTS;
-  readonly capacities = CAPACITIES;
-  readonly groupIdeas = GROUP_IDEAS;
+  /** Room sizes and group names follow the institution kind (15.12.2026: small rooms and age groups for arts). */
+  get capacities(): number[] { return capacitiesFor(this.profileKind); }
+  get groupIdeas(): string[] { return groupIdeasFor(this.profileKind); }
   readonly days = DAYS;
   readonly times = TIMES;
   readonly durations = DURATIONS;
@@ -633,7 +621,7 @@ export class SetupWizardComponent implements OnInit {
       this.roomName = ''; await this.reload();
     }, 'Derslik eklendi.');
   }
-  courseIdeas() { return COURSE_IDEAS[this.profileKind ?? 2] ?? COURSE_IDEAS[2]; }
+  courseIdeas() { return courseIdeasFor(this.profileKind); }
   hasCourse(name: string): boolean { return this.state.courses().some(course => course.name.toLocaleLowerCase('tr') === name.toLocaleLowerCase('tr')); }
   groupsOf(courseId: string) { return this.state.groups().filter(group => group.courseId === courseId); }
   async addCourse(): Promise<void> {

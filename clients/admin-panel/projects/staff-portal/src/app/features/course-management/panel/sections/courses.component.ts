@@ -4,6 +4,7 @@ import { CourseGroup, CourseManagementService } from '../../course-management.se
 import { CoursePanelState, problemText } from '../panel-state';
 import { CoursePanelApi } from '../panel-api.service';
 import { PanelConfirm } from '../panel-confirm';
+import { fieldExamples } from '../institution-kinds';
 
 /**
  * Kurslar ve gruplar: what is taught, and which teacher teaches which group. Students join groups from their card or
@@ -72,15 +73,15 @@ import { PanelConfirm } from '../panel-confirm';
         <div class="side stack">
           <form class="card card-pad stack" style="gap: 14px" (ngSubmit)="addCourse()">
             <h2>Kurs ekle</h2>
-            <label class="field">Kurs adı<input name="courseName" [(ngModel)]="courseName" maxlength="200" placeholder="LGS Matematik"></label>
-            <label class="field">Ders<input name="subject" [(ngModel)]="subject" maxlength="100" placeholder="Matematik"></label>
+            <label class="field">Kurs adı<input name="courseName" [(ngModel)]="courseName" maxlength="200" [placeholder]="examples().course"></label>
+            <label class="field">Ders<input name="subject" [(ngModel)]="subject" maxlength="100" [placeholder]="examples().subject"></label>
             <div><button type="submit" class="btn" [disabled]="busy() || !courseName.trim() || !subject.trim()">Kursu ekle</button></div>
           </form>
           <form class="card card-pad stack" style="gap: 14px" (ngSubmit)="addGroup()">
             <h2>Grup ekle</h2>
             <label class="field">Kurs<select name="groupCourse" [(ngModel)]="groupCourseId"><option value="">Kurs seçin</option>
               @for (course of state.courses(); track course.id) { <option [value]="course.id">{{ course.name }}</option> }</select></label>
-            <label class="field">Grup adı<input name="groupName" [(ngModel)]="groupName" maxlength="200" placeholder="8-A"></label>
+            <label class="field">Grup adı<input name="groupName" [(ngModel)]="groupName" maxlength="200" [placeholder]="examples().group"></label>
             <label class="field">Öğretmen<select name="groupTeacher" [(ngModel)]="groupTeacherId"><option value="">Öğretmen seçin</option>
               @for (teacher of state.teachers(); track teacher.userId) { <option [value]="teacher.userId">{{ state.teacherName(teacher.userId) }}</option> }</select>
               @if (onlyOwner()) { <span class="hint">Öğretmen eklemek için Öğretmenler bölümünden davet gönderin.</span> }</label>
@@ -103,6 +104,8 @@ import { PanelConfirm } from '../panel-confirm';
 })
 export class CoursesSectionComponent {
   readonly state = inject(CoursePanelState);
+  /** Example names follow the institution kind (an art and music academy sees "Piyano", not "LGS Matematik"). */
+  readonly examples = computed(() => fieldExamples(this.state.workspace()?.institutionCategory));
   private readonly service = inject(CourseManagementService);
   readonly busy = signal(false);
   readonly error = signal('');
