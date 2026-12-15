@@ -38,7 +38,8 @@ test('the panel shows the count, archives, deletes, moves and adds many', () => 
   assert.match(courses, /studentsText\(group\)/);
   assert.match(courses, /Arşivdeki grupları göster/);
   assert.match(courses, /kalıcı olarak silinsin mi\? Bu geri alınamaz\./);
-  const students = read(`${panel}/sections/students.component.ts`);
+  // 15.12.2026: the Excel import moved to a component shared with the setup guide.
+  const students = read(`${panel}/sections/students.component.ts`) + read(`${panel}/sections/student-import.component.ts`);
   assert.match(students, /Başka gruba taşı/);
   assert.match(students, /öğrenci seçildi/);
   // 15.12.2026: a row's own group cell wins; the chosen group is for the rows without one.

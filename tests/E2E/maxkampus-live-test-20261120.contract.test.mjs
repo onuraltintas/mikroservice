@@ -154,5 +154,8 @@ test('"+ KDV / 1 ay" is one text, cancelled lessons are not offered for attendan
   for (const path of ['clients/shared/billing/my-subscription.ts', 'clients/admin-panel/projects/maxkampus/src/app/site/plan-cards.component.ts'])
     assert.match(read(path), /'\+ KDV ' : ''\) \+ '\/ '/, path);
   assert.match(read(`${panel}/panel/sections/attendance.component.ts`), /lesson\.status !== 'Cancelled'/);
-  assert.match(read(`${panel}/panel/sections/students.component.ts`), /@for \(row of readyRows\(\)/);
+  // 15.12.2026: the Excel import is shared by Öğrenciler and the setup guide.
+  assert.match(read(`${panel}/panel/sections/student-import.component.ts`), /@for \(row of readyRows\(\)/);
+  assert.match(read(`${panel}/panel/sections/students.component.ts`), /<course-student-import/);
+  assert.match(read(`${panel}/panel/sections/setup-wizard.component.ts`), /<course-student-import/);
 });
