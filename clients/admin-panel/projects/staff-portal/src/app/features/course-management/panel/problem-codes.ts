@@ -102,6 +102,7 @@ export const PROBLEM_TEXTS: Record<string, string> = {
   // Students and guardians
   'Student.ActiveLimitReached': 'Planınızın öğrenci sınırına ulaştınız.',
   'Student.Archived': 'Öğrenci arşivde; önce arşivden çıkarın.',
+  'Student.InvalidBirthDate': 'Doğum tarihi 1900 ile bugün arasında olmalı.',
   'Student.InvalidGroup': 'Bu gruba öğrenci ekleyemezsiniz; kendi gruplarınızdan birini seçin.',
   'Student.InvalidTeacher': 'Seçilen birebir öğretmen bu kurumda değil.',
   'Student.InvalidInput': 'Öğrenci bilgilerini kontrol edin; ad gerekli, e-posta ve telefon doğru yazılmalı.',

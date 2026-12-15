@@ -8,6 +8,7 @@ import { CoursePanelState, fullRoomNotice, formatDate, formatDateTime, formatMon
 import { PanelConfirm } from '../panel-confirm';
 import { LegacyImportComponent, legacySources } from './legacy-import.component';
 import { StaffAuthService } from '../../../../auth/staff-auth.service';
+import { ageOf, formatBirthDate } from '../student-age';
 
 const RELATIONSHIPS = [{ value: 2, label: 'Annesi' }, { value: 3, label: 'Babası' }, { value: 4, label: 'Yasal vasisi' }, { value: 1, label: 'Velisi' }, { value: 5, label: 'Diğer' }];
 
@@ -80,7 +81,7 @@ const RELATIONSHIPS = [{ value: 2, label: 'Annesi' }, { value: 3, label: 'Babas�
           <label class="field">Borç<select name="overdue" [(ngModel)]="overdueChoice" (ngModelChange)="search()">
             <option value="">Tümü</option><option value="yes">Gecikmiş borcu olan</option><option value="no">Gecikmiş borcu olmayan</option></select></label>
           <label class="field">Durum<select name="status" [(ngModel)]="filter.status" (ngModelChange)="search()">
-            <option value="active">Etkin</option><option value="archived">Arşivde</option><option value="all">Tümü</option></select></label>
+            <option value="active">Etkin</option><option value="trial">Deneme öğrencileri</option><option value="archived">Arşivde</option><option value="all">Tümü</option></select></label>
         }
         <button type="submit" class="btn-secondary">Ara</button>
         @if (hasFilters()) { <button type="button" class="btn-quiet" (click)="clear()">Filtreleri temizle</button> }
@@ -112,7 +113,12 @@ const RELATIONSHIPS = [{ value: 2, label: 'Annesi' }, { value: 3, label: 'Babas�
                     @if (canPick()) { <td class="pick" (click)="$event.stopPropagation()"><input type="checkbox" [checked]="isPicked(student.id)" [disabled]="!student.isActive"
                       (change)="pick(student.id, $any($event.target).checked)" [attr.aria-label]="student.displayName + ' öğrencisini seç'"></td> }
                     <th scope="row"><span class="who"><span class="avatar" [class]="'avatar ' + tone(student.displayName)" aria-hidden="true">{{ initials(student.displayName) }}</span>
-                      <button type="button" class="row-link" (click)="$event.stopPropagation(); openCard(student)">{{ student.displayName }}</button></span>
+                      <span><button type="button" class="row-link" (click)="$event.stopPropagation(); openCard(student)">{{ student.displayName }}</button>
+                        @if (age(student.birthDate) !== null) { <span class="muted" style="font-weight: 400; margin-left: 6px">{{ age(student.birthDate) }} yaş</span> }</span></span>
+                      @if (student.isTrial) { <span class="badge warn">Deneme</span> }
+                      @if (student.isTrial && canConvertTrial(student)) {
+                        <button type="button" class="btn-quiet btn-small" [disabled]="busy()" (click)="$event.stopPropagation(); convertTrial(student)">Kayda çevir</button>
+                      }
                       @if (!student.isActive) { <span class="badge">Arşivde</span> }
                       @if (student.emailsMuted) { <span class="badge">E-posta kapalı</span> }</th>
                     <td>{{ groupNames(student) }}</td>
@@ -131,8 +137,9 @@ const RELATIONSHIPS = [{ value: 2, label: 'Annesi' }, { value: 3, label: 'Babas�
             @for (student of result.items; track student.id) {
               <li><button type="button" class="student-card" (click)="openCard(student)">
                 <span [class]="'avatar ' + tone(student.displayName)" aria-hidden="true">{{ initials(student.displayName) }}</span>
-                <span class="sc-text"><strong>{{ student.displayName }}</strong><span class="muted">{{ groupNames(student) }}</span></span>
-                @if (state.isOwner() && student.overdueAmount) { <span class="badge bad num">{{ money(student.overdueAmount) }}</span> }
+                <span class="sc-text"><strong>{{ student.displayName }}@if (age(student.birthDate) !== null) { <span class="muted" style="font-weight: 400"> · {{ age(student.birthDate) }} yaş</span> }</strong><span class="muted">{{ groupNames(student) }}</span></span>
+                @if (student.isTrial) { <span class="badge warn">Deneme</span> }
+                @else if (state.isOwner() && student.overdueAmount) { <span class="badge bad num">{{ money(student.overdueAmount) }}</span> }
                 @else if (state.isOwner() && student.guardianCount === 0) { <span class="badge warn">Veli yok</span> }
                 @else if (!student.isActive) { <span class="badge">Arşivde</span> }
               </button></li>
@@ -164,7 +171,9 @@ const RELATIONSHIPS = [{ value: 2, label: 'Annesi' }, { value: 3, label: 'Babas�
               <label class="field">Ad soyad<input [(ngModel)]="form.displayName" maxlength="200" [disabled]="state.readOnly()"></label>
               <label class="field">E-posta<input type="email" [(ngModel)]="form.email" maxlength="320" [disabled]="state.readOnly()"></label>
               <label class="field">Telefon<input type="tel" [(ngModel)]="form.phoneNumber" maxlength="40" [disabled]="state.readOnly()"></label>
+              <label class="field">Doğum tarihi<input type="date" [(ngModel)]="form.birthDate" [disabled]="state.readOnly()"></label>
             </div>
+            <label class="check"><input type="checkbox" [(ngModel)]="form.isTrial" [disabled]="state.readOnly()">Deneme dersi öğrencisi (henüz kayıt olmadı; ücret beklenmez)</label>
           }
           @if (!form.id) {
             <div class="form-grid">
@@ -261,6 +270,9 @@ const RELATIONSHIPS = [{ value: 2, label: 'Annesi' }, { value: 3, label: 'Babas�
             @if (form.id && state.isOwner() && !state.readOnly()) {
               <button type="button" class="btn-quiet" (click)="archive()">{{ form.isActive ? 'Arşive kaldır' : 'Yeniden etkinleştir' }}</button>
             }
+            @if (form.id && form.isTrial && canEditContact(form) && !state.readOnly()) {
+              <button type="button" class="btn-secondary" [disabled]="busy()" (click)="convertTrial(form)">Kayda çevir</button>
+            }
             <button type="button" class="btn-secondary" (click)="closeCard()">Kapat</button>
             @if (canEditContact(form) && !state.readOnly()) {
               <button type="button" class="btn" (click)="save()" [disabled]="!form.displayName.trim() || busy()">Kaydet</button>
@@ -302,6 +314,8 @@ const RELATIONSHIPS = [{ value: 2, label: 'Annesi' }, { value: 3, label: 'Babas�
                     @if (previewColumns().group) { <th scope="col">Grup</th> }
                     @if (previewColumns().teacher) { <th scope="col">Öğretmen</th> }
                     @if (previewColumns().guardian) { <th scope="col">Veli</th> }
+                    @if (previewColumns().birthDate) { <th scope="col">Doğum tarihi</th> }
+                    @if (previewColumns().trial) { <th scope="col">Deneme</th> }
                   </tr></thead>
                   <tbody>@for (row of readyRows(); track row.rowNumber) {
                     <tr>
@@ -309,6 +323,8 @@ const RELATIONSHIPS = [{ value: 2, label: 'Annesi' }, { value: 3, label: 'Babas�
                       @if (previewColumns().group) { <td>{{ row.groupName || '–' }}</td> }
                       @if (previewColumns().teacher) { <td>{{ row.teacherName || '–' }}</td> }
                       @if (previewColumns().guardian) { <td>{{ formatGuardian(row) }}</td> }
+                      @if (previewColumns().birthDate) { <td class="num">{{ birthDate(row.birthDate) || '–' }}</td> }
+                      @if (previewColumns().trial) { <td>{{ row.isTrial ? 'Deneme' : '–' }}</td> }
                     </tr>
                   }</tbody>
                 </table>
@@ -350,6 +366,7 @@ export class StudentsSectionComponent {
   readonly editing = signal<{
     id: string; displayName: string; email: string; phoneNumber: string; isActive: boolean; emailsMuted: boolean;
     createdByMe: boolean; groups: string; groupIds: string[]; groupId: string; oneToOneTeacherUserId: string;
+    birthDate: string; isTrial: boolean;
   } | null>(null);
   readonly guardians = signal<StudentGuardianLink[]>([]);
   readonly emails = signal<PanelSentEmail[]>([]);
@@ -364,6 +381,8 @@ export class StudentsSectionComponent {
   readonly assignableGroups = computed(() => groupsForStudentPlacement(
     this.state.groups(), this.state.isOwner(), this.state.myUserId() || this.auth.getCurrentUserId() || ''));
   readonly formatGuardian = formatImportGuardian;
+  readonly age = ageOf;
+  readonly birthDate = formatBirthDate;
   private csvText = '';
   readonly excelAccept = EXCEL_ACCEPT;
 
@@ -393,7 +412,8 @@ export class StudentsSectionComponent {
     this.filter.courseId = query.get('kurs') ?? '';
     this.filter.groupId = query.get('grup') ?? '';
     this.filter.teacherId = query.get('ogretmen') ?? '';
-    this.filter.status = (query.get('durum') as 'active' | 'archived' | 'all') ?? 'active';
+    const statusParam = query.get('durum');
+    this.filter.status = statusParam === 'archived' || statusParam === 'trial' || statusParam === 'all' ? statusParam : 'active';
     this.filter.sort = (query.get('sira') as PanelStudentFilter['sort'] & string) ?? 'name';
     this.filter.skip = Number(query.get('bas') ?? 0) || 0;
     this.filter.take = [25, 50, 100].includes(Number(query.get('adet'))) ? Number(query.get('adet')) : 25;
@@ -466,11 +486,16 @@ export class StudentsSectionComponent {
     return this.state.isOwner() || !form.id || form.createdByMe;
   }
 
+  canConvertTrial(student: Pick<PanelStudentRow, 'createdByMe'>): boolean {
+    return !this.state.readOnly() && (this.state.isOwner() || !!student.createdByMe);
+  }
+
   openNew(): void {
     this.cardError.set('');
     this.editing.set({
       id: '', displayName: '', email: '', phoneNumber: '', isActive: true, emailsMuted: false,
-      createdByMe: true, groups: '', groupIds: [], groupId: '', oneToOneTeacherUserId: ''
+      createdByMe: true, groups: '', groupIds: [], groupId: '', oneToOneTeacherUserId: '',
+      birthDate: '', isTrial: false
     });
   }
 
@@ -481,7 +506,8 @@ export class StudentsSectionComponent {
       id: student.id, displayName: student.displayName, email: student.email ?? '', phoneNumber: student.phoneNumber ?? '',
       isActive: student.isActive, emailsMuted: student.emailsMuted, createdByMe: !!student.createdByMe,
       groups: student.groups.map(group => `${group.courseName}, ${group.name}`).join('; '), groupIds: student.groups.map(group => group.id),
-      groupId: '', oneToOneTeacherUserId: student.oneToOneTeacherUserId ?? ''
+      groupId: '', oneToOneTeacherUserId: student.oneToOneTeacherUserId ?? '',
+      birthDate: student.birthDate ?? '', isTrial: !!student.isTrial
     });
     const id = this.state.id();
     if (!this.state.isOwner()) {
@@ -543,13 +569,33 @@ export class StudentsSectionComponent {
       ? (this.state.isOwner() ? 'Öğrenci eklendi. Kartından gruba ve veliye ekleyebilirsiniz.' : 'Öğrenci eklendi. Kartından veli ekleyebilirsiniz.')
       : 'Öğrenci bilgileri kaydedildi.';
     await this.act(async () => {
-      if (form.id) await this.service.updateStudent(this.state.id(), form.id, form.displayName.trim(), form.email, form.phoneNumber, form.isActive);
+      if (form.id) await this.service.updateStudent(this.state.id(), form.id, form.displayName.trim(), form.email, form.phoneNumber, form.isActive,
+        { birthDate: form.birthDate || null, isTrial: form.isTrial });
       else await this.service.addStudent(this.state.id(), form.displayName.trim(), form.email, form.phoneNumber,
-        form.groupId || null, this.state.isOwner() ? (form.oneToOneTeacherUserId || null) : null);
+        form.groupId || null, this.state.isOwner() ? (form.oneToOneTeacherUserId || null) : null,
+        form.birthDate || null, form.isTrial);
       this.closeCard();
       await this.load();
       if (isNew && form.groupId) await this.state.refreshLists();
     }, done);
+  }
+
+  /** 15.12.2026: turns a trial student into an enrolled student while keeping their stored birthDate. */
+  async convertTrial(student: Pick<PanelStudentRow, 'id' | 'displayName' | 'email' | 'phoneNumber' | 'isActive'>): Promise<void> {
+    this.busy.set(true);
+    this.error.set('');
+    this.cardError.set('');
+    try {
+      await this.service.updateStudent(this.state.id(), student.id, student.displayName.trim(),
+        student.email ?? '', student.phoneNumber ?? '', student.isActive, { isTrial: false });
+      if (this.editing()?.id === student.id) this.closeCard();
+      this.notice.set('Öğrenci kayda çevrildi.');
+      await this.load();
+    } catch (error) {
+      const message = problemText(error);
+      if (this.editing()?.id === student.id) this.cardError.set(message);
+      else this.error.set(message);
+    } finally { this.busy.set(false); }
   }
 
   async archive(): Promise<void> {
@@ -723,14 +769,16 @@ export class StudentsSectionComponent {
 }
 
 export const STUDENT_TEMPLATE = [
-  ['ad', 'e-posta', 'telefon', 'grup', 'öğretmen', 'veli adı', 'veli e-posta', 'veli telefonu', 'yakınlık'],
-  ['Ayşe Yılmaz', 'ayse@ornek.com', '0532 111 22 33', '8-A', '', 'Fatma Yılmaz', 'fatma@ornek.com', '0532 999 88 77', 'anne']
+  ['ad', 'e-posta', 'telefon', 'grup', 'öğretmen', 'veli adı', 'veli e-posta', 'veli telefonu', 'yakınlık', 'doğum tarihi', 'deneme'],
+  ['Ayşe Yılmaz', 'ayse@ornek.com', '0532 111 22 33', '8-A', '', 'Fatma Yılmaz', 'fatma@ornek.com', '0532 999 88 77', 'anne', '14.03.2015', 'hayır']
 ];
 
 export interface StudentImportPreviewColumns {
   group: boolean;
   teacher: boolean;
   guardian: boolean;
+  birthDate: boolean;
+  trial: boolean;
 }
 
 /** Optional preview columns are shown only when at least one ready row has a value for them. */
@@ -739,7 +787,9 @@ export function studentImportPreviewColumns(rows: readonly StudentCsvImportRow[]
   return {
     group: ready.some(row => !!row.groupName?.trim()),
     teacher: ready.some(row => !!row.teacherName?.trim()),
-    guardian: ready.some(row => !!row.guardianName?.trim())
+    guardian: ready.some(row => !!row.guardianName?.trim()),
+    birthDate: ready.some(row => !!row.birthDate?.trim()),
+    trial: ready.some(row => !!row.isTrial)
   };
 }
 

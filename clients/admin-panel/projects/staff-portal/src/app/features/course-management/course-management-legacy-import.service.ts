@@ -5,7 +5,7 @@ import { StaffAuthService } from '../../auth/staff-auth.service';
 import { environment } from '../../../environments/environment';
 
 export type LegacyStudentSource = 'coaching' | 'speed-reading';
-export type LegacyInstitutionCategory = 'School' | 'PrivateCourse' | 'StudyCenter' | 'OnlinePlatform';
+export type LegacyInstitutionCategory = 'School' | 'PrivateCourse' | 'StudyCenter' | 'OnlinePlatform' | 'ArtsAndSports';
 
 export interface LegacyStudentSourceRow {
   sourceRecordId: string;
@@ -208,7 +208,7 @@ export class CourseManagementLegacyImportService {
   }
 
   private normalizeInstitutionCategory(value: LegacyInstitutionCategory | number): LegacyInstitutionCategory {
-    const categories: LegacyInstitutionCategory[] = ['School', 'PrivateCourse', 'StudyCenter', 'OnlinePlatform'];
+    const categories: LegacyInstitutionCategory[] = ['School', 'PrivateCourse', 'StudyCenter', 'OnlinePlatform', 'ArtsAndSports'];
     const category = typeof value === 'number' ? categories[value - 1] : value;
     if (!category || !categories.includes(category)) throw new Error('Kaynak kurum türü desteklenmiyor.');
     return category;

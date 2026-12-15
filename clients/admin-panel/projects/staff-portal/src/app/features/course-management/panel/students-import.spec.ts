@@ -10,12 +10,12 @@ import {
 
 // 15.12.2026: student Excel template, preview columns, commit summary and teacher group placement.
 describe('student bulk import helpers', () => {
-  it('provides all 9 headers and matching example row in STUDENT_TEMPLATE', () => {
+  it('provides all 11 headers and matching example row in STUDENT_TEMPLATE', () => {
     expect(STUDENT_TEMPLATE[0]).toEqual([
-      'ad', 'e-posta', 'telefon', 'grup', 'öğretmen', 'veli adı', 'veli e-posta', 'veli telefonu', 'yakınlık'
+      'ad', 'e-posta', 'telefon', 'grup', 'öğretmen', 'veli adı', 'veli e-posta', 'veli telefonu', 'yakınlık', 'doğum tarihi', 'deneme'
     ]);
     expect(STUDENT_TEMPLATE[1]).toEqual([
-      'Ayşe Yılmaz', 'ayse@ornek.com', '0532 111 22 33', '8-A', '', 'Fatma Yılmaz', 'fatma@ornek.com', '0532 999 88 77', 'anne'
+      'Ayşe Yılmaz', 'ayse@ornek.com', '0532 111 22 33', '8-A', '', 'Fatma Yılmaz', 'fatma@ornek.com', '0532 999 88 77', 'anne', '14.03.2015', 'hayır'
     ]);
   });
 
@@ -32,21 +32,26 @@ describe('student bulk import helpers', () => {
 
     expect(studentImportPreviewColumns([
       baseRow({}),
-      baseRow({ rowNumber: 3, status: 'Invalid', groupName: '8-A', teacherName: 'Ali', guardianName: 'Fatma' })
-    ])).toEqual({ group: false, teacher: false, guardian: false });
+      baseRow({ rowNumber: 3, status: 'Invalid', groupName: '8-A', teacherName: 'Ali', guardianName: 'Fatma', birthDate: '2015-03-14', isTrial: true })
+    ])).toEqual({ group: false, teacher: false, guardian: false, birthDate: false, trial: false });
 
     expect(studentImportPreviewColumns([
-      baseRow({ groupName: '   ', teacherName: '', guardianName: null })
-    ])).toEqual({ group: false, teacher: false, guardian: false });
+      baseRow({ groupName: '   ', teacherName: '', guardianName: null, birthDate: '  ', isTrial: false })
+    ])).toEqual({ group: false, teacher: false, guardian: false, birthDate: false, trial: false });
 
     expect(studentImportPreviewColumns([
       baseRow({ groupName: '8-A' }),
       baseRow({ rowNumber: 3, guardianName: 'Fatma Yılmaz', relationship: 'Annesi' })
-    ])).toEqual({ group: true, teacher: false, guardian: true });
+    ])).toEqual({ group: true, teacher: false, guardian: true, birthDate: false, trial: false });
 
     expect(studentImportPreviewColumns([
       baseRow({ teacherName: 'Ali Öğretmen' })
-    ])).toEqual({ group: false, teacher: true, guardian: false });
+    ])).toEqual({ group: false, teacher: true, guardian: false, birthDate: false, trial: false });
+
+    expect(studentImportPreviewColumns([
+      baseRow({ birthDate: '2015-03-14' }),
+      baseRow({ rowNumber: 3, isTrial: true })
+    ])).toEqual({ group: false, teacher: false, guardian: false, birthDate: true, trial: true });
   });
 
   it('formats guardian cell as "guardianName (relationship)" when present', () => {
@@ -76,6 +81,7 @@ describe('student bulk import helpers', () => {
   });
 
   it('maps the new student and import problem codes to Turkish messages', () => {
+    expect(problemText({ error: { code: 'Student.InvalidBirthDate' } })).toBe('Doğum tarihi 1900 ile bugün arasında olmalı.');
     expect(problemText({ error: { code: 'Student.InvalidGroup' } })).toBe('Bu gruba öğrenci ekleyemezsiniz; kendi gruplarınızdan birini seçin.');
     expect(problemText({ error: { code: 'Student.InvalidTeacher' } })).toBe('Seçilen birebir öğretmen bu kurumda değil.');
     expect(problemText({ error: { code: 'StudentImport.InvalidGroup' } })).toBe('Seçtiğiniz grup sizin değil; kendi gruplarınızdan birini seçin.');

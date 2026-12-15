@@ -1,6 +1,8 @@
 namespace CourseManagement.Domain;
 
-public enum FeeModel { Term = 1, MonthlyFixed = 2, PerLesson = 3, LessonPackage = 4 }
+/// <summary>OneTime (15.12.2026): a fee taken once (material, costume, instrument rent, exam); several may be open for a
+/// student and course, next to the course's main agreement.</summary>
+public enum FeeModel { Term = 1, MonthlyFixed = 2, PerLesson = 3, LessonPackage = 4, OneTime = 5 }
 public enum LessonBillingUnit { Lesson = 1, Hour = 2 }
 
 public sealed class FeeAgreement

@@ -33,10 +33,11 @@ export interface CourseMember { userId: string; role: string; isActive: boolean;
 export interface CourseInvitation { id: string; targetUserId: string; studentRecordId: string | null; role: string; status: string; expiresAt: string; }
 export interface CourseAuditEntry { action: string; occurredAt: string; }
 export interface PendingCourseInvitation { id: string; workspaceName: string; role: string; }
-export interface CourseStudent { id: string; userId: string | null; displayName: string; email: string | null; phoneNumber: string | null; isActive: boolean; }
+export interface CourseStudent { id: string; userId: string | null; displayName: string; email: string | null; phoneNumber: string | null; isActive: boolean; birthDate?: string | null; isTrial?: boolean; }
 export interface StudentCsvImportRow {
   rowNumber: number; status: 'Ready' | 'Imported' | 'Invalid' | 'Duplicate'; displayName: string; email: string | null; phoneNumber: string | null; error: string | null;
   groupName?: string | null; teacherName?: string | null; guardianName?: string | null; relationship?: string | null;
+  birthDate?: string | null; isTrial?: boolean;
 }
 export interface StudentCsvImportPreview {
   previewId: string; readyCount: number; importedCount: number; invalidCount: number; duplicateCount: number; rows: StudentCsvImportRow[];
@@ -186,10 +187,12 @@ export class CourseManagementService {
     return this.getAllPages<CourseStudent>(`/workspaces/${workspaceId}/students`, 200);
   }
   addStudent(workspaceId: string, displayName: string, email: string, phoneNumber: string,
-    groupId: string | null = null, oneToOneTeacherUserId: string | null = null) {
+    groupId: string | null = null, oneToOneTeacherUserId: string | null = null,
+    birthDate: string | null = null, isTrial = false) {
     return firstValueFrom(this.http.post<CourseStudent>(`${this.base}/workspaces/${workspaceId}/students`, {
       id: crypto.randomUUID(), displayName, email: email.trim() || null, phoneNumber: phoneNumber.trim() || null,
-      groupId: groupId || null, oneToOneTeacherUserId: oneToOneTeacherUserId || null
+      groupId: groupId || null, oneToOneTeacherUserId: oneToOneTeacherUserId || null,
+      birthDate: birthDate || null, isTrial
     }));
   }
   previewStudentCsv(workspaceId: string, csv: string) {
@@ -219,10 +222,20 @@ export class CourseManagementService {
         expectedWorkspaceCategory: preview.workspaceInstitutionCategory
       }));
   }
-  updateStudent(workspaceId: string, studentId: string, displayName: string, email: string, phoneNumber: string, isActive: boolean) {
-    return firstValueFrom(this.http.put<CourseStudent>(`${this.base}/workspaces/${workspaceId}/students/${studentId}`, {
+  /** 15.12.2026: extra sends birthDate/clearBirthDate and isTrial only when given; older callers leave them unchanged. */
+  updateStudent(workspaceId: string, studentId: string, displayName: string, email: string, phoneNumber: string, isActive: boolean,
+    extra?: { birthDate?: string | null; isTrial?: boolean }) {
+    const body: Record<string, unknown> = {
       displayName, email: email.trim() || null, phoneNumber: phoneNumber.trim() || null, isActive
-    }));
+    };
+    if (extra) {
+      if ('birthDate' in extra) {
+        body['birthDate'] = extra.birthDate || null;
+        body['clearBirthDate'] = !extra.birthDate;
+      }
+      if ('isTrial' in extra) body['isTrial'] = extra.isTrial;
+    }
+    return firstValueFrom(this.http.put<CourseStudent>(`${this.base}/workspaces/${workspaceId}/students/${studentId}`, body));
   }
   getGuardians(workspaceId: string) { return firstValueFrom(this.http.get<GuardianContact[]>(`${this.base}/workspaces/${workspaceId}/guardians`)); }
   updateGuardian(workspaceId: string, guardianId: string, displayName: string, email: string, phoneNumber: string) {
@@ -362,7 +375,7 @@ export class CourseManagementService {
     return firstValueFrom(this.http.get<CourseFinanceWorkspaceReport>(`${this.base}/workspaces/${workspaceId}/finance/report`));
   }
   createFeeAgreement(workspaceId: string, agreement: {
-    id: string; studentId: string; courseId: string; model: 1 | 2 | 3 | 4; amount: number;
+    id: string; studentId: string; courseId: string; model: 1 | 2 | 3 | 4 | 5; amount: number;
     billingUnit?: 1 | 2 | null; packageSessions?: number | null; packageExpiresAt?: string | null;
   }) {
     return firstValueFrom(this.http.post<CourseFeeAgreement>(`${this.base}/workspaces/${workspaceId}/finance/fee-agreements`, agreement));
