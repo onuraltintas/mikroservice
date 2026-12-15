@@ -41,7 +41,8 @@ test('the panel shows the count, archives, deletes, moves and adds many', () => 
   const students = read(`${panel}/sections/students.component.ts`);
   assert.match(students, /Başka gruba taşı/);
   assert.match(students, /öğrenci seçildi/);
-  assert.match(students, /Eklenen öğrencileri gruba da koy/);
+  // 15.12.2026: a row's own group cell wins; the chosen group is for the rows without one.
+  assert.match(students, /Grubu boş satırları bu gruba koy/);
   // Forms pick only active groups; names in reports come from every group.
   const state = read(`${panel}/panel-state.ts`);
   assert.match(state, /readonly groups = computed\(\(\) => this\.allGroups\(\)\.filter\(group => !group\.archivedAt\)\)/);

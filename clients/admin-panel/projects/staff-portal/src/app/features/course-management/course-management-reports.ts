@@ -2,19 +2,36 @@ import type {
   CourseAssignment, CourseFinanceSummary, CourseFinanceWorkspaceReport, CourseLesson,
   CourseReportCell, CourseReportTable, CourseStudent, CourseStudentAccount
 } from './course-management.service';
+import type { PanelPdfDocument } from './panel/panel-api.service';
 
-export function buildCourseFinanceSummaryCsv(summary: CourseFinanceSummary): string {
-  const methods: Record<string, string> = { Cash: 'Nakit', BankTransfer: 'Havale / EFT' };
-  const rows: CourseReportCell[][] = [
-    ['Kalem', 'Dönem', 'Tutar (TL)'],
+const PAYMENT_METHODS: Record<string, string> = { Cash: 'Nakit', BankTransfer: 'Havale / EFT' };
+const FEE_MODEL_LABELS: Record<string, string> = {
+  Term: 'Dönemlik, taksitli',
+  MonthlyFixed: 'Aylık sabit',
+  PerLesson: 'Ders ya da saat başı',
+  LessonPackage: 'Ders paketi'
+};
+const PACKAGE_MOVEMENT_LABELS: Record<string, string> = {
+  Granted: 'Paket tanımlandı',
+  LessonConsumed: 'Ders kullanıldı',
+  LessonRestored: 'Ders hakkı iade edildi'
+};
+const FINANCE_SUMMARY_HEADERS = ['Kalem', 'Dönem', 'Tutar (TL)'];
+
+function financeSummaryRows(summary: CourseFinanceSummary): CourseReportCell[][] {
+  return [
     ['Toplam borç', 'Bugüne kadar', money(summary.totalCharges)],
     ['Toplam tahsilat', 'Bugüne kadar', money(summary.totalPayments)],
     ['Bakiye', 'Bugün', money(summary.balance)],
     ['Geciken tutar', 'Bugün', money(summary.overdueAmount)],
     ['Önümüzdeki 30 gün', 'Bugün', money(summary.dueInNext30Days)],
-    ...summary.collectionsByMethod.map(item => [`Tahsilat: ${methods[item.method] ?? item.method}`,
+    ...summary.collectionsByMethod.map(item => [`Tahsilat: ${PAYMENT_METHODS[item.method] ?? item.method}`,
       `${trDate(summary.from)}–${trDate(summary.to)}`, money(item.amount)])
   ];
+}
+
+export function buildCourseFinanceSummaryCsv(summary: CourseFinanceSummary): string {
+  const rows: CourseReportCell[][] = [FINANCE_SUMMARY_HEADERS, ...financeSummaryRows(summary)];
   return `\uFEFF${rows.map(row => row.map(quoteCourseCsvCell).join(CSV_SEPARATOR)).join('\r\n')}\r\n`;
 }
 
@@ -97,12 +114,168 @@ export function buildCourseReportCsv(_workspaceName: string, report: CourseRepor
   return `\uFEFF${rows.map(row => row.map(quoteCourseCsvCell).join(CSV_SEPARATOR)).join('\r\n')}\r\n`;
 }
 
+/** Folds Turkish letters and non-alphanumeric characters into a clean ASCII file-name slug. */
+export function foldTurkishFileName(text: string): string {
+  return text.toLocaleLowerCase('tr-TR').replace(/[çğıöşü]/g, letter => ({ ç: 'c', ğ: 'g', ı: 'i', ö: 'o', ş: 's', ü: 'u' })[letter] ?? letter)
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+}
+
 /** A file name such as "ogrenci-listesi-2026-11-20" (no ids; Turkish letters folded). */
 export function courseReportFileName(title: string, today = new Date()): string {
-  const folded = title.toLocaleLowerCase('tr-TR').replace(/[çğıöşü]/g, letter => ({ ç: 'c', ğ: 'g', ı: 'i', ö: 'o', ş: 's', ü: 'u' })[letter] ?? letter)
-    .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const folded = foldTurkishFileName(title);
   const day = new Date(today.getTime() + 3 * 3_600_000).toISOString().slice(0, 10);
   return `${folded}-${day}`;
+}
+
+const trPdfNumber = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 2 });
+const trPdfMoney = new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const pdfMoney = (value: number) => `${trPdfMoney.format(value)} TL`;
+
+export function courseReportPdf(report: CourseReportTable): PanelPdfDocument {
+  return {
+    title: report.title,
+    scope: report.scope,
+    sections: [{
+      headers: [...report.headers],
+      rows: report.rows.map(row => row.map(cell => cell === null ? '' : typeof cell === 'number' ? trPdfNumber.format(cell) : String(cell)))
+    }]
+  };
+}
+
+export function courseFinanceSummaryPdf(summary: CourseFinanceSummary): PanelPdfDocument {
+  return {
+    title: 'Tahsilat özeti',
+    sections: [{
+      headers: [...FINANCE_SUMMARY_HEADERS],
+      rows: financeSummaryRows(summary).map(row => row.map(cell => cell === null ? '' : String(cell)))
+    }]
+  };
+}
+
+export function courseStudentStatementPdf(studentName: string, account: CourseStudentAccount): PanelPdfDocument {
+  const agreements = account.agreements.map(item => [
+    FEE_MODEL_LABELS[item.model] ?? item.model,
+    pdfMoney(item.amount),
+    item.isActive ? 'Etkin' : 'Kapalı',
+    trDate(item.createdAt) ?? '',
+    trDate(item.closedAt) ?? '',
+    item.packageSessions?.toString() ?? '',
+    trDate(item.packageExpiresAt) ?? ''
+  ]);
+  const installments = account.installments.map(item => [
+    item.label,
+    trDate(item.dueOn) ?? '',
+    pdfMoney(item.amount),
+    pdfMoney(item.remainingAmount),
+    trDate(item.createdAt) ?? ''
+  ]);
+  const payments = account.payments.map(item => [
+    item.reversalOfPaymentId ? 'İade / ters kayıt' : 'Tahsilat',
+    PAYMENT_METHODS[item.method] ?? item.method,
+    pdfMoney(item.amount),
+    pdfMoney(item.allocatedAmount),
+    trDate(item.receivedAt) ?? ''
+  ]);
+  const packageBalances = account.packageBalances.map(item => [
+    item.remainingSessions.toString(),
+    item.grantedSessions.toString(),
+    trDate(item.expiresAt) ?? ''
+  ]);
+  const packageMovements = account.packageMovements.map(item => [
+    PACKAGE_MOVEMENT_LABELS[item.type] ?? item.type,
+    item.quantity.toString(),
+    trDate(item.occurredAt) ?? ''
+  ]);
+
+  return {
+    title: 'Öğrenci ekstresi',
+    scope: `Öğrenci: ${studentName}`,
+    sections: [
+      {
+        summary: [
+          { label: 'Net bakiye', value: pdfMoney(account.balance) },
+          { label: 'Toplam borç', value: pdfMoney(account.totalCharges) },
+          { label: 'Net tahsilat', value: pdfMoney(account.totalPayments) },
+          { label: 'Dağıtılmamış tahsilat', value: pdfMoney(account.unallocatedPaymentAmount) }
+        ]
+      },
+      { heading: 'Ücret anlaşmaları', headers: ['Model', 'Tutar', 'Durum', 'Oluşturulma', 'Kapanış', 'Paket dersi', 'Paket son kullanım'], rows: agreements },
+      { heading: 'Borç ve taksit hareketleri', headers: ['Açıklama', 'Vade', 'Tutar', 'Kalan', 'Oluşturulma'], rows: installments },
+      { heading: 'Tahsilat hareketleri', headers: ['İşlem', 'Yöntem', 'Tutar', 'Dağıtılan', 'Tarih'], rows: payments },
+      { heading: 'Kalan paket hakları', headers: ['Kalan', 'Verilen', 'Son kullanım'], rows: packageBalances },
+      { heading: 'Paket hakkı hareketleri', headers: ['İşlem', 'Hak değişimi', 'Tarih'], rows: packageMovements }
+    ]
+  };
+}
+
+export function courseStudentStatementRows(studentName: string, account: CourseStudentAccount): (string | number | null)[][] {
+  const rows: (string | number | null)[][] = [
+    ['Öğrenci ekstresi', studentName],
+    [],
+    ['Net bakiye (TL)', account.balance],
+    ['Toplam borç (TL)', account.totalCharges],
+    ['Net tahsilat (TL)', account.totalPayments],
+    ['Dağıtılmamış tahsilat (TL)', account.unallocatedPaymentAmount]
+  ];
+  const sections: { heading: string; headers: string[]; rows: (string | number | null)[][] }[] = [
+    {
+      heading: 'Ücret anlaşmaları',
+      headers: ['Model', 'Tutar (TL)', 'Durum', 'Oluşturulma', 'Kapanış', 'Paket dersi', 'Paket son kullanım'],
+      rows: account.agreements.map(item => [
+        FEE_MODEL_LABELS[item.model] ?? item.model,
+        item.amount,
+        item.isActive ? 'Etkin' : 'Kapalı',
+        trDate(item.createdAt),
+        trDate(item.closedAt),
+        item.packageSessions,
+        trDate(item.packageExpiresAt)
+      ])
+    },
+    {
+      heading: 'Borç ve taksit hareketleri',
+      headers: ['Açıklama', 'Vade', 'Tutar (TL)', 'Kalan (TL)', 'Oluşturulma'],
+      rows: account.installments.map(item => [
+        item.label,
+        trDate(item.dueOn),
+        item.amount,
+        item.remainingAmount,
+        trDate(item.createdAt)
+      ])
+    },
+    {
+      heading: 'Tahsilat hareketleri',
+      headers: ['İşlem', 'Yöntem', 'Tutar (TL)', 'Dağıtılan (TL)', 'Tarih'],
+      rows: account.payments.map(item => [
+        item.reversalOfPaymentId ? 'İade / ters kayıt' : 'Tahsilat',
+        PAYMENT_METHODS[item.method] ?? item.method,
+        item.amount,
+        item.allocatedAmount,
+        trDate(item.receivedAt)
+      ])
+    },
+    {
+      heading: 'Kalan paket hakları',
+      headers: ['Kalan', 'Verilen', 'Son kullanım'],
+      rows: account.packageBalances.map(item => [
+        item.remainingSessions,
+        item.grantedSessions,
+        trDate(item.expiresAt)
+      ])
+    },
+    {
+      heading: 'Paket hakkı hareketleri',
+      headers: ['İşlem', 'Hak değişimi', 'Tarih'],
+      rows: account.packageMovements.map(item => [
+        PACKAGE_MOVEMENT_LABELS[item.type] ?? item.type,
+        item.quantity,
+        trDate(item.occurredAt)
+      ])
+    }
+  ];
+  for (const section of sections) {
+    rows.push([], [section.heading], section.headers, ...(section.rows.length ? section.rows : [['Kayıt yok']]));
+  }
+  return rows;
 }
 
 const LESSON_STATUS: Record<string, string> = { Scheduled: 'Planlandı', InProgress: 'Sürüyor', Completed: 'Tamamlandı', Cancelled: 'İptal edildi' };

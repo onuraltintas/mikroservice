@@ -9,6 +9,13 @@ import { CourseLesson } from '../course-management.service';
 export interface PanelTeacherInvitation {
   id: string; email: string; displayName: string | null; status: 'Pending' | 'Accepted' | 'Cancelled' | 'Expired'; createdAt: string; expiresAt: string; acceptedAt: string | null;
 }
+export type BulkTeacherInvitationStatus = 'Sent' | 'Renewed' | 'AlreadyAccepted' | 'InvalidEmail' | 'Duplicate' | 'RequestConflict';
+export interface BulkTeacherInvitationRowResult {
+  rowIndex: number; email: string; status: BulkTeacherInvitationStatus; invitation?: PanelTeacherInvitation | null;
+}
+export interface BulkTeacherInvitationResult {
+  sent: number; renewed: number; skipped: number; rows: BulkTeacherInvitationRowResult[];
+}
 /** Setup guide (20.11.2026): each step's state, read from the data on the server. */
 export type SetupStepId = 'profile' | 'teachers' | 'rooms' | 'courses' | 'students' | 'fees' | 'schedule' | 'emails';
 export interface PanelSetup {
@@ -29,7 +36,7 @@ export interface PanelOverview {
 }
 export interface PanelStudentRow {
   id: string; displayName: string; email: string | null; phoneNumber: string | null; isActive: boolean; emailsMuted: boolean;
-  createdAt: string; oneToOneTeacherUserId?: string | null; groups: { id: string; name: string; courseName: string }[]; guardianCount: number;
+  createdAt: string; createdByMe?: boolean; oneToOneTeacherUserId?: string | null; groups: { id: string; name: string; courseName: string }[]; guardianCount: number;
   guardianWithoutEmail: boolean; overdueAmount: number | null;
 }
 export interface PanelStudentPage { total: number; skip: number; take: number; items: PanelStudentRow[]; }
@@ -70,6 +77,27 @@ export interface PanelPaymentRow {
   id: string; studentId: string; studentName: string; amount: number; receivedAt: string; method: 'Cash' | 'BankTransfer';
   note: string | null; isReversal: boolean; reversed: boolean;
 }
+export interface PanelPdfSection {
+  heading?: string | null;
+  summary?: { label: string; value: string }[] | null;
+  headers?: string[] | null;
+  rows?: (string | null)[][] | null;
+}
+export interface PanelPdfDocument {
+  title: string;
+  scope?: string | null;
+  fileName?: string | null;
+  sections: PanelPdfSection[];
+}
+
+export function saveBlob(blob: Blob, fileName: string): void {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
 
 @Injectable({ providedIn: 'root' })
 export class CoursePanelApi {
@@ -82,6 +110,10 @@ export class CoursePanelApi {
   /** maxkampüs (19.11.2026): the address needs no account; the teacher gets a link and opens one if needed. */
   inviteTeacher(id: string, email: string, displayName: string | null = null) {
     return firstValueFrom(this.http.post<PanelTeacherInvitation>(`${this.ws(id)}/teacher-email-invitations`, { id: crypto.randomUUID(), email, displayName }));
+  }
+  /** Bulk teacher invitations from an Excel/CSV upload (up to 100 items per request). */
+  inviteTeachersBulk(id: string, items: { id: string; email: string; displayName: string | null }[]) {
+    return firstValueFrom(this.http.post<BulkTeacherInvitationResult>(`${this.ws(id)}/teacher-email-invitations/bulk`, { items }));
   }
   // Rooms and branches (21.11.2026): correct, archive, delete. A 409 with `lessons` asks the owner before `force`.
   updateBranch(id: string, branchId: string, name: string) { return firstValueFrom(this.http.put<void>(`${this.ws(id)}/branches/${branchId}`, { name })); }
@@ -189,4 +221,7 @@ export class CoursePanelApi {
     return firstValueFrom(this.http.put<{ emailsMuted: boolean }>(`${this.ws(id)}/students/${studentId}/email-mute`, { muted }));
   }
   support(id: string) { return firstValueFrom(this.http.get<PanelSupportView>(`${this.ws(id)}/support-access`)); }
+  downloadPdf(id: string, document: PanelPdfDocument): Promise<Blob> {
+    return firstValueFrom(this.http.post(`${this.ws(id)}/documents/pdf`, document, { responseType: 'blob' }));
+  }
 }

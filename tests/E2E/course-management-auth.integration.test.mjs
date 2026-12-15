@@ -417,21 +417,24 @@ test('live API enforces product and subject boundaries before database access', 
       assert.equal((await ownerCreate(`${institutionStudentPath}/${otherGroupStudentId}/guardians`, { guardianId: otherGroupGuardianId,
         displayName: 'Başka grubun velisi', email: null, phoneNumber: null, relationship: 1 })).status, 201);
 
+      // Since 15.12.2026 (product decision) a teacher adds students too: his student goes into one of his groups or becomes
+      // his one-to-one student, and he may not use another teacher's group.
       assert.equal((await request(institutionStudentPath, teacherToken, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: 'bba349c2-148f-4c84-aa5f-f57db388f910', displayName: 'Öğretmen kaydı', email: null, phoneNumber: null }) })).status, 404,
-        'institution teachers cannot create workspace student records');
+        body: JSON.stringify({ id: 'bba349c2-148f-4c84-aa5f-f57db388f910', displayName: 'Öğretmen kaydı', email: null, phoneNumber: null,
+          groupId: otherTeacherGroupId }) })).status, 400, 'a teacher cannot put a student into another teacher\'s group');
       const institutionImportPath = `/api/course-management/v1/workspaces/${institutionWorkspaceId}/imports/students`;
       const institutionCsv = 'displayName,email,phoneNumber\nAktarım öğrencisi,aktarim@example.test,';
       const teacherImportPreview = await request(`${institutionImportPath}/preview`, teacherToken, { method: 'POST',
         headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ csv: institutionCsv }) });
-      assert.equal(teacherImportPreview.status, 404, 'institution teachers cannot preview workspace-wide CSV imports');
+      assert.equal(teacherImportPreview.status, 200, 'institution teachers preview their own imports');
       const institutionImportPreview = await request(`${institutionImportPath}/preview`, institutionOwner, { method: 'POST',
         headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ csv: institutionCsv }) });
       assert.equal(institutionImportPreview.status, 200, await institutionImportPreview.clone().text());
       const institutionImportPreviewBody = await institutionImportPreview.json();
-      assert.equal((await request(institutionImportPath, teacherToken, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ csv: institutionCsv, previewId: institutionImportPreviewBody.previewId }) })).status, 404,
-        'institution teachers cannot commit workspace-wide CSV imports');
+      const teacherForeignImport = await request(institutionImportPath, teacherToken, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ csv: institutionCsv, previewId: institutionImportPreviewBody.previewId, groupId: otherTeacherGroupId }) });
+      assert.equal(teacherForeignImport.status, 400, 'institution teachers cannot import into another teacher\'s group');
+      assert.equal((await teacherForeignImport.json()).code, 'StudentImport.InvalidGroup');
       const ownerImport = await request(institutionImportPath, institutionOwner, { method: 'POST',
         headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ csv: institutionCsv, previewId: institutionImportPreviewBody.previewId }) });
       assert.equal(ownerImport.status, 200, 'workspace owners can commit a previewed CSV import');
@@ -573,7 +576,7 @@ test('live API enforces product and subject boundaries before database access', 
         headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ csv, previewId: previewBody.previewId }) });
       const committedImport = await commitImport();
       assert.equal(committedImport.status, 200);
-      assert.deepEqual(await committedImport.json(), { previewId: previewBody.previewId, createdCount: 2, alreadyImportedCount: 0, joinedGroupCount: 0 });
+      assert.deepEqual(await committedImport.json(), { previewId: previewBody.previewId, createdCount: 2, alreadyImportedCount: 0, joinedGroupCount: 0, guardianLinkedCount: 0 });
       const overLimitUpdate = await setSubscription({ ...subscriptionPayload, activeStudentLimit: 1 });
       assert.equal(overLimitUpdate.status, 409, 'an existing active student count cannot exceed a newly assigned plan limit');
       assert.equal((await (await request(mySubscriptionsPath, teacherToken)).json())
@@ -581,7 +584,7 @@ test('live API enforces product and subject boundaries before database access', 
         'a rejected limit update leaves the prior plan unchanged');
       const repeatedImport = await commitImport();
       assert.equal(repeatedImport.status, 200, 'repeating the same preview commit is safe');
-      assert.deepEqual(await repeatedImport.json(), { previewId: previewBody.previewId, createdCount: 0, alreadyImportedCount: 2, joinedGroupCount: 0 });
+      assert.deepEqual(await repeatedImport.json(), { previewId: previewBody.previewId, createdCount: 0, alreadyImportedCount: 2, joinedGroupCount: 0, guardianLinkedCount: 0 });
       const importedStudents = await (await request(`/api/course-management/v1/workspaces/${workspaceId}/students`, teacherToken)).json();
       assert.ok(importedStudents.every(student => student.userId === null), 'CSV import creates local records without linking Identity accounts by email or name');
       const adaStudent = importedStudents.find(student => student.email === 'ada@example.test');

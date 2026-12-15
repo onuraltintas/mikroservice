@@ -1,10 +1,10 @@
-import { EXCEL_ACCEPT, blobBytes, saveCsvAsXlsx, saveXlsx, spreadsheetAsCsvText } from '../../../../../../../../src/app/shared/spreadsheet';
+import { EXCEL_ACCEPT, blobBytes, saveXlsx, spreadsheetAsCsvText } from '../../../../../../../../src/app/shared/spreadsheet';
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { CourseManagementService, CourseStudentAccount, StudentCsvImportPreview, StudentGuardianLink } from '../../course-management.service';
-import { buildCourseStudentAccountCsv, buildCourseStudentAccountPrintHtml } from '../../course-management-reports';
-import { CoursePanelApi, PanelSentEmail, PanelStudentFilter, PanelStudentPage, PanelStudentRow } from '../panel-api.service';
-import { CoursePanelState, fullRoomNotice, formatDate, formatDateTime, formatMoney, problemText, readHashQuery, writeHashQuery } from '../panel-state';
+import { CourseManagementService, CourseStudentAccount, StudentCsvImportCommit, StudentCsvImportPreview, StudentCsvImportRow, StudentGuardianLink } from '../../course-management.service';
+import { courseStudentStatementPdf, courseStudentStatementRows, foldTurkishFileName } from '../../course-management-reports';
+import { CoursePanelApi, PanelSentEmail, PanelStudentFilter, PanelStudentPage, PanelStudentRow, saveBlob } from '../panel-api.service';
+import { CoursePanelState, fullRoomNotice, formatDate, formatDateTime, formatMoney, problemText, problemTextAsync, readHashQuery, writeHashQuery } from '../panel-state';
 import { PanelConfirm } from '../panel-confirm';
 import { LegacyImportComponent, legacySources } from './legacy-import.component';
 import { StaffAuthService } from '../../../../auth/staff-auth.service';
@@ -50,7 +50,7 @@ const RELATIONSHIPS = [{ value: 2, label: 'Annesi' }, { value: 3, label: 'Babas�
   template: `
     <header class="page-head">
       <div><h1>Öğrenciler</h1><p>{{ page()?.total ?? 0 }} öğrenci</p></div>
-      @if (state.isOwner() && !state.readOnly()) {
+      @if (!state.readOnly()) {
         <div class="actions">
           @if (canImportFromProducts()) { <button type="button" class="btn-secondary" (click)="importOpen.set(!importOpen())">Başka üründen aktar</button> }
           <button type="button" class="btn-secondary" (click)="csvName.set(''); csvPreview.set(null); cardError.set(''); csvGroupId = ''; csvOpen.set(true)">Toplu ekle (Excel)</button>
@@ -149,7 +149,7 @@ const RELATIONSHIPS = [{ value: 2, label: 'Annesi' }, { value: 3, label: 'Babas�
             </div>
           </nav>
         } @else {
-          <p class="empty">{{ hasFilters() ? 'Bu filtrelere uyan öğrenci yok.' : state.isOwner() ? 'Henüz öğrenci yok. Öğrenci ekleyin ya da Excel ile toplu yükleyin.' : 'Size atanmış öğrenci yok. Kurum sizi bir gruba öğretmen yaptığında öğrencileri burada görünür.' }}</p>
+          <p class="empty">{{ hasFilters() ? 'Bu filtrelere uyan öğrenci yok.' : state.isOwner() ? 'Henüz öğrenci yok. Öğrenci ekleyin ya da Excel ile toplu yükleyin.' : 'Size atanmış öğrenci yok. Öğrenci ekleyebilir ya da Excel ile toplu yükleyebilirsiniz.' }}</p>
         }
       } @else if (!error()) { <p class="empty" role="status">Yükleniyor…</p> }
     </section>
@@ -159,11 +159,25 @@ const RELATIONSHIPS = [{ value: 2, label: 'Annesi' }, { value: 3, label: 'Babas�
         <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="student-card-title" (click)="$event.stopPropagation()">
           <h2 id="student-card-title">{{ form.id ? form.displayName || 'Öğrenci' : 'Yeni öğrenci' }}</h2>
           @if (cardError()) { <p class="alert" role="alert">{{ cardError() }}</p> }
-          @if (state.isOwner()) {
+          @if (canEditContact(form)) {
             <div class="form-grid">
               <label class="field">Ad soyad<input [(ngModel)]="form.displayName" maxlength="200" [disabled]="state.readOnly()"></label>
               <label class="field">E-posta<input type="email" [(ngModel)]="form.email" maxlength="320" [disabled]="state.readOnly()"></label>
               <label class="field">Telefon<input type="tel" [(ngModel)]="form.phoneNumber" maxlength="40" [disabled]="state.readOnly()"></label>
+            </div>
+          }
+          @if (!form.id) {
+            <div class="form-grid">
+              <label class="field">Grup (isteğe bağlı)<select [(ngModel)]="form.groupId" [disabled]="state.readOnly()">
+                <option value="">Seçilmedi</option>
+                @for (group of assignableGroups(); track group.id) { <option [value]="group.id">{{ group.courseName }}, {{ group.name }}</option> }</select>
+                @if (!state.isOwner()) { <span class="hint">Grup seçmezseniz öğrenci sizin birebir öğrenciniz olur.</span> }
+              </label>
+              @if (state.isOwner()) {
+                <label class="field">Birebir öğretmeni (isteğe bağlı)<select [(ngModel)]="form.oneToOneTeacherUserId" [disabled]="state.readOnly()">
+                  <option value="">Birebir ders almıyor</option>
+                  @for (teacher of state.teachers(); track teacher.userId) { <option [value]="teacher.userId">{{ state.teacherName(teacher.userId) }}</option> }</select></label>
+              }
             </div>
           }
           @if (form.id) {
@@ -203,7 +217,7 @@ const RELATIONSHIPS = [{ value: 2, label: 'Annesi' }, { value: 3, label: 'Babas�
                   @for (teacher of state.teachers(); track teacher.userId) { <option [value]="teacher.userId">{{ state.teacherName(teacher.userId) }}</option> }</select></label>
               </section>
             }
-            @if (state.isOwner()) {
+            @if (state.isOwner() || form.createdByMe) {
               <section class="stack" style="gap: 10px">
                 <h3>Veliler</h3>
                 @for (guardian of guardians(); track guardian.id) {
@@ -223,6 +237,8 @@ const RELATIONSHIPS = [{ value: 2, label: 'Annesi' }, { value: 3, label: 'Babas�
                   <div><button type="button" class="btn-secondary" (click)="addGuardian()" [disabled]="!guardian.displayName.trim() || busy()">Veli ekle</button></div>
                 }
               </section>
+            }
+            @if (state.isOwner()) {
               <section class="stack" style="gap: 6px">
                 <h3>E-postalar</h3>
                 <label class="check"><input type="checkbox" [ngModel]="!form.emailsMuted" (ngModelChange)="mute(!$event)" [disabled]="state.readOnly() || busy()">Bu öğrenci ve velileri kurumun e-postalarını alsın</label>
@@ -235,7 +251,7 @@ const RELATIONSHIPS = [{ value: 2, label: 'Annesi' }, { value: 3, label: 'Babas�
                   <!-- The student's statement, moved from the earlier screen (21.11.2026). -->
                   <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center">
                     <button type="button" class="btn-secondary btn-small" (click)="statementCsv(balance)">Ekstreyi indir (Excel)</button>
-                    <button type="button" class="btn-quiet" (click)="statementPrint(balance)">Ekstreyi yazdır</button>
+                    <button type="button" class="btn-secondary btn-small" (click)="statementPdf(balance)" [disabled]="busy()">Ekstreyi indir (PDF)</button>
                   </div>
                 </section>
               }
@@ -246,7 +262,7 @@ const RELATIONSHIPS = [{ value: 2, label: 'Annesi' }, { value: 3, label: 'Babas�
               <button type="button" class="btn-quiet" (click)="archive()">{{ form.isActive ? 'Arşive kaldır' : 'Yeniden etkinleştir' }}</button>
             }
             <button type="button" class="btn-secondary" (click)="closeCard()">Kapat</button>
-            @if (state.isOwner() && !state.readOnly()) {
+            @if (canEditContact(form) && !state.readOnly()) {
               <button type="button" class="btn" (click)="save()" [disabled]="!form.displayName.trim() || busy()">Kaydet</button>
             }
           </div>
@@ -258,9 +274,11 @@ const RELATIONSHIPS = [{ value: 2, label: 'Annesi' }, { value: 3, label: 'Babas�
       <div class="dialog-backdrop" (click)="csvOpen.set(false)">
         <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="csv-title" (click)="$event.stopPropagation()">
           <h2 id="csv-title">Excel ile toplu öğrenci ekleme</h2>
-          <p class="muted" style="margin: 0">İlk satır başlık olsun: <strong>ad, e-posta, telefon</strong>. Yalnız "ad" zorunlu; başka sütunlar okunmaz.
-            Önce önizleme gösterilir; aynı kişiler iki kez eklenmez.</p>
+          <p class="muted" style="margin: 0">İlk satır başlık olsun; yalnız <strong>ad</strong> sütunu zorunlu. Önce önizleme gösterilir; aynı kişiler iki kez eklenmez.</p>
           <div><button type="button" class="btn-secondary btn-small" (click)="studentTemplate()">Şablonu indir (Excel)</button></div>
+          <p class="muted" style="margin: 0; font-size: 13px">{{ state.isOwner()
+            ? 'Grup, öğretmen ve veli sütunları isteğe bağlı. Grup adını panelde yazdığı gibi yazın; iki kursta aynı adlı grup varsa “Kurs adı / Grup adı” yazın. Öğretmen sütununa birebir öğretmenin adını ya da e-postasını yazın.'
+            : 'Grup sütununa yalnız kendi gruplarınızı yazabilirsiniz; grubu boş kalan öğrenci sizin birebir öğrenciniz olur.' }}</p>
           <div class="file-pick">
             <input id="csv-file" class="file-pick__input" type="file" [accept]="excelAccept" (change)="pickCsv($event)">
             <label for="csv-file" class="btn-secondary file-pick__button">Dosya seç</label>
@@ -279,18 +297,30 @@ const RELATIONSHIPS = [{ value: 2, label: 'Annesi' }, { value: 3, label: 'Babas�
               <div class="csv-preview">
                 <table class="table">
                   <caption class="muted">Eklenecekler{{ preview.readyCount > readyRows().length ? ' (ilk ' + readyRows().length + ')' : '' }}</caption>
-                  <thead><tr><th scope="col">Ad</th><th scope="col">E-posta</th><th scope="col">Telefon</th></tr></thead>
+                  <thead><tr>
+                    <th scope="col">Ad</th><th scope="col">E-posta</th><th scope="col">Telefon</th>
+                    @if (previewColumns().group) { <th scope="col">Grup</th> }
+                    @if (previewColumns().teacher) { <th scope="col">Öğretmen</th> }
+                    @if (previewColumns().guardian) { <th scope="col">Veli</th> }
+                  </tr></thead>
                   <tbody>@for (row of readyRows(); track row.rowNumber) {
-                    <tr><td>{{ row.displayName }}</td><td>{{ row.email ?? '–' }}</td><td class="num">{{ row.phoneNumber ?? '–' }}</td></tr>
+                    <tr>
+                      <td>{{ row.displayName }}</td><td>{{ row.email ?? '–' }}</td><td class="num">{{ row.phoneNumber ?? '–' }}</td>
+                      @if (previewColumns().group) { <td>{{ row.groupName || '–' }}</td> }
+                      @if (previewColumns().teacher) { <td>{{ row.teacherName || '–' }}</td> }
+                      @if (previewColumns().guardian) { <td>{{ formatGuardian(row) }}</td> }
+                    </tr>
                   }</tbody>
                 </table>
               </div>
             }
           }
-          @if (csvPreview()?.readyCount && state.groups().length) {
-            <label class="field">Eklenen öğrencileri gruba da koy (isteğe bağlı)<select [(ngModel)]="csvGroupId">
-              <option value="">Gruba koyma, sonra kartından eklerim</option>@for (group of state.groups(); track group.id) { <option [value]="group.id">{{ group.courseName }}, {{ group.name }}</option> }</select>
-              <span class="hint">Zaten kayıtlı olup atlanan öğrenciler bu gruba eklenmez; onları listeden seçip ekleyebilirsiniz.</span></label>
+          @if (csvPreview()?.readyCount && assignableGroups().length) {
+            <label class="field">Grubu boş satırları bu gruba koy (isteğe bağlı)<select [(ngModel)]="csvGroupId">
+              <option value="">Gruba koyma, sonra kartından eklerim</option>@for (group of assignableGroups(); track group.id) { <option [value]="group.id">{{ group.courseName }}, {{ group.name }}</option> }</select>
+              <span class="hint">{{ state.isOwner()
+                ? 'Zaten kayıtlı olup atlanan öğrenciler bu gruba eklenmez; onları listeden seçip ekleyebilirsiniz.'
+                : 'Zaten kayıtlı olup atlanan öğrenciler bu gruba eklenmez. Grubu boş kalan yeni öğrenciler sizin birebir öğrenciniz olur.' }}</span></label>
           }
           @if (cardError()) { <p class="alert" role="alert">{{ cardError() }}</p> }
           <div class="dialog-actions">
@@ -317,7 +347,10 @@ export class StudentsSectionComponent {
   readonly notice = signal('');
   readonly busy = signal(false);
   readonly cardError = signal('');
-  readonly editing = signal<{ id: string; displayName: string; email: string; phoneNumber: string; isActive: boolean; emailsMuted: boolean; groups: string; groupIds: string[]; oneToOneTeacherUserId: string } | null>(null);
+  readonly editing = signal<{
+    id: string; displayName: string; email: string; phoneNumber: string; isActive: boolean; emailsMuted: boolean;
+    createdByMe: boolean; groups: string; groupIds: string[]; groupId: string; oneToOneTeacherUserId: string;
+  } | null>(null);
   readonly guardians = signal<StudentGuardianLink[]>([]);
   readonly emails = signal<PanelSentEmail[]>([]);
   readonly account = signal<CourseStudentAccount | null>(null);
@@ -326,10 +359,15 @@ export class StudentsSectionComponent {
   readonly csvName = signal('');
   readonly readyRows = computed(() => (this.csvPreview()?.rows ?? []).filter(row => row.status === 'Ready').slice(0, 50));
   readonly invalidRows = computed(() => (this.csvPreview()?.rows ?? []).filter(row => row.status === 'Invalid').slice(0, 20));
+  readonly previewColumns = computed(() => studentImportPreviewColumns(this.readyRows()));
+  /** Groups this user may place new or imported students into: all active groups for the owner, own groups for a teacher. */
+  readonly assignableGroups = computed(() => groupsForStudentPlacement(
+    this.state.groups(), this.state.isOwner(), this.state.myUserId() || this.auth.getCurrentUserId() || ''));
+  readonly formatGuardian = formatImportGuardian;
   private csvText = '';
   readonly excelAccept = EXCEL_ACCEPT;
 
-  /** The student list template: the three columns and an example row. */
+  /** The student list template: student contact plus optional group, teacher and guardian columns. */
   studentTemplate(): void { saveXlsx(STUDENT_TEMPLATE, 'ogrenci-listesi-sablonu.xlsx', 'Öğrenciler'); }
   filter: Required<Pick<PanelStudentFilter, 'q' | 'courseId' | 'groupId' | 'teacherId' | 'status' | 'sort' | 'skip' | 'take'>> = {
     q: '', courseId: '', groupId: '', teacherId: '', status: 'active', sort: 'name', skip: 0, take: 25
@@ -424,46 +462,67 @@ export class StudentsSectionComponent {
     return ({ Mother: 'annesi', Father: 'babası', LegalGuardian: 'yasal vasisi', Parent: 'velisi', Other: 'yakını' } as Record<string, string>)[value] ?? 'velisi';
   }
 
+  canEditContact(form: { id: string; createdByMe: boolean }): boolean {
+    return this.state.isOwner() || !form.id || form.createdByMe;
+  }
+
   openNew(): void {
     this.cardError.set('');
-    this.editing.set({ id: '', displayName: '', email: '', phoneNumber: '', isActive: true, emailsMuted: false, groups: '', groupIds: [], oneToOneTeacherUserId: '' });
+    this.editing.set({
+      id: '', displayName: '', email: '', phoneNumber: '', isActive: true, emailsMuted: false,
+      createdByMe: true, groups: '', groupIds: [], groupId: '', oneToOneTeacherUserId: ''
+    });
   }
 
   async openCard(student: PanelStudentRow): Promise<void> {
     this.cardError.set('');
     this.guardians.set([]); this.emails.set([]); this.account.set(null);
-    this.editing.set({ id: student.id, displayName: student.displayName, email: student.email ?? '', phoneNumber: student.phoneNumber ?? '',
-      isActive: student.isActive, emailsMuted: student.emailsMuted, groups: student.groups.map(group => `${group.courseName}, ${group.name}`).join('; '), groupIds: student.groups.map(group => group.id),
-      oneToOneTeacherUserId: student.oneToOneTeacherUserId ?? '' });
-    if (!this.state.isOwner()) return;
+    this.editing.set({
+      id: student.id, displayName: student.displayName, email: student.email ?? '', phoneNumber: student.phoneNumber ?? '',
+      isActive: student.isActive, emailsMuted: student.emailsMuted, createdByMe: !!student.createdByMe,
+      groups: student.groups.map(group => `${group.courseName}, ${group.name}`).join('; '), groupIds: student.groups.map(group => group.id),
+      groupId: '', oneToOneTeacherUserId: student.oneToOneTeacherUserId ?? ''
+    });
     const id = this.state.id();
+    if (!this.state.isOwner()) {
+      if (student.createdByMe) {
+        const guardians = await this.service.getStudentGuardians(id, student.id).catch(() => []);
+        if (this.editing()?.id === student.id) this.guardians.set(guardians);
+      }
+      return;
+    }
     const [guardians, emails, account] = await Promise.all([
       this.service.getStudentGuardians(id, student.id).catch(() => []),
       this.api.sentEmails(id, 0, 1, student.id).catch(() => []),
       this.service.getStudentAccount(id, student.id).catch(() => null)
     ]);
+    if (this.editing()?.id !== student.id) return;
     this.guardians.set(guardians); this.emails.set(emails); this.account.set(account);
   }
 
-  /** The student's statement as an Excel file (the earlier screen's "Öğrenci ekstresi", 21.11.2026; Excel since 07.12.2026). */
+  /** The student's statement as a readable Turkish Excel workbook. */
   statementCsv(account: CourseStudentAccount): void {
     const student = this.editing();
     if (!student?.id) return;
-    void saveCsvAsXlsx(buildCourseStudentAccountCsv(this.state.workspace()?.name ?? '', student.displayName, account), `ogrenci-ekstresi-${student.id}.xlsx`, 'Ekstre');
+    const rows = courseStudentStatementRows(student.displayName, account)
+      .map(row => row.map(cell => cell === null ? '' : String(cell)));
+    const slug = foldTurkishFileName(student.displayName) || student.id;
+    saveXlsx(rows, `ogrenci-ekstresi-${slug}.xlsx`, 'Ekstre');
   }
 
-  /** The statement in a print window, from which it can be saved as PDF. */
-  statementPrint(account: CourseStudentAccount): void {
+  /** The student's statement as a server-rendered PDF. */
+  async statementPdf(account: CourseStudentAccount): Promise<void> {
     const student = this.editing();
     if (!student?.id) return;
-    const win = window.open('', '_blank');
-    if (!win) { this.cardError.set('Yazdırma penceresi açılamadı. Tarayıcının açılır pencere ayarını kontrol edin.'); return; }
-    win.opener = null;
-    win.document.open();
-    win.document.write(buildCourseStudentAccountPrintHtml(this.state.workspace()?.name ?? '', student.displayName, account));
-    win.document.close();
-    win.focus();
-    setTimeout(() => win.print(), 100);
+    this.busy.set(true); this.cardError.set('');
+    try {
+      const slug = foldTurkishFileName(student.displayName) || 'ogrenci';
+      const fileName = `ogrenci-ekstresi-${slug}.pdf`;
+      const doc = courseStudentStatementPdf(student.displayName, account);
+      const blob = await this.api.downloadPdf(this.state.id(), { ...doc, fileName });
+      saveBlob(blob, fileName);
+    } catch (error) { this.cardError.set(await problemTextAsync(error, 'PDF hazırlanamadı.')); }
+    finally { this.busy.set(false); }
   }
 
   closeCard(): void { this.editing.set(null); this.enrollGroupId = ''; this.guardian = { displayName: '', email: '', phoneNumber: '', relationship: 2 }; }
@@ -479,12 +538,18 @@ export class StudentsSectionComponent {
   async save(): Promise<void> {
     const form = this.editing();
     if (!form) return;
+    const isNew = !form.id;
+    const done = isNew
+      ? (this.state.isOwner() ? 'Öğrenci eklendi. Kartından gruba ve veliye ekleyebilirsiniz.' : 'Öğrenci eklendi. Kartından veli ekleyebilirsiniz.')
+      : 'Öğrenci bilgileri kaydedildi.';
     await this.act(async () => {
       if (form.id) await this.service.updateStudent(this.state.id(), form.id, form.displayName.trim(), form.email, form.phoneNumber, form.isActive);
-      else await this.service.addStudent(this.state.id(), form.displayName.trim(), form.email, form.phoneNumber);
+      else await this.service.addStudent(this.state.id(), form.displayName.trim(), form.email, form.phoneNumber,
+        form.groupId || null, this.state.isOwner() ? (form.oneToOneTeacherUserId || null) : null);
       this.closeCard();
       await this.load();
-    }, form.id ? 'Öğrenci bilgileri kaydedildi.' : 'Öğrenci eklendi. Kartından gruba ve veliye ekleyebilirsiniz.');
+      if (isNew && form.groupId) await this.state.refreshLists();
+    }, done);
   }
 
   async archive(): Promise<void> {
@@ -646,19 +711,59 @@ export class StudentsSectionComponent {
     const preview = this.csvPreview();
     if (!preview) return;
     await this.act(async () => {
-      const group = this.state.groups().find(item => item.id === this.csvGroupId);
+      const group = this.assignableGroups().find(item => item.id === this.csvGroupId);
       const result = await this.service.commitStudentCsv(this.state.id(), preview.previewId, this.csvText, group?.id ?? null);
       this.csvOpen.set(false);
       this.csvPreview.set(null);
-      this.notice.set(group && result.joinedGroupCount
-        ? `${result.createdCount} öğrenci eklendi; ${result.joinedGroupCount} öğrenci ${group.name} grubuna kondu.`
-        : `${result.createdCount} öğrenci eklendi.`);
+      this.notice.set(studentImportCommitSummary(result));
       await this.load();
+      if (result.joinedGroupCount) await this.state.refreshLists();
     }, '');
   }
 }
 
-export const STUDENT_TEMPLATE = [['ad', 'e-posta', 'telefon'], ['Ayşe Yılmaz', 'ayse@ornek.com', '0532 111 22 33']];
+export const STUDENT_TEMPLATE = [
+  ['ad', 'e-posta', 'telefon', 'grup', 'öğretmen', 'veli adı', 'veli e-posta', 'veli telefonu', 'yakınlık'],
+  ['Ayşe Yılmaz', 'ayse@ornek.com', '0532 111 22 33', '8-A', '', 'Fatma Yılmaz', 'fatma@ornek.com', '0532 999 88 77', 'anne']
+];
+
+export interface StudentImportPreviewColumns {
+  group: boolean;
+  teacher: boolean;
+  guardian: boolean;
+}
+
+/** Optional preview columns are shown only when at least one ready row has a value for them. */
+export function studentImportPreviewColumns(rows: readonly StudentCsvImportRow[]): StudentImportPreviewColumns {
+  const ready = rows.filter(row => row.status === 'Ready');
+  return {
+    group: ready.some(row => !!row.groupName?.trim()),
+    teacher: ready.some(row => !!row.teacherName?.trim()),
+    guardian: ready.some(row => !!row.guardianName?.trim())
+  };
+}
+
+/** Guardian cell in the bulk student import preview table. */
+export function formatImportGuardian(row: Pick<StudentCsvImportRow, 'guardianName' | 'relationship'>): string {
+  const name = row.guardianName?.trim();
+  if (!name) return '–';
+  const relationship = row.relationship?.trim();
+  return relationship ? `${name} (${relationship})` : name;
+}
+
+/** Summary shown after a bulk Excel/CSV student import commits. */
+export function studentImportCommitSummary(result: Pick<StudentCsvImportCommit, 'createdCount' | 'joinedGroupCount' | 'guardianLinkedCount'>): string {
+  const parts = [`${result.createdCount} öğrenci eklendi`];
+  if (result.joinedGroupCount) parts.push(`${result.joinedGroupCount} öğrenci gruba kondu`);
+  if (result.guardianLinkedCount) parts.push(`${result.guardianLinkedCount} veli bağlandı`);
+  return `${parts.join(', ')}.`;
+}
+
+/** Groups a staff member may place new or imported students into (owner: all active groups; teacher: own groups only). */
+export function groupsForStudentPlacement<T extends { teacherUserId: string }>(groups: readonly T[], isOwner: boolean, currentUserId: string): T[] {
+  if (isOwner) return [...groups];
+  return currentUserId ? groups.filter(group => group.teacherUserId === currentUserId) : [];
+}
 
 /** A student list file as the text the service reads: an Excel workbook's first sheet, or a CSV (older files). */
 export async function studentFileText(file: File): Promise<string> {

@@ -15,7 +15,12 @@ export {
   buildCourseLessonAttendanceReport,
   buildCourseAssignmentProgressReport,
   buildCourseFinanceWorkspaceReport,
-  courseReportFileName
+  courseReportFileName,
+  courseReportPdf,
+  courseFinanceSummaryPdf,
+  courseStudentStatementPdf,
+  courseStudentStatementRows,
+  foldTurkishFileName
 } from './course-management-reports';
 
 export interface CourseProfile { userId: string; displayName: string; }
@@ -29,11 +34,16 @@ export interface CourseInvitation { id: string; targetUserId: string; studentRec
 export interface CourseAuditEntry { action: string; occurredAt: string; }
 export interface PendingCourseInvitation { id: string; workspaceName: string; role: string; }
 export interface CourseStudent { id: string; userId: string | null; displayName: string; email: string | null; phoneNumber: string | null; isActive: boolean; }
-export interface StudentCsvImportRow { rowNumber: number; status: 'Ready' | 'Imported' | 'Invalid' | 'Duplicate'; displayName: string; email: string | null; phoneNumber: string | null; error: string | null; }
+export interface StudentCsvImportRow {
+  rowNumber: number; status: 'Ready' | 'Imported' | 'Invalid' | 'Duplicate'; displayName: string; email: string | null; phoneNumber: string | null; error: string | null;
+  groupName?: string | null; teacherName?: string | null; guardianName?: string | null; relationship?: string | null;
+}
 export interface StudentCsvImportPreview {
   previewId: string; readyCount: number; importedCount: number; invalidCount: number; duplicateCount: number; rows: StudentCsvImportRow[];
 }
-export interface StudentCsvImportCommit { previewId: string; createdCount: number; alreadyImportedCount: number; joinedGroupCount?: number; }
+export interface StudentCsvImportCommit {
+  previewId: string; createdCount: number; alreadyImportedCount: number; joinedGroupCount?: number; guardianLinkedCount?: number;
+}
 export type LegacyStudentImportField = 'displayName' | 'email' | 'isActive';
 export interface LegacyStudentImportPreviewRow {
   rowNumber: number; status: 'Ready' | 'Imported' | 'Invalid' | 'Conflict' | 'Duplicate';
@@ -175,9 +185,11 @@ export class CourseManagementService {
   getStudentRosterForReport(workspaceId: string) {
     return this.getAllPages<CourseStudent>(`/workspaces/${workspaceId}/students`, 200);
   }
-  addStudent(workspaceId: string, displayName: string, email: string, phoneNumber: string) {
+  addStudent(workspaceId: string, displayName: string, email: string, phoneNumber: string,
+    groupId: string | null = null, oneToOneTeacherUserId: string | null = null) {
     return firstValueFrom(this.http.post<CourseStudent>(`${this.base}/workspaces/${workspaceId}/students`, {
-      id: crypto.randomUUID(), displayName, email: email.trim() || null, phoneNumber: phoneNumber.trim() || null
+      id: crypto.randomUUID(), displayName, email: email.trim() || null, phoneNumber: phoneNumber.trim() || null,
+      groupId: groupId || null, oneToOneTeacherUserId: oneToOneTeacherUserId || null
     }));
   }
   previewStudentCsv(workspaceId: string, csv: string) {

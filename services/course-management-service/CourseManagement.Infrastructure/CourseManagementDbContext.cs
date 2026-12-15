@@ -58,6 +58,8 @@ public sealed class CourseManagementDbContext(DbContextOptions<CourseManagementD
             entity.Property(student => student.Email).HasMaxLength(320);
             entity.Property(student => student.PhoneNumber).HasMaxLength(40);
             entity.Property(student => student.IsActive).HasDefaultValue(true);
+            entity.Property(student => student.CreatedByUserId);
+            entity.HasIndex(student => new { student.WorkspaceId, student.CreatedByUserId });
             entity.HasIndex(student => new { student.WorkspaceId, student.OneToOneTeacherUserId });
             entity.HasIndex(student => new { student.WorkspaceId, student.Email }).IsUnique();
             entity.HasIndex(student => new { student.WorkspaceId, student.UserId }).IsUnique();

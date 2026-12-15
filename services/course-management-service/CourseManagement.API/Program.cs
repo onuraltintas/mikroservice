@@ -222,6 +222,8 @@ api.MapRoomEndpoints();
 api.MapGroupEndpoints();
 api.MapFinanceEndpoints();
 api.MapAssignmentEndpoints();
+// Reports and statements as PDF files (15.12.2026).
+api.MapPdfDocumentEndpoints();
 // Which switched features are on, so the panel hides what this deployment has closed (21.11.2026).
 api.MapGet("/features", () =>
     Results.Ok(new { features.StudentPortal, features.AssignmentAttachments }));

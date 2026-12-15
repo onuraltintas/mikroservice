@@ -2,9 +2,16 @@ using Microsoft.VisualBasic.FileIO;
 
 namespace CourseManagement.Application;
 
-public sealed record StudentCsvImportRow(int RowNumber, string DisplayName, string? Email, string? PhoneNumber, string? Error)
+/// <summary>
+/// One student row. The optional cells (15.12.2026) are read as written; the service resolves the group and the teacher
+/// against the workspace and checks the guardian's e-mail address.
+/// </summary>
+public sealed record StudentCsvImportRow(int RowNumber, string DisplayName, string? Email, string? PhoneNumber, string? Error,
+    string? Group = null, string? Teacher = null, string? GuardianName = null, string? GuardianEmail = null,
+    string? GuardianPhone = null, string? Relationship = null)
 {
     public bool IsValid => Error is null;
+    public bool HasGuardian => GuardianName is not null || GuardianEmail is not null || GuardianPhone is not null || Relationship is not null;
 }
 
 public sealed record StudentCsvImportDocument(IReadOnlyList<StudentCsvImportRow> Rows);
@@ -55,6 +62,12 @@ public static class StudentCsvImportParser
         var displayNameIndex = Array.IndexOf(normalizedHeaders, DisplayName);
         var emailIndex = Array.IndexOf(normalizedHeaders, Email);
         var phoneIndex = Array.IndexOf(normalizedHeaders, Phone);
+        var groupIndex = Array.IndexOf(normalizedHeaders, Group);
+        var teacherIndex = Array.IndexOf(normalizedHeaders, Teacher);
+        var guardianNameIndex = Array.IndexOf(normalizedHeaders, GuardianName);
+        var guardianEmailIndex = Array.IndexOf(normalizedHeaders, GuardianEmail);
+        var guardianPhoneIndex = Array.IndexOf(normalizedHeaders, GuardianPhone);
+        var relationshipIndex = Array.IndexOf(normalizedHeaders, Relationship);
         var rows = new List<StudentCsvImportRow>();
         while (!parser.EndOfData)
         {
@@ -81,12 +94,27 @@ public static class StudentCsvImportParser
             var displayName = fields[displayNameIndex].Trim();
             var email = Optional(fields, emailIndex)?.ToLowerInvariant();
             var phoneNumber = Optional(fields, phoneIndex);
+            var group = Optional(fields, groupIndex);
+            var teacher = Optional(fields, teacherIndex);
+            var guardianName = Optional(fields, guardianNameIndex);
+            var guardianEmail = Optional(fields, guardianEmailIndex)?.ToLowerInvariant();
+            var guardianPhone = Optional(fields, guardianPhoneIndex);
+            var relationship = Optional(fields, relationshipIndex);
+            var hasGuardian = guardianName is not null || guardianEmail is not null || guardianPhone is not null || relationship is not null;
             var error = displayName.Length < 1 ? "Öğrenci adı boş; ad sütununu doldurun."
                 : displayName.Length > 200 ? "Öğrenci adı en fazla 200 karakter olabilir."
                 : email?.Length > 320 ? "E-posta en fazla 320 karakter olabilir."
                 : phoneNumber?.Length > 40 ? "Telefon en fazla 40 karakter olabilir."
+                : group?.Length > 200 ? "Grup adı en fazla 200 karakter olabilir."
+                : teacher?.Length > 320 ? "Öğretmen en fazla 320 karakter olabilir."
+                : hasGuardian && guardianName is null ? "Veli adı boş; veli adı sütununu doldurun."
+                : guardianName?.Length > 200 ? "Veli adı en fazla 200 karakter olabilir."
+                : guardianEmail?.Length > 320 ? "Veli e-postası en fazla 320 karakter olabilir."
+                : guardianPhone?.Length > 40 ? "Veli telefonu en fazla 40 karakter olabilir."
+                : relationship is not null && ParseRelationship(relationship) is null ? "Yakınlık anne, baba, veli, vasi ya da diğer olmalı."
                 : null;
-            rows.Add(new StudentCsvImportRow(rowNumber, displayName, email, phoneNumber, error));
+            rows.Add(new StudentCsvImportRow(rowNumber, displayName, email, phoneNumber, error,
+                group, teacher, guardianName, guardianEmail, guardianPhone, relationship));
         }
 
         return new StudentCsvImportDocument(rows);
@@ -95,10 +123,32 @@ public static class StudentCsvImportParser
     private const string DisplayName = "displayname";
     private const string Email = "email";
     private const string Phone = "phonenumber";
+    private const string Group = "group";
+    private const string Teacher = "teacher";
+    private const string GuardianName = "guardianname";
+    private const string GuardianEmail = "guardianemail";
+    private const string GuardianPhone = "guardianphone";
+    private const string Relationship = "relationship";
 
     /// <summary>
-    /// Header names the panel tells people to write ("ad, e-posta, telefon") and the English API names. Other columns
-    /// (a parent's name, a class) are left out, so an Excel list can be sent as it is (20.11.2026 live test).
+    /// The relationship a cell names, as the value of the domain's GuardianRelationship (Parent 1, Mother 2, Father 3,
+    /// LegalGuardian 4, Other 5), or null when the text is not one of them. An empty cell means "veli".
+    /// </summary>
+    public static int? ParseRelationship(string? text) => Fold(text ?? string.Empty) switch
+    {
+        "" or "veli" => 1,
+        "anne" => 2,
+        "baba" => 3,
+        "vasi" or "yasalvasi" => 4,
+        "diger" => 5,
+        _ => null
+    };
+
+    /// <summary>
+    /// Header names the panel tells people to write ("ad, e-posta, telefon") and the English API names. Since 15.12.2026
+    /// the group, the one-to-one teacher and the guardian are read too; any other column (a school class, a note) is left
+    /// out, so an Excel list can be sent as it is (20.11.2026 live test). "Sınıf" is not read as a group on purpose: it is
+    /// usually the school class, and a value that matches no group would stop the whole import.
     /// </summary>
     private static readonly Dictionary<string, string> Columns = new(StringComparer.Ordinal)
     {
@@ -107,17 +157,24 @@ public static class StudentCsvImportParser
         ["ogrenci"] = DisplayName, ["ogrenciadi"] = DisplayName, ["ogrenciadisoyadi"] = DisplayName,
         ["email"] = Email, ["eposta"] = Email, ["mail"] = Email, ["epostaadresi"] = Email,
         ["phonenumber"] = Phone, ["phone"] = Phone, ["telefon"] = Phone, ["tel"] = Phone, ["telefonnumarasi"] = Phone,
-        ["gsm"] = Phone, ["cep"] = Phone, ["ceptelefonu"] = Phone
+        ["gsm"] = Phone, ["cep"] = Phone, ["ceptelefonu"] = Phone,
+        ["grup"] = Group, ["grupadi"] = Group, ["group"] = Group,
+        ["ogretmen"] = Teacher, ["ogretmenadi"] = Teacher, ["ogretmeneposta"] = Teacher, ["birebirogretmen"] = Teacher, ["teacher"] = Teacher,
+        ["veli"] = GuardianName, ["veliadi"] = GuardianName, ["veliadisoyadi"] = GuardianName, ["veliadsoyad"] = GuardianName,
+        ["velieposta"] = GuardianEmail, ["veliemail"] = GuardianEmail, ["velimail"] = GuardianEmail, ["veliepostaadresi"] = GuardianEmail,
+        ["velitelefon"] = GuardianPhone, ["velitelefonu"] = GuardianPhone, ["velitel"] = GuardianPhone, ["veligsm"] = GuardianPhone,
+        ["velicep"] = GuardianPhone,
+        ["yakinlik"] = Relationship, ["yakinlikderecesi"] = Relationship, ["veliyakinlik"] = Relationship, ["veliyakinligi"] = Relationship
     };
 
     /// <summary>The column a header names, or null for a column the import does not read.</summary>
-    private static string? Column(string header)
-    {
-        var folded = new string(header.Trim().ToLower(System.Globalization.CultureInfo.GetCultureInfo("tr-TR"))
+    private static string? Column(string header) => Columns.GetValueOrDefault(Fold(header));
+
+    /// <summary>Lower case, Turkish letters folded, letters and digits only ("Veli E-posta" → "velieposta").</summary>
+    private static string Fold(string text) =>
+        new(text.Trim().ToLower(System.Globalization.CultureInfo.GetCultureInfo("tr-TR"))
             .Select(letter => letter switch { 'ç' => 'c', 'ğ' => 'g', 'ı' => 'i', 'ö' => 'o', 'ş' => 's', 'ü' => 'u', _ => letter })
             .Where(char.IsLetterOrDigit).ToArray());
-        return Columns.GetValueOrDefault(folded);
-    }
 
     /// <summary>Excel in Turkish saves CSV with semicolons; the first line shows which separator the file uses.</summary>
     private static string Delimiter(string text)

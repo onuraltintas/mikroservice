@@ -12,10 +12,13 @@ public sealed class StudentRecord
     public string? PhoneNumber { get; private set; }
     public bool IsActive { get; private set; } = true;
     public DateTimeOffset CreatedAt { get; private set; }
+    /// <summary>The user who created this student record (15.12.2026); governs non-owner contact visibility and edits.</summary>
+    public Guid? CreatedByUserId { get; private set; }
     /// <summary>The institution stopped e-mails about this student (to the student and the guardians).</summary>
     public bool EmailsMuted { get; private set; }
 
-    public static StudentRecord Create(Guid id, Guid workspaceId, string displayName, string? email, string? phoneNumber, DateTimeOffset now)
+    public static StudentRecord Create(Guid id, Guid workspaceId, string displayName, string? email, string? phoneNumber, DateTimeOffset now,
+        Guid? createdByUserId = null)
     {
         if (id == Guid.Empty || workspaceId == Guid.Empty) throw new ArgumentException("Student and workspace identifiers are required.");
         return new StudentRecord
@@ -25,7 +28,8 @@ public sealed class StudentRecord
             DisplayName = Required(displayName, 200, nameof(displayName)),
             Email = Optional(email, 320, nameof(email))?.ToLowerInvariant(),
             PhoneNumber = Optional(phoneNumber, 40, nameof(phoneNumber)),
-            CreatedAt = now
+            CreatedAt = now,
+            CreatedByUserId = createdByUserId == Guid.Empty ? null : createdByUserId
         };
     }
 
