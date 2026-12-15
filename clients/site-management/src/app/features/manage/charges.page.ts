@@ -6,7 +6,7 @@ import {
   ASSIGNMENT_LABEL, Charge, ChargeBatch, ChargeBatchStatus, ChargePreview, ChargeRequest, ChargeStatus, ChargeType, CHARGE_STATUS_LABEL,
   DISTRIBUTION_LABEL, RecurringPlan, Structure, AmountFileResult
 } from '../../core/models';
-import { daysUntil, money, parseMoney, period, thisPeriod } from '../../core/format';
+import { daysUntil, money, parseMoney, period, thisPeriod, todayIso } from '../../core/format';
 import { SessionService, errorText } from '../../core/session.service';
 import { ToastService } from '../../core/toast.service';
 import { ConfirmService } from '../../ui/confirm.service';
@@ -362,13 +362,19 @@ export class ChargesPage {
 
   private blankRequest(): ChargeRequest {
     const p = thisPeriod();
-    return { chargeTypeId: '', method: 1, amountMinorUnits: 0, period: p, dueDate: `${p}-10`, description: '', scope: null, customAmounts: null, publish: false };
+    // 15.12.2026: the due date is never in the past (a debt written today would be late at once): the 10th, or two weeks from today.
+    const tenth = `${p}-10`;
+    const later = new Date(Date.now() + 14 * 864e5);
+    const soon = `${later.getFullYear()}-${String(later.getMonth() + 1).padStart(2, '0')}-${String(later.getDate()).padStart(2, '0')}`;
+    return { chargeTypeId: '', method: 1, amountMinorUnits: 0, period: p, dueDate: tenth < todayIso() ? soon : tenth, description: '', scope: null, customAmounts: null, publish: false };
   }
 
   // ---- wizard ----
   openWizard(): void {
     this.req = { ...this.blankRequest(), chargeTypeId: this.activeTypes().find(t => t.code === 'AIDAT')?.id ?? this.activeTypes()[0]?.id ?? '' };
-    this.amount = ''; this.scope = 'all'; this.pickBlocks.clear(); this.pickUnits.clear(); this.includeVacant = true; this.preview.set(null);
+    // The amount of the active plan for this charge type, if there is one (the monthly aidat, say).
+    const plan = this.plans().find(x => x.isActive && x.chargeTypeId === this.req.chargeTypeId);
+    this.amount = plan ? money(plan.amountMinorUnits, false) : ''; this.scope = 'all'; this.pickBlocks.clear(); this.pickUnits.clear(); this.includeVacant = true; this.preview.set(null);
     this.fileMode.set(false); this.amountFile.set(null); this.amountFileInput = null;
     this.wizard.set(true);
   }

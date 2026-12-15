@@ -234,6 +234,38 @@ public sealed class NotificationTests(SiteManagementHost host)
     }
 
     [Fact]
+    public async Task A_message_also_reaches_residents_without_an_account_by_e_mail()
+    {
+        // 15.12.2026: an imported site's residents have no app account; "Herkes" reached only the manager.
+        var site = await NewSiteAsync();
+        var email = $"sakin-{Guid.NewGuid():N}@example.com";
+        await using (var db = host.NewDb())
+        {
+            db.UnitOccupancies.Add(new UnitOccupancy { Id = Guid.NewGuid(), PropertyId = site.Id, UnitId = site.Units[1], Role = OccupancyRole.Owner,
+                FullName = "Hesapsız malik", Email = email, StartDate = new DateOnly(2020, 1, 1), IsActive = true, CreatedAtUtc = DateTimeOffset.UtcNow });
+            db.UnitOccupancies.Add(new UnitOccupancy { Id = Guid.NewGuid(), PropertyId = site.Id, UnitId = site.Units[2], Role = OccupancyRole.Owner,
+                FullName = "Ulaşılamayan", StartDate = new DateOnly(2020, 1, 1), IsActive = true, CreatedAtUtc = DateTimeOffset.UtcNow });
+            await db.SaveChangesAsync();
+        }
+        var preview = await Json(await site.Manager.PostAsJsonAsync(site.Url("/broadcasts/preview"), new { target = (int)BroadcastTarget.Owners }));
+        Assert.Equal(1, preview.GetProperty("contactCount").GetInt32());
+
+        var sent = await Json(await site.Manager.PostAsJsonAsync(site.Url("/broadcasts"), new
+        {
+            target = (int)BroadcastTarget.Owners, title = "Asansör bakımı", body = "Cuma 10:00'da asansör çalışmayacak.", push = true, email = true, alsoAnnouncement = false
+        }));
+        Assert.Equal(2, sent.GetProperty("recipientCount").GetInt32()); // the owner with an account and the one with an e-mail
+        await FlushAsync();
+        await using var check = host.NewDb();
+        var bodies = await check.Set<MassTransit.EntityFrameworkCoreIntegration.OutboxMessage>().AsNoTracking()
+            .Where(m => m.MessageType.Contains("SiteManagementEmailRequestedV1")).Select(m => m.Body).ToListAsync();
+        var mail = bodies.Select(b => JsonDocument.Parse(b).RootElement.GetProperty("message"))
+            .FirstOrDefault(m => m.GetProperty("recipientEmail").GetString() == email);
+        Assert.Equal(JsonValueKind.Object, mail.ValueKind);
+        Assert.Equal("Asansör bakımı", mail.GetProperty("subject").GetString());
+    }
+
+    [Fact]
     public async Task An_invitation_is_e_mailed_with_its_link()
     {
         var site = await NewSiteAsync();

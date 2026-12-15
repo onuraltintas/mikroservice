@@ -151,7 +151,8 @@ export class PanelLayoutComponent {
     const all = this.groups().flatMap(g => g.items);
     const pick = (links: string[]) => links.map(l => all.find(i => i.link === l)).filter((i): i is NavItem => !!i);
     const bell: NavItem = { label: 'Bildirim', icon: 'bell', link: '/panel/bildirimler', module: 'm-notice' };
-    if (this.session.isManager() || this.session.has(2)) return [...pick(['/panel', '/panel/yonetim/borclandirma', '/panel/yonetim/odeme-bildirimleri']), bell];
+    // 15.12.2026: collecting is the manager's daily work, so Tahsilat is one tap away (as in the app); the bell stays in the top bar.
+    if (this.session.isManager() || this.session.has(2)) return pick(['/panel', '/panel/yonetim/borclandirma', '/panel/yonetim/tahsilat', '/panel/yonetim/odeme-bildirimleri']);
     if (this.session.isResident()) return [...pick(['/panel', '/panel/odemeler', '/panel/duyurular']), bell];
     return [...pick(['/panel', '/panel/raporlar', '/panel/talepler']), bell];
   });

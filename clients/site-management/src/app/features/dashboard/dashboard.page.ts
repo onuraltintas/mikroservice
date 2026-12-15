@@ -9,18 +9,18 @@ import { SessionService } from '../../core/session.service';
 import { daysUntil, money } from '../../core/format';
 import { StatCardComponent } from '../../ui/stat-card.component';
 import { MoneyPipe, TrDatePipe, AgoPipe } from '../../ui/pipes';
-import { QuickCollectService } from '../manage/quick-collect';
+import { CollectDialogComponent, CollectTarget } from '../manage/collect-dialog.component';
 
 function orElse<S, T>(v: T): OperatorFunction<S, S | T> { return catchError(() => of(v)); }
 
 @Component({
   selector: 'app-dashboard',
-  imports: [RouterLink, LucideDynamicIcon, StatCardComponent, MoneyPipe, TrDatePipe, AgoPipe],
+  imports: [RouterLink, LucideDynamicIcon, StatCardComponent, MoneyPipe, TrDatePipe, AgoPipe, CollectDialogComponent],
   styles: [`
     .ring { --p: 0; width: 7.5rem; height: 7.5rem; border-radius: 50%; display: grid; place-items: center;
       background: conic-gradient(var(--c-brand) calc(var(--p) * 1%), var(--c-surface-3) 0); transition: --p var(--d-slow) var(--ease); }
     .ring > div { width: 5.6rem; height: 5.6rem; border-radius: 50%; background: var(--c-surface); display: grid; place-items: center; }
-    .action { display:flex; flex-direction:column; align-items:flex-start; gap:.6rem; padding:1rem; border-radius:var(--r-lg); background:var(--c-surface); border:1px solid var(--c-border); color:inherit; text-decoration:none; transition: transform var(--d-base) var(--ease), border-color var(--d-fast) ease; }
+    .action { display:flex; flex-direction:row; align-items:center; gap:.75rem; padding:.85rem 1rem; min-height:4rem; border-radius:var(--r-lg); background:var(--c-surface); border:1px solid var(--c-border); color:inherit; text-decoration:none; transition: transform var(--d-base) var(--ease), border-color var(--d-fast) ease; }
     .action:hover { transform: translateY(-2px); border-color: var(--accent); text-decoration:none; }
     .hero { background: radial-gradient(600px circle at 0% 0%, color-mix(in srgb, var(--c-brand-2) 35%, transparent), transparent 60%), linear-gradient(135deg, var(--c-brand), var(--c-brand-strong)); color: #fff; }
     html.dark .hero { color: var(--c-on-brand); }
@@ -75,21 +75,22 @@ function orElse<S, T>(v: T): OperatorFunction<S, S | T> { return catchError(() =
       <!-- Management / board / auditor -->
       @if (session.isOversight()) {
         @if (summary(); as s) {
-          <section class="grid-cards stagger">
+          <!-- 15.12.2026: 2 × 2 on a phone so the debtors are in view without scrolling past four tall cards. -->
+          <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 stagger">
             <app-stat label="Kasa ve banka" [value]="fmt(s.totalCashAndBankMinorUnits)" icon="landmark" module="m-payment" [link]="session.isAuditorOnly() ? '/panel/raporlar' : '/panel/raporlar'" />
             <app-stat label="Toplam tahsilat" [value]="fmt(s.totalCollectedMinorUnits)" icon="hand-coins" module="m-finance" [hint]="'Tahakkuk: ' + fmt(s.totalAssessedMinorUnits)" />
             <app-stat label="Geciken alacak" [value]="fmt(s.totalOverdueMinorUnits)" icon="hourglass" module="m-ticket" [tone]="s.totalOverdueMinorUnits > 0 ? 'danger' : null" [link]="session.isAuditorOnly() ? null : '/panel/yonetim/tahsilat'" />
             <app-stat label="Giderler" [value]="fmt(s.totalExpenseMinorUnits)" icon="banknote" module="m-announce" [hint]="s.undocumentedExpenseCount + ' belgesiz gider'" />
           </section>
         } @else {
-          <section class="grid-cards">@for (i of [1,2,3,4]; track i) { <div class="card card-pad"><div class="skeleton h-16"></div></div> }</section>
+          <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">@for (i of [1,2,3,4]; track i) { <div class="card card-pad"><div class="skeleton h-16"></div></div> }</section>
         }
 
         <!-- Prominent debtors card -->
         <section class="card overflow-hidden">
           <div class="row px-5 pt-4 pb-3 border-b border-[var(--c-border)]">
             <span class="icon-tile m-ticket"><svg lucideIcon="hand-coins"></svg></span>
-            <div class="flex-1 min-w-0">
+            <div class="flex-1 min-w-[12rem]">
               <h2>Borçlular</h2>
               @if (agingLoaded()) {
                 <p class="text-sm muted num">
@@ -98,7 +99,7 @@ function orElse<S, T>(v: T): OperatorFunction<S, S | T> { return catchError(() =
               }
             </div>
             @if (agingLoaded() && overdueCount() > 0) {
-              <span class="chip chip-danger num">{{ overdueTotal() | money }} gecikmiş · {{ overdueCount() }} daire</span>
+              <span class="chip chip-danger num">{{ (summary()?.totalOverdueMinorUnits ?? 0) | money }} gecikmiş · {{ overdueCount() }} daire</span>
             }
           </div>
 
@@ -112,7 +113,7 @@ function orElse<S, T>(v: T): OperatorFunction<S, S | T> { return catchError(() =
           } @else {
             <div class="list">
               @for (d of topDebtors(); track d.unitId) {
-                <div class="list-item !p-0 gap-0">
+                <div class="list-item !py-0 !pl-0 !pr-3 gap-2">
                   @if (!session.isAuditorOnly()) {
                     <a routerLink="/panel/yonetim/tahsilat" [queryParams]="{ daire: d.unitId }"
                        class="debtor-link flex-1 min-w-0 flex items-center gap-3 px-4 py-3 max-md:min-h-[44px]">
@@ -138,13 +139,8 @@ function orElse<S, T>(v: T): OperatorFunction<S, S | T> { return catchError(() =
                     </div>
                   }
                   @if (session.isManager()) {
-                    <button type="button"
-                            class="btn btn-secondary btn-sm max-md:min-h-[44px] mr-3 shrink-0"
-                            (click)="quickCollectDebtor(d)"
-                            [disabled]="quickCollect.busy() === d.unitId"
-                            [attr.aria-label]="d.blockName + ' / ' + d.unitNumber + ' tamamını tahsil et'">
-                      <svg lucideIcon="check-check"></svg>Tahsil et
-                    </button>
+                    <button type="button" class="btn btn-primary btn-sm shrink-0" (click)="collectTarget.set({ unitId: d.unitId, label: d.blockName + ' / ' + d.unitNumber, resident: d.primaryResidentName })"
+                            [attr.aria-label]="d.blockName + ' / ' + d.unitNumber + ' tahsil et'">Tahsil et</button>
                   }
                 </div>
               }
@@ -177,7 +173,7 @@ function orElse<S, T>(v: T): OperatorFunction<S, S | T> { return catchError(() =
           </div>
 
           @if (!session.isAuditorOnly()) {
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 stagger">
+            <div class="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-2 gap-3 content-start stagger">
               <a class="action m-finance" routerLink="/panel/yonetim/borclandirma" [queryParams]="{ yeni: 1 }"><span class="icon-tile"><svg lucideIcon="receipt-text"></svg></span><span class="font-bold text-sm">Borçlandır</span></a>
               <a class="action m-payment" routerLink="/panel/yonetim/tahsilat" [queryParams]="{ yeni: 1 }"><span class="icon-tile"><svg lucideIcon="hand-coins"></svg></span><span class="font-bold text-sm">Tahsilat gir</span></a>
               <a class="action m-notice" routerLink="/panel/yonetim/odeme-bildirimleri"><span class="icon-tile"><svg lucideIcon="bell-ring"></svg></span><span class="font-bold text-sm">Bildirimler @if (live.pendingNotices() > 0) { <span class="chip chip-danger ml-1">{{ live.pendingNotices() }}</span> }</span></a>
@@ -217,12 +213,14 @@ function orElse<S, T>(v: T): OperatorFunction<S, S | T> { return catchError(() =
         </section>
       }
     </div>
+    <app-collect-dialog [target]="collectTarget()" (closed)="collectTarget.set(null)" (paid)="load()" />
   `
 })
 export class DashboardPage {
   readonly session = inject(SessionService);
   readonly live = inject(LiveService);
-  readonly quickCollect = inject(QuickCollectService);
+  /** The flat the payment form is open for. */
+  readonly collectTarget = signal<CollectTarget | null>(null);
   private readonly api = inject(ApiService);
   readonly summary = signal<FinanceSummary | null>(null);
   readonly accounts = signal<UnitAccount[]>([]);
@@ -243,7 +241,6 @@ export class DashboardPage {
   readonly topDebtors = computed(() => this.allDebtors().slice(0, 8));
   readonly totalOpen = computed(() => this.allDebtors().reduce((s, a) => s + a.balanceMinorUnits, 0));
   readonly overdueCount = computed(() => this.allDebtors().filter(a => a.maxOverdueDays > 0).length);
-  readonly overdueTotal = computed(() => this.allDebtors().filter(a => a.maxOverdueDays > 0).reduce((s, a) => s + a.balanceMinorUnits, 0));
   readonly checklist = computed(() => {
     const items: { text: string; icon: string; link: string; query?: Record<string, string | number> }[] = [];
     if (this.plans() && this.plans()!.length === 0) items.push({ text: 'Aylık aidat planı oluşturun', icon: 'repeat', link: '/panel/yonetim/borclandirma', query: { sekme: 'planlar', yeni: 1 } });
@@ -271,14 +268,6 @@ export class DashboardPage {
         card: this.api.cardSettings().pipe(orElse(null)), members: this.api.members().pipe(orElse(null)) })
         .subscribe(r => { this.plans.set(r.plans); this.finAccounts.set(r.acc); this.cardEnabled.set(!!r.card?.isEnabled); this.memberCount.set(r.members ? r.members.members.length : null); });
     }
-  }
-
-  async quickCollectDebtor(d: AgingRow): Promise<void> {
-    const ok = await this.quickCollect.collect(
-      { id: d.unitId, label: `${d.blockName} / ${d.unitNumber}`, balance: d.balanceMinorUnits },
-      this.finAccounts() ?? undefined
-    );
-    if (ok) this.load();
   }
 
   fmt(v: number): string { return money(v); }

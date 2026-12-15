@@ -2,7 +2,7 @@ import { Component, computed, effect, inject, input, signal } from '@angular/cor
 import { FormsModule } from '@angular/forms';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { ApiService } from '../../core/api.service';
-import { Account, AgingRow, ChargeStatus, LedgerRow, METHOD_LABEL, PaymentResult, Structure, Unit, UnitAccount } from '../../core/models';
+import { AgingRow, ChargeStatus, LedgerRow, METHOD_LABEL, Structure, Unit, UnitAccount } from '../../core/models';
 import { daysUntil, money, parseMoney, saveBlob, todayIso } from '../../core/format';
 import { SessionService, errorText } from '../../core/session.service';
 import { ToastService } from '../../core/toast.service';
@@ -10,17 +10,17 @@ import { ConfirmService } from '../../ui/confirm.service';
 import { ModalComponent } from '../../ui/modal.component';
 import { PageHeaderComponent } from '../../ui/page-header.component';
 import { MoneyPipe, TrDatePipe } from '../../ui/pipes';
-import { QuickCollectService, defaultPaymentAccount } from './quick-collect';
+import { CollectDialogComponent, CollectTarget } from './collect-dialog.component';
 
 @Component({
   selector: 'app-collections',
-  imports: [FormsModule, LucideDynamicIcon, PageHeaderComponent, ModalComponent, MoneyPipe, TrDatePipe],
+  imports: [FormsModule, LucideDynamicIcon, PageHeaderComponent, ModalComponent, MoneyPipe, TrDatePipe, CollectDialogComponent],
   template: `
     <div class="page">
       <app-page-header title="Tahsilat" subtitle="Elden ya da havaleyle gelen ödemeyi girin; borçlara sırayla mahsup edilir ve makbuz kesilir" icon="hand-coins" module="m-payment">
         @if (session.isManager()) {
-          <button type="button" class="btn btn-secondary" (click)="openRemind()"><svg lucideIcon="bell-ring"></svg>Borçlulara hatırlat</button>
-          <button type="button" class="btn btn-secondary" (click)="runLateFees()"><svg lucideIcon="percent"></svg>Gecikme tazminatını işlet</button>
+          <button type="button" class="btn btn-secondary btn-sm" (click)="openRemind()"><svg lucideIcon="bell-ring"></svg>Borçlulara hatırlat</button>
+          <button type="button" class="btn btn-ghost btn-sm" (click)="runLateFees()" title="Gecikme tazminatını işlet"><svg lucideIcon="percent"></svg>Gecikme tazminatı</button>
         }
       </app-page-header>
 
@@ -38,25 +38,19 @@ import { QuickCollectService, defaultPaymentAccount } from './quick-collect';
             </div>
             <p class="text-xs muted num font-semibold px-0.5">{{ debtorRows().length }} borçlu · {{ debtorTotal() | money }}</p>
           </div>
-          <div class="list max-h-[60vh] overflow-y-auto">
+          <!-- 15.12.2026: on a phone the list is part of the page (no scroll inside a scroll). -->
+          <div class="list md:max-h-[70vh] md:overflow-y-auto">
             @for (u of unitList(); track u.id) {
-              <div class="list-item !p-0 gap-0" [style.background]="unit()?.id === u.id ? 'var(--c-brand-tint)' : null">
-                <button type="button" class="flex-1 min-w-0 flex items-center gap-3 px-4 py-3 text-left bg-transparent border-0 cursor-pointer"
+              <div class="list-item !py-2 !pl-0 !pr-3 gap-2" [style.background]="unit()?.id === u.id ? 'var(--c-brand-tint)' : null">
+                <button type="button" class="flex-1 min-w-0 flex items-center gap-3 pl-4 py-1.5 text-left bg-transparent border-0 cursor-pointer min-h-[44px]"
                         (click)="pick(u)" [attr.aria-current]="unit()?.id === u.id ? 'true' : null">
                   <span class="flex-1 min-w-0"><span class="block font-semibold truncate">{{ u.blockName }} / {{ u.unitNumber }}</span><span class="block text-xs muted truncate">{{ resident(u) }}</span></span>
                   @if (balance(u.id); as b) {
-                    @if (b.balanceMinorUnits > 0) { <span class="num text-sm font-bold shrink-0" [style.color]="b.maxOverdueDays > 0 ? 'var(--c-danger)' : null">{{ b.balanceMinorUnits | money }}</span> }
+                    @if (b.balanceMinorUnits > 0) { <span class="num text-sm font-bold shrink-0 whitespace-nowrap" [style.color]="b.maxOverdueDays > 0 ? 'var(--c-danger)' : null">{{ b.balanceMinorUnits | money }}</span> }
                   }
                 </button>
                 @if (session.isManager() && (balance(u.id)?.balanceMinorUnits ?? 0) > 0) {
-                  <button type="button"
-                          class="btn btn-ghost btn-icon btn-sm max-md:min-h-[44px] max-md:w-[44px] mr-2 shrink-0"
-                          (click)="quickCollectUnit(u, $event)"
-                          [disabled]="quickCollect.busy() === u.id"
-                          title="Tamamını tahsil et"
-                          aria-label="Tamamını tahsil et">
-                    <svg lucideIcon="check-check"></svg>
-                  </button>
+                  <button type="button" class="btn btn-primary btn-sm shrink-0" (click)="collect(u, $event)" [attr.aria-label]="u.blockName + ' / ' + u.unitNumber + ' tahsil et'">Tahsil et</button>
                 }
               </div>
             } @empty {
@@ -66,7 +60,7 @@ import { QuickCollectService, defaultPaymentAccount } from './quick-collect';
         </div>
 
         <!-- Unit account -->
-        <div class="stack">
+        <div class="stack scroll-mt-20" id="unit-card">
           @if (!unit()) {
             <div class="card card-pad text-center muted py-14"><svg lucideIcon="house" class="size-10 mx-auto mb-3 opacity-50"></svg>Soldan bir daire seçin.</div>
           } @else {
@@ -78,7 +72,7 @@ import { QuickCollectService, defaultPaymentAccount } from './quick-collect';
                   @if (a.overdueMinorUnits > 0) { <p class="text-xs font-bold" style="color:var(--c-danger)">{{ a.overdueMinorUnits | money }} gecikmiş</p> }
                   @if (a.creditMinorUnits > 0) { <p class="text-xs font-bold" style="color:var(--c-success)">Avans {{ a.creditMinorUnits | money }}</p> }</div>
               }
-              @if (session.isManager()) { <button type="button" class="btn btn-primary" (click)="openPay()"><svg lucideIcon="plus"></svg>Tahsilat gir</button> }
+              @if (session.isManager()) { <button type="button" class="btn btn-primary" (click)="collect(unit()!)"><svg lucideIcon="hand-coins"></svg>Tahsil et</button> }
             </div>
             <div class="table-wrap">
               <table class="table">
@@ -98,17 +92,19 @@ import { QuickCollectService, defaultPaymentAccount } from './quick-collect';
             <div class="list">
               @for (p of payments(); track p.id) {
                 <div class="list-item" [style.opacity]="p.isReversed ? .55 : 1">
-                  <span class="icon-tile m-payment" style="width:2.25rem;height:2.25rem"><svg lucideIcon="receipt"></svg></span>
+                  <span class="icon-tile m-payment max-sm:hidden" style="width:2.25rem;height:2.25rem"><svg lucideIcon="receipt"></svg></span>
                   <div class="flex-1 min-w-0"><p class="font-semibold">{{ p.blockName }} / {{ p.unitNumber }} · {{ method(p.paymentMethod) }}</p>
-                    <p class="text-xs muted truncate">{{ p.entryDate | trDate }} · {{ p.receiptNumber ?? '' }} · {{ p.description }}</p></div>
+                    <p class="text-xs muted truncate">{{ p.entryDate | trDate }}@if (p.receiptNumber) { · {{ p.receiptNumber }} }@if (p.description) { · {{ p.description }} }</p></div>
                   @if (p.isReversed) { <span class="chip chip-danger">İptal</span> }
-                  <span class="num font-bold">{{ p.amountMinorUnits | money }}</span>
+                  <span class="num font-bold whitespace-nowrap">{{ p.amountMinorUnits | money }}</span>
+                  <div class="flex shrink-0">
                   <button type="button" class="btn btn-ghost btn-sm max-md:min-h-[44px]" (click)="receipt(p.id, p.receiptNumber)" aria-label="Makbuzu indir"><svg lucideIcon="file-down"></svg></button>
                   @if (session.isManager() && !p.isReversed && p.paymentMethod !== 4) {
                     <label class="btn btn-ghost btn-sm max-md:min-h-[44px]" title="Dekont ekle (PDF ya da fotoğraf)" aria-label="Dekont ekle"><svg lucideIcon="paperclip"></svg><input type="file" accept="application/pdf,image/jpeg,image/png" class="sr-only" (change)="attachDekont(p.id, $event)" /></label>
                   }
                   <button type="button" class="btn btn-ghost btn-sm max-md:min-h-[44px]" (click)="dekont(p.id)" title="Dekontu aç" aria-label="Dekontu aç"><svg lucideIcon="file-text"></svg></button>
                   @if (session.isManager() && !p.isReversed) { <button type="button" class="btn btn-ghost btn-sm max-md:min-h-[44px]" (click)="reverse(p)" aria-label="Tahsilatı iptal et"><svg lucideIcon="rotate-ccw"></svg></button> }
+                  </div>
                 </div>
               } @empty { <p class="px-5 pb-5 muted text-sm">Henüz tahsilat yok.</p> }
             </div>
@@ -117,56 +113,8 @@ import { QuickCollectService, defaultPaymentAccount } from './quick-collect';
       </div>
     </div>
 
-    <!-- Record payment modal -->
-    <app-modal [open]="payOpen()" title="Tahsilat gir" [subtitle]="unit() ? unit()!.blockName + ' / ' + unit()!.unitNumber : null" (closed)="payOpen.set(false)">
-      @if (result(); as r) {
-        <div class="text-center stack items-center">
-          <span class="icon-tile m-finance" style="width:4rem;height:4rem;border-radius:20px;animation:pop var(--d-slow) var(--ease)"><svg lucideIcon="circle-check"></svg></span>
-          <h2>Tahsilat kaydedildi</h2><p class="muted">Makbuz no <strong>{{ r.receiptNumber }}</strong> · {{ r.allocations.length }} borca mahsup edildi
-            @if (r.creditMinorUnits > 0) { · {{ r.creditMinorUnits | money }} avans } </p>
-          @if (autoReceipt()) { <p class="hint">Elden ödeme: makbuz PDF'i kendiliğinden indirildi. Gerekirse aşağıdan yeniden indirin.</p> }
-          <div class="row flex-wrap justify-center"><button type="button" class="btn btn-secondary" (click)="receipt(r.ledgerEntryId, r.receiptNumber)"><svg lucideIcon="file-down"></svg>Makbuz PDF</button>
-            <label class="btn btn-secondary"><svg lucideIcon="paperclip"></svg>Dekont ekle<input type="file" accept="application/pdf,image/jpeg,image/png" class="sr-only" (change)="attachDekont(r.ledgerEntryId, $event)" /></label>
-            <button type="button" class="btn btn-primary" (click)="payOpen.set(false)">Tamam</button></div>
-        </div>
-      } @else {
-        <div class="stack">
-          <div class="segmented self-start">@for (m of [1, 2]; track m) { <button type="button" class="max-md:min-h-[44px]" [class.active]="payMethod === m" (click)="payMethod = m">{{ method(m) }}</button> }</div>
-          @if (openCharges().length > 0) {
-            <div class="field">
-              <span class="label">Kapatılacak borçlar <span class="muted font-normal">(isteğe bağlı)</span></span>
-              <div class="list max-h-48 overflow-y-auto rounded-[var(--r-md)] border border-[var(--c-border)]">
-                @for (c of openCharges(); track c.id) {
-                  <label class="list-item cursor-pointer py-2.5 max-md:min-h-[44px]">
-                    <input type="checkbox" class="size-5 accent-[var(--c-brand)] shrink-0" [checked]="selectedChargeIds().has(c.id)" (change)="toggleCharge(c.id)" [attr.aria-label]="c.description" />
-                    <span class="flex-1 min-w-0">
-                      <span class="block text-sm font-semibold truncate">{{ c.description }}</span>
-                      <span class="block text-xs muted" [style.color]="daysUntil(c.dueDate) < 0 ? 'var(--c-danger)' : null">Son ödeme: {{ c.dueDate | trDate }}</span>
-                    </span>
-                    <span class="num text-sm font-bold shrink-0">{{ c.remainingMinorUnits | money }}</span>
-                  </label>
-                }
-              </div>
-              @if (selectedChargeIds().size === 0) {
-                <p class="hint">Hiçbiri seçilmezse en eski borçtan başlayarak kapanır; artan tutar avans olarak kalır.</p>
-              } @else {
-                <p class="hint">Seçilen {{ selectedChargeIds().size }} borç vade sırasıyla önce kapanır; kalan tutar en eski borca, fazlası avansa işlenir.</p>
-              }
-            </div>
-          }
-          <div class="grid sm:grid-cols-2 gap-3">
-            <div class="field"><label for="pa">Tutar (₺)</label><input id="pa" class="input num" inputmode="decimal" [(ngModel)]="payAmount" /></div>
-            <div class="field"><label for="pd">Tarih</label><input id="pd" class="input" type="date" [(ngModel)]="payDate" [max]="today" /></div>
-            <div class="field sm:col-span-2"><label for="pacc">Hesap</label><select id="pacc" class="select" [(ngModel)]="payAccount">@for (a of accounts(); track a.id) { <option [value]="a.id">{{ a.name }}{{ a.iban ? ' · ' + a.iban.slice(-4) : '' }}</option> }</select></div>
-            <div class="field sm:col-span-2"><label for="pdesc">Açıklama</label><input id="pdesc" class="input" [(ngModel)]="payDesc" placeholder="Tahsilat" maxlength="200" /></div>
-          </div>
-          @if (openCharges().length === 0) {
-            <p class="hint">Tutar önce gecikme tazminatına (ayara göre), sonra en eski borca mahsup edilir; artan tutar avans olarak kalır ve yeni borçlardan düşülür.</p>
-          }
-          <div class="row justify-end"><button type="button" class="btn btn-secondary" (click)="payOpen.set(false)">Vazgeç</button><button type="button" class="btn btn-primary" (click)="pay()" [disabled]="busy()"><svg lucideIcon="check"></svg>Kaydet</button></div>
-        </div>
-      }
-    </app-modal>
+    <!-- 15.12.2026: one payment form for the panel -->
+    <app-collect-dialog [target]="collectTarget()" (closed)="collectTarget.set(null)" (paid)="afterPaid()" />
 
     <!-- Debt reminders modal -->
     <app-modal [open]="remindOpen()" title="Borçlulara hatırlat" [subtitle]="debtorRows().length ? debtorRows().length + ' borçlu daire' : null" (closed)="remindOpen.set(false)">
@@ -183,7 +131,7 @@ import { QuickCollectService, defaultPaymentAccount } from './quick-collect';
               <button type="button" class="btn btn-ghost btn-sm max-md:min-h-[44px]" (click)="selectAllDebtors()">Tümünü seç</button>
               <button type="button" class="btn btn-ghost btn-sm max-md:min-h-[44px]" (click)="clearAllDebtors()">Hiçbiri</button>
             </div>
-            <div class="list max-h-56 overflow-y-auto rounded-[var(--r-md)] border border-[var(--c-border)]">
+            <div class="list rounded-[var(--r-md)] border border-[var(--c-border)]">
               @for (d of debtorRows(); track d.unitId) {
                 <label class="list-item cursor-pointer py-2.5 max-md:min-h-[44px]">
                   <input type="checkbox" class="size-5 accent-[var(--c-brand)] shrink-0" [checked]="remindUnitIds().has(d.unitId)" (change)="toggleRemindUnit(d.unitId)" [attr.aria-label]="d.blockName + ' / ' + d.unitNumber" />
@@ -216,8 +164,8 @@ import { QuickCollectService, defaultPaymentAccount } from './quick-collect';
             <span class="hint text-right">{{ remindNote.length }}/300</span>
           </div>
 
-          <div class="row justify-end">
-            <button type="button" class="btn btn-secondary" (click)="remindOpen.set(false)">Vazgeç</button>
+          <div class="row justify-end sticky bottom-0 -mx-5 -mb-5 px-5 py-3 border-t border-[var(--c-border)] bg-[var(--c-surface)]">
+            <button type="button" class="btn btn-ghost" (click)="remindOpen.set(false)">Vazgeç</button>
             <button type="button" class="btn btn-primary" (click)="sendReminders()" [disabled]="remindBusy() || remindUnitIds().size === 0 || (!remindPush && !remindEmail && !remindSms)">
               <svg lucideIcon="send"></svg>Gönder
             </button>
@@ -229,7 +177,6 @@ import { QuickCollectService, defaultPaymentAccount } from './quick-collect';
 })
 export class CollectionsPage {
   readonly session = inject(SessionService);
-  readonly quickCollect = inject(QuickCollectService);
   private readonly api = inject(ApiService);
   private readonly toast = inject(ToastService);
   private readonly confirm = inject(ConfirmService);
@@ -241,20 +188,17 @@ export class CollectionsPage {
   readonly structure = signal<Structure | null>(null);
   readonly aging = signal<AgingRow[]>([]);
   readonly agingLoaded = signal(false);
-  readonly accounts = signal<Account[]>([]);
   readonly payments = signal<LedgerRow[]>([]);
   readonly unit = signal<Unit | null>(null);
   readonly account = signal<UnitAccount | null>(null);
   readonly q = signal('');
   readonly filter = signal<'debtors' | 'all'>('debtors');
-  readonly payOpen = signal(false);
-  readonly selectedChargeIds = signal<Set<string>>(new Set());
-  readonly result = signal<PaymentResult | null>(null);
+  /** The flat the payment form is open for. */
+  readonly collectTarget = signal<CollectTarget | null>(null);
   readonly busy = signal(false);
   readonly remindOpen = signal(false);
   readonly remindBusy = signal(false);
   readonly remindUnitIds = signal<Set<string>>(new Set());
-  payMethod = 1; payAmount = ''; payDate = todayIso(); payAccount = ''; payDesc = '';
   remindPush = true; remindEmail = true; remindSms = false; remindNote = '';
   private hatirlatOpened = false;
 
@@ -298,13 +242,6 @@ export class CollectionsPage {
     this.agingLoaded.set(false);
     this.api.structure().subscribe(s => { this.structure.set(s); if (this.yeni() && !this.unit() && this.units()[0]) { /* wait for pick */ } });
     this.api.aging().subscribe({ next: a => { this.aging.set(a); this.agingLoaded.set(true); }, error: () => this.agingLoaded.set(true) });
-    this.api.accounts().subscribe(a => {
-      const active = a.filter(x => x.isActive);
-      this.accounts.set(active);
-      if (!this.payAccount || !active.some(x => x.id === this.payAccount)) {
-        this.payAccount = defaultPaymentAccount(active)?.id ?? '';
-      }
-    });
     this.loadPayments();
   }
   /** 07.12.2026: every payment of this year as Excel (the list shows the last 30). */
@@ -319,67 +256,25 @@ export class CollectionsPage {
   resident(u: Unit): string { return u.activeOccupancies.map(o => o.fullName).join(', ') || 'Boş'; }
   method(m?: number | null): string { return METHOD_LABEL[m ?? 1]; }
 
-  pick(u: Unit): void {
+  pick(u: Unit, reveal = true): void {
     this.unit.set(u); this.account.set(null);
     this.api.unitAccount(u.id).subscribe(a => this.account.set(a));
+    // On a phone the flat's card is below the list: bring it into view.
+    if (reveal && typeof window !== 'undefined' && window.matchMedia('(max-width: 767.98px)').matches)
+      setTimeout(() => document.getElementById('unit-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
   }
 
-  async quickCollectUnit(u: Unit, ev: Event): Promise<void> {
-    ev.stopPropagation();
-    const ok = await this.quickCollect.collect(
-      { id: u.id, label: `${u.blockName} / ${u.unitNumber}`, balance: this.balance(u.id)?.balanceMinorUnits },
-      this.accounts()
-    );
-    if (!ok) return;
+  /** Opens the payment form for a flat (from its row or its card). */
+  collect(u: Unit, ev?: Event): void {
+    ev?.stopPropagation();
+    this.collectTarget.set({ unitId: u.id, label: `${u.blockName} / ${u.unitNumber}`, resident: this.resident(u) });
+  }
+
+  /** After a payment the lists and the open flat's card are refreshed. */
+  afterPaid(): void {
     this.api.aging().subscribe(a => this.aging.set(a));
     this.loadPayments();
-    if (this.unit()) this.pick(this.unit()!);
-  }
-
-  openPay(): void {
-    this.result.set(null);
-    this.selectedChargeIds.set(new Set());
-    this.payAmount = money(this.account()?.openMinorUnits ?? 0, false);
-    this.payAccount ||= defaultPaymentAccount(this.accounts())?.id ?? '';
-    this.payDesc = ''; this.payDate = todayIso();
-    this.payOpen.set(true);
-  }
-
-  toggleCharge(chargeId: string): void {
-    const next = new Set(this.selectedChargeIds());
-    next.has(chargeId) ? next.delete(chargeId) : next.add(chargeId);
-    this.selectedChargeIds.set(next);
-    if (next.size > 0) {
-      const sum = this.openCharges().filter(c => next.has(c.id)).reduce((s, c) => s + c.remainingMinorUnits, 0);
-      this.payAmount = money(sum, false);
-    } else {
-      this.payAmount = money(this.account()?.openMinorUnits ?? 0, false);
-    }
-  }
-
-  readonly autoReceipt = signal(false);
-
-  pay(): void {
-    const amount = parseMoney(this.payAmount);
-    if (!amount) { this.toast.error('Tutarı yazın.'); return; }
-    if (!this.payAccount) { this.toast.error('Hesap seçin (Site ayarları → Hesaplar).'); return; }
-    this.busy.set(true);
-    const method = this.payMethod;
-    // Send checked charges in due-date order (openCharges is already sorted by dueDate).
-    const chargeIds = this.openCharges().filter(c => this.selectedChargeIds().has(c.id)).map(c => c.id);
-    this.api.recordPayment({
-      unitId: this.unit()!.id, financialAccountId: this.payAccount, paymentMethod: this.payMethod, amountMinorUnits: amount,
-      paymentDate: this.payDate, description: this.payDesc.trim() || null,
-      ...(chargeIds.length ? { chargeIds } : {})
-    }).subscribe({
-      next: r => {
-        this.busy.set(false); this.result.set(r); this.pick(this.unit()!); this.loadPayments(); this.api.aging().subscribe(a => this.aging.set(a));
-        // 14.12.2026: a cash payment hands the resident a receipt at once; a transfer's receipt stays one click away.
-        this.autoReceipt.set(method === 1);
-        if (method === 1 && r.receiptNumber) this.receipt(r.ledgerEntryId, r.receiptNumber);
-      },
-      error: e => { this.busy.set(false); this.toast.error(errorText(e)); }
-    });
+    if (this.unit()) this.pick(this.unit()!, false);
   }
 
   openRemind(): void {

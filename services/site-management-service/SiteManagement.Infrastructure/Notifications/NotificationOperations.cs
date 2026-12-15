@@ -74,7 +74,8 @@ public sealed record BroadcastDto(
     bool Sms = false);
 
 /// <summary>Who a message would reach, and how many of them by SMS this month.</summary>
-public sealed record RecipientPreviewDto(int RecipientCount, bool SmsAllowed, int SmsRecipientCount, int SmsRemaining);
+/// <param name="ContactCount">15.12.2026: residents with no app account reached by e-mail or SMS at the contact on their record.</param>
+public sealed record RecipientPreviewDto(int RecipientCount, bool SmsAllowed, int SmsRecipientCount, int SmsRemaining, int ContactCount = 0);
 
 public sealed record ReminderRunResult(int Sent);
 
@@ -275,7 +276,8 @@ public sealed class NotificationOperations(
             if (email is not null && (request.Email || request.Push))
             {
                 await publish.Publish(new SiteManagementEmailRequestedV1(Guid.NewGuid(), propertyId, siteName, email, request.Title, request.Title,
-                    request.Body.Split('\n', StringSplitOptions.RemoveEmptyEntries), link, "Borcumu gör ve öde", link), ct);
+                    request.Body.Split('\n', StringSplitOptions.RemoveEmptyEntries), link,
+                    request.Category == NotificationCategories.Announcement ? "Site hesabımı gör" : "Borcumu gör ve öde", link), ct);
                 Log(request, null, person.Id, person.UnitId, "email", MaskEmail(email));
             }
             if (phone is not null)
@@ -686,8 +688,34 @@ public sealed class NotificationOperations(
         var users = await ResolveTargetAsync(propertyId, target, ids ?? [], ct);
         var property = await db.Properties.AsNoTracking().FirstAsync(p => p.Id == propertyId, ct);
         var allowed = SmsAllowed(property, SmsKinds.Broadcast);
+        var reachable = (await ResolveContactsAsync(propertyId, target, ids ?? [], allowed, ct)).Count;
         return new RecipientPreviewDto(users.Count, allowed, allowed ? await SmsReachAsync(users, NotificationCategories.Announcement, ct) : 0,
-            Math.Max(0, property.SmsMonthlyLimit - await SmsUsedThisMonthAsync(propertyId, ct)));
+            Math.Max(0, property.SmsMonthlyLimit - await SmsUsedThisMonthAsync(propertyId, ct)), reachable);
+    }
+
+    /// <summary>
+    /// 15.12.2026: residents of the target with no app account (an imported site has many); they get the message by
+    /// e-mail and, where the site allows it, by SMS, at the contact on their record. "No contact" people are left out.
+    /// </summary>
+    private async Task<List<Guid>> ResolveContactsAsync(Guid propertyId, BroadcastTarget target, IReadOnlyList<Guid> ids, bool smsAllowed, CancellationToken ct)
+    {
+        if (target == BroadcastTarget.Staff) return [];
+        var q = db.UnitOccupancies.AsNoTracking().Where(o => o.PropertyId == propertyId && o.IsActive && o.IdentityUserId == null && !o.NoContact);
+        var today = DateOnly.FromDateTime(LocalNow);
+        var idArr = ids.Distinct().ToArray();
+        q = target switch
+        {
+            BroadcastTarget.Blocks => q.Where(o => db.Units.Any(u => u.Id == o.UnitId && idArr.Contains(u.BlockId))),
+            BroadcastTarget.Units => q.Where(o => idArr.Contains(o.UnitId)),
+            BroadcastTarget.Owners => q.Where(o => o.Role == OccupancyRole.Owner),
+            BroadcastTarget.Tenants => q.Where(o => o.Role == OccupancyRole.Tenant),
+            BroadcastTarget.Debtors => q.Where(o => db.Charges.Any(c => c.UnitOccupancyId == o.Id && c.DueDate < today
+                && (c.Status == ChargeStatus.Open || c.Status == ChargeStatus.PartiallyPaid))),
+            _ => q
+        };
+        var people = await q.Select(o => new { o.Id, o.Email, o.PhoneNumber }).ToListAsync(ct);
+        // Only people who can be reached: an e-mail address, or a phone when the site sends SMS.
+        return people.Where(p => p.Email is { Length: > 3 } e && e.Contains('@') || smsAllowed && SmsPhone(p.PhoneNumber) is not null).Select(p => p.Id).ToList();
     }
 
     private async Task<List<Guid>> ResolveTargetAsync(Guid propertyId, BroadcastTarget target, IReadOnlyList<Guid> ids, CancellationToken ct)
@@ -712,14 +740,17 @@ public sealed class NotificationOperations(
 
     private async Task SendBroadcastAsync(Broadcast b, CancellationToken ct)
     {
-        var users = await ResolveTargetAsync(b.PropertyId, b.Target, JsonSerializer.Deserialize<List<Guid>>(b.TargetIdsJson) ?? [], ct);
+        var targetIds = JsonSerializer.Deserialize<List<Guid>>(b.TargetIdsJson) ?? [];
+        var users = await ResolveTargetAsync(b.PropertyId, b.Target, targetIds, ct);
+        var property = await db.Properties.AsNoTracking().FirstAsync(p => p.Id == b.PropertyId, ct);
+        var contacts = await ResolveContactsAsync(b.PropertyId, b.Target, targetIds, b.Sms && SmsAllowed(property, SmsKinds.Broadcast), ct);
         b.SentAtUtc = Now;
-        b.RecipientCount = users.Count;
+        b.RecipientCount = users.Count + contacts.Count;
         if (b.AlsoAnnouncement)
             db.Announcements.Add(new Announcement { Id = Guid.NewGuid(), PropertyId = b.PropertyId, Title = b.Title, Content = b.Body, CreatedByUserId = b.CreatedByUserId, CreatedAtUtc = Now });
         await db.SaveChangesAsync(ct);
         await NotifyAsync(new NotificationRequest(b.PropertyId, users, NotificationCategories.Announcement, b.Title, b.Body, "/panel/duyurular",
-            b.Push, b.Email, BroadcastId: b.Id, SmsKind: b.Sms ? SmsKinds.Broadcast : null), ct);
+            b.Push, b.Email, BroadcastId: b.Id, SmsKind: b.Sms ? SmsKinds.Broadcast : null, Contacts: contacts), ct);
     }
 
     public async Task<IReadOnlyList<BroadcastDto>> GetBroadcastsAsync(Guid propertyId, CancellationToken ct)

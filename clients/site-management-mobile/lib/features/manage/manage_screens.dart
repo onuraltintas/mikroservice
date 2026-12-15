@@ -118,8 +118,8 @@ class _DebtorRow extends ConsumerWidget {
     final id = row['unitId'] as String;
     return InkWell(
       borderRadius: BorderRadius.circular(12),
-      // A manager lands on the payment form for this flat; board members see the flat's card.
-      onTap: () => manager ? context.go('/tahsilat?daire=$id') : context.push('/daire/$id'),
+      // The row opens the flat's card; the button takes the payment.
+      onTap: () => context.push('/daire/$id'),
       child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 52), child: Row(children: [
         Expanded(child: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(label, style: const TextStyle(fontWeight: FontWeight.w700), maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -128,10 +128,12 @@ class _DebtorRow extends ConsumerWidget {
         ]))),
         const SizedBox(width: 8),
         MoneyText(money(row['balanceMinorUnits'] as int), danger: late > 0),
-        if (manager) IconButton(
-          tooltip: 'Tamamını tahsil et',
-          icon: Icon(Icons.done_all_rounded, color: context.c.brand),
-          onPressed: () async { if (await quickCollect(context, ref, unitId: id, label: label)) await onChanged(); },
+        const SizedBox(width: 8),
+        // 15.12.2026: a clear, labelled action; the sheet starts at the whole debt and takes any amount.
+        if (manager) FilledButton.tonal(
+          style: FilledButton.styleFrom(minimumSize: const Size(0, 40), padding: const EdgeInsets.symmetric(horizontal: 14)),
+          onPressed: () async { if (await showCollectSheet(context, ref, unitId: id, label: label)) await onChanged(); },
+          child: const Text('Tahsil et'),
         ) else const SizedBox(width: 8),
       ])),
     );
@@ -241,7 +243,7 @@ class _NoticesState extends ConsumerState<NoticesScreen> {
 /// Record a cash or transfer payment for a unit.
 class CollectScreen extends ConsumerStatefulWidget {
   const CollectScreen({super.key, this.unitId});
-  /// 15.12.2026: opened from a flat's card, the payment form opens for that flat at once.
+  /// 15.12.2026: opened from a flat's card, the payment sheet opens for that flat at once.
   final String? unitId;
   @override
   ConsumerState<CollectScreen> createState() => _CollectState();
@@ -250,121 +252,65 @@ class CollectScreen extends ConsumerStatefulWidget {
 class _CollectState extends ConsumerState<CollectScreen> {
   String _q = '';
   bool _opened = false;
+  bool _debtorsOnly = true;
+
+  Future<void> _collect(Json a, Future<void> Function() reload) async {
+    if (await showCollectSheet(context, ref, unitId: a['unitId'] as String, label: '${a['blockName']} / ${a['unitNumber']}')) await reload();
+  }
+
   @override
   Widget build(BuildContext context) {
     final api = ref.read(apiProvider);
+    final manager = ref.watch(sessionProvider).isManager;
     return Scaffold(
       appBar: AppBar(title: const Text('Tahsilat')),
       body: Loader<List<dynamic>>(
-        load: () => Future.wait([api.get(api.p('/reports/unit-balances')), api.get(api.p('/accounts'))]),
+        load: () async => await api.get(api.p('/reports/unit-balances')) as List,
         builder: (context, d, reload) {
-          final rows = (d[0] as List).cast<Json>()
+          final all = d.cast<Json>();
+          final debtors = all.where((a) => (a['balanceMinorUnits'] as int) > 0).toList();
+          final total = debtors.fold<int>(0, (s, a) => s + (a['balanceMinorUnits'] as int));
+          final rows = (_debtorsOnly ? debtors : all)
               .where((a) => _q.isEmpty || '${a['blockName']} ${a['unitNumber']} ${a['primaryResidentName'] ?? ''}'.toLowerCase().contains(_q.toLowerCase())).toList()
             ..sort((a, b) => (b['balanceMinorUnits'] as int).compareTo(a['balanceMinorUnits'] as int));
-          final accounts = (d[1] as List).cast<Json>().where((a) => a['isActive'] == true).toList();
-          final preset = widget.unitId == null || _opened ? null : (d[0] as List).cast<Json>().where((a) => a['unitId'] == widget.unitId).firstOrNull;
-          if (preset != null && ref.read(sessionProvider).isManager) {
+          final preset = widget.unitId == null || _opened ? null : all.where((a) => a['unitId'] == widget.unitId).firstOrNull;
+          if (preset != null && manager) {
             _opened = true;
-            WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _pay(preset, accounts, reload); });
+            WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _collect(preset, reload); });
           }
-          return ListView(padding: const EdgeInsets.all(16), children: [
+          return RefreshIndicator(onRefresh: reload, child: ListView(padding: const EdgeInsets.all(16), children: [
             TextField(decoration: const InputDecoration(prefixIcon: Icon(Icons.search), labelText: 'Daire ya da kişi ara'), onChanged: (v) => setState(() => _q = v)),
             const SizedBox(height: 10),
-            Card(child: Column(children: [for (final a in rows) ListTile(
-              title: Text('${a['blockName']} / ${a['unitNumber']}', style: const TextStyle(fontWeight: FontWeight.w700)),
-              subtitle: Text(a['primaryResidentName'] as String? ?? 'Boş'),
-              trailing: Text(money(a['balanceMinorUnits'] as int), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: (a['maxOverdueDays'] as int) > 0 ? context.c.danger : null)),
-              onTap: ref.read(sessionProvider).isManager ? () => _pay(a, accounts, reload) : () => context.push('/daire/${a['unitId']}'))])),
-          ]);
+            // 15.12.2026: debtors first, with the count and total in view.
+            Row(children: [
+              Expanded(child: SegmentedButton<bool>(segments: const [ButtonSegment(value: true, label: Text('Borçlular')), ButtonSegment(value: false, label: Text('Tümü'))],
+                  selected: {_debtorsOnly}, onSelectionChanged: (v) => setState(() => _debtorsOnly = v.first))),
+            ]),
+            Padding(padding: const EdgeInsets.fromLTRB(4, 10, 4, 6), child: Row(children: [
+              Text('${debtors.length} borçlu', style: TextStyle(color: context.c.text3, fontWeight: FontWeight.w600)),
+              const Spacer(), MoneyText(money(total), danger: total > 0),
+            ])),
+            if (rows.isEmpty) EmptyView(icon: Icons.check_circle_rounded, title: _debtorsOnly ? 'Açık borç yok' : 'Daire yok', accent: Accent.finance(context))
+            else Card(child: Column(children: [for (final a in rows) InkWell(
+              onTap: manager && (a['balanceMinorUnits'] as int) > 0 ? () => _collect(a, reload) : () => context.push('/daire/${a['unitId']}'),
+              child: Padding(padding: const EdgeInsets.fromLTRB(16, 10, 10, 10), child: Row(children: [
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('${a['blockName']} / ${a['unitNumber']}', style: const TextStyle(fontWeight: FontWeight.w700), maxLines: 1, overflow: TextOverflow.ellipsis),
+                  Text(a['primaryResidentName'] as String? ?? 'Boş', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: context.c.text3, fontSize: 13)),
+                ])),
+                const SizedBox(width: 8),
+                MoneyText(money(a['balanceMinorUnits'] as int), danger: (a['maxOverdueDays'] as int) > 0),
+                if (manager && (a['balanceMinorUnits'] as int) > 0) ...[
+                  const SizedBox(width: 8),
+                  FilledButton.tonal(style: FilledButton.styleFrom(minimumSize: const Size(0, 40), padding: const EdgeInsets.symmetric(horizontal: 14)),
+                      onPressed: () => _collect(a, reload), child: const Text('Tahsil et')),
+                ],
+              ])),
+            )])),
+          ]));
         },
       ),
     );
-  }
-
-  Future<void> _pay(Json unit, List<Json> accounts, Future<void> Function() reload) async {
-    final api = ref.read(apiProvider);
-    final label = '${unit['blockName']} / ${unit['unitNumber']}';
-    // 15.12.2026: the flat's open debts are listed; ticking some closes those first and fills the amount.
-    Json unitAccount;
-    try {
-      unitAccount = await api.get(api.p('/units/${unit['unitId']}/account')) as Json;
-    } on ApiError catch (e) { if (mounted) toast(context, e.message, error: true); return; }
-    if (!mounted) return;
-    final open = openChargesByDueDate(unitAccount);
-    final full = quickCollectAmount(unitAccount);
-    final picked = <String>{};
-    final amount = TextEditingController(text: formatEditableAmount(full));
-    var method = 1;
-    String? account = defaultPaymentAccount(accounts)?['id'] as String?;
-    final action = await showModalBottomSheet<String>(context: context, isScrollControlled: true, builder: (c) => StatefulBuilder(builder: (c, set) => Padding(
-      padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(c).viewInsets.bottom + 20),
-      child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text('Tahsilat · $label', style: Theme.of(c).textTheme.titleLarge), const SizedBox(height: 12),
-        if (open.isNotEmpty) ...[
-          Text('Kapatılacak borçlar (isteğe bağlı)', style: TextStyle(color: c.c.text3, fontWeight: FontWeight.w700, fontSize: 13)),
-          ConstrainedBox(constraints: const BoxConstraints(maxHeight: 240), child: ListView(shrinkWrap: true, children: [
-            for (final ch in open) CheckboxListTile(
-              dense: true, contentPadding: EdgeInsets.zero, controlAffinity: ListTileControlAffinity.leading,
-              value: picked.contains(ch['id']),
-              onChanged: (v) => set(() {
-                v == true ? picked.add(ch['id'] as String) : picked.remove(ch['id']);
-                amount.text = formatEditableAmount(selectedChargeSummary(open, picked, fallbackOpenMinorUnits: full).amountMinorUnits);
-              }),
-              title: Row(children: [
-                Expanded(child: Text(ch['description'] as String? ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600))),
-                const SizedBox(width: 8),
-                Text(money(ch['remainingMinorUnits'] as int), style: const TextStyle(fontWeight: FontWeight.w800)),
-              ]),
-              subtitle: Text('Son ödeme ${date(ch['dueDate'] as String)}',
-                  style: TextStyle(color: daysUntil(ch['dueDate'] as String) < 0 ? c.c.danger : c.c.text3)),
-            ),
-          ])),
-          Text(picked.isEmpty ? 'Hiçbiri seçilmezse en eski borçtan başlayarak kapanır.' : 'Seçilen ${picked.length} borç önce kapanır; fazlası avans olur.',
-              style: TextStyle(color: c.c.text3, fontSize: 12)),
-          const SizedBox(height: 12),
-        ],
-        SegmentedButton<int>(segments: const [ButtonSegment(value: 1, label: Text('Nakit')), ButtonSegment(value: 2, label: Text('Havale/EFT'))],
-            selected: {method}, onSelectionChanged: (v) => set(() => method = v.first)),
-        const SizedBox(height: 10),
-        TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Tutar (₺)')),
-        const SizedBox(height: 10),
-        DropdownButtonFormField<String>(initialValue: account, decoration: const InputDecoration(labelText: 'Hesap'),
-            items: [for (final a in accounts) DropdownMenuItem(value: a['id'] as String, child: Text(a['name'] as String, overflow: TextOverflow.ellipsis))],
-            isExpanded: true, onChanged: (v) => account = v),
-        const SizedBox(height: 14),
-        FilledButton(onPressed: () => Navigator.pop(c, 'save'), child: const Text('Kaydet')),
-        if (full > 0) ...[
-          const SizedBox(height: 6),
-          OutlinedButton.icon(onPressed: () => Navigator.pop(c, 'quick'), icon: const Icon(Icons.done_all_rounded),
-              label: Text('Tamamını tahsil et (${money(full)}, havale)')),
-        ],
-      ])))));
-    if (action == 'quick') {
-      if (mounted && await quickCollect(context, ref, unitId: unit['unitId'] as String, label: label)) await reload();
-      return;
-    }
-    final minor = parseMoney(amount.text);
-    if (action != 'save' || minor == null || minor == 0 || account == null) return;
-    final chargeIds = selectedChargeSummary(open, picked, fallbackOpenMinorUnits: full).chargeIds;
-    try {
-      final r = await api.post(api.p('/payments'), {'unitId': unit['unitId'], 'financialAccountId': account, 'paymentMethod': method, 'amountMinorUnits': minor,
-        'paymentDate': todayIso(), 'description': null, 'chargeIds': ?chargeIds}) as Json;
-      await reload();
-      if (!mounted) return;
-      // 15.12.2026: the receipt goes to the payer straight away (WhatsApp, e-posta…).
-      await showDialog(context: context, builder: (c) => AlertDialog(
-        icon: Icon(Icons.check_circle_rounded, color: c.c.success, size: 40),
-        title: const Text('Tahsilat kaydedildi'),
-        content: Text('${unit['blockName']} / ${unit['unitNumber']} · ${money(minor)}\nMakbuz ${r['receiptNumber']}'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Kapat')),
-          // 15.12.2026: a transfer's bank receipt (photo or PDF) goes with the payment; the resident sees it too.
-          if (method == 2) TextButton.icon(icon: const Icon(Icons.attach_file_rounded), label: const Text('Dekont ekle'),
-              onPressed: () => attachPaymentReceipt(c, ref, r['ledgerEntryId'] as String)),
-          FilledButton.icon(icon: const Icon(Icons.ios_share_rounded), label: const Text('Makbuzu paylaş'),
-              onPressed: () => shareFile(c, () => api.bytes(api.p('/ledger/${r['ledgerEntryId']}/receipt/pdf')), 'makbuz-${r['receiptNumber']}.pdf')),
-        ]));
-    } on ApiError catch (e) { if (mounted) toast(context, e.message, error: true); }
   }
 }
 
@@ -378,6 +324,8 @@ class _BroadcastState extends ConsumerState<BroadcastScreen> {
   final _title = TextEditingController(), _body = TextEditingController();
   int _target = 1;
   bool _email = false, _announce = true, _busy = false, _sms = false;
+  /// 15.12.2026: chosen flats for "Seçili daireler" (as on the web).
+  final _units = <String>{};
   Json? _preview;
 
   @override
@@ -386,21 +334,50 @@ class _BroadcastState extends ConsumerState<BroadcastScreen> {
   Future<void> _loadPreview() async {
     final api = ref.read(apiProvider);
     try {
-      final p = await api.post(api.p('/broadcasts/preview'), {'target': _target, 'targetIds': null}) as Json;
+      final p = await api.post(api.p('/broadcasts/preview'), {'target': _target, 'targetIds': _target == 3 ? _units.toList() : null}) as Json;
       if (mounted) setState(() { _preview = p; if (p['smsAllowed'] != true) _sms = false; });
     } catch (_) {}
   }
 
   bool get _smsShort => _sms && _preview != null && (_preview!['smsRecipientCount'] as int) > (_preview!['smsRemaining'] as int);
-  static const _targets = {1: 'Herkes', 6: 'Kiracılar', 5: 'Kat malikleri', 4: 'Borcu gecikenler', 7: 'Personel'};
+  static const _targets = {1: 'Herkes', 6: 'Kiracılar', 5: 'Kat malikleri', 4: 'Borcu gecikenler', 3: 'Seçili daireler', 7: 'Personel'};
+
+  Future<void> _pickUnits() async {
+    final api = ref.read(apiProvider);
+    final rows = ((await api.get(api.p('/reports/unit-balances'))) as List).cast<Json>()
+      ..sort((a, b) => '${a['blockName']}${(a['unitNumber'] as String).padLeft(4, '0')}'.compareTo('${b['blockName']}${(b['unitNumber'] as String).padLeft(4, '0')}'));
+    if (!mounted) return;
+    final chosen = {..._units};
+    await showModalBottomSheet<void>(context: context, isScrollControlled: true, useSafeArea: true, showDragHandle: true, builder: (c) => StatefulBuilder(builder: (c, set) =>
+      Column(children: [
+        Padding(padding: const EdgeInsets.fromLTRB(20, 0, 12, 4), child: Row(children: [
+          Expanded(child: Text('${chosen.length} daire seçili', style: Theme.of(c).textTheme.titleMedium)),
+          TextButton(onPressed: () => set(() => chosen..clear()..addAll(rows.map((r) => r['unitId'] as String))), child: const Text('Tümü')),
+          TextButton(onPressed: () => set(chosen.clear), child: const Text('Hiçbiri')),
+        ])),
+        Expanded(child: ListView(children: [for (final r in rows) CheckboxListTile(
+          value: chosen.contains(r['unitId']), controlAffinity: ListTileControlAffinity.leading,
+          onChanged: (v) => set(() => v == true ? chosen.add(r['unitId'] as String) : chosen.remove(r['unitId'])),
+          title: Text('${r['blockName']} / ${r['unitNumber']}', style: const TextStyle(fontWeight: FontWeight.w700)),
+          subtitle: Text(r['primaryResidentName'] as String? ?? 'Boş', maxLines: 1, overflow: TextOverflow.ellipsis))])),
+        SafeArea(top: false, child: Padding(padding: const EdgeInsets.fromLTRB(20, 8, 20, 12), child: SizedBox(width: double.infinity,
+            child: FilledButton(onPressed: () => Navigator.pop(c), child: const Text('Tamam'))))),
+      ])));
+    setState(() => _units..clear()..addAll(chosen));
+    _loadPreview();
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('Mesaj gönder')),
         body: ListView(padding: const EdgeInsets.all(16), children: [
           Wrap(spacing: 8, runSpacing: 8, children: [for (final e in _targets.entries)
-            ChoiceChip(label: Text(e.value), selected: _target == e.key, onSelected: (_) { setState(() => _target = e.key); _loadPreview(); })]),
-          if (_preview != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text('${_preview!['recipientCount']} kişiye gidecek',
+            ChoiceChip(label: Text(e.key == 3 && _units.isNotEmpty ? 'Seçili daireler (${_units.length})' : e.value), selected: _target == e.key,
+                onSelected: (_) { setState(() => _target = e.key); e.key == 3 ? _pickUnits() : _loadPreview(); })]),
+          // 15.12.2026: residents with no app account get it by e-mail (or SMS) at the contact on their record.
+          if (_preview != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(
+              '${(_preview!['recipientCount'] as int) + ((_preview!['contactCount'] as int?) ?? 0)} kişiye gidecek'
+              '${((_preview!['contactCount'] as int?) ?? 0) > 0 ? ' · ${_preview!['recipientCount']} uygulamada, ${_preview!['contactCount']} sakine e-posta/SMS ile' : ''}',
               style: TextStyle(color: context.c.text3, fontWeight: FontWeight.w600))),
           const SizedBox(height: 14),
           TextField(controller: _title, maxLength: 160, decoration: const InputDecoration(labelText: 'Başlık')),
@@ -423,7 +400,8 @@ class _BroadcastState extends ConsumerState<BroadcastScreen> {
     setState(() => _busy = true);
     final api = ref.read(apiProvider);
     try {
-      final r = await api.post(api.p('/broadcasts'), {'target': _target, 'targetIds': null, 'title': _title.text.trim(), 'body': _body.text.trim(), 'push': true,
+      if (_target == 3 && _units.isEmpty) { setState(() => _busy = false); toast(context, 'Daire seçin.', error: true); return; }
+      final r = await api.post(api.p('/broadcasts'), {'target': _target, 'targetIds': _target == 3 ? _units.toList() : null, 'title': _title.text.trim(), 'body': _body.text.trim(), 'push': true,
         'email': _email, 'sms': _sms, 'alsoAnnouncement': _announce, 'scheduledAtUtc': null}) as Json;
       if (mounted) { toast(context, '${r['recipientCount']} kişiye gönderildi.'); context.pop(); }
     } on ApiError catch (e) {

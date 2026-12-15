@@ -77,7 +77,12 @@ import { MoneyPipe, TrDatePipe, TrDateTimePipe } from '../../ui/pipes';
                   <button type="button" class="btn btn-primary" (click)="saveUnit(u)" [disabled]="busy() || !eNumber.trim()">Bilgileri kaydet</button></div>
               </div>
             } @else {
-              <button type="button" class="btn btn-secondary self-start" (click)="startEdit(u)"><svg lucideIcon="pencil"></svg>Bilgileri düzenle</button>
+              <!-- 15.12.2026: deleting the flat sits apart from the save button, so it is not pressed by mistake. -->
+              <div class="row">
+                <button type="button" class="btn btn-secondary" (click)="startEdit(u)"><svg lucideIcon="pencil"></svg>Bilgileri düzenle</button>
+                <span class="spacer"></span>
+                <button type="button" class="btn btn-ghost btn-sm" style="color:var(--c-danger)" (click)="removeUnit(u)" [disabled]="busy()"><svg lucideIcon="trash"></svg>Daireyi sil</button>
+              </div>
             }
           }
           @for (o of u.activeOccupancies; track o.id) {
@@ -157,10 +162,10 @@ import { MoneyPipe, TrDatePipe, TrDateTimePipe } from '../../ui/pipes';
                   <label class="check"><input type="checkbox" [(ngModel)]="ackDebt" />Biliyorum, borç eski kişide kalsın</label></div></div>
             }
             <p class="hint">Borçlar gün sayısına ya da dönem başına göre (Site ayarları → Finans) eski ve yeni kişiye bölünür. Uygulamaya girmesi için ayrıca davet gönderin.</p>
-            <div class="row justify-end">
-              <button type="button" class="btn btn-ghost mr-auto" style="color:var(--c-danger)" (click)="removeUnit(u)" [disabled]="busy()"><svg lucideIcon="trash"></svg>Daireyi sil</button>
+            <div class="row sticky bottom-0 -mx-5 -mb-5 px-5 py-3 border-t border-[var(--c-border)] bg-[var(--c-surface)]">
               <a class="btn btn-ghost" routerLink="/panel/yonetim/uyeler" [queryParams]="{ daire: u.id }"><svg lucideIcon="user-plus"></svg>Davet gönder</a>
-              <a class="btn btn-secondary" routerLink="/panel/yonetim/tahsilat"><svg lucideIcon="hand-coins"></svg>Hesabı</a>
+              <a class="btn btn-secondary" routerLink="/panel/yonetim/tahsilat" [queryParams]="{ daire: u.id }"><svg lucideIcon="hand-coins"></svg>Hesabı</a>
+              <span class="spacer"></span>
               <button class="btn btn-primary" (click)="transfer()" [disabled]="busy() || !tName.trim() || (leavingDebt() > 0 && !ackDebt)">Kaydet</button>
             </div>
           }
