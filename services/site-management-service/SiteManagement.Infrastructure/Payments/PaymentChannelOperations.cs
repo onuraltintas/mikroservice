@@ -238,7 +238,25 @@ public sealed class PaymentChannelOperations(
 
     // ---------------- Statements ----------------
 
-    public async Task<StatementImportResultDto> ImportStatementAsync(Guid propertyId, Guid accountId, string fileName, byte[] content, Guid actor, CancellationToken ct)
+    /// <summary>Days between a bank line and a payment or expense already in the books for them to be the same money.</summary>
+    private const int RecordedWindowDays = 3;
+
+    public async Task<StatementStatusDto> GetStatementStatusAsync(Guid propertyId, Guid accountId, CancellationToken ct) =>
+        new(accountId, await LastStatementDateAsync(propertyId, accountId, ct));
+
+    private Task<DateOnly?> LastStatementDateAsync(Guid propertyId, Guid accountId, CancellationToken ct) =>
+        (from l in db.BankStatementLines.AsNoTracking()
+         join i in db.BankStatementImports.AsNoTracking() on l.ImportId equals i.Id
+         where l.PropertyId == propertyId && i.FinancialAccountId == accountId
+         select (DateOnly?)l.TransactionDate).MaxAsync(ct);
+
+    /// <summary>
+    /// Reads a statement. Lines before <paramref name="notBefore"/> (by default the last day already read from this account)
+    /// are not taken; the last day itself is, and its lines already read are skipped by their key. A gap between the last
+    /// statement and this file is reported.
+    /// </summary>
+    public async Task<StatementImportResultDto> ImportStatementAsync(Guid propertyId, Guid accountId, string fileName, byte[] content, Guid actor, CancellationToken ct,
+        DateOnly? notBefore = null)
     {
         if (!await db.FinancialAccounts.AnyAsync(a => a.Id == accountId && a.PropertyId == propertyId && a.AccountType == AccountType.Bank, ct))
             throw new FinanceRuleException("Statement.Account", "Ekstre yalnız sitenin banka hesabına yüklenebilir.");
@@ -248,6 +266,15 @@ public sealed class PaymentChannelOperations(
         catch (FinanceRuleException ex) when (ex.Code is "Statement.Format" or "Statement.File")
         { throw new FinanceRuleException("Statement.Unreadable", "Ekstre dosyası okunamadı. Excel, CSV ya da MT940 yükleyin."); }
         if (parsed.Count == 0) throw new FinanceRuleException("Statement.Empty", "Dosyada işlem satırı bulunamadı.");
+
+        var lastDate = await LastStatementDateAsync(propertyId, accountId, ct);
+        var cutoff = notBefore ?? lastDate;
+        var firstDay = parsed.Min(p => p.Date);
+        var gap = lastDate is { } last && firstDay > last.AddDays(1)
+            ? $"Son yüklenen ekstre {last:dd.MM.yyyy} tarihinde bitiyordu; bu dosya {firstDay:dd.MM.yyyy} ile başlıyor. Aradaki günlerin ekstresini de yükleyin."
+            : null;
+        var skippedBeforeCutoff = cutoff is { } from ? parsed.Count(p => p.Date < from) : 0;
+        parsed = cutoff is { } since ? parsed.Where(p => p.Date >= since).ToList() : parsed;
 
         var keys = parsed.Select(p => p.Key).ToList();
         var existing = (await db.BankStatementLines.AsNoTracking().Where(l => l.PropertyId == propertyId && keys.Contains(l.ExternalTransactionHash))
@@ -268,13 +295,15 @@ public sealed class PaymentChannelOperations(
             {
                 Id = Guid.NewGuid(), ImportId = import.Id, PropertyId = propertyId, TransactionDate = line.Date, LineIndex = line.Index,
                 Direction = line.IsIncoming ? BankLineDirection.IncomingCredit : BankLineDirection.OutgoingDebit, AmountMinorUnits = line.AmountMinorUnits,
-                Description = line.Description.Length > 500 ? line.Description[..500] : line.Description, CounterpartyName = line.Counterparty,
+                Description = line.Description.Length > 400 ? line.Description[..400] : line.Description,
+                CounterpartyName = line.Counterparty ?? StatementText.Counterparty(line.Description, line.IsIncoming),
                 CounterpartyIban = line.Iban, ExternalTransactionHash = line.Key
             };
             Score(entity, context);
             db.BankStatementLines.Add(entity);
             created.Add(entity);
         }
+        await MarkAlreadyRecordedAsync(propertyId, created, ct);
         import.TotalLineCount = created.Count;
         await db.SaveChangesAsync(ct);
 
@@ -291,7 +320,55 @@ public sealed class PaymentChannelOperations(
             autoApplied = applied.Payments + applied.Expenses + applied.LinkedToNotices;
         }
 
-        return new StatementImportResultDto(import.Id, created.Count, parsed.Count - created.Count, autoApplied, await GetLinesAsync(propertyId, import.Id, ct));
+        return new StatementImportResultDto(import.Id, created.Count, parsed.Count - created.Count, autoApplied, await GetLinesAsync(propertyId, import.Id, ct),
+            skippedBeforeCutoff, cutoff, gap, created.Count(l => l.MatchStatus == BankLineMatchStatus.AlreadyRecorded));
+    }
+
+    /// <summary>
+    /// A bank line whose money is already in the books — a payment entered by hand or imported from the old program, an expense
+    /// entered by hand — is not recorded again: same amount, at most <see cref="RecordedWindowDays"/> days apart, the same unit
+    /// when the line names one (a line naming no unit needs a single such payment). Cash and card payments never come through
+    /// the bank account this way; entries already tied to a bank line or reversed are not used again.
+    /// </summary>
+    private async Task MarkAlreadyRecordedAsync(Guid propertyId, List<BankStatementLine> lines, CancellationToken ct)
+    {
+        var candidates = lines.Where(l => l.MatchStatus is BankLineMatchStatus.Unmatched or BankLineMatchStatus.Suggested && l.MatchedNoticeId == null).ToList();
+        if (candidates.Count == 0) return;
+        var from = candidates.Min(l => l.TransactionDate).AddDays(-RecordedWindowDays);
+        var to = candidates.Max(l => l.TransactionDate).AddDays(RecordedWindowDays);
+        var used = (await db.BankStatementLines.AsNoTracking().Where(l => l.PropertyId == propertyId && l.AppliedLedgerEntryId != null)
+            .Select(l => l.AppliedLedgerEntryId!.Value).ToListAsync(ct)).ToHashSet();
+        used.UnionWith(await db.LedgerEntries.AsNoTracking().Where(e => e.PropertyId == propertyId && e.ReversalOfEntryId != null)
+            .Select(e => e.ReversalOfEntryId!.Value).ToListAsync(ct));
+        var payments = await db.LedgerEntries.AsNoTracking().Where(e => e.PropertyId == propertyId && e.EntryType == LedgerEntryType.PaymentCredit
+                && e.EntryDate >= from && e.EntryDate <= to && e.PaymentMethod != PaymentMethod.ManualCash && e.PaymentMethod != PaymentMethod.OnlineCard)
+            .Select(e => new { e.Id, e.UnitId, e.AmountMinorUnits, Date = e.EntryDate }).ToListAsync(ct);
+        var expenses = await db.ExpenseRecords.AsNoTracking().Where(x => x.PropertyId == propertyId && x.ExpenseDate >= from && x.ExpenseDate <= to)
+            .Select(x => new { Id = x.LedgerEntryId ?? x.Id, x.LedgerEntryId, x.AmountMinorUnits, Date = x.ExpenseDate }).ToListAsync(ct);
+
+        static int Apart(DateOnly a, DateOnly b) => Math.Abs(a.DayNumber - b.DayNumber);
+        foreach (var line in candidates.OrderBy(l => l.TransactionDate).ThenBy(l => l.LineIndex))
+        {
+            if (line.Direction == BankLineDirection.IncomingCredit)
+            {
+                var same = payments.Where(p => !used.Contains(p.Id) && p.AmountMinorUnits == line.AmountMinorUnits && Apart(p.Date, line.TransactionDate) <= RecordedWindowDays
+                        && (line.MatchedUnitId == null || p.UnitId == line.MatchedUnitId))
+                    .OrderBy(p => Apart(p.Date, line.TransactionDate)).ToList();
+                if (same.Count == 0 || (line.MatchedUnitId == null && same.Count > 1)) continue;
+                used.Add(same[0].Id);
+                line.MatchedUnitId = same[0].UnitId;
+                line.AppliedLedgerEntryId = same[0].Id;
+            }
+            else
+            {
+                var same = expenses.Where(x => !used.Contains(x.Id) && x.AmountMinorUnits == line.AmountMinorUnits && Apart(x.Date, line.TransactionDate) <= RecordedWindowDays)
+                    .OrderBy(x => Apart(x.Date, line.TransactionDate)).FirstOrDefault();
+                if (same is null) continue;
+                used.Add(same.Id);
+                line.AppliedLedgerEntryId = same.LedgerEntryId;
+            }
+            line.MatchStatus = BankLineMatchStatus.AlreadyRecorded;
+        }
     }
 
     private sealed record MatchContext(
@@ -299,7 +376,8 @@ public sealed class PaymentChannelOperations(
         List<BankMatchRule> Rules,
         List<PaymentNotice> Notices,
         List<(Guid UnitId, string Name)> Residents,
-        Dictionary<Guid, long> OpenByUnit);
+        Dictionary<Guid, long> OpenByUnit,
+        List<(Guid UnitId, char Block, int Number)> UnitKeys);
 
     private async Task<MatchContext> MatchContextAsync(Guid propertyId, CancellationToken ct)
     {
@@ -312,7 +390,11 @@ public sealed class PaymentChannelOperations(
             .Select(o => new { o.UnitId, o.FullName }).ToListAsync(ct)).Select(o => (o.UnitId, Normalize(o.FullName))).ToList();
         var open = await db.Charges.AsNoTracking().Where(c => c.PropertyId == propertyId && (c.Status == ChargeStatus.Open || c.Status == ChargeStatus.PartiallyPaid))
             .GroupBy(c => c.UnitId).Select(g => new { g.Key, Sum = g.Sum(c => c.AmountMinorUnits - c.PaidMinorUnits) }).ToListAsync(ct);
-        return new MatchContext(references, rules, notices, residents, open.ToDictionary(o => o.Key, o => o.Sum));
+        var unitKeys = (await db.Units.AsNoTracking().Where(u => u.PropertyId == propertyId && u.IsActive)
+                .Join(db.Blocks.AsNoTracking(), u => u.BlockId, b => b.Id, (u, b) => new { u.Id, u.UnitNumber, Block = b.Name }).ToListAsync(ct))
+            .Select(u => (u.Id, Key: StatementText.Key(u.Block, u.UnitNumber, Normalize))).Where(u => u.Key != null)
+            .Select(u => (u.Id, u.Key!.Value.Block, u.Key.Value.Number)).ToList();
+        return new MatchContext(references, rules, notices, residents, open.ToDictionary(o => o.Key, o => o.Sum), unitKeys);
     }
 
     /// <summary>Plan 2.6c scores: reference 100, transfer notice 95, known IBAN 90, learned rule 85, name + open amount 70, name 50.</summary>
@@ -365,6 +447,16 @@ public sealed class PaymentChannelOperations(
             Set(unitId, context.OpenByUnit.GetValueOrDefault(unitId) == line.AmountMinorUnits ? 70 : 50);
         }
 
+        // The unit the resident wrote ("G-14", "H blok daire 12"): with the same resident's name 90, with the unit's whole open
+        // debt 85, alone 75; when the name points at another unit the manager decides.
+        if (StatementText.Unit(text, context.UnitKeys) is { } written)
+        {
+            var named = context.Residents.Where(r => NameMatches(text, r.Name)).Select(r => r.UnitId).Distinct().ToList();
+            Set(written, named.Count == 1 && named[0] == written ? 90
+                : named.Count > 0 ? 60
+                : context.OpenByUnit.GetValueOrDefault(written) == line.AmountMinorUnits ? 85 : 75);
+        }
+
         if (line.MatchScore == 0) line.MatchStatus = BankLineMatchStatus.Unmatched;
     }
 
@@ -406,6 +498,7 @@ public sealed class PaymentChannelOperations(
         foreach (var decision in decisions)
         {
             if (!lines.TryGetValue(decision.LineId, out var line) || line.MatchStatus is BankLineMatchStatus.Applied or BankLineMatchStatus.Ignored) continue;
+            if (line.MatchStatus == BankLineMatchStatus.AlreadyRecorded && !decision.Force && !decision.Ignore) continue;
             if (decision.Ignore) { line.MatchStatus = BankLineMatchStatus.Ignored; ignored++; continue; }
 
             if (line.Direction == BankLineDirection.IncomingCredit)
@@ -449,7 +542,7 @@ public sealed class PaymentChannelOperations(
             }
             else
             {
-                var category = string.IsNullOrWhiteSpace(decision.ExpenseCategory) ? line.MatchedExpenseCategory ?? "Genel Gider" : decision.ExpenseCategory.Trim();
+                var category = string.IsNullOrWhiteSpace(decision.ExpenseCategory) ? line.MatchedExpenseCategory ?? "Diğer" : decision.ExpenseCategory.Trim();
                 await charges.EnsurePeriodOpenAsync(propertyId, line.TransactionDate, ct);
                 var entry = new LedgerEntry
                 {

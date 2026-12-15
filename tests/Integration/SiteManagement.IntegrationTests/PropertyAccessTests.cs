@@ -168,6 +168,7 @@ public sealed class PropertyAccessTests(SiteManagementHost host)
         ["POST /payment-notices/{noticeId:guid}/reject"] = M,
         ["POST /bank-statements/upload"] = M,
         ["GET /bank-statements/{importId:guid}/lines"] = O,
+        ["GET /bank-statements/status"] = O,
     };
 
     [Fact]

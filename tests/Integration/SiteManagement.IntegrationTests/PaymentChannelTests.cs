@@ -139,7 +139,9 @@ public sealed class PaymentChannelTests(SiteManagementHost host)
 
         var again = await Json(await site.Manager.PostAsJsonAsync(site.Url("/bank-statements/import"), new { financialAccountId = site.BankAccount, sourceFileName = "kasim.csv", content = csv }));
         Assert.Equal(0, again.GetProperty("newLines").GetInt32());
-        Assert.Equal(4, again.GetProperty("skippedDuplicates").GetInt32());
+        // 12-13.11 are before the last day already read (14.11); 14.11 itself is read again and its known line skipped.
+        Assert.Equal(3, again.GetProperty("skippedBeforeCutoff").GetInt32());
+        Assert.Equal(1, again.GetProperty("skippedDuplicates").GetInt32());
 
         // The two identical 750 TL lines are applied by hand to unit 2.
         var identical = lines.Where(l => l.GetProperty("amountMinorUnits").GetInt64() == 75_000).Select(l => l.GetProperty("lineId").GetGuid()).ToArray();
@@ -173,6 +175,158 @@ public sealed class PaymentChannelTests(SiteManagementHost host)
 
         await using var db = host.NewDb();
         Assert.Equal(1, await db.LedgerEntries.CountAsync(e => e.PropertyId == site.Id && e.EntryType == LedgerEntryType.PaymentCredit));
+    }
+
+    private async Task<(string First, string Second)> UnitDigitsAsync(Site site)
+    {
+        await using var db = host.NewDb();
+        var numbers = await db.Units.Where(u => u.Id == site.Units[0] || u.Id == site.Units[1]).ToDictionaryAsync(u => u.Id, u => u.UnitNumber);
+        static string Digits(string value) => new(value.Where(char.IsDigit).ToArray());
+        return (Digits(numbers[site.Units[0]]), Digits(numbers[site.Units[1]]));
+    }
+
+    private static readonly string[] VakifHeader =
+        ["HESAP NO", "FİŞ NO", "HAREKET TARIH", "İŞLEM TARİHİ", "KART NO", "İŞLEM", "TUTAR", "BAKİYE", "KANAL", "İŞLEM NO", "REFERANS", "HAVALE", "REF NO", "TCKN", "VKN", "B/A", "AÇIKLAMA"];
+
+    private static string[] VakifRow(DateOnly day, string kind, string amount, string text) =>
+        ["00158", "0", day.ToString("dd.MM.yyyy") + " 10:15", day.ToString("dd.MM.yyyy"), "", kind, amount, "1000", "Mobil Bankacılık", "2026" + day.DayNumber, "", "", "", "", "947", amount.StartsWith('-') ? "B" : "A", text];
+
+    private static byte[] Vakif(params string[][] rows) =>
+        Workbook([["HESAP SAHİBİ", "ÇINAR SİTE", "", "", "", "", "TARİH VE SAAT", "15.12.2026 22:46"], ["TARİH ARALIĞI", "x"], [], VakifHeader, .. rows]);
+
+    private static async Task<JsonElement> UploadAsync(Site site, byte[] xlsx, string? notBefore = null)
+    {
+        var file = new ByteArrayContent(xlsx);
+        file.Headers.ContentType = new MediaTypeHeaderValue("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+        var form = new MultipartFormDataContent { { file, "file", "vakif.xlsx" }, { new StringContent(site.BankAccount.ToString()), "financialAccountId" } };
+        if (notBefore is not null) form.Add(new StringContent(notBefore), "notBefore");
+        return await Json(await site.Manager.PostAsync(site.Url("/bank-statements/upload"), form));
+    }
+
+    [Fact]
+    public async Task A_vakifbank_statement_finds_the_unit_the_sender_and_the_biller()
+    {
+        var site = await NewSiteAsync();
+        var (one, two) = await UnitDigitsAsync(site);
+        var day = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-20);
+        var result = await UploadAsync(site, Vakif(
+            VakifRow(day, "Gelen FAST Anlık Ödeme", "1500", $"Ayşe Yılmaz A blok daire {one} aidat ({day:dd.MM.yyyy} tarihli 7262 sorgu no'lu Türkiye İş Bankası A.Ş. AYŞE YILMAZ hesabından ÇINAR SİTE hesabına gelen FAST)"),
+            VakifRow(day.AddDays(1), "Gelen FAST Anlık Ödeme", "700", $"A-{two} aidat ({day:dd.MM.yyyy} tarihli 1608 sorgu no'lu Denizbank A.Ş. KEMAL DEMİR hesabından ÇINAR SİTE hesabına)"),
+            VakifRow(day.AddDays(2), "Sürmeli Gaz Tahsilatı", "-950", "Ad Soyad/Ünvan:,Sözleşme No:195035, Fatura No:2389, Son Ödeme Tarihi:14.10.2026, Sürmeli Gaz Tahsilatı"),
+            VakifRow(day.AddDays(2), "Gönderilen havale", "-14000", "maaş / TR67 0001 5001 58** **** **51 80 nolu ÇINAR SİTE YÖNETİMİ hesabından TR53 0001 5001 5800 7364 6402 77 nolu ALİ VELİ hesabına 2026 referans nolu havale yapılmıştır.")));
+
+        Assert.Equal(4, result.GetProperty("newLines").GetInt32());
+        Assert.Equal(1, result.GetProperty("autoApplied").GetInt32());
+        var lines = result.GetProperty("lines").EnumerateArray().ToArray();
+        var ayse = lines.Single(l => l.GetProperty("amountMinorUnits").GetInt64() == 150_000);
+        Assert.Equal(90, ayse.GetProperty("matchScore").GetInt32());
+        Assert.Equal((int)BankLineMatchStatus.Applied, ayse.GetProperty("matchStatus").GetInt32());
+        Assert.Equal("AYŞE YILMAZ", ayse.GetProperty("counterpartyName").GetString());
+
+        var kemal = lines.Single(l => l.GetProperty("amountMinorUnits").GetInt64() == 70_000);
+        Assert.Equal(site.Units[1], kemal.GetProperty("suggestedUnitId").GetGuid());
+        Assert.Equal(75, kemal.GetProperty("matchScore").GetInt32());
+        Assert.Equal((int)BankLineMatchStatus.Suggested, kemal.GetProperty("matchStatus").GetInt32());
+        Assert.Equal("KEMAL DEMİR", kemal.GetProperty("counterpartyName").GetString());
+
+        var gas = lines.Single(l => l.GetProperty("amountMinorUnits").GetInt64() == 95_000);
+        Assert.Equal("Doğalgaz", gas.GetProperty("suggestedExpenseCategory").GetString());
+        Assert.Equal("Sürmeli Gaz Tahsilatı", gas.GetProperty("counterpartyName").GetString());
+        var salary = lines.Single(l => l.GetProperty("amountMinorUnits").GetInt64() == 1_400_000);
+        Assert.Equal("Personel maaş", salary.GetProperty("suggestedExpenseCategory").GetString());
+        Assert.Equal("ALİ VELİ", salary.GetProperty("counterpartyName").GetString());
+
+        // The biller is remembered with its category; next month's bill is recorded by itself.
+        var applied = await Json(await site.Manager.PostAsJsonAsync(site.Url($"/bank-statements/{result.GetProperty("importId").GetGuid()}/apply"), new
+        {
+            decisions = new[] { new { lineId = gas.GetProperty("lineId").GetGuid(), targetUnitId = (Guid?)null, expenseCategory = "Doğalgaz", ignore = false, saveAsRule = true } }
+        }));
+        Assert.Equal(1, applied.GetProperty("expenses").GetInt32());
+        Assert.Equal(1, applied.GetProperty("rulesSaved").GetInt32());
+        var next = await UploadAsync(site, Vakif(VakifRow(day.AddDays(3), "Sürmeli Gaz Tahsilatı", "-1020", "Sözleşme No:195035, Fatura No:2411, Son Ödeme Tarihi:16.11.2026, Sürmeli Gaz Tahsilatı")));
+        Assert.Equal(1, next.GetProperty("autoApplied").GetInt32());
+    }
+
+    [Fact]
+    public async Task A_statement_does_not_look_before_the_last_day_already_read_and_reports_a_gap()
+    {
+        var site = await NewSiteAsync();
+        var day = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-25);
+        var status = await Json(await site.Manager.GetAsync(site.Url($"/bank-statements/status?financialAccountId={site.BankAccount}")));
+        Assert.True(!status.TryGetProperty("lastStatementDate", out var none) || none.ValueKind == JsonValueKind.Null);
+
+        var first = await UploadAsync(site, Vakif(
+            VakifRow(day, "Gelen FAST Anlık Ödeme", "111", "aidat"),
+            VakifRow(day.AddDays(2), "Gelen FAST Anlık Ödeme", "222", "aidat")));
+        Assert.Equal(2, first.GetProperty("newLines").GetInt32());
+        status = await Json(await site.Manager.GetAsync(site.Url($"/bank-statements/status?financialAccountId={site.BankAccount}")));
+        Assert.Equal(day.AddDays(2).ToString("yyyy-MM-dd"), status.GetProperty("lastStatementDate").GetString());
+
+        // A wider file: the days before the last statement day are not taken; that day itself is, without its known lines.
+        var wider = await UploadAsync(site, Vakif(
+            VakifRow(day.AddDays(-5), "Gelen FAST Anlık Ödeme", "333", "eski"),
+            VakifRow(day, "Gelen FAST Anlık Ödeme", "111", "aidat"),
+            VakifRow(day.AddDays(2), "Gelen FAST Anlık Ödeme", "222", "aidat"),
+            VakifRow(day.AddDays(2), "Gelen FAST Anlık Ödeme", "444", "aynı gün yeni"),
+            VakifRow(day.AddDays(3), "Gelen FAST Anlık Ödeme", "555", "yeni")));
+        Assert.Equal(2, wider.GetProperty("skippedBeforeCutoff").GetInt32());
+        Assert.Equal(1, wider.GetProperty("skippedDuplicates").GetInt32());
+        Assert.Equal(2, wider.GetProperty("newLines").GetInt32());
+        Assert.True(!wider.TryGetProperty("gapWarning", out var noGap) || noGap.ValueKind == JsonValueKind.Null);
+
+        var gap = await UploadAsync(site, Vakif(VakifRow(day.AddDays(10), "Gelen FAST Anlık Ödeme", "666", "sonra")));
+        Assert.Contains("Aradaki günlerin", gap.GetProperty("gapWarning").GetString());
+
+        // The manager can still go further back on purpose.
+        var back = await UploadAsync(site, Vakif(VakifRow(day.AddDays(-5), "Gelen FAST Anlık Ödeme", "333", "eski")), day.AddDays(-30).ToString("yyyy-MM-dd"));
+        Assert.Equal(1, back.GetProperty("newLines").GetInt32());
+        Assert.Equal(0, back.GetProperty("skippedBeforeCutoff").GetInt32());
+    }
+
+    [Fact]
+    public async Task Money_already_entered_by_hand_is_not_recorded_again_from_the_statement_unless_forced()
+    {
+        var site = await NewSiteAsync();
+        var (_, two) = await UnitDigitsAsync(site);
+        var day = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-4);
+        await Json(await site.Manager.PostAsJsonAsync(site.Url("/payments"), new
+        {
+            unitId = site.Units[1], financialAccountId = site.BankAccount, paymentMethod = 2, amountMinorUnits = 40_000, paymentDate = day.ToString("yyyy-MM-dd"), description = "Elden havale"
+        }));
+        await Json(await site.Manager.PostAsJsonAsync(site.Url("/expenses"), new
+        {
+            financialAccountId = site.BankAccount, category = "Su", title = "Su faturası", vendorName = (string?)null, amountMinorUnits = 12_345,
+            expenseDate = day.ToString("yyyy-MM-dd"), hasDocument = false, noDocumentReason = "Test"
+        }));
+
+        var csv = $"Tarih;Açıklama;Tutar;Karşı Taraf;IBAN\n{day.AddDays(1):dd.MM.yyyy};A{two} aidat;400,00;MEHMET DEMIR;\n{day.AddDays(2):dd.MM.yyyy};SU FATURASI;-123,45;YOZGAT SU;\n{day.AddDays(2):dd.MM.yyyy};A{two} aidat;400,00;MEHMET DEMIR;\n";
+        var result = await Json(await site.Manager.PostAsJsonAsync(site.Url("/bank-statements/import"), new { financialAccountId = site.BankAccount, sourceFileName = "elle.csv", content = csv }));
+        Assert.Equal(2, result.GetProperty("alreadyRecorded").GetInt32());
+        var lines = result.GetProperty("lines").EnumerateArray().ToArray();
+        var recorded = lines.Where(l => l.GetProperty("matchStatus").GetInt32() == (int)BankLineMatchStatus.AlreadyRecorded).ToArray();
+        Assert.Contains(recorded, l => l.GetProperty("direction").GetInt32() == (int)BankLineDirection.OutgoingDebit);
+        var payment = recorded.Single(l => l.GetProperty("direction").GetInt32() == (int)BankLineDirection.IncomingCredit);
+        // The second 400 TL is new money for the same unit (the hand-entered payment is used once) and is recorded by itself.
+        Assert.Equal(1, result.GetProperty("autoApplied").GetInt32());
+
+        await using (var db = host.NewDb())
+        {
+            Assert.Equal(2, await db.LedgerEntries.CountAsync(e => e.PropertyId == site.Id && e.EntryType == LedgerEntryType.PaymentCredit && e.UnitId == site.Units[1]));
+            Assert.Equal(1, await db.ExpenseRecords.CountAsync(e => e.PropertyId == site.Id));
+        }
+
+        // Not applied without force; applied when the manager insists.
+        var importId = result.GetProperty("importId").GetGuid();
+        var skipped = await Json(await site.Manager.PostAsJsonAsync(site.Url($"/bank-statements/{importId}/apply"), new
+        {
+            decisions = new[] { new { lineId = payment.GetProperty("lineId").GetGuid(), targetUnitId = (Guid?)site.Units[1], expenseCategory = (string?)null, ignore = false, saveAsRule = false, force = false } }
+        }));
+        Assert.Equal(0, skipped.GetProperty("payments").GetInt32());
+        var forced = await Json(await site.Manager.PostAsJsonAsync(site.Url($"/bank-statements/{importId}/apply"), new
+        {
+            decisions = new[] { new { lineId = payment.GetProperty("lineId").GetGuid(), targetUnitId = (Guid?)site.Units[1], expenseCategory = (string?)null, ignore = false, saveAsRule = false, force = true } }
+        }));
+        Assert.Equal(1, forced.GetProperty("payments").GetInt32());
     }
 
     private static byte[] Workbook(string[][] rows)

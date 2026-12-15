@@ -8,9 +8,10 @@ import { ToastService } from '../../core/toast.service';
 import { PageHeaderComponent } from '../../ui/page-header.component';
 import { MoneyPipe, TrDatePipe } from '../../ui/pipes';
 
-interface Decision { unitId: string; category: string; ignore: boolean; rule: boolean; }
+interface Decision { unitId: string; category: string; ignore: boolean; rule: boolean; force: boolean; }
 const EXPENSE_CATEGORIES = ['Elektrik', 'Su', 'Doğalgaz', 'Temizlik', 'Güvenlik', 'Asansör bakım', 'Bahçe', 'Personel maaş', 'SGK', 'Sigorta', 'Banka masrafı', 'Tamir-bakım', 'Kırtasiye', 'Diğer'];
 
+/** 15.12.2026: last day of the previous statement as the default start, money already in the books shown as such, remembered billers. */
 @Component({
   selector: 'app-statements',
   imports: [FormsModule, LucideDynamicIcon, PageHeaderComponent, MoneyPipe, TrDatePipe],
@@ -18,51 +19,68 @@ const EXPENSE_CATEGORIES = ['Elektrik', 'Su', 'Doğalgaz', 'Temizlik', 'Güvenli
     <div class="page">
       <app-page-header title="Banka ekstresi" subtitle="Bankanızdan indirdiğiniz Excel dosyasını yükleyin (bankanız yalnız CSV ya da MT940 veriyorsa onlar da olur); gelen ödemeler dairelerle, giden ödemeler gider kategorileriyle eşleşir" icon="file-spreadsheet" module="m-payment" />
 
-      <div class="card card-pad row items-end">
-        <div class="field min-w-56 flex-1"><label for="acc">Hangi hesabın ekstresi?</label><select id="acc" class="select" [(ngModel)]="accountId">@for (a of bankAccounts(); track a.id) { <option [value]="a.id">{{ a.name }}{{ a.iban ? ' · ' + a.iban.slice(-4) : '' }}</option> }</select></div>
-        <label class="btn btn-primary cursor-pointer" [class.opacity-50]="busy()">
+      <div class="card card-pad grid gap-4 md:grid-cols-[1fr_12rem_auto] md:items-end">
+        <div class="field"><label for="acc">Hangi hesabın ekstresi?</label>
+          <select id="acc" class="select" [ngModel]="accountId()" (ngModelChange)="accountId.set($event)">@for (a of bankAccounts(); track a.id) { <option [value]="a.id">{{ a.name }}{{ a.iban ? ' · ' + a.iban.slice(-4) : '' }}</option> }</select></div>
+        <div class="field"><label for="since">Başlangıç tarihi</label>
+          <input id="since" type="date" class="input" [ngModel]="notBefore()" (ngModelChange)="notBefore.set($event)" aria-describedby="since-hint" /></div>
+        <label class="btn btn-primary cursor-pointer" [class.opacity-50]="busy() || !accountId()">
           <svg lucideIcon="upload"></svg>Ekstre seç ve yükle
-          <input type="file" class="sr-only" accept=".xlsx,.csv,.txt,.sta,.mt940" (change)="upload($any($event.target))" [disabled]="busy() || !accountId" />
+          <input type="file" class="sr-only" accept=".xlsx,.csv,.txt,.sta,.mt940" (change)="upload($any($event.target))" [disabled]="busy() || !accountId()" />
         </label>
+        <p id="since-hint" class="text-sm muted md:col-span-3">
+          @if (lastDate()) { Bu hesabın son yüklenen ekstresi <strong>{{ lastDate() | trDate }}</strong> tarihinde bitiyor. Başlangıç tarihinden önceki hareketler alınmaz; aynı gün içinde önceden okunan satırlar da atlanır. }
+          @else { Bu hesaba henüz ekstre yüklenmedi. Eski programdan aktardığınız ya da elle girdiğiniz dönemi tekrar almamak için başlangıç tarihi girin (ör. aktarımın bittiği günün ertesi). }
+        </p>
       </div>
-      <div class="alert"><svg lucideIcon="info"></svg><span>Aynı ekstreyi iki kez yüklemekten korkmayın: daha önce işlenen satırlar atlanır. Eşleşme puanı ayarlardaki eşiğin (varsayılan 85) üstündeki satırlar kendiliğinden işlenir.</span></div>
+      <div class="alert"><svg lucideIcon="info"></svg><span>Elle girdiğiniz ya da eski programdan aktarılan bir ödeme veya gider ekstrede de görünürse (aynı tutar, 3 güne kadar fark) ikinci kez kaydedilmez, "Zaten kayıtlı" diye gösterilir. Eşleşme puanı ayarlardaki eşiğin (varsayılan 85) üstündeki satırlar kendiliğinden işlenir.</span></div>
 
       @if (result(); as r) {
-        <div class="grid-cards stagger">
+        @if (r.gapWarning) { <div class="alert alert-warning" role="alert"><svg lucideIcon="triangle-alert"></svg><span>{{ r.gapWarning }}</span></div> }
+        <div class="grid grid-cols-2 lg:grid-cols-5 gap-3 stagger">
           <div class="card card-pad"><p class="text-sm muted">Yeni satır</p><p class="font-display num text-2xl font-extrabold">{{ r.newLines }}</p></div>
           <div class="card card-pad"><p class="text-sm muted">Kendiliğinden işlenen</p><p class="font-display num text-2xl font-extrabold" style="color:var(--c-success)">{{ r.autoApplied }}</p></div>
-          <div class="card card-pad"><p class="text-sm muted">Önceden yüklenmiş</p><p class="font-display num text-2xl font-extrabold">{{ r.skippedDuplicates }}</p></div>
-          <div class="card card-pad"><p class="text-sm muted">Karar bekleyen</p><p class="font-display num text-2xl font-extrabold" style="color:var(--c-warning)">{{ waiting().length }}</p></div>
+          <div class="card card-pad"><p class="text-sm muted">Zaten kayıtlı</p><p class="font-display num text-2xl font-extrabold" style="color:var(--c-info)">{{ recorded().length }}</p></div>
+          <div class="card card-pad"><p class="text-sm muted">Önceden okunan / önceki dönem</p><p class="font-display num text-2xl font-extrabold">{{ r.skippedDuplicates }} / {{ r.skippedBeforeCutoff }}</p></div>
+          <div class="card card-pad col-span-2 lg:col-span-1"><p class="text-sm muted">Karar bekleyen</p><p class="font-display num text-2xl font-extrabold" style="color:var(--c-warning)">{{ waiting().length }}</p></div>
         </div>
 
         <div class="table-wrap">
           <table class="table">
-            <thead><tr><th>Tarih</th><th>Açıklama</th><th class="right">Tutar</th><th>Eşleşme</th><th>Karar</th></tr></thead>
+            <thead><tr><th>Tarih</th><th>Kim / açıklama</th><th class="right">Tutar</th><th>Eşleşme</th><th>Karar</th></tr></thead>
             <tbody>
               @for (l of lines(); track l.lineId) {
-                <tr [style.opacity]="l.matchStatus === 3 || l.matchStatus === 4 ? .6 : 1">
+                <tr [style.opacity]="l.matchStatus === 3 || l.matchStatus === 4 || (l.matchStatus === 5 && !d(l).force) ? .6 : 1">
                   <td class="whitespace-nowrap">{{ l.transactionDate | trDate }}</td>
-                  <td class="max-w-xs"><p class="truncate font-semibold">{{ l.counterpartyName ?? '—' }}</p><p class="text-xs muted truncate">{{ l.description }}</p></td>
+                  <td class="max-w-xs"><p class="truncate font-semibold">{{ l.counterpartyName ?? '—' }}</p><p class="text-xs muted truncate" [title]="l.description">{{ l.description }}</p></td>
                   <td class="right num font-bold whitespace-nowrap" [style.color]="l.direction === 1 ? 'var(--c-success)' : 'var(--c-danger)'">{{ l.direction === 1 ? '+' : '−' }}{{ l.amountMinorUnits | money }}</td>
                   <td>
-                    @if (l.matchStatus === 3) { <span class="chip chip-success">İşlendi</span> }
+                    @if (l.matchStatus === 3) { <span class="chip chip-success">İşlendi{{ l.suggestedUnitLabel ? ' · ' + l.suggestedUnitLabel : '' }}</span> }
                     @else if (l.matchStatus === 4) { <span class="chip">Yok sayıldı</span> }
+                    @else if (l.matchStatus === 5) { <span class="chip chip-info" title="Bu para elle ya da aktarımla zaten kaydedilmiş">Zaten kayıtlı{{ l.suggestedUnitLabel ? ' · ' + l.suggestedUnitLabel : '' }}</span> }
                     @else if (l.matchedNoticeId) { <span class="chip chip-info">Bildirimle eşleşti</span> }
                     @else if (l.suggestedUnitLabel || l.suggestedExpenseCategory) { <span class="chip" [class.chip-success]="l.matchScore >= 85" [class.chip-warning]="l.matchScore < 85">{{ l.suggestedUnitLabel ?? l.suggestedExpenseCategory }} · {{ l.matchScore }}</span> }
                     @else { <span class="chip chip-danger">Eşleşmedi</span> }
                   </td>
                   <td class="min-w-56">
-                    @if (l.matchStatus !== 3 && l.matchStatus !== 4) {
-                      <div class="row gap-2">
+                    @if (l.matchStatus === 5) {
+                      <label class="check text-xs" title="Bu satırı yine de yeni bir ödeme ya da gider olarak kaydet"><input type="checkbox" [(ngModel)]="d(l).force" (ngModelChange)="forceTick.set(forceTick() + 1)" />Yine de işle</label>
+                    }
+                    @if (l.matchStatus === 1 || l.matchStatus === 2 || (l.matchStatus === 5 && d(l).force)) {
+                      <div class="row gap-2" [class.mt-2]="l.matchStatus === 5">
                         @if (l.direction === 1) {
                           <select class="select !min-h-9 text-sm flex-1" [(ngModel)]="d(l).unitId" [disabled]="d(l).ignore" aria-label="Daire">
                             <option value="">Daire seçin</option>@for (u of units(); track u.id) { <option [value]="u.id">{{ u.blockName }} / {{ u.unitNumber }}</option> }</select>
                         } @else {
                           <select class="select !min-h-9 text-sm flex-1" [(ngModel)]="d(l).category" [disabled]="d(l).ignore" aria-label="Gider kategorisi">
-                            <option value="">Kategori seçin</option>@for (c of categories; track c) { <option>{{ c }}</option> }</select>
+                            <option value="">Kategori seçin</option>
+                            @if (l.suggestedExpenseCategory && !categories.includes(l.suggestedExpenseCategory)) { <option>{{ l.suggestedExpenseCategory }}</option> }
+                            @for (c of categories; track c) { <option>{{ c }}</option> }</select>
                         }
-                        <label class="check text-xs" title="Bir dahaki sefere bu karşı tarafı aynı şekilde eşleştir"><input type="checkbox" [(ngModel)]="d(l).rule" [disabled]="d(l).ignore" />Hatırla</label>
-                        <label class="check text-xs"><input type="checkbox" [(ngModel)]="d(l).ignore" />Atla</label>
+                        @if (l.counterpartyName) {
+                          <label class="check text-xs" [title]="'Bir dahaki sefere ' + l.counterpartyName + ' aynı şekilde eşleşsin'"><input type="checkbox" [(ngModel)]="d(l).rule" [disabled]="d(l).ignore" />Hatırla</label>
+                        }
+                        @if (l.matchStatus !== 5) { <label class="check text-xs"><input type="checkbox" [(ngModel)]="d(l).ignore" />Atla</label> }
                       </div>
                     }
                   </td>
@@ -71,9 +89,9 @@ const EXPENSE_CATEGORIES = ['Elektrik', 'Su', 'Doğalgaz', 'Temizlik', 'Güvenli
             </tbody>
           </table>
         </div>
-        @if (waiting().length > 0) {
+        @if (waiting().length > 0 || forced().length > 0) {
           <div class="card card-pad row sticky bottom-20 lg:bottom-4">
-            <p class="flex-1 text-sm">Seçtiğiniz satırlar tahsilat ya da gider olarak işlenir; havale bildirimi eşleşenler bildirimi onaylar.</p>
+            <p class="flex-1 text-sm">Seçtiğiniz satırlar tahsilat ya da gider olarak işlenir; havale bildirimi eşleşenler bildirimi onaylar. "Hatırla" işaretli karşı taraflar bir dahaki ekstrede kendiliğinden eşleşir.</p>
             <button class="btn btn-primary" (click)="apply()" [disabled]="busy()"><svg lucideIcon="check"></svg>Kararları uygula</button>
           </div>
         }
@@ -91,24 +109,40 @@ export class StatementsPage {
   readonly result = signal<StatementImport | null>(null);
   readonly lines = signal<StatementLine[]>([]);
   readonly busy = signal(false);
+  readonly accountId = signal('');
+  readonly lastDate = signal<string | null>(null);
+  readonly notBefore = signal('');
+  readonly forceTick = signal(0);
   private decisions = new Map<string, Decision>();
-  accountId = '';
 
   readonly bankAccounts = computed(() => this.accounts().filter(a => a.accountType === 2 && a.isActive));
   readonly units = computed(() => (this.structure()?.blocks ?? []).flatMap(b => b.units));
   readonly waiting = computed(() => this.lines().filter(l => l.matchStatus === BankLineMatchStatus.Unmatched || l.matchStatus === BankLineMatchStatus.Suggested));
+  readonly recorded = computed(() => this.lines().filter(l => l.matchStatus === BankLineMatchStatus.AlreadyRecorded));
+  readonly forced = computed(() => { this.forceTick(); return this.recorded().filter(l => this.d(l).force); });
 
   constructor() {
     effect(() => {
       if (!this.session.propertyId()) return;
-      this.api.accounts().subscribe(a => { this.accounts.set(a); this.accountId ||= this.bankAccounts()[0]?.id ?? ''; });
+      this.api.accounts().subscribe(a => { this.accounts.set(a); if (!this.accountId()) this.accountId.set(this.bankAccounts()[0]?.id ?? ''); });
       this.api.structure().subscribe(s => this.structure.set(s));
+    });
+    effect(() => {
+      const id = this.accountId();
+      this.lastDate.set(null); this.notBefore.set('');
+      if (!id) return;
+      this.api.statementStatus(id).subscribe({ next: s => { this.lastDate.set(s.lastStatementDate ?? null); this.notBefore.set(s.lastStatementDate ?? ''); }, error: () => {} });
     });
   }
 
   d(l: StatementLine): Decision {
     let x = this.decisions.get(l.lineId);
-    if (!x) { x = { unitId: l.suggestedUnitId ?? '', category: l.suggestedExpenseCategory ?? '', ignore: false, rule: false }; this.decisions.set(l.lineId, x); }
+    if (!x) {
+      // An expense line with a named biller is remembered by default: next month's bill is recorded by itself.
+      x = { unitId: l.suggestedUnitId ?? '', category: l.suggestedExpenseCategory ?? '', ignore: false, force: false,
+        rule: l.direction === BankLineDirection.Out && !!l.counterpartyName };
+      this.decisions.set(l.lineId, x);
+    }
     return x;
   }
 
@@ -116,20 +150,26 @@ export class StatementsPage {
     const file = input.files?.[0]; input.value = '';
     if (!file) return;
     this.busy.set(true);
-    this.api.uploadStatement(this.accountId, file).subscribe({
-      next: r => { this.busy.set(false); this.decisions.clear(); this.result.set(r); this.lines.set(r.lines); this.toast.success(`${r.newLines} satır okundu, ${r.autoApplied} satır kendiliğinden işlendi.`); },
+    this.api.uploadStatement(this.accountId(), file, this.notBefore() || null).subscribe({
+      next: r => {
+        this.busy.set(false); this.decisions.clear(); this.result.set(r); this.lines.set(r.lines);
+        const last = r.lines.reduce((m, l) => l.transactionDate > m ? l.transactionDate : m, this.lastDate() ?? '');
+        if (last) { this.lastDate.set(last); this.notBefore.set(last); }
+        this.toast.success(`${r.newLines} satır okundu, ${r.autoApplied} satır kendiliğinden işlendi${r.alreadyRecorded ? `, ${r.alreadyRecorded} satır zaten kayıtlı` : ''}.`);
+      },
       error: e => { this.busy.set(false); this.toast.error(errorText(e, 'Ekstre okunamadı. Bankanızın Excel ya da CSV çıktısını deneyin.')); }
     });
   }
 
   apply(): void {
-    const decisions = this.waiting().map(l => { const x = this.d(l); return { lineId: l.lineId, targetUnitId: l.direction === BankLineDirection.In && x.unitId ? x.unitId : null,
-      expenseCategory: l.direction === BankLineDirection.Out && x.category ? x.category : null, ignore: x.ignore, saveAsRule: x.rule }; })
+    const pick = [...this.waiting(), ...this.recorded().filter(l => this.d(l).force)];
+    const decisions = pick.map(l => { const x = this.d(l); return { lineId: l.lineId, targetUnitId: l.direction === BankLineDirection.In && x.unitId ? x.unitId : null,
+      expenseCategory: l.direction === BankLineDirection.Out && x.category ? x.category : null, ignore: x.ignore, saveAsRule: x.rule, force: x.force }; })
       .filter(x => x.ignore || x.targetUnitId || x.expenseCategory);
     if (decisions.length === 0) { this.toast.info('Önce satırlar için daire ya da kategori seçin.'); return; }
     this.busy.set(true);
     this.api.applyStatement(this.result()!.importId, decisions).subscribe({
-      next: r => { this.busy.set(false); this.toast.success(`${r.payments} tahsilat, ${r.expenses} gider işlendi; ${r.linkedToNotices} bildirim onaylandı.`);
+      next: r => { this.busy.set(false); this.toast.success(`${r.payments} tahsilat, ${r.expenses} gider işlendi; ${r.linkedToNotices} bildirim onaylandı${r.rulesSaved ? `, ${r.rulesSaved} karşı taraf hatırlanacak` : ''}.`);
         this.api.statementLines(this.result()!.importId).subscribe(l => this.lines.set(l)); },
       error: e => { this.busy.set(false); this.toast.error(errorText(e)); }
     });
