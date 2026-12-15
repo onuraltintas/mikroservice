@@ -192,6 +192,45 @@ test('institution panel: switched-off student portal and files, teacher homework
     assert.equal((await call(`${ws}/finance/fee-agreements`, teacher)).status, 404);
     assert.equal((await call(`${ws}/finance/summary`, owner)).status, 200);
 
+    // 15.12.2026 (an art and music academy): birth date, trial students and one-time fees.
+    const withoutFeeBefore = (await (await call(`${ws}/setup`, owner)).json()).counts.withoutFee;
+    const trialId = randomUUID();
+    assert.equal((await call(`${ws}/students`, owner, 'POST', { id: trialId, displayName: 'TEST Deneme', email: null, phoneNumber: null,
+      birthDate: '2099-01-01' })).status, 400, 'a birth date in the future is refused');
+    const trialCreated = await call(`${ws}/students`, owner, 'POST', { id: trialId, displayName: 'TEST Deneme', email: null, phoneNumber: null,
+      birthDate: '2018-05-01', isTrial: true });
+    assert.equal(trialCreated.status, 201, await trialCreated.clone().text());
+    assert.deepEqual((({ birthDate, isTrial }) => ({ birthDate, isTrial }))(await trialCreated.json()), { birthDate: '2018-05-01', isTrial: true });
+    assert.equal((await (await call(`${ws}/setup`, owner)).json()).counts.withoutFee, withoutFeeBefore, 'a trial student needs no fee yet');
+    const trials = await (await call(`${ws}/students/search?status=trial`, owner)).json();
+    assert.deepEqual(trials.items.map(item => [item.displayName, item.birthDate, item.isTrial]), [['TEST Deneme', '2018-05-01', true]]);
+    // An older caller that sends neither field keeps both; "kayda çevir" sends isTrial false.
+    assert.equal((await call(`${ws}/students/${trialId}`, owner, 'PUT', { displayName: 'TEST Deneme', email: null, phoneNumber: null, isActive: true })).status, 200);
+    const enrolled = await call(`${ws}/students/${trialId}`, owner, 'PUT', { displayName: 'TEST Deneme', email: null, phoneNumber: null,
+      isActive: true, isTrial: false });
+    assert.deepEqual((({ birthDate, isTrial }) => ({ birthDate, isTrial }))(await enrolled.json()), { birthDate: '2018-05-01', isTrial: false });
+    assert.equal((await (await call(`${ws}/setup`, owner)).json()).counts.withoutFee, withoutFeeBefore + 1);
+    const cleared = await call(`${ws}/students/${trialId}`, owner, 'PUT', { displayName: 'TEST Deneme', email: null, phoneNumber: null,
+      isActive: true, clearBirthDate: true });
+    assert.equal((await cleared.json()).birthDate, null);
+    // A one-time fee sits beside the course's monthly fee; a second main agreement is still refused.
+    const agreementBody = (model, amount) => ({ id: randomUUID(), studentId: trialId, courseId, model, amount, billingUnit: null,
+      packageSessions: null, packageExpiresAt: null });
+    assert.equal((await call(`${ws}/finance/fee-agreements`, owner, 'POST', agreementBody(2, 1500))).status, 201);
+    const oneTime = agreementBody(5, 750);
+    const oneTimeCreated = await call(`${ws}/finance/fee-agreements`, owner, 'POST', oneTime);
+    assert.equal(oneTimeCreated.status, 201, await oneTimeCreated.clone().text());
+    assert.equal((await oneTimeCreated.json()).model, 'OneTime');
+    assert.equal((await call(`${ws}/finance/fee-agreements`, owner, 'POST', agreementBody(5, 300))).status, 201, 'several one-time fees');
+    assert.equal((await call(`${ws}/finance/fee-agreements`, owner, 'POST', agreementBody(1, 9000))).status, 409);
+    assert.equal((await call(`${ws}/finance/fee-agreements/${oneTime.id}/installments`, owner, 'POST', { id: randomUUID(),
+      label: 'TEST Kostüm', amount: 800, dueOn: dayAhead(5) })).status, 409, 'more than the fee');
+    assert.equal((await call(`${ws}/finance/fee-agreements/${oneTime.id}/installments`, owner, 'POST', { id: randomUUID(),
+      label: 'TEST Kostüm', amount: 750, dueOn: dayAhead(5) })).status, 201);
+    assert.equal((await call(`${ws}/finance/fee-agreements/${oneTime.id}/close`, owner, 'POST')).status, 200);
+    // The counts further down are about the two group students.
+    assert.equal((await call(`${ws}/students/${trialId}`, owner, 'PUT', { displayName: 'TEST Deneme', email: null, phoneNumber: null, isActive: false })).status, 200);
+
     // The teacher gives homework and marks it in class.
     const assignmentId = randomUUID();
     const dueAt = new Date(Date.now() + 2 * 86400000).toISOString();
@@ -355,7 +394,8 @@ test('institution panel: switched-off student portal and files, teacher homework
     assert.equal((await search('q=TEST%20Veli')).items[0].displayName, 'TEST Mehmet', 'guardian names are searched too');
     assert.equal((await search(`groupId=${groupId}&take=1&sort=-name`)).items[0].displayName, 'TEST Mehmet');
     assert.equal((await search(`groupId=${groupId}&take=1&skip=1&sort=-name`)).items[0].displayName, 'TEST Ayşe');
-    assert.equal((await search('status=archived')).total, 0);
+    assert.equal((await search('status=archived')).total, 1, 'TEST Deneme, archived after the one-time fee checks');
+    assert.equal((await search('status=trial')).total, 0);
     const teacherView = await search('', teacher);
     assert.equal(teacherView.total, 2);
     assert.equal(teacherView.items[0].email, null);
@@ -382,7 +422,7 @@ test('institution panel: switched-off student portal and files, teacher homework
     assert.equal((await blocked.json()).code, 'Auth.MfaRequired');
     const students = await call(`${adminBase}/support/students`, admin);
     assert.equal(students.status, 200, 'no grant is needed');
-    assert.equal((await students.json()).length, 2);
+    assert.equal((await students.json()).length, 3, 'the two group students and the archived TEST Deneme');
 
     mfaMode = 'mutations';
     assert.equal((await call(`${adminBase}/support/finance`, adminWithoutMfa)).status, 200, 'looking needs no second factor in "changes only"');

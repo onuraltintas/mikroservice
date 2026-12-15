@@ -9,7 +9,8 @@ const FEE_MODEL_LABELS: Record<string, string> = {
   Term: 'Dönemlik, taksitli',
   MonthlyFixed: 'Aylık sabit',
   PerLesson: 'Ders ya da saat başı',
-  LessonPackage: 'Ders paketi'
+  LessonPackage: 'Ders paketi',
+  OneTime: 'Tek seferlik'
 };
 const PACKAGE_MOVEMENT_LABELS: Record<string, string> = {
   Granted: 'Paket tanımlandı',

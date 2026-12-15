@@ -35,8 +35,9 @@ public static class SetupEndpoints
             var students = await activeStudents.CountAsync(ct);
             var unplaced = await activeStudents.CountAsync(student => student.OneToOneTeacherUserId == null
                 && !db.Enrollments.Any(enrollment => enrollment.StudentId == student.Id && enrollment.Status == EnrollmentStatus.Active), ct);
-            var withoutFee = await activeStudents.CountAsync(student => !db.FeeAgreements.Any(agreement => agreement.StudentId == student.Id
-                && agreement.WorkspaceId == workspaceId && agreement.IsActive), ct);
+            // A trial student needs no agreement yet, and a one-time fee is not the course's fee (15.12.2026).
+            var withoutFee = await activeStudents.CountAsync(student => !student.IsTrial && !db.FeeAgreements.Any(agreement => agreement.StudentId == student.Id
+                && agreement.WorkspaceId == workspaceId && agreement.IsActive && agreement.Model != FeeModel.OneTime), ct);
             var futureLessons = await db.LessonSessions.CountAsync(lesson => lesson.WorkspaceId == workspaceId
                 && lesson.Status == LessonSessionStatus.Scheduled && lesson.StartsAt > now, ct);
             var consent = await db.EmailSettings.AsNoTracking().Where(item => item.WorkspaceId == workspaceId)

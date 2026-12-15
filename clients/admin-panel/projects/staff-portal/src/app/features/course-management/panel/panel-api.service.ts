@@ -19,7 +19,7 @@ export interface BulkTeacherInvitationResult {
 /** Setup guide (20.11.2026): each step's state, read from the data on the server. */
 export type SetupStepId = 'profile' | 'teachers' | 'rooms' | 'courses' | 'students' | 'fees' | 'schedule' | 'emails';
 export interface PanelSetup {
-  name: string; institutionCategory: 'School' | 'PrivateCourse' | 'StudyCenter' | 'OnlinePlatform' | null; closed: boolean;
+  name: string; institutionCategory: 'School' | 'PrivateCourse' | 'StudyCenter' | 'OnlinePlatform' | 'ArtsAndSports' | null; closed: boolean;
   steps: { id: SetupStepId; status: 'done' | 'skipped' | 'open' }[];
   counts: { teachers: number; invited: number; rooms: number; courses: number; groups: number; students: number; unplaced: number; withoutFee: number; futureLessons: number };
 }
@@ -37,11 +37,11 @@ export interface PanelOverview {
 export interface PanelStudentRow {
   id: string; displayName: string; email: string | null; phoneNumber: string | null; isActive: boolean; emailsMuted: boolean;
   createdAt: string; createdByMe?: boolean; oneToOneTeacherUserId?: string | null; groups: { id: string; name: string; courseName: string }[]; guardianCount: number;
-  guardianWithoutEmail: boolean; overdueAmount: number | null;
+  guardianWithoutEmail: boolean; overdueAmount: number | null; birthDate?: string | null; isTrial?: boolean;
 }
 export interface PanelStudentPage { total: number; skip: number; take: number; items: PanelStudentRow[]; }
 export interface PanelStudentFilter {
-  q?: string; courseId?: string; groupId?: string; teacherId?: string; status?: 'active' | 'archived' | 'all';
+  q?: string; courseId?: string; groupId?: string; teacherId?: string; status?: 'active' | 'archived' | 'trial' | 'all';
   overdue?: boolean | null; sort?: 'name' | '-name' | 'created' | '-created'; skip?: number; take?: number;
 }
 export interface PanelFeatures { studentPortal: boolean; assignmentAttachments: boolean; }

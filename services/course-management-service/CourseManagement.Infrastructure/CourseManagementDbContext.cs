@@ -59,6 +59,8 @@ public sealed class CourseManagementDbContext(DbContextOptions<CourseManagementD
             entity.Property(student => student.PhoneNumber).HasMaxLength(40);
             entity.Property(student => student.IsActive).HasDefaultValue(true);
             entity.Property(student => student.CreatedByUserId);
+            entity.Property(student => student.BirthDate);
+            entity.Property(student => student.IsTrial).HasDefaultValue(false);
             entity.HasIndex(student => new { student.WorkspaceId, student.CreatedByUserId });
             entity.HasIndex(student => new { student.WorkspaceId, student.OneToOneTeacherUserId });
             entity.HasIndex(student => new { student.WorkspaceId, student.Email }).IsUnique();
@@ -343,8 +345,9 @@ public sealed class CourseManagementDbContext(DbContextOptions<CourseManagementD
             entity.ToTable("FeeAgreements");
             entity.HasKey(agreement => agreement.Id);
             entity.Property(agreement => agreement.Amount).HasPrecision(12, 2);
+            // One main agreement per student and course; one-time fees (Model 5) sit beside it (15.12.2026).
             entity.HasIndex(agreement => new { agreement.WorkspaceId, agreement.StudentId, agreement.CourseId })
-                .IsUnique().HasFilter("\"IsActive\" = TRUE");
+                .IsUnique().HasFilter("\"IsActive\" = TRUE AND \"Model\" <> 5");
             entity.HasIndex(agreement => new { agreement.WorkspaceId, agreement.StudentId, agreement.Model, agreement.IsActive });
             entity.HasOne<Workspace>().WithMany().HasForeignKey(agreement => agreement.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<StudentRecord>().WithMany().HasForeignKey(agreement => agreement.StudentId).OnDelete(DeleteBehavior.Restrict);

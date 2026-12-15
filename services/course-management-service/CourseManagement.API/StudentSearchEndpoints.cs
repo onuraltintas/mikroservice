@@ -22,7 +22,7 @@ public static class StudentSearchEndpoints
             var teacher = !owner && await db.Memberships.AnyAsync(item => item.WorkspaceId == workspaceId && item.UserId == userId
                 && item.IsActive && item.Role == WorkspaceRole.Teacher, ct);
             if (!owner && !teacher) return Results.NotFound();
-            if (skip is < 0 || take is < 1 or > 100 || status is not (null or "active" or "archived" or "all")
+            if (skip is < 0 || take is < 1 or > 100 || status is not (null or "active" or "archived" or "all" or "trial")
                 || sort is not (null or "name" or "-name" or "created" or "-created"))
                 return Results.BadRequest(new { code = "Student.InvalidSearch" });
 
@@ -31,6 +31,8 @@ public static class StudentSearchEndpoints
             {
                 "active" => students.Where(item => item.IsActive),
                 "archived" => students.Where(item => !item.IsActive),
+                // Active students on trial (15.12.2026).
+                "trial" => students.Where(item => item.IsActive && item.IsTrial),
                 _ => students
             };
             if (teacher)
@@ -84,7 +86,7 @@ public static class StudentSearchEndpoints
             var rows = await students.Skip(skip ?? 0).Take(take ?? 25).Select(item => new
             {
                 item.Id, item.DisplayName, item.Email, item.PhoneNumber, item.IsActive, item.EmailsMuted, item.CreatedAt, item.OneToOneTeacherUserId,
-                item.CreatedByUserId,
+                item.CreatedByUserId, item.BirthDate, item.IsTrial,
                 groups = (from enrollment in db.Enrollments
                     join courseGroup in db.Groups on enrollment.GroupId equals courseGroup.Id
                     join courseItem in db.Courses on courseGroup.CourseId equals courseItem.Id
@@ -105,6 +107,7 @@ public static class StudentSearchEndpoints
                     phoneNumber = teacher && row.CreatedByUserId != userId ? null : row.PhoneNumber,
                     createdByMe = row.CreatedByUserId == userId,
                     row.IsActive, row.EmailsMuted, row.CreatedAt, row.OneToOneTeacherUserId, row.groups, row.guardianCount, row.guardianWithoutEmail,
+                    row.BirthDate, row.IsTrial,
                     overdueAmount = owner ? debts.GetValueOrDefault(row.Id) : (decimal?)null
                 })
             });

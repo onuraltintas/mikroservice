@@ -37,6 +37,16 @@ public sealed class SetupGuideTests
     }
 
     [Fact]
+    public void An_art_music_or_sports_academy_is_a_kind_of_its_own()
+    {
+        // 15.12.2026: the first real institution is an art and music academy; the value 5 is stored as it is (int column).
+        var workspace = Workspace.Create(Guid.NewGuid(), Guid.NewGuid(), "TEST", WorkspaceType.Institution);
+        workspace.UpdateProfile("TEST Sanat Akademisi", InstitutionCategory.ArtsAndSports);
+        Assert.Equal(InstitutionCategory.ArtsAndSports, workspace.InstitutionCategory);
+        Assert.Equal(5, (int)workspace.InstitutionCategory!);
+    }
+
+    [Fact]
     public void A_group_is_renamed_and_handed_to_another_teacher()
     {
         var group = CourseGroup.Create(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "8-A", DateTimeOffset.UtcNow);

@@ -1,12 +1,13 @@
 import { Component, EventEmitter, OnInit, Output, computed, inject, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { CourseManagementService } from '../../course-management.service';
+import { CourseManagementService, StudentCsvImportCommit } from '../../course-management.service';
 import { CoursePanelApi, PanelEmailSettings, PanelStudentRow, SetupStepId } from '../panel-api.service';
 import { CoursePanelState, PanelSection, formatMoney, fullRoomNotice, problemText } from '../panel-state';
 import { FEE_MODELS, createFeeAgreementWithInstallments } from '../fee-agreements';
-import { STUDENT_TEMPLATE, studentFileText } from './students.component';
-import { EXCEL_ACCEPT, saveXlsx } from '../../../../../../../../src/app/shared/spreadsheet';
+import { INSTITUTION_KINDS, capacitiesFor, courseIdeasFor, groupIdeasFor } from '../institution-kinds';
+import { StudentImportComponent, studentImportCommitSummary } from './student-import.component';
+import { TeacherBulkInviteComponent } from './teacher-bulk-invite.component';
 
 type StepId = SetupStepId | 'summary';
 const STEPS: { id: StepId; title: string; question: string }[] = [
@@ -20,26 +21,12 @@ const STEPS: { id: StepId; title: string; question: string }[] = [
   { id: 'emails', title: 'Veli bildirimleri', question: 'Velilere hangi e-postalar gitsin?' },
   { id: 'summary', title: 'Özet', question: 'Kurulumunuz ne durumda?' }
 ];
-const KINDS = [
-  { value: 2, label: 'Kurs / dershane', hint: 'LGS, YKS, dil ve benzeri kurslar', key: 'PrivateCourse' },
-  { value: 3, label: 'Etüt merkezi', hint: 'Etüt, ödev ve okul destek dersleri', key: 'StudyCenter' },
-  { value: 1, label: 'Okul', hint: 'Okul bünyesindeki kurslar', key: 'School' },
-  { value: 4, label: 'Çevrim içi', hint: 'Dersler internetten yapılıyor', key: 'OnlinePlatform' }
-] as const;
-const COURSE_IDEAS: Record<number, { name: string; subject: string }[]> = {
-  2: [{ name: 'LGS Matematik', subject: 'Matematik' }, { name: 'LGS Fen Bilimleri', subject: 'Fen Bilimleri' }, { name: 'LGS Türkçe', subject: 'Türkçe' },
-    { name: 'YKS Matematik', subject: 'Matematik' }, { name: 'YKS Türkçe', subject: 'Türkçe' }, { name: 'İngilizce', subject: 'İngilizce' }],
-  3: [{ name: 'Ödev etüdü', subject: 'Etüt' }, { name: 'Matematik etüdü', subject: 'Matematik' }, { name: 'Okuma etüdü', subject: 'Türkçe' },
-    { name: 'Fen etüdü', subject: 'Fen Bilimleri' }],
-  1: [{ name: 'Destekleme ve yetiştirme', subject: 'Genel' }, { name: 'Matematik kursu', subject: 'Matematik' }, { name: 'İngilizce kursu', subject: 'İngilizce' }],
-  4: [{ name: 'Canlı Matematik', subject: 'Matematik' }, { name: 'Canlı İngilizce', subject: 'İngilizce' }, { name: 'Birebir özel ders', subject: 'Özel ders' }]
-};
-const GROUP_IDEAS = ['5-A', '6-A', '7-A', '8-A', '8-B', '9-A', '10-A', '11-A', '12-A', 'Hafta içi', 'Hafta sonu', 'Mezun'];
-const CAPACITIES = [6, 8, 10, 12, 16, 20, 25, 30];
+// The kinds and their suggestions live in ../institution-kinds.ts (15.12.2026: "Sanat, müzik ve spor" added).
+const KINDS = INSTITUTION_KINDS;
 const AMOUNTS = [500, 1000, 1500, 2000, 2500, 3000, 4000, 5000];
 const DAYS = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
 const TIMES = ['09:00', '10:00', '11:00', '13:00', '14:00', '15:00', '16:00', '17:00', '18:00', '19:00', '20:00'];
-const DURATIONS = [{ value: 40, label: '40 dk' }, { value: 45, label: '45 dk' }, { value: 60, label: '1 saat' }, { value: 90, label: '1,5 saat' }, { value: 120, label: '2 saat' }];
+const DURATIONS = [{ value: 30, label: '30 dk' }, { value: 40, label: '40 dk' }, { value: 45, label: '45 dk' }, { value: 60, label: '1 saat' }, { value: 90, label: '1,5 saat' }, { value: 120, label: '2 saat' }];
 const EMAIL_KINDS = [
   { kind: 'Absence', value: 1, label: 'Devamsızlık', hint: 'Öğrenci "gelmedi" işaretlenince' },
   { kind: 'HomeworkNotDone', value: 2, label: 'Yapılmayan ödev', hint: 'Ödev "yapmadı" ya da "eksik" işaretlenince' },
@@ -50,7 +37,7 @@ const EMAIL_KINDS = [
   { kind: 'PaymentReceived', value: 7, label: 'Ödeme alındı', hint: 'Ödeme kaydedilince' }
 ];
 
-interface FeePlan { model: number; amount: number | null; count: number; firstDue: string; unit: number; sessions: number; expiresOn: string; courseId: string; }
+interface FeePlan { model: number; amount: number | null; count: number; firstDue: string; unit: number; sessions: number; expiresOn: string; courseId: string; description: string; }
 interface SchedulePlan { days: boolean[]; time: string; duration: number; roomId: string; endsOn: string; }
 
 /**
@@ -61,7 +48,7 @@ interface SchedulePlan { days: boolean[]; time: string; duration: number; roomId
 @Component({
   selector: 'course-setup-wizard',
   standalone: true,
-  imports: [FormsModule, NgTemplateOutlet],
+  imports: [FormsModule, NgTemplateOutlet, TeacherBulkInviteComponent, StudentImportComponent],
   styleUrl: '../panel.scss',
   styles: `
     .wizard { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 24px; align-items: start; }
@@ -157,6 +144,8 @@ interface SchedulePlan { days: boolean[]; time: string; duration: number; roomId
                 <label class="field">E-posta adresi<input name="temail" type="email" [(ngModel)]="teacherEmail" maxlength="320" autocomplete="off"></label>
                 <button type="submit" class="btn" [disabled]="busy() || !teacherName.trim() || !teacherEmail.includes('@')">Davet gönder</button>
               </form>
+              <p class="muted" style="margin: 0">Çok öğretmeniniz varsa Excel şablonunu indirip hepsini tek dosyayla davet edin.</p>
+              <course-teacher-bulk-invite (sent)="reload()" />
             }
             <div class="stack" style="gap: 8px">
               @for (teacher of state.teachers(); track teacher.userId) {
@@ -247,7 +236,7 @@ interface SchedulePlan { days: boolean[]; time: string; duration: number; roomId
           }
 
           @case ('students') {
-            <p class="lead">Öğrencileri tek tek ya da Excel'den kaydedilmiş CSV dosyasıyla ekleyin. Sonra her öğrenciyi bir gruba koyun ya da birebir ders alıyorsa öğretmenini seçin.</p>
+            <p class="lead">Öğrencileri tek tek ya da Excel şablonuyla toplu ekleyin. Şablonda grup, öğretmen, veli, doğum tarihi ve deneme sütunları da var; grup ve öğretmen adları burada açtıklarınızla aynı yazılmalı. Sonra grubu olmayan öğrencileri bir gruba koyun ya da birebir öğretmenini seçin.</p>
             <div class="block">
               <h3>Öğrenci ekle</h3>
               <form class="inline" (ngSubmit)="addStudent()">
@@ -256,15 +245,10 @@ interface SchedulePlan { days: boolean[]; time: string; duration: number; roomId
                 <label class="field">Veli telefonu (isteğe bağlı)<input name="gphone" type="tel" [(ngModel)]="guardianPhone" maxlength="40" autocomplete="off"></label>
                 <button type="submit" class="btn" [disabled]="busy() || !studentName.trim()">Ekle</button>
               </form>
-              <div class="file-pick">
-                <input id="setup-csv" class="file-pick__input" type="file" [accept]="excelAccept" (change)="pickCsv($event)">
-                <label for="setup-csv" class="btn-secondary file-pick__button">Excel dosyası seç</label>
-                <button type="button" class="btn-secondary btn-small" (click)="studentTemplate()">Şablon (Excel)</button>
-                <span class="file-pick__name" aria-live="polite">{{ csvMessage() || 'İlk satırda ad, e-posta, telefon başlıkları olmalı.' }}</span>
-              </div>
-              @if (csvReady() > 0) {
-                <div><button type="button" class="btn-secondary" [disabled]="busy()" (click)="commitCsv()">{{ csvReady() }} öğrenciyi ekle</button></div>
-              }
+            </div>
+            <div class="block">
+              <h3>Excel ile toplu ekle</h3>
+              <course-student-import [showCancel]="false" (imported)="onImported($event)" />
             </div>
             @if (students().length) {
               <p class="label">{{ unplacedCount() }} öğrenci yerleştirilmedi. Gruba ya da birebir öğretmenine tıklayın.</p>
@@ -473,10 +457,11 @@ export class SetupWizardComponent implements OnInit {
 
   readonly steps = STEPS;
   readonly kinds = KINDS;
-  readonly models = FEE_MODELS;
+  readonly models = FEE_MODELS.filter(m => m.value !== 5);
   readonly amounts = AMOUNTS;
-  readonly capacities = CAPACITIES;
-  readonly groupIdeas = GROUP_IDEAS;
+  /** Room sizes and group names follow the institution kind (15.12.2026: small rooms and age groups for arts). */
+  get capacities(): number[] { return capacitiesFor(this.profileKind); }
+  get groupIdeas(): string[] { return groupIdeasFor(this.profileKind); }
   readonly days = DAYS;
   readonly times = TIMES;
   readonly durations = DURATIONS;
@@ -491,8 +476,6 @@ export class SetupWizardComponent implements OnInit {
   readonly agreements = signal<{ studentId: string; courseId: string; isActive: boolean }[]>([]);
   readonly plannedGroups = signal<Set<string>>(new Set());
   readonly conflicts = signal<string[]>([]);
-  readonly csvMessage = signal('');
-  readonly csvReady = signal(0);
   readonly index = computed(() => STEPS.findIndex(step => step.id === this.current()));
   readonly stepInfo = computed(() => STEPS[this.index()]);
   readonly progress = computed(() => this.state.setupProgress());
@@ -504,7 +487,6 @@ export class SetupWizardComponent implements OnInit {
   branchName = ''; roomName = ''; roomCapacity: number | null = 12;
   courseName = ''; courseSubject = ''; groupFor = ''; groupName = ''; groupTeacher = '';
   studentName = ''; guardianEmail = ''; guardianPhone = '';
-  private csvText = ''; private csvPreviewId = '';
   readonly fees = new Map<string, FeePlan>();
   readonly plans = new Map<string, SchedulePlan>();
   soloCourse: Record<string, string> = {};
@@ -524,7 +506,7 @@ export class SetupWizardComponent implements OnInit {
     this.current.set(open?.id ?? 'summary');
   }
 
-  private async reload(): Promise<void> {
+  async reload(): Promise<void> {
     const id = this.state.id();
     if (!id) return;
     try {
@@ -633,7 +615,7 @@ export class SetupWizardComponent implements OnInit {
       this.roomName = ''; await this.reload();
     }, 'Derslik eklendi.');
   }
-  courseIdeas() { return COURSE_IDEAS[this.profileKind ?? 2] ?? COURSE_IDEAS[2]; }
+  courseIdeas() { return courseIdeasFor(this.profileKind); }
   hasCourse(name: string): boolean { return this.state.courses().some(course => course.name.toLocaleLowerCase('tr') === name.toLocaleLowerCase('tr')); }
   groupsOf(courseId: string) { return this.state.groups().filter(group => group.courseId === courseId); }
   async addCourse(): Promise<void> {
@@ -670,32 +652,8 @@ export class SetupWizardComponent implements OnInit {
       await this.reload();
     }, 'Öğrenci eklendi. Aşağıdan gruba yerleştirin.');
   }
-  readonly excelAccept = EXCEL_ACCEPT;
-  studentTemplate(): void { saveXlsx(STUDENT_TEMPLATE, 'ogrenci-listesi-sablonu.xlsx', 'Öğrenciler'); }
-  async pickCsv(event: Event): Promise<void> {
-    const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
-    this.csvReady.set(0); this.csvMessage.set(file?.name ?? '');
-    if (!file) return;
-    if (file.size > 1_000_000) { this.csvMessage.set('Dosya en çok 1 MB olabilir.'); return; }
-    try { this.csvText = await studentFileText(file); }
-    catch (error) { this.csvMessage.set(error instanceof Error ? error.message : 'Dosya okunamadı.'); input.value = ''; return; }
-    input.value = '';
-    try {
-      const preview = await this.service.previewStudentCsv(this.state.id(), this.csvText);
-      this.csvPreviewId = preview.previewId;
-      this.csvReady.set(preview.invalidCount ? 0 : preview.readyCount);
-      this.csvMessage.set(preview.invalidCount
-        ? `${preview.invalidCount} satır hatalı; dosyayı düzeltip yeniden seçin (Öğrenciler bölümünde ayrıntı görünür).`
-        : `${file.name}: ${preview.readyCount} eklenecek, ${preview.duplicateCount + preview.importedCount} zaten var.`);
-    } catch (error) { this.csvMessage.set(problemText(error, 'Dosya okunamadı. İlk satırda ad, e-posta, telefon başlıkları olmalı.')); }
-  }
-  async commitCsv(): Promise<void> {
-    await this.act(async () => {
-      const result = await this.service.commitStudentCsv(this.state.id(), this.csvPreviewId, this.csvText);
-      this.csvReady.set(0); this.csvMessage.set(`${result.createdCount} öğrenci eklendi.`);
-      await this.reload();
-    });
+  async onImported(result: StudentCsvImportCommit): Promise<void> {
+    await this.act(() => this.reload(), studentImportCommitSummary(result));
   }
   async toggleGroup(student: PanelStudentRow, groupId: string): Promise<void> {
     let full = 0;
@@ -727,7 +685,7 @@ export class SetupWizardComponent implements OnInit {
   feeOf(key: string): FeePlan {
     let fee = this.fees.get(key);
     if (!fee) {
-      fee = { model: key.startsWith('s:') ? 3 : 2, amount: null, count: 9, firstDue: this.today(), unit: 1, sessions: 8, expiresOn: '', courseId: '' };
+      fee = { model: key.startsWith('s:') ? 3 : 2, amount: null, count: 9, firstDue: this.today(), unit: 1, sessions: 8, expiresOn: '', courseId: '', description: '' };
       this.fees.set(key, fee);
     }
     return fee;

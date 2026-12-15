@@ -33,7 +33,8 @@ test('CSV import skips students already there and stops only on rows with errors
   assert.match(endpoints, /existingPeople\.Contains\(PersonKey\(row\.DisplayName, row\.PhoneNumber\)\)/);
   assert.match(endpoints, /if \(preview\.InvalidCount > 0\)\s*return Results\.BadRequest\(new \{ code = "StudentImport\.ResolveRows"/);
   assert.doesNotMatch(endpoints, /InvalidCount > 0 \|\| (?:current)?[Pp]review\.DuplicateCount > 0/);
-  const students = read(`${panel}/sections/students.component.ts`);
+  // 15.12.2026: the import lives in a component shared by Öğrenciler and the setup guide.
+  const students = read(`${panel}/sections/student-import.component.ts`);
   assert.match(students, /!!csvPreview\(\)\?\.invalidCount/);
   assert.match(read('services/course-management-service/CourseManagement.Application/StudentCsvImportParser.cs'), /Öğrenci adı boş; ad sütununu doldurun\./);
 });

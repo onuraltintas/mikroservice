@@ -4,6 +4,7 @@ import { CourseAssignment, CourseLesson, CourseManagementService } from '../../c
 import { CompletionMark, CoursePanelApi, PanelCompletion } from '../panel-api.service';
 import { CoursePanelState, formatDateTime, formatTime, problemText, readHashQuery, writeHashQuery } from '../panel-state';
 import { PanelConfirm } from '../panel-confirm';
+import { fieldExamples } from '../institution-kinds';
 import { HomeworkFilesComponent } from './homework-files.component';
 import { MakeupCreditsComponent } from './makeup-credits.component';
 
@@ -119,7 +120,7 @@ const HOMEWORK: { value: CompletionMark; key: PanelCompletion['completion']; lab
               </ul>
             }
             <div class="form-grid">
-              <label class="field">Ödev<input name="title" [(ngModel)]="title" maxlength="160" placeholder="Kesirler, sayfa 46–50"></label>
+              <label class="field">Ödev<input name="title" [(ngModel)]="title" maxlength="160" [placeholder]="examples().homework"></label>
               <label class="field">Teslim<input name="due" type="date" [(ngModel)]="dueOn"></label>
             </div>
             <label class="field">Açıklama<textarea name="instructions" [(ngModel)]="instructions" maxlength="4000" placeholder="İsteğe bağlı"></textarea></label>
@@ -146,6 +147,7 @@ const HOMEWORK: { value: CompletionMark; key: PanelCompletion['completion']; lab
 })
 export class AttendanceSectionComponent {
   readonly state = inject(CoursePanelState);
+  readonly examples = computed(() => fieldExamples(this.state.workspace()?.institutionCategory));
   private readonly api = inject(CoursePanelApi);
   private readonly service = inject(CourseManagementService);
   readonly attendance = ATTENDANCE;
