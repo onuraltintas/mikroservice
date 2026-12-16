@@ -1,0 +1,13 @@
+# Public addresses of production. Mounted only by docker-compose.observability.production.yml,
+# so a development stack never probes the live sites.
+- targets:
+    - https://eduivme.com/
+    - https://admin.eduivme.com/dashboard
+    - https://ogretmen.eduivme.com/staff/
+    - https://kurum.eduivme.com/staff/
+    - https://maxogren.eduivme.com/
+    - https://maxkoc.com/
+    - https://veli.maxkoc.com/coaching-portal/parent
+    - https://maxkampus.com/
+    - https://masterhizliokuma.com/
+    - https://onalsitetakip.com/

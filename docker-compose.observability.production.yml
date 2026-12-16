@@ -1,0 +1,25 @@
+# Production-only monitoring: public sites, TLS expiry and host resources.
+# Include after docker-compose.observability.yml.
+services:
+  prometheus:
+    volumes:
+      - ./monitoring/prometheus/targets:/etc/prometheus/targets:ro
+
+  # CPU and memory come from the kernel's own /proc view, and disk usage from one small
+  # bind mount on the host file system. The host root and the Docker socket stay unmounted.
+  node-exporter:
+    image: quay.io/prometheus/node-exporter:v1.9.1
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    command:
+      - --collector.disable-defaults
+      - --collector.cpu
+      - --collector.meminfo
+      - --collector.loadavg
+      - --collector.filesystem
+    volumes:
+      - ./monitoring/prometheus/targets:/host-disk:ro
+    networks:
+      - edu-network

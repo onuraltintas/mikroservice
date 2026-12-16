@@ -2,7 +2,7 @@ groups:
   - name: eduplatform-availability
     rules:
       - alert: EduPlatformTelemetryTargetDown
-        expr: up{job=~"eduplatform-otel|rabbitmq|postgres|redis"} == 0
+        expr: up{job=~"eduplatform-otel|rabbitmq|postgres|redis|node"} == 0
         for: 2m
         labels:
           severity: warning
@@ -27,34 +27,116 @@ groups:
           summary: "Servis hazır değil: {{ $labels.service }}"
           description: "{{ $labels.instance }} iki dakikadır başarısız. Servisin ve veritabanı gibi bağımlılıklarının durumunu kontrol edin."
 
+      - alert: EduPlatformSiteDown
+        expr: probe_success{job="eduplatform-sites"} == 0
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Site açılmıyor: {{ $labels.site }}"
+          description: "{{ $labels.instance }} üç dakikadır açılmıyor veya hata döndürüyor."
+
+      - alert: EduPlatformCertificateExpiring
+        expr: probe_ssl_earliest_cert_expiry{job="eduplatform-sites"} - time() < 14 * 86400
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "SSL sertifikası yenilenmemiş: {{ $labels.site }}"
+          description: "Sertifikanın bitmesine kalan süre: {{ $value | humanizeDuration }}. Otomatik yenilemeyi kontrol edin."
+
+      - alert: EduPlatformDatabaseDown
+        expr: pg_up{job="postgres"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "PostgreSQL'e ulaşılamıyor"
+          description: "Veritabanı iki dakikadır bağlantı kabul etmiyor. Tüm servisler etkilenir."
+
+      - alert: EduPlatformRedisDown
+        expr: redis_up{job="redis"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Redis'e ulaşılamıyor"
+          description: "Redis iki dakikadır bağlantı kabul etmiyor. Önbellek ve istek sınırları etkilenir."
+
+  - name: eduplatform-host
+    rules:
+      - alert: EduPlatformDiskSpaceLow
+        expr: |
+          node_filesystem_avail_bytes{job="node", mountpoint="/host-disk"}
+          / node_filesystem_size_bytes{job="node", mountpoint="/host-disk"} < 0.15
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Sunucuda disk doluyor"
+          description: "Boş disk alanı: {{ $value | humanizePercentage }}. Eski Docker imajlarını ve yedekleri kontrol edin."
+
+      - alert: EduPlatformDiskSpaceCritical
+        expr: |
+          node_filesystem_avail_bytes{job="node", mountpoint="/host-disk"}
+          / node_filesystem_size_bytes{job="node", mountpoint="/host-disk"} < 0.05
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Sunucuda disk bitmek üzere"
+          description: "Boş disk alanı: {{ $value | humanizePercentage }}. Dolarsa veritabanı yazamaz."
+
+      - alert: EduPlatformMemoryLow
+        expr: node_memory_MemAvailable_bytes{job="node"} / node_memory_MemTotal_bytes{job="node"} < 0.10
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Sunucuda bellek azaldı"
+          description: "Kullanılabilir RAM: {{ $value | humanizePercentage }}."
+
+      - alert: EduPlatformCpuHigh
+        expr: 1 - avg by (instance) (rate(node_cpu_seconds_total{job="node", mode="idle"}[5m])) > 0.90
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Sunucuda işlemci yükü yüksek"
+          description: "CPU kullanımı 15 dakikadır %90'ın üzerinde. Şu an: {{ $value | humanizePercentage }}."
+
   - name: eduplatform-application
     rules:
       - alert: EduPlatformHighServerErrorRate
         expr: |
           (
-            sum(rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[5m]))
+            sum by (service_name) (rate(http_server_request_duration_seconds_count{http_response_status_code=~"5..", http_route!~"/health.*"}[5m]))
             /
-            clamp_min(sum(rate(http_server_request_duration_seconds_count[5m])), 1)
+            clamp_min(sum by (service_name) (rate(http_server_request_duration_seconds_count{http_route!~"/health.*"}[5m])), 1)
           ) > 0.01
         for: 5m
         labels:
           severity: critical
         annotations:
-          summary: "Sunucu hataları (5xx) %1'i aştı"
+          summary: "Sunucu hataları (5xx) arttı: {{ $labels.service_name }}"
           description: "Son beş dakikadaki hata oranı: {{ $value | humanizePercentage }}."
 
       - alert: EduPlatformHighRequestLatency
         expr: |
+          # Long-lived hub connections and AI completions are slow by design. The traffic
+          # floor keeps a single slow request on a quiet service from raising an alert.
           histogram_quantile(
             0.95,
-            sum by (le) (rate(http_server_request_duration_seconds_bucket[5m]))
-          ) > 0.5
+            sum by (service_name, le) (rate(http_server_request_duration_seconds_bucket{service_name!="EduPlatform.Ai", http_route!~"/hubs/.*|/health.*"}[5m]))
+          ) > 2
+          and
+          sum by (service_name) (rate(http_server_request_duration_seconds_count{http_route!~"/hubs/.*|/health.*"}[5m])) > 0.1
         for: 10m
         labels:
           severity: warning
         annotations:
-          summary: "Yanıt süresi (p95) 500 ms'yi aştı"
-          description: "Son beş dakikanın p95 yanıt süresi: {{ $value | humanizeDuration }}."
+          summary: "Servis yavaşladı: {{ $labels.service_name }}"
+          description: "İsteklerin en yavaş %5'i {{ $value | humanizeDuration }} veya daha uzun sürüyor."
 
       - alert: EduPlatformAuthAbuseSpike
         expr: sum(rate(http_server_request_duration_seconds_count{http_response_status_code=~"401|429"}[5m])) > 5

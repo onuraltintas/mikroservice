@@ -30,6 +30,29 @@ scrape_configs:
     static_configs:
       - targets: [redis-exporter:9121]
 
+  # Target files exist only where docker-compose.observability.production.yml mounts them.
+  - job_name: node
+    file_sd_configs:
+      - files: [/etc/prometheus/targets/node.yml]
+
+  - job_name: eduplatform-sites
+    metrics_path: /probe
+    scrape_interval: 1m
+    params:
+      module: [http_2xx]
+    file_sd_configs:
+      - files: [/etc/prometheus/targets/sites.yml]
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - source_labels: [__param_target]
+        regex: https?://([^:/]+).*
+        target_label: site
+      - target_label: __address__
+        replacement: blackbox-exporter:9115
+
   # Health is probed as availability, not mixed into application latency
   # histograms. The blackbox exporter keeps readiness failures visible even
   # when an application has not emitted any telemetry yet.

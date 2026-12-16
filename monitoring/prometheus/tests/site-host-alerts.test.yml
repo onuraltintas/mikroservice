@@ -1,0 +1,134 @@
+rule_files:
+  - ../rules/eduplatform.yml
+
+evaluation_interval: 15s
+
+tests:
+  # One site goes down; a certificate with 30 days left stays quiet and one with 10 days left warns.
+  - interval: 1m
+    input_series:
+      - series: 'probe_success{job="eduplatform-sites", site="maxkoc.com", instance="https://maxkoc.com/"}'
+        values: '1x4 0x100'
+      - series: 'probe_success{job="eduplatform-sites", site="eduivme.com", instance="https://eduivme.com/"}'
+        values: '1x104'
+      - series: 'probe_ssl_earliest_cert_expiry{job="eduplatform-sites", site="maxkoc.com", instance="https://maxkoc.com/"}'
+        values: '2592000x104'
+      - series: 'probe_ssl_earliest_cert_expiry{job="eduplatform-sites", site="eduivme.com", instance="https://eduivme.com/"}'
+        values: '869400x104'
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: EduPlatformSiteDown
+        exp_alerts: []
+      - eval_time: 9m
+        alertname: EduPlatformSiteDown
+        exp_alerts:
+          - exp_labels: { severity: critical, job: eduplatform-sites, site: maxkoc.com, instance: "https://maxkoc.com/" }
+            exp_annotations:
+              summary: "Site açılmıyor: maxkoc.com"
+              description: "https://maxkoc.com/ üç dakikadır açılmıyor veya hata döndürüyor."
+      - eval_time: 90m
+        alertname: EduPlatformCertificateExpiring
+        exp_alerts:
+          - exp_labels: { severity: warning, job: eduplatform-sites, site: eduivme.com, instance: "https://eduivme.com/" }
+            exp_annotations:
+              summary: "SSL sertifikası yenilenmemiş: eduivme.com"
+              description: "Sertifikanın bitmesine kalan süre: 10d 0h 0m 0s. Otomatik yenilemeyi kontrol edin."
+
+  # Host and database limits.
+  - interval: 1m
+    input_series:
+      - series: 'node_filesystem_avail_bytes{job="node", instance="node-exporter:9100", mountpoint="/host-disk"}'
+        values: '50x10 10x20'
+      - series: 'node_filesystem_size_bytes{job="node", instance="node-exporter:9100", mountpoint="/host-disk"}'
+        values: '100x30'
+      - series: 'node_memory_MemAvailable_bytes{job="node", instance="node-exporter:9100"}'
+        values: '5x30'
+      - series: 'node_memory_MemTotal_bytes{job="node", instance="node-exporter:9100"}'
+        values: '100x30'
+      - series: 'node_cpu_seconds_total{job="node", instance="node-exporter:9100", cpu="0", mode="idle"}'
+        values: '0+3x30'
+      - series: 'pg_up{job="postgres", instance="postgres-exporter:9187"}'
+        values: '0x30'
+      - series: 'redis_up{job="redis", instance="redis-exporter:9121"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: EduPlatformDiskSpaceLow
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: EduPlatformDiskSpaceLow
+        exp_alerts:
+          - exp_labels: { severity: warning, job: node, instance: "node-exporter:9100", mountpoint: /host-disk }
+            exp_annotations:
+              summary: "Sunucuda disk doluyor"
+              description: "Boş disk alanı: 10%. Eski Docker imajlarını ve yedekleri kontrol edin."
+      - eval_time: 25m
+        alertname: EduPlatformDiskSpaceCritical
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: EduPlatformMemoryLow
+        exp_alerts:
+          - exp_labels: { severity: warning, job: node, instance: "node-exporter:9100" }
+            exp_annotations:
+              summary: "Sunucuda bellek azaldı"
+              description: "Kullanılabilir RAM: 5%."
+      - eval_time: 25m
+        alertname: EduPlatformCpuHigh
+        exp_alerts:
+          - exp_labels: { severity: warning, instance: "node-exporter:9100" }
+            exp_annotations:
+              summary: "Sunucuda işlemci yükü yüksek"
+              description: "CPU kullanımı 15 dakikadır %90'ın üzerinde. Şu an: 95%."
+      - eval_time: 5m
+        alertname: EduPlatformDatabaseDown
+        exp_alerts:
+          - exp_labels: { severity: critical, job: postgres, instance: "postgres-exporter:9187" }
+            exp_annotations:
+              summary: "PostgreSQL'e ulaşılamıyor"
+              description: "Veritabanı iki dakikadır bağlantı kabul etmiyor. Tüm servisler etkilenir."
+      - eval_time: 25m
+        alertname: EduPlatformRedisDown
+        exp_alerts: []
+
+  # Errors are reported per service; AI completions and hub connections do not count as slow.
+  - interval: 1m
+    input_series:
+      - series: 'http_server_request_duration_seconds_count{service_name="EduPlatform.Coaching", http_route="/api/a", http_response_status_code="500"}'
+        values: '0+6x30'
+      - series: 'http_server_request_duration_seconds_count{service_name="EduPlatform.Coaching", http_route="/api/a", http_response_status_code="200"}'
+        values: '0+60x30'
+      - series: 'http_server_request_duration_seconds_count{service_name="EduPlatform.Identity", http_route="/health/ready", http_response_status_code="503"}'
+        values: '0+60x30'
+      - series: 'http_server_request_duration_seconds_count{service_name="EduPlatform.Ai", http_route="/api/b", http_response_status_code="200"}'
+        values: '0+60x30'
+      - series: 'http_server_request_duration_seconds_count{service_name="EduPlatform.Notification", http_route="/hubs/notifications", http_response_status_code="101"}'
+        values: '0+60x30'
+      - series: 'http_server_request_duration_seconds_bucket{service_name="EduPlatform.Coaching", http_route="/api/a", le="2.5"}'
+        values: '0+0x30'
+      - series: 'http_server_request_duration_seconds_bucket{service_name="EduPlatform.Coaching", http_route="/api/a", le="5"}'
+        values: '0+60x30'
+      - series: 'http_server_request_duration_seconds_bucket{service_name="EduPlatform.Coaching", http_route="/api/a", le="+Inf"}'
+        values: '0+60x30'
+      - series: 'http_server_request_duration_seconds_bucket{service_name="EduPlatform.Ai", http_route="/api/b", le="5"}'
+        values: '0+0x30'
+      - series: 'http_server_request_duration_seconds_bucket{service_name="EduPlatform.Ai", http_route="/api/b", le="+Inf"}'
+        values: '0+60x30'
+      - series: 'http_server_request_duration_seconds_bucket{service_name="EduPlatform.Notification", http_route="/hubs/notifications", le="5"}'
+        values: '0+0x30'
+      - series: 'http_server_request_duration_seconds_bucket{service_name="EduPlatform.Notification", http_route="/hubs/notifications", le="+Inf"}'
+        values: '0+60x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: EduPlatformHighServerErrorRate
+        exp_alerts:
+          - exp_labels: { severity: critical, service_name: EduPlatform.Coaching }
+            exp_annotations:
+              summary: "Sunucu hataları (5xx) arttı: EduPlatform.Coaching"
+              description: "Son beş dakikadaki hata oranı: 9.091%."
+      - eval_time: 25m
+        alertname: EduPlatformHighRequestLatency
+        exp_alerts:
+          - exp_labels: { severity: warning, service_name: EduPlatform.Coaching }
+            exp_annotations:
+              summary: "Servis yavaşladı: EduPlatform.Coaching"
+              description: "İsteklerin en yavaş %5'i 4.875s veya daha uzun sürüyor."
