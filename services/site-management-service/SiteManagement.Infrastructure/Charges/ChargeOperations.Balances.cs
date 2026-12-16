@@ -46,20 +46,22 @@ public sealed partial class ChargeOperations
     }
 
     /// <summary>The unallocated part of every non-reversed payment, summed per unit (a payment never counts below zero).</summary>
-    private async Task<Dictionary<Guid, long>> CreditByUnitAsync(Guid propertyId, Guid? unitId, CancellationToken ct)
+    private async Task<Dictionary<Guid, long>> CreditByUnitAsync(Guid propertyId, Guid? unitId, CancellationToken ct) =>
+        (await LeftOfPaymentsAsync(propertyId, unitId, ct)).GroupBy(p => p.UnitId).ToDictionary(g => g.Key, g => g.Sum(p => p.Left));
+
+    private async Task<List<(Guid UnitId, Guid? OccupancyId, long Left)>> LeftOfPaymentsAsync(Guid propertyId, Guid? unitId, CancellationToken ct)
     {
         var payments = await db.LedgerEntries.AsNoTracking()
             .Where(e => e.PropertyId == propertyId && e.EntryType == LedgerEntryType.PaymentCredit && e.UnitId != null
                 && (unitId == null || e.UnitId == unitId)
                 && !db.LedgerEntries.Any(r => r.ReversalOfEntryId == e.Id))
-            .Select(e => new { e.Id, UnitId = e.UnitId!.Value, e.AmountMinorUnits }).ToListAsync(ct);
+            .Select(e => new { e.Id, UnitId = e.UnitId!.Value, e.UnitOccupancyId, e.AmountMinorUnits }).ToListAsync(ct);
         var ids = payments.Select(p => p.Id).ToHashSet();
         var used = (await db.PaymentAllocations.AsNoTracking()
                 .Where(a => a.PropertyId == propertyId && !a.IsReleased)
                 .GroupBy(a => a.PaymentLedgerEntryId).Select(g => new { g.Key, Sum = g.Sum(a => a.AmountMinorUnits) }).ToListAsync(ct))
             .Where(u => ids.Contains(u.Key)).ToDictionary(u => u.Key, u => u.Sum);
-        return payments.GroupBy(p => p.UnitId)
-            .ToDictionary(g => g.Key, g => g.Sum(p => Math.Max(0, p.AmountMinorUnits - used.GetValueOrDefault(p.Id))));
+        return payments.Select(p => (p.UnitId, p.UnitOccupancyId, Math.Max(0, p.AmountMinorUnits - used.GetValueOrDefault(p.Id)))).ToList();
     }
 
     public async Task<IReadOnlyList<UnitPaymentDto>?> GetUnitPaymentsAsync(Guid propertyId, Guid unitId, CancellationToken ct)

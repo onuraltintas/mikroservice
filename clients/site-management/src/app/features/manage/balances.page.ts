@@ -13,6 +13,7 @@ import { ModalComponent } from '../../ui/modal.component';
 import { PageHeaderComponent } from '../../ui/page-header.component';
 import { MoneyPipe, TrDatePipe } from '../../ui/pipes';
 import { StatCardComponent } from '../../ui/stat-card.component';
+import { DebtorFilesComponent } from './debtor-files.component';
 
 type Filter = 'all' | 'debt' | 'credit' | 'zero';
 
@@ -25,10 +26,11 @@ interface SplitLine { charge: Charge; mine: number; max: number; amount: string;
  */
 @Component({
   selector: 'app-balances',
-  imports: [FormsModule, RouterLink, LucideDynamicIcon, PageHeaderComponent, EmptyStateComponent, ModalComponent, StatCardComponent, MoneyPipe, TrDatePipe],
+  imports: [FormsModule, RouterLink, LucideDynamicIcon, PageHeaderComponent, EmptyStateComponent, ModalComponent, StatCardComponent, MoneyPipe, TrDatePipe, DebtorFilesComponent],
   template: `
     <div class="page">
       <app-page-header title="Daire bakiyeleri" subtitle="Her dairenin açık borcu, gecikmişi ve avansı (fazla ödemesi) tek listede" icon="scale" module="m-payment">
+        <button class="btn btn-secondary" (click)="files.openAll()"><svg lucideIcon="file-down"></svg>Borç dosyaları</button>
         <button class="btn btn-secondary" (click)="excel()"><svg lucideIcon="file-spreadsheet"></svg>Excel</button>
       </app-page-header>
 
@@ -63,7 +65,9 @@ interface SplitLine { charge: Charge; mine: number; max: number; amount: string;
                 <td class="right num" [style.color]="r.overdueMinorUnits ? 'var(--c-danger)' : null">@if (r.overdueMinorUnits) { {{ r.overdueMinorUnits | money }} } @else { <span class="muted">—</span> }</td>
                 <td class="right num" [style.color]="r.creditMinorUnits ? 'var(--c-success)' : null">@if (r.creditMinorUnits) { {{ r.creditMinorUnits | money }} } @else { <span class="muted">—</span> }</td>
                 <td class="right num font-bold">{{ r.netMinorUnits | money }}</td>
-                <td class="right"><button class="btn btn-ghost btn-sm" (click)="$event.stopPropagation(); openUnit(r)" [attr.aria-label]="label(r) + ' ayrıntısı'"><svg lucideIcon="chevron-right"></svg></button></td>
+                <td class="right whitespace-nowrap">
+                  @if (r.openMinorUnits > 0) { <button class="btn btn-ghost btn-sm" (click)="$event.stopPropagation(); files.forUnit(r.unitId)" title="Borç dosyasını indir (Excel)" [attr.aria-label]="label(r) + ' borç dosyasını indir'"><svg lucideIcon="file-spreadsheet"></svg></button> }
+                  <button class="btn btn-ghost btn-sm" (click)="$event.stopPropagation(); openUnit(r)" [attr.aria-label]="label(r) + ' ayrıntısı'"><svg lucideIcon="chevron-right"></svg></button></td>
               </tr>
             } @empty {
               @if (loaded()) { <tr><td colspan="7"><app-empty title="Bu süzgece uyan daire yok" icon="scale" module="m-payment" /></td></tr> }
@@ -72,6 +76,8 @@ interface SplitLine { charge: Charge; mine: number; max: number; amount: string;
         </table>
       </div>
     </div>
+
+    <app-debtor-files #files />
 
     <!-- A unit: open charges, payments and what can be done with an advance. -->
     <app-modal [open]="!!unit()" [title]="unit() ? label(unit()!) : ''" [subtitle]="unit()?.residentName ?? 'Boş daire'" (closed)="unit.set(null)">

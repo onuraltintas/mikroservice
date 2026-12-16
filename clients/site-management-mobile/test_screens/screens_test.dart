@@ -40,7 +40,7 @@ Future<void> _font(String family, List<String> files) async {
   await loader.load();
 }
 
-Future<void> _shot(WidgetTester t, String name, List<int> roles, String path, Brightness b, {double textScale = 1}) async {
+Future<void> _shot(WidgetTester t, String name, List<int> roles, String path, Brightness b, {double textScale = 1, String? tapTooltip}) async {
   t.view.physicalSize = const Size(1170, 2532);
   t.view.devicePixelRatio = 3;
   final dio = Dio(BaseOptions(baseUrl: 'https://test'))..httpClientAdapter = _Fake();
@@ -56,6 +56,10 @@ Future<void> _shot(WidgetTester t, String name, List<int> roles, String path, Br
     builder: (context, child) => MediaQuery(data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(textScale)), child: child!))));
   router.go(path);
   for (var i = 0; i < 30; i++) { await t.pump(const Duration(milliseconds: 100)); }
+  if (tapTooltip != null) {
+    await t.tap(find.byTooltip(tapTooltip));
+    for (var i = 0; i < 15; i++) { await t.pump(const Duration(milliseconds: 100)); }
+  }
   await t.runAsync(() => Future.delayed(const Duration(milliseconds: 50)));
   for (var i = 0; i < 10; i++) { await t.pump(const Duration(milliseconds: 100)); }
   await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/$name-${b == Brightness.dark ? 'koyu' : 'acik'}.png'));
@@ -100,6 +104,10 @@ void main() {
   for (final (name, roles, path) in const <(String, List<int>, String)>[('20-buyuk-yazi-sakin', [Role.tenant], '/'), ('21-buyuk-yazi-borclular', [Role.manager], '/borclular'),
       ('22-buyuk-yazi-daire', [Role.manager], '/daire/u1'), ('23-buyuk-yazi-yonetici-ana', [Role.manager], '/')]) {
     testWidgets('$name', (t) => _shot(t, name, roles, path, Brightness.light, textScale: 1.4));
+  }
+  for (final scale in [1.0, 1.4]) {
+    testWidgets('14-borc-dosyalari $scale', (t) => _shot(t, scale == 1 ? '14-borc-dosyalari' : '24-buyuk-yazi-borc-dosyalari', [Role.manager], '/borclular', Brightness.light,
+        textScale: scale, tapTooltip: 'Borç dosyaları (Excel)'));
   }
   for (final (name, roles, path) in screens) {
     for (final b in Brightness.values) {

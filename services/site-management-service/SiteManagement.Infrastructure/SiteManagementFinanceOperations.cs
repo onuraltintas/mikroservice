@@ -243,6 +243,7 @@ public sealed class SiteManagementFinanceOperations(SiteManagementDbContext db, 
         var docCount = await db.ExpenseRecords.CountAsync(x => x.PropertyId == propertyId && x.HasDocument, ct);
         var undocCount = await db.ExpenseRecords.CountAsync(x => x.PropertyId == propertyId && !x.HasDocument, ct);
 
-        return new PropertyFinanceSummaryDto(cashAndBank, assessed, collected, expenses, Math.Max(0, overdue), docCount, undocCount, rate);
+        return new PropertyFinanceSummaryDto(cashAndBank, assessed, collected, expenses, Math.Max(0, overdue), docCount, undocCount, rate,
+            Math.Max(0, assessed - paidOnCharges));
     }
 }

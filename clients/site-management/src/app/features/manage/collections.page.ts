@@ -11,13 +11,15 @@ import { ModalComponent } from '../../ui/modal.component';
 import { PageHeaderComponent } from '../../ui/page-header.component';
 import { MoneyPipe, TrDatePipe } from '../../ui/pipes';
 import { CollectDialogComponent, CollectTarget } from './collect-dialog.component';
+import { DebtorFilesComponent } from './debtor-files.component';
 
 @Component({
   selector: 'app-collections',
-  imports: [FormsModule, LucideDynamicIcon, PageHeaderComponent, ModalComponent, MoneyPipe, TrDatePipe, CollectDialogComponent],
+  imports: [FormsModule, LucideDynamicIcon, PageHeaderComponent, ModalComponent, MoneyPipe, TrDatePipe, CollectDialogComponent, DebtorFilesComponent],
   template: `
     <div class="page">
       <app-page-header title="Tahsilat" subtitle="Elden ya da havaleyle gelen ödemeyi girin; borçlara sırayla mahsup edilir ve makbuz kesilir" icon="hand-coins" module="m-payment">
+        <button type="button" class="btn btn-secondary btn-sm" (click)="files.openAll()"><svg lucideIcon="file-spreadsheet"></svg>Borç dosyaları</button>
         @if (session.isManager()) {
           <button type="button" class="btn btn-secondary btn-sm" (click)="openRemind()"><svg lucideIcon="bell-ring"></svg>Borçlulara hatırlat</button>
           <button type="button" class="btn btn-ghost btn-sm" (click)="runLateFees()" title="Gecikme tazminatını işlet"><svg lucideIcon="percent"></svg>Gecikme tazminatı</button>
@@ -49,6 +51,9 @@ import { CollectDialogComponent, CollectTarget } from './collect-dialog.componen
                     @if (b.balanceMinorUnits > 0) { <span class="num text-sm font-bold shrink-0 whitespace-nowrap" [style.color]="b.maxOverdueDays > 0 ? 'var(--c-danger)' : null">{{ b.balanceMinorUnits | money }}</span> }
                   }
                 </button>
+                @if ((balance(u.id)?.balanceMinorUnits ?? 0) > 0) {
+                  <button type="button" class="btn btn-ghost btn-icon btn-sm shrink-0 max-md:min-h-[44px]" (click)="files.forUnit(u.id)" title="Borç dosyasını indir (Excel)" [attr.aria-label]="u.blockName + ' / ' + u.unitNumber + ' borç dosyasını indir'"><svg lucideIcon="file-spreadsheet"></svg></button>
+                }
                 @if (session.isManager() && (balance(u.id)?.balanceMinorUnits ?? 0) > 0) {
                   <button type="button" class="btn btn-primary btn-sm shrink-0" (click)="collect(u, $event)" [attr.aria-label]="u.blockName + ' / ' + u.unitNumber + ' tahsil et'">Tahsil et</button>
                 }
@@ -72,6 +77,7 @@ import { CollectDialogComponent, CollectTarget } from './collect-dialog.componen
                   @if (a.overdueMinorUnits > 0) { <p class="text-xs font-bold" style="color:var(--c-danger)">{{ a.overdueMinorUnits | money }} gecikmiş</p> }
                   @if (a.creditMinorUnits > 0) { <p class="text-xs font-bold" style="color:var(--c-success)">Avans {{ a.creditMinorUnits | money }}</p> }</div>
               }
+              @if ((account()?.openMinorUnits ?? 0) > 0) { <button type="button" class="btn btn-secondary" (click)="files.forUnit(unit()!.id)"><svg lucideIcon="file-spreadsheet"></svg>Borç dosyası</button> }
               @if (session.isManager()) { <button type="button" class="btn btn-primary" (click)="collect(unit()!)"><svg lucideIcon="hand-coins"></svg>Tahsil et</button> }
             </div>
             <div class="table-wrap">
@@ -115,6 +121,7 @@ import { CollectDialogComponent, CollectTarget } from './collect-dialog.componen
 
     <!-- 15.12.2026: one payment form for the panel -->
     <app-collect-dialog [target]="collectTarget()" (closed)="collectTarget.set(null)" (paid)="afterPaid()" />
+    <app-debtor-files #files />
 
     <!-- Debt reminders modal -->
     <app-modal [open]="remindOpen()" title="Borçlulara hatırlat" [subtitle]="debtorRows().length ? debtorRows().length + ' borçlu daire' : null" (closed)="remindOpen.set(false)">

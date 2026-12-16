@@ -173,3 +173,21 @@ public sealed record EndExemptionRequest(DateOnly EndDate);
 
 /// <summary>The exemption moves to another unit on <see cref="Date"/>: the old one ends the day before, the same kinds start there.</summary>
 public sealed record MoveExemptionRequest(Guid UnitId, DateOnly Date);
+
+/// <summary>One open charge in a person's debt file.</summary>
+public sealed record DebtorLine(Guid UnitId, string Unit, string ChargeType, string Description, DateOnly EntryDate, DateOnly DueDate,
+    long AmountMinorUnits, long PaidMinorUnits)
+{
+    public long RemainingMinorUnits => AmountMinorUnits - PaidMinorUnits;
+}
+
+/// <summary>A person with open charges. <see cref="Keys"/> are the occupancies (or the flat, when no person is on the charge).</summary>
+public sealed record DebtorStatement(Guid Key, IReadOnlyList<Guid> Keys, string Name, IReadOnlyList<string> Units, IReadOnlyList<Guid> UnitIds,
+    IReadOnlyList<DebtorLine> Lines, long CreditMinorUnits, string FileName)
+{
+    public long OpenMinorUnits => Lines.Sum(l => l.RemainingMinorUnits);
+}
+
+/// <summary>A row of the debt file list.</summary>
+public sealed record DebtorDto(Guid Key, string Name, IReadOnlyList<string> Units, IReadOnlyList<Guid> UnitIds, int ChargeCount,
+    long OpenMinorUnits, long CreditMinorUnits, string FileName);

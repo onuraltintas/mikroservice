@@ -79,7 +79,8 @@ function orElse<S, T>(v: T): OperatorFunction<S, S | T> { return catchError(() =
           <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 stagger">
             <app-stat label="Kasa ve banka" [value]="fmt(s.totalCashAndBankMinorUnits)" icon="landmark" module="m-payment" [link]="session.isAuditorOnly() ? '/panel/raporlar' : '/panel/raporlar'" />
             <app-stat label="Toplam tahsilat" [value]="fmt(s.totalCollectedMinorUnits)" icon="hand-coins" module="m-finance" [hint]="'Tahakkuk: ' + fmt(s.totalAssessedMinorUnits)" />
-            <app-stat label="Geciken alacak" [value]="fmt(s.totalOverdueMinorUnits)" icon="hourglass" module="m-ticket" [tone]="s.totalOverdueMinorUnits > 0 ? 'danger' : null" [link]="session.isAuditorOnly() ? null : '/panel/yonetim/tahsilat'" />
+            <app-stat label="Toplam alacak" [value]="fmt(s.totalOpenMinorUnits)" icon="hourglass" module="m-ticket"
+                      [hint]="s.totalOverdueMinorUnits > 0 ? 'Gecikmiş: ' + fmt(s.totalOverdueMinorUnits) : 'Gecikmiş yok'" [hintTone]="s.totalOverdueMinorUnits > 0 ? 'danger' : null" [link]="session.isAuditorOnly() ? null : '/panel/yonetim/tahsilat'" />
             <app-stat label="Giderler" [value]="fmt(s.totalExpenseMinorUnits)" icon="banknote" module="m-announce" [hint]="s.undocumentedExpenseCount + ' belgesiz gider'" />
           </section>
         } @else {

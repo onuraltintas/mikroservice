@@ -300,7 +300,8 @@ Future<void> shareFile(BuildContext context, Future<Uint8List> Function() bytes,
     final b = await bytes();
     final name = fileName.contains('.') ? fileName : '$fileName${sniffExtension(b)}';
     final mime = name.endsWith('.pdf') ? 'application/pdf' : name.endsWith('.jpg') ? 'image/jpeg' : name.endsWith('.png') ? 'image/png'
-        : name.endsWith('.xlsx') ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'application/octet-stream';
+        : name.endsWith('.xlsx') ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        : name.endsWith('.zip') ? 'application/zip' : 'application/octet-stream';
     await Share.shareXFiles([XFile.fromData(b, name: name, mimeType: mime)], fileNameOverrides: [name]);
   } on ApiError catch (e) {
     if (context.mounted) toast(context, e.message, error: true);

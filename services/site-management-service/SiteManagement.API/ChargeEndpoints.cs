@@ -127,6 +127,24 @@ public static class ChargeEndpoints
             ]);
             return Results.File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "daire-bakiyeleri.xlsx");
         });
+        // ---- Debt files (16.12.2026): one Excel per person with open charges, or all of them in a zip ----
+        readers.MapGet("/debtors", async (Guid propertyId, ChargeOperations ops, CancellationToken ct) =>
+            Results.Ok((await ops.GetDebtorStatementsAsync(propertyId, ct)).Select(d =>
+                new DebtorDto(d.Key, d.Name, d.Units, d.UnitIds, d.Lines.Count, d.OpenMinorUnits, d.CreditMinorUnits, d.FileName))));
+        readers.MapGet("/debtors/{key:guid}/xlsx", async (Guid propertyId, Guid key, ChargeOperations ops, SiteManagementDbContext db, TimeProvider time, CancellationToken ct) =>
+        {
+            if ((await ops.GetDebtorStatementsAsync(propertyId, ct)).FirstOrDefault(d => d.Keys.Contains(key)) is not { } debtor)
+                return Results.NotFound(new { code = "Debtor.NoDebt", message = "Bu kişinin açık borcu yok." });
+            var site = await db.Properties.AsNoTracking().Where(p => p.Id == propertyId).Select(p => p.Name).FirstAsync(ct);
+            return Results.File(DebtorFile.Write(site, debtor, Today(time)), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", debtor.FileName);
+        });
+        readers.MapGet("/debtors/zip", async (Guid propertyId, ChargeOperations ops, SiteManagementDbContext db, TimeProvider time, CancellationToken ct) =>
+        {
+            var debtors = await ops.GetDebtorStatementsAsync(propertyId, ct);
+            if (debtors.Count == 0) return Results.NotFound(new { code = "Debtor.NoDebt", message = "Açık borcu olan kişi yok." });
+            var site = await db.Properties.AsNoTracking().Where(p => p.Id == propertyId).Select(p => p.Name).FirstAsync(ct);
+            return Results.File(DebtorFile.Zip(site, debtors, Today(time)), "application/zip", $"borclular-{Today(time):yyyy-MM-dd}.zip");
+        });
         readers.MapGet("/units/{unitId:guid}/payments", async (Guid propertyId, Guid unitId, ChargeOperations ops, CancellationToken ct) =>
             await ops.GetUnitPaymentsAsync(propertyId, unitId, ct) is { } list ? Results.Ok(list) : Results.NotFound());
         managers.MapPost("/units/{unitId:guid}/credit/apply", async (Guid propertyId, Guid unitId, ClaimsPrincipal user, HttpContext http,
