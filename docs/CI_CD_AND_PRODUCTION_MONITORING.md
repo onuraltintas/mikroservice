@@ -181,8 +181,8 @@ Bu alarmlar servisler ölçüm gönderince çalışır. Sunucudaki `.env` dosyas
 `OTLP_ENDPOINT`, `BILLING_OTLP_ENDPOINT`, `PAYMENT_OTLP_ENDPOINT`,
 `COURSE_MANAGEMENT_OTLP_ENDPOINT` ve `SITE_MANAGEMENT_OTLP_ENDPOINT` değerlerini
 `http://otel-collector:4317` yapın. Tempo çalışmıyorsa `OTEL_TRACES_SAMPLER_ARG=0`
-verin. Her servis ayarı bir sonraki yayınında alır. ai, content, curriculum ve learning
-servislerinin production dosyalarında bu değişken henüz yoktur; ölçüm göndermezler.
+verin. Her servis ayarı bir sonraki yayınında alır. ai, content, curriculum, learning ve speed-reading
+servislerinin production dosyalarında bu değişken henüz yoktur; production'da ölçüm göndermezler.
 
 ## Telegram bildirimi
 
