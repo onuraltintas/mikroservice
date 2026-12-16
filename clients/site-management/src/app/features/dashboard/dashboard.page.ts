@@ -4,7 +4,7 @@ import { OperatorFunction, catchError, forkJoin, of } from 'rxjs';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { ApiService } from '../../core/api.service';
 import { LiveService } from '../../core/live.service';
-import { AgingRow, Announcement, ChargeStatus, FinanceSummary, RecurringPlan, UnitAccount, Account, Charge } from '../../core/models';
+import { AgingRow, Announcement, ChargeStatus, FinanceSummary, RecurringPlan, UnitAccount, Account, Charge, PayablesSummary } from '../../core/models';
 import { SessionService } from '../../core/session.service';
 import { daysUntil, money } from '../../core/format';
 import { StatCardComponent } from '../../ui/stat-card.component';
@@ -160,6 +160,35 @@ function orElse<S, T>(v: T): OperatorFunction<S, S | T> { return catchError(() =
           </div>
         </section>
 
+        <!-- 16.12.2026: the site's own bills due within a week or late. -->
+        @if (!session.isAuditorOnly() && payables(); as ps) {
+          <section class="card overflow-hidden">
+            <div class="row px-5 pt-4 pb-3 border-b border-[var(--c-border)]">
+              <span class="icon-tile m-finance"><svg lucideIcon="calendar-clock"></svg></span>
+              <div class="flex-1 min-w-[12rem]"><h2>Ödenecekler</h2>
+                <p class="text-sm muted num">@if (ps.openCount) { Toplam <strong class="text-[var(--c-text)]">{{ ps.openMinorUnits | money }}</strong> ({{ ps.openCount }} kayıt) } @else { Ödenecek bir şey yok }</p></div>
+              @if (ps.overdueCount) { <span class="chip chip-danger num">{{ ps.overdueMinorUnits | money }} gecikmiş · {{ ps.overdueCount }}</span> }
+              @else if (ps.dueThisWeekCount) { <span class="chip chip-warning num">7 gün içinde {{ ps.dueThisWeekCount }}</span> }
+            </div>
+            @if (ps.upcoming.length) {
+              <div class="list">
+                @for (p of ps.upcoming; track p.id) {
+                  <a routerLink="/panel/yonetim/odenecekler" class="debtor-link list-item">
+                    <span class="flex-1 min-w-0"><span class="block font-semibold truncate">{{ p.payeeName }}</span><span class="block text-xs muted truncate">{{ p.title }}</span></span>
+                    <span class="text-right shrink-0"><span class="block num font-bold">{{ p.remainingMinorUnits | money }}</span>
+                      <span class="block text-xs font-semibold" [style.color]="p.isOverdue ? 'var(--c-danger)' : 'var(--c-warning)'">{{ p.isOverdue ? (-p.daysToDue + ' gün gecikti') : p.daysToDue === 0 ? 'Bugün' : p.daysToDue + ' gün kaldı' }}</span></span>
+                  </a>
+                }
+              </div>
+            } @else if (ps.openCount) { <p class="px-5 py-4 text-sm muted">Önümüzdeki 7 günde ödenecek bir şey yok.</p> }
+            <div class="row px-4 py-3 border-t border-[var(--c-border)]">
+              <a routerLink="/panel/yonetim/odenecekler" class="btn btn-ghost btn-sm max-md:min-h-[44px]">Tümü<svg lucideIcon="arrow-right"></svg></a>
+              <span class="spacer"></span>
+              @if (session.isManager()) { <a routerLink="/panel/yonetim/odenecekler" [queryParams]="{ yeni: 1 }" class="btn btn-secondary btn-sm max-md:min-h-[44px]"><svg lucideIcon="plus"></svg>Ödenecek ekle</a> }
+            </div>
+          </section>
+        }
+
         <section class="grid gap-4 xl:grid-cols-[1fr_1.3fr]">
           <div class="card card-pad row gap-6 m-finance">
             <div class="ring" [style.--p]="summary()?.collectionRatePercent ?? 0" role="img" [attr.aria-label]="'Tahsilat oranı yüzde ' + (summary()?.collectionRatePercent ?? 0)">
@@ -227,6 +256,7 @@ export class DashboardPage {
   readonly announcements = signal<Announcement[]>([]);
   readonly aging = signal<AgingRow[]>([]);
   readonly agingLoaded = signal(false);
+  readonly payables = signal<PayablesSummary | null>(null);
   readonly plans = signal<RecurringPlan[] | null>(null);
   readonly finAccounts = signal<Account[] | null>(null);
   readonly cardEnabled = signal<boolean | null>(null);
@@ -262,6 +292,7 @@ export class DashboardPage {
     if (this.session.isOversight()) {
       this.api.financeSummary().pipe(orElse(null)).subscribe(s => this.summary.set(s));
       this.api.aging().pipe(orElse([] as AgingRow[])).subscribe(a => { this.aging.set(a); this.agingLoaded.set(true); });
+      if (!this.session.isAuditorOnly()) this.api.payablesSummary().pipe(orElse(null)).subscribe(p => this.payables.set(p));
     }
     if (this.session.isManager()) {
       forkJoin({ plans: this.api.plans().pipe(orElse([] as RecurringPlan[])), acc: this.api.accounts().pipe(orElse([] as Account[])),

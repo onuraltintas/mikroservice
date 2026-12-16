@@ -1,5 +1,7 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using SiteManagement.Application;
+using SiteManagement.Application.Charges;
 using SiteManagement.Domain;
 
 namespace SiteManagement.Infrastructure;
@@ -10,6 +12,7 @@ public interface ISiteManagementFinanceOperations
     Task<ExpenseListItemDto> RecordExpenseAsync(Guid propertyId, RecordExpenseRequest req, Guid actorUserId, CancellationToken ct);
     Task<IReadOnlyList<ExpenseListItemDto>> GetExpensesAsync(Guid propertyId, bool? hasDocument, string? category, DateOnly? from, DateOnly? to, CancellationToken ct);
     Task<bool> AttachExpenseDocumentFlagAsync(Guid propertyId, Guid expenseId, Guid actorUserId, CancellationToken ct);
+    Task<ExpenseListItemDto?> UpdateExpenseDetailsAsync(Guid propertyId, Guid expenseId, UpdateExpenseDetailsRequest req, Guid actorUserId, CancellationToken ct);
     Task<PropertyFinanceSummaryDto> GetFinanceSummaryAsync(Guid propertyId, CancellationToken ct);
 }
 
@@ -72,7 +75,7 @@ public sealed class SiteManagementFinanceOperations(SiteManagementDbContext db, 
             AmountMinorUnits = Math.Abs(req.AmountMinorUnits),
             Currency = "TRY",
             EntryDate = req.ExpenseDate,
-            Description = $"{req.Category.Trim()} — {req.Title.Trim()}",
+            Description = FormatExpenseDescription(req.Category, req.Title),
             CreatedByUserId = actorUserId,
             CreatedAtUtc = now
         };
@@ -151,6 +154,65 @@ public sealed class SiteManagementFinanceOperations(SiteManagementDbContext db, 
         });
         await db.SaveChangesAsync(ct);
         return true;
+    }
+
+    public async Task<ExpenseListItemDto?> UpdateExpenseDetailsAsync(
+        Guid propertyId, Guid expenseId, UpdateExpenseDetailsRequest req, Guid actorUserId, CancellationToken ct)
+    {
+        var title = req.Title?.Trim() ?? "";
+        if (title.Length is 0 or > 180)
+            throw new FinanceRuleException("Expense.Invalid", "Başlık zorunludur ve en fazla 180 karakter olabilir.");
+        var vendor = string.IsNullOrWhiteSpace(req.VendorName) ? null : req.VendorName.Trim();
+        if (vendor is { Length: > 120 })
+            throw new FinanceRuleException("Expense.Invalid", "Tedarikçi adı en fazla 120 karakter olabilir.");
+
+        var expense = await db.ExpenseRecords.FirstOrDefaultAsync(x => x.Id == expenseId && x.PropertyId == propertyId, ct);
+        if (expense is null) return null;
+
+        if (expense.LedgerEntryId is { } entryId && await db.LedgerEntries.AnyAsync(e => e.ReversalOfEntryId == entryId, ct))
+            throw new FinanceRuleException("Expense.Reversed", "Ters kaydedilmiş gider düzenlenemez.");
+
+        var reason = string.IsNullOrWhiteSpace(req.NoDocumentReason) ? null : req.NoDocumentReason.Trim();
+        if (!expense.HasDocument && reason is { Length: > 400 })
+            throw new FinanceRuleException("Expense.Invalid", "Belgesiz gerekçesi en fazla 400 karakter olabilir.");
+
+        var beforeTitle = expense.Title;
+        var beforeVendor = expense.VendorName;
+        expense.Title = title;
+        expense.VendorName = vendor;
+        if (!expense.HasDocument)
+            expense.NoDocumentReason = reason is { Length: > 240 } ? reason[..240] : reason;
+
+        if (expense.LedgerEntryId is { } ledgerId)
+        {
+            var ledger = await db.LedgerEntries.FirstOrDefaultAsync(e => e.Id == ledgerId && e.PropertyId == propertyId, ct);
+            if (ledger is not null)
+                ledger.Description = FormatExpenseDescription(expense.Category, title);
+        }
+
+        db.AuditLogEntries.Add(new AuditLogEntry
+        {
+            Id = Guid.NewGuid(),
+            PropertyId = propertyId,
+            ActorUserId = actorUserId,
+            Action = "ExpenseDetailsChanged",
+            EntityType = nameof(ExpenseRecord),
+            EntityId = expense.Id.ToString(),
+            DetailsJson = JsonSerializer.Serialize(new { beforeTitle, afterTitle = title, beforeVendor, afterVendor = vendor }),
+            CreatedAtUtc = timeProvider.GetUtcNow()
+        });
+
+        await db.SaveChangesAsync(ct);
+        return new ExpenseListItemDto(
+            expense.Id, expense.FinancialAccountId, expense.Category, expense.Title, expense.VendorName,
+            expense.AmountMinorUnits, expense.ExpenseDate, expense.HasDocument, expense.NoDocumentReason,
+            expense.CreatedAtUtc, expense.LedgerEntryId, IsReversed: false, SharedWithResidents: expense.SharedWithResidents);
+    }
+
+    private static string FormatExpenseDescription(string category, string title)
+    {
+        var text = $"{category.Trim()} — {title.Trim()}";
+        return text.Length <= 320 ? text : text[..320];
     }
 
     /// <summary>Plan 2.8: totals from charges and the books; reversals count against what they reverse.</summary>

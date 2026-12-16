@@ -118,8 +118,14 @@ public static class PaymentChannelEndpoints
         readers.MapGet("/bank-statements/{importId:guid}/lines", async (Guid propertyId, Guid importId, PaymentChannelOperations ops, CancellationToken ct) =>
             Results.Ok(await ops.GetLinesAsync(propertyId, importId, ct)));
         managers.MapPost("/bank-statements/{importId:guid}/apply", async (Guid propertyId, Guid importId, ApplyPayload payload, ClaimsPrincipal user,
-            PaymentChannelOperations ops, CancellationToken ct) =>
-            Results.Ok(await ops.ApplyAsync(propertyId, importId, payload.Decisions ?? [], UserId(user), ct)));
+            PaymentChannelOperations ops, SiteManagement.Infrastructure.Payables.PayableOperations payables, TimeProvider time, CancellationToken ct) =>
+        {
+            var since = time.GetUtcNow();
+            var result = await ops.ApplyAsync(propertyId, importId, payload.Decisions ?? [], UserId(user), ct);
+            // 16.12.2026: a statement expense closes the open bill with the same payee and amount.
+            await payables.AutoLinkAsync(propertyId, since, ct);
+            return Results.Ok(result);
+        });
     }
 
     private static Guid UserId(ClaimsPrincipal user) => Guid.TryParse(user.FindFirstValue("sub"), out var id) ? id : Guid.Empty;

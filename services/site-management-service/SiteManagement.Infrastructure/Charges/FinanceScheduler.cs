@@ -36,6 +36,10 @@ public sealed class FinanceScheduler(IServiceScopeFactory scopes, TimeProvider t
             var ops = scope.ServiceProvider.GetRequiredService<ChargeOperations>();
             var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(time.GetUtcNow(), TimeZoneInfo.FindSystemTimeZoneById("Europe/Istanbul")).DateTime);
             var recurring = await ops.RunRecurringAsync(null, today, ct);
+            // 16.12.2026: this month's bill of every monthly payable (salary, accountant, elevator).
+            db.ChangeTracker.Clear();
+            var payables = scope.ServiceProvider.GetRequiredService<Payables.PayableOperations>();
+            var bills = await payables.RunRecurringAsync(null, today, ct);
             var properties = await db.Properties.AsNoTracking().Where(p => p.LateFeeEnabled && p.Status == Domain.PropertyStatus.Active)
                 .Select(p => p.Id).ToListAsync(ct);
             var fees = 0;
@@ -55,9 +59,11 @@ public sealed class FinanceScheduler(IServiceScopeFactory scopes, TimeProvider t
                 {
                     db.ChangeTracker.Clear();
                     reminders += (await notifications.RunRemindersAsync(propertyId, today, ct)).Sent;
+                    db.ChangeTracker.Clear();
+                    reminders += await payables.RunRemindersAsync(propertyId, today, ct);
                 }
             }
-            logger.LogInformation("Site Takip finance run: {Batches} recurring batches, {Fees} late fees, {Reminders} reminders.", recurring.BatchesCreated, fees, reminders);
+            logger.LogInformation("Site Takip finance run: {Batches} recurring batches, {Bills} bills, {Fees} late fees, {Reminders} reminders.", recurring.BatchesCreated, bills, fees, reminders);
             // 15.12.2026: old bank receipts and photos of closed requests are removed (SiteManagement:Retention).
             db.ChangeTracker.Clear();
             var removed = await scope.ServiceProvider.GetRequiredService<Files.SiteFileOperations>().RunRetentionAsync(ct);

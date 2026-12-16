@@ -42,6 +42,8 @@ builder.Services.AddScoped<ISiteManagementPhase5Operations, SiteManagementPhase5
 builder.Services.AddScoped<ISiteManagementProfileAndRoleOperations, SiteManagementProfileAndRoleOperations>();
 builder.Services.AddScoped<ISitePdfReportService, QuestPdfReportService>();
 builder.Services.AddScoped<ChargeOperations>();
+// 16.12.2026: the site's own bills (Ödenecekler).
+builder.Services.AddScoped<SiteManagement.Infrastructure.Payables.PayableOperations>();
 // 15.12.2026: receipts on payments, bills shown to residents and how long files are kept (SiteManagement:Retention).
 builder.Services.AddSingleton(SiteManagement.Infrastructure.Files.SiteFileRetention.From(builder.Configuration));
 builder.Services.AddScoped<SiteManagement.Infrastructure.Files.SiteFileOperations>();
@@ -206,6 +208,7 @@ app.MapPhase1Endpoints();
 app.MapPhase2FinanceEndpoints();
 app.MapChargeEndpoints();
 app.MapPaymentChannelEndpoints();
+app.MapPayableEndpoints();
 app.MapCardPaymentEndpoints();
 app.MapPayLinkEndpoints();
 app.MapNotificationEndpoints();

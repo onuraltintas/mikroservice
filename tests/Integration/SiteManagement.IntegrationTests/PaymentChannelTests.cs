@@ -243,6 +243,8 @@ public sealed class PaymentChannelTests(SiteManagementHost host)
         }));
         Assert.Equal(1, applied.GetProperty("expenses").GetInt32());
         Assert.Equal(1, applied.GetProperty("rulesSaved").GetInt32());
+        await using (var db = host.NewDb())
+            Assert.Equal("Sürmeli Gaz Tahsilatı", await db.ExpenseRecords.Where(x => x.PropertyId == site.Id && x.AmountMinorUnits == 95_000).Select(x => x.Title).SingleAsync());
         var next = await UploadAsync(site, Vakif(VakifRow(day.AddDays(3), "Sürmeli Gaz Tahsilatı", "-1020", "Sözleşme No:195035, Fatura No:2411, Son Ödeme Tarihi:16.11.2026, Sürmeli Gaz Tahsilatı")));
         Assert.Equal(1, next.GetProperty("autoApplied").GetInt32());
     }

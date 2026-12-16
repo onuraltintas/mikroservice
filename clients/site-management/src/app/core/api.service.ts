@@ -164,6 +164,36 @@ export class ApiService {
   markExpenseDocument(id: string) { return this.http.post<void>(this.p(`/expenses/${id}/attach-document`), {}); }
   changeExpenseCategory(id: string, category: string) { return this.http.put<void>(this.p(`/expenses/${id}/category`), { category }); }
   reverseEntry(entryId: string, reason: string) { return this.http.post<void>(this.p(`/ledger/${entryId}/reverse`), { reason }); }
+  /** 16.12.2026: title, payee and note of an expense; amount, date and account stay. */
+  updateExpenseDetails(id: string, body: { title: string; vendorName: string | null; noDocumentReason: string | null }) { return this.http.put<M.Expense>(this.p(`/expenses/${id}/details`), body); }
+
+  // ---- Unit balances and advances (16.12.2026) ----
+  balances(): Observable<M.UnitBalance[]> { return this.http.get<M.UnitBalance[]>(this.p('/balances')); }
+  balancesXlsxUrl(): string { return this.fileUrl('/balances/xlsx'); }
+  unitPayments(unitId: string): Observable<M.UnitPayment[]> { return this.http.get<M.UnitPayment[]>(this.p(`/units/${unitId}/payments`)); }
+  applyCredit(unitId: string) { return this.http.post<{ appliedMinorUnits: number; creditMinorUnits: number }>(this.p(`/units/${unitId}/credit/apply`), {}); }
+  refundCredit(unitId: string, body: { financialAccountId: string; amountMinorUnits: number; date: string; description: string | null }) {
+    return this.http.post<{ chargeId: string; expenseId: string }>(this.p(`/units/${unitId}/credit/refund`), body);
+  }
+  reallocatePayment(entryId: string, allocations: { chargeId: string; amountMinorUnits: number }[]) {
+    return this.http.post<M.UnitPayment>(this.p(`/payments/${entryId}/reallocate`), { allocations });
+  }
+
+  // ---- Payables: the site's own bills (16.12.2026) ----
+  payables(status?: string): Observable<M.Payable[]> { return this.http.get<M.Payable[]>(this.p('/payables'), { params: params({ status }) }); }
+  payablesSummary(): Observable<M.PayablesSummary> { return this.http.get<M.PayablesSummary>(this.p('/payables/summary')); }
+  createPayable(body: M.UpsertPayable) { return this.http.post<M.Payable>(this.p('/payables'), body); }
+  updatePayable(id: string, body: M.UpsertPayable) { return this.http.put<M.Payable>(this.p(`/payables/${id}`), body); }
+  cancelPayable(id: string, reason: string) { return this.http.post<M.Payable>(this.p(`/payables/${id}/cancel`), { reason }); }
+  payPayable(id: string, body: { financialAccountId: string; amountMinorUnits: number; paidOn: string; hasDocument: boolean; noDocumentReason: string | null }) {
+    return this.http.post<M.Payable>(this.p(`/payables/${id}/pay`), body);
+  }
+  payableCandidates(id: string): Observable<M.PayableCandidate[]> { return this.http.get<M.PayableCandidate[]>(this.p(`/payables/${id}/candidates`)); }
+  linkPayableExpense(id: string, expenseId: string) { return this.http.post<M.Payable>(this.p(`/payables/${id}/link-expense`), { expenseId }); }
+  recurringPayables(): Observable<M.RecurringPayable[]> { return this.http.get<M.RecurringPayable[]>(this.p('/recurring-payables')); }
+  saveRecurringPayable(id: string | null, body: M.UpsertRecurringPayable) {
+    return id ? this.http.put<M.RecurringPayable>(this.p(`/recurring-payables/${id}`), body) : this.http.post<M.RecurringPayable>(this.p('/recurring-payables'), body);
+  }
 
   // ---- Notifications (site) ----
   notificationSettings(): Observable<M.NotificationSettings> { return this.http.get<M.NotificationSettings>(this.p('/notification-settings')); }

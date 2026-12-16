@@ -110,6 +110,54 @@ public static class ChargeEndpoints
             return Results.NoContent();
         });
 
+        // ---- Unit balances, advances and re-allocation (16.12.2026) ----
+        readers.MapGet("/balances", async (Guid propertyId, ChargeOperations ops, CancellationToken ct) =>
+            Results.Ok(await ops.GetBalancesAsync(propertyId, ct)));
+        readers.MapGet("/balances/xlsx", async (Guid propertyId, ChargeOperations ops, SiteManagementDbContext db, TimeProvider time, CancellationToken ct) =>
+        {
+            var rows = await ops.GetBalancesAsync(propertyId, ct);
+            var site = await db.Properties.AsNoTracking().Where(p => p.Id == propertyId).Select(p => p.Name).FirstAsync(ct);
+            var bytes = SiteManagement.Infrastructure.Reports.XlsxWriter.Write([
+                new SiteManagement.Infrastructure.Reports.XlsxSheet("Bakiyeler", $"{site} — daire bakiyeleri ({Today(time):dd.MM.yyyy})",
+                    ["Blok", "Daire", "Sakin", "Açık borç", "Gecikmiş", "Açık kalem", "En eski vade", "Avans", "Net bakiye"],
+                    rows.Select(r => (IReadOnlyList<object?>)[r.BlockName, r.UnitNumber, r.ResidentName, r.OpenMinorUnits, r.OverdueMinorUnits,
+                        r.OpenChargeCount, r.OldestDueDate?.ToString("dd.MM.yyyy"), r.CreditMinorUnits, r.NetMinorUnits]).ToList(),
+                    [null, null, "Toplam", rows.Sum(r => r.OpenMinorUnits), rows.Sum(r => r.OverdueMinorUnits), rows.Sum(r => r.OpenChargeCount), null,
+                        rows.Sum(r => r.CreditMinorUnits), rows.Sum(r => r.NetMinorUnits)])
+            ]);
+            return Results.File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "daire-bakiyeleri.xlsx");
+        });
+        readers.MapGet("/units/{unitId:guid}/payments", async (Guid propertyId, Guid unitId, ChargeOperations ops, CancellationToken ct) =>
+            await ops.GetUnitPaymentsAsync(propertyId, unitId, ct) is { } list ? Results.Ok(list) : Results.NotFound());
+        managers.MapPost("/units/{unitId:guid}/credit/apply", async (Guid propertyId, Guid unitId, ClaimsPrincipal user, HttpContext http,
+            SiteManagementDbContext db, ChargeOperations ops, CancellationToken ct) =>
+        {
+            if (!await PropertyAccessContext.Get(http).CanActOnUnitAsync(db, unitId, ct)) return Results.NotFound();
+            return Results.Ok(await ops.ApplyUnitCreditAsync(propertyId, unitId, UserId(user), ct));
+        });
+        managers.MapPost("/units/{unitId:guid}/credit/refund", async (Guid propertyId, Guid unitId, RefundCreditRequest request, ClaimsPrincipal user,
+            HttpContext http, SiteManagementDbContext db, ChargeOperations ops, ISiteManagementFinanceOperations finance, CancellationToken ct) =>
+        {
+            var access = PropertyAccessContext.Get(http);
+            if (!await access.CanActOnUnitAsync(db, unitId, ct)) return Results.NotFound();
+            if (!await access.AccountBelongsAsync(db, request.FinancialAccountId, ct))
+                return Results.BadRequest(new { code = "Credit.InvalidAccount", message = "Hesap bu siteye ait değil." });
+            var unit = await db.Units.AsNoTracking().Where(u => u.Id == unitId).Select(u => new { u.UnitNumber, Block = u.Block!.Name }).FirstAsync(ct);
+            var resident = await db.UnitOccupancies.AsNoTracking().Where(o => o.UnitId == unitId && o.IsActive)
+                .OrderByDescending(o => o.Role == OccupancyRole.Tenant).Select(o => o.FullName).FirstOrDefaultAsync(ct);
+            // The charge that uses up the credit and the expense for the money leaving the bank are written together.
+            await using var tx = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
+            var chargeId = await ops.CreateCreditRefundChargeAsync(propertyId, unitId, request.AmountMinorUnits, request.Date, request.Description, UserId(user), ct);
+            var label = unit.UnitNumber.Contains('-') ? unit.UnitNumber : $"{unit.Block} {unit.UnitNumber}";
+            var expense = await finance.RecordExpenseAsync(propertyId, new SiteManagement.Application.RecordExpenseRequest(request.FinancialAccountId, "Avans iadesi",
+                $"Avans iadesi — {label}", resident, request.AmountMinorUnits, request.Date, false, "Avans iadesi"), UserId(user), ct);
+            if (tx is not null) await tx.CommitAsync(ct);
+            return Results.Ok(new RefundCreditResultDto(chargeId, expense.Id));
+        });
+        managers.MapPost("/payments/{entryId:guid}/reallocate", async (Guid propertyId, Guid entryId, ReallocatePaymentRequest request, ClaimsPrincipal user,
+            ChargeOperations ops, CancellationToken ct) =>
+            Results.Ok(await ops.ReallocatePaymentAsync(propertyId, entryId, request, UserId(user), ct)));
+
         // ---- Late fees ----
         managers.MapPost("/late-fees/run", async (Guid propertyId, ClaimsPrincipal user, ChargeOperations ops, TimeProvider time, CancellationToken ct) =>
             Results.Ok(await ops.RunLateFeesAsync(propertyId, Today(time), UserId(user), ct)));

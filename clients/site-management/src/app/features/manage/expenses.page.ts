@@ -43,7 +43,12 @@ const CATEGORIES = ['Elektrik', 'Su', 'Doğalgaz', 'Temizlik', 'Güvenlik', 'Asa
                 <td>@if (session.isManager() && !x.isReversed) {
                     <button type="button" class="chip cursor-pointer hover:ring-1 hover:ring-[var(--c-border-strong)]" (click)="editCategory(x)" [attr.aria-label]="x.category + ' kategorisini değiştir'" title="Kategoriyi değiştir">{{ x.category }}<svg lucideIcon="pencil" class="w-3 h-3 opacity-60"></svg></button>
                   } @else { <span class="chip">{{ x.category }}</span> }</td>
-                <td><p class="font-semibold">{{ x.title }}</p>@if (x.vendorName) { <p class="text-xs muted">{{ x.vendorName }}</p> }</td>
+                <!-- 16.12.2026: a bank text as title (older statement expenses) is shown under the payee, two lines at most. -->
+                <td class="max-w-sm">@if (x.vendorName && x.title !== x.vendorName && x.title.length > 60) {
+                    <p class="font-semibold">{{ x.vendorName }}</p><p class="text-xs muted line-clamp-2" [title]="x.title">{{ x.title }}</p>
+                  } @else {
+                    <p class="font-semibold line-clamp-2" [title]="x.title">{{ x.title }}</p>@if (x.vendorName && x.vendorName !== x.title) { <p class="text-xs muted">{{ x.vendorName }}</p> }
+                  }</td>
                 <td class="text-sm max-w-48"><span class="block truncate" [title]="accountName(x.financialAccountId)">{{ accountName(x.financialAccountId) }}</span></td>
                 <td>@if (x.hasDocument) { <span class="chip chip-success">Var</span> } @else { <span class="chip chip-warning" [title]="x.noDocumentReason ?? ''">Yok</span> }
                   @if (x.sharedWithResidents) { <span class="chip chip-info" title="Malik ve kiracılar görüyor">Sakinlere açık</span> }</td>
@@ -51,6 +56,7 @@ const CATEGORIES = ['Elektrik', 'Su', 'Doğalgaz', 'Temizlik', 'Güvenlik', 'Asa
                 <td class="right whitespace-nowrap">
                   <button class="btn btn-ghost btn-sm" (click)="openDocs(x)" aria-label="Belgeler"><svg lucideIcon="paperclip"></svg></button>
                   @if (session.isManager() && !x.isReversed) {
+                    <button class="btn btn-ghost btn-sm" (click)="editDetails(x)" aria-label="Başlığı ve kime ödendiğini düzenle" title="Düzenle"><svg lucideIcon="pencil"></svg></button>
                     @if (!x.hasDocument) { <button class="btn btn-ghost btn-sm" (click)="markDoc(x)" title="Belge geldi"><svg lucideIcon="file-text"></svg></button> }
                     @if (x.ledgerEntryId) { <button class="btn btn-ghost btn-sm" (click)="reverse(x)" aria-label="Gideri iptal et"><svg lucideIcon="rotate-ccw"></svg></button> }
                   }
@@ -94,7 +100,7 @@ const CATEGORIES = ['Elektrik', 'Su', 'Doğalgaz', 'Temizlik', 'Güvenlik', 'Asa
           @for (c of categoryRows(); track c.name) {
             <div class="list-item py-2" [style.opacity]="c.isHidden ? .6 : 1">
               @if (renaming() === c.name) {
-                <input class="input flex-1 min-w-0" list="cats3" [(ngModel)]="renameTo" maxlength="80" [attr.aria-label]="c.name + ' için yeni ad'" (keyup.enter)="saveRename(c)" (keyup.escape)="renaming.set(null)" />
+                <input class="input flex-1 min-w-0" list="cats3" [(ngModel)]="renameTo" maxlength="80" [attr.aria-label]="c.name + ' için yeni ad'" (keyup.enter)="saveRename(c)" (keydown.escape)="$event.preventDefault(); $event.stopPropagation(); renaming.set(null)" />
                 <datalist id="cats3">@for (o of categoryRows(); track o.name) { @if (o.name !== c.name) { <option [value]="o.name"></option> } }</datalist>
                 <button class="btn btn-primary btn-sm" (click)="saveRename(c)" [disabled]="busy() || !renameTo.trim()">Kaydet</button>
                 <button class="btn btn-ghost btn-sm" (click)="renaming.set(null)">Vazgeç</button>
@@ -109,6 +115,16 @@ const CATEGORIES = ['Elektrik', 'Su', 'Doğalgaz', 'Temizlik', 'Güvenlik', 'Asa
           } @empty { <p class="muted text-sm">Henüz gider türü yok.</p> }
         </div>
         <p class="text-xs muted">Gider olan bir tür silinemez: başka bir türün adını yazarak birleştirin ya da gizleyin. Gizli türler eski giderlerde kalır, yeni giderde önerilmez.</p>
+      </div>
+    </app-modal>
+    <!-- 16.12.2026: the text of an expense; amount, date and account change only by reversing and entering it again. -->
+    <app-modal [open]="!!detailsOf()" title="Gideri düzenle" [subtitle]="detailsOf() ? (detailsOf()!.expenseDate | trDate) + ' · ' + (detailsOf()!.amountMinorUnits | money) : null" (closed)="detailsOf.set(null)">
+      <div class="stack">
+        <div class="field"><label for="dt">Başlık</label><input id="dt" class="input" [(ngModel)]="dTitle" maxlength="180" /></div>
+        <div class="field"><label for="dv">Kime ödendi</label><input id="dv" class="input" [(ngModel)]="dVendor" maxlength="120" /></div>
+        @if (!detailsOf()?.hasDocument) { <div class="field"><label for="dn">Belge neden yok?</label><input id="dn" class="input" [(ngModel)]="dNote" maxlength="240" /></div> }
+        <p class="text-xs muted">Tutar, tarih ya da hesap yanlışsa gideri iptal edip yeniden girin; kategori için kategori düğmesini kullanın.</p>
+        <div class="row justify-end"><button class="btn btn-ghost" (click)="detailsOf.set(null)">Vazgeç</button><button class="btn btn-primary" (click)="saveDetails()" [disabled]="busy() || !dTitle.trim()">Kaydet</button></div>
       </div>
     </app-modal>
     <app-modal [open]="!!catOf()" title="Kategoriyi değiştir" [subtitle]="catOf()?.title ?? null" (closed)="catOf.set(null)">
@@ -206,6 +222,18 @@ export class ExpensesPage {
     const r = await this.confirm.ask({ title: `"${c.name}" silinsin mi?`, text: 'Bu türde gider yok; banka ekstresinde bu türe yazılan ezber de silinir.', danger: true, confirmText: 'Sil' });
     if (!r.ok) return;
     this.api.deleteExpenseCategory(c.name).subscribe({ next: () => { this.toast.success(`"${c.name}" silindi.`); this.loadCategories(); }, error: e => this.toast.error(errorText(e)) });
+  }
+  readonly detailsOf = signal<Expense | null>(null);
+  dTitle = ''; dVendor = ''; dNote = '';
+  editDetails(x: Expense): void { this.dTitle = x.title; this.dVendor = x.vendorName ?? ''; this.dNote = x.noDocumentReason ?? ''; this.detailsOf.set(x); }
+  saveDetails(): void {
+    const x = this.detailsOf(); const title = this.dTitle.trim();
+    if (!x || !title) return;
+    this.busy.set(true);
+    this.api.updateExpenseDetails(x.id, { title, vendorName: this.dVendor.trim() || null, noDocumentReason: x.hasDocument ? null : this.dNote.trim() || null }).subscribe({
+      next: () => { this.busy.set(false); this.detailsOf.set(null); this.toast.success('Gider güncellendi.'); this.load(); },
+      error: e => { this.busy.set(false); this.toast.error(errorText(e)); }
+    });
   }
   readonly catOf = signal<Expense | null>(null);
   newCategory = '';
