@@ -7,17 +7,25 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: "Telemetry target is down"
-          description: "{{ $labels.job }} target {{ $labels.instance }} has been unavailable for more than two minutes."
+          summary: "İzleme kaynağına ulaşılamıyor: {{ $labels.job }}"
+          description: "{{ $labels.instance }} iki dakikadan uzun süredir yanıt vermiyor."
 
       - alert: EduPlatformReadinessFailed
-        expr: probe_success{job="eduplatform-health"} == 0
+        # Optional overlays alert only if they were healthy at least once in the last seven days.
+        expr: |
+          probe_success{job="eduplatform-health", optional=""} == 0
+          or
+          (
+            probe_success{job="eduplatform-health", optional="true"} == 0
+            and
+            max_over_time(probe_success{job="eduplatform-health", optional="true"}[7d]) == 1
+          )
         for: 2m
         labels:
           severity: critical
         annotations:
-          summary: "EduPlatform readiness check failed"
-          description: "Readiness probe {{ $labels.instance }} is failing."
+          summary: "Servis hazır değil: {{ $labels.service }}"
+          description: "{{ $labels.instance }} iki dakikadır başarısız. Servisin ve veritabanı gibi bağımlılıklarının durumunu kontrol edin."
 
   - name: eduplatform-application
     rules:
@@ -32,8 +40,8 @@ groups:
         labels:
           severity: critical
         annotations:
-          summary: "HTTP 5xx rate is above 1%"
-          description: "The five-minute server error ratio is {{ $value | humanizePercentage }}."
+          summary: "Sunucu hataları (5xx) %1'i aştı"
+          description: "Son beş dakikadaki hata oranı: {{ $value | humanizePercentage }}."
 
       - alert: EduPlatformHighRequestLatency
         expr: |
@@ -45,8 +53,8 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: "HTTP p95 latency is above 500 ms"
-          description: "The five-minute p95 server request latency is {{ $value }} seconds."
+          summary: "Yanıt süresi (p95) 500 ms'yi aştı"
+          description: "Son beş dakikanın p95 yanıt süresi: {{ $value | humanizeDuration }}."
 
       - alert: EduPlatformAuthAbuseSpike
         expr: sum(rate(http_server_request_duration_seconds_count{http_response_status_code=~"401|429"}[5m])) > 5
@@ -54,8 +62,8 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: "Authentication or rate-limit responses increased"
-          description: "401/429 responses are above five requests per second; check abuse and client regressions."
+          summary: "Yetkisiz veya sınıra takılan istekler arttı"
+          description: "401/429 yanıtları saniyede beşi aştı. Kötüye kullanım veya istemci hatası olabilir."
 
   - name: eduplatform-infrastructure
     rules:
@@ -65,8 +73,8 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: "RabbitMQ ready message backlog is growing"
-          description: "RabbitMQ has {{ $value }} ready messages across queues."
+          summary: "RabbitMQ kuyruğunda mesaj birikiyor"
+          description: "Kuyruklarda bekleyen mesaj sayısı: {{ $value }}."
 
       - alert: EduPlatformRedisMemoryPressure
         expr: |
@@ -79,8 +87,8 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: "Redis memory usage is above 80%"
-          description: "Redis memory usage is {{ $value | humanizePercentage }}."
+          summary: "Redis bellek kullanımı %80'i aştı"
+          description: "Redis bellek kullanımı: {{ $value | humanizePercentage }}."
 
   - name: gateway
     rules:
@@ -91,8 +99,8 @@ groups:
           severity: warning
           service: EduPlatform.Gateway
         annotations:
-          summary: "Gateway rate limits are running on the per-instance fallback"
-          description: "Redis has been unavailable to the gateway rate limiter for five minutes; limits are now enforced per gateway instance. Check Redis health."
+          summary: "Gateway istek sınırları yedek modda çalışıyor"
+          description: "Gateway beş dakikadır Redis'e ulaşamıyor; sınırlar her gateway kopyasında ayrı uygulanıyor. Redis'in durumunu kontrol edin."
 
       - alert: GatewayRateLimitRejectionSpike
         expr: sum by (rule) (rate(eduplatform_gateway_rate_limit_rejected_total[5m])) > 1
@@ -101,8 +109,8 @@ groups:
           severity: warning
           service: EduPlatform.Gateway
         annotations:
-          summary: "Gateway rate limit {{ $labels.rule }} is rejecting traffic"
-          description: "Rule {{ $labels.rule }} rejects more than one request per second; check for abuse or a limit that is too low for real traffic (for example a school behind one address)."
+          summary: "Gateway istek sınırı trafiği reddediyor: {{ $labels.rule }}"
+          description: "{{ $labels.rule }} kuralı saniyede birden fazla isteği reddediyor. Kötüye kullanım olabilir ya da sınır gerçek trafik için düşük kalmıştır (ör. tek adresten çıkan bir okul)."
 
   - name: course-management
     rules:
@@ -112,5 +120,5 @@ groups:
           severity: critical
           service: EduPlatform.CourseManagement
         annotations:
-          summary: "Course Management could not persist an attachment cleanup retry"
-          description: "Attachment deletion and retry-queue persistence both failed. Investigate storage and database health, then reconcile orphaned files."
+          summary: "Kurs Yönetimi ek dosya temizliğini kuyruğa yazamadı"
+          description: "Ek dosya silinemedi ve yeniden deneme kaydı da yazılamadı. Depolama ile veritabanını kontrol edin, ardından sahipsiz kalan dosyaları temizleyin."

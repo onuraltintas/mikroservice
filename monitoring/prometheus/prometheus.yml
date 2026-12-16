@@ -44,10 +44,28 @@ scrape_configs:
           - http://coaching-service:8080/health/ready
           - http://notification-service:8080/health/ready
           - http://speed-reading-service:8080/health/ready
+          - http://site-service:8080/health/ready
+      # Services of the optional compose overlays. They alert only after they have
+      # been healthy once in the last seven days, so an overlay that is not
+      # deployed here stays silent (see EduPlatformReadinessFailed).
+      - labels:
+          optional: "true"
+        targets:
+          - http://ai-service:8080/health/ready
+          - http://billing-service:8080/health/ready
+          - http://content-service:8080/health/ready
+          - http://course-management-service:8080/health/ready
+          - http://curriculum-service:8080/health/ready
+          - http://learning-service:8080/health/ready
+          - http://payment-service:8080/health/ready
+          - http://site-management-service:8080/health/ready
     relabel_configs:
       - source_labels: [__address__]
         target_label: __param_target
       - source_labels: [__param_target]
         target_label: instance
+      - source_labels: [__param_target]
+        regex: https?://([^:/]+).*
+        target_label: service
       - target_label: __address__
         replacement: blackbox-exporter:9115
