@@ -102,6 +102,30 @@ public sealed class ChargeOperations(SiteManagementDbContext db, TimeProvider ti
             type.LateFeeApplies, type.CardPayable, type.IsSystem, type.IsActive, type.SortOrder);
     }
 
+    /// <summary>
+    /// 16.12.2026: a charge type nothing was ever charged with (no charge, batch, plan, coefficient or exemption) can be deleted;
+    /// one in use is closed instead, so old charges and receipts keep their type. Aidat, Isınma and the late fee stay.
+    /// </summary>
+    public async Task<bool> DeleteChargeTypeAsync(Guid propertyId, Guid id, Guid actor, CancellationToken ct)
+    {
+        var type = await db.ChargeTypes.FirstOrDefaultAsync(t => t.Id == id && t.PropertyId == propertyId, ct);
+        if (type is null) return false;
+        if (type.IsSystem || type.Code is "AIDAT" or "ISINMA" or LateFeeCode)
+            throw new FinanceRuleException("ChargeType.Protected", $"\"{type.Name}\" silinemez; isterseniz kapatabilirsiniz.");
+        var key = id.ToString();
+        var used = await db.Charges.AnyAsync(c => c.PropertyId == propertyId && c.ChargeTypeId == id, ct)
+            || await db.ChargeBatches.AnyAsync(b => b.PropertyId == propertyId && b.ChargeTypeId == id, ct)
+            || await db.RecurringChargePlans.AnyAsync(p => p.PropertyId == propertyId && p.ChargeTypeId == id, ct)
+            || await db.UnitChargeCoefficients.AnyAsync(c => c.PropertyId == propertyId && c.ChargeTypeId == id, ct)
+            || await db.UnitExemptions.AnyAsync(e => e.PropertyId == propertyId && e.ChargeTypeIdsJson.Contains(key), ct);
+        if (used)
+            throw new FinanceRuleException("ChargeType.InUse", $"\"{type.Name}\" ile borçlandırma ya da plan yapılmış; silinemez. Yeni borçlandırmalarda görünmemesi için kapatın.");
+        db.ChargeTypes.Remove(type);
+        Audit(propertyId, actor, "ChargeTypeDeleted", nameof(ChargeType), type.Id.ToString(), new { type.Name, type.Code });
+        await db.SaveChangesAsync(ct);
+        return true;
+    }
+
     internal async Task EnsureDefaultTypesAsync(Guid propertyId, CancellationToken ct)
     {
         if (await db.ChargeTypes.AnyAsync(t => t.PropertyId == propertyId, ct)) return;

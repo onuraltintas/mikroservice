@@ -115,7 +115,10 @@ type Tab = 'borclar' | 'partiler' | 'planlar' | 'turler' | 'katsayilar';
                   <td>{{ t.lateFeeApplies ? 'İşler' : 'İşlemez' }}</td>
                   <td>{{ t.cardPayable ? 'Evet' : 'Hayır' }}</td>
                   <td><span class="chip" [class.chip-success]="t.isActive">{{ t.isActive ? 'Etkin' : 'Kapalı' }}</span></td>
-                  <td class="right">@if (session.isManager() && t.code !== 'GECIKME') { <button class="btn btn-ghost btn-sm" (click)="editType(t)"><svg lucideIcon="pencil"></svg></button> }</td>
+                  <td class="right whitespace-nowrap">@if (session.isManager() && t.code !== 'GECIKME') {
+                    <button class="btn btn-ghost btn-sm" (click)="editType(t)" [attr.aria-label]="t.name + ' türünü düzenle'"><svg lucideIcon="pencil"></svg></button>
+                    @if (!t.isSystem && t.code !== 'AIDAT' && t.code !== 'ISINMA') { <button class="btn btn-ghost btn-sm" (click)="deleteType(t)" [attr.aria-label]="t.name + ' türünü sil'" title="Sil (yalnız hiç kullanılmamışsa)"><svg lucideIcon="trash-2"></svg></button> }
+                  }</td>
                 </tr>
               }
             </tbody>
@@ -483,6 +486,13 @@ export class ChargesPage {
   }
 
   // ---- types ----
+  /** 16.12.2026: a type never charged with is deleted; one in use is refused with a hint to close it instead. */
+  async deleteType(t: ChargeType): Promise<void> {
+    const r = await this.confirm.ask({ title: `"${t.name}" silinsin mi?`, text: 'Yalnız hiç borçlandırma ya da plan yapılmamış türler silinir. Kullanılmış bir türü yeni borçlandırmalarda görmemek için "Etkin" anahtarını kapatın.', danger: true, confirmText: 'Sil' });
+    if (!r.ok) return;
+    this.api.deleteChargeType(t.id).subscribe({ next: () => { this.toast.success(`"${t.name}" silindi.`); this.api.chargeTypes().subscribe(x => this.types.set(x)); }, error: e => this.toast.error(errorText(e)) });
+  }
+
   editType(t: ChargeType | null): void {
     this.type.set(t ? { ...t } : { id: null, name: '', color: '#7C3AED', assignment: 1, tenantSharePercent: 50, lateFeeApplies: true, cardPayable: true, isActive: true, sortOrder: 50 });
   }

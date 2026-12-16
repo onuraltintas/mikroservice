@@ -2,7 +2,7 @@ import { Component, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { ApiService } from '../../core/api.service';
-import { Account, Expense, ExpenseFile } from '../../core/models';
+import { Account, Expense, ExpenseCategory, ExpenseFile } from '../../core/models';
 import { money, parseMoney, saveBlob, todayIso } from '../../core/format';
 import { SessionService, errorText } from '../../core/session.service';
 import { ToastService } from '../../core/toast.service';
@@ -21,7 +21,8 @@ const CATEGORIES = ['Elektrik', 'Su', 'Doğalgaz', 'Temizlik', 'Güvenlik', 'Asa
     <div class="page">
       <app-page-header title="Giderler" subtitle="Faturalar, maaşlar ve bakım; belgesiz giderler denetim raporunda ayrıca listelenir" icon="banknote" module="m-announce">
         <button class="btn btn-secondary" (click)="excel()"><svg lucideIcon="file-spreadsheet"></svg>Excel</button>
-        @if (session.isManager()) { <button class="btn btn-primary" (click)="openNew()"><svg lucideIcon="plus"></svg>Gider ekle</button> }
+        @if (session.isManager()) { <button class="btn btn-secondary" (click)="openTypes()"><svg lucideIcon="tags"></svg>Gider türleri</button>
+          <button class="btn btn-primary" (click)="openNew()"><svg lucideIcon="plus"></svg>Gider ekle</button> }
       </app-page-header>
 
       <div class="card card-pad row items-end">
@@ -82,6 +83,34 @@ const CATEGORIES = ['Elektrik', 'Su', 'Doğalgaz', 'Temizlik', 'Güvenlik', 'Asa
         <div class="row justify-end sticky bottom-0 -mx-5 -mb-5 px-5 py-3 border-t border-[var(--c-border)] bg-[var(--c-surface)]"><button class="btn btn-ghost" (click)="open.set(false)">Vazgeç</button><button class="btn btn-primary" (click)="save()" [disabled]="busy()">Kaydet</button></div>
       </div>
     </app-modal>
+    <!-- 16.12.2026: the site's expense categories: add, rename, merge, hide, delete when unused. -->
+    <app-modal [open]="typesOpen()" title="Gider türleri" subtitle="Yeniden adlandırınca ya da birleştirince giderler ve banka ekstresi ezberi de yeni ada geçer" (closed)="typesOpen.set(false)">
+      <div class="stack">
+        <div class="row gap-2">
+          <input class="input flex-1" [(ngModel)]="newType" maxlength="80" placeholder="Yeni gider türü, ör. Muhasebe" aria-label="Yeni gider türü" (keyup.enter)="addType()" />
+          <button class="btn btn-secondary" (click)="addType()" [disabled]="busy() || !newType.trim()"><svg lucideIcon="plus"></svg>Ekle</button>
+        </div>
+        <div class="list">
+          @for (c of categoryRows(); track c.name) {
+            <div class="list-item py-2" [style.opacity]="c.isHidden ? .6 : 1">
+              @if (renaming() === c.name) {
+                <input class="input flex-1 min-w-0" list="cats3" [(ngModel)]="renameTo" maxlength="80" [attr.aria-label]="c.name + ' için yeni ad'" (keyup.enter)="saveRename(c)" (keyup.escape)="renaming.set(null)" />
+                <datalist id="cats3">@for (o of categoryRows(); track o.name) { @if (o.name !== c.name) { <option [value]="o.name"></option> } }</datalist>
+                <button class="btn btn-primary btn-sm" (click)="saveRename(c)" [disabled]="busy() || !renameTo.trim()">Kaydet</button>
+                <button class="btn btn-ghost btn-sm" (click)="renaming.set(null)">Vazgeç</button>
+              } @else {
+                <div class="flex-1 min-w-0"><p class="font-semibold truncate">{{ c.name }}@if (c.isHidden) { <span class="chip ml-1">Gizli</span> }</p>
+                  <p class="text-xs muted">{{ c.expenseCount ? c.expenseCount + ' gider · ' + money(c.totalMinorUnits) : 'Henüz gider yok' }}</p></div>
+                <button class="btn btn-ghost btn-sm" (click)="startRename(c)" [attr.aria-label]="c.name + ' adını değiştir ya da birleştir'" title="Yeniden adlandır / birleştir"><svg lucideIcon="pencil"></svg></button>
+                <button class="btn btn-ghost btn-sm" (click)="toggleHidden(c)" [attr.aria-label]="c.isHidden ? c.name + ' türünü göster' : c.name + ' türünü gizle'" [title]="c.isHidden ? 'Listelerde göster' : 'Listelerde gizle'"><svg [lucideIcon]="c.isHidden ? 'eye' : 'eye-off'"></svg></button>
+                @if (!c.expenseCount) { <button class="btn btn-ghost btn-sm" (click)="deleteType(c)" [attr.aria-label]="c.name + ' türünü sil'" title="Sil"><svg lucideIcon="trash-2"></svg></button> }
+              }
+            </div>
+          } @empty { <p class="muted text-sm">Henüz gider türü yok.</p> }
+        </div>
+        <p class="text-xs muted">Gider olan bir tür silinemez: başka bir türün adını yazarak birleştirin ya da gizleyin. Gizli türler eski giderlerde kalır, yeni giderde önerilmez.</p>
+      </div>
+    </app-modal>
     <app-modal [open]="!!catOf()" title="Kategoriyi değiştir" [subtitle]="catOf()?.title ?? null" (closed)="catOf.set(null)">
       <div class="stack">
         <div class="field"><label for="cc">Kategori</label>
@@ -133,12 +162,51 @@ export class ExpensesPage {
   newFile: File | null = null; newShare = false;
 
   constructor() {
-    effect(() => { if (this.session.propertyId()) { this.load(); this.api.accounts().subscribe(a => { this.accounts.set(a.filter(x => x.isActive)); this.accountId ||= this.accounts()[0]?.id ?? ''; }); } });
+    effect(() => { if (this.session.propertyId()) { this.load(); this.loadCategories(); this.api.accounts().subscribe(a => { this.accounts.set(a.filter(x => x.isActive)); this.accountId ||= this.accounts()[0]?.id ?? ''; }); } });
   }
 
   load(): void { this.api.expenses({ from: this.from, to: this.to, hasDocument: this.doc ?? undefined }).subscribe(x => this.items.set([...x].sort((a, b) => b.expenseDate.localeCompare(a.expenseDate)))); }
   /** The categories this site already uses first, then the usual ones. */
-  readonly allCategories = computed(() => [...new Set([...this.items().map(x => x.category).sort((a, b) => a.localeCompare(b, 'tr')), ...CATEGORIES])]);
+  readonly categoryRows = signal<ExpenseCategory[]>([]);
+  readonly allCategories = computed(() => {
+    const own = this.categoryRows().filter(c => !c.isHidden).map(c => c.name);
+    return own.length ? own : CATEGORIES;
+  });
+  readonly money = money;
+  readonly typesOpen = signal(false);
+  readonly renaming = signal<string | null>(null);
+  newType = ''; renameTo = '';
+  loadCategories(): void { this.api.expenseCategories().subscribe(c => this.categoryRows.set(c)); }
+  openTypes(): void { this.newType = ''; this.renaming.set(null); this.loadCategories(); this.typesOpen.set(true); }
+  addType(): void {
+    const name = this.newType.trim(); if (!name) return;
+    this.busy.set(true);
+    this.api.addExpenseCategory(name).subscribe({ next: () => { this.busy.set(false); this.newType = ''; this.toast.success(`"${name}" eklendi.`); this.loadCategories(); },
+      error: e => { this.busy.set(false); this.toast.error(errorText(e)); } });
+  }
+  startRename(c: ExpenseCategory): void { this.renameTo = c.name; this.renaming.set(c.name); }
+  async saveRename(c: ExpenseCategory): Promise<void> {
+    const to = this.renameTo.trim();
+    if (!to || to === c.name) { this.renaming.set(null); return; }
+    const target = this.categoryRows().find(x => x.name === to);
+    if (target) {
+      const r = await this.confirm.ask({ title: `"${c.name}", "${to}" ile birleştirilsin mi?`, text: `${c.expenseCount} gider "${to}" türüne geçer; "${c.name}" listeden kalkar.`, confirmText: 'Birleştir' });
+      if (!r.ok) return;
+    }
+    this.busy.set(true);
+    this.api.updateExpenseCategory(c.name, { newName: to }).subscribe({
+      next: () => { this.busy.set(false); this.renaming.set(null); this.toast.success(target ? `"${c.name}" → "${to}" birleştirildi.` : `Adı "${to}" oldu.`); this.loadCategories(); this.load(); },
+      error: e => { this.busy.set(false); this.toast.error(errorText(e)); }
+    });
+  }
+  toggleHidden(c: ExpenseCategory): void {
+    this.api.updateExpenseCategory(c.name, { isHidden: !c.isHidden }).subscribe({ next: () => this.loadCategories(), error: e => this.toast.error(errorText(e)) });
+  }
+  async deleteType(c: ExpenseCategory): Promise<void> {
+    const r = await this.confirm.ask({ title: `"${c.name}" silinsin mi?`, text: 'Bu türde gider yok; banka ekstresinde bu türe yazılan ezber de silinir.', danger: true, confirmText: 'Sil' });
+    if (!r.ok) return;
+    this.api.deleteExpenseCategory(c.name).subscribe({ next: () => { this.toast.success(`"${c.name}" silindi.`); this.loadCategories(); }, error: e => this.toast.error(errorText(e)) });
+  }
   readonly catOf = signal<Expense | null>(null);
   newCategory = '';
   editCategory(x: Expense): void { this.newCategory = x.category; this.catOf.set(x); }
@@ -148,7 +216,7 @@ export class ExpensesPage {
     if (category === x.category) { this.catOf.set(null); return; }
     this.busy.set(true);
     this.api.changeExpenseCategory(x.id, category).subscribe({
-      next: () => { this.busy.set(false); this.catOf.set(null); this.toast.success(`Kategori "${category}" oldu.`); this.load(); },
+      next: () => { this.busy.set(false); this.catOf.set(null); this.toast.success(`Kategori "${category}" oldu.`); this.load(); this.loadCategories(); },
       error: e => { this.busy.set(false); this.toast.error(errorText(e)); }
     });
   }
@@ -181,7 +249,7 @@ export class ExpensesPage {
       amountMinorUnits: amount, expenseDate: this.date, hasDocument: this.hasDocument, noDocumentReason: this.hasDocument ? null : this.reason.trim() }).subscribe({
       next: (created: { id: string }) => {
         const file = this.hasDocument ? this.newFile : null, share = this.hasDocument && this.newShare;
-        const done = (text: string) => { this.busy.set(false); this.open.set(false); this.toast.success(text); this.load(); };
+        const done = (text: string) => { this.busy.set(false); this.open.set(false); this.toast.success(text); this.load(); this.loadCategories(); };
         if (!file && !share) { done('Gider kaydedildi.'); return; }
         // The file goes up first; sharing waits for it, since a shared bill without its file shows nothing to residents.
         const shareIt = () => share ? this.api.shareExpense(created.id, true).subscribe({ next: () => done('Gider ve belge kaydedildi; sakinler görüyor.'), error: () => done('Gider kaydedildi; paylaşılamadı.') }) : done('Gider ve belge kaydedildi.');

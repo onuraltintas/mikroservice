@@ -14,6 +14,7 @@ public sealed class SiteManagementDbContext(DbContextOptions<SiteManagementDbCon
     public DbSet<FinancialAccount> FinancialAccounts => Set<FinancialAccount>();
     public DbSet<LedgerEntry> LedgerEntries => Set<LedgerEntry>();
     public DbSet<ExpenseRecord> ExpenseRecords => Set<ExpenseRecord>();
+    public DbSet<ExpenseCategory> ExpenseCategories => Set<ExpenseCategory>();
     public DbSet<BankStatementImport> BankStatementImports => Set<BankStatementImport>();
     public DbSet<BankStatementLine> BankStatementLines => Set<BankStatementLine>();
     public DbSet<BankMatchRule> BankMatchRules => Set<BankMatchRule>();
@@ -185,6 +186,13 @@ public sealed class SiteManagementDbContext(DbContextOptions<SiteManagementDbCon
             entity.Property(x => x.ExternalTransactionHash).HasMaxLength(128).IsRequired();
             entity.Property(x => x.MatchedExpenseCategory).HasMaxLength(80);
             entity.HasIndex(x => new { x.PropertyId, x.ExternalTransactionHash }).IsUnique();
+        });
+
+        modelBuilder.Entity<ExpenseCategory>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Name).HasMaxLength(80).IsRequired();
+            entity.HasIndex(x => new { x.PropertyId, x.Name }).IsUnique();
         });
 
         modelBuilder.Entity<BankMatchRule>(entity =>

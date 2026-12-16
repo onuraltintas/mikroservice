@@ -385,6 +385,109 @@ public sealed class PaymentChannelTests(SiteManagementHost host)
         Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
     }
 
+    [Fact]
+    public async Task Expense_categories_can_be_added_renamed_merged_hidden_and_deleted_when_unused()
+    {
+        var site = await NewSiteAsync();
+        var day = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-5).ToString("yyyy-MM-dd");
+        async Task Expense(string category, long amount) => await Json(await site.Manager.PostAsJsonAsync(site.Url("/expenses"), new
+        {
+            financialAccountId = site.BankAccount, category, title = category, vendorName = (string?)null, amountMinorUnits = amount, expenseDate = day, hasDocument = false, noDocumentReason = "Test"
+        }));
+        await Expense("SGK", 1_000);
+        await Expense("Çalışan Sigorta", 2_000);
+        await Expense("Elektrik", 3_000);
+        await using (var db = host.NewDb())
+        {
+            db.BankMatchRules.Add(new BankMatchRule { Id = Guid.NewGuid(), PropertyId = site.Id, Direction = BankLineDirection.OutgoingDebit, MatchPattern = "SGK MOSİP", TargetExpenseCategory = "SGK", CreatedAtUtc = DateTimeOffset.UtcNow });
+            await db.SaveChangesAsync();
+        }
+
+        var added = await Json(await site.Manager.PostAsJsonAsync(site.Url("/expense-categories"), new { name = "Muhasebe" }));
+        Assert.Equal(0, added.GetProperty("expenseCount").GetInt32());
+        Assert.Equal(HttpStatusCode.BadRequest, (await site.Manager.PostAsJsonAsync(site.Url("/expense-categories"), new { name = "Elektrik" })).StatusCode);
+
+        // Merge: "SGK" into "Çalışan Sigorta"; its expense and the remembered rule follow.
+        Assert.Equal(HttpStatusCode.NoContent, (await site.Manager.PutAsJsonAsync(site.Url("/expense-categories"), new { name = "SGK", newName = "Çalışan Sigorta" })).StatusCode);
+        // Rename: "Elektrik" to "Elektrik G Blok".
+        Assert.Equal(HttpStatusCode.NoContent, (await site.Manager.PutAsJsonAsync(site.Url("/expense-categories"), new { name = "Elektrik", newName = "Elektrik G Blok" })).StatusCode);
+        // Hide a category in use; it stays on its expenses.
+        Assert.Equal(HttpStatusCode.NoContent, (await site.Manager.PutAsJsonAsync(site.Url("/expense-categories"), new { name = "Elektrik G Blok", isHidden = true })).StatusCode);
+
+        var list = (await Json(await site.Manager.GetAsync(site.Url("/expense-categories")))).EnumerateArray().ToDictionary(c => c.GetProperty("name").GetString()!);
+        Assert.False(list.ContainsKey("SGK"));
+        Assert.False(list.ContainsKey("Elektrik"));
+        Assert.Equal(2, list["Çalışan Sigorta"].GetProperty("expenseCount").GetInt32());
+        Assert.Equal(3_000, list["Çalışan Sigorta"].GetProperty("totalMinorUnits").GetInt64());
+        Assert.True(list["Elektrik G Blok"].GetProperty("isHidden").GetBoolean());
+        Assert.True(list["Muhasebe"].GetProperty("isDefined").GetBoolean());
+        await using (var db = host.NewDb())
+            Assert.Equal("Çalışan Sigorta", await db.BankMatchRules.Where(r => r.PropertyId == site.Id && r.MatchPattern == "SGK MOSİP").Select(r => r.TargetExpenseCategory).SingleAsync());
+
+        // Delete: only an unused category.
+        Assert.Equal(HttpStatusCode.BadRequest, (await site.Manager.DeleteAsync(site.Url("/expense-categories?name=" + Uri.EscapeDataString("Çalışan Sigorta")))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await site.Manager.DeleteAsync(site.Url("/expense-categories?name=Muhasebe"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await site.Manager.DeleteAsync(site.Url("/expense-categories?name=Muhasebe"))).StatusCode);
+        Assert.Contains((await site.Tenant.PostAsJsonAsync(site.Url("/expense-categories"), new { name = "X" })).StatusCode, new[] { HttpStatusCode.Forbidden, HttpStatusCode.NotFound });
+    }
+
+    [Fact]
+    public async Task A_charge_type_never_used_can_be_deleted_one_in_use_or_aidat_cannot()
+    {
+        var site = await NewSiteAsync();
+        var types = (await Json(await site.Manager.GetAsync(site.Url("/charge-types")))).EnumerateArray().ToArray();
+        Guid Id(string code) => types.First(t => t.GetProperty("code").GetString() == code).GetProperty("id").GetGuid();
+        var created = await Json(await site.Manager.PostAsJsonAsync(site.Url("/charge-types"), new
+        {
+            name = "Bahçe katkı", color = "#7C3AED", assignment = 2, tenantSharePercent = 0, lateFeeApplies = false, cardPayable = true, isActive = true, sortOrder = 50
+        }));
+        Assert.Equal(HttpStatusCode.NoContent, (await site.Manager.DeleteAsync(site.Url($"/charge-types/{created.GetProperty("id").GetGuid()}"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await site.Manager.DeleteAsync(site.Url($"/charge-types/{Id("SU")}"))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await site.Manager.DeleteAsync(site.Url($"/charge-types/{Id("AIDAT")}"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await site.Manager.DeleteAsync(site.Url($"/charge-types/{Guid.NewGuid()}"))).StatusCode);
+
+        // A type something was charged with stays (it can be closed).
+        var demirbas = Id("DEMIRBAS");
+        await Json(await site.Manager.PostAsJsonAsync(site.Url("/charges"), new
+        {
+            chargeTypeId = demirbas, method = 1, amountMinorUnits = 10_000, period = "2026-11", dueDate = "2026-11-20", description = "Demirbaş",
+            scope = new { includeVacant = true }, publish = true
+        }));
+        var inUse = await site.Manager.DeleteAsync(site.Url($"/charge-types/{demirbas}"));
+        Assert.Equal(HttpStatusCode.BadRequest, inUse.StatusCode);
+        Assert.Contains("kapatın", await inUse.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task Earlier_statements_are_listed_and_reopening_one_marks_money_entered_since_as_already_recorded()
+    {
+        var site = await NewSiteAsync();
+        var day = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-6);
+        var csv = $"Tarih;Açıklama;Tutar;Karşı Taraf;IBAN\n{day:dd.MM.yyyy};AIDAT;777,00;;\n{day:dd.MM.yyyy};KIRTASIYE;-55,00;;\n";
+        var first = await Json(await site.Manager.PostAsJsonAsync(site.Url("/bank-statements/import"), new { financialAccountId = site.BankAccount, sourceFileName = "aralik.csv", content = csv }));
+        var importId = first.GetProperty("importId").GetGuid();
+
+        var list = (await Json(await site.Manager.GetAsync(site.Url("/bank-statements")))).EnumerateArray().Single();
+        Assert.Equal(importId, list.GetProperty("importId").GetGuid());
+        Assert.Equal("aralik.csv", list.GetProperty("sourceFileName").GetString());
+        Assert.Equal(2, list.GetProperty("waiting").GetInt32());
+
+        // The manager entered the 777 TL by hand meanwhile.
+        await Json(await site.Manager.PostAsJsonAsync(site.Url("/payments"), new
+        {
+            unitId = site.Units[1], financialAccountId = site.BankAccount, paymentMethod = 2, amountMinorUnits = 77_700, paymentDate = day.ToString("yyyy-MM-dd"), description = "Elle"
+        }));
+        var lines = (await Json(await site.Manager.PostAsync(site.Url($"/bank-statements/{importId}/recheck"), null))).EnumerateArray().ToArray();
+        var aidat = lines.Single(l => l.GetProperty("amountMinorUnits").GetInt64() == 77_700);
+        Assert.Equal((int)BankLineMatchStatus.AlreadyRecorded, aidat.GetProperty("matchStatus").GetInt32());
+        Assert.Equal(site.Units[1], aidat.GetProperty("suggestedUnitId").GetGuid());
+
+        list = (await Json(await site.Manager.GetAsync(site.Url("/bank-statements")))).EnumerateArray().Single();
+        Assert.Equal(1, list.GetProperty("alreadyRecorded").GetInt32());
+        Assert.Equal(1, list.GetProperty("waiting").GetInt32());
+        Assert.Equal(HttpStatusCode.BadRequest, (await site.Manager.PostAsync(site.Url($"/bank-statements/{Guid.NewGuid()}/recheck"), null)).StatusCode);
+    }
+
     private static byte[] Workbook(string[][] rows)
     {
         using var stream = new MemoryStream();

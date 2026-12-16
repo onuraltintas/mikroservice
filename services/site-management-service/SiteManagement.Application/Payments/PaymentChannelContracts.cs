@@ -35,6 +35,14 @@ public sealed record StatementImportResultDto(
     Guid ImportId, int NewLines, int SkippedDuplicates, int AutoApplied, IReadOnlyList<StatementLineDto> Lines,
     int SkippedBeforeCutoff = 0, DateOnly? Cutoff = null, string? GapWarning = null, int AlreadyRecorded = 0);
 
+/// <summary>16.12.2026: one uploaded statement, with what became of its lines.</summary>
+public sealed record StatementImportSummaryDto(
+    Guid ImportId, Guid FinancialAccountId, string SourceFileName, DateTimeOffset UploadedAtUtc, DateOnly? FirstDate, DateOnly? LastDate,
+    int Lines, int Applied, int AlreadyRecorded, int Ignored, int Waiting);
+
+/// <summary>16.12.2026: an expense category: in use by expenses, defined ahead by the manager, or both.</summary>
+public sealed record ExpenseCategoryDto(string Name, int ExpenseCount, long TotalMinorUnits, bool IsHidden, bool IsDefined);
+
 /// <summary>The last day already read from this account's statements; lines before it are not taken again.</summary>
 public sealed record StatementStatusDto(Guid FinancialAccountId, DateOnly? LastStatementDate);
 

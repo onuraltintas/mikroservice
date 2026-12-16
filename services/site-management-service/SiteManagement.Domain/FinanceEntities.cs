@@ -120,6 +120,19 @@ public sealed class ExpenseRecord
     public DateTimeOffset CreatedAtUtc { get; set; }
 }
 
+/// <summary>
+/// 16.12.2026: an expense category the manager defined, renamed or hid. Expenses keep their category as text; a category in use
+/// needs no row here. A row adds a category before any expense uses it, or hides one from the pickers.
+/// </summary>
+public sealed class ExpenseCategory
+{
+    public Guid Id { get; set; }
+    public Guid PropertyId { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public bool IsHidden { get; set; }
+    public DateTimeOffset CreatedAtUtc { get; set; }
+}
+
 public sealed class BankStatementImport
 {
     public Guid Id { get; set; }

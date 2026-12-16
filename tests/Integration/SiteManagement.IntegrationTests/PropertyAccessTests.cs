@@ -167,9 +167,16 @@ public sealed class PropertyAccessTests(SiteManagementHost host)
         ["POST /payment-notices/{noticeId:guid}/approve"] = M,
         ["POST /payment-notices/{noticeId:guid}/reject"] = M,
         ["POST /bank-statements/upload"] = M,
+        ["POST /bank-statements/{importId:guid}/recheck"] = M,
+        ["POST /expense-categories"] = M,
+        ["PUT /expense-categories"] = M,
+        ["DELETE /expense-categories"] = M,
+        ["DELETE /charge-types/{typeId:guid}"] = M,
         ["PUT /expenses/{expenseId:guid}/category"] = M,
         ["GET /bank-statements/{importId:guid}/lines"] = O,
         ["GET /bank-statements/status"] = O,
+        ["GET /bank-statements"] = O,
+        ["GET /expense-categories"] = O,
     };
 
     [Fact]

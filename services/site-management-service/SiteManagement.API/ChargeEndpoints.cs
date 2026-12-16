@@ -37,6 +37,8 @@ public static class ChargeEndpoints
             Results.Ok(await ops.UpsertChargeTypeAsync(propertyId, null, request, UserId(user), ct)));
         managers.MapPut("/charge-types/{typeId:guid}", async (Guid propertyId, Guid typeId, UpsertChargeTypeRequest request, ClaimsPrincipal user, ChargeOperations ops, CancellationToken ct) =>
             Results.Ok(await ops.UpsertChargeTypeAsync(propertyId, typeId, request, UserId(user), ct)));
+        managers.MapDelete("/charge-types/{typeId:guid}", async (Guid propertyId, Guid typeId, ClaimsPrincipal user, ChargeOperations ops, CancellationToken ct) =>
+            await ops.DeleteChargeTypeAsync(propertyId, typeId, UserId(user), ct) ? Results.NoContent() : Results.NotFound());
         // ---- Exemptions (14.12.2026): the manager's or the caretaker's flat pays none of the chosen charge types ----
         readers.MapGet("/exemptions", async (Guid propertyId, ChargeOperations ops, CancellationToken ct) =>
             Results.Ok(await ops.GetExemptionsAsync(propertyId, ct)));
