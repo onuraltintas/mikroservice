@@ -8,6 +8,7 @@ import '../features/auth/auth_screens.dart';
 import '../features/manage/admin_screens.dart';
 import '../features/manage/daily_screens.dart';
 import '../features/manage/manage_screens.dart';
+import '../features/manage/payables_screens.dart';
 import '../features/me/me_screens.dart';
 import '../features/onboarding/onboarding_screens.dart';
 import '../features/public/pay_link_screen.dart';
@@ -46,7 +47,7 @@ String? redirectFor(SessionState s, Uri uri, {bool introSeen = true}) {
   if (loc == '/profil-tamamla') return '/';
   if (s.sites.isEmpty) return loc == '/katil' || loc == '/hesap' ? null : '/katil';
   if (_anyRole.any((p) => p == '/' ? loc == '/' : loc.startsWith(p))) return null;
-  const board = ['/havaleler', '/tahsilat', '/borclular', '/daire', '/giderler', '/borclandirma', '/daireler'];
+  const board = ['/havaleler', '/tahsilat', '/borclular', '/daire', '/giderler', '/odenecekler', '/borclandirma', '/daireler'];
   if (board.any(loc.startsWith) && !s.isBoard) return '/';
   const manager = ['/mesaj', '/uyeler', '/ayarlar'];
   if (manager.any(loc.startsWith) && !s.isManager) return '/';
@@ -92,6 +93,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/talepler/:id', builder: (_, st) => TicketDetailScreen(id: st.pathParameters['id']!)),
       GoRoute(path: '/daire/:id', builder: (_, st) => UnitScreen(id: st.pathParameters['id']!)),
       GoRoute(path: '/giderler', builder: (_, __) => const ExpensesScreen()),
+      GoRoute(path: '/odenecekler', builder: (_, __) => const PayablesScreen()),
       GoRoute(path: '/borclandirma', builder: (_, __) => const ChargeScreen()),
       GoRoute(path: '/daireler', builder: (_, __) => const UnitsScreen()),
       GoRoute(path: '/uyeler', builder: (_, __) => const MembersScreen()),

@@ -18,6 +18,8 @@ public sealed class SiteManagementDbContext(DbContextOptions<SiteManagementDbCon
     public DbSet<Payable> Payables => Set<Payable>();
     public DbSet<PayablePayment> PayablePayments => Set<PayablePayment>();
     public DbSet<RecurringPayable> RecurringPayables => Set<RecurringPayable>();
+    public DbSet<PayableFile> PayableFiles => Set<PayableFile>();
+    public DbSet<PayableVendor> PayableVendors => Set<PayableVendor>();
     public DbSet<BankStatementImport> BankStatementImports => Set<BankStatementImport>();
     public DbSet<BankStatementLine> BankStatementLines => Set<BankStatementLine>();
     public DbSet<BankMatchRule> BankMatchRules => Set<BankMatchRule>();
@@ -210,6 +212,28 @@ public sealed class SiteManagementDbContext(DbContextOptions<SiteManagementDbCon
             entity.HasKey(x => x.Id);
             entity.HasIndex(x => x.PayableId);
             entity.HasIndex(x => new { x.PropertyId, x.ExpenseRecordId });
+        });
+
+        modelBuilder.Entity<PayableFile>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.OriginalFileName).HasMaxLength(260).IsRequired();
+            entity.Property(x => x.ContentType).HasMaxLength(80).IsRequired();
+            entity.Property(x => x.StorageRelativePath).HasMaxLength(400).IsRequired();
+            entity.Property(x => x.Sha256Hex).HasMaxLength(64).IsRequired();
+            entity.Property(x => x.TaxNumber).HasMaxLength(11);
+            entity.Property(x => x.SubscriberNo).HasMaxLength(40);
+            entity.Property(x => x.InvoiceNumber).HasMaxLength(40);
+            entity.HasIndex(x => new { x.PropertyId, x.PayableId });
+        });
+
+        modelBuilder.Entity<PayableVendor>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Key).HasMaxLength(60).IsRequired();
+            entity.Property(x => x.PayeeName).HasMaxLength(120).IsRequired();
+            entity.Property(x => x.Category).HasMaxLength(80).IsRequired();
+            entity.HasIndex(x => new { x.PropertyId, x.Key }).IsUnique();
         });
 
         modelBuilder.Entity<RecurringPayable>(entity =>

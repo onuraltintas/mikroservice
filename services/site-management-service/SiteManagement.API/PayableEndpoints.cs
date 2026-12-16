@@ -47,6 +47,15 @@ public static class PayableEndpoints
         managers.MapGet("/payables/{id:guid}/candidates", async (Guid propertyId, Guid id, PayableOperations ops, CancellationToken ct) =>
             await ops.GetCandidatesAsync(propertyId, id, ct) is { } list ? Results.Ok(list) : Results.NotFound());
 
+        // 16.12.2026: a bill's file: read it for the form, add it to a payable, download it.
+        managers.MapPost("/payables/scan", async (Guid propertyId, IFormFile file, ClaimsPrincipal user, PayableOperations ops, CancellationToken ct) =>
+            Results.Ok(await ops.ScanAsync(propertyId, file.FileName, await ReadAsync(file, ct), UserId(user), ct))).DisableAntiforgery();
+        managers.MapPost("/payables/{id:guid}/files", async (Guid propertyId, Guid id, IFormFile file, ClaimsPrincipal user, PayableOperations ops, CancellationToken ct) =>
+            await ops.AddFileAsync(propertyId, id, file.FileName, await ReadAsync(file, ct), UserId(user), ct) is { } dto ? Results.Ok(dto) : Results.NotFound())
+            .DisableAntiforgery();
+        readers.MapGet("/payables/files/{fileId:guid}", async (Guid propertyId, Guid fileId, PayableOperations ops, CancellationToken ct) =>
+            await ops.GetFileAsync(propertyId, fileId, ct) is { } f ? Results.File(f.Bytes, f.ContentType, f.FileName) : Results.NotFound());
+
         readers.MapGet("/recurring-payables", async (Guid propertyId, PayableOperations ops, CancellationToken ct) =>
             Results.Ok(await ops.GetRecurringAsync(propertyId, ct)));
         managers.MapPost("/recurring-payables", async (Guid propertyId, UpsertRecurringPayableRequest request, ClaimsPrincipal user, PayableOperations ops, CancellationToken ct) =>
@@ -54,6 +63,15 @@ public static class PayableEndpoints
         managers.MapPut("/recurring-payables/{id:guid}", async (Guid propertyId, Guid id, UpsertRecurringPayableRequest request, ClaimsPrincipal user,
             PayableOperations ops, CancellationToken ct) =>
             await ops.UpsertRecurringAsync(propertyId, id, request, UserId(user), ct) is { } dto ? Results.Ok(dto) : Results.NotFound());
+    }
+
+    private static async Task<byte[]> ReadAsync(IFormFile file, CancellationToken ct)
+    {
+        if (file.Length == 0 || file.Length > PayableOperations.MaxFileBytes)
+            throw new FinanceRuleException("Payable.FileSize", "Dosya 1 bayt ile 10 MB arasında olmalıdır.");
+        await using var ms = new MemoryStream();
+        await file.CopyToAsync(ms, ct);
+        return ms.ToArray();
     }
 
     private static Guid UserId(ClaimsPrincipal user) => Guid.TryParse(user.FindFirstValue("sub"), out var id) ? id : Guid.Empty;

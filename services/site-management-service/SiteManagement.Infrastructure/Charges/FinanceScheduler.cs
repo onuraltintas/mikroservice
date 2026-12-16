@@ -40,6 +40,7 @@ public sealed class FinanceScheduler(IServiceScopeFactory scopes, TimeProvider t
             db.ChangeTracker.Clear();
             var payables = scope.ServiceProvider.GetRequiredService<Payables.PayableOperations>();
             var bills = await payables.RunRecurringAsync(null, today, ct);
+            await payables.RemoveStaleDraftsAsync(ct);
             var properties = await db.Properties.AsNoTracking().Where(p => p.LateFeeEnabled && p.Status == Domain.PropertyStatus.Active)
                 .Select(p => p.Id).ToListAsync(ct);
             var fees = 0;

@@ -190,6 +190,9 @@ export class ApiService {
   }
   payableCandidates(id: string): Observable<M.PayableCandidate[]> { return this.http.get<M.PayableCandidate[]>(this.p(`/payables/${id}/candidates`)); }
   linkPayableExpense(id: string, expenseId: string) { return this.http.post<M.Payable>(this.p(`/payables/${id}/link-expense`), { expenseId }); }
+  scanPayable(file: File) { const f = new FormData(); f.append('file', file); return this.http.post<M.InvoiceScan>(this.p('/payables/scan'), f); }
+  addPayableFile(id: string, file: File) { const f = new FormData(); f.append('file', file); return this.http.post<M.PayableFile>(this.p(`/payables/${id}/files`), f); }
+  payableFileUrl(fileId: string) { return this.p(`/payables/files/${fileId}`); }
   recurringPayables(): Observable<M.RecurringPayable[]> { return this.http.get<M.RecurringPayable[]>(this.p('/recurring-payables')); }
   saveRecurringPayable(id: string | null, body: M.UpsertRecurringPayable) {
     return id ? this.http.put<M.RecurringPayable>(this.p(`/recurring-payables/${id}`), body) : this.http.post<M.RecurringPayable>(this.p('/recurring-payables'), body);

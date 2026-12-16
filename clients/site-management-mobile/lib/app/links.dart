@@ -22,6 +22,7 @@ String? mobileRoute(String? link) {
     '/bildirimler' => '/bildirimler',
     '/yonetim/odeme-bildirimleri' => '/havaleler',
     '/yonetim/tahsilat' => '/tahsilat',
+    '/yonetim/odenecekler' => '/odenecekler',
     '/raporlar' => '/raporlar',
     '/yonetim/mesajlar' => '/mesaj',
     _ => '/',

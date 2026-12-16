@@ -225,9 +225,16 @@ export interface PayablePayment { id: string; expenseId: string; amountMinorUnit
 export interface Payable {
   id: string; payeeName: string; category: string; title: string; invoiceNumber?: string | null; note?: string | null;
   amountMinorUnits: number; paidMinorUnits: number; remainingMinorUnits: number; dueDate: string; status: PayableStatus; isOverdue: boolean;
-  daysToDue: number; recurringPayableId?: string | null; period?: string | null; createdAtUtc: string; payments: PayablePayment[];
+  daysToDue: number; recurringPayableId?: string | null; period?: string | null; createdAtUtc: string; payments: PayablePayment[]; files?: PayableFile[];
 }
-export interface UpsertPayable { payeeName: string; category: string; title: string; amountMinorUnits: number; dueDate: string; invoiceNumber?: string | null; note?: string | null; }
+export interface PayableFile { id: string; fileName: string; contentType: string; sizeBytes: number; uploadedAtUtc: string; }
+/** 16.12.2026: what was read from an uploaded bill; uncertain fields are to be checked against the bill. */
+export interface InvoiceScan {
+  fileId: string; fileName: string; source: string; payeeName?: string | null; taxNumber?: string | null; subscriberNo?: string | null;
+  invoiceNumber?: string | null; invoiceDate?: string | null; dueDate?: string | null; amountMinorUnits?: number | null; category?: string | null;
+  title?: string | null; uncertain: string[]; knownVendor: boolean; duplicatePayableId?: string | null; message?: string | null;
+}
+export interface UpsertPayable { payeeName: string; category: string; title: string; amountMinorUnits: number; dueDate: string; invoiceNumber?: string | null; note?: string | null; fileIds?: string[]; }
 export interface PayablesSummary {
   openCount: number; openMinorUnits: number; overdueCount: number; overdueMinorUnits: number; dueThisWeekCount: number; dueThisWeekMinorUnits: number;
   upcoming: Payable[];

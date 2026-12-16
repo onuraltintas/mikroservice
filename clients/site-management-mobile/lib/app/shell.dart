@@ -67,6 +67,7 @@ List<(String, List<MoreItem>)> moreFor(SessionState s) {
       const MoreItem('Havale bildirimleri', Icons.notifications_active_rounded, '/havaleler', hint: 'Onay bekleyen havaleler'),
       const MoreItem('Borçlandırma', Icons.post_add_rounded, '/borclandirma', hint: 'Aidat, ısınma, Excel’den'),
       const MoreItem('Giderler', Icons.payments_rounded, '/giderler'),
+      const MoreItem('Ödenecekler', Icons.event_note_rounded, '/odenecekler', hint: 'Faturalar, maaş ve bakım; fatura fotoğrafından'),
       const MoreItem('Daireler ve sakinler', Icons.apartment_rounded, '/daireler'),
       if (s.isManager) const MoreItem('Duyuru ve mesaj', Icons.campaign_rounded, '/mesaj'),
       if (s.isManager) const MoreItem('Üyeler ve davetler', Icons.group_add_rounded, '/uyeler'),
@@ -94,7 +95,7 @@ List<(String, List<MoreItem>)> moreFor(SessionState s) {
 
 /// The routes that exist; a "Daha fazla" item whose screen comes in a later phase is hidden until then.
 const builtRoutes = {'/', '/odemeler', '/talepler', '/havaleler', '/tahsilat', '/bildirimler', '/hesap', '/duyurular', '/raporlar', '/mesaj', '/daha-fazla',
-  '/borclular', '/giderler', '/borclandirma', '/daireler', '/uyeler', '/ayarlar', '/ziyaretciler', '/kargolar', '/rezervasyonlar', '/bakim'};
+  '/borclular', '/giderler', '/odenecekler', '/borclandirma', '/daireler', '/uyeler', '/ayarlar', '/ziyaretciler', '/kargolar', '/rezervasyonlar', '/bakim'};
 
 List<NavTab> visibleTabs(SessionState s) => tabsFor(s).where((t) => builtRoutes.contains(t.path)).toList();
 

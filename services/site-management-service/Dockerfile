@@ -6,6 +6,11 @@ COPY Directory.Packages.props ./
 RUN dotnet publish services/site-management-service/SiteManagement.API/SiteManagement.API.csproj -c Release -o /app/publish
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
+# 16.12.2026: bills are read on this server without AI: pdftoppm renders PDF pages, zbarimg reads e-Arşiv QR codes, tesseract reads
+# text (Turkish and English). Open-source, local; nothing is sent elsewhere.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-tur tesseract-ocr-eng poppler-utils zbar-tools \
+    && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=build /app/publish .
 # New named volumes copy this ownership, so the non-root app user can write attachments and the key ring.
