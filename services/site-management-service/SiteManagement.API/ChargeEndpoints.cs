@@ -113,6 +113,20 @@ public static class ChargeEndpoints
         // ---- Unit balances, advances and re-allocation (16.12.2026) ----
         readers.MapGet("/balances", async (Guid propertyId, ChargeOperations ops, CancellationToken ct) =>
             Results.Ok(await ops.GetBalancesAsync(propertyId, ct)));
+        readers.MapGet("/balances/xlsx", async (Guid propertyId, ChargeOperations ops, SiteManagementDbContext db, TimeProvider time, CancellationToken ct) =>
+        {
+            var rows = await ops.GetBalancesAsync(propertyId, ct);
+            var site = await db.Properties.AsNoTracking().Where(p => p.Id == propertyId).Select(p => p.Name).FirstAsync(ct);
+            var bytes = SiteManagement.Infrastructure.Reports.XlsxWriter.Write([
+                new SiteManagement.Infrastructure.Reports.XlsxSheet("Bakiyeler", $"{site} — daire bakiyeleri ({Today(time):dd.MM.yyyy})",
+                    ["Blok", "Daire", "Sakin", "Açık borç", "Gecikmiş", "Açık kalem", "En eski vade", "Avans", "Net bakiye"],
+                    rows.Select(r => (IReadOnlyList<object?>)[r.BlockName, r.UnitNumber, r.ResidentName, r.OpenMinorUnits, r.OverdueMinorUnits,
+                        r.OpenChargeCount, r.OldestDueDate?.ToString("dd.MM.yyyy"), r.CreditMinorUnits, r.NetMinorUnits]).ToList(),
+                    [null, null, "Toplam", rows.Sum(r => r.OpenMinorUnits), rows.Sum(r => r.OverdueMinorUnits), rows.Sum(r => r.OpenChargeCount), null,
+                        rows.Sum(r => r.CreditMinorUnits), rows.Sum(r => r.NetMinorUnits)])
+            ]);
+            return Results.File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "daire-bakiyeleri.xlsx");
+        });
         readers.MapGet("/units/{unitId:guid}/payments", async (Guid propertyId, Guid unitId, ChargeOperations ops, CancellationToken ct) =>
             await ops.GetUnitPaymentsAsync(propertyId, unitId, ct) is { } list ? Results.Ok(list) : Results.NotFound());
         managers.MapPost("/units/{unitId:guid}/credit/apply", async (Guid propertyId, Guid unitId, ClaimsPrincipal user, HttpContext http,

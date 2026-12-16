@@ -24,9 +24,11 @@ export const NAV: NavGroup[] = [
     title: 'Aidat ve ödemeler', items: [
       { label: 'Borçlandırma', short: 'Borçlar', icon: 'receipt-text', link: '/panel/yonetim/borclandirma', module: 'm-finance', roles: MB },
       { label: 'Tahsilat', icon: 'hand-coins', link: '/panel/yonetim/tahsilat', module: 'm-payment', roles: MB },
+      { label: 'Daire bakiyeleri', short: 'Bakiye', icon: 'scale', link: '/panel/yonetim/bakiyeler', module: 'm-payment', roles: MB },
       { label: 'Ödeme bildirimleri', short: 'Havaleler', icon: 'bell-ring', link: '/panel/yonetim/odeme-bildirimleri', module: 'm-notice', roles: MB, badge: 'notices' },
       { label: 'Banka ekstresi', icon: 'file-spreadsheet', link: '/panel/yonetim/ekstre', module: 'm-payment', roles: [R.Manager] },
-      { label: 'Giderler', icon: 'banknote', link: '/panel/yonetim/giderler', module: 'm-finance', roles: MB }
+      { label: 'Giderler', icon: 'banknote', link: '/panel/yonetim/giderler', module: 'm-finance', roles: MB },
+      { label: 'Ödenecekler', icon: 'calendar-clock', link: '/panel/yonetim/odenecekler', module: 'm-finance', roles: MB }
     ]
   },
   {

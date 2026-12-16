@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using SiteManagement.Application;
 using SiteManagement.Application.Charges;
 using SiteManagement.Domain;
 
@@ -40,8 +41,7 @@ public sealed partial class ChargeOperations
                     items.Where(i => i.DueDate < today).Sum(i => i.Remaining), items.Count,
                     items.Count == 0 ? null : items.Min(i => i.DueDate), cr, openSum - cr);
             })
-            .OrderBy(r => r.BlockName, StringComparer.Create(System.Globalization.CultureInfo.GetCultureInfo("tr-TR"), true))
-            .ThenBy(r => NaturalKey(r.UnitNumber), StringComparer.Ordinal)
+            .OrderBy(r => r.BlockName, NaturalComparer.Instance).ThenBy(r => r.UnitNumber, NaturalComparer.Instance)
             .ToList();
     }
 
@@ -61,10 +61,6 @@ public sealed partial class ChargeOperations
         return payments.GroupBy(p => p.UnitId)
             .ToDictionary(g => g.Key, g => g.Sum(p => Math.Max(0, p.AmountMinorUnits - used.GetValueOrDefault(p.Id))));
     }
-
-    /// <summary>"H-12" sorts after "H-5": digits are padded so the numbers compare as numbers.</summary>
-    private static string NaturalKey(string value) =>
-        System.Text.RegularExpressions.Regex.Replace(value ?? "", @"\d+", m => m.Value.PadLeft(8, '0'));
 
     public async Task<IReadOnlyList<UnitPaymentDto>?> GetUnitPaymentsAsync(Guid propertyId, Guid unitId, CancellationToken ct)
     {

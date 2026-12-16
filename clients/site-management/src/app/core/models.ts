@@ -209,3 +209,31 @@ export interface Exemption {
   chargeTypeIds: string[]; startDate: string; endDate?: string | null; isActive: boolean;
 }
 export interface UpsertExemption { unitId: string; reason: ExemptionReason; note?: string | null; chargeTypeIds: string[]; startDate: string; }
+
+// ---- 16.12.2026: unit balances, advances, payments and the site's own bills ----
+export interface UnitBalance {
+  unitId: string; blockName: string; unitNumber: string; residentName?: string | null; openMinorUnits: number; overdueMinorUnits: number;
+  openChargeCount: number; oldestDueDate?: string | null; creditMinorUnits: number; netMinorUnits: number;
+}
+export interface UnitPaymentAllocation { chargeId: string; chargeDescription: string; period: string; chargeTypeName: string; amountMinorUnits: number; }
+export interface UnitPayment {
+  entryId: string; date: string; amountMinorUnits: number; receiptNumber?: string | null; description: string; method?: number | null;
+  allocatedMinorUnits: number; leftMinorUnits: number; allocations: UnitPaymentAllocation[];
+}
+export type PayableStatus = 'open' | 'partial' | 'paid' | 'cancelled';
+export interface PayablePayment { id: string; expenseId: string; amountMinorUnits: number; paidOn: string; expenseTitle: string; }
+export interface Payable {
+  id: string; payeeName: string; category: string; title: string; invoiceNumber?: string | null; note?: string | null;
+  amountMinorUnits: number; paidMinorUnits: number; remainingMinorUnits: number; dueDate: string; status: PayableStatus; isOverdue: boolean;
+  daysToDue: number; recurringPayableId?: string | null; period?: string | null; createdAtUtc: string; payments: PayablePayment[];
+}
+export interface UpsertPayable { payeeName: string; category: string; title: string; amountMinorUnits: number; dueDate: string; invoiceNumber?: string | null; note?: string | null; }
+export interface PayablesSummary {
+  openCount: number; openMinorUnits: number; overdueCount: number; overdueMinorUnits: number; dueThisWeekCount: number; dueThisWeekMinorUnits: number;
+  upcoming: Payable[];
+}
+export interface PayableCandidate { expenseId: string; title: string; vendorName?: string | null; category: string; amountMinorUnits: number; expenseDate: string; likely: boolean; }
+export interface RecurringPayable {
+  id: string; payeeName: string; category: string; title: string; amountMinorUnits: number; dayOfMonth: number; startPeriod: string; lastPeriod?: string | null; isActive: boolean;
+}
+export interface UpsertRecurringPayable { payeeName: string; category: string; title: string; amountMinorUnits: number; dayOfMonth: number; startPeriod: string; isActive: boolean; }
