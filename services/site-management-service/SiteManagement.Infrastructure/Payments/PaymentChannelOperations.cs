@@ -562,7 +562,8 @@ public sealed class PaymentChannelOperations(
                 db.ExpenseRecords.Add(new ExpenseRecord
                 {
                     Id = Guid.NewGuid(), PropertyId = propertyId, FinancialAccountId = import.FinancialAccountId, LedgerEntryId = entry.Id, Category = category,
-                    Title = line.Description.Length > 180 ? line.Description[..180] : line.Description, VendorName = line.CounterpartyName,
+                    // 16.12.2026: the biller or payee is the title ("Sürmeli Gaz Tahsilatı"); the bank's long text stays on the ledger entry.
+                    Title = Trim(string.IsNullOrWhiteSpace(line.CounterpartyName) ? line.Description : line.CounterpartyName!, 180), VendorName = line.CounterpartyName,
                     AmountMinorUnits = line.AmountMinorUnits, ExpenseDate = line.TransactionDate, HasDocument = false,
                     NoDocumentReason = "Banka ekstresinden aktarıldı (fatura sonradan eklenebilir).", CreatedByUserId = actor, CreatedAtUtc = Now
                 });
@@ -770,6 +771,7 @@ public sealed class PaymentChannelOperations(
         });
 
     private static string Trim(string value) => value.Length <= 320 ? value : value[..320];
+    private static string Trim(string value, int max) => value.Length <= max ? value : value[..max];
 
     private void Audit(Guid propertyId, Guid actor, string action, string entity, string? entityId, object? details) =>
         db.AuditLogEntries.Add(new AuditLogEntry

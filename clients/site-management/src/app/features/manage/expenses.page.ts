@@ -43,7 +43,12 @@ const CATEGORIES = ['Elektrik', 'Su', 'Doğalgaz', 'Temizlik', 'Güvenlik', 'Asa
                 <td>@if (session.isManager() && !x.isReversed) {
                     <button type="button" class="chip cursor-pointer hover:ring-1 hover:ring-[var(--c-border-strong)]" (click)="editCategory(x)" [attr.aria-label]="x.category + ' kategorisini değiştir'" title="Kategoriyi değiştir">{{ x.category }}<svg lucideIcon="pencil" class="w-3 h-3 opacity-60"></svg></button>
                   } @else { <span class="chip">{{ x.category }}</span> }</td>
-                <td><p class="font-semibold">{{ x.title }}</p>@if (x.vendorName) { <p class="text-xs muted">{{ x.vendorName }}</p> }</td>
+                <!-- 16.12.2026: a bank text as title (older statement expenses) is shown under the payee, two lines at most. -->
+                <td class="max-w-sm">@if (x.vendorName && x.title !== x.vendorName && x.title.length > 60) {
+                    <p class="font-semibold">{{ x.vendorName }}</p><p class="text-xs muted line-clamp-2" [title]="x.title">{{ x.title }}</p>
+                  } @else {
+                    <p class="font-semibold line-clamp-2" [title]="x.title">{{ x.title }}</p>@if (x.vendorName && x.vendorName !== x.title) { <p class="text-xs muted">{{ x.vendorName }}</p> }
+                  }</td>
                 <td class="text-sm max-w-48"><span class="block truncate" [title]="accountName(x.financialAccountId)">{{ accountName(x.financialAccountId) }}</span></td>
                 <td>@if (x.hasDocument) { <span class="chip chip-success">Var</span> } @else { <span class="chip chip-warning" [title]="x.noDocumentReason ?? ''">Yok</span> }
                   @if (x.sharedWithResidents) { <span class="chip chip-info" title="Malik ve kiracılar görüyor">Sakinlere açık</span> }</td>
@@ -94,7 +99,7 @@ const CATEGORIES = ['Elektrik', 'Su', 'Doğalgaz', 'Temizlik', 'Güvenlik', 'Asa
           @for (c of categoryRows(); track c.name) {
             <div class="list-item py-2" [style.opacity]="c.isHidden ? .6 : 1">
               @if (renaming() === c.name) {
-                <input class="input flex-1 min-w-0" list="cats3" [(ngModel)]="renameTo" maxlength="80" [attr.aria-label]="c.name + ' için yeni ad'" (keyup.enter)="saveRename(c)" (keyup.escape)="renaming.set(null)" />
+                <input class="input flex-1 min-w-0" list="cats3" [(ngModel)]="renameTo" maxlength="80" [attr.aria-label]="c.name + ' için yeni ad'" (keyup.enter)="saveRename(c)" (keydown.escape)="$event.preventDefault(); $event.stopPropagation(); renaming.set(null)" />
                 <datalist id="cats3">@for (o of categoryRows(); track o.name) { @if (o.name !== c.name) { <option [value]="o.name"></option> } }</datalist>
                 <button class="btn btn-primary btn-sm" (click)="saveRename(c)" [disabled]="busy() || !renameTo.trim()">Kaydet</button>
                 <button class="btn btn-ghost btn-sm" (click)="renaming.set(null)">Vazgeç</button>
