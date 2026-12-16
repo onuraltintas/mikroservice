@@ -179,6 +179,7 @@ public sealed class PropertyAccessTests(SiteManagementHost host)
         ["GET /expense-categories"] = O,
         ["PUT /expenses/{expenseId:guid}/details"] = M,
         ["GET /balances"] = O,
+        ["GET /balances/xlsx"] = O,
         ["GET /units/{unitId:guid}/payments"] = O,
         ["POST /units/{unitId:guid}/credit/apply"] = M,
         ["POST /units/{unitId:guid}/credit/refund"] = M,
