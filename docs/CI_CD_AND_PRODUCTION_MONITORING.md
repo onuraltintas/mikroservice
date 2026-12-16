@@ -143,9 +143,39 @@ kesinleştirilmelidir:
 | Redis memory | 10 dakika boyunca > %80 | Key TTL/eviction ve kapasite kontrolü |
 | Telemetry target down | 2 dakika | Collector/exporter/servis health kontrolü |
 
-Alertmanager varsayılan olarak alarmı UI'da gösterir. E-posta, webhook veya
-Slack/Teams gibi bir kanal kullanılacaksa credential'lar config dosyasına
-yazılmadan secret manager üzerinden receiver eklenmelidir.
+Readiness yoklaması 14 servisin tamamını kapsar. Temel compose'daki altı servis
+(gateway, identity, coaching, notification, speed-reading, site) her zaman alarm
+üretir. Ek overlay'lerle gelen sekiz servis (ai, billing, content,
+course-management, curriculum, learning, payment, site-management) son yedi günde
+en az bir kez sağlıklı görüldüyse alarm üretir; böylece kurulmamış bir overlay
+yanlış alarm vermez. Bunun sonucu: ilk kurulumda hiç ayağa kalkamayan ek servis
+alarm üretmez, deploy sonrası elle kontrol edilmelidir.
+
+## Telegram bildirimi
+
+1. Telegram'da `@BotFather` ile `/newbot` komutunu kullanıp bot oluşturun.
+2. Botu alarm grubuna ekleyin ve grupta bir mesaj yazın (ör. `/start`).
+3. `https://api.telegram.org/bot<TOKEN>/getUpdates` yanıtındaki `chat.id`
+   değerini alın. Grup kimlikleri `-` ile başlar.
+4. Sunucudaki `.env` dosyasına `TELEGRAM_ALERT_BOT_TOKEN` ve
+   `TELEGRAM_ALERT_CHAT_ID` değerlerini yazın. Token'ı Git'e eklemeyin.
+5. Stack'i, sunucuda kullandığınız tüm `-f` dosyalarına
+   `-f docker-compose.observability.yml` ekleyerek başlatın.
+6. Alertmanager container'ında test alarmı gönderin:
+
+```bash
+docker exec <alertmanager-container> amtool alert add TelegramTest severity=critical \
+  --annotation=summary="Test alarmı" --annotation=description="Telegram bağlantısı çalışıyor." \
+  --alertmanager.url=http://127.0.0.1:9093
+```
+
+Mesaj yaklaşık 10 saniye içinde gelmelidir; yaklaşık beş dakika sonra da
+"düzeldi" mesajı gelir. Kritik alarmlar 10 saniye, uyarılar 30 saniye bekletilip
+gruplanır; süren alarm dört saatte bir tekrarlanır. İki değişken de boşsa alarmlar
+yalnız Alertmanager ekranında kalır.
+
+İzleme aynı sunucuda çalıştığı için sunucunun tamamen kapanmasını bildiremez.
+Bunun için siteleri dışarıdan yoklayan ayrı bir araç gerekir.
 
 ## Deploy checklist
 

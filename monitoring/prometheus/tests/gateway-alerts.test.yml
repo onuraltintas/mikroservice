@@ -25,8 +25,8 @@ tests:
               severity: warning
               service: EduPlatform.Gateway
             exp_annotations:
-              summary: "Gateway rate limits are running on the per-instance fallback"
-              description: "Redis has been unavailable to the gateway rate limiter for five minutes; limits are now enforced per gateway instance. Check Redis health."
+              summary: "Gateway istek sınırları yedek modda çalışıyor"
+              description: "Gateway beş dakikadır Redis'e ulaşamıyor; sınırlar her gateway kopyasında ayrı uygulanıyor. Redis'in durumunu kontrol edin."
 
   - interval: 1m
     input_series:
@@ -41,5 +41,5 @@ tests:
               service: EduPlatform.Gateway
               rule: auth-login
             exp_annotations:
-              summary: "Gateway rate limit auth-login is rejecting traffic"
-              description: "Rule auth-login rejects more than one request per second; check for abuse or a limit that is too low for real traffic (for example a school behind one address)."
+              summary: "Gateway istek sınırı trafiği reddediyor: auth-login"
+              description: "auth-login kuralı saniyede birden fazla isteği reddediyor. Kötüye kullanım olabilir ya da sınır gerçek trafik için düşük kalmıştır (ör. tek adresten çıkan bir okul)."

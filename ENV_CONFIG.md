@@ -69,6 +69,13 @@ Aşağıdaki veritabanları otomatik oluşturulur:
   okuduğu iç API adresi.
 - `robots.txt` ve `sitemap.xml` istek yapılan alan adına göre üretilir (izinli alan adları listesinden).
 
+## Telegram alarmları
+
+- `TELEGRAM_ALERT_BOT_TOKEN`: BotFather'dan alınan bot token'ı. Gizlidir; yalnız sunucudaki `.env` içinde durur.
+- `TELEGRAM_ALERT_CHAT_ID`: alarmın gideceği sohbetin sayısal kimliği (gruplarda `-` ile başlar).
+- İkisi de boşsa alarmlar yalnız Alertmanager ekranında görünür. Yalnız biri doluysa Alertmanager başlamaz.
+- Kurulum ve test: [CI/CD ve Production Monitoring](docs/CI_CD_AND_PRODUCTION_MONITORING.md#telegram-bildirimi).
+
 ## Koçluk bağlantı adresi (D3)
 
 - Alan adı planı (18.11.2026): her grup kendi adresinde giriş yapar. E-posta bağlantıları: Koçluk öğrencisi `PUBLIC_APP_BASE_URL` (`https://maxkoc.com`), veli `PUBLIC_PARENT_BASE_URL` (`https://veli.maxkoc.com`), öğretmen `PUBLIC_STAFF_PORTAL_URL` (`https://ogretmen.eduivme.com/staff`), kurum yöneticisi `PUBLIC_INSTITUTION_PORTAL_URL` (`https://kurum.eduivme.com/staff`), yönetim hesapları ve yönetici bildirimleri `PUBLIC_ADMIN_PANEL_URL` (`https://admin.eduivme.com`). Production compose bu adresleri varsayılan olarak kullanır; sunucudaki `.env` içinde eski değerler (onuraltintas.net, eduivme.com) kalmamalıdır.

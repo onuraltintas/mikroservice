@@ -6,10 +6,29 @@ route:
   group_wait: 30s
   group_interval: 5m
   repeat_interval: 4h
-  receiver: default
+  # entrypoint.sh switches this to ui-only when the Telegram settings are empty.
+  receiver: telegram
+  routes:
+    - matchers: [severity="critical"]
+      group_wait: 10s
+      group_interval: 1m
 
 receivers:
-  - name: default
-    # Configure an SMTP/webhook receiver through the deployment secret manager
-    # before relying on external notifications. Alerts remain visible in the
-    # Alertmanager UI until a receiver is configured.
+  # Alerts stay visible in the Alertmanager UI only.
+  - name: ui-only
+
+  - name: telegram
+    telegram_configs:
+      - bot_token_file: /run/alertmanager/telegram-bot-token
+        # Placeholder: entrypoint.sh writes TELEGRAM_ALERT_CHAT_ID here at startup.
+        chat_id: -1
+        send_resolved: true
+        parse_mode: HTML
+        message: |-
+          {{ if eq .Status "resolved" }}✅ <b>DÜZELDİ</b>{{ else if eq .CommonLabels.severity "critical" }}🔴 <b>KRİTİK</b>{{ else }}🟠 <b>UYARI</b>{{ end }}
+          {{ range .Alerts.Firing }}
+          <b>{{ .Annotations.summary }}</b>
+          {{ .Annotations.description }}
+          {{ end }}{{ range .Alerts.Resolved }}
+          ✅ {{ .Annotations.summary }} (düzeldi)
+          {{ end }}

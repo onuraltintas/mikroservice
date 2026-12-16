@@ -25,6 +25,12 @@ services:
       OTEL_SERVICE_NAME: EduPlatform.SpeedReading
       OTEL_TRACES_SAMPLER_ARG: ${OTEL_TRACES_SAMPLER_ARG:-0.1}
 
+  site-service:
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+      OTEL_SERVICE_NAME: EduPlatform.Site
+      OTEL_TRACES_SAMPLER_ARG: ${OTEL_TRACES_SAMPLER_ARG:-0.1}
+
   api-gateway:
     environment:
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
@@ -33,6 +39,7 @@ services:
 
   otel-collector:
     image: otel/opentelemetry-collector-contrib:0.133.0
+    restart: unless-stopped
     command: ["--config=/etc/otelcol-contrib/otel-collector.yml"]
     volumes:
       - ./monitoring/otel/otel-collector.yml:/etc/otelcol-contrib/otel-collector.yml:ro
@@ -44,6 +51,7 @@ services:
 
   tempo:
     image: grafana/tempo:2.8.2
+    restart: unless-stopped
     command: ["-config.file=/etc/tempo/tempo.yml"]
     volumes:
       - ./monitoring/tempo/tempo.yml:/etc/tempo/tempo.yml:ro
@@ -53,6 +61,7 @@ services:
 
   prometheus:
     image: prom/prometheus:v3.5.0
+    restart: unless-stopped
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus
@@ -75,11 +84,17 @@ services:
 
   alertmanager:
     image: prom/alertmanager:v0.28.1
-    command:
-      - --config.file=/etc/alertmanager/alertmanager.yml
-      - --storage.path=/alertmanager
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/etc/alertmanager/entrypoint.sh"]
+    command: []
+    environment:
+      TELEGRAM_ALERT_BOT_TOKEN: ${TELEGRAM_ALERT_BOT_TOKEN:-}
+      TELEGRAM_ALERT_CHAT_ID: ${TELEGRAM_ALERT_CHAT_ID:-}
+    tmpfs:
+      - /run/alertmanager
     volumes:
       - ./monitoring/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - ./monitoring/alertmanager/entrypoint.sh:/etc/alertmanager/entrypoint.sh:ro
       - alertmanager_data:/alertmanager
     ports:
       - "127.0.0.1:${ALERTMANAGER_PORT:-9093}:9093"
@@ -88,6 +103,7 @@ services:
 
   grafana:
     image: grafana/grafana:12.2.0
+    restart: unless-stopped
     environment:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?GRAFANA_ADMIN_PASSWORD must be set}
@@ -108,6 +124,7 @@ services:
 
   blackbox-exporter:
     image: prom/blackbox-exporter:v0.27.0
+    restart: unless-stopped
     command:
       - --config.file=/etc/blackbox_exporter/blackbox.yml
     volumes:
@@ -117,6 +134,7 @@ services:
 
   postgres-exporter:
     image: quay.io/prometheuscommunity/postgres-exporter:v0.17.1
+    restart: unless-stopped
     command:
       - --config.file=/etc/postgres_exporter/postgres_exporter.yml
     environment:
@@ -131,6 +149,7 @@ services:
 
   redis-exporter:
     image: oliver006/redis_exporter:v1.76.0
+    restart: unless-stopped
     environment:
       REDIS_ADDR: redis://redis:6379
       REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD must be set for redis-exporter}

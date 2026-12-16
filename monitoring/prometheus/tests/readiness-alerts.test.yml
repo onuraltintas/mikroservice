@@ -1,0 +1,60 @@
+rule_files:
+  - ../rules/eduplatform.yml
+
+evaluation_interval: 15s
+
+tests:
+  # identity (core) and payment (optional) go down after being healthy; ai (optional)
+  # was never deployed; site-service stays healthy.
+  - interval: 1m
+    input_series:
+      - series: 'probe_success{job="eduplatform-health", service="identity-service", instance="http://identity-service:8080/health/ready"}'
+        values: '1x4 0x10'
+      - series: 'probe_success{job="eduplatform-health", service="payment-service", instance="http://payment-service:8080/health/ready", optional="true"}'
+        values: '1x4 0x10'
+      - series: 'probe_success{job="eduplatform-health", service="ai-service", instance="http://ai-service:8080/health/ready", optional="true"}'
+        values: '0x15'
+      - series: 'probe_success{job="eduplatform-health", service="site-service", instance="http://site-service:8080/health/ready"}'
+        values: '1x15'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: EduPlatformReadinessFailed
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: EduPlatformReadinessFailed
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: eduplatform-health
+              service: identity-service
+              instance: http://identity-service:8080/health/ready
+            exp_annotations:
+              summary: "Servis hazır değil: identity-service"
+              description: "http://identity-service:8080/health/ready iki dakikadır başarısız. Servisin ve veritabanı gibi bağımlılıklarının durumunu kontrol edin."
+          - exp_labels:
+              severity: critical
+              job: eduplatform-health
+              service: payment-service
+              instance: http://payment-service:8080/health/ready
+              optional: "true"
+            exp_annotations:
+              summary: "Servis hazır değil: payment-service"
+              description: "http://payment-service:8080/health/ready iki dakikadır başarısız. Servisin ve veritabanı gibi bağımlılıklarının durumunu kontrol edin."
+
+  # A core service that never came up still alerts.
+  - interval: 1m
+    input_series:
+      - series: 'probe_success{job="eduplatform-health", service="identity-service", instance="http://identity-service:8080/health/ready"}'
+        values: '0x10'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: EduPlatformReadinessFailed
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: eduplatform-health
+              service: identity-service
+              instance: http://identity-service:8080/health/ready
+            exp_annotations:
+              summary: "Servis hazır değil: identity-service"
+              description: "http://identity-service:8080/health/ready iki dakikadır başarısız. Servisin ve veritabanı gibi bağımlılıklarının durumunu kontrol edin."
