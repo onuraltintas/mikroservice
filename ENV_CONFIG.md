@@ -71,7 +71,7 @@ Aşağıdaki veritabanları otomatik oluşturulur:
 
 ## Hata ve yavaşlık ölçümleri
 
-- `OTLP_ENDPOINT`: gateway, identity, coaching, notification ve site servislerinin ölçüm adresi (speed-reading yalnız geliştirme ortamında okur). İzleme çalışıyorsa
+- `OTLP_ENDPOINT`: aşağıdaki dört servis dışındaki tüm servislerin ölçüm adresi. İzleme çalışıyorsa
   `http://otel-collector:4317`; boşsa ölçüm gönderilmez. `BILLING_`, `PAYMENT_`, `COURSE_MANAGEMENT_` ve `SITE_MANAGEMENT_` önekli
   `OTLP_ENDPOINT` değişkenleri kendi servisleri için aynı işi yapar.
 - `OTEL_TRACES_SAMPLER_ARG`: iz (trace) örnekleme oranı, 0-1 arası. Tempo çalışmıyorsa `0` verin.

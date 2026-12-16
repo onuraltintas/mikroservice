@@ -182,6 +182,9 @@ services:
     # never receive the legacy source connection after the owned cutover.
     environment: !override
       ASPNETCORE_ENVIRONMENT: Production
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTLP_ENDPOINT:-}
+      OTEL_SERVICE_NAME: EduPlatform.SpeedReading
+      OTEL_TRACES_SAMPLER_ARG: ${OTEL_TRACES_SAMPLER_ARG:-0.1}
       ConnectionStrings__SpeedReadingOwned: ${SPEED_READING_OWNED_CONNECTION_STRING:-}
       SpeedReading__Mode: ${SPEED_READING_MODE:-Standalone}
       RABBITMQ_HOST: rabbitmq

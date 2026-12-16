@@ -50,6 +50,7 @@ services:
       Ai__Workers__Search: ${AI_WORKER_SEARCH_URL:-}
       Ai__Workers__Convert: ${AI_WORKER_CONVERT_URL:-}
       Ai__Workers__Speech: ${AI_WORKER_SPEECH_URL:-}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTLP_ENDPOINT:-}
       OTEL_SERVICE_NAME: EduPlatform.Ai
       OTEL_TRACES_SAMPLER_ARG: ${OTEL_TRACES_SAMPLER_ARG:-0.1}
       AllowedHosts: ${AI_ALLOWED_HOSTS:-ai-service}
