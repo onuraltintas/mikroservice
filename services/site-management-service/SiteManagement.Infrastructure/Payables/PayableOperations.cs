@@ -14,12 +14,17 @@ namespace SiteManagement.Infrastructure.Payables;
 /// 16.12.2026: the site's own bills (Ödenecekler). Paying one writes the expense; an expense from the bank statement or typed by hand
 /// closes a bill with the same payee and amount; managers are reminded 3 days before, on the day and when it is late.
 /// </summary>
-public sealed class PayableOperations(
+public sealed partial class PayableOperations(
     SiteManagementDbContext db,
     TimeProvider timeProvider,
     ISiteManagementFinanceOperations finance,
     ChargeOperations charges,
-    NotificationOperations notifications)
+    NotificationOperations notifications,
+    ISiteAttachmentScanner scanner,
+    ISiteAttachmentService attachments,
+    SiteManagement.Infrastructure.Payments.SiteFileStorageOptions storage,
+    InvoiceReader reader,
+    Microsoft.Extensions.Logging.ILogger<PayableOperations> logger)
 {
     private static readonly TimeZoneInfo Istanbul = TimeZoneInfo.FindSystemTimeZoneById("Europe/Istanbul");
     private static readonly CultureInfo Tr = CultureInfo.GetCultureInfo("tr-TR");
@@ -68,6 +73,8 @@ public sealed class PayableOperations(
         var ids = payables.Select(p => p.Id).ToList();
         var payments = await LivePayments(propertyId).Where(x => ids.Contains(x.PayableId)).ToListAsync(ct);
         var byPayable = payments.GroupBy(p => p.PayableId).ToDictionary(g => g.Key, g => g.OrderBy(p => p.PaidOn).ToList());
+        var files = (await db.PayableFiles.AsNoTracking().Where(f => f.PayableId != null && ids.Contains(f.PayableId.Value)).OrderBy(f => f.UploadedAtUtc).ToListAsync(ct))
+            .GroupBy(f => f.PayableId!.Value).ToDictionary(g => g.Key, g => g.Select(ToFileDto).ToList());
         var today = Today;
         return payables.Select(p =>
         {
@@ -78,7 +85,8 @@ public sealed class PayableOperations(
             return new PayableDto(p.Id, p.PayeeName, p.Category, p.Title, p.InvoiceNumber, p.Note, p.AmountMinorUnits, paidSum, remaining,
                 p.DueDate, status, status is "open" or "partial" && p.DueDate < today, p.DueDate.DayNumber - today.DayNumber,
                 p.RecurringPayableId, p.Period, p.CreatedAtUtc,
-                paid.Select(x => new PayablePaymentDto(x.Id, x.ExpenseRecordId, x.AmountMinorUnits, x.PaidOn, x.Title)).ToList());
+                paid.Select(x => new PayablePaymentDto(x.Id, x.ExpenseRecordId, x.AmountMinorUnits, x.PaidOn, x.Title)).ToList(),
+                files.GetValueOrDefault(p.Id) ?? []);
         }).ToList();
     }
 
@@ -109,6 +117,7 @@ public sealed class PayableOperations(
         var payable = new Payable { Id = Guid.NewGuid(), PropertyId = propertyId, CreatedByUserId = actor, CreatedAtUtc = Now };
         Apply(payable, req);
         db.Payables.Add(payable);
+        await AttachFilesAsync(propertyId, payable, req.FileIds, ct);
         Audit(propertyId, actor, "PayableCreated", payable.Id, new { payable.PayeeName, payable.AmountMinorUnits, payable.DueDate });
         await db.SaveChangesAsync(ct);
         return (await GetOneAsync(propertyId, payable.Id, ct))!;
@@ -123,6 +132,7 @@ public sealed class PayableOperations(
         if (req.AmountMinorUnits < paid)
             throw new FinanceRuleException("Payable.BelowPaid", $"Tutar ödenmiş kısımdan ({Money(paid)}) az olamaz.");
         Apply(payable, req);
+        await AttachFilesAsync(propertyId, payable, req.FileIds, ct);
         Audit(propertyId, actor, "PayableUpdated", payable.Id, new { payable.PayeeName, payable.AmountMinorUnits, payable.DueDate });
         await db.SaveChangesAsync(ct);
         return await GetOneAsync(propertyId, id, ct);
@@ -163,6 +173,7 @@ public sealed class PayableOperations(
         });
         Audit(propertyId, actor, "PayablePaid", id, new { req.AmountMinorUnits, expenseId = expense.Id });
         await db.SaveChangesAsync(ct);
+        await CopyFilesToExpenseAsync(propertyId, id, expense.Id, actor, ct);
         return await GetOneAsync(propertyId, id, ct);
     }
 
@@ -187,6 +198,7 @@ public sealed class PayableOperations(
         });
         Audit(propertyId, actor, "PayableExpenseLinked", id, new { expenseId });
         await db.SaveChangesAsync(ct);
+        await CopyFilesToExpenseAsync(propertyId, id, expenseId, actor, ct);
         return await GetOneAsync(propertyId, id, ct);
     }
 
@@ -221,6 +233,7 @@ public sealed class PayableOperations(
         if (fresh.Count == 0) return 0;
         var open = (await GetAsync(propertyId, "open", ct)).ToList();
         var count = 0;
+        var closed = new List<(Guid Bill, Guid Expense)>();
         foreach (var expense in fresh)
         {
             var text = $"{expense.VendorName} {expense.Title}";
@@ -234,10 +247,12 @@ public sealed class PayableOperations(
                 AmountMinorUnits = expense.AmountMinorUnits, PaidOn = expense.ExpenseDate, CreatedAtUtc = Now
             });
             Audit(propertyId, Guid.Empty, "PayableExpenseAutoLinked", bill.Id, new { expenseId = expense.Id });
+            closed.Add((bill.Id, expense.Id));
             open.Remove(bill);
             count++;
         }
         if (count > 0) await db.SaveChangesAsync(ct);
+        foreach (var (bill, expense) in closed) await CopyFilesToExpenseAsync(propertyId, bill, expense, Guid.Empty, ct);
         return count;
     }
 

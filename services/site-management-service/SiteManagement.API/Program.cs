@@ -44,6 +44,9 @@ builder.Services.AddScoped<ISitePdfReportService, QuestPdfReportService>();
 builder.Services.AddScoped<ChargeOperations>();
 // 16.12.2026: the site's own bills (Ödenecekler).
 builder.Services.AddScoped<SiteManagement.Infrastructure.Payables.PayableOperations>();
+// Bills are read by local tools in the image (pdftoppm, zbarimg, tesseract); no AI service.
+builder.Services.AddSingleton<SiteManagement.Infrastructure.Payables.IInvoiceTools, SiteManagement.Infrastructure.Payables.CliInvoiceTools>();
+builder.Services.AddSingleton<SiteManagement.Infrastructure.Payables.InvoiceReader>();
 // 15.12.2026: receipts on payments, bills shown to residents and how long files are kept (SiteManagement:Retention).
 builder.Services.AddSingleton(SiteManagement.Infrastructure.Files.SiteFileRetention.From(builder.Configuration));
 builder.Services.AddScoped<SiteManagement.Infrastructure.Files.SiteFileOperations>();

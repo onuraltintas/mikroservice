@@ -18,7 +18,32 @@ public sealed record PayableDto(
     Guid? RecurringPayableId,
     string? Period,
     DateTimeOffset CreatedAtUtc,
-    IReadOnlyList<PayablePaymentDto> Payments);
+    IReadOnlyList<PayablePaymentDto> Payments,
+    IReadOnlyList<PayableFileDto>? Files = null);
+
+public sealed record PayableFileDto(Guid Id, string FileName, string ContentType, long SizeBytes, DateTimeOffset UploadedAtUtc);
+
+/// <summary>
+/// 16.12.2026: what was read from an uploaded bill for the manager's form. Source: xml, qr, pdf, ocr (or several joined by +), none.
+/// Uncertain: fields found by text rules that the manager should check (payeeName, amount, dueDate, invoiceNumber, subscriberNo).
+/// </summary>
+public sealed record InvoiceScanDto(
+    Guid FileId,
+    string FileName,
+    string Source,
+    string? PayeeName,
+    string? TaxNumber,
+    string? SubscriberNo,
+    string? InvoiceNumber,
+    DateOnly? InvoiceDate,
+    DateOnly? DueDate,
+    long? AmountMinorUnits,
+    string? Category,
+    string? Title,
+    IReadOnlyList<string> Uncertain,
+    bool KnownVendor,
+    Guid? DuplicatePayableId,
+    string? Message);
 
 public sealed record PayablePaymentDto(Guid Id, Guid ExpenseId, long AmountMinorUnits, DateOnly PaidOn, string ExpenseTitle);
 
@@ -29,7 +54,8 @@ public sealed record UpsertPayableRequest(
     long AmountMinorUnits,
     DateOnly DueDate,
     string? InvoiceNumber,
-    string? Note);
+    string? Note,
+    IReadOnlyList<Guid>? FileIds = null);
 
 public sealed record PayPayableRequest(Guid FinancialAccountId, long AmountMinorUnits, DateOnly PaidOn, bool HasDocument, string? NoDocumentReason);
 

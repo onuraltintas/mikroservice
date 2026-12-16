@@ -3,8 +3,8 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { ApiService } from '../../core/api.service';
-import { Account, ExpenseCategory, Payable, PayableCandidate, RecurringPayable } from '../../core/models';
-import { money, parseMoney, thisPeriod, todayIso } from '../../core/format';
+import { Account, ExpenseCategory, InvoiceScan, Payable, PayableCandidate, PayableFile, RecurringPayable } from '../../core/models';
+import { date as fmtDate, money, parseMoney, saveBlob, thisPeriod, todayIso } from '../../core/format';
 import { SessionService, errorText } from '../../core/session.service';
 import { ToastService } from '../../core/toast.service';
 import { ConfirmService } from '../../ui/confirm.service';
@@ -24,12 +24,24 @@ type Tab = 'open' | 'paid' | 'cancelled' | 'all';
 @Component({
   selector: 'app-payables',
   imports: [FormsModule, LucideDynamicIcon, PageHeaderComponent, EmptyStateComponent, ModalComponent, StatCardComponent, MoneyPipe, TrDatePipe],
+  styles: [`
+    .input-warn { border-color: var(--c-warning); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c-warning) 22%, transparent); }
+    .warn-tag { margin-left: .35rem; font-size: .7rem; font-weight: 700; color: var(--c-warning); text-transform: none; }
+  `],
   template: `
-    <div class="page">
+    <div class="page relative" (dragover)="dragOver($event)" (dragleave)="dragging.set(false)" (drop)="drop($event)">
+      @if (dragging()) {
+        <div class="absolute inset-0 z-20 grid place-items-center rounded-2xl border-2 border-dashed border-[var(--c-brand)] bg-[var(--c-surface)]/90 pointer-events-none">
+          <p class="font-bold text-lg"><svg lucideIcon="upload" class="inline size-5 -mt-1"></svg> Faturayı bırakın</p>
+        </div>
+      }
+      <input #billInput type="file" class="sr-only" accept=".pdf,.xml,.jpg,.jpeg,.png,application/pdf,application/xml,text/xml,image/jpeg,image/png" (change)="pickBill($event)" aria-hidden="true" tabindex="-1" />
       <app-page-header title="Ödenecekler" subtitle="Sitenin ödeyeceği faturalar, maaşlar ve bakımlar; son ödeme günü yaklaşınca hatırlatılır" icon="calendar-clock" module="m-finance">
         @if (session.isManager()) {
           <button class="btn btn-secondary" (click)="openRecurring()"><svg lucideIcon="repeat"></svg>Her ay gelenler</button>
-          <button class="btn btn-primary" (click)="openNew()"><svg lucideIcon="plus"></svg>Ödenecek ekle</button>
+          <button class="btn btn-secondary" (click)="openNew()"><svg lucideIcon="plus"></svg>Elle ekle</button>
+          <button class="btn btn-primary" (click)="billInput.click()" [disabled]="scanning()" title="PDF, e-fatura XML ya da fotoğraf; sayfaya sürükleyip de bırakabilirsiniz">
+            <svg [lucideIcon]="scanning() ? 'hourglass' : 'upload'"></svg>{{ scanning() ? 'Fatura okunuyor…' : 'Fatura yükle' }}</button>
         }
       </app-page-header>
 
@@ -70,9 +82,13 @@ type Tab = 'open' | 'paid' | 'cancelled' | 'all';
                     <button class="btn btn-primary btn-sm" (click)="openPay(p)" [attr.aria-label]="p.payeeName + ' öde'">Öde</button>
                     <button class="btn btn-ghost btn-sm" (click)="openLink(p)" [attr.aria-label]="p.payeeName + ' için kayıtlı gideri bağla'" title="Ödendi, gider zaten kayıtlı (ekstreden gelmiş olabilir)"><svg lucideIcon="check-check"></svg></button>
                     <button class="btn btn-ghost btn-sm" (click)="openEdit(p)" [attr.aria-label]="p.payeeName + ' düzenle'"><svg lucideIcon="pencil"></svg></button>
+                    <button class="btn btn-ghost btn-sm" (click)="openFiles(p)" [attr.aria-label]="p.payeeName + ' fatura dosyaları'" title="Fatura dosyaları"><svg lucideIcon="paperclip"></svg>@if (p.files?.length) { <span class="num text-xs">{{ p.files!.length }}</span> }</button>
                     @if (!p.paidMinorUnits) { <button class="btn btn-ghost btn-sm" (click)="cancel(p)" [attr.aria-label]="p.payeeName + ' iptal et'"><svg lucideIcon="ban"></svg></button> }
                   } @else if (p.payments.length) {
                     <span class="text-xs muted">{{ p.payments[p.payments.length - 1].paidOn | trDate }} ödendi</span>
+                  }
+                  @if (p.status !== 'open' && p.status !== 'partial' && p.files?.length) {
+                    <button class="btn btn-ghost btn-sm" (click)="openFiles(p)" [attr.aria-label]="p.payeeName + ' fatura dosyaları'"><svg lucideIcon="paperclip"></svg><span class="num text-xs">{{ p.files!.length }}</span></button>
                   }
                 </td>
               </tr>
@@ -85,19 +101,43 @@ type Tab = 'open' | 'paid' | 'cancelled' | 'all';
     </div>
 
     <!-- New or edited bill -->
-    <app-modal [open]="formOpen()" [title]="editing() ? 'Ödeneceği düzenle' : 'Ödenecek ekle'" (closed)="formOpen.set(false)">
+    <app-modal [open]="formOpen()" [title]="editing() ? 'Ödeneceği düzenle' : scan() ? 'Faturadan ödenecek' : 'Ödenecek ekle'" [subtitle]="scan()?.fileName ?? null" (closed)="formOpen.set(false)">
       <div class="stack">
+        @if (scan(); as s) {
+          <div class="card p-3 row gap-2 items-start" [style.border-color]="s.uncertain.length || s.message ? 'var(--c-warning)' : 'var(--c-success)'">
+            <svg [lucideIcon]="s.uncertain.length || s.message ? 'triangle-exclamation-point' : 'circle-check'" class="size-5 shrink-0 mt-0.5"
+                 [style.color]="s.uncertain.length || s.message ? 'var(--c-warning)' : 'var(--c-success)'"></svg>
+            <div class="flex-1 min-w-0 text-sm">
+              <p class="font-semibold">{{ sourceText(s.source) }}@if (s.knownVendor) { · <span style="color:var(--c-success)">tanınan firma</span> }</p>
+              @if (s.message) { <p class="muted">{{ s.message }}</p> }
+              @if (s.taxNumber || s.subscriberNo) { <p class="text-xs muted">@if (s.taxNumber) { VKN {{ s.taxNumber }} } @if (s.subscriberNo) { · Abone/sözleşme no {{ s.subscriberNo }} }</p> }
+            </div>
+          </div>
+          @if (s.duplicatePayableId) {
+            <p class="text-sm font-semibold" style="color:var(--c-danger)"><svg lucideIcon="triangle-exclamation-point" class="inline size-4 -mt-0.5"></svg> Bu fatura daha önce eklenmiş (aynı fatura no). Yine de kaydedebilirsiniz.</p>
+          }
+        }
         <div class="grid sm:grid-cols-2 gap-3">
-          <div class="field sm:col-span-2"><label for="fp">Kime ödenecek</label><input id="fp" class="input" list="payees" [(ngModel)]="f.payeeName" maxlength="120" placeholder="Ör. Kılıç Asansör" />
+          <div class="field sm:col-span-2"><label for="fp">Kime ödenecek @if (warn('payeeName')) { <span class="warn-tag">kontrol edin</span> }</label><input id="fp" class="input" [class.input-warn]="warn('payeeName')" list="payees" [(ngModel)]="f.payeeName" maxlength="120" placeholder="Ör. Kılıç Asansör" />
             <datalist id="payees">@for (x of payees(); track x) { <option [value]="x"></option> }</datalist></div>
           <div class="field"><label for="fc">Gider türü</label><input id="fc" class="input" list="pcats" [(ngModel)]="f.category" maxlength="80" />
             <datalist id="pcats">@for (c of categories(); track c) { <option [value]="c"></option> }</datalist></div>
-          <div class="field"><label for="fa">Tutar (₺)</label><input id="fa" class="input num" inputmode="decimal" [(ngModel)]="f.amount" /></div>
+          <div class="field"><label for="fa">Tutar (₺) @if (warn('amount')) { <span class="warn-tag">kontrol edin</span> }</label><input id="fa" class="input num" [class.input-warn]="warn('amount')" inputmode="decimal" [(ngModel)]="f.amount" /></div>
           <div class="field sm:col-span-2"><label for="ft">Ne için</label><input id="ft" class="input" [(ngModel)]="f.title" maxlength="180" placeholder="Ör. Aralık asansör bakımı" /></div>
-          <div class="field"><label for="fd">Son ödeme tarihi</label><input id="fd" class="input" type="date" [(ngModel)]="f.dueDate" /></div>
-          <div class="field"><label for="fi">Fatura no <span class="muted font-normal">(isteğe bağlı)</span></label><input id="fi" class="input" [(ngModel)]="f.invoiceNumber" maxlength="60" /></div>
+          <div class="field"><label for="fd">Son ödeme tarihi @if (warn('dueDate')) { <span class="warn-tag">kontrol edin</span> }</label><input id="fd" class="input" [class.input-warn]="warn('dueDate')" type="date" [(ngModel)]="f.dueDate" /></div>
+          <div class="field"><label for="fi">Fatura no <span class="muted font-normal">(isteğe bağlı)</span> @if (warn('invoiceNumber')) { <span class="warn-tag">kontrol edin</span> }</label><input id="fi" class="input" [class.input-warn]="warn('invoiceNumber')" [(ngModel)]="f.invoiceNumber" maxlength="60" /></div>
           <div class="field sm:col-span-2"><label for="fn">Not <span class="muted font-normal">(isteğe bağlı)</span></label><input id="fn" class="input" [(ngModel)]="f.note" maxlength="400" /></div>
         </div>
+        @if (!editing()) {
+          <!-- Already paid: the expense is written at once, with the bill attached. -->
+          <label class="switch"><input type="checkbox" [(ngModel)]="f.paid" /><span>Ödendi; gider olarak da yaz</span></label>
+          @if (f.paid) {
+            <div class="grid sm:grid-cols-2 gap-3">
+              <div class="field"><label for="fpd">Ödeme tarihi</label><input id="fpd" class="input" type="date" [(ngModel)]="f.paidOn" [max]="today" /></div>
+              <div class="field"><label for="fpa">Ödendiği hesap</label><select id="fpa" class="select" [(ngModel)]="f.accountId">@for (a of accounts(); track a.id) { <option [value]="a.id">{{ a.name }}</option> }</select></div>
+            </div>
+          }
+        }
         <div class="row justify-end"><button class="btn btn-ghost" (click)="formOpen.set(false)">Vazgeç</button><button class="btn btn-primary" (click)="saveForm()" [disabled]="busy()">Kaydet</button></div>
       </div>
     </app-modal>
@@ -132,6 +172,26 @@ type Tab = 'open' | 'paid' | 'cancelled' | 'all';
             </div>
           } @empty { <p class="muted text-sm">{{ candidatesLoaded() ? 'Bağlanabilecek gider yok (son ödeme tarihinden 60 gün önce ve sonra, kalan tutardan küçük ya da eşit).' : 'Yükleniyor…' }}</p> }
         </div>
+      </div>
+    </app-modal>
+
+    <!-- A payable's bill files -->
+    <app-modal [open]="!!filesOf()" title="Fatura dosyaları" [subtitle]="filesOf() ? filesOf()!.payeeName + ' · ' + filesOf()!.title : null" (closed)="filesOf.set(null)">
+      <div class="stack">
+        <div class="list">
+          @for (d of filesOf()?.files ?? []; track d.id) {
+            <div class="list-item">
+              <span class="icon-tile m-announce" style="width:2.25rem;height:2.25rem"><svg [lucideIcon]="d.contentType === 'application/pdf' ? 'file-text' : d.contentType === 'application/xml' ? 'file-code' : 'image'"></svg></span>
+              <div class="flex-1 min-w-0"><p class="font-semibold truncate">{{ d.fileName }}</p><p class="text-xs muted">{{ (d.sizeBytes / 1024).toFixed(0) }} KB · {{ d.uploadedAtUtc.slice(0, 10) | trDate }}</p></div>
+              <button class="btn btn-ghost btn-sm" (click)="downloadFile(d)" [attr.aria-label]="d.fileName + ' indir'"><svg lucideIcon="download"></svg></button>
+            </div>
+          } @empty { <p class="muted text-sm">Dosya yok.</p> }
+        </div>
+        @if (session.isManager()) {
+          <label class="btn btn-secondary self-start"><svg lucideIcon="upload"></svg>Dosya ekle (PDF, XML ya da fotoğraf)
+            <input type="file" class="sr-only" accept=".pdf,.xml,.jpg,.jpeg,.png,application/pdf,application/xml,text/xml,image/jpeg,image/png" (change)="uploadFile($event)" /></label>
+          <p class="text-xs muted">Ödeme yapılınca PDF ve fotoğraflar gidere de belge olarak eklenir.</p>
+        }
       </div>
     </app-modal>
 
@@ -235,27 +295,97 @@ export class PayablesPage {
   // ---- New / edit ----
   readonly formOpen = signal(false);
   readonly editing = signal<Payable | null>(null);
-  f = { payeeName: '', category: '', title: '', amount: '', dueDate: todayIso(), invoiceNumber: '', note: '' };
+  f = this.emptyForm();
+  private emptyForm() {
+    return { payeeName: '', category: '', title: '', amount: '', dueDate: todayIso(), invoiceNumber: '', note: '', paid: false, paidOn: todayIso(),
+      accountId: this.accounts()[0]?.id ?? '' };
+  }
   openNew(): void {
-    this.editing.set(null);
-    this.f = { payeeName: '', category: '', title: '', amount: '', dueDate: todayIso(), invoiceNumber: '', note: '' };
+    this.editing.set(null); this.scan.set(null);
+    this.f = this.emptyForm();
     this.formOpen.set(true);
   }
   openEdit(p: Payable): void {
-    this.editing.set(p);
-    this.f = { payeeName: p.payeeName, category: p.category, title: p.title, amount: (p.amountMinorUnits / 100).toLocaleString('tr-TR', { minimumFractionDigits: 2 }),
+    this.editing.set(p); this.scan.set(null);
+    this.f = { ...this.emptyForm(), payeeName: p.payeeName, category: p.category, title: p.title, amount: this.tl(p.amountMinorUnits),
       dueDate: p.dueDate, invoiceNumber: p.invoiceNumber ?? '', note: p.note ?? '' };
     this.formOpen.set(true);
+  }
+  private tl(minor: number): string { return (minor / 100).toLocaleString('tr-TR', { minimumFractionDigits: 2 }); }
+
+  // ---- A bill's file: read it into the form (16.12.2026) ----
+  readonly scanning = signal(false);
+  readonly dragging = signal(false);
+  readonly scan = signal<InvoiceScan | null>(null);
+  warn(field: string): boolean { return this.scan()?.uncertain.includes(field) ?? false; }
+  sourceText(source: string): string {
+    if (source.includes('xml')) return 'e-Fatura XML dosyasından okundu';
+    if (source.includes('qr')) return 'Faturanın karekodundan okundu' + (source.includes('+') ? '; kalan alanlar yazısından' : '');
+    if (source.includes('pdf')) return 'PDF faturanın yazısından okundu';
+    if (source.includes('ocr')) return 'Fotoğraftaki yazıdan okundu';
+    return 'Dosya eklendi';
+  }
+  dragOver(ev: DragEvent): void {
+    if (!this.session.isManager() || !ev.dataTransfer?.types.includes('Files')) return;
+    ev.preventDefault(); this.dragging.set(true);
+  }
+  drop(ev: DragEvent): void {
+    if (!this.session.isManager()) return;
+    ev.preventDefault(); this.dragging.set(false);
+    const file = ev.dataTransfer?.files?.[0]; if (file) this.startScan(file);
+  }
+  pickBill(ev: Event): void {
+    const input = ev.target as HTMLInputElement; const file = input.files?.[0]; input.value = '';
+    if (file) this.startScan(file);
+  }
+  private startScan(file: File): void {
+    if (file.size > 10 * 1024 * 1024) { this.toast.error('Dosya 10 MB’tan büyük olamaz.'); return; }
+    this.scanning.set(true);
+    this.api.scanPayable(file).subscribe({
+      next: s => {
+        this.scanning.set(false); this.editing.set(null); this.scan.set(s);
+        const category = s.category ?? '';
+        this.f = { ...this.emptyForm(), payeeName: s.payeeName ?? '', category, title: s.title ?? '', amount: s.amountMinorUnits ? this.tl(s.amountMinorUnits) : '',
+          dueDate: s.dueDate ?? '', invoiceNumber: s.invoiceNumber ?? '' };
+        this.formOpen.set(true);
+      },
+      error: e => { this.scanning.set(false); this.toast.error(errorText(e, 'Fatura okunamadı.')); }
+    });
+  }
+
+  // ---- Files of a payable ----
+  readonly filesOf = signal<Payable | null>(null);
+  openFiles(p: Payable): void { this.filesOf.set(p); }
+  downloadFile(d: PayableFile): void {
+    this.api.download(this.api.payableFileUrl(d.id)).subscribe({ next: b => saveBlob(b, d.fileName), error: e => this.toast.error(errorText(e)) });
+  }
+  uploadFile(ev: Event): void {
+    const p = this.filesOf(); const input = ev.target as HTMLInputElement; const file = input.files?.[0]; input.value = '';
+    if (!p || !file) return;
+    this.api.addPayableFile(p.id, file).subscribe({
+      next: d => { this.filesOf.set({ ...p, files: [...(p.files ?? []), d] }); this.toast.success('Dosya eklendi.'); this.load(); },
+      error: e => this.toast.error(errorText(e, 'Dosya yüklenemedi.'))
+    });
   }
   saveForm(): void {
     const amount = parseMoney(this.f.amount);
     if (!this.f.payeeName.trim() || !this.f.category.trim() || !amount || !this.f.dueDate) { this.toast.error('Kime, gider türü, tutar ve son ödeme tarihi zorunludur.'); return; }
+    const scan = this.scan();
     const body = { payeeName: this.f.payeeName.trim(), category: this.f.category.trim(), title: this.f.title.trim() || this.f.category.trim(), amountMinorUnits: amount,
-      dueDate: this.f.dueDate, invoiceNumber: this.f.invoiceNumber.trim() || null, note: this.f.note.trim() || null };
+      dueDate: this.f.dueDate, invoiceNumber: this.f.invoiceNumber.trim() || null, note: this.f.note.trim() || null, fileIds: scan ? [scan.fileId] : undefined };
     const edit = this.editing();
+    const payNow = !edit && this.f.paid;
+    if (payNow && !this.f.accountId) { this.toast.error('Ödendiği hesabı seçin.'); return; }
     this.busy.set(true);
+    const done = (text: string) => { this.busy.set(false); this.formOpen.set(false); this.scan.set(null); this.toast.success(text); this.load(); };
     (edit ? this.api.updatePayable(edit.id, body) : this.api.createPayable(body)).subscribe({
-      next: () => { this.busy.set(false); this.formOpen.set(false); this.toast.success(edit ? 'Kaydedildi.' : 'Eklendi; son ödeme gününden 3 gün önce hatırlatılır.'); this.load(); },
+      next: created => {
+        if (!payNow) { done(edit ? 'Kaydedildi.' : `Eklendi; son ödeme gününden (${fmtDate(body.dueDate)}) 3 gün önce hatırlatılır.`); return; }
+        this.api.payPayable(created.id, { financialAccountId: this.f.accountId, amountMinorUnits: amount, paidOn: this.f.paidOn, hasDocument: false, noDocumentReason: null }).subscribe({
+          next: () => done(scan ? 'Kaydedildi ve ödendi; fatura gidere eklendi.' : 'Kaydedildi ve ödendi; gider yazıldı.'),
+          error: e => { done('Kaydedildi ama ödeme yazılamadı.'); this.toast.error(errorText(e)); }
+        });
+      },
       error: e => { this.busy.set(false); this.toast.error(errorText(e)); }
     });
   }

@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:app_links/app_links.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
 import 'app/links.dart';
@@ -13,6 +15,7 @@ import 'core/api.dart';
 import 'core/prefs.dart';
 import 'core/push.dart';
 import 'core/session.dart';
+import 'features/manage/payables_screens.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -30,6 +33,7 @@ class SiteTakipApp extends ConsumerStatefulWidget {
 
 class _SiteTakipAppState extends ConsumerState<SiteTakipApp> {
   StreamSubscription<Uri>? _links;
+  StreamSubscription<List<SharedMediaFile>>? _shares;
   bool _pushRegistered = false;
 
   @override
@@ -38,11 +42,32 @@ class _SiteTakipAppState extends ConsumerState<SiteTakipApp> {
     ref.read(prefsProvider.notifier).load();
     ref.read(sessionProvider.notifier).bootstrap();
     _links = AppLinks().uriLinkStream.listen(_open, onError: (_) {});
+    // 16.12.2026: a bill shared from another app (Android "Paylaş → Site Takip") opens in Ödenecekler.
+    if (Platform.isAndroid) {
+      ReceiveSharingIntent.instance.getInitialMedia().then(_shared).catchError((_) {});
+      _shares = ReceiveSharingIntent.instance.getMediaStream().listen(_shared, onError: (_) {});
+    }
+  }
+
+  Future<void> _shared(List<SharedMediaFile> files) async {
+    final file = files.where((f) => f.type == SharedMediaType.image || f.type == SharedMediaType.file).firstOrNull;
+    if (file == null) return;
+    try {
+      final bytes = await File(file.path).readAsBytes();
+      if (bytes.length > 10 * 1024 * 1024) return;
+      sharedBill.value = (file.path.split('/').last, bytes);
+      ref.read(routerProvider).go('/odenecekler');
+    } catch (_) {
+      // The file is gone or not readable: nothing to do.
+    } finally {
+      ReceiveSharingIntent.instance.reset();
+    }
   }
 
   @override
   void dispose() {
     _links?.cancel();
+    _shares?.cancel();
     super.dispose();
   }
 

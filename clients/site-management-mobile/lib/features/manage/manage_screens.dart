@@ -53,6 +53,11 @@ class ManagerHome extends ConsumerWidget {
             ]),
           ],
           Section(title: 'Site', child: Card(child: Column(children: [
+            // 16.12.2026: the site's bills; a photo of the bill fills the form.
+            if (s.isBoard) ListTile(
+              leading: IconTile(Icons.event_note_rounded, Accent.finance(context), size: 40),
+              title: const Text('Ödenecekler'), subtitle: Text(s.isManager ? 'Fatura fotoğrafı çekin, son günü hatırlatılsın' : 'Faturalar, maaş ve bakım'),
+              trailing: const Icon(Icons.chevron_right), onTap: () => context.push('/odenecekler')),
             if (s.isBoard) ListTile(
               leading: IconTile(Icons.build_rounded, Accent.ticket(context), size: 40),
               title: const Text('Talepler'), subtitle: const Text('Arıza ve öneriler'), trailing: const Icon(Icons.chevron_right), onTap: () => context.push('/talepler')),
