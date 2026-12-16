@@ -74,8 +74,8 @@ const EXPENSE_CATEGORIES = ['Elektrik', 'Su', 'Doğalgaz', 'Temizlik', 'Güvenli
                         } @else {
                           <select class="select !min-h-9 text-sm flex-1" [(ngModel)]="d(l).category" [disabled]="d(l).ignore" aria-label="Gider kategorisi">
                             <option value="">Kategori seçin</option>
-                            @if (l.suggestedExpenseCategory && !categories.includes(l.suggestedExpenseCategory)) { <option>{{ l.suggestedExpenseCategory }}</option> }
-                            @for (c of categories; track c) { <option>{{ c }}</option> }</select>
+                            @if (l.suggestedExpenseCategory && !categories().includes(l.suggestedExpenseCategory)) { <option>{{ l.suggestedExpenseCategory }}</option> }
+                            @for (c of categories(); track c) { <option>{{ c }}</option> }</select>
                         }
                         @if (l.counterpartyName) {
                           <label class="check text-xs" [title]="'Bir dahaki sefere ' + l.counterpartyName + ' aynı şekilde eşleşsin'"><input type="checkbox" [(ngModel)]="d(l).rule" [disabled]="d(l).ignore" />Hatırla</label>
@@ -103,7 +103,9 @@ export class StatementsPage {
   readonly session = inject(SessionService);
   private readonly api = inject(ApiService);
   private readonly toast = inject(ToastService);
-  readonly categories = EXPENSE_CATEGORIES;
+  /** The categories this site already uses first (e.g. "Elektrik G Blok"), then the usual ones. */
+  readonly siteCategories = signal<string[]>([]);
+  readonly categories = computed(() => [...new Set([...this.siteCategories(), ...EXPENSE_CATEGORIES])]);
   readonly accounts = signal<Account[]>([]);
   readonly structure = signal<Structure | null>(null);
   readonly result = signal<StatementImport | null>(null);
@@ -126,6 +128,7 @@ export class StatementsPage {
       if (!this.session.propertyId()) return;
       this.api.accounts().subscribe(a => { this.accounts.set(a); if (!this.accountId()) this.accountId.set(this.bankAccounts()[0]?.id ?? ''); });
       this.api.structure().subscribe(s => this.structure.set(s));
+      this.api.expenses().subscribe(x => this.siteCategories.set([...new Set(x.map(e => e.category))].sort((a, b) => a.localeCompare(b, 'tr'))));
     });
     effect(() => {
       const id = this.accountId();

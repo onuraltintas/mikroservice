@@ -155,6 +155,7 @@ export class ApiService {
   expenses(q?: { hasDocument?: boolean; category?: string; from?: string; to?: string }): Observable<M.Expense[]> { return this.http.get<M.Expense[]>(this.p('/expenses'), { params: params(q) }); }
   recordExpense(body: unknown) { return this.http.post<M.Expense>(this.p('/expenses'), body); }
   markExpenseDocument(id: string) { return this.http.post<void>(this.p(`/expenses/${id}/attach-document`), {}); }
+  changeExpenseCategory(id: string, category: string) { return this.http.put<void>(this.p(`/expenses/${id}/category`), { category }); }
   reverseEntry(entryId: string, reason: string) { return this.http.post<void>(this.p(`/ledger/${entryId}/reverse`), { reason }); }
 
   // ---- Notifications (site) ----

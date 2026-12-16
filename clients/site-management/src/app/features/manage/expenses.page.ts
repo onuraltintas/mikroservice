@@ -39,7 +39,9 @@ const CATEGORIES = ['Elektrik', 'Su', 'Doğalgaz', 'Temizlik', 'Güvenlik', 'Asa
             @for (x of items(); track x.id) {
               <tr [style.opacity]="x.isReversed ? .5 : 1">
                 <td class="whitespace-nowrap">{{ x.expenseDate | trDate }}</td>
-                <td><span class="chip">{{ x.category }}</span></td>
+                <td>@if (session.isManager() && !x.isReversed) {
+                    <button type="button" class="chip cursor-pointer hover:ring-1 hover:ring-[var(--c-border-strong)]" (click)="editCategory(x)" [attr.aria-label]="x.category + ' kategorisini değiştir'" title="Kategoriyi değiştir">{{ x.category }}<svg lucideIcon="pencil" class="w-3 h-3 opacity-60"></svg></button>
+                  } @else { <span class="chip">{{ x.category }}</span> }</td>
                 <td><p class="font-semibold">{{ x.title }}</p>@if (x.vendorName) { <p class="text-xs muted">{{ x.vendorName }}</p> }</td>
                 <td class="text-sm max-w-48"><span class="block truncate" [title]="accountName(x.financialAccountId)">{{ accountName(x.financialAccountId) }}</span></td>
                 <td>@if (x.hasDocument) { <span class="chip chip-success">Var</span> } @else { <span class="chip chip-warning" [title]="x.noDocumentReason ?? ''">Yok</span> }
@@ -62,7 +64,7 @@ const CATEGORIES = ['Elektrik', 'Su', 'Doğalgaz', 'Temizlik', 'Güvenlik', 'Asa
     <app-modal [open]="open()" title="Gider ekle" (closed)="open.set(false)">
       <div class="stack">
         <div class="grid sm:grid-cols-2 gap-3">
-          <div class="field"><label for="ec">Kategori</label><input id="ec" class="input" list="cats" [(ngModel)]="category" /><datalist id="cats">@for (c of categories; track c) { <option [value]="c"></option> }</datalist></div>
+          <div class="field"><label for="ec">Kategori</label><input id="ec" class="input" list="cats" [(ngModel)]="category" /><datalist id="cats">@for (c of allCategories(); track c) { <option [value]="c"></option> }</datalist></div>
           <div class="field"><label for="ea">Tutar (₺)</label><input id="ea" class="input num" inputmode="decimal" [(ngModel)]="amount" /></div>
           <div class="field sm:col-span-2"><label for="et">Açıklama</label><input id="et" class="input" [(ngModel)]="title" placeholder="Ör. Kasım ortak alan elektrik faturası" maxlength="200" /></div>
           <div class="field"><label for="ev">Tedarikçi</label><input id="ev" class="input" [(ngModel)]="vendor" /></div>
@@ -78,6 +80,15 @@ const CATEGORIES = ['Elektrik', 'Su', 'Doğalgaz', 'Temizlik', 'Güvenlik', 'Asa
           <label class="switch"><input type="checkbox" [(ngModel)]="newShare" /><span>Malik ve kiracılar görsün (yakıt, elektrik, su faturası gibi)</span></label>
         }
         <div class="row justify-end sticky bottom-0 -mx-5 -mb-5 px-5 py-3 border-t border-[var(--c-border)] bg-[var(--c-surface)]"><button class="btn btn-ghost" (click)="open.set(false)">Vazgeç</button><button class="btn btn-primary" (click)="save()" [disabled]="busy()">Kaydet</button></div>
+      </div>
+    </app-modal>
+    <app-modal [open]="!!catOf()" title="Kategoriyi değiştir" [subtitle]="catOf()?.title ?? null" (closed)="catOf.set(null)">
+      <div class="stack">
+        <div class="field"><label for="cc">Kategori</label>
+          <input id="cc" class="input" list="cats2" [(ngModel)]="newCategory" maxlength="80" aria-describedby="cc-hint" />
+          <datalist id="cats2">@for (c of allCategories(); track c) { <option [value]="c"></option> }</datalist>
+          <p id="cc-hint" class="text-xs muted">Gider banka ekstresinden geldiyse aynı fatura bir dahaki ekstrede bu kategoriyle kendiliğinden işlenir.</p></div>
+        <div class="row justify-end"><button class="btn btn-ghost" (click)="catOf.set(null)">Vazgeç</button><button class="btn btn-primary" (click)="saveCategory()" [disabled]="busy() || !newCategory.trim()">Kaydet</button></div>
       </div>
     </app-modal>
     <app-modal [open]="!!docsOf()" title="Fiş ve fatura" [subtitle]="docsOf()?.title ?? null" (closed)="docsOf.set(null)">
@@ -126,6 +137,21 @@ export class ExpensesPage {
   }
 
   load(): void { this.api.expenses({ from: this.from, to: this.to, hasDocument: this.doc ?? undefined }).subscribe(x => this.items.set([...x].sort((a, b) => b.expenseDate.localeCompare(a.expenseDate)))); }
+  /** The categories this site already uses first, then the usual ones. */
+  readonly allCategories = computed(() => [...new Set([...this.items().map(x => x.category).sort((a, b) => a.localeCompare(b, 'tr')), ...CATEGORIES])]);
+  readonly catOf = signal<Expense | null>(null);
+  newCategory = '';
+  editCategory(x: Expense): void { this.newCategory = x.category; this.catOf.set(x); }
+  saveCategory(): void {
+    const x = this.catOf(); const category = this.newCategory.trim();
+    if (!x || !category) return;
+    if (category === x.category) { this.catOf.set(null); return; }
+    this.busy.set(true);
+    this.api.changeExpenseCategory(x.id, category).subscribe({
+      next: () => { this.busy.set(false); this.catOf.set(null); this.toast.success(`Kategori "${category}" oldu.`); this.load(); },
+      error: e => { this.busy.set(false); this.toast.error(errorText(e)); }
+    });
+  }
   readonly docsOf = signal<Expense | null>(null);
   readonly docs = signal<ExpenseFile[]>([]);
   openDocs(x: Expense): void { this.docsOf.set(x); this.docs.set([]); this.api.expenseAttachments(x.id).subscribe(d => this.docs.set(d)); }

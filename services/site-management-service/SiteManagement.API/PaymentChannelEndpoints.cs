@@ -95,6 +95,9 @@ public static class PaymentChannelEndpoints
             await file.CopyToAsync(ms, ct);
             return Results.Ok(await ops.ImportStatementAsync(propertyId, financialAccountId, file.FileName, ms.ToArray(), UserId(user), ct, since));
         }).DisableAntiforgery();
+        managers.MapPut("/expenses/{expenseId:guid}/category", async (Guid propertyId, Guid expenseId, CategoryPayload payload, ClaimsPrincipal user,
+            PaymentChannelOperations ops, CancellationToken ct) =>
+            await ops.ChangeExpenseCategoryAsync(propertyId, expenseId, payload.Category ?? "", UserId(user), ct) ? Results.NoContent() : Results.NotFound());
         readers.MapGet("/bank-statements/status", async (Guid propertyId, Guid financialAccountId, PaymentChannelOperations ops, CancellationToken ct) =>
             Results.Ok(await ops.GetStatementStatusAsync(propertyId, financialAccountId, ct)));
         managers.MapPost("/bank-statements/import", async (Guid propertyId, TextStatementPayload payload, ClaimsPrincipal user, PaymentChannelOperations ops, CancellationToken ct) =>
@@ -111,4 +114,5 @@ public static class PaymentChannelEndpoints
 
     public sealed record TextStatementPayload(Guid FinancialAccountId, string? SourceFileName, string? Content, DateOnly? NotBefore = null);
     public sealed record ApplyPayload(IReadOnlyList<StatementLineDecision>? Decisions);
+    public sealed record CategoryPayload(string? Category);
 }

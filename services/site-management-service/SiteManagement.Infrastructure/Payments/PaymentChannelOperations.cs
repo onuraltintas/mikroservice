@@ -377,7 +377,8 @@ public sealed class PaymentChannelOperations(
         List<PaymentNotice> Notices,
         List<(Guid UnitId, string Name)> Residents,
         Dictionary<Guid, long> OpenByUnit,
-        List<(Guid UnitId, char Block, int Number)> UnitKeys);
+        List<(Guid UnitId, char Block, int Number)> UnitKeys,
+        List<string> ExpenseCategories);
 
     private async Task<MatchContext> MatchContextAsync(Guid propertyId, CancellationToken ct)
     {
@@ -394,7 +395,8 @@ public sealed class PaymentChannelOperations(
                 .Join(db.Blocks.AsNoTracking(), u => u.BlockId, b => b.Id, (u, b) => new { u.Id, u.UnitNumber, Block = b.Name }).ToListAsync(ct))
             .Select(u => (u.Id, Key: StatementText.Key(u.Block, u.UnitNumber, Normalize))).Where(u => u.Key != null)
             .Select(u => (u.Id, u.Key!.Value.Block, u.Key.Value.Number)).ToList();
-        return new MatchContext(references, rules, notices, residents, open.ToDictionary(o => o.Key, o => o.Sum), unitKeys);
+        var categories = await db.ExpenseRecords.AsNoTracking().Where(x => x.PropertyId == propertyId).Select(x => x.Category).Distinct().ToListAsync(ct);
+        return new MatchContext(references, rules, notices, residents, open.ToDictionary(o => o.Key, o => o.Sum), unitKeys, categories);
     }
 
     /// <summary>Plan 2.6c scores: reference 100, transfer notice 95, known IBAN 90, learned rule 85, name + open amount 70, name 50.</summary>
@@ -403,8 +405,11 @@ public sealed class PaymentChannelOperations(
         var text = Normalize($"{line.Description} {line.CounterpartyName}");
         if (line.Direction == BankLineDirection.OutgoingDebit)
         {
-            var rule = context.Rules.FirstOrDefault(r => r.Direction == BankLineDirection.OutgoingDebit && text.Contains(Normalize(r.MatchPattern)));
-            line.MatchedExpenseCategory = rule?.TargetExpenseCategory ?? BankStatementCsvParser.SuggestExpenseCategory(line.Description, line.CounterpartyName);
+            // A rule on the bill's subscriber number wins over one on the biller's name.
+            var rule = context.Rules.Where(r => r.Direction == BankLineDirection.OutgoingDebit && text.Contains(Normalize(r.MatchPattern)))
+                .OrderByDescending(r => r.MatchPattern.All(char.IsDigit)).ThenByDescending(r => r.MatchPattern.Length).FirstOrDefault();
+            line.MatchedExpenseCategory = rule?.TargetExpenseCategory
+                ?? StatementText.SiteCategory(BankStatementCsvParser.SuggestExpenseCategory(line.Description, line.CounterpartyName), context.ExpenseCategories, Normalize);
             line.MatchScore = rule is not null ? 85 : 50;
             line.MatchStatus = BankLineMatchStatus.Suggested;
             return;
@@ -562,8 +567,8 @@ public sealed class PaymentChannelOperations(
                 line.AppliedLedgerEntryId = entry.Id;
                 line.MatchStatus = BankLineMatchStatus.Applied;
                 expenses++;
-                if (decision.SaveAsRule && !string.IsNullOrWhiteSpace(line.CounterpartyName))
-                { AddRule(propertyId, BankLineDirection.OutgoingDebit, line.CounterpartyName!, null, category); rules++; }
+                if (decision.SaveAsRule && (StatementText.SubscriberKey(line.Description) ?? line.CounterpartyName) is { Length: > 0 } pattern)
+                { await RememberExpenseAsync(propertyId, pattern, category, ct); rules++; }
             }
             await db.SaveChangesAsync(ct);
         }
@@ -573,6 +578,50 @@ public sealed class PaymentChannelOperations(
         import.AppliedLineCount = await db.BankStatementLines.CountAsync(l => l.ImportId == importId && l.MatchStatus == BankLineMatchStatus.Applied, ct);
         await db.SaveChangesAsync(ct);
         return new StatementApplyResultDto(payments, expenses, linked, ignored, rules);
+    }
+
+    /// <summary>One outgoing rule per pattern: a new category replaces the old one.</summary>
+    private async Task RememberExpenseAsync(Guid propertyId, string pattern, string category, CancellationToken ct)
+    {
+        var existing = await db.BankMatchRules.Where(r => r.PropertyId == propertyId && r.Direction == BankLineDirection.OutgoingDebit && r.MatchPattern == pattern).ToListAsync(ct);
+        if (existing.Count > 0) { foreach (var rule in existing) rule.TargetExpenseCategory = category; return; }
+        AddRule(propertyId, BankLineDirection.OutgoingDebit, pattern, null, category);
+    }
+
+    /// <summary>
+    /// 16.12.2026: the manager corrects an expense's category. When the expense came from a bank statement, what was remembered
+    /// for that bill follows: a rule on the bill's subscriber number gets the new category, and a rule on the biller's name that
+    /// said otherwise is dropped (one biller, e.g. the electricity company, can bill several blocks).
+    /// </summary>
+    public async Task<bool> ChangeExpenseCategoryAsync(Guid propertyId, Guid expenseId, string category, Guid actor, CancellationToken ct)
+    {
+        category = category.Trim();
+        if (category.Length is 0 or > 80) throw new FinanceRuleException("Expense.Category", "Kategori 1-80 karakter olmalıdır.");
+        var expense = await db.ExpenseRecords.FirstOrDefaultAsync(x => x.Id == expenseId && x.PropertyId == propertyId, ct);
+        if (expense is null) return false;
+        var before = expense.Category;
+        expense.Category = category;
+
+        if (expense.LedgerEntryId is { } entryId
+            && await db.BankStatementLines.FirstOrDefaultAsync(l => l.PropertyId == propertyId && l.AppliedLedgerEntryId == entryId
+                && l.Direction == BankLineDirection.OutgoingDebit, ct) is { } line)
+        {
+            line.MatchedExpenseCategory = category;
+            var key = StatementText.SubscriberKey(line.Description);
+            if (key is not null)
+            {
+                await RememberExpenseAsync(propertyId, key, category, ct);
+                if (!string.IsNullOrWhiteSpace(line.CounterpartyName))
+                    db.BankMatchRules.RemoveRange(await db.BankMatchRules.Where(r => r.PropertyId == propertyId && r.Direction == BankLineDirection.OutgoingDebit
+                        && r.MatchPattern == line.CounterpartyName && r.TargetExpenseCategory != category).ToListAsync(ct));
+            }
+            else if (!string.IsNullOrWhiteSpace(line.CounterpartyName)
+                     && await db.BankMatchRules.AnyAsync(r => r.PropertyId == propertyId && r.Direction == BankLineDirection.OutgoingDebit && r.MatchPattern == line.CounterpartyName, ct))
+                await RememberExpenseAsync(propertyId, line.CounterpartyName!, category, ct);
+        }
+        Audit(propertyId, actor, "ExpenseCategoryChanged", nameof(ExpenseRecord), expense.Id.ToString(), new { before, after = category });
+        await db.SaveChangesAsync(ct);
+        return true;
     }
 
     private void AddRule(Guid propertyId, BankLineDirection direction, string pattern, Guid? unitId, string? category) =>

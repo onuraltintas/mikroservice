@@ -329,6 +329,62 @@ public sealed class PaymentChannelTests(SiteManagementHost host)
         Assert.Equal(1, forced.GetProperty("payments").GetInt32());
     }
 
+    [Fact]
+    public async Task A_corrected_expense_category_follows_the_bill_by_its_subscriber_number_and_uses_the_sites_own_categories()
+    {
+        var site = await NewSiteAsync();
+        var day = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-20);
+        await Json(await site.Manager.PostAsJsonAsync(site.Url("/expenses"), new
+        {
+            financialAccountId = site.BankAccount, category = "Çalışan Sigorta", title = "SGK", vendorName = (string?)null, amountMinorUnits = 1_000,
+            expenseDate = day.AddDays(-30).ToString("yyyy-MM-dd"), hasDocument = false, noDocumentReason = "Test"
+        }));
+        // As on the first live upload: the electricity company was remembered by its name.
+        await using (var db = host.NewDb())
+        {
+            db.BankMatchRules.Add(new BankMatchRule { Id = Guid.NewGuid(), PropertyId = site.Id, Direction = BankLineDirection.OutgoingDebit,
+                MatchPattern = "Clk Çamlıbel Elektrik Tahsilatı", TargetExpenseCategory = "Elektrik", CreatedAtUtc = DateTimeOffset.UtcNow });
+            await db.SaveChangesAsync();
+        }
+        static string Bill(string number) => $"Hesap Numarası:{number},Ad Soyad/Unvan:ÇINAR SİTE,Fatura Numarası: 75418,Son Ödeme Tarihi:11.12.2026, Clk Çamlıbel Elektrik Tahsilatı";
+
+        var first = await UploadAsync(site, Vakif(
+            VakifRow(day, "CLK Çamlıbel Elektrik Tahsilatı", "-7405", Bill("7542806162")),
+            VakifRow(day, "SGK MOSİP Tahsilatı", "-2840,58", "Sicil No: 2683201011048532066, Ad/Ünvan: ÇINAR SİTE , S.Ö.T: 30.11.2026, SGK MOSİP Otmk Tahsilatı")));
+        var lines = first.GetProperty("lines").EnumerateArray().ToArray();
+        var sgk = lines.Single(l => l.GetProperty("amountMinorUnits").GetInt64() == 284_058);
+        Assert.Equal("Çalışan Sigorta", sgk.GetProperty("suggestedExpenseCategory").GetString());
+        var g = lines.Single(l => l.GetProperty("amountMinorUnits").GetInt64() == 740_500);
+        Assert.Equal((int)BankLineMatchStatus.Applied, g.GetProperty("matchStatus").GetInt32());
+
+        Guid expenseId;
+        await using (var db = host.NewDb())
+            expenseId = await db.ExpenseRecords.Where(x => x.PropertyId == site.Id && x.AmountMinorUnits == 740_500).Select(x => x.Id).SingleAsync();
+        var changed = await site.Manager.PutAsJsonAsync(site.Url($"/expenses/{expenseId}/category"), new { category = "Elektrik G Blok" });
+        Assert.Equal(HttpStatusCode.NoContent, changed.StatusCode);
+
+        await using (var db = host.NewDb())
+        {
+            Assert.Equal("Elektrik G Blok", await db.ExpenseRecords.Where(x => x.Id == expenseId).Select(x => x.Category).SingleAsync());
+            var rules = await db.BankMatchRules.Where(r => r.PropertyId == site.Id && r.Direction == BankLineDirection.OutgoingDebit).ToListAsync();
+            Assert.Equal("Elektrik G Blok", rules.Single(r => r.MatchPattern == "7542806162").TargetExpenseCategory);
+            Assert.DoesNotContain(rules, r => r.MatchPattern == "Clk Çamlıbel Elektrik Tahsilatı");
+        }
+
+        // Next month: block G's bill goes to its category by itself; block H's (another number) waits for the manager.
+        var next = await UploadAsync(site, Vakif(
+            VakifRow(day.AddDays(30), "CLK Çamlıbel Elektrik Tahsilatı", "-6100", Bill("7542806162")),
+            VakifRow(day.AddDays(30), "CLK Çamlıbel Elektrik Tahsilatı", "-2500", Bill("8021299273"))));
+        Assert.Equal(1, next.GetProperty("autoApplied").GetInt32());
+        var h = next.GetProperty("lines").EnumerateArray().Single(l => l.GetProperty("amountMinorUnits").GetInt64() == 250_000);
+        Assert.Equal((int)BankLineMatchStatus.Suggested, h.GetProperty("matchStatus").GetInt32());
+        await using (var db = host.NewDb())
+            Assert.Equal(1, await db.ExpenseRecords.CountAsync(x => x.PropertyId == site.Id && x.Category == "Elektrik G Blok" && x.AmountMinorUnits == 610_000));
+
+        var missing = await site.Manager.PutAsJsonAsync(site.Url($"/expenses/{Guid.NewGuid()}/category"), new { category = "X" });
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+    }
+
     private static byte[] Workbook(string[][] rows)
     {
         using var stream = new MemoryStream();
