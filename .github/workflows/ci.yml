@@ -1433,6 +1433,7 @@ jobs:
           docker run --rm --entrypoint /bin/promtool \
             -v "$PWD/monitoring/prometheus:/etc/prometheus:ro" \
             prom/prometheus:v3.5.0 test rules /etc/prometheus/tests/site-host-alerts.test.yml
+          python3 -B -m unittest discover -s monitoring/telegram-bot
           docker run --rm --entrypoint /bin/amtool \
             -v "$PWD/monitoring/alertmanager:/etc/alertmanager:ro" \
             prom/alertmanager:v0.28.1 check-config /etc/alertmanager/alertmanager.yml

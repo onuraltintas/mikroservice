@@ -10,6 +10,9 @@ Her gece 03:17'de (Türkiye saati) sunucudaki her PostgreSQL veritabanının yed
 - Konteynerdeki her veritabanı için `pg_dump -Fc` alınır; roller için `pg_dumpall --globals-only`.
 - Her döküm `pg_restore --list` ile geri okunur. Sonra `SHA256SUMS` yazılır.
 - Hata olan gece yarım yedek bırakılmaz. Durum `last-status` dosyasına yazılır (`ok …` ya da `failed …`).
+- Her çalışmanın sonucu (zaman, boyut, veritabanı sayısı) `/var/lib/eduivme-metrics` altına yazılır. Yedek başarısız olursa
+  veya 26 saattir başarılı yedek yoksa Telegram'a alarm gelir. `/yedekal` komutu aynı yedeği elle başlatır
+  (bkz. [Telegram komutları](CI_CD_AND_PRODUCTION_MONITORING.md#telegram-komutları)).
 - **Sunucuda saklanan:** son 7 gün, son 4 pazar ve son 6 ayın ilk yedeği.
   - Haftalık ve aylık kopyalar sabit bağlantıdır (hard link); günlük kopya durdukça ek yer kaplamaz.
   - Yer: `/var/backups/eduivme-db/<konteyner>/{daily,weekly,monthly}/yyyy-MM-dd/`

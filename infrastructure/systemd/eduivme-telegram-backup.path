@@ -1,0 +1,9 @@
+# Starts a backup when the Telegram bot leaves its request file. The bot itself has no rights on the host.
+[Unit]
+Description=Backup request from the Eduivme Telegram bot
+
+[Path]
+PathExists=/var/lib/eduivme-telegram/backup-request
+
+[Install]
+WantedBy=multi-user.target

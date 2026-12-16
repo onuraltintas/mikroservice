@@ -105,6 +105,25 @@ groups:
           summary: "Sunucuda işlemci yükü yüksek"
           description: "CPU kullanımı 15 dakikadır %90'ın üzerinde. Şu an: {{ $value | humanizePercentage }}."
 
+  - name: eduplatform-backup
+    rules:
+      - alert: EduPlatformBackupFailed
+        expr: eduivme_backup_last_result == 0
+        labels:
+          severity: critical
+        annotations:
+          summary: "Veritabanı yedeği başarısız"
+          description: "Son yedek alınamadı. Sunucuda eduivme-db-backup servisinin kaydını kontrol edin."
+
+      - alert: EduPlatformBackupStale
+        expr: time() - eduivme_backup_last_success_timestamp_seconds > 26 * 3600
+        for: 15m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Veritabanı yedeği güncel değil"
+          description: "Son başarılı yedeğin üzerinden geçen süre: {{ $value | humanizeDuration }}. Zamanlayıcıyı kontrol edin."
+
   - name: eduplatform-application
     rules:
       - alert: EduPlatformHighServerErrorRate
