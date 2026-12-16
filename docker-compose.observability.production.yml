@@ -19,7 +19,33 @@ services:
       - --collector.meminfo
       - --collector.loadavg
       - --collector.filesystem
+      - --collector.textfile
+      - --collector.textfile.directory=/textfile
     volumes:
       - ./monitoring/prometheus/targets:/host-disk:ro
+      # Backup results written by infrastructure/backup/eduivme-db-backup-metrics.sh.
+      - /var/lib/eduivme-metrics:/textfile:ro
+    networks:
+      - edu-network
+
+  # Telegram commands. It only calls out (long polling), so no port is opened. Its single writable
+  # path is the folder where it leaves a backup request for the host's systemd path unit.
+  telegram-bot:
+    image: python:3.13-alpine
+    restart: unless-stopped
+    init: true
+    user: "65534:65534"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 96m
+    command: ["python", "-B", "/app/bot.py"]
+    environment:
+      TELEGRAM_ALERT_BOT_TOKEN: ${TELEGRAM_ALERT_BOT_TOKEN:-}
+      TELEGRAM_ALERT_CHAT_ID: ${TELEGRAM_ALERT_CHAT_ID:-}
+      TELEGRAM_COMMAND_USER_IDS: ${TELEGRAM_COMMAND_USER_IDS:-}
+    volumes:
+      - ./monitoring/telegram-bot:/app:ro
+      - /var/lib/eduivme-telegram:/requests
     networks:
       - edu-network

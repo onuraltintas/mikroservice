@@ -147,6 +147,7 @@ kesinleştirilmelidir:
 | Boş disk | 10 dakika < %15 (uyarı), 2 dakika < %5 (kritik) | Eski imaj ve yedekleri temizle |
 | Kullanılabilir RAM | 10 dakika < %10 | Bellek tüketen container'ı bul |
 | CPU | 15 dakika > %90 | Yükü oluşturan container'ı bul |
+| Veritabanı yedeği | Başarısızsa hemen, son başarılı yedek 26 saatten eskiyse | Yedek servisinin kaydını ve zamanlayıcıyı kontrol et |
 | Telemetry target down | 2 dakika | Collector/exporter/servis health kontrolü |
 
 Readiness yoklaması 14 servisin tamamını kapsar. Temel compose'daki altı servis
@@ -172,7 +173,7 @@ RELEASE_TAG=izleme docker compose --env-file .env -p eduivme-production \
   -f docker-compose.yml -f docker-compose.production.yml \
   -f docker-compose.observability.yml -f docker-compose.observability.production.yml \
   up -d --no-deps otel-collector blackbox-exporter postgres-exporter redis-exporter \
-  node-exporter alertmanager prometheus
+  node-exporter telegram-bot alertmanager prometheus
 ```
 
 ### Hata ve yavaşlık ölçümleri
@@ -208,6 +209,30 @@ yalnız Alertmanager ekranında kalır.
 
 İzleme aynı sunucuda çalıştığı için sunucunun tamamen kapanmasını bildiremez.
 Bunun için siteleri dışarıdan yoklayan ayrı bir araç gerekir.
+
+## Telegram komutları
+
+`/durum`, `/sunucu`, `/ssl`, `/yedek`, `/yedekal`, `/kimlik`, `/yardim`. Bot (`monitoring/telegram-bot/bot.py`)
+yanıtları Prometheus'tan okur. Docker soketine, veritabanına ve yedek dosyalarına erişemez; dışarıya port açmaz.
+
+- Yalnız `TELEGRAM_COMMAND_USER_IDS` listesindeki kişiler, alarm grubunda veya bota özelden yazarak komut verebilir.
+  Liste boşsa yalnız `/kimlik` yanıtlanır.
+- `/yedekal` onay ister, yarım saatte bir kullanılabilir ve yalnız mevcut gece yedeğini başlatır. Bot boş bir istek
+  dosyası bırakır; `eduivme-telegram-backup.path` birimi bunu görüp yedek servisini çalıştırır.
+- Yedek dosyası Telegram'a gönderilmez.
+
+Kurulum (sunucuda, bir kez, izleme başlatılmadan önce):
+
+```bash
+install -d -m 755 /var/lib/eduivme-metrics
+install -d -m 700 -o 65534 -g 65534 /var/lib/eduivme-telegram
+cp infrastructure/systemd/eduivme-db-backup@.service infrastructure/systemd/eduivme-telegram-backup.* /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now eduivme-telegram-backup.path
+```
+
+Botta `/kimlik` yazıp çıkan sayıyı `.env` içindeki `TELEGRAM_COMMAND_USER_IDS` değerine ekleyin ve `telegram-bot`
+container'ını yeniden oluşturun.
 
 ## Deploy checklist
 

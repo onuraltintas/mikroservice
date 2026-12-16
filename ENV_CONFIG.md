@@ -80,7 +80,8 @@ Aşağıdaki veritabanları otomatik oluşturulur:
 
 - `TELEGRAM_ALERT_BOT_TOKEN`: BotFather'dan alınan bot token'ı. Gizlidir; yalnız sunucudaki `.env` içinde durur.
 - `TELEGRAM_ALERT_CHAT_ID`: alarmın gideceği sohbetin sayısal kimliği (gruplarda `-` ile başlar).
-- İkisi de boşsa alarmlar yalnız Alertmanager ekranında görünür. Yalnız biri doluysa Alertmanager başlamaz.
+- `TELEGRAM_COMMAND_USER_IDS`: bot komutlarını kullanabilecek Telegram kullanıcı kimlikleri, virgülle ayrılır. Boşsa bot yalnız `/kimlik` komutunu yanıtlar.
+- Token ve sohbet kimliğinin ikisi de boşsa alarmlar yalnız Alertmanager ekranında görünür. Yalnız biri doluysa Alertmanager başlamaz.
 - Kurulum ve test: [CI/CD ve Production Monitoring](docs/CI_CD_AND_PRODUCTION_MONITORING.md#telegram-bildirimi).
 
 ## Koçluk bağlantı adresi (D3)

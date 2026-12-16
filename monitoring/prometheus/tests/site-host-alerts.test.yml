@@ -132,3 +132,32 @@ tests:
             exp_annotations:
               summary: "Servis yavaşladı: EduPlatform.Coaching"
               description: "İsteklerin en yavaş %5'i 4.875s veya daha uzun sürüyor."
+
+  # The last run failed, and the last good backup is 27 hours old from minute 60 on.
+  - interval: 1m
+    input_series:
+      - series: 'eduivme_backup_last_result{container="postgres", job="node"}'
+        values: '1x10 0x100'
+      - series: 'eduivme_backup_last_success_timestamp_seconds{container="postgres", job="node"}'
+        values: '0x60 -93600x100'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: EduPlatformBackupFailed
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: EduPlatformBackupFailed
+        exp_alerts:
+          - exp_labels: { severity: critical, container: postgres, job: node }
+            exp_annotations:
+              summary: "Veritabanı yedeği başarısız"
+              description: "Son yedek alınamadı. Sunucuda eduivme-db-backup servisinin kaydını kontrol edin."
+      - eval_time: 60m
+        alertname: EduPlatformBackupStale
+        exp_alerts: []
+      - eval_time: 80m
+        alertname: EduPlatformBackupStale
+        exp_alerts:
+          - exp_labels: { severity: critical, container: postgres, job: node }
+            exp_annotations:
+              summary: "Veritabanı yedeği güncel değil"
+              description: "Son başarılı yedeğin üzerinden geçen süre: 1d 3h 20m 0s. Zamanlayıcıyı kontrol edin."

@@ -1,0 +1,8 @@
+# The request carries no content: whatever the file holds, only this fixed backup runs.
+[Unit]
+Description=Start the requested Eduivme PostgreSQL backup
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/rm -rf -- /var/lib/eduivme-telegram/backup-request
+ExecStart=/usr/bin/systemctl start --no-block eduivme-db-backup@postgres.service
