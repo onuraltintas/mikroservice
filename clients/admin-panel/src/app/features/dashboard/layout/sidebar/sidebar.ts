@@ -685,7 +685,7 @@ export class SidebarComponent {
         ...i,
          children: i.children?.filter((child: any) =>
            (!child.role || roles.includes(child.role)) &&
-           (!child.route || child.roleOnly || child.permissions?.some((permission: string) => this.authService.hasPermission(permission)) || this.authService.hasPermission(permissionByRoute[child.route])))
+           (!child.route || child.roleOnly || child.permissions?.some((permission: string) => this.authService.hasPermission(permission)) || this.authService.hasPermission(permissionByRoute[child.route] ?? child.permission)))
       }))
       .filter(i => !i.children || i.children.length > 0)
       .map(i => ({
