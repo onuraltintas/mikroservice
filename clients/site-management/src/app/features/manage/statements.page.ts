@@ -63,7 +63,7 @@ const EXPENSE_CATEGORIES = ['Elektrik', 'Su', 'Doğalgaz', 'Temizlik', 'Güvenli
 
       @if (result(); as r) {
         @if (openedImport(); as o) { <p class="text-sm muted">Açılan yükleme: <strong>{{ o.sourceFileName }}</strong> · {{ o.uploadedAtUtc | trDate }}</p> }
-        @if (r.gapWarning) { <div class="alert alert-warning" role="alert"><svg lucideIcon="triangle-alert"></svg><span>{{ r.gapWarning }}</span></div> }
+        @if (r.gapWarning) { <div class="alert alert-warning" role="alert"><svg lucideIcon="triangle-exclamation-point"></svg><span>{{ r.gapWarning }}</span></div> }
         <div class="grid grid-cols-2 lg:grid-cols-5 gap-3 stagger">
           <div class="card card-pad"><p class="text-sm muted">Yeni satır</p><p class="font-display num text-2xl font-extrabold">{{ r.newLines }}</p></div>
           <div class="card card-pad"><p class="text-sm muted">Kendiliğinden işlenen</p><p class="font-display num text-2xl font-extrabold" style="color:var(--c-success)">{{ r.autoApplied }}</p></div>

@@ -21,7 +21,7 @@ const CATEGORIES = ['Elektrik', 'Su', 'Doğalgaz', 'Temizlik', 'Güvenlik', 'Asa
     <div class="page">
       <app-page-header title="Giderler" subtitle="Faturalar, maaşlar ve bakım; belgesiz giderler denetim raporunda ayrıca listelenir" icon="banknote" module="m-announce">
         <button class="btn btn-secondary" (click)="excel()"><svg lucideIcon="file-spreadsheet"></svg>Excel</button>
-        @if (session.isManager()) { <button class="btn btn-secondary" (click)="openTypes()"><svg lucideIcon="tags"></svg>Gider türleri</button>
+        @if (session.isManager()) { <button class="btn btn-secondary" (click)="openTypes()"><svg lucideIcon="layers"></svg>Gider türleri</button>
           <button class="btn btn-primary" (click)="openNew()"><svg lucideIcon="plus"></svg>Gider ekle</button> }
       </app-page-header>
 
@@ -103,7 +103,7 @@ const CATEGORIES = ['Elektrik', 'Su', 'Doğalgaz', 'Temizlik', 'Güvenlik', 'Asa
                   <p class="text-xs muted">{{ c.expenseCount ? c.expenseCount + ' gider · ' + money(c.totalMinorUnits) : 'Henüz gider yok' }}</p></div>
                 <button class="btn btn-ghost btn-sm" (click)="startRename(c)" [attr.aria-label]="c.name + ' adını değiştir ya da birleştir'" title="Yeniden adlandır / birleştir"><svg lucideIcon="pencil"></svg></button>
                 <button class="btn btn-ghost btn-sm" (click)="toggleHidden(c)" [attr.aria-label]="c.isHidden ? c.name + ' türünü göster' : c.name + ' türünü gizle'" [title]="c.isHidden ? 'Listelerde göster' : 'Listelerde gizle'"><svg [lucideIcon]="c.isHidden ? 'eye' : 'eye-off'"></svg></button>
-                @if (!c.expenseCount) { <button class="btn btn-ghost btn-sm" (click)="deleteType(c)" [attr.aria-label]="c.name + ' türünü sil'" title="Sil"><svg lucideIcon="trash-2"></svg></button> }
+                @if (!c.expenseCount) { <button class="btn btn-ghost btn-sm" (click)="deleteType(c)" [attr.aria-label]="c.name + ' türünü sil'" title="Sil"><svg lucideIcon="trash"></svg></button> }
               }
             </div>
           } @empty { <p class="muted text-sm">Henüz gider türü yok.</p> }

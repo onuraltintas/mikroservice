@@ -117,7 +117,7 @@ type Tab = 'borclar' | 'partiler' | 'planlar' | 'turler' | 'katsayilar';
                   <td><span class="chip" [class.chip-success]="t.isActive">{{ t.isActive ? 'Etkin' : 'Kapalı' }}</span></td>
                   <td class="right whitespace-nowrap">@if (session.isManager() && t.code !== 'GECIKME') {
                     <button class="btn btn-ghost btn-sm" (click)="editType(t)" [attr.aria-label]="t.name + ' türünü düzenle'"><svg lucideIcon="pencil"></svg></button>
-                    @if (!t.isSystem && t.code !== 'AIDAT' && t.code !== 'ISINMA') { <button class="btn btn-ghost btn-sm" (click)="deleteType(t)" [attr.aria-label]="t.name + ' türünü sil'" title="Sil (yalnız hiç kullanılmamışsa)"><svg lucideIcon="trash-2"></svg></button> }
+                    @if (!t.isSystem && t.code !== 'AIDAT' && t.code !== 'ISINMA') { <button class="btn btn-ghost btn-sm" (click)="deleteType(t)" [attr.aria-label]="t.name + ' türünü sil'" title="Sil (yalnız hiç kullanılmamışsa)"><svg lucideIcon="trash"></svg></button> }
                   }</td>
                 </tr>
               }
