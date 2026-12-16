@@ -15,6 +15,9 @@ public sealed class SiteManagementDbContext(DbContextOptions<SiteManagementDbCon
     public DbSet<LedgerEntry> LedgerEntries => Set<LedgerEntry>();
     public DbSet<ExpenseRecord> ExpenseRecords => Set<ExpenseRecord>();
     public DbSet<ExpenseCategory> ExpenseCategories => Set<ExpenseCategory>();
+    public DbSet<Payable> Payables => Set<Payable>();
+    public DbSet<PayablePayment> PayablePayments => Set<PayablePayment>();
+    public DbSet<RecurringPayable> RecurringPayables => Set<RecurringPayable>();
     public DbSet<BankStatementImport> BankStatementImports => Set<BankStatementImport>();
     public DbSet<BankStatementLine> BankStatementLines => Set<BankStatementLine>();
     public DbSet<BankMatchRule> BankMatchRules => Set<BankMatchRule>();
@@ -186,6 +189,38 @@ public sealed class SiteManagementDbContext(DbContextOptions<SiteManagementDbCon
             entity.Property(x => x.ExternalTransactionHash).HasMaxLength(128).IsRequired();
             entity.Property(x => x.MatchedExpenseCategory).HasMaxLength(80);
             entity.HasIndex(x => new { x.PropertyId, x.ExternalTransactionHash }).IsUnique();
+        });
+
+        modelBuilder.Entity<Payable>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.PayeeName).HasMaxLength(120).IsRequired();
+            entity.Property(x => x.Category).HasMaxLength(80).IsRequired();
+            entity.Property(x => x.Title).HasMaxLength(180).IsRequired();
+            entity.Property(x => x.InvoiceNumber).HasMaxLength(60);
+            entity.Property(x => x.Note).HasMaxLength(400);
+            entity.Property(x => x.CancelReason).HasMaxLength(240);
+            entity.Property(x => x.Period).HasMaxLength(7);
+            entity.HasIndex(x => new { x.PropertyId, x.DueDate });
+            entity.HasIndex(x => new { x.RecurringPayableId, x.Period }).IsUnique().HasFilter("\"RecurringPayableId\" IS NOT NULL");
+        });
+
+        modelBuilder.Entity<PayablePayment>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.HasIndex(x => x.PayableId);
+            entity.HasIndex(x => new { x.PropertyId, x.ExpenseRecordId });
+        });
+
+        modelBuilder.Entity<RecurringPayable>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.PayeeName).HasMaxLength(120).IsRequired();
+            entity.Property(x => x.Category).HasMaxLength(80).IsRequired();
+            entity.Property(x => x.Title).HasMaxLength(180).IsRequired();
+            entity.Property(x => x.StartPeriod).HasMaxLength(7).IsRequired();
+            entity.Property(x => x.LastPeriod).HasMaxLength(7);
+            entity.HasIndex(x => x.PropertyId);
         });
 
         modelBuilder.Entity<ExpenseCategory>(entity =>

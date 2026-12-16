@@ -90,6 +90,8 @@ public static class Phase2FinanceEndpoints
             SiteManagementDbContext db,
             ChargeOperations charges,
             ISiteManagementFinanceOperations finance,
+            SiteManagement.Infrastructure.Payables.PayableOperations payables,
+            TimeProvider time,
             CancellationToken ct) =>
         {
             if (request.AmountMinorUnits <= 0 || string.IsNullOrWhiteSpace(request.Title) || string.IsNullOrWhiteSpace(request.Category))
@@ -99,7 +101,10 @@ public static class Phase2FinanceEndpoints
             try { await charges.EnsurePeriodOpenAsync(propertyId, request.ExpenseDate, ct); }
             catch (FinanceRuleException ex) { return Results.BadRequest(new { code = ex.Code, message = ex.Message }); }
 
+            var since = time.GetUtcNow();
             var created = await finance.RecordExpenseAsync(propertyId, request, GetUserId(user), ct);
+            // 16.12.2026: a typed expense closes the open bill with the same payee and amount.
+            await payables.AutoLinkAsync(propertyId, since, ct);
             return Results.Created($"/api/site-management/v1/properties/{propertyId}/expenses", created);
         });
 
@@ -122,6 +127,22 @@ public static class Phase2FinanceEndpoints
         {
             var ok = await finance.AttachExpenseDocumentFlagAsync(propertyId, expenseId, GetUserId(user), ct);
             return ok ? Results.NoContent() : Results.NotFound();
+        });
+
+        managers.MapPut("/expenses/{expenseId:guid}/details", async (
+            Guid propertyId,
+            Guid expenseId,
+            UpdateExpenseDetailsRequest request,
+            ClaimsPrincipal user,
+            ISiteManagementFinanceOperations finance,
+            CancellationToken ct) =>
+        {
+            try
+            {
+                var updated = await finance.UpdateExpenseDetailsAsync(propertyId, expenseId, request, GetUserId(user), ct);
+                return updated is null ? Results.NotFound() : Results.Ok(updated);
+            }
+            catch (FinanceRuleException ex) { return Results.BadRequest(new { code = ex.Code, message = ex.Message }); }
         });
 
         // Plan 2.6c: statement import and apply moved to PaymentChannelEndpoints.

@@ -20,6 +20,11 @@ public sealed record RecordExpenseRequest(
     bool HasDocument,
     string? NoDocumentReason);
 
+public sealed record UpdateExpenseDetailsRequest(
+    string Title,
+    string? VendorName,
+    string? NoDocumentReason);
+
 public sealed record ExpenseListItemDto(
     Guid Id,
     Guid FinancialAccountId,

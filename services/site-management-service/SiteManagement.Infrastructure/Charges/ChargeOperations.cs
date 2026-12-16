@@ -7,7 +7,7 @@ using SiteManagement.Domain;
 namespace SiteManagement.Infrastructure.Charges;
 
 /// <summary>Plan section 2 (finance core): charge types, debtors, bulk/recurring charges, payments, late fees, periods.</summary>
-public sealed class ChargeOperations(SiteManagementDbContext db, TimeProvider timeProvider)
+public sealed partial class ChargeOperations(SiteManagementDbContext db, TimeProvider timeProvider)
 {
     public const string LateFeeCode = "GECIKME";
 
@@ -230,7 +230,7 @@ public sealed class ChargeOperations(SiteManagementDbContext db, TimeProvider ti
         return ToDto(batch);
     }
 
-    public async Task<ChargeBatchDto> PublishAsync(Guid propertyId, Guid batchId, Guid actor, CancellationToken ct)
+    public async Task<ChargeBatchDto> PublishAsync(Guid propertyId, Guid batchId, Guid actor, CancellationToken ct, bool applyCredit = true)
     {
         var batch = await db.ChargeBatches.FirstOrDefaultAsync(b => b.Id == batchId && b.PropertyId == propertyId, ct)
             ?? throw new FinanceRuleException("Batch.NotFound", "Borçlandırma bulunamadı.");
@@ -259,8 +259,8 @@ public sealed class ChargeOperations(SiteManagementDbContext db, TimeProvider ti
         Audit(propertyId, actor, "ChargeBatchPublished", nameof(ChargeBatch), batch.Id.ToString(), new { batch.TotalMinorUnits, batch.LineCount });
         await db.SaveChangesAsync(ct);
 
-        // An advance payment (credit) of a unit closes the new charges at once.
-        foreach (var unitId in charges.Select(c => c.UnitId).Distinct())
+        // An advance payment (credit) of a unit closes the new charges at once (a refund charge picks its payments itself).
+        foreach (var unitId in applyCredit ? charges.Select(c => c.UnitId).Distinct() : [])
             await ApplyCreditAsync(propertyId, unitId, actor, ct);
         return ToDto(batch);
     }

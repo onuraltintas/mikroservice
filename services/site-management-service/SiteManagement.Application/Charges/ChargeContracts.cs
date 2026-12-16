@@ -101,6 +101,50 @@ public sealed record PaymentResultDto(Guid LedgerEntryId, string ReceiptNumber, 
 public sealed record UnitAccountDto(
     Guid UnitId, IReadOnlyList<ChargeDto> Charges, long OpenMinorUnits, long OverdueMinorUnits, long CreditMinorUnits);
 
+public sealed record UnitBalanceRowDto(
+    Guid UnitId,
+    string BlockName,
+    string UnitNumber,
+    string? ResidentName,
+    long OpenMinorUnits,
+    long OverdueMinorUnits,
+    int OpenChargeCount,
+    DateOnly? OldestDueDate,
+    long CreditMinorUnits,
+    long NetMinorUnits);
+
+public sealed record UnitPaymentAllocationDto(
+    Guid ChargeId,
+    string ChargeDescription,
+    string Period,
+    string ChargeTypeName,
+    long AmountMinorUnits);
+
+public sealed record UnitPaymentDto(
+    Guid EntryId,
+    DateOnly Date,
+    long AmountMinorUnits,
+    string? ReceiptNumber,
+    string Description,
+    PaymentMethod? Method,
+    long AllocatedMinorUnits,
+    long LeftMinorUnits,
+    IReadOnlyList<UnitPaymentAllocationDto> Allocations);
+
+public sealed record ApplyCreditResultDto(long AppliedMinorUnits, long CreditMinorUnits);
+
+public sealed record RefundCreditRequest(
+    Guid FinancialAccountId,
+    long AmountMinorUnits,
+    DateOnly Date,
+    string? Description);
+
+public sealed record RefundCreditResultDto(Guid ChargeId, Guid ExpenseId);
+
+public sealed record ChargeAmountInput(Guid ChargeId, long AmountMinorUnits);
+
+public sealed record ReallocatePaymentRequest(IReadOnlyList<ChargeAmountInput> Allocations);
+
 /// <summary>14.12.2026: everyone who has lived in or owned a unit, past and present, with what each was charged and still owes.</summary>
 public sealed record ResidentDto(
     Guid Id, OccupancyRole Role, string FullName, string? PhoneNumber, string? Email, DateOnly StartDate, DateOnly? EndDate, bool IsActive,
