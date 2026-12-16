@@ -95,6 +95,21 @@ public static class PaymentChannelEndpoints
             await file.CopyToAsync(ms, ct);
             return Results.Ok(await ops.ImportStatementAsync(propertyId, financialAccountId, file.FileName, ms.ToArray(), UserId(user), ct, since));
         }).DisableAntiforgery();
+        managers.MapPut("/expenses/{expenseId:guid}/category", async (Guid propertyId, Guid expenseId, CategoryPayload payload, ClaimsPrincipal user,
+            PaymentChannelOperations ops, CancellationToken ct) =>
+            await ops.ChangeExpenseCategoryAsync(propertyId, expenseId, payload.Category ?? "", UserId(user), ct) ? Results.NoContent() : Results.NotFound());
+        readers.MapGet("/bank-statements", async (Guid propertyId, PaymentChannelOperations ops, CancellationToken ct) =>
+            Results.Ok(await ops.GetImportsAsync(propertyId, ct)));
+        managers.MapPost("/bank-statements/{importId:guid}/recheck", async (Guid propertyId, Guid importId, PaymentChannelOperations ops, CancellationToken ct) =>
+            Results.Ok(await ops.RecheckImportAsync(propertyId, importId, ct)));
+        readers.MapGet("/expense-categories", async (Guid propertyId, PaymentChannelOperations ops, CancellationToken ct) =>
+            Results.Ok(await ops.GetExpenseCategoriesAsync(propertyId, ct)));
+        managers.MapPost("/expense-categories", async (Guid propertyId, ExpenseCategoryPayload payload, ClaimsPrincipal user, PaymentChannelOperations ops, CancellationToken ct) =>
+            Results.Ok(await ops.AddExpenseCategoryAsync(propertyId, payload.Name, UserId(user), ct)));
+        managers.MapPut("/expense-categories", async (Guid propertyId, ExpenseCategoryPayload payload, ClaimsPrincipal user, PaymentChannelOperations ops, CancellationToken ct) =>
+            await ops.UpdateExpenseCategoryAsync(propertyId, payload.Name, payload.NewName, payload.IsHidden, UserId(user), ct) ? Results.NoContent() : Results.NotFound());
+        managers.MapDelete("/expense-categories", async (Guid propertyId, string name, ClaimsPrincipal user, PaymentChannelOperations ops, CancellationToken ct) =>
+            await ops.DeleteExpenseCategoryAsync(propertyId, name, UserId(user), ct) ? Results.NoContent() : Results.NotFound());
         readers.MapGet("/bank-statements/status", async (Guid propertyId, Guid financialAccountId, PaymentChannelOperations ops, CancellationToken ct) =>
             Results.Ok(await ops.GetStatementStatusAsync(propertyId, financialAccountId, ct)));
         managers.MapPost("/bank-statements/import", async (Guid propertyId, TextStatementPayload payload, ClaimsPrincipal user, PaymentChannelOperations ops, CancellationToken ct) =>
@@ -111,4 +126,6 @@ public static class PaymentChannelEndpoints
 
     public sealed record TextStatementPayload(Guid FinancialAccountId, string? SourceFileName, string? Content, DateOnly? NotBefore = null);
     public sealed record ApplyPayload(IReadOnlyList<StatementLineDecision>? Decisions);
+    public sealed record CategoryPayload(string? Category);
+    public sealed record ExpenseCategoryPayload(string? Name, string? NewName = null, bool? IsHidden = null);
 }

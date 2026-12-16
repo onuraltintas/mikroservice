@@ -2,7 +2,7 @@ import { Component, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { ApiService } from '../../core/api.service';
-import { Account, BankLineDirection, BankLineMatchStatus, StatementImport, StatementLine, Structure } from '../../core/models';
+import { Account, BankLineDirection, BankLineMatchStatus, StatementImport, StatementImportSummary, StatementLine, Structure } from '../../core/models';
 import { SessionService, errorText } from '../../core/session.service';
 import { ToastService } from '../../core/toast.service';
 import { PageHeaderComponent } from '../../ui/page-header.component';
@@ -35,7 +35,34 @@ const EXPENSE_CATEGORIES = ['Elektrik', 'Su', 'Doğalgaz', 'Temizlik', 'Güvenli
       </div>
       <div class="alert"><svg lucideIcon="info"></svg><span>Elle girdiğiniz ya da eski programdan aktarılan bir ödeme veya gider ekstrede de görünürse (aynı tutar, 3 güne kadar fark) ikinci kez kaydedilmez, "Zaten kayıtlı" diye gösterilir. Eşleşme puanı ayarlardaki eşiğin (varsayılan 85) üstündeki satırlar kendiliğinden işlenir.</span></div>
 
+      <!-- 16.12.2026: earlier uploads; opening one checks its waiting lines again against what was entered by hand since. -->
+      @if (imports().length) {
+        <details class="card card-pad" [open]="!result()">
+          <summary class="cursor-pointer font-semibold">Önceki yüklemeler <span class="muted font-normal">({{ imports().length }})</span>@if (waitingTotal()) { <span class="chip chip-warning ml-2">{{ waitingTotal() }} satır karar bekliyor</span> }</summary>
+          <div class="table-wrap mt-3">
+            <table class="table">
+              <thead><tr><th>Yüklendi</th><th>Dosya</th><th>Dönem</th><th class="right">Satır</th><th class="right">İşlenen</th><th class="right">Zaten kayıtlı</th><th class="right">Bekleyen</th><th></th></tr></thead>
+              <tbody>
+                @for (i of imports(); track i.importId) {
+                  <tr [class.font-semibold]="opened() === i.importId">
+                    <td class="whitespace-nowrap">{{ i.uploadedAtUtc | trDate }}</td>
+                    <td class="max-w-48"><span class="block truncate" [title]="i.sourceFileName">{{ i.sourceFileName }}</span></td>
+                    <td class="whitespace-nowrap text-sm">@if (i.firstDate) { {{ i.firstDate | trDate }} – {{ i.lastDate | trDate }} } @else { — }</td>
+                    <td class="right num">{{ i.lines }}</td>
+                    <td class="right num">{{ i.applied }}</td>
+                    <td class="right num">{{ i.alreadyRecorded }}</td>
+                    <td class="right num">@if (i.waiting) { <span class="chip chip-warning">{{ i.waiting }}</span> } @else { 0 }</td>
+                    <td class="right"><button class="btn btn-ghost btn-sm" (click)="openImport(i)" [disabled]="busy() || !i.lines">{{ i.waiting ? 'Karar ver' : 'Aç' }}</button></td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </details>
+      }
+
       @if (result(); as r) {
+        @if (openedImport(); as o) { <p class="text-sm muted">Açılan yükleme: <strong>{{ o.sourceFileName }}</strong> · {{ o.uploadedAtUtc | trDate }}</p> }
         @if (r.gapWarning) { <div class="alert alert-warning" role="alert"><svg lucideIcon="triangle-alert"></svg><span>{{ r.gapWarning }}</span></div> }
         <div class="grid grid-cols-2 lg:grid-cols-5 gap-3 stagger">
           <div class="card card-pad"><p class="text-sm muted">Yeni satır</p><p class="font-display num text-2xl font-extrabold">{{ r.newLines }}</p></div>
@@ -74,8 +101,8 @@ const EXPENSE_CATEGORIES = ['Elektrik', 'Su', 'Doğalgaz', 'Temizlik', 'Güvenli
                         } @else {
                           <select class="select !min-h-9 text-sm flex-1" [(ngModel)]="d(l).category" [disabled]="d(l).ignore" aria-label="Gider kategorisi">
                             <option value="">Kategori seçin</option>
-                            @if (l.suggestedExpenseCategory && !categories.includes(l.suggestedExpenseCategory)) { <option>{{ l.suggestedExpenseCategory }}</option> }
-                            @for (c of categories; track c) { <option>{{ c }}</option> }</select>
+                            @if (l.suggestedExpenseCategory && !categories().includes(l.suggestedExpenseCategory)) { <option>{{ l.suggestedExpenseCategory }}</option> }
+                            @for (c of categories(); track c) { <option>{{ c }}</option> }</select>
                         }
                         @if (l.counterpartyName) {
                           <label class="check text-xs" [title]="'Bir dahaki sefere ' + l.counterpartyName + ' aynı şekilde eşleşsin'"><input type="checkbox" [(ngModel)]="d(l).rule" [disabled]="d(l).ignore" />Hatırla</label>
@@ -103,7 +130,29 @@ export class StatementsPage {
   readonly session = inject(SessionService);
   private readonly api = inject(ApiService);
   private readonly toast = inject(ToastService);
-  readonly categories = EXPENSE_CATEGORIES;
+  /** The categories this site already uses first (e.g. "Elektrik G Blok"), then the usual ones. */
+  readonly siteCategories = signal<string[]>([]);
+  readonly categories = computed(() => this.siteCategories().length ? this.siteCategories() : EXPENSE_CATEGORIES);
+  readonly imports = signal<StatementImportSummary[]>([]);
+  readonly opened = signal<string | null>(null);
+  readonly openedImport = computed(() => this.imports().find(i => i.importId === this.opened()) ?? null);
+  readonly waitingTotal = computed(() => this.imports().reduce((s, i) => s + i.waiting, 0));
+  loadImports(): void { this.api.statementImports().subscribe({ next: i => this.imports.set(i), error: () => {} }); }
+
+  openImport(i: StatementImportSummary): void {
+    this.busy.set(true);
+    this.api.recheckStatement(i.importId).subscribe({
+      next: lines => {
+        this.busy.set(false); this.decisions.clear(); this.opened.set(i.importId); this.lines.set(lines);
+        const recorded = lines.filter(l => l.matchStatus === BankLineMatchStatus.AlreadyRecorded).length;
+        this.result.set({ importId: i.importId, newLines: lines.length, skippedDuplicates: 0, skippedBeforeCutoff: 0, gapWarning: null, lines,
+          autoApplied: lines.filter(l => l.matchStatus === BankLineMatchStatus.Applied).length, alreadyRecorded: recorded });
+        if (recorded > i.alreadyRecorded) this.toast.info(`${recorded - i.alreadyRecorded} satır elle girilmiş bir kayıtla eşleşti: "Zaten kayıtlı".`);
+        this.loadImports();
+      },
+      error: e => { this.busy.set(false); this.toast.error(errorText(e)); }
+    });
+  }
   readonly accounts = signal<Account[]>([]);
   readonly structure = signal<Structure | null>(null);
   readonly result = signal<StatementImport | null>(null);
@@ -126,6 +175,8 @@ export class StatementsPage {
       if (!this.session.propertyId()) return;
       this.api.accounts().subscribe(a => { this.accounts.set(a); if (!this.accountId()) this.accountId.set(this.bankAccounts()[0]?.id ?? ''); });
       this.api.structure().subscribe(s => this.structure.set(s));
+      this.api.expenseCategories().subscribe(c => this.siteCategories.set(c.filter(x => !x.isHidden).map(x => x.name)));
+      this.loadImports();
     });
     effect(() => {
       const id = this.accountId();
@@ -152,7 +203,7 @@ export class StatementsPage {
     this.busy.set(true);
     this.api.uploadStatement(this.accountId(), file, this.notBefore() || null).subscribe({
       next: r => {
-        this.busy.set(false); this.decisions.clear(); this.result.set(r); this.lines.set(r.lines);
+        this.busy.set(false); this.decisions.clear(); this.opened.set(null); this.result.set(r); this.lines.set(r.lines); this.loadImports();
         const last = r.lines.reduce((m, l) => l.transactionDate > m ? l.transactionDate : m, this.lastDate() ?? '');
         if (last) { this.lastDate.set(last); this.notBefore.set(last); }
         this.toast.success(`${r.newLines} satır okundu, ${r.autoApplied} satır kendiliğinden işlendi${r.alreadyRecorded ? `, ${r.alreadyRecorded} satır zaten kayıtlı` : ''}.`);
@@ -170,7 +221,7 @@ export class StatementsPage {
     this.busy.set(true);
     this.api.applyStatement(this.result()!.importId, decisions).subscribe({
       next: r => { this.busy.set(false); this.toast.success(`${r.payments} tahsilat, ${r.expenses} gider işlendi; ${r.linkedToNotices} bildirim onaylandı${r.rulesSaved ? `, ${r.rulesSaved} karşı taraf hatırlanacak` : ''}.`);
-        this.api.statementLines(this.result()!.importId).subscribe(l => this.lines.set(l)); },
+        this.api.statementLines(this.result()!.importId).subscribe(l => this.lines.set(l)); this.loadImports(); },
       error: e => { this.busy.set(false); this.toast.error(errorText(e)); }
     });
   }

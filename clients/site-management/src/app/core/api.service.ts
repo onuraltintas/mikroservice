@@ -93,6 +93,7 @@ export class ApiService {
   endExemption(id: string, endDate: string) { return this.http.post<M.Exemption>(this.p(`/exemptions/${id}/end`), { endDate }); }
   moveExemption(id: string, unitId: string, date: string) { return this.http.post<M.Exemption>(this.p(`/exemptions/${id}/move`), { unitId, date }); }
   chargeTypes(): Observable<M.ChargeType[]> { return this.http.get<M.ChargeType[]>(this.p('/charge-types')); }
+  deleteChargeType(id: string) { return this.http.delete<void>(this.p(`/charge-types/${id}`)); }
   saveChargeType(id: string | null, body: unknown) { return id ? this.http.put<M.ChargeType>(this.p(`/charge-types/${id}`), body) : this.http.post<M.ChargeType>(this.p('/charge-types'), body); }
   coefficients(): Observable<{ unitId: string; chargeTypeId?: string | null; coefficient: number }[]> { return this.http.get<{ unitId: string; chargeTypeId?: string | null; coefficient: number }[]>(this.p('/coefficients')); }
   saveCoefficients(body: { chargeTypeId?: string | null; units: { unitId: string; coefficient: number }[] }) { return this.http.put(this.p('/coefficients'), body); }
@@ -141,6 +142,12 @@ export class ApiService {
     if (notBefore) f.append('notBefore', notBefore);
     return this.http.post<M.StatementImport>(this.p('/bank-statements/upload'), f);
   }
+  statementImports(): Observable<M.StatementImportSummary[]> { return this.http.get<M.StatementImportSummary[]>(this.p('/bank-statements')); }
+  recheckStatement(importId: string): Observable<M.StatementLine[]> { return this.http.post<M.StatementLine[]>(this.p(`/bank-statements/${importId}/recheck`), {}); }
+  expenseCategories(): Observable<M.ExpenseCategory[]> { return this.http.get<M.ExpenseCategory[]>(this.p('/expense-categories')); }
+  addExpenseCategory(name: string) { return this.http.post<M.ExpenseCategory>(this.p('/expense-categories'), { name }); }
+  updateExpenseCategory(name: string, change: { newName?: string; isHidden?: boolean }) { return this.http.put<void>(this.p('/expense-categories'), { name, ...change }); }
+  deleteExpenseCategory(name: string) { return this.http.delete<void>(this.p('/expense-categories'), { params: { name } }); }
   statementStatus(accountId: string): Observable<M.StatementStatus> {
     return this.http.get<M.StatementStatus>(this.p('/bank-statements/status'), { params: { financialAccountId: accountId } });
   }
@@ -155,6 +162,7 @@ export class ApiService {
   expenses(q?: { hasDocument?: boolean; category?: string; from?: string; to?: string }): Observable<M.Expense[]> { return this.http.get<M.Expense[]>(this.p('/expenses'), { params: params(q) }); }
   recordExpense(body: unknown) { return this.http.post<M.Expense>(this.p('/expenses'), body); }
   markExpenseDocument(id: string) { return this.http.post<void>(this.p(`/expenses/${id}/attach-document`), {}); }
+  changeExpenseCategory(id: string, category: string) { return this.http.put<void>(this.p(`/expenses/${id}/category`), { category }); }
   reverseEntry(entryId: string, reason: string) { return this.http.post<void>(this.p(`/ledger/${entryId}/reverse`), { reason }); }
 
   // ---- Notifications (site) ----

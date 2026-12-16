@@ -122,6 +122,11 @@ export interface StatementImport {
   importId: string; newLines: number; skippedDuplicates: number; autoApplied: number; lines: StatementLine[];
   skippedBeforeCutoff: number; cutoff?: string | null; gapWarning?: string | null; alreadyRecorded: number;
 }
+export interface StatementImportSummary {
+  importId: string; financialAccountId: string; sourceFileName: string; uploadedAtUtc: string; firstDate?: string | null; lastDate?: string | null;
+  lines: number; applied: number; alreadyRecorded: number; ignored: number; waiting: number;
+}
+export interface ExpenseCategory { name: string; expenseCount: number; totalMinorUnits: number; isHidden: boolean; isDefined: boolean; }
 export interface StatementStatus { financialAccountId: string; lastStatementDate?: string | null; }
 export interface StatementDecision { lineId: string; targetUnitId?: string | null; expenseCategory?: string | null; ignore: boolean; saveAsRule: boolean; force?: boolean; }
 export interface CardSettings {

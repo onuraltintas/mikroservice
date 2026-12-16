@@ -377,7 +377,8 @@ public sealed class PaymentChannelOperations(
         List<PaymentNotice> Notices,
         List<(Guid UnitId, string Name)> Residents,
         Dictionary<Guid, long> OpenByUnit,
-        List<(Guid UnitId, char Block, int Number)> UnitKeys);
+        List<(Guid UnitId, char Block, int Number)> UnitKeys,
+        List<string> ExpenseCategories);
 
     private async Task<MatchContext> MatchContextAsync(Guid propertyId, CancellationToken ct)
     {
@@ -394,7 +395,11 @@ public sealed class PaymentChannelOperations(
                 .Join(db.Blocks.AsNoTracking(), u => u.BlockId, b => b.Id, (u, b) => new { u.Id, u.UnitNumber, Block = b.Name }).ToListAsync(ct))
             .Select(u => (u.Id, Key: StatementText.Key(u.Block, u.UnitNumber, Normalize))).Where(u => u.Key != null)
             .Select(u => (u.Id, u.Key!.Value.Block, u.Key.Value.Number)).ToList();
-        return new MatchContext(references, rules, notices, residents, open.ToDictionary(o => o.Key, o => o.Sum), unitKeys);
+        var defined = await db.ExpenseCategories.AsNoTracking().Where(c => c.PropertyId == propertyId).ToListAsync(ct);
+        var hidden = defined.Where(c => c.IsHidden).Select(c => c.Name).ToHashSet();
+        var categories = (await db.ExpenseRecords.AsNoTracking().Where(x => x.PropertyId == propertyId).Select(x => x.Category).Distinct().ToListAsync(ct))
+            .Concat(defined.Select(c => c.Name)).Distinct().Where(c => !hidden.Contains(c)).ToList();
+        return new MatchContext(references, rules, notices, residents, open.ToDictionary(o => o.Key, o => o.Sum), unitKeys, categories);
     }
 
     /// <summary>Plan 2.6c scores: reference 100, transfer notice 95, known IBAN 90, learned rule 85, name + open amount 70, name 50.</summary>
@@ -403,8 +408,11 @@ public sealed class PaymentChannelOperations(
         var text = Normalize($"{line.Description} {line.CounterpartyName}");
         if (line.Direction == BankLineDirection.OutgoingDebit)
         {
-            var rule = context.Rules.FirstOrDefault(r => r.Direction == BankLineDirection.OutgoingDebit && text.Contains(Normalize(r.MatchPattern)));
-            line.MatchedExpenseCategory = rule?.TargetExpenseCategory ?? BankStatementCsvParser.SuggestExpenseCategory(line.Description, line.CounterpartyName);
+            // A rule on the bill's subscriber number wins over one on the biller's name.
+            var rule = context.Rules.Where(r => r.Direction == BankLineDirection.OutgoingDebit && text.Contains(Normalize(r.MatchPattern)))
+                .OrderByDescending(r => r.MatchPattern.All(char.IsDigit)).ThenByDescending(r => r.MatchPattern.Length).FirstOrDefault();
+            line.MatchedExpenseCategory = rule?.TargetExpenseCategory
+                ?? StatementText.SiteCategory(BankStatementCsvParser.SuggestExpenseCategory(line.Description, line.CounterpartyName), context.ExpenseCategories, Normalize);
             line.MatchScore = rule is not null ? 85 : 50;
             line.MatchStatus = BankLineMatchStatus.Suggested;
             return;
@@ -562,8 +570,8 @@ public sealed class PaymentChannelOperations(
                 line.AppliedLedgerEntryId = entry.Id;
                 line.MatchStatus = BankLineMatchStatus.Applied;
                 expenses++;
-                if (decision.SaveAsRule && !string.IsNullOrWhiteSpace(line.CounterpartyName))
-                { AddRule(propertyId, BankLineDirection.OutgoingDebit, line.CounterpartyName!, null, category); rules++; }
+                if (decision.SaveAsRule && (StatementText.SubscriberKey(line.Description) ?? line.CounterpartyName) is { Length: > 0 } pattern)
+                { await RememberExpenseAsync(propertyId, pattern, category, ct); rules++; }
             }
             await db.SaveChangesAsync(ct);
         }
@@ -573,6 +581,185 @@ public sealed class PaymentChannelOperations(
         import.AppliedLineCount = await db.BankStatementLines.CountAsync(l => l.ImportId == importId && l.MatchStatus == BankLineMatchStatus.Applied, ct);
         await db.SaveChangesAsync(ct);
         return new StatementApplyResultDto(payments, expenses, linked, ignored, rules);
+    }
+
+    // ---------------- Statement history (16.12.2026) ----------------
+
+    public async Task<IReadOnlyList<StatementImportSummaryDto>> GetImportsAsync(Guid propertyId, CancellationToken ct)
+    {
+        var imports = await db.BankStatementImports.AsNoTracking().Where(i => i.PropertyId == propertyId)
+            .OrderByDescending(i => i.UploadedAtUtc).Take(100).ToListAsync(ct);
+        var ids = imports.Select(i => i.Id).ToList();
+        var stats = await db.BankStatementLines.AsNoTracking().Where(l => ids.Contains(l.ImportId))
+            .GroupBy(l => l.ImportId)
+            .Select(g => new
+            {
+                g.Key, Lines = g.Count(), First = g.Min(l => l.TransactionDate), Last = g.Max(l => l.TransactionDate),
+                Applied = g.Count(l => l.MatchStatus == BankLineMatchStatus.Applied),
+                Recorded = g.Count(l => l.MatchStatus == BankLineMatchStatus.AlreadyRecorded),
+                Ignored = g.Count(l => l.MatchStatus == BankLineMatchStatus.Ignored)
+            }).ToDictionaryAsync(x => x.Key, ct);
+        return imports.Select(i =>
+        {
+            var s = stats.GetValueOrDefault(i.Id);
+            return s is null
+                ? new StatementImportSummaryDto(i.Id, i.FinancialAccountId, i.SourceFileName, i.UploadedAtUtc, null, null, 0, 0, 0, 0, 0)
+                : new StatementImportSummaryDto(i.Id, i.FinancialAccountId, i.SourceFileName, i.UploadedAtUtc, s.First, s.Last, s.Lines, s.Applied, s.Recorded,
+                    s.Ignored, s.Lines - s.Applied - s.Recorded - s.Ignored);
+        }).ToList();
+    }
+
+    /// <summary>
+    /// Opening an earlier statement: its waiting lines are checked again against what was entered by hand since, so money
+    /// recorded meanwhile shows as already recorded instead of waiting to be recorded twice.
+    /// </summary>
+    public async Task<IReadOnlyList<StatementLineDto>> RecheckImportAsync(Guid propertyId, Guid importId, CancellationToken ct)
+    {
+        if (!await db.BankStatementImports.AnyAsync(i => i.Id == importId && i.PropertyId == propertyId, ct))
+            throw new FinanceRuleException("Statement.NotFound", "Ekstre bulunamadı.");
+        var waiting = await db.BankStatementLines.Where(l => l.ImportId == importId && l.PropertyId == propertyId
+            && (l.MatchStatus == BankLineMatchStatus.Unmatched || l.MatchStatus == BankLineMatchStatus.Suggested)).ToListAsync(ct);
+        if (waiting.Count > 0)
+        {
+            await MarkAlreadyRecordedAsync(propertyId, waiting, ct);
+            await db.SaveChangesAsync(ct);
+        }
+        return await GetLinesAsync(propertyId, importId, ct);
+    }
+
+    // ---------------- Expense categories (16.12.2026) ----------------
+
+    public async Task<IReadOnlyList<ExpenseCategoryDto>> GetExpenseCategoriesAsync(Guid propertyId, CancellationToken ct)
+    {
+        var used = await db.ExpenseRecords.AsNoTracking().Where(x => x.PropertyId == propertyId)
+            .GroupBy(x => x.Category).Select(g => new { g.Key, Count = g.Count(), Sum = g.Sum(x => x.AmountMinorUnits) }).ToListAsync(ct);
+        var defined = await db.ExpenseCategories.AsNoTracking().Where(c => c.PropertyId == propertyId).ToListAsync(ct);
+        var names = used.Select(u => u.Key).Concat(defined.Select(d => d.Name)).Distinct();
+        var tr = System.Globalization.CultureInfo.GetCultureInfo("tr-TR").CompareInfo;
+        return names.Select(n =>
+            {
+                var u = used.FirstOrDefault(x => x.Key == n);
+                var d = defined.FirstOrDefault(x => x.Name == n);
+                return new ExpenseCategoryDto(n, u?.Count ?? 0, u?.Sum ?? 0, d?.IsHidden ?? false, d is not null);
+            })
+            .OrderBy(c => c.Name, Comparer<string>.Create((a, b) => tr.Compare(a, b, System.Globalization.CompareOptions.IgnoreCase))).ToList();
+    }
+
+    private static string CategoryName(string? name)
+    {
+        var value = (name ?? "").Trim();
+        return value.Length is 0 or > 80 ? throw new FinanceRuleException("ExpenseCategory.Name", "Gider türü adı 1-80 karakter olmalıdır.") : value;
+    }
+
+    public async Task<ExpenseCategoryDto> AddExpenseCategoryAsync(Guid propertyId, string? name, Guid actor, CancellationToken ct)
+    {
+        var value = CategoryName(name);
+        var row = await db.ExpenseCategories.FirstOrDefaultAsync(c => c.PropertyId == propertyId && c.Name == value, ct);
+        if (row is { IsHidden: false } || (row is null && await db.ExpenseRecords.AnyAsync(x => x.PropertyId == propertyId && x.Category == value, ct)))
+            throw new FinanceRuleException("ExpenseCategory.Exists", $"\"{value}\" türü zaten var.");
+        if (row is null) db.ExpenseCategories.Add(new ExpenseCategory { Id = Guid.NewGuid(), PropertyId = propertyId, Name = value, CreatedAtUtc = Now });
+        else row.IsHidden = false;
+        Audit(propertyId, actor, "ExpenseCategoryAdded", nameof(ExpenseCategory), value, null);
+        await db.SaveChangesAsync(ct);
+        return (await GetExpenseCategoriesAsync(propertyId, ct)).First(c => c.Name == value);
+    }
+
+    /// <summary>
+    /// Renames a category, or merges it into another when the new name is already used: its expenses, the statement rules and
+    /// the bank lines that point at it move along. <paramref name="isHidden"/> hides it from the pickers (expenses keep it).
+    /// </summary>
+    public async Task<bool> UpdateExpenseCategoryAsync(Guid propertyId, string? name, string? newName, bool? isHidden, Guid actor, CancellationToken ct)
+    {
+        var from = CategoryName(name);
+        var row = await db.ExpenseCategories.FirstOrDefaultAsync(c => c.PropertyId == propertyId && c.Name == from, ct);
+        var expenses = await db.ExpenseRecords.Where(x => x.PropertyId == propertyId && x.Category == from).ToListAsync(ct);
+        if (row is null && expenses.Count == 0) return false;
+
+        var to = string.IsNullOrWhiteSpace(newName) ? from : CategoryName(newName);
+        if (to != from)
+        {
+            var target = await db.ExpenseCategories.FirstOrDefaultAsync(c => c.PropertyId == propertyId && c.Name == to, ct);
+            var merged = target is not null || await db.ExpenseRecords.AnyAsync(x => x.PropertyId == propertyId && x.Category == to, ct);
+            foreach (var expense in expenses) expense.Category = to;
+            foreach (var rule in await db.BankMatchRules.Where(r => r.PropertyId == propertyId && r.TargetExpenseCategory == from).ToListAsync(ct))
+                rule.TargetExpenseCategory = to;
+            foreach (var line in await db.BankStatementLines.Where(l => l.PropertyId == propertyId && l.MatchedExpenseCategory == from).ToListAsync(ct))
+                line.MatchedExpenseCategory = to;
+            if (row is not null)
+            {
+                if (target is null) row.Name = to; else db.ExpenseCategories.Remove(row);
+            }
+            row = target ?? row;
+            Audit(propertyId, actor, merged ? "ExpenseCategoryMerged" : "ExpenseCategoryRenamed", nameof(ExpenseCategory), from, new { from, to, expenses = expenses.Count });
+        }
+        if (isHidden is { } hide)
+        {
+            if (row is null) { row = new ExpenseCategory { Id = Guid.NewGuid(), PropertyId = propertyId, Name = to, CreatedAtUtc = Now }; db.ExpenseCategories.Add(row); }
+            row.IsHidden = hide;
+            Audit(propertyId, actor, hide ? "ExpenseCategoryHidden" : "ExpenseCategoryShown", nameof(ExpenseCategory), to, null);
+        }
+        await db.SaveChangesAsync(ct);
+        return true;
+    }
+
+    /// <summary>Deletes a category no expense uses (with the statement rules that pointed at it); a category in use is merged instead.</summary>
+    public async Task<bool> DeleteExpenseCategoryAsync(Guid propertyId, string? name, Guid actor, CancellationToken ct)
+    {
+        var value = CategoryName(name);
+        var count = await db.ExpenseRecords.CountAsync(x => x.PropertyId == propertyId && x.Category == value, ct);
+        if (count > 0)
+            throw new FinanceRuleException("ExpenseCategory.InUse", $"\"{value}\" türünde {count} gider var. Silmek yerine başka bir türle birleştirin ya da gizleyin.");
+        var row = await db.ExpenseCategories.FirstOrDefaultAsync(c => c.PropertyId == propertyId && c.Name == value, ct);
+        if (row is null) return false;
+        db.ExpenseCategories.Remove(row);
+        db.BankMatchRules.RemoveRange(await db.BankMatchRules.Where(r => r.PropertyId == propertyId && r.TargetExpenseCategory == value).ToListAsync(ct));
+        Audit(propertyId, actor, "ExpenseCategoryDeleted", nameof(ExpenseCategory), value, null);
+        await db.SaveChangesAsync(ct);
+        return true;
+    }
+
+    /// <summary>One outgoing rule per pattern: a new category replaces the old one.</summary>
+    private async Task RememberExpenseAsync(Guid propertyId, string pattern, string category, CancellationToken ct)
+    {
+        var existing = await db.BankMatchRules.Where(r => r.PropertyId == propertyId && r.Direction == BankLineDirection.OutgoingDebit && r.MatchPattern == pattern).ToListAsync(ct);
+        if (existing.Count > 0) { foreach (var rule in existing) rule.TargetExpenseCategory = category; return; }
+        AddRule(propertyId, BankLineDirection.OutgoingDebit, pattern, null, category);
+    }
+
+    /// <summary>
+    /// 16.12.2026: the manager corrects an expense's category. When the expense came from a bank statement, what was remembered
+    /// for that bill follows: a rule on the bill's subscriber number gets the new category, and a rule on the biller's name that
+    /// said otherwise is dropped (one biller, e.g. the electricity company, can bill several blocks).
+    /// </summary>
+    public async Task<bool> ChangeExpenseCategoryAsync(Guid propertyId, Guid expenseId, string category, Guid actor, CancellationToken ct)
+    {
+        category = category.Trim();
+        if (category.Length is 0 or > 80) throw new FinanceRuleException("Expense.Category", "Kategori 1-80 karakter olmalıdır.");
+        var expense = await db.ExpenseRecords.FirstOrDefaultAsync(x => x.Id == expenseId && x.PropertyId == propertyId, ct);
+        if (expense is null) return false;
+        var before = expense.Category;
+        expense.Category = category;
+
+        if (expense.LedgerEntryId is { } entryId
+            && await db.BankStatementLines.FirstOrDefaultAsync(l => l.PropertyId == propertyId && l.AppliedLedgerEntryId == entryId
+                && l.Direction == BankLineDirection.OutgoingDebit, ct) is { } line)
+        {
+            line.MatchedExpenseCategory = category;
+            var key = StatementText.SubscriberKey(line.Description);
+            if (key is not null)
+            {
+                await RememberExpenseAsync(propertyId, key, category, ct);
+                if (!string.IsNullOrWhiteSpace(line.CounterpartyName))
+                    db.BankMatchRules.RemoveRange(await db.BankMatchRules.Where(r => r.PropertyId == propertyId && r.Direction == BankLineDirection.OutgoingDebit
+                        && r.MatchPattern == line.CounterpartyName && r.TargetExpenseCategory != category).ToListAsync(ct));
+            }
+            else if (!string.IsNullOrWhiteSpace(line.CounterpartyName)
+                     && await db.BankMatchRules.AnyAsync(r => r.PropertyId == propertyId && r.Direction == BankLineDirection.OutgoingDebit && r.MatchPattern == line.CounterpartyName, ct))
+                await RememberExpenseAsync(propertyId, line.CounterpartyName!, category, ct);
+        }
+        Audit(propertyId, actor, "ExpenseCategoryChanged", nameof(ExpenseRecord), expense.Id.ToString(), new { before, after = category });
+        await db.SaveChangesAsync(ct);
+        return true;
     }
 
     private void AddRule(Guid propertyId, BankLineDirection direction, string pattern, Guid? unitId, string? category) =>
