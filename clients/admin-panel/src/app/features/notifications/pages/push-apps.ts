@@ -13,52 +13,63 @@ const SUGGESTED = [{ key: 'site-takip', name: 'OnAl Site Takip' }, { key: 'maxko
   imports: [CommonModule, FormsModule],
   template: `
     <section class="space-y-6">
-      <header>
-        <h1 class="text-2xl font-bold text-(--ui-text)">Push bildirimleri</h1>
-        <p class="text-sm text-(--ui-text-muted)">Her mobil uygulama kendi Firebase projesiyle bildirim alır. Ürünler (Site Takip, Koçluk…) bildirimi
-          ortak bildirim servisine bırakır; telefonlar uygulamanın anahtarıyla kaydolur.</p>
+      <header class="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 class="text-2xl font-bold text-(--ui-text)">Push bildirimleri</h1>
+          <p class="mt-1 max-w-3xl text-sm text-(--ui-text-muted)">Her mobil uygulama kendi Firebase projesiyle bildirim alır. Ürünler (Site Takip, Koçluk…) bildirimi
+            ortak bildirim servisine bırakır; telefonlar uygulamanın anahtarıyla kaydolur.</p>
+        </div>
+        @if (apps()?.length) { <button type="button" class="secondary shrink-0" (click)="startNew('', '')">Yeni uygulama</button> }
       </header>
 
       @if (error()) { <div class="rounded-lg bg-(--ui-danger-soft) p-3 text-(--ui-danger)" role="alert">{{ error() }}</div> }
 
-      <div class="ui-card overflow-x-auto">
-        <table class="ui-table">
-          <thead><tr><th>Uygulama</th><th>Firebase projesi</th><th>Kayıtlı telefon</th><th>Son 7 gün</th><th>Durum</th><th></th></tr></thead>
-          <tbody>
-            @for (a of apps(); track a.key) {
-              <tr>
-                <td><div class="font-bold">{{ a.name }}</div><div class="text-xs muted">{{ a.key }}</div></td>
-                <td>{{ a.projectId || '—' }}<div class="text-xs muted">{{ a.clientEmail || '' }}</div></td>
-                <td>{{ a.activeDevices }}</td>
-                <td>{{ a.sentLast7Days }} gönderildi @if (a.failedLast7Days) { · <span style="color: var(--ui-danger)">{{ a.failedLast7Days }} gitmedi</span> }</td>
-                <td><span class="ui-status" [class]="a.enabled ? 'ui-status--success' : 'ui-status--warning'">{{ a.enabled ? 'Açık' : 'Kapalı' }}</span></td>
-                <td><button type="button" class="secondary" (click)="edit(a)">Düzenle</button></td>
-              </tr>
-            } @empty {
-              <tr><td colspan="6" class="empty">Henüz uygulama yok.
-                @for (s of suggested; track s.key) { <button type="button" class="secondary ms-2" (click)="startNew(s.key, s.name)">{{ s.name }} ekle</button> }
-              </td></tr>
-            }
-          </tbody>
-        </table>
-      </div>
-      <div><button type="button" class="secondary" (click)="startNew('', '')">Yeni uygulama</button></div>
+      @if (apps(); as list) {
+        @if (list.length) {
+          <div class="ui-table-wrap">
+            <table>
+              <thead><tr><th scope="col">Uygulama</th><th scope="col">Firebase projesi</th><th scope="col">Kayıtlı telefon</th><th scope="col">Son 7 gün</th><th scope="col">Durum</th>
+                <th scope="col" class="relative"><span class="sr-only">İşlem</span></th></tr></thead>
+              <tbody>
+                @for (a of list; track a.key) {
+                  <tr>
+                    <td><div class="font-bold">{{ a.name }}</div><div class="text-xs text-(--ui-text-muted)">{{ a.key }}</div></td>
+                    <td>{{ a.projectId || '—' }}<div class="text-xs text-(--ui-text-muted) break-all">{{ a.clientEmail || '' }}</div></td>
+                    <td>{{ a.activeDevices }}</td>
+                    <td>{{ a.sentLast7Days }} gönderildi @if (a.failedLast7Days) { <div class="text-xs text-(--ui-danger)">{{ a.failedLast7Days }} gitmedi</div> }</td>
+                    <td><span class="ui-status" [class]="a.enabled ? 'ui-status--success' : 'ui-status--warning'">{{ a.enabled ? 'Açık' : 'Kapalı' }}</span></td>
+                    <td class="text-end"><button type="button" class="secondary" [attr.aria-label]="a.name + ' uygulamasını düzenle'" (click)="edit(a)">Düzenle</button></td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        } @else {
+          <div class="ui-card ui-empty-state ui-empty-state--compact">
+            <p>Henüz uygulama yok. Bir uygulama ekleyip Firebase anahtarını girin.</p>
+            <div class="flex flex-wrap justify-center gap-3">
+              @for (s of suggested; track s.key) { <button type="button" class="secondary" (click)="startNew(s.key, s.name)">{{ s.name }} ekle</button> }
+              <button type="button" class="secondary" (click)="startNew('', '')">Başka uygulama</button>
+            </div>
+          </div>
+        }
+      } @else if (!error()) { <p class="text-sm text-(--ui-text-muted)" role="status">Yükleniyor…</p> }
 
       @if (editing()) {
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="grid grid-cols-1 lg:grid-cols-2 items-start gap-6">
           <form class="ui-card p-5 space-y-4" (ngSubmit)="save()">
             <h2 class="ui-card-title">{{ isNew() ? 'Yeni uygulama' : name }}</h2>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <label class="block space-y-1"><span class="text-xs font-bold muted">Anahtar (uygulamadaki ile aynı)</span>
+              <label class="block space-y-1"><span class="text-xs font-bold text-(--ui-text-muted)">Anahtar (uygulamadaki ile aynı)</span>
                 <input name="key" [(ngModel)]="key" [readonly]="!isNew()" placeholder="site-takip" class="w-full p-2 rounded-lg border" /></label>
-              <label class="block space-y-1"><span class="text-xs font-bold muted">Ad</span>
+              <label class="block space-y-1"><span class="text-xs font-bold text-(--ui-text-muted)">Ad</span>
                 <input name="name" [(ngModel)]="name" placeholder="OnAl Site Takip" class="w-full p-2 rounded-lg border" /></label>
             </div>
             <label class="flex items-center gap-2 text-sm font-bold cursor-pointer"><input type="checkbox" name="enabled" [(ngModel)]="enabled" /> Bu uygulamaya push gönder</label>
-            <label class="block space-y-1"><span class="text-xs font-bold muted">Firebase hizmet hesabı JSON'ı (Proje ayarları → Hizmet hesapları → Yeni özel anahtar)</span>
+            <label class="block space-y-1"><span class="text-xs font-bold text-(--ui-text-muted)">Firebase hizmet hesabı JSON'ı (Proje ayarları → Hizmet hesapları → Yeni özel anahtar)</span>
               <textarea name="json" [(ngModel)]="serviceJson" rows="6" class="w-full p-2 rounded-lg border font-mono text-xs"
                 [placeholder]="privateKeySet() ? 'Kayıtlı — değiştirmek için yeni JSON yapıştırın' : '{&quot;type&quot;:&quot;service_account&quot;,&quot;project_id&quot;:&quot;…&quot;,…}'"></textarea></label>
-            <p class="text-xs muted">Özel anahtar şifreli saklanır ve bir daha gösterilmez. Boş bırakırsanız kayıtlı anahtar korunur.</p>
+            <p class="text-xs text-(--ui-text-muted)">Özel anahtar şifreli saklanır ve bir daha gösterilmez. Boş bırakırsanız kayıtlı anahtar korunur.</p>
             <div class="ui-actions">
               <button type="button" class="secondary" (click)="editing.set(false)">Vazgeç</button>
               <button type="submit" class="primary" [disabled]="busy() || !key.trim()">Kaydet</button>
@@ -67,7 +78,7 @@ const SUGGESTED = [{ key: 'site-takip', name: 'OnAl Site Takip' }, { key: 'maxko
           @if (!isNew()) {
             <form class="ui-card p-5 space-y-3" (ngSubmit)="test()">
               <h2 class="ui-card-title">Deneme bildirimi</h2>
-              <p class="text-xs muted">Boş bırakırsanız bu uygulamada kayıtlı kendi telefonlarınıza gider; isterseniz bir cihaz anahtarı (FCM token) yazın.</p>
+              <p class="text-xs text-(--ui-text-muted)">Boş bırakırsanız bu uygulamada kayıtlı kendi telefonlarınıza gider; isterseniz bir cihaz anahtarı (FCM token) yazın.</p>
               <input name="token" [(ngModel)]="testToken" placeholder="FCM cihaz anahtarı (isteğe bağlı)" class="w-full p-2 rounded-lg border" />
               <div class="ui-actions"><button type="submit" class="secondary" [disabled]="busy()">Gönder</button></div>
             </form>
@@ -80,7 +91,7 @@ const SUGGESTED = [{ key: 'site-takip', name: 'OnAl Site Takip' }, { key: 'maxko
 export class PushAppsComponent implements OnInit {
   private readonly service = inject(NotificationChannelsService);
   private readonly toaster = inject(ToasterService);
-  readonly apps = signal<PushApp[]>([]);
+  readonly apps = signal<PushApp[] | null>(null);
   readonly editing = signal(false);
   readonly isNew = signal(false);
   readonly privateKeySet = signal(false);

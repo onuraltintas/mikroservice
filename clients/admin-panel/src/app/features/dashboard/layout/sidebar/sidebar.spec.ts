@@ -133,6 +133,23 @@ describe('SidebarComponent', () => {
       .toEqual(['Ürünler', 'İçerik', 'Web siteleri', 'Hesaplar ve ödeme', 'Sistem']);
   });
 
+  // 16.12.2026: both pages were missing from the menu, because their routes were not in the permission list by route.
+  it('shows the push and SMS settings to a SystemAdmin with the template permission only', () => {
+    const profile = signal({ roles: ['SystemAdmin'], permissions: [ADMIN_PERMISSIONS.notificationTemplates] as string[] });
+    TestBed.configureTestingModule({ imports: [SidebarComponent], providers: [
+      { provide: AuthService, useValue: { userProfile: profile, hasPermission: (p: string) => profile().permissions.includes(p) } },
+      { provide: ToasterService, useValue: { confirm: vi.fn() } },
+      { provide: LayoutService, useValue: { isSidebarCollapsed: signal(false), toggleSidebar: vi.fn() } }
+    ] });
+    const component = TestBed.createComponent(SidebarComponent).componentInstance;
+    const routes = () => component.menuItems().flatMap(menu => (menu.children ?? []).map((child: { route?: string }) => child.route));
+    expect(routes()).toEqual(expect.arrayContaining(['/dashboard/notifications/push', '/dashboard/notifications/sms']));
+    profile.set({ roles: ['SystemAdmin'], permissions: [ADMIN_PERMISSIONS.supportView] });
+    expect(routes()).not.toContain('/dashboard/notifications/push');
+    profile.set({ roles: ['Editor'], permissions: [ADMIN_PERMISSIONS.notificationTemplates] });
+    expect(routes()).not.toContain('/dashboard/notifications/push');
+  });
+
   it('shows only the groups that have something for the user (no empty headings)', () => {
     const profile = signal({ roles: ['Editor'], permissions: [ADMIN_PERMISSIONS.contentAuthor] as string[] });
     TestBed.configureTestingModule({ imports: [SidebarComponent], providers: [
