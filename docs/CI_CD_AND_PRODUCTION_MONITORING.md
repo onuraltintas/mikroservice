@@ -136,11 +136,17 @@ kesinleştirilmelidir:
 | Alarm | Başlangıç eşiği | Aksiyon |
 | --- | --- | --- |
 | Readiness başarısız | 2 dakika | Trafiği durdur, bağımlılıkları kontrol et |
-| HTTP 5xx | 5 dakika boyunca > %1 | Son deploy'u ve exception loglarını incele |
-| HTTP p95 | 10 dakika boyunca > 500 ms | DB/Redis/Rabbit doygunluğu ve trace incele |
+| HTTP 5xx (servis başına) | 5 dakika boyunca > %1 | Son deploy'u ve exception loglarını incele |
+| HTTP p95 (servis başına; AI ve canlı bağlantılar hariç) | 10 dakika boyunca > 2 sn | DB/Redis/Rabbit doygunluğu ve trace incele |
 | RabbitMQ ready backlog | 10 dakika boyunca > 1.000 | Consumer lag ve dead-letter kontrolü |
 | Email delivery `Failed` veya yaşlanan `Pending` | 5 dakika | SMTP/provider, worker lease ve kontrollü replay incele |
 | Redis memory | 10 dakika boyunca > %80 | Key TTL/eviction ve kapasite kontrolü |
+| Site açılmıyor | 3 dakika | Web container'ını, LiteSpeed'i ve DNS'i kontrol et |
+| SSL sertifikası | 14 günden az kaldı | Otomatik yenilemeyi kontrol et |
+| PostgreSQL / Redis bağlantısı | 2 dakika | Container'ı ve diski kontrol et |
+| Boş disk | 10 dakika < %15 (uyarı), 2 dakika < %5 (kritik) | Eski imaj ve yedekleri temizle |
+| Kullanılabilir RAM | 10 dakika < %10 | Bellek tüketen container'ı bul |
+| CPU | 15 dakika > %90 | Yükü oluşturan container'ı bul |
 | Telemetry target down | 2 dakika | Collector/exporter/servis health kontrolü |
 
 Readiness yoklaması 14 servisin tamamını kapsar. Temel compose'daki altı servis
@@ -150,6 +156,32 @@ course-management, curriculum, learning, payment, site-management) son yedi gün
 en az bir kez sağlıklı görüldüyse alarm üretir; böylece kurulmamış bir overlay
 yanlış alarm vermez. Bunun sonucu: ilk kurulumda hiç ayağa kalkamayan ek servis
 alarm üretmez, deploy sonrası elle kontrol edilmelidir.
+
+### Production eki
+
+`docker-compose.observability.production.yml` yalnız production'da kullanılır. Canlı
+site adreslerini (`monitoring/prometheus/targets/sites.yml`) ve sunucunun disk, CPU ve
+RAM ölçümünü ekler. Yeni bir site yayınlanınca adresini bu dosyaya yazın; Prometheus
+dosyayı kendiliğinden yeniden okur. `node-exporter` sunucunun kök dizinine veya Docker
+soketine erişmez.
+
+Uygulama servislerine dokunmadan yalnız izlemeyi başlatmak için:
+
+```bash
+RELEASE_TAG=izleme docker compose --env-file .env -p eduivme-production \
+  -f docker-compose.yml -f docker-compose.production.yml \
+  -f docker-compose.observability.yml -f docker-compose.observability.production.yml \
+  up -d --no-deps otel-collector blackbox-exporter postgres-exporter redis-exporter \
+  node-exporter alertmanager prometheus
+```
+
+### Hata ve yavaşlık ölçümleri
+
+Bu alarmlar servisler ölçüm gönderince çalışır. Sunucudaki `.env` dosyasında
+`OTLP_ENDPOINT`, `BILLING_OTLP_ENDPOINT`, `PAYMENT_OTLP_ENDPOINT`,
+`COURSE_MANAGEMENT_OTLP_ENDPOINT` ve `SITE_MANAGEMENT_OTLP_ENDPOINT` değerlerini
+`http://otel-collector:4317` yapın. Tempo çalışmıyorsa `OTEL_TRACES_SAMPLER_ARG=0`
+verin. Her servis ayarı bir sonraki yayınında alır.
 
 ## Telegram bildirimi
 

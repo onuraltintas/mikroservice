@@ -1394,6 +1394,11 @@ jobs:
           docker compose --env-file .env.example \
             -f docker-compose.yml \
             -f docker-compose.production.yml \
+            -f docker-compose.observability.yml \
+            -f docker-compose.observability.production.yml config --quiet
+          docker compose --env-file .env.example \
+            -f docker-compose.yml \
+            -f docker-compose.production.yml \
             config --format json | node tools/coaching-storage-preflight.mjs
           docker compose --env-file .env.example \
             -f docker-compose.yml \
@@ -1425,6 +1430,9 @@ jobs:
           docker run --rm --entrypoint /bin/promtool \
             -v "$PWD/monitoring/prometheus:/etc/prometheus:ro" \
             prom/prometheus:v3.5.0 test rules /etc/prometheus/tests/readiness-alerts.test.yml
+          docker run --rm --entrypoint /bin/promtool \
+            -v "$PWD/monitoring/prometheus:/etc/prometheus:ro" \
+            prom/prometheus:v3.5.0 test rules /etc/prometheus/tests/site-host-alerts.test.yml
           docker run --rm --entrypoint /bin/amtool \
             -v "$PWD/monitoring/alertmanager:/etc/alertmanager:ro" \
             prom/alertmanager:v0.28.1 check-config /etc/alertmanager/alertmanager.yml

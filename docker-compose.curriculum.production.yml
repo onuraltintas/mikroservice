@@ -39,6 +39,7 @@ services:
       INTERNAL_SERVICE_API_KEY: ${INTERNAL_SERVICE_API_KEY:?INTERNAL_SERVICE_API_KEY must be set}
       # Schools are placed with the shared province/district directory (ADR-003 B2).
       Services__IdentityService: http://identity-service:8080
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTLP_ENDPOINT:-}
       OTEL_SERVICE_NAME: EduPlatform.Curriculum
       OTEL_TRACES_SAMPLER_ARG: ${OTEL_TRACES_SAMPLER_ARG:-0.1}
       AllowedHosts: ${CURRICULUM_ALLOWED_HOSTS:-curriculum-service}
