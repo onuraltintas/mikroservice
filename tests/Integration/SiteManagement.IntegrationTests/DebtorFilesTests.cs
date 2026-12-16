@@ -160,6 +160,21 @@ public sealed class DebtorFilesTests(SiteManagementHost host)
     }
 
     [Fact]
+    public async Task A_person_written_two_ways_always_gets_the_spelling_of_the_first_flat()
+    {
+        // The flat order decides, not the order in which the charges were entered or the database returns them.
+        for (var i = 0; i < 6; i++)
+        {
+            var (first, second) = i % 2 == 0 ? ("AYŞE DEMİR", "Ayşe Demir") : ("Ayşe Demir", "AYŞE DEMİR");
+            var site = await NewSiteAsync(2, (0, first, OccupancyRole.Owner, "0532 111 22 33"), (1, second, OccupancyRole.Owner, "0532 111 22 33"));
+            foreach (var unit in i < 3 ? new[] { 1, 0 } : [0, 1]) await ChargeAsync(site, unit, 100_00, "2026-10", "2026-10-10", "Aidat");
+
+            var debtor = Assert.Single(await DebtorsAsync(site));
+            Assert.Equal($"{first}.xlsx", debtor.GetProperty("fileName").GetString());
+        }
+    }
+
+    [Fact]
     public async Task An_owner_and_a_tenant_have_separate_files_and_the_tenants_advance_is_not_in_the_owners()
     {
         var site = await NewSiteAsync(1, (0, "Malik Bey", OccupancyRole.Owner, null), (0, "Kiracı Hanım", OccupancyRole.Tenant, null));

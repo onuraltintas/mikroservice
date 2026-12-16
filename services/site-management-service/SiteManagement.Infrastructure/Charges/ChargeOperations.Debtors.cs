@@ -24,6 +24,8 @@ public sealed partial class ChargeOperations
                            where c.PropertyId == propertyId && (c.Status == ChargeStatus.Open || c.Status == ChargeStatus.PartiallyPaid)
                                && c.AmountMinorUnits > c.PaidMinorUnits
                                && db.ChargeBatches.Any(x => x.Id == c.BatchId && x.Status == ChargeBatchStatus.Published)
+                           // The first row of a person gives the name, so the order must not change between two calls.
+                           orderby b.Name, u.UnitNumber, c.DueDate, c.EntryDate, c.Id
                            select new
                            {
                                c.UnitId, c.UnitOccupancyId, c.DebtorName, Block = b.Name, u.UnitNumber, Type = t.Name, c.Description,
