@@ -9,6 +9,7 @@ import '../../core/format.dart';
 import '../../core/session.dart';
 import '../../ui/kit.dart';
 import '../../ui/widgets.dart';
+import 'debtor_files.dart';
 import 'quick_collect.dart';
 
 /// 15.12.2026 (mobil Faz 3a): the manager's daily work — who owes, one flat's card, collecting, expenses.
@@ -115,6 +116,7 @@ class _DebtorsState extends ConsumerState<DebtorsScreen> {
     final manager = ref.watch(sessionProvider).isManager;
     return Scaffold(
       appBar: AppBar(title: Text(_select ? '${_picked.length} daire seçildi' : 'Borçlular'), actions: [
+        if (!_select) IconButton(tooltip: 'Borç dosyaları (Excel)', icon: const Icon(Icons.file_download_rounded), onPressed: () => showDebtorFiles(context, ref)),
         if (manager && !_select) IconButton(tooltip: 'Borçlulara hatırlat', icon: const Icon(Icons.notifications_active_rounded), onPressed: _startSelect),
         if (_select) TextButton(onPressed: () => setState(() { _select = false; _picked.clear(); }), child: const Text('Vazgeç')),
       ]),
@@ -266,6 +268,11 @@ class _UnitState extends ConsumerState<UnitScreen> {
                   const SizedBox(height: 12),
                   FilledButton.icon(onPressed: () async { if (await showCollectSheet(context, ref, unitId: widget.id, label: name)) setState(() => _v++); },
                       icon: const Icon(Icons.volunteer_activism_rounded), label: const Text('Tahsil et')),
+                ],
+                if (open > 0) ...[
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(onPressed: () => shareUnitDebt(context, ref, widget.id),
+                      icon: const Icon(Icons.table_chart_rounded), label: const Text('Borç dosyası (Excel)')),
                 ],
               ]))),
               Section(title: 'Borçlar', child: charges.isEmpty

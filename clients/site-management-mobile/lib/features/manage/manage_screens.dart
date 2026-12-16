@@ -33,13 +33,16 @@ class ManagerHome extends ConsumerWidget {
           // 15.12.2026: the tiles grow with the phone's text size (a fixed aspect ratio cut them at 140 %).
           GridView(
             shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
-            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: MediaQuery.of(context).size.width > 600 ? 4 : 2,
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: MediaQuery.of(context).size.width > 600 ? 3 : 2,
                 mainAxisSpacing: 10, crossAxisSpacing: 10, mainAxisExtent: 70 + 46 * MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 2.0)),
             children: [
               _Tile('Kasa ve banka', money(f['totalCashAndBankMinorUnits'] as int), Icons.account_balance_rounded, Accent.payment(context)),
-              _Tile('Tahsilat oranı', '%${f['collectionRatePercent']}', Icons.donut_large_rounded, Accent.finance(context)),
+              _Tile('Toplam tahsilat', money(f['totalCollectedMinorUnits'] as int), Icons.volunteer_activism_rounded, Accent.finance(context)),
+              // 16.12.2026: everything owed, due or not; the overdue part is its own tile.
+              _Tile('Toplam alacak', money((f['totalOpenMinorUnits'] ?? f['totalOverdueMinorUnits']) as int), Icons.request_quote_rounded, Accent.ticket(context)),
               _Tile('Geciken', money(f['totalOverdueMinorUnits'] as int), Icons.hourglass_bottom_rounded, Accent.ticket(context),
                   color: (f['totalOverdueMinorUnits'] as int) > 0 ? context.c.danger : null),
+              _Tile('Tahsilat oranı', '%${f['collectionRatePercent']}', Icons.donut_large_rounded, Accent.finance(context)),
               _Tile('Gider', money(f['totalExpenseMinorUnits'] as int), Icons.receipt_long_rounded, Accent.announce(context)),
             ].animate(interval: 50.ms).fadeIn().slideY(begin: .1),
           ),

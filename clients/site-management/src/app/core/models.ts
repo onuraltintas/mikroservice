@@ -138,7 +138,7 @@ export interface CardStatus { intentId: string; status: PaymentIntentStatus; tot
 
 // ---- Expenses ----
 export interface Expense { id: string; financialAccountId: string; category: string; title: string; vendorName?: string | null; amountMinorUnits: number; expenseDate: string; hasDocument: boolean; noDocumentReason?: string | null; createdAtUtc: string; ledgerEntryId?: string | null; isReversed: boolean; sharedWithResidents?: boolean; }
-export interface FinanceSummary { totalCashAndBankMinorUnits: number; totalAssessedMinorUnits: number; totalCollectedMinorUnits: number; totalExpenseMinorUnits: number; totalOverdueMinorUnits: number; documentedExpenseCount: number; undocumentedExpenseCount: number; collectionRatePercent: number; }
+export interface FinanceSummary { totalCashAndBankMinorUnits: number; totalAssessedMinorUnits: number; totalCollectedMinorUnits: number; totalExpenseMinorUnits: number; totalOverdueMinorUnits: number; totalOpenMinorUnits: number; documentedExpenseCount: number; undocumentedExpenseCount: number; collectionRatePercent: number; }
 
 // ---- Notifications ----
 /** scope: the site id the message is about (null for platform-wide). */
@@ -214,6 +214,9 @@ export interface UpsertExemption { unitId: string; reason: ExemptionReason; note
 export interface UnitBalance {
   unitId: string; blockName: string; unitNumber: string; residentName?: string | null; openMinorUnits: number; overdueMinorUnits: number;
   openChargeCount: number; oldestDueDate?: string | null; creditMinorUnits: number; netMinorUnits: number;
+}
+export interface Debtor {
+  key: string; name: string; units: string[]; unitIds: string[]; chargeCount: number; openMinorUnits: number; creditMinorUnits: number; fileName: string;
 }
 export interface UnitPaymentAllocation { chargeId: string; chargeDescription: string; period: string; chargeTypeName: string; amountMinorUnits: number; }
 export interface UnitPayment {

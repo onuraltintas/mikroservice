@@ -19,7 +19,7 @@ import { LucideDynamicIcon } from '@lucide/angular';
         <div class="min-w-0 flex-1">
           <p class="text-sm muted font-semibold">{{ label() }}</p>
           <p class="stat-value font-display num font-extrabold mt-0.5" [style.color]="tone() ? 'var(--c-' + tone() + ')' : null" [title]="value()">{{ value() }}</p>
-          @if (hint()) { <p class="text-xs muted mt-1">{{ hint() }}</p> }
+          @if (hint()) { <p class="text-xs mt-1" [class.muted]="!hintTone()" [class.font-bold]="hintTone()" [style.color]="hintTone() ? 'var(--c-' + hintTone() + ')' : null">{{ hint() }}</p> }
         </div>
       </a>
     } @else {
@@ -28,7 +28,7 @@ import { LucideDynamicIcon } from '@lucide/angular';
         <div class="min-w-0 flex-1">
           <p class="text-sm muted font-semibold">{{ label() }}</p>
           <p class="stat-value font-display num font-extrabold mt-0.5" [style.color]="tone() ? 'var(--c-' + tone() + ')' : null" [title]="value()">{{ value() }}</p>
-          @if (hint()) { <p class="text-xs muted mt-1">{{ hint() }}</p> }
+          @if (hint()) { <p class="text-xs mt-1" [class.muted]="!hintTone()" [class.font-bold]="hintTone()" [style.color]="hintTone() ? 'var(--c-' + hintTone() + ')' : null">{{ hint() }}</p> }
         </div>
       </div>
     }
@@ -38,6 +38,7 @@ export class StatCardComponent {
   readonly label = input.required<string>();
   readonly value = input.required<string>();
   readonly hint = input<string | null>(null);
+  readonly hintTone = input<'success' | 'danger' | 'warning' | null>(null);
   readonly icon = input('wallet');
   readonly module = input('m-finance');
   readonly tone = input<'success' | 'danger' | 'warning' | null>(null);

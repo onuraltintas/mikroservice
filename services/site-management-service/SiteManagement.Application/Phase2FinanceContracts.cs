@@ -48,4 +48,5 @@ public sealed record PropertyFinanceSummaryDto(
     long TotalOverdueMinorUnits,
     int DocumentedExpenseCount,
     int UndocumentedExpenseCount,
-    decimal CollectionRatePercent);
+    decimal CollectionRatePercent,
+    long TotalOpenMinorUnits = 0);

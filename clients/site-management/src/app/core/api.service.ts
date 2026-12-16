@@ -170,6 +170,10 @@ export class ApiService {
   // ---- Unit balances and advances (16.12.2026) ----
   balances(): Observable<M.UnitBalance[]> { return this.http.get<M.UnitBalance[]>(this.p('/balances')); }
   balancesXlsxUrl(): string { return this.fileUrl('/balances/xlsx'); }
+  /** 16.12.2026: people with open charges; one Excel per person, or all of them in a zip. */
+  debtors(): Observable<M.Debtor[]> { return this.http.get<M.Debtor[]>(this.p('/debtors')); }
+  debtorXlsxUrl(key: string): string { return this.p(`/debtors/${key}/xlsx`); }
+  debtorsZipUrl(): string { return this.p('/debtors/zip'); }
   unitPayments(unitId: string): Observable<M.UnitPayment[]> { return this.http.get<M.UnitPayment[]>(this.p(`/units/${unitId}/payments`)); }
   applyCredit(unitId: string) { return this.http.post<{ appliedMinorUnits: number; creditMinorUnits: number }>(this.p(`/units/${unitId}/credit/apply`), {}); }
   refundCredit(unitId: string, body: { financialAccountId: string; amountMinorUnits: number; date: string; description: string | null }) {
