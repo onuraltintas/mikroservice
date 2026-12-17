@@ -177,8 +177,13 @@ class Api {
 
   /// Sends a file as it is. The server scans it for viruses before answering, so the wait is long.
   Future<dynamic> putBytes(String path, Uint8List bytes, {required String contentType, Map<String, String> headers = const {}, void Function(double)? onProgress, CancelToken? cancel}) =>
-      _send(() => dio.put<dynamic>(path, data: bytes, cancelToken: cancel,
-          options: Options(contentType: contentType, headers: {...headers, Headers.contentLengthHeader: bytes.length},
+      _sendBytes('PUT', path, bytes, contentType, headers, null, onProgress, cancel);
+  Future<dynamic> postBytes(String path, Uint8List bytes, {required String contentType, Json? query, void Function(double)? onProgress, CancelToken? cancel}) =>
+      _sendBytes('POST', path, bytes, contentType, const {}, query, onProgress, cancel);
+
+  Future<dynamic> _sendBytes(String method, String path, Uint8List bytes, String contentType, Map<String, String> headers, Json? query, void Function(double)? onProgress, CancelToken? cancel) =>
+      _send(() => dio.request<dynamic>(path, data: bytes, queryParameters: query, cancelToken: cancel,
+          options: Options(method: method, contentType: contentType, headers: {...headers, Headers.contentLengthHeader: bytes.length},
               sendTimeout: const Duration(minutes: 3), receiveTimeout: const Duration(seconds: 90)),
           onSendProgress: (sent, total) { if (total > 0) onProgress?.call(sent / total); }));
 

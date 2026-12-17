@@ -24,6 +24,19 @@ class Panel extends StatelessWidget {
           child: Padding(padding: padding, child: child)));
 }
 
+/// A small number that says how much is waiting.
+class CountBadge extends StatelessWidget {
+  const CountBadge(this.count, {super.key, required this.label});
+  final int count;
+  final String label;
+  @override
+  Widget build(BuildContext context) => Semantics(label: label, child: ExcludeSemantics(child: Container(
+      constraints: const BoxConstraints(minWidth: 22), padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(color: context.colors.brand, borderRadius: BorderRadius.circular(11)),
+      child: Text(count > 99 ? '99+' : '$count', textAlign: TextAlign.center, textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
+          style: TextStyle(fontSize: 12, height: 1.3, fontWeight: FontWeight.w700, color: context.colors.onBrand)))));
+}
+
 /// An error under a form; read out by the screen reader as soon as it appears.
 class ErrorNote extends StatelessWidget {
   const ErrorNote(this.message, {super.key});

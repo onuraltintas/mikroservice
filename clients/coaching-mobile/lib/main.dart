@@ -7,7 +7,9 @@ import 'app/theme.dart';
 import 'core/api.dart';
 import 'core/app_check.dart';
 import 'core/prefs.dart';
+import 'core/push.dart';
 import 'core/session.dart';
+import 'features/messages/unread.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -21,20 +23,35 @@ class MaxkocApp extends ConsumerStatefulWidget {
   ConsumerState<MaxkocApp> createState() => _MaxkocAppState();
 }
 
-class _MaxkocAppState extends ConsumerState<MaxkocApp> {
+class _MaxkocAppState extends ConsumerState<MaxkocApp> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     // Providers may not change while the first frame is built.
     Future.microtask(() {
       ref.read(themeModeProvider.notifier).load();
+      ref.read(pushProvider).start();
       ref.read(sessionProvider.notifier).start();
     });
   }
 
   @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) return;
+    ref.read(unreadProvider.notifier).refresh();
+    ref.read(pushProvider).register();
+  }
+
+  @override
   Widget build(BuildContext context) => MaterialApp.router(
-      title: 'maxkoç', debugShowCheckedModeBanner: false,
+      scaffoldMessengerKey: messengerKey, title: 'maxkoç', debugShowCheckedModeBanner: false,
       theme: buildTheme(Brightness.light), darkTheme: buildTheme(Brightness.dark), themeMode: ref.watch(themeModeProvider),
       locale: const Locale('tr', 'TR'), supportedLocales: const [Locale('tr', 'TR')], localizationsDelegates: GlobalMaterialLocalizations.delegates,
       routerConfig: ref.watch(routerProvider));
