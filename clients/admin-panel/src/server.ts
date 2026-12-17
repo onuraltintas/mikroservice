@@ -7,7 +7,7 @@ import {
 import express from 'express';
 import { join } from 'node:path';
 import { googleAuthOpenerPolicy, resolveServerAllowedHosts, serverTrustProxyHeaders } from './server-config';
-import { CachedFetcher, SITE_BRAND_NAME, SitemapEntry, SocialPreview, brandForHost, buildRobots, buildEduivmeSitemap, buildSitemap, cmsPreviewTarget, enrichHead, isEduivmeSiteHost, isMaxkocSiteHost, pageCanonical, permanentRedirect, productPagePreviewTarget, publicOrigin } from './server-site';
+import { CachedFetcher, SITE_BRAND_NAME, SitemapEntry, SocialPreview, brandForHost, buildRobots, buildEduivmeSitemap, buildSitemap, cmsPreviewTarget, enrichHead, isEduivmeSiteHost, isMaxkocSiteHost, pageCanonical, permanentRedirect, productPagePreviewTarget, publicOrigin, webManifest } from './server-site';
 
 const browserDistFolder = join(import.meta.dirname, '../browser');
 
@@ -47,6 +47,14 @@ app.use((req, res, next) => {
   if (!target || target === req.path) return next();
   const query = req.originalUrl.indexOf('?');
   res.redirect(301, query >= 0 ? target + req.originalUrl.slice(query) : target);
+});
+
+// 17.12.2026: lets a phone add maxkoç to its home screen as an app.
+app.get('/manifest.webmanifest', (req, res) => {
+  const manifest = webManifest(req.get('x-forwarded-host') ?? req.get('host'));
+  if (!manifest) { res.status(404).setHeader('Cache-Control', 'no-store'); res.type('text/plain').send('Not found'); return; }
+  res.setHeader('Cache-Control', 'public, max-age=3600');
+  res.type('application/manifest+json').send(JSON.stringify(manifest));
 });
 
 app.get('/robots.txt', (req, res) => {

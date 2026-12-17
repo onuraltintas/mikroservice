@@ -54,7 +54,26 @@ export function applyBrand(html: string, brand: SiteBrand): string {
     .replace('<meta property="og:site_name" content="eduivme">', '<meta property="og:site_name" content="maxkoç">')
     .replace('<meta property="og:title" content="eduivme">', '<meta property="og:title" content="maxkoç">')
     .replace('<meta name="theme-color" content="#1C2430">', '<meta name="theme-color" content="#1F4E8C">')
-    .replace('<title>eduivme</title>', '<title>maxkoç</title>');
+    .replace('<title>eduivme</title>', '<title>maxkoç</title>')
+    .replace('</head>', '<link rel="manifest" href="/manifest.webmanifest"><meta name="apple-mobile-web-app-title" content="maxkoç"></head>');
+}
+
+/**
+ * 17.12.2026: maxkoc.com (students) and veli.maxkoc.com (parents) can be added to a phone's home screen as an app. Each
+ * opens on its own panel; every other address has no manifest.
+ */
+export function webManifest(host: string | undefined): object | null {
+  const site = siteForHost((host ?? '').split(':')[0]);
+  if (site !== 'student' && site !== 'parent') return null;
+  const parent = site === 'parent';
+  return {
+    id: '/', name: parent ? 'maxkoç veli' : 'maxkoç', short_name: parent ? 'maxkoç veli' : 'maxkoç',
+    description: parent ? 'Çocuğunun çalışma planını, ödevlerini ve mesajlarını takip et.' : 'Çalışma planın, ödevlerin, denemelerin ve mesajların tek yerde.',
+    lang: 'tr', dir: 'ltr', start_url: parent ? '/coaching-portal/parent' : '/coaching-portal', scope: '/', display: 'standalone',
+    background_color: '#EDF2F8', theme_color: '#1F4E8C',
+    icons: [192, 512].flatMap(size => ['any', 'maskable'].map(purpose =>
+      ({ src: `/brand/maxkoc-${size}.png`, sizes: `${size}x${size}`, type: 'image/png', purpose })))
+  };
 }
 
 export const DEFAULT_PUBLIC_ORIGIN = 'https://maxkoc.com';
