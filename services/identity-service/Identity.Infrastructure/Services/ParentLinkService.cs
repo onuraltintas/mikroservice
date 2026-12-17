@@ -179,10 +179,12 @@ public sealed class ParentLinkService(IdentityDbContext db, TimeProvider clock, 
                               && (students.Contains(link.StudentUserId) || parentUserId != null && link.ParentUserId == parentUserId)
                           orderby link.StudentUserId, link.ParentUserId
                           select new { link.ParentUserId, ParentFirst = parent.FirstName, ParentLast = parent.LastName, link.StudentUserId,
-                              StudentFirst = student.FirstName, StudentLast = student.LastName, link.Relationship })
+                              StudentFirst = student.FirstName, StudentLast = student.LastName, link.Relationship,
+                              CoachingVisible = link.CoachingVisible && db.UserProductAccesses.Any(a => a.UserId == link.StudentUserId
+                                  && a.Product == PlatformProduct.Coaching && a.IsActive) })
             .ToListAsync(ct);
         return rows.Select(x => new VerifiedParentLink(x.ParentUserId, Name(x.ParentFirst, x.ParentLast), x.StudentUserId,
-            Name(x.StudentFirst, x.StudentLast), x.Relationship.ToString())).ToArray();
+            Name(x.StudentFirst, x.StudentLast), x.Relationship.ToString(), x.CoachingVisible)).ToArray();
     }
 
     /// <summary>Stable per link, step and recipient, so a retried request cannot notify anyone twice.</summary>

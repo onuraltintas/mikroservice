@@ -8,9 +8,11 @@ public static class NotificationCategories
 {
     /// <param name="OwnEmail">The category's consumer writes its own e-mail (it reads the choice); the generic channel must not add one.</param>
     /// <param name="EmailEditable">False for billing notices that are always e-mailed.</param>
+    /// <param name="ParentOnly">Shown only in a parent's preferences; its e-mail opens the parent panel.</param>
     /// <param name="TextTypes">Roadmap O9: the types that may also go by SMS / WhatsApp when the user opts in.</param>
     public sealed record Category(string Key, string Label, bool EmailByDefault, IReadOnlyList<string> Types,
-        bool OwnEmail = false, bool EmailEditable = true, IReadOnlyList<string>? TextTypes = null)
+        bool OwnEmail = false, bool EmailEditable = true, IReadOnlyList<string>? TextTypes = null,
+        bool ParentOnly = false)
     {
         public bool TextAvailable => TextTypes is { Count: > 0 };
         public bool AllowsText(string type) => TextTypes?.Contains(type) == true;
@@ -30,6 +32,10 @@ public static class NotificationCategories
         new("Goals", "Akademik hedefler", false, ["GoalCreated", "GoalUpdated"]),
         new("StudyPlan", "Çalışma planı hatırlatmaları", false, ["StudyPlanReminder", "StudyPlanOverdueReminder", "StudyPlanEndingReminder"]),
         new("ParentSummary", "Haftalık veli özeti", true, ["ParentWeeklySummary"], OwnEmail: true, TextTypes: ["ParentWeeklySummary"]),
+        // User decision 17.12.2026: on in the app, off by e-mail until the parent turns it on.
+        new("ParentAssignmentNew", "Çocuğumun yeni ödevleri", false, ["ParentAssignmentCreated"], ParentOnly: true),
+        new("ParentAssignmentGraded", "Çocuğumun puanlanan ödevleri", false, ["ParentAssignmentGraded"], ParentOnly: true),
+        new("ParentAssignmentOverdue", "Çocuğumun geciken ödevleri", false, ["ParentAssignmentOverdue"], ParentOnly: true),
         new("Subscription", "Abonelik bitiş hatırlatmaları (e-posta her zaman gönderilir)", true, ["SubscriptionExpiring", "SubscriptionExpired"],
             OwnEmail: true, EmailEditable: false, TextTypes: ["SubscriptionExpiring", "SubscriptionExpired"]),
     ];

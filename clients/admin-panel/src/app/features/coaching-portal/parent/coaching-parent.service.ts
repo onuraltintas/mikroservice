@@ -26,6 +26,9 @@ export interface ParentLink {
 /** The weekly summary e-mail choice (notification category `ParentSummary`). */
 export interface ParentWeeklyEmail { inApp: boolean; email: boolean; sms: boolean; whatsApp: boolean }
 
+/** A notice about the child's assignments (notification categories ParentAssignment…): new, graded or overdue. */
+export interface ParentAssignmentAlert { category: string; label: string; inApp: boolean; email: boolean }
+
 export interface ParentLinkCode { code: string; expiresAt: string }
 /** E4 #21: an unused, unexpired code; only its dates (the code itself is shown only when it is created). */
 export interface ParentLinkCodeStatus { createdAt: string; expiresAt: string;
@@ -108,6 +111,14 @@ export class CoachingParentService {
       .pipe(map(r => { const row = r.data?.find(x => x.category === WEEKLY_SUMMARY);
         return row ? { inApp: !!row.inApp, email: !!row.email, sms: !!row.sms, whatsApp: !!row.whatsApp } : null; }));
   }
+  /** The assignment notices; empty on an older notification service. */
+  getAssignmentAlerts(): Observable<ParentAssignmentAlert[]> {
+    return this.http.get<{ data: ParentAssignmentAlert[] }>(`${this.api}/notifications/preferences`).pipe(map(r => assignmentAlerts(r.data)));
+  }
+  setAssignmentAlert(alert: ParentAssignmentAlert): Observable<ParentAssignmentAlert[]> {
+    return this.http.put<{ data: ParentAssignmentAlert[] }>(`${this.api}/notifications/preferences`,
+      { preferences: [{ category: alert.category, inApp: alert.inApp, email: alert.email }] }).pipe(map(r => assignmentAlerts(r.data)));
+  }
   getFees(studentId: string): Observable<ParentFeeAccount> {
     return this.http.get<{ data: ParentFeeAccount }>(`${this.api}/coaching/finance/children/${encodeURIComponent(studentId)}`).pipe(map(r => r.data));
   }
@@ -123,6 +134,10 @@ export class CoachingParentService {
 
 export const PARENT_PAGE_SIZE = 10;
 const WEEKLY_SUMMARY = 'ParentSummary';
+function assignmentAlerts(rows: ParentAssignmentAlert[] | null | undefined): ParentAssignmentAlert[] {
+  return (rows ?? []).filter(x => x.category.startsWith('ParentAssignment'))
+    .map(x => ({ category: x.category, label: x.label, inApp: !!x.inApp, email: !!x.email }));
+}
 function unwrap<T>(response: unknown): T {
   return (response && typeof response === 'object' && !Array.isArray(response) && 'data' in response ? (response as { data: T }).data : response) as T;
 }

@@ -19,6 +19,15 @@ public interface IRecipientDirectory
     Task<IReadOnlyDictionary<Guid, RecipientContact>> GetAsync(IReadOnlyCollection<Guid> userIds, CancellationToken ct);
 }
 
+/// <summary>A parent who may see the child's Coaching data now (verified link, Coaching in use and left visible by the child).</summary>
+public sealed record CoachingParentRecipient(Guid ParentUserId, Guid StudentUserId, string StudentName);
+
+public interface ICoachingParentRecipients
+{
+    /// <summary>Throws <see cref="RecipientDirectoryUnavailableException"/> when Identity cannot be asked: nobody is told on a guess.</summary>
+    Task<IReadOnlyList<CoachingParentRecipient>> GetAsync(IReadOnlyCollection<Guid> studentUserIds, CancellationToken ct);
+}
+
 public sealed record NotificationChannels(bool InApp, bool Email, bool Sms = false, bool WhatsApp = false);
 
 /// <summary>Roadmap O8: which channels each recipient chose for a notification type, and the e-mail channel itself.</summary>

@@ -129,7 +129,9 @@ public sealed class NotificationEndpointWiringTests
              // Every product's in-app inbox (28.11.2026).
              "inbox-notifications-requested",
              // ADR-005 A4 (09.12.2026): e-mails to the platform's own staff (the Yapay Zekâ section's alerts).
-             "platform-staff-email"],
+             "platform-staff-email",
+             // Parents hear about new, graded and overdue assignments (17.12.2026).
+             "coaching-parent-assignment"],
             "five update notifications were registered without a queue; realtime pushes now run after commit; " +
             "the password-setup e-mail no longer rides on user-created");
     }

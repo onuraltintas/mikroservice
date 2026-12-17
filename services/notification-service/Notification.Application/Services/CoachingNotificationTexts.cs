@@ -32,6 +32,22 @@ public static class CoachingNotificationTexts
                 : $"\"{assignment}\" ödevinin son teslim tarihi {TurkeyTime.Format(dueAt)}. Henüz teslim etmedin.");
     }
 
+    public static Text ParentAssignmentNew(string? studentName, string title, DateTime dueAt) =>
+        new($"{Child(studentName)} için yeni ödev", $"\"{title.Trim()}\" ödevi verildi. Son teslim tarihi: {TurkeyTime.Format(dueAt)}.");
+
+    public static Text ParentAssignmentGraded(string? studentName, string? title, decimal score, string? feedback)
+    {
+        var assignment = Clean(title) is { } name ? $"\"{name}\" ödevinin" : "Ödevin";
+        var note = Clean(feedback) is { } text ? $" Öğretmenin geri bildirimi: {text}" : string.Empty;
+        return new($"{Child(studentName)} için ödev değerlendirildi",
+            $"{assignment} puanı: {score.ToString("0.##", System.Globalization.CultureInfo.GetCultureInfo("tr-TR"))}.{note}");
+    }
+
+    public static Text ParentAssignmentOverdue(string? studentName, string title, DateTime dueAt) =>
+        new($"{Child(studentName)} için geciken ödev", $"\"{title.Trim()}\" ödevi zamanında teslim edilmedi. Son teslim tarihi: {TurkeyTime.Format(dueAt)}.");
+
+    private static string Child(string? name) => Clean(name) ?? "Çocuğun";
+
     public static Text InvitationAccepted(string? inviteeName, string? invitationType)
     {
         var name = Clean(inviteeName) ?? "Davet ettiğin kişi";

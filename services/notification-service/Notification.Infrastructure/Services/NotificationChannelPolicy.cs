@@ -57,7 +57,8 @@ public sealed class NotificationChannelPolicy(
     private async Task EmailContactsAsync(Guid eventMessageId, IReadOnlyCollection<Guid> userIds, IReadOnlyDictionary<Guid, RecipientContact> contacts,
         string title, string message, NotificationCategories.Category category, CancellationToken ct)
     {
-        var link = urls.Value.ResolveBaseUrl(null, "coaching");
+        var link = category.ParentOnly ? urls.Value.CoachingLink("/coaching-portal/parent") : urls.Value.ResolveBaseUrl(null, "coaching");
+        var settings = category.ParentOnly ? "Veli panelindeki Bildirim tercihleri sayfasından" : "Ayarlar &gt; Bildirim tercihleri bölümünden";
         foreach (var userId in userIds)
         {
             if (!contacts.TryGetValue(userId, out var contact) || string.IsNullOrWhiteSpace(contact.Email)) continue;
@@ -65,7 +66,7 @@ public sealed class NotificationChannelPolicy(
             var body = $"<h1>maxkoç</h1><p>{greeting}</p><p><strong>{EmailContent.Html(title)}</strong></p><p>{EmailContent.Html(message)}</p>"
                 + $"<p><a href=\"{EmailContent.Html(link)}\">maxkoç'u aç</a></p>"
                 + $"<p>Bu e-postayı \"{EmailContent.Html(category.Label)}\" bildirimlerin e-postayla da açık olduğu için alıyorsun. "
-                + "Ayarlar &gt; Bildirim tercihleri bölümünden kapatabilirsin.</p>";
+                + $"{settings} kapatabilirsin.</p>";
             await mail.QueueAsync(MessageIds.Derive($"coaching-notification-email:{eventMessageId:N}:{userId:N}"), EmailConsumerType,
                 contact.Email.Trim(), $"maxkoç: {EmailContent.SubjectText(title)}", body, userId, ct);
         }

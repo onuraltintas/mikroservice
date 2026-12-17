@@ -19,7 +19,7 @@ import { parentNotificationLabel, parentNotificationTarget } from './parent-mode
     <div class="cp-page" aria-labelledby="parent-notifications-title">
       <header class="cp-header cp-header-row">
         <div><h1 id="parent-notifications-title">Bildirimler</h1>
-          <p>Çocuğunun haftalık özeti, öğretmen mesajları ve bağlantı haberleri burada.</p></div>
+          <p>Çocuğunun ödev haberleri, haftalık özeti, öğretmen mesajları ve bağlantı haberleri burada.</p></div>
         <button type="button" class="cp-secondary" data-testid="read-all" [disabled]="!unreadCount() || busy()" (click)="readAll()">Tümünü okundu yap</button>
       </header>
       @if (error()) { <p class="cp-alert" role="alert">{{ error() }}</p> }
@@ -45,7 +45,7 @@ import { parentNotificationLabel, parentNotificationTarget } from './parent-mode
           </ul>
         </section>
       } @empty {
-        <p class="cp-empty">Henüz bildirimin yok. Çocuğunun haftalık özeti ve öğretmen mesajları geldiğinde burada göreceksin.</p>
+        <p class="cp-empty">Henüz bildirimin yok. Çocuğunun ödev haberleri, haftalık özeti ve öğretmen mesajları geldiğinde burada göreceksin.</p>
       }
     </div>`
 })

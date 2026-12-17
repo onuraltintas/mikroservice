@@ -1,11 +1,12 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { AccountErasureNoteComponent } from '../layout/account-erasure-note.component';
 import { StudentDataExportComponent } from '../pages/student-data-export.component';
-import { CoachingParentService, ParentWeeklyEmail } from './coaching-parent.service';
+import { CoachingParentService, ParentAssignmentAlert, ParentWeeklyEmail } from './coaching-parent.service';
 
 /**
  * V4 (01.11.2026): Bildirim tercihleri for a parent — the weekly summary e-mail on or off (notification category
  * ParentSummary). The in-app summary still lands on Bildirimler.
+ * 17.12.2026: also the notices about the child's new, graded and overdue assignments, each in the app and by e-mail.
  */
 @Component({
   selector: 'app-parent-notification-settings',
@@ -14,7 +15,7 @@ import { CoachingParentService, ParentWeeklyEmail } from './coaching-parent.serv
   template: `<div class="cs-account" aria-labelledby="parent-settings-title">
     <header>
       <h1 id="parent-settings-title">Bildirim tercihleri</h1>
-      <p>Haftalık özeti e-postayla da almak isteyip istemediğini seç.</p>
+      <p>Hangi haberleri uygulamada ve e-postayla almak istediğini seç.</p>
     </header>
     <section aria-labelledby="parent-weekly-title">
       <h2 id="parent-weekly-title">Haftalık özet</h2>
@@ -29,6 +30,27 @@ import { CoachingParentService, ParentWeeklyEmail } from './coaching-parent.serv
       } @else if (loading()) { <p class="cp-muted" role="status">Tercihin yükleniyor…</p> }
       @else if (!error()) { <p class="cp-muted">Bu tercih şu an değiştirilemiyor.</p> }
     </section>
+    @if (alerts().length || alertError()) {
+      <section aria-labelledby="parent-assignments-title" data-testid="assignment-alerts">
+        <h2 id="parent-assignments-title">Ödev bildirimleri</h2>
+        <p>Yalnızca Koçluk bilgilerini seninle paylaşan çocuğunun ödevleri için gönderilir.</p>
+        @if (alertError()) { <p class="cp-alert" role="alert">{{ alertError() }}</p> }
+        @if (alertSaved()) { <p class="cp-success" role="status">{{ alertSaved() }}</p> }
+        @for (alert of alerts(); track alert.category) {
+          <div role="group" [attr.aria-label]="alert.label">
+            <h3>{{ alert.label }}</h3>
+            <label class="cp-switch">
+              <input type="checkbox" role="switch" [checked]="alert.inApp" [disabled]="savingAlert()" (change)="toggleAlert(alert, 'inApp', $event)" [attr.data-testid]="'app-' + alert.category" />
+              <span class="cp-switch-text"><strong>Uygulamada</strong></span>
+            </label>
+            <label class="cp-switch">
+              <input type="checkbox" role="switch" [checked]="alert.email" [disabled]="savingAlert()" (change)="toggleAlert(alert, 'email', $event)" [attr.data-testid]="'email-' + alert.category" />
+              <span class="cp-switch-text"><strong>E-postayla</strong></span>
+            </label>
+          </div>
+        }
+      </section>
+    }
   </div>`
 })
 export class ParentNotificationSettingsComponent implements OnInit {
@@ -39,10 +61,28 @@ export class ParentNotificationSettingsComponent implements OnInit {
   readonly error = signal<string | null>(null);
   readonly saved = signal<string | null>(null);
 
+  readonly alerts = signal<ParentAssignmentAlert[]>([]);
+  readonly savingAlert = signal(false);
+  readonly alertError = signal<string | null>(null);
+  readonly alertSaved = signal<string | null>(null);
+
   ngOnInit(): void {
+    this.service.getAssignmentAlerts().subscribe({
+      next: alerts => this.alerts.set(alerts),
+      error: () => this.alertError.set('Ödev bildirimi tercihlerin yüklenemedi. Sayfayı yenileyip yeniden dene.')
+    });
     this.service.getWeeklyEmail().subscribe({
       next: choice => { this.choice.set(choice); this.loading.set(false); },
       error: () => { this.loading.set(false); this.error.set('Bildirim tercihin yüklenemedi. Sayfayı yenileyip yeniden dene.'); }
+    });
+  }
+
+  toggleAlert(alert: ParentAssignmentAlert, channel: 'inApp' | 'email', event: Event) {
+    const input = event.target as HTMLInputElement;
+    this.savingAlert.set(true); this.alertError.set(null); this.alertSaved.set(null);
+    this.service.setAssignmentAlert({ ...alert, [channel]: input.checked }).subscribe({
+      next: alerts => { this.alerts.set(alerts); this.savingAlert.set(false); this.alertSaved.set('Tercihin kaydedildi.'); },
+      error: () => { input.checked = alert[channel]; this.savingAlert.set(false); this.alertError.set('Tercihin kaydedilemedi. Yeniden dene.'); }
     });
   }
 

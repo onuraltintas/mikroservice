@@ -18,6 +18,8 @@ public sealed class CoachingReminderProcessor(CoachingDbContext db, ICoachingEve
     private const int BatchSize = 100;
     // A missed task is mentioned for this many days; after that the student has seen it and the reminder would only nag.
     private const int OverdueReminderDays = 3;
+    // Parents hear about an assignment that became overdue this recently; older ones (a long outage, the first run) stay quiet.
+    private const int OverdueAssignmentDays = 2;
 
     public async Task<int> ProcessAsync(CancellationToken ct = default)
     {
@@ -26,8 +28,9 @@ public sealed class CoachingReminderProcessor(CoachingDbContext db, ICoachingEve
         var overdueCount = await LockedAsync(() => StudyDaysAsync(now, ct, true), false, ct); RememberFinishedScans();
         var feeCount = await LockedAsync(() => OverdueFeesAsync(now, ct), false, ct);
         var assignmentCount = await LockedAsync(() => AssignmentsDueAsync(now, ct), false, ct);
+        var lateCount = await LockedAsync(() => AssignmentsOverdueAsync(now, ct), false, ct);
         var endingCount = await LockedAsync(() => PlansEndingAsync(now, ct), false, ct);
-        return studyCount + overdueCount + feeCount + assignmentCount + endingCount + await LockedAsync(() => SessionsAsync(now, ct), true, ct);
+        return studyCount + overdueCount + feeCount + assignmentCount + lateCount + endingCount + await LockedAsync(() => SessionsAsync(now, ct), true, ct);
     }
 
     private void RememberFinishedScans()
@@ -164,6 +167,37 @@ public sealed class CoachingReminderProcessor(CoachingDbContext db, ICoachingEve
             var receipt = CoachingReminderReceipt.Create(item.StudentId, item.Id, "AssignmentDue",
                 due.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture), due, now.UtcDateTime);
             if (await QueueAsync(receipt, ct, item.Title)) count++;
+        }
+        return count;
+    }
+
+    /// <summary>
+    /// User decision 17.12.2026: once per student and due date, from 09:00 in Istanbul (never at night), an assignment that was
+    /// not handed in on time is announced for the student's parents. Who they are is decided by the notification service.
+    /// </summary>
+    private async Task<int> AssignmentsOverdueAsync(DateTimeOffset now, CancellationToken ct)
+    {
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(Coaching.Domain.CoachingTime.ZoneId);
+        if (TimeZoneInfo.ConvertTime(now, zone).Hour < 9) return 0;
+        var until = now.UtcDateTime; var since = until.AddDays(-OverdueAssignmentDays); var count = 0;
+        var late = await (from link in db.AssignmentStudents.AsNoTracking()
+                join assignment in db.Assignments.AsNoTracking() on link.AssignmentId equals assignment.Id
+                where assignment.Status == AssignmentStatus.Active && assignment.DueDate < until && assignment.DueDate >= since
+                    && (link.Status == StudentAssignmentStatus.Assigned || link.Status == StudentAssignmentStatus.InProgress)
+                    && !db.CoachingReminderReceipts.Any(receipt => receipt.Kind == "AssignmentOverdue" && receipt.SourceId == assignment.Id
+                        && receipt.RecipientUserId == link.StudentId && receipt.DueAt == assignment.DueDate)
+                orderby assignment.DueDate, assignment.Id, link.StudentId
+                select new { assignment.Id, assignment.Title, assignment.DueDate, link.StudentId })
+            .Take(BatchSize).ToListAsync(ct);
+        foreach (var item in late)
+        {
+            var due = DateTime.SpecifyKind(item.DueDate, DateTimeKind.Utc);
+            var receipt = CoachingReminderReceipt.Create(item.StudentId, item.Id, "AssignmentOverdue",
+                due.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture), due, now.UtcDateTime);
+            if (await db.CoachingReminderReceipts.AnyAsync(x => x.Id == receipt.Id, ct)) continue;
+            db.CoachingReminderReceipts.Add(receipt);
+            await events.PublishAsync(new AssignmentOverdueEvent(receipt.Id, item.Id, item.StudentId, item.Title, due), ct);
+            count++;
         }
         return count;
     }

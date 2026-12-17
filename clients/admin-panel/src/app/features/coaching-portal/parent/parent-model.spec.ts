@@ -69,6 +69,11 @@ describe('parent model', () => {
     expect(parentNotificationTarget({ type: 'ParentWeeklySummary', relatedEntityId: 'nope' })).toBeNull();
     expect(parentNotificationLabel('ParentWeeklySummary')).toBe('Haftalık özet');
     expect(parentNotificationLabel('SomethingNew')).toBe('Bildirim');
+    for (const type of ['ParentAssignmentCreated', 'ParentAssignmentGraded', 'ParentAssignmentOverdue']) {
+      expect(parentNotificationTarget({ type, relatedEntityId: id })).toEqual({ path: `/coaching-portal/parent/children/${id}`, label: 'Ödevleri gör' });
+      expect(parentNotificationTarget({ type, relatedEntityId: 'nope' })).toBeNull();
+      expect(parentNotificationLabel(type)).not.toBe('Bildirim');
+    }
   });
 
   it('labels and opens every Identity V1 parent-link notice on Çocuklarım', () => {

@@ -192,6 +192,7 @@ public sealed class UpdateAssignmentCommandHandler
             assignment.ClearTargetGradeLevel();
         }
 
+        var previousStudents = assignment.AssignedStudents.Select(student => student.StudentId).ToHashSet();
         if (command.StudentIds is not null)
         {
             await _identityAuthorizationClient.AuthorizeTeacherTargetsAsync(
@@ -210,7 +211,11 @@ public sealed class UpdateAssignmentCommandHandler
                 assignment.InstitutionId,
                 assignment.Title,
                 assignment.DueDate,
-                assignment.AssignedStudents.Select(student => student.StudentId).ToArray()),
+                assignment.AssignedStudents.Select(student => student.StudentId).ToArray())
+            {
+                AddedStudentIds = assignment.AssignedStudents.Select(student => student.StudentId)
+                    .Where(studentId => !previousStudents.Contains(studentId)).ToArray()
+            },
             cancellationToken);
         await _repository.UpdateAsync(assignment, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
