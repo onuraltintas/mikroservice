@@ -209,6 +209,12 @@ export class CoachingInstitutionService {
   private readonly http = inject(HttpClient);
   private readonly url = `${environment.apiUrl}/coaching-admin`;
 
+  /** Which of the admin's branches a parent's conversation belongs to. */
+  getMessageBranch(conversationId: string): Observable<{ institutionId: string; name: string; isCurrent: boolean }> {
+    return this.http.get<{ institutionId: string; name: string; isCurrent: boolean }>(
+      `${environment.apiUrl}/coaching/institution/parent-messages/conversations/${conversationId}/branch`);
+  }
+
   getReadScope(): Observable<CoachingInstitutionReadScope> {
     return this.http.get<CoachingInstitutionReadScope>(`${this.url}/scope`);
   }

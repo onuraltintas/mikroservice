@@ -24,6 +24,7 @@ import { CoachingLabelPipe } from '../../../../../../src/app/features/coaching-p
 import { StaffLocationService, StaffPlace } from '../../navigation/staff-location.service';
 import { StaffSectionGroup, StaffSectionNavComponent } from '../../navigation/staff-section-nav.component';
 import { CoachingInstitutionExamsComponent } from './coaching-institution-exams.component';
+import { CoachingInstitutionSelection } from './coaching-institution-selection';
 import { CoachingInstitutionMessagesComponent } from './coaching-institution-messages.component';
 import { CoachingInstitutionAnnouncementsComponent } from './coaching-institution-announcements.component';
 import { CoachingMessagesComponent } from '../../../../../../shared/coaching-messages.component';
@@ -56,6 +57,17 @@ export class CoachingInstitutionWorkspaceComponent implements OnInit {
   readonly parentConversationId = signal<string | null>(null);
   /** 17.12.2026: the notice of a parent's message opens its conversation. */
   async openMessageFromNotification(id: string): Promise<boolean> {
+    // The notice may be about another branch. When that cannot be told, the inbox itself says what is wrong.
+    const branch = await firstValueFrom(this.institutionService.getMessageBranch(id)).catch(() => null);
+    if (branch && !branch.isCurrent) {
+      if (!await this.canLeavePage()) return false;
+      this.branchSelection.choose(branch.institutionId);
+      await this.switchBranch();
+      this.activeSection.set('parent-messages'); this.rememberSection();
+      this.parentConversationId.set(id);
+      this.toaster.success(`${branch.name} şubesine geçildi.`);
+      return true;
+    }
     if (this.activeSection() !== 'parent-messages') {
       await this.selectSection('parent-messages');
       if (this.activeSection() !== 'parent-messages') return false;
@@ -64,6 +76,7 @@ export class CoachingInstitutionWorkspaceComponent implements OnInit {
     return true;
   }
   private readonly institutionService = inject(CoachingInstitutionService);
+  private readonly branchSelection = inject(CoachingInstitutionSelection);
   private readonly destroyRef = inject(DestroyRef);
   readonly editingStudentId = signal<string | null>(null);
   readonly isMembershipSaving = signal(false);
@@ -352,7 +365,7 @@ export class CoachingInstitutionWorkspaceComponent implements OnInit {
     this.studentPageNumber.set(1); this.teacherPageNumber.set(1); this.studentTotalCount.set(0); this.teacherTotalCount.set(0);
     this.studentTeacherFilter.set(''); this.studentInviteTeacherUserId = ''; this.handoverTeacherIds = {};
     this.membershipSuccess.set(null); this.membershipError.set(null); this.bulkImportVisible.set(false);
-    this.institutionId.set(null);
+    this.institutionId.set(null); this.parentConversationId.set(null);
     this.activeSection.set('overview'); this.rememberSection(true);
     this.loadScope();
   }

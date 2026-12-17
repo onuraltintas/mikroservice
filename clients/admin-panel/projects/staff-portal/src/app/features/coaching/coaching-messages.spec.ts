@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
+import { throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { COACHING_INSTITUTION_SECTIONS, COACHING_TEACHER_SECTIONS } from '../../navigation/staff-location.service';
 import { StaffNotificationCenterComponent } from '../../notifications/staff-notification-center.component';
@@ -42,7 +43,8 @@ describe('O3 staff messages', () => {
 
   // User decision 17.12.2026: the institution's inbox with the parents, and announcements to all of them.
   it('opens a parent\'s message from its notice in the institution workspace', async () => {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), { provide: CoachingInstitutionService, useValue: {} }] });
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(),
+      { provide: CoachingInstitutionService, useValue: { getMessageBranch: () => throwError(() => new Error('offline')) } }] });
     const workspace = TestBed.runInInjectionContext(() => new CoachingInstitutionWorkspaceComponent());
     const labels = workspace.sectionGroups.flatMap(group => group.items).map(item => item.label);
     expect(labels).toEqual(expect.arrayContaining(['Veli mesajları', 'Duyurular']));

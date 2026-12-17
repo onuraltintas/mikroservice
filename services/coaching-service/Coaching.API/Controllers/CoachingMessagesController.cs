@@ -159,6 +159,10 @@ public sealed class CoachingInstitutionParentMessagesController(CoachingMessagin
     public async Task<IActionResult> Get(Guid conversationId, [FromQuery] DateTime? before, CancellationToken ct) =>
         Ok(await messages.GetAsync(UserId, conversationId, before?.ToUniversalTime(), ct, await Institution(ct)));
 
+    /// <summary>Which of the admin's branches the conversation belongs to.</summary>
+    [HttpGet("conversations/{conversationId:guid}/branch")]
+    public async Task<IActionResult> Branch(Guid conversationId, CancellationToken ct) => Ok(await messages.BranchAsync(UserId, conversationId, ct));
+
     [HttpPost("conversations/{conversationId:guid}/messages")]
     [RequestSizeLimit(32_768), EnableRateLimiting("study-planning-write")]
     public Task<IActionResult> Send(Guid conversationId, [FromBody] CoachingMessageSend request, CancellationToken ct) =>

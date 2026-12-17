@@ -7,6 +7,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { CoachingInstitutionService, CoachingInstitutionStudent, CoachingInstitutionTeacher } from './coaching-institution.service';
+import { CoachingInstitutionSelection } from './coaching-institution-selection';
 import { CoachingInstitutionWorkspaceComponent } from './coaching-institution-workspace.component';
 
 describe('CoachingInstitutionWorkspaceComponent', () => {
@@ -29,6 +30,26 @@ describe('CoachingInstitutionWorkspaceComponent', () => {
     expect(service.getReadScope).toHaveBeenCalledTimes(2);
     expect(component.activeSection()).toBe('overview'); expect(component.students()).toEqual([]);
     expect(component.institutionId()).toBe('institution-1'); expect(component.bulkImportVisible()).toBe(false);
+  });
+
+  it('switches to the branch of a parent\'s message before opening it', async () => {
+    const branch = { institutionId: '22222222-2222-4222-8222-222222222222', name: 'Kadıköy', isCurrent: false };
+    const service = Object.assign(institutionService(), { getMessageBranch: vi.fn(() => of(branch)) });
+    const fixture = await createFixture(service); fixture.detectChanges(); const component = fixture.componentInstance;
+    const selection = TestBed.inject(CoachingInstitutionSelection);
+    try {
+      component.announcementsPanel = { canLeavePage: async () => false };
+      expect(await component.openMessageFromNotification('c1')).toBe(false); expect(selection.current()).toBeNull();
+
+      component.announcementsPanel = undefined;
+      expect(await component.openMessageFromNotification('c1')).toBe(true);
+      expect(selection.current()).toBe(branch.institutionId); expect(service.getReadScope).toHaveBeenCalledTimes(2);
+      expect(component.activeSection()).toBe('parent-messages'); expect(component.parentConversationId()).toBe('c1');
+
+      branch.isCurrent = true;
+      expect(await component.openMessageFromNotification('c2')).toBe(true);
+      expect(service.getReadScope).toHaveBeenCalledTimes(2); expect(component.parentConversationId()).toBe('c2');
+    } finally { selection.choose(null); }
   });
 
   it('retains the student report and section while a financial operation is pending', async () => {
