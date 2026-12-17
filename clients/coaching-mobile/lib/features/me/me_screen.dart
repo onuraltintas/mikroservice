@@ -1,0 +1,51 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../app/theme.dart';
+import '../../core/prefs.dart';
+import '../../core/session.dart';
+import '../../ui/widgets.dart';
+
+class MeScreen extends ConsumerWidget {
+  const MeScreen({super.key});
+
+  Future<void> _signOut(BuildContext context, WidgetRef ref) async {
+    final session = ref.read(sessionProvider.notifier);
+    final yes = await showDialog<bool>(context: context, builder: (c) => AlertDialog(
+        title: const Text('Çıkış yapılsın mı?'), content: const Text('Tekrar girmek için e-postan ve şifren gerekir.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Vazgeç')),
+          TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Çıkış yap')),
+        ]));
+    if (yes == true) await session.signOut();
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final account = ref.watch(sessionProvider).account;
+    if (account == null) return const SizedBox.shrink();
+    final text = Theme.of(context).textTheme;
+    return ListView(padding: const EdgeInsets.all(16), children: [
+      Panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(account.fullName.isEmpty ? account.email : account.fullName, style: text.titleMedium),
+        if (account.fullName.isNotEmpty) Text(account.email, style: TextStyle(color: context.colors.text2)),
+        const SizedBox(height: 4),
+        Text(account.role == UserRole.parent ? 'Veli hesabı' : 'Öğrenci hesabı', style: TextStyle(color: context.colors.text2)),
+      ])),
+      const SizedBox(height: 16),
+      Panel(padding: const EdgeInsets.symmetric(vertical: 12), child: RadioGroup<ThemeMode>(
+          groupValue: ref.watch(themeModeProvider),
+          onChanged: (m) { if (m != null) ref.read(themeModeProvider.notifier).choose(m); },
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Text('Görünüm', style: text.titleMedium)),
+            for (final (mode, label) in const [(ThemeMode.light, 'Açık'), (ThemeMode.dark, 'Koyu'), (ThemeMode.system, 'Telefonun ayarına göre')])
+              RadioListTile<ThemeMode>(value: mode, title: Text(label)),
+          ]))),
+      const SizedBox(height: 16),
+      OutlinedButton.icon(onPressed: () => _signOut(context, ref), icon: const Icon(Icons.logout_rounded), label: const Text('Çıkış yap')),
+      const SizedBox(height: 24),
+      Text('maxkoç bir eduivme markasıdır.\n© 2026 ONAL Yazılım ve Otomasyon. Tüm hakları saklıdır.', textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 13, color: context.colors.text2)),
+    ]);
+  }
+}

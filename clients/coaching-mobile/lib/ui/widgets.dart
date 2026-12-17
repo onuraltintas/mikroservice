@@ -1,0 +1,124 @@
+import 'package:flutter/material.dart';
+
+import '../app/theme.dart';
+import '../core/api.dart';
+
+class BrandMark extends StatelessWidget {
+  const BrandMark({super.key, this.size = 56});
+  final double size;
+  @override
+  Widget build(BuildContext context) => ClipRRect(borderRadius: BorderRadius.circular(size * .24),
+      child: Image.asset('assets/brand/maxkoc.png', width: size, height: size, semanticLabel: 'maxkoç'));
+}
+
+/// A white card; on the dark theme it has no shadow.
+class Panel extends StatelessWidget {
+  const Panel({super.key, required this.child, this.padding = const EdgeInsets.all(16)});
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+      decoration: BoxDecoration(borderRadius: BorderRadius.circular(radiusCard), boxShadow: context.colors.shadow),
+      child: Material(color: context.colors.surface, borderRadius: BorderRadius.circular(radiusCard), clipBehavior: Clip.antiAlias,
+          child: Padding(padding: padding, child: child)));
+}
+
+/// An error under a form; read out by the screen reader as soon as it appears.
+class ErrorNote extends StatelessWidget {
+  const ErrorNote(this.message, {super.key});
+  final String message;
+  @override
+  Widget build(BuildContext context) => Semantics(liveRegion: true, container: true, child: Container(
+      padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: context.colors.dangerSoft, borderRadius: BorderRadius.circular(radiusControl)),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Icon(Icons.error_outline_rounded, size: 20, color: context.colors.danger),
+        const SizedBox(width: 10),
+        Expanded(child: Text(message, style: TextStyle(color: context.colors.danger, fontWeight: FontWeight.w600))),
+      ])));
+}
+
+/// A whole screen or section that has nothing to list: what happened and what to do next.
+class StateMessage extends StatelessWidget {
+  const StateMessage({super.key, required this.icon, required this.title, required this.text, this.action, this.onAction});
+  final IconData icon;
+  final String title, text;
+  final String? action;
+  final VoidCallback? onAction;
+  @override
+  Widget build(BuildContext context) => Center(child: SingleChildScrollView(padding: const EdgeInsets.all(24), child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 420),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        CircleAvatar(radius: 32, backgroundColor: context.colors.brandSoft, child: Icon(icon, size: 30, color: context.colors.brandText)),
+        const SizedBox(height: 16),
+        Semantics(header: true, child: Text(title, textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleLarge)),
+        const SizedBox(height: 8),
+        Text(text, textAlign: TextAlign.center, style: TextStyle(color: context.colors.text2)),
+        if (action != null) ...[const SizedBox(height: 20), FilledButton(onPressed: onAction, child: Text(action!))],
+      ]))));
+}
+
+/// Loads data for a screen and shows waiting, error (with a retry) and empty states. Pull down to refresh.
+/// [builder] returns a scrollable.
+class Loader<T> extends StatefulWidget {
+  const Loader({super.key, required this.load, required this.builder, this.isEmpty, this.empty});
+  final Future<T> Function() load;
+  final Widget Function(BuildContext context, T data) builder;
+  final bool Function(T data)? isEmpty;
+  final Widget? empty;
+  @override
+  State<Loader<T>> createState() => _LoaderState<T>();
+}
+
+class _LoaderState<T> extends State<Loader<T>> {
+  T? _data;
+  ApiError? _error;
+  bool _loaded = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final data = await widget.load();
+      if (mounted) setState(() { _data = data; _loaded = true; _error = null; });
+    } catch (e) {
+      if (!mounted) return;
+      final error = e is ApiError ? e : const ApiError('Bir sorun oluştu. Tekrar dene.');
+      // A failed refresh keeps what is already on the screen.
+      if (_loaded) { toast(context, error.message); } else { setState(() => _error = error); }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_error case final error? when !_loaded) {
+      return StateMessage(icon: error.status == null ? Icons.wifi_off_rounded : Icons.error_outline_rounded, title: 'Yüklenemedi', text: error.message,
+          action: 'Tekrar dene', onAction: () { setState(() => _error = null); _load(); });
+    }
+    if (!_loaded) return const Center(child: CircularProgressIndicator(semanticsLabel: 'Yükleniyor'));
+    final data = _data as T;
+    if (widget.empty != null && (widget.isEmpty?.call(data) ?? false)) {
+      return RefreshIndicator(onRefresh: _load, child: LayoutBuilder(builder: (_, box) => SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(), child: SizedBox(height: box.maxHeight, child: widget.empty))));
+    }
+    return RefreshIndicator(onRefresh: _load, child: widget.builder(context, data));
+  }
+}
+
+/// A main button that shows it is working and cannot be pressed twice.
+class BusyButton extends StatelessWidget {
+  const BusyButton({super.key, required this.label, required this.busy, required this.onPressed});
+  final String label;
+  final bool busy;
+  final VoidCallback? onPressed;
+  @override
+  Widget build(BuildContext context) => FilledButton(onPressed: busy ? null : onPressed, child: busy
+      ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2, semanticsLabel: 'Bekle'))
+      : Text(label));
+}
+
+void toast(BuildContext context, String message) =>
+    ScaffoldMessenger.of(context)..hideCurrentSnackBar()..showSnackBar(SnackBar(content: Text(message)));

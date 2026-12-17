@@ -1,6 +1,6 @@
 # maxkoç mobil uygulama planı
 
-Durum: ekran kapsamı ve Aşama 0 onaylandı (17.12.2026); aşağıdaki dört karar bekliyor.
+Durum: ekran kapsamı ve Aşama 0 onaylandı (17.12.2026); Aşama 2 (`clients/coaching-mobile`) önerilen kararlarla başladı.
 
 ## Özet
 
@@ -88,6 +88,7 @@ Her aşama ayrı PR'dır. Büyüklükler birbirine göredir.
 ### Aşama 2: İskelet ve giriş (orta)
 
 - Proje, tema, e-posta ve şifreyle giriş, şifremi unuttum, role göre menü, oturum yenileme, hata ve boş durumlar, CI.
+- **Kod hazır (17.12.2026):** `clients/coaching-mobile`. Gerçek telefonda giriş denemesi, Firebase projesi ve canlı App Check ayarları bekliyor.
 - **Bitti sayılır:** Öğrenci ve veli gerçek telefonda girer, uygulamayı kapatıp açınca oturumu sürer.
 
 ### Aşama 3: Öğrenci (büyük)
@@ -130,6 +131,8 @@ Her aşama ayrı PR'dır. Büyüklükler birbirine göredir.
 Mağaza kuralları sık değişir; bu tablo genel bilgiye dayanır, Aşama 6'dan önce resmi sayfalardan doğrulanmalıdır.
 
 ## Senden gereken kararlar
+
+Karar 4 onaylandı. 1, 2 ve 3 için Aşama 2'ye öneriyle başlandı; 3 numaralı düğme henüz yapılmadı.
 
 | # | Karar | Öneri |
 |---|---|---|
