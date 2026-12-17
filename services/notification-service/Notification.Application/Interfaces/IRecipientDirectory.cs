@@ -34,7 +34,7 @@ public interface ICoachingInstitutionAdministrators
     Task<IReadOnlyList<Guid>> GetAsync(Guid institutionId, CancellationToken ct);
 }
 
-public sealed record NotificationChannels(bool InApp, bool Email, bool Sms = false, bool WhatsApp = false);
+public sealed record NotificationChannels(bool InApp, bool Email, bool Sms = false, bool WhatsApp = false, bool Push = false);
 
 /// <summary>Roadmap O8: which channels each recipient chose for a notification type, and the e-mail channel itself.</summary>
 public interface INotificationChannelPolicy
@@ -43,6 +43,8 @@ public interface INotificationChannelPolicy
     Task EmailAsync(Guid eventMessageId, IReadOnlyCollection<Guid> userIds, string title, string message, string type, CancellationToken ct);
     /// <summary>Roadmap O9: SMS / WhatsApp copies for the users who opted in (channel per user from PlanAsync).</summary>
     Task TextAsync(Guid eventMessageId, IReadOnlyDictionary<Guid, NotificationChannels> plan, string title, string message, string type, CancellationToken ct) => Task.CompletedTask;
+    /// <summary>17.12.2026: a notice on the phones of these users. It names only what happened, never the content.</summary>
+    Task PushAsync(Guid eventMessageId, IReadOnlyCollection<Guid> userIds, string type, string? relatedEntityId, CancellationToken ct) => Task.CompletedTask;
 }
 
 /// <summary>28.11.2026: the push outbox shared by every product (one row per user; sent by PushDeliveryWorker).</summary>
@@ -67,11 +69,14 @@ public interface ICommercialConsentService
     Task<IReadOnlyList<CommercialConsentView>> SaveAsync(Guid userId, IReadOnlyList<CommercialConsentUpdate> updates, CancellationToken ct);
 }
 
-public sealed record NotificationPreferenceView(string Category, string Label, bool InApp, bool Email, bool EmailEditable = true, bool TextAvailable = false, bool Sms = false, bool WhatsApp = false);
+public sealed record NotificationPreferenceView(string Category, string Label, bool InApp, bool Email, bool EmailEditable = true, bool TextAvailable = false, bool Sms = false, bool WhatsApp = false,
+    bool PushAvailable = false, bool Push = true);
 public sealed record NotificationPreferenceUpdate(string Category, bool InApp, bool Email)
 {
     public bool Sms { get; init; }
     public bool WhatsApp { get; init; }
+    /// <summary>Null keeps the stored choice.</summary>
+    public bool? Push { get; init; }
 }
 
 public interface INotificationPreferenceService

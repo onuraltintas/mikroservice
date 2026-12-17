@@ -13,6 +13,9 @@ export interface NotificationPreference {
   textAvailable?: boolean;
   sms?: boolean;
   whatsApp?: boolean;
+  /** 17.12.2026: true once the user has the maxkoç app on a phone. */
+  pushAvailable?: boolean;
+  push?: boolean;
 }
 
 export interface CommercialConsent {
@@ -23,7 +26,8 @@ export interface CommercialConsent {
   changedAt: string | null;
 }
 
-type Channel = 'inApp' | 'email' | 'sms' | 'whatsApp';
+type Channel = 'inApp' | 'email' | 'sms' | 'whatsApp' | 'push';
+type BulkChannel = 'inApp' | 'push' | 'email';
 
 /** Roadmap O8 / O9: the signed-in user's notification choices per category and commercial-message consent. */
 export class NotificationPreferencesApi {
@@ -33,7 +37,7 @@ export class NotificationPreferencesApi {
   list(): Observable<NotificationPreference[]> {
     return this.http.get<{ data: NotificationPreference[] }>(this.url).pipe(map(r => r.data));
   }
-  save(preferences: Pick<NotificationPreference, 'category' | 'inApp' | 'email' | 'sms' | 'whatsApp'>[]): Observable<NotificationPreference[]> {
+  save(preferences: Pick<NotificationPreference, 'category' | 'inApp' | 'email' | 'sms' | 'whatsApp' | 'push'>[]): Observable<NotificationPreference[]> {
     return this.http.put<{ data: NotificationPreference[] }>(this.url, { preferences }).pipe(map(r => r.data));
   }
   consents(): Observable<CommercialConsent[]> {
@@ -76,7 +80,7 @@ export class NotificationPreferencesApi {
     @else if (items().length) {
       <!-- F2 #31: every channel can be turned on or off for all rows at once. -->
       <div class="bulk" role="group" aria-label="Hepsini birden değiştir">
-        @for (channel of bulkChannels; track channel.key) {
+        @for (channel of bulkChannels(); track channel.key) {
           <span class="bulk-channel"><span>{{ channel.label }}:</span>
             <button type="button" [disabled]="saving() || allAre(channel.key, true)" (click)="setAll(channel.key, true)" [attr.aria-label]="channel.label + ' hepsini aç'" [attr.data-testid]="'all-on-' + channel.key">Hepsini aç</button>
             <button type="button" [disabled]="saving() || allAre(channel.key, false)" (click)="setAll(channel.key, false)" [attr.aria-label]="channel.label + ' hepsini kapat'" [attr.data-testid]="'all-off-' + channel.key">Hepsini kapat</button>
@@ -89,6 +93,7 @@ export class NotificationPreferencesApi {
             <span class="name">{{ item.label }}@if (hints[item.category]; as hint) { <small class="muted hint" [attr.data-testid]="'pref-hint-' + item.category">{{ hint }}</small> }</span>
             <!-- F2 #31: each box is named with its row; SMS and WhatsApp are not offered until they are open. -->
             <label><input type="checkbox" [checked]="item.inApp" [disabled]="saving()" (change)="toggle(item.category, 'inApp', $event)" [attr.aria-label]="item.label + ': Uygulamada'" [attr.data-testid]="'pref-app-' + item.category">Uygulamada</label>
+            @if (item.pushAvailable) { <label><input type="checkbox" [checked]="item.push !== false" [disabled]="saving()" (change)="toggle(item.category, 'push', $event)" [attr.aria-label]="item.label + ': Telefon'" [attr.data-testid]="'pref-push-' + item.category">Telefon</label> }
             <label><input type="checkbox" [checked]="item.email" [disabled]="saving() || item.emailEditable === false" (change)="toggle(item.category, 'email', $event)" [attr.aria-label]="item.label + ': E-posta'" [attr.data-testid]="'pref-email-' + item.category">E-posta</label>
           </li>
         }
@@ -120,7 +125,8 @@ export class NotificationPreferencesComponent implements OnInit {
   @Input() formal = false;
   /** F2 #31: a short line under a row's name (for example what the weekly parent summary is). */
   @Input() hints: Record<string, string> = {};
-  readonly bulkChannels: { key: 'inApp' | 'email'; label: string }[] = [{ key: 'inApp', label: 'Uygulamada' }, { key: 'email', label: 'E-posta' }];
+  readonly bulkChannels = computed<{ key: BulkChannel; label: string }[]>(() => [{ key: 'inApp', label: 'Uygulamada' },
+    ...(this.items().some(item => item.pushAvailable) ? [{ key: 'push' as const, label: 'Telefon' }] : []), { key: 'email', label: 'E-posta' }]);
 
   readonly items = signal<NotificationPreference[]>([]);
   private readonly saved = signal<NotificationPreference[]>([]);
@@ -148,11 +154,11 @@ export class NotificationPreferencesComponent implements OnInit {
   }
 
   /** F2 #31: turns one channel on or off for every row (e-mails that are always sent stay as they are). */
-  setAll(channel: 'inApp' | 'email', on: boolean): void {
+  setAll(channel: BulkChannel, on: boolean): void {
     this.message.set('');
     this.items.update(items => items.map(item => channel === 'email' && item.emailEditable === false ? item : { ...item, [channel]: on }));
   }
-  allAre(channel: 'inApp' | 'email', on: boolean): boolean {
+  allAre(channel: BulkChannel, on: boolean): boolean {
     return this.items().filter(item => channel !== 'email' || item.emailEditable !== false).every(item => item[channel] === on);
   }
 
@@ -163,8 +169,8 @@ export class NotificationPreferencesComponent implements OnInit {
     const before = new Map(this.saved().map(item => [item.category, item]));
     const changed = this.items().filter(item => {
       const old = before.get(item.category);
-      return !old || old.inApp !== item.inApp || old.email !== item.email || !!old.sms !== !!item.sms || !!old.whatsApp !== !!item.whatsApp;
-    }).map(({ category, inApp, email, sms, whatsApp }) => ({ category, inApp, email, sms: !!sms, whatsApp: !!whatsApp }));
+      return !old || old.inApp !== item.inApp || old.email !== item.email || !!old.sms !== !!item.sms || !!old.whatsApp !== !!item.whatsApp || old.push !== item.push;
+    }).map(({ category, inApp, email, sms, whatsApp, pushAvailable, push }) => ({ category, inApp, email, sms: !!sms, whatsApp: !!whatsApp, ...(pushAvailable ? { push } : {}) }));
     this.saving.set(true); this.error.set(''); this.message.set('');
     this.api.save(changed).pipe(finalize(() => this.saving.set(false))).subscribe({
       next: items => { this.items.set(items); this.saved.set(items); this.message.set('Bildirim tercihlerin kaydedildi.'); },

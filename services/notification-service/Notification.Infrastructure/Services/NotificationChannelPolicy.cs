@@ -19,7 +19,8 @@ public sealed class NotificationChannelPolicy(
     IEmailDeliveryQueue mail,
     IOptions<PublicAppUrlOptions> urls,
     ITextMessageQueue? text = null,
-    TimeProvider? clock = null) : INotificationChannelPolicy
+    TimeProvider? clock = null,
+    IPushQueue? push = null) : INotificationChannelPolicy
 {
     public const string EmailConsumerType = "CoachingNotificationEmail";
     public const string TextConsumerType = "CoachingNotificationText";
@@ -33,8 +34,8 @@ public sealed class NotificationChannelPolicy(
             .ToDictionaryAsync(x => x.UserId, ct);
         var textAllowed = category.AllowsText(type);
         return ids.ToDictionary(x => x, x => chosen.TryGetValue(x, out var row)
-            ? new NotificationChannels(row.InApp, row.Email || !category.EmailEditable, textAllowed && row.Sms, textAllowed && row.WhatsApp)
-            : new NotificationChannels(true, category.EmailByDefault));
+            ? new NotificationChannels(row.InApp, row.Email || !category.EmailEditable, textAllowed && row.Sms, textAllowed && row.WhatsApp, row.Push)
+            : new NotificationChannels(true, category.EmailByDefault, Push: true));
     }
 
     public async Task EmailAsync(Guid eventMessageId, IReadOnlyCollection<Guid> userIds, string title, string message, string type, CancellationToken ct)
@@ -102,6 +103,20 @@ public sealed class NotificationChannelPolicy(
         }
     }
 
+    public async Task PushAsync(Guid eventMessageId, IReadOnlyCollection<Guid> userIds, string type, string? relatedEntityId, CancellationToken ct)
+    {
+        if (push is null || userIds.Count == 0 || CoachingPushTexts.ForType(type) is not { } text) return;
+        var ids = userIds.ToArray();
+        // Only users with the app on a phone get an outbox row; everyone else would fill it for nothing.
+        var users = await db.PushDevices.AsNoTracking().Where(x => x.App == CoachingPushTexts.App && x.IsActive && Enumerable.Contains(ids, x.UserId))
+            .Select(x => x.UserId).Distinct().ToArrayAsync(ct);
+        if (users.Length == 0) return;
+        var data = new Dictionary<string, string> { ["type"] = type };
+        if (!string.IsNullOrWhiteSpace(relatedEntityId)) data["id"] = relatedEntityId;
+        await push.QueueAsync(MessageIds.Derive($"coaching-notification-push:{eventMessageId:N}:{type}"), CoachingPushTexts.App, users,
+            CoachingPushTexts.Title, text, data, CoachingPushTexts.NotBefore((clock ?? TimeProvider.System).GetUtcNow()), ct);
+    }
+
     private DateTime Now => (clock ?? TimeProvider.System).GetUtcNow().UtcDateTime;
 
     /// <summary>Coaching audit K3: sends a copy whose address lookup was deferred during an Identity outage.</summary>
@@ -140,10 +155,13 @@ public sealed class NotificationPreferenceService(NotificationDbContext db, Time
     {
         if (userId == Guid.Empty) throw new ArgumentException("Kullanıcı gerekli.");
         var rows = await db.NotificationPreferences.AsNoTracking().Where(x => x.UserId == userId).ToDictionaryAsync(x => x.Category, ct);
+        // The phone choice is offered once the user has the app.
+        var phone = await db.PushDevices.AsNoTracking().AnyAsync(x => x.UserId == userId && x.App == CoachingPushTexts.App && x.IsActive, ct);
         return NotificationCategories.All.Select(category => rows.TryGetValue(category.Key, out var row)
             ? new NotificationPreferenceView(category.Key, category.Label, row.InApp, row.Email || !category.EmailEditable, category.EmailEditable,
-                category.TextAvailable, category.TextAvailable && row.Sms, category.TextAvailable && row.WhatsApp)
-            : new NotificationPreferenceView(category.Key, category.Label, true, category.EmailByDefault, category.EmailEditable, category.TextAvailable)).ToArray();
+                category.TextAvailable, category.TextAvailable && row.Sms, category.TextAvailable && row.WhatsApp, phone, row.Push)
+            : new NotificationPreferenceView(category.Key, category.Label, true, category.EmailByDefault, category.EmailEditable, category.TextAvailable,
+                PushAvailable: phone)).ToArray();
     }
 
     public async Task<IReadOnlyList<NotificationPreferenceView>> SaveAsync(Guid userId, IReadOnlyList<NotificationPreferenceUpdate> updates, CancellationToken ct)
@@ -159,8 +177,9 @@ public sealed class NotificationPreferenceService(NotificationDbContext db, Time
         var rows = await db.NotificationPreferences.Where(x => x.UserId == userId && Enumerable.Contains(keys, x.Category)).ToDictionaryAsync(x => x.Category, ct);
         foreach (var update in updates)
         {
-            if (rows.TryGetValue(update.Category, out var row)) row.Update(update.InApp, update.Email, now, update.Sms, update.WhatsApp);
-            else db.NotificationPreferences.Add(Notification.Domain.Entities.NotificationPreference.Create(userId, update.Category, update.InApp, update.Email, now, update.Sms, update.WhatsApp));
+            if (rows.TryGetValue(update.Category, out var row)) row.Update(update.InApp, update.Email, now, update.Sms, update.WhatsApp, update.Push);
+            else db.NotificationPreferences.Add(Notification.Domain.Entities.NotificationPreference.Create(userId, update.Category, update.InApp, update.Email, now, update.Sms, update.WhatsApp,
+                update.Push ?? true));
         }
         await db.SaveChangesAsync(ct);
         return await GetAsync(userId, ct);
