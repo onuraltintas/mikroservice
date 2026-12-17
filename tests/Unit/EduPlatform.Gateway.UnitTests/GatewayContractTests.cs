@@ -156,6 +156,25 @@ public sealed class GatewayContractTests
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
+    /// <summary>The mobile app asks before sign-in whether it must be updated; the rest of the push addresses stay closed.</summary>
+    [Theory]
+    [InlineData("GET", "/api/notifications/push/apps/maxkoc/version?platform=Android&version=0.1.0", HttpStatusCode.OK)]
+    [InlineData("PUT", "/api/notifications/push/apps/maxkoc", HttpStatusCode.Unauthorized)]
+    [InlineData("GET", "/api/notifications/push/apps", HttpStatusCode.Unauthorized)]
+    [InlineData("POST", "/api/notifications/push/devices", HttpStatusCode.Unauthorized)]
+    public async Task Only_the_app_version_is_open_to_guests(string method, string path, HttpStatusCode expected)
+    {
+        await using var gateway = _fixture.CreateGateway();
+        using var client = gateway.CreateClient();
+        using var request = new HttpRequestMessage(new HttpMethod(method), path);
+        request.Headers.Add(GatewayFactory.TestRemoteIpHeader, GatewayFactory.RandomClientIp());
+
+        using var response = await client.SendAsync(request);
+
+        response.StatusCode.Should().Be(expected);
+        if (expected == HttpStatusCode.OK) (await EchoResponse.ReadAsync(response)).Cluster.Should().Be("notification");
+    }
+
     [Fact]
     public async Task Billing_catalog_is_public_and_the_rest_of_billing_needs_a_signed_in_user()
     {
