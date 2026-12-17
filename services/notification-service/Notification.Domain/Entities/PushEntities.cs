@@ -14,6 +14,9 @@ public sealed partial class PushApp
     public string? ProjectId { get; private set; }
     public string? ClientEmail { get; private set; }
     public string? ProtectedPrivateKey { get; private set; }
+    /// <summary>17.12.2026: an older app asks its user to update. Null: every version may be used.</summary>
+    public string? MinimumAndroidVersion { get; private set; }
+    public string? MinimumIosVersion { get; private set; }
     public DateTime UpdatedAt { get; private set; }
     public Guid? UpdatedByUserId { get; private set; }
     private PushApp() { }
@@ -36,6 +39,34 @@ public sealed partial class PushApp
         if (protectedPrivateKey is not null) ProtectedPrivateKey = protectedPrivateKey;
         Enabled = enabled && IsComplete; UpdatedAt = now; UpdatedByUserId = actor;
     }
+
+    /// <summary>Null keeps the stored version, an empty text removes the limit.</summary>
+    public void SetMinimumVersions(string? android, string? ios)
+    {
+        if (android is not null) MinimumAndroidVersion = Clean(android);
+        if (ios is not null) MinimumIosVersion = Clean(ios);
+
+        static string? Clean(string value) => string.IsNullOrWhiteSpace(value) ? null
+            : ParseVersion(value) is not null ? value.Trim()
+            : throw new ArgumentException("Sürüm 1.2.0 biçiminde olmalı.");
+    }
+
+    /// <summary>An unknown version is never asked to update, so a mistake cannot lock anyone out.</summary>
+    public bool RequiresUpdate(PushPlatform platform, string? version) =>
+        ParseVersion(version) is { } current && ParseVersion(MinimumVersion(platform)) is { } minimum && current < minimum;
+
+    public string? MinimumVersion(PushPlatform platform) => platform switch
+    {
+        PushPlatform.Android => MinimumAndroidVersion,
+        PushPlatform.Ios => MinimumIosVersion,
+        _ => null
+    };
+
+    private static Version? ParseVersion(string? value) =>
+        value is not null && VersionPattern().IsMatch(value.Trim()) ? Version.Parse(value.Trim()) : null;
+
+    [GeneratedRegex(@"^\d{1,5}\.\d{1,5}\.\d{1,5}$", RegexOptions.ECMAScript)]
+    private static partial Regex VersionPattern();
 
     [GeneratedRegex("^[a-z0-9][a-z0-9-]{1,39}$")]
     private static partial Regex KeyPattern();

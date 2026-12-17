@@ -112,6 +112,8 @@ public class NotificationDbContext : DbContext, INotificationDbContext
             entity.Property(x => x.ProjectId).HasMaxLength(100);
             entity.Property(x => x.ClientEmail).HasMaxLength(200);
             entity.Property(x => x.ProtectedPrivateKey).HasMaxLength(8000);
+            entity.Property(x => x.MinimumAndroidVersion).HasMaxLength(20);
+            entity.Property(x => x.MinimumIosVersion).HasMaxLength(20);
         });
         modelBuilder.Entity<PushDevice>(entity =>
         {

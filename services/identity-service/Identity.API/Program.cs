@@ -78,6 +78,13 @@ builder.Services.AddHttpClient<IAuthRecaptchaVerifier, GoogleAuthRecaptchaVerifi
     client.BaseAddress = new Uri("https://www.google.com/recaptcha/api/");
     client.Timeout = TimeSpan.FromSeconds(5);
 });
+// maxkoç mobile app: Firebase App Check in place of the web CAPTCHA (off until AppCheck:Enabled).
+builder.Services.AddSingleton((builder.Configuration.GetSection(AppCheckOptions.SectionName).Get<AppCheckOptions>() ?? new()).Validate());
+builder.Services.AddHttpClient<IAppCheckVerifier, FirebaseAppCheckVerifier>(client =>
+{
+    client.BaseAddress = new Uri("https://firebaseappcheck.googleapis.com/");
+    client.Timeout = TimeSpan.FromSeconds(5);
+});
 
 // ============================================
 // Serilog Configuration (Centralized)

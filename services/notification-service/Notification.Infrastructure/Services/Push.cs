@@ -160,11 +160,15 @@ public sealed class FcmPushProvider(HttpClient http, IMemoryCache cache, ILogger
 }
 
 public sealed record PushAppView(string Key, string Name, bool Enabled, string? ProjectId, string? ClientEmail, bool PrivateKeySet,
-    int ActiveDevices, int SentLast7Days, int FailedLast7Days, DateTime? UpdatedAt);
+    int ActiveDevices, int SentLast7Days, int FailedLast7Days, DateTime? UpdatedAt,
+    string? MinimumAndroidVersion = null, string? MinimumIosVersion = null);
+
+/// <summary>What a starting app asks: must this version be updated first?</summary>
+public sealed record AppVersionView(bool UpdateRequired, string? MinimumVersion);
 
 /// <summary>Admin form: a service account JSON, or the fields one by one; empty fields keep what is stored.</summary>
 public sealed record PushAppUpdate(string? Name, bool Enabled, string? ServiceAccountJson = null, string? ProjectId = null,
-    string? ClientEmail = null, string? PrivateKey = null);
+    string? ClientEmail = null, string? PrivateKey = null, string? MinimumAndroidVersion = null, string? MinimumIosVersion = null);
 
 public sealed record PushDeviceRegistration(string App, string Token, PushPlatform Platform = PushPlatform.Android, string? DeviceName = null);
 
@@ -237,7 +241,8 @@ public sealed class PushOperations(NotificationDbContext db, IDataProtectionProv
             .GroupBy(d => new { d.App, d.Status }).Select(g => new { g.Key.App, g.Key.Status, Count = g.Count() }).ToListAsync(ct);
         int Stat(string app, PushDeliveryStatus status) => stats.Where(s => s.App == app && s.Status == status).Sum(s => s.Count);
         return apps.Select(a => new PushAppView(a.Key, a.Name, a.Enabled, a.ProjectId, a.ClientEmail, a.ProtectedPrivateKey is not null,
-            devices.GetValueOrDefault(a.Key), Stat(a.Key, PushDeliveryStatus.Sent), Stat(a.Key, PushDeliveryStatus.Failed), a.UpdatedAt)).ToList();
+            devices.GetValueOrDefault(a.Key), Stat(a.Key, PushDeliveryStatus.Sent), Stat(a.Key, PushDeliveryStatus.Failed), a.UpdatedAt,
+            a.MinimumAndroidVersion, a.MinimumIosVersion)).ToList();
     }
 
     public async Task<PushAppView> SaveAppAsync(string key, PushAppUpdate update, Guid? actor, CancellationToken ct)
@@ -268,10 +273,18 @@ public sealed class PushOperations(NotificationDbContext db, IDataProtectionProv
         var app = existing ?? PushApp.Create(key, update.Name ?? key, Now);
         app.Update(update.Name ?? app.Name, update.Enabled, string.IsNullOrWhiteSpace(projectId) ? null : projectId,
             string.IsNullOrWhiteSpace(clientEmail) ? null : clientEmail, privateKey is null ? null : _protector.Protect(privateKey), Now, actor);
+        try { app.SetMinimumVersions(update.MinimumAndroidVersion, update.MinimumIosVersion); }
+        catch (ArgumentException ex) { throw new PushSettingsException(ex.Message); }
         if (update.Enabled && !app.IsComplete) throw new PushSettingsException("Açmak için proje kimliği, hizmet hesabı e-postası ve özel anahtar gerekli.");
         if (existing is null) db.PushApps.Add(app);
         await db.SaveChangesAsync(ct);
         return (await AppsAsync(ct)).First(a => a.Key == key);
+    }
+
+    public async Task<AppVersionView> VersionAsync(string key, PushPlatform platform, string? version, CancellationToken ct)
+    {
+        var app = await db.PushApps.AsNoTracking().FirstOrDefaultAsync(a => a.Key == key, ct);
+        return app is null ? new(false, null) : new(app.RequiresUpdate(platform, version), app.MinimumVersion(platform));
     }
 
     public async Task<PushAccount?> AccountAsync(string app, CancellationToken ct)

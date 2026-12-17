@@ -91,6 +91,28 @@ public sealed class PushTests
         FcmPushProvider.Classify(status, body).Should().Be(expected);
 
     [Fact]
+    public async Task AnOldAppIsAskedToUpdate_ButAnUnknownVersionIsNot()
+    {
+        await using var services = Services(new FakePush());
+        await using var scope = services.CreateAsyncScope();
+        var push = scope.ServiceProvider.GetRequiredService<PushOperations>();
+        async Task<bool> Old(string? version, PushPlatform platform = PushPlatform.Android) => (await push.VersionAsync("maxkoc", platform, version, default)).UpdateRequired;
+
+        (await Old("1.0.0")).Should().BeFalse("the app is not set up yet");
+        await push.Invoking(p => p.SaveAppAsync("maxkoc", new PushAppUpdate("maxkoç", false, MinimumAndroidVersion: "1.2"), null, default))
+            .Should().ThrowAsync<PushSettingsException>().WithMessage("*1.2.0*");
+        (await push.SaveAppAsync("maxkoc", new PushAppUpdate("maxkoç", false, MinimumAndroidVersion: "1.10.0"), null, default)).MinimumAndroidVersion.Should().Be("1.10.0");
+        (await Old("1.9.9")).Should().BeTrue();
+        (await Old("1.10.0")).Should().BeFalse();
+        (await Old("1.9.9", PushPlatform.Ios)).Should().BeFalse();
+        foreach (var unknown in new[] { null, "", "dev", "1.2" }) (await Old(unknown)).Should().BeFalse();
+
+        // A form without the field keeps the limit; an empty field removes it.
+        (await push.SaveAppAsync("maxkoc", new PushAppUpdate("maxkoç", false), null, default)).MinimumAndroidVersion.Should().Be("1.10.0");
+        (await push.SaveAppAsync("maxkoc", new PushAppUpdate("maxkoç", false, MinimumAndroidVersion: ""), null, default)).MinimumAndroidVersion.Should().BeNull();
+    }
+
+    [Fact]
     public async Task AdminSavesTheServiceAccountEncryptedAndAPhoneMovesWithItsOwner()
     {
         await using var services = Services(new FakePush());

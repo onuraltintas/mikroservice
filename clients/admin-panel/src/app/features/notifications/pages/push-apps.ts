@@ -70,6 +70,16 @@ const SUGGESTED = [{ key: 'site-takip', name: 'OnAl Site Takip' }, { key: 'maxko
               <textarea name="json" [(ngModel)]="serviceJson" rows="6" class="w-full p-2 rounded-lg border font-mono text-xs"
                 [placeholder]="privateKeySet() ? 'Kayıtlı — değiştirmek için yeni JSON yapıştırın' : '{&quot;type&quot;:&quot;service_account&quot;,&quot;project_id&quot;:&quot;…&quot;,…}'"></textarea></label>
             <p class="text-xs text-(--ui-text-muted)">Özel anahtar şifreli saklanır ve bir daha gösterilmez. Boş bırakırsanız kayıtlı anahtar korunur.</p>
+            <fieldset class="space-y-2">
+              <legend class="text-xs font-bold text-(--ui-text-muted)">En düşük sürüm (isteğe bağlı)</legend>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <label class="block space-y-1"><span class="text-xs text-(--ui-text-muted)">Android</span>
+                  <input name="minAndroid" [(ngModel)]="minAndroid" placeholder="1.2.0" class="w-full p-2 rounded-lg border" /></label>
+                <label class="block space-y-1"><span class="text-xs text-(--ui-text-muted)">iPhone</span>
+                  <input name="minIos" [(ngModel)]="minIos" placeholder="1.2.0" class="w-full p-2 rounded-lg border" /></label>
+              </div>
+              <p class="text-xs text-(--ui-text-muted)">Daha eski sürümü kullanan kişiden uygulamayı güncellemesi istenir. Yeni sürüm mağazada yayınlanmadan yükseltmeyin.</p>
+            </fieldset>
             <div class="ui-actions">
               <button type="button" class="secondary" (click)="editing.set(false)">Vazgeç</button>
               <button type="submit" class="primary" [disabled]="busy() || !key.trim()">Kaydet</button>
@@ -98,7 +108,7 @@ export class PushAppsComponent implements OnInit {
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
   readonly suggested = SUGGESTED;
-  key = ''; name = ''; enabled = false; serviceJson = ''; testToken = '';
+  key = ''; name = ''; enabled = false; serviceJson = ''; testToken = ''; minAndroid = ''; minIos = '';
 
   ngOnInit(): void { this.load(); }
 
@@ -106,17 +116,19 @@ export class PushAppsComponent implements OnInit {
 
   edit(a: PushApp): void {
     this.key = a.key; this.name = a.name; this.enabled = a.enabled; this.serviceJson = ''; this.testToken = '';
+    this.minAndroid = a.minimumAndroidVersion ?? ''; this.minIos = a.minimumIosVersion ?? '';
     this.privateKeySet.set(a.privateKeySet); this.isNew.set(false); this.editing.set(true); this.error.set(null);
   }
 
   startNew(key: string, name: string): void {
-    this.key = key; this.name = name; this.enabled = false; this.serviceJson = ''; this.privateKeySet.set(false);
+    this.key = key; this.name = name; this.enabled = false; this.minAndroid = ''; this.minIos = ''; this.serviceJson = ''; this.privateKeySet.set(false);
     this.isNew.set(true); this.editing.set(true); this.error.set(null);
   }
 
   save(): void {
     this.busy.set(true); this.error.set(null);
-    this.service.savePushApp(this.key.trim(), { name: this.name.trim(), enabled: this.enabled, serviceAccountJson: this.serviceJson.trim() || null }).subscribe({
+    this.service.savePushApp(this.key.trim(), { name: this.name.trim(), enabled: this.enabled, serviceAccountJson: this.serviceJson.trim() || null,
+      minimumAndroidVersion: this.minAndroid.trim(), minimumIosVersion: this.minIos.trim() }).subscribe({
       next: a => { this.busy.set(false); this.toaster.success(`${a.name} kaydedildi${a.enabled ? ', push açık' : ''}.`); this.edit(a); this.load(); },
       error: e => { this.busy.set(false); this.toaster.error(e?.error?.message ?? 'Kaydedilemedi.'); }
     });
