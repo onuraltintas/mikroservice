@@ -28,6 +28,12 @@ public sealed class AuthRecaptchaSecurityTests
     [InlineData("/api/auth/speed-reading/register/teacher", "auth_register")]
     [InlineData("/api/auth/coaching/register/institution", "auth_register")]
     [InlineData("/api/auth/coaching/register/parent", "auth_register")]
+    [InlineData("/api/auth/learning/login", "auth_login")]
+    [InlineData("/api/auth/learning/google", "auth_login")]
+    [InlineData("/api/auth/learning/google-login", "auth_login")]
+    [InlineData("/api/auth/learning/google-register-complete", "auth_register")]
+    [InlineData("/api/auth/learning/register/student", "auth_register")]
+    [InlineData("/api/auth/learning/register/join", "auth_register")]
     [InlineData("/api/auth/forgot-password", "auth_recovery")]
     [InlineData("/api/auth/resend-verification-email", "auth_recovery")]
     public void ProtectedAuthPost_MapsToExpectedRecaptchaAction(string path, string expectedAction)
@@ -217,6 +223,36 @@ public sealed class AuthRecaptchaSecurityTests
         nextCalled.Should().BeFalse();
         verifier.LastAction.Should().Be("auth_login");
         verifier.LastToken.Should().Be("invalid-token");
+    }
+
+    [Theory]
+    [InlineData("/api/auth/learning/login")]
+    [InlineData("/api/auth/learning/google")]
+    [InlineData("/api/auth/learning/google-login")]
+    [InlineData("/api/auth/learning/google-register-complete")]
+    [InlineData("/api/auth/learning/register/student")]
+    [InlineData("/api/auth/learning/register/join")]
+    public async Task EnabledMiddleware_RejectsLearningRequestWithoutToken(string path)
+    {
+        using var httpClient = new HttpClient(new StubHttpMessageHandler((_, _) =>
+            throw new InvalidOperationException("Google must not be called without a token.")));
+        var nextCalled = false;
+        var middleware = new AuthRecaptchaMiddleware(
+            _ =>
+            {
+                nextCalled = true;
+                return Task.CompletedTask;
+            },
+            new GoogleAuthRecaptchaVerifier(httpClient, ValidOptions(), NullLogger<GoogleAuthRecaptchaVerifier>.Instance),
+            NullLogger<AuthRecaptchaMiddleware>.Instance);
+        var context = new DefaultHttpContext();
+        context.Request.Method = HttpMethods.Post;
+        context.Request.Path = path;
+
+        await middleware.InvokeAsync(context);
+
+        context.Response.StatusCode.Should().Be(StatusCodes.Status403Forbidden);
+        nextCalled.Should().BeFalse();
     }
 
     [Fact]
