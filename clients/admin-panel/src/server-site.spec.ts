@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import { CachedFetcher, applyBrand, brandForHost, buildRobots, buildSitemap, cmsPreviewTarget, enrichHead, pageCanonical, publicOrigin } from './server-site';
+import { CachedFetcher, applyBrand, brandForHost, buildRobots, buildSitemap, cmsPreviewTarget, enrichHead, pageCanonical, publicOrigin, webManifest } from './server-site';
 
 const allowed = ['eduivme.com', 'maxkoc.com', 'localhost'];
 
@@ -122,6 +122,16 @@ describe('server site helpers (O11)', () => {
     expect(maxkoc).toContain('content="/brand/og-maxkoc.png"');
     expect(maxkoc).toContain('<title>maxkoç</title>');
     expect(maxkoc).not.toContain('eduivme');
+    expect(maxkoc).toContain('<link rel="manifest" href="/manifest.webmanifest">');
+  });
+
+  it('can be added to the home screen on the maxkoç addresses only, each opening its own panel', () => {
+    type Manifest = { name: string; start_url: string; display: string; icons: { src: string; sizes: string; purpose: string }[] };
+    const student = webManifest('maxkoc.com') as Manifest; const parent = webManifest('veli.maxkoc.com:443') as Manifest;
+    expect([student.name, student.start_url, student.display]).toEqual(['maxkoç', '/coaching-portal', 'standalone']);
+    expect([parent.name, parent.start_url]).toEqual(['maxkoç veli', '/coaching-portal/parent']);
+    expect(student.icons.map(icon => `${icon.sizes} ${icon.purpose}`)).toEqual(['192x192 any', '192x192 maskable', '512x512 any', '512x512 maskable']);
+    for (const host of ['eduivme.com', 'ogretmen.eduivme.com', 'localhost:4000', undefined]) expect(webManifest(host)).toBeNull();
   });
 });
 
