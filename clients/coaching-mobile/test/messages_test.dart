@@ -22,6 +22,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:plugin_platform_interface/plugin_platform_interface.dart';
+import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
+
 import 'session_test.dart' show FakeAdapter, makeJwt;
 
 const _refresh = '/api/auth/refresh-token', _revoke = '/api/auth/revoke-token';
@@ -43,6 +46,13 @@ class _Picker extends WorkPicker {
   Future<List<PickedWork>> files() async => next;
   @override
   Future<List<PickedWork>> lost() async => const [];
+}
+
+class _Launcher extends Fake with MockPlatformInterfaceMixin implements UrlLauncherPlatform {
+  _Launcher(this.opened);
+  final List<String> opened;
+  @override
+  Future<bool> launchUrl(String url, LaunchOptions options) async { opened.add(url); return true; }
 }
 
 class _Phone implements PushPort {
@@ -387,6 +397,21 @@ void main() {
       expect(container.read(sessionProvider).status, SessionStatus.signedOut);
       expect(env.phone.log, ['forget']);
     });
+  });
+
+  testWidgets('the Ben tab opens the privacy texts and says how an account is deleted', (tester) async {
+    final opened = <String>[];
+    UrlLauncherPlatform.instance = _Launcher(opened);
+    final container = await _open(tester, _Env());
+    container.read(routerProvider).go('/ben');
+    await tester.pumpAndSettle();
+    for (final label in ['Gizlilik politikası', 'KVKK aydınlatma metni']) {
+      await tester.scrollUntilVisible(find.text(label), 200, scrollable: find.byType(Scrollable).last);
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+    }
+    expect(opened, ['https://maxkoc.com/legal/privacy', 'https://maxkoc.com/legal/kvkk']);
+    expect(find.textContaining('silinmesini istersen'), findsOneWidget);
   });
 
   testWidgets('the notice list marks a tapped one as read and opens its page', (tester) async {

@@ -198,6 +198,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final signOutButton = find.text('Çıkış yap');
+    await tester.scrollUntilVisible(signOutButton, 200, scrollable: find.byType(Scrollable).last);
     await tester.ensureVisible(signOutButton);
     await tester.tap(signOutButton);
     await tester.pumpAndSettle();

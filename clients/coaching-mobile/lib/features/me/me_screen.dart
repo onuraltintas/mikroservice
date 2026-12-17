@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/theme.dart';
+import '../../core/config.dart';
 import '../../core/prefs.dart';
 import '../../core/session.dart';
 import '../../ui/widgets.dart';
@@ -19,6 +21,14 @@ class MeScreen extends ConsumerWidget {
           TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Çıkış yap')),
         ]));
     if (yes == true) await session.signOut();
+  }
+
+  Future<void> _openLegal(BuildContext context, String slug) async {
+    var opened = false;
+    try {
+      opened = await launchUrl(Uri.parse('${AppConfig.webBaseUrl}/legal/$slug'), mode: LaunchMode.externalApplication);
+    } catch (_) {}
+    if (!opened && context.mounted) toast(context, 'Sayfa açılamadı. maxkoc.com adresinin altındaki bağlantılardan da okuyabilirsin.');
   }
 
   @override
@@ -53,6 +63,15 @@ class MeScreen extends ConsumerWidget {
             for (final (mode, label) in const [(ThemeMode.light, 'Açık'), (ThemeMode.dark, 'Koyu'), (ThemeMode.system, 'Telefonun ayarına göre')])
               RadioListTile<ThemeMode>(value: mode, title: Text(label)),
           ]))),
+      const SizedBox(height: 16),
+      // User decision 17.11.2026: no erasure button; the same words as on the website say where to ask.
+      Panel(padding: const EdgeInsets.symmetric(vertical: 12), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Text('Gizlilik ve hesabının silinmesi', style: text.titleMedium)),
+        for (final (slug, label) in const [('privacy', 'Gizlilik politikası'), ('kvkk', 'KVKK aydınlatma metni')])
+          ListTile(minTileHeight: 52, title: Text(label), trailing: Icon(Icons.open_in_new_rounded, size: 20, color: context.colors.text2), onTap: () => _openLegal(context, slug)),
+        Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 0), child: Text(
+            'Hesabının ve bilgilerinin silinmesini istersen, KVKK aydınlatma metnindeki veri sorumlusu iletişim adresine yazabilirsin.', style: TextStyle(color: context.colors.text2))),
+      ])),
       const SizedBox(height: 16),
       OutlinedButton.icon(onPressed: () => _signOut(context, ref), icon: const Icon(Icons.logout_rounded), label: const Text('Çıkış yap')),
       const SizedBox(height: 24),
