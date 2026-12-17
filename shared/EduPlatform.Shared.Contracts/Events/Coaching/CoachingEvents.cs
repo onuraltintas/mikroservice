@@ -28,7 +28,17 @@ public sealed record AssignmentUpdatedEvent(
     Guid? InstitutionId,
     string Title,
     DateTime DueDate,
-    Guid[] StudentIds);
+    Guid[] StudentIds)
+{
+    /// <summary>Students this edit added to the assignment (null in older messages): for their parents it is a new assignment.</summary>
+    public Guid[]? AddedStudentIds { get; init; }
+}
+
+/// <summary>
+/// An assignment's due date passed and the student has not handed it in. Sent once per student and due date; the
+/// notification service tells the parents who may see the child's Coaching data.
+/// </summary>
+public sealed record AssignmentOverdueEvent(Guid NoticeId, Guid AssignmentId, Guid StudentId, string Title, DateTime DueDate);
 
 public sealed record AssignmentSubmittedEvent(
     Guid AssignmentId,

@@ -69,6 +69,17 @@ describe('CoachingParentService', () => {
     http.expectOne('/api/speed-reading/parents/me/children/child%2F1/overview').flush({ studentId: 'child/1', program: { currentDay: 12, totalDays: 28 } });
   });
 
+  it('reads and saves only the assignment notices', () => {
+    const row = { category: 'ParentAssignmentGraded', label: 'Çocuğumun puanlanan ödevleri', inApp: true, email: false };
+    service.getAssignmentAlerts().subscribe(rows => expect(rows).toEqual([row]));
+    http.expectOne('/api/notifications/preferences').flush({ data: [{ category: 'ParentSummary', label: 'Özet', inApp: true, email: true }, row] });
+    service.setAssignmentAlert({ ...row, email: true }).subscribe(rows => expect(rows[0].email).toBe(true));
+    const save = http.expectOne('/api/notifications/preferences');
+    expect(save.request.method).toBe('PUT');
+    expect(save.request.body).toEqual({ preferences: [{ category: 'ParentAssignmentGraded', inApp: true, email: true }] });
+    save.flush({ data: [{ ...row, email: true }] });
+  });
+
   it('turns the weekly summary e-mail on and off through the notification preferences', () => {
     service.getWeeklyEmail().subscribe(value => expect(value).toEqual({ inApp: true, email: true, sms: false, whatsApp: true }));
     http.expectOne('/api/notifications/preferences').flush({ data: [{ category: 'Messages', inApp: true, email: true }, { category: 'ParentSummary', inApp: true, email: true, whatsApp: true }] });

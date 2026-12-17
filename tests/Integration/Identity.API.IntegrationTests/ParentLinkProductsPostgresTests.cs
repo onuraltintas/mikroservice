@@ -231,6 +231,23 @@ public sealed class ParentLinkProductsPostgresTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task VerifiedLinksSayWhetherTheParentMaySeeCoaching()
+    {
+        var parent = await AddUserAsync("veli@example.test", "Ayşe", _parentRole);
+        var open = await AddUserAsync("acik@example.test", "Ada", _studentRole, PlatformProduct.Coaching);
+        var hidden = await AddUserAsync("gizli@example.test", "Can", _studentRole, PlatformProduct.Coaching);
+        var without = await AddUserAsync("urunsuz@example.test", "Ece", _studentRole, PlatformProduct.SpeedReading);
+        await LinkAsync(parent, open, ParentRelationship.Mother, verify: true);
+        var hiddenLink = await LinkAsync(parent, hidden, ParentRelationship.Mother, verify: true);
+        await LinkAsync(parent, without, ParentRelationship.Mother, verify: true);
+        await using var context = _database.CreateContext();
+        (await Service(context).SetProductVisibilityAsync(hidden.Id, hiddenLink, false, true, default)).IsSuccess.Should().BeTrue();
+
+        (await Service(context).GetVerifiedLinksAsync([open.Id, hidden.Id, without.Id], null, default)).Select(x => (x.StudentUserId, x.CoachingVisible))
+            .Should().BeEquivalentTo([(open.Id, true), (hidden.Id, false), (without.Id, false)], "messaging still needs every link");
+    }
+
+    [Fact]
     public async Task ExistingLinksStartVisibleForBothProducts()
     {
         var parent = await AddUserAsync("veli@example.test", "Ayşe", _parentRole);

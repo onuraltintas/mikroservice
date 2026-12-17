@@ -18,11 +18,13 @@ internal static class CoachingStudyPlanErasureMessages
             return context.Set<OutboxMessage>().Where(x => (x.MessageType.Contains("urn:message:EduPlatform.Shared.Contracts.Events.Coaching:StudyPlanPublishedEvent")
                 || x.MessageType.Contains("urn:message:EduPlatform.Shared.Contracts.Events.Coaching:StudyPlanUpdatedEvent")
                 || x.MessageType.Contains("urn:message:EduPlatform.Shared.Contracts.Events.Coaching:CoachingReminderDueEvent")
+                || x.MessageType.Contains("urn:message:EduPlatform.Shared.Contracts.Events.Coaching:AssignmentOverdueEvent")
                 || x.MessageType.Contains("urn:message:EduPlatform.Shared.Contracts.Events.Coaching:WeeklyReflectionSavedEvent")
                 || x.MessageType.Contains("urn:message:EduPlatform.Shared.Contracts.Events.Coaching:WeeklyDecisionChangedEvent"))
                 && HasStudent(x.Body, studentId));
         const string messageType = "%urn:message:EduPlatform.Shared.Contracts.Events.Coaching:StudyPlanPublishedEvent%";
         const string reminderType = "%urn:message:EduPlatform.Shared.Contracts.Events.Coaching:CoachingReminderDueEvent%";
+        const string overdueType = "%urn:message:EduPlatform.Shared.Contracts.Events.Coaching:AssignmentOverdueEvent%";
         const string updatedType = "%urn:message:EduPlatform.Shared.Contracts.Events.Coaching:StudyPlanUpdatedEvent%";
         const string reflectionType = "%urn:message:EduPlatform.Shared.Contracts.Events.Coaching:WeeklyReflectionSavedEvent%";
         const string decisionType = "%urn:message:EduPlatform.Shared.Contracts.Events.Coaching:WeeklyDecisionChangedEvent%";
@@ -30,7 +32,7 @@ internal static class CoachingStudyPlanErasureMessages
         return context.Set<OutboxMessage>().FromSqlInterpolated($"""
             SELECT * FROM coaching."OutboxMessage"
             WHERE ("MessageType" LIKE {messageType} OR "MessageType" LIKE {reminderType} OR "MessageType" LIKE {updatedType}
-                OR "MessageType" LIKE {reflectionType} OR "MessageType" LIKE {decisionType})
+                OR "MessageType" LIKE {reflectionType} OR "MessageType" LIKE {decisionType} OR "MessageType" LIKE {overdueType})
               AND (COALESCE("Body"::jsonb -> 'message' ->> 'studentId', "Body"::jsonb -> 'message' ->> 'recipientUserId') = {subject}
                 OR "Body"::jsonb -> 'message' ->> 'teacherId' = {subject}
                 OR COALESCE("Body"::jsonb -> 'message' -> 'teacherIds','[]'::jsonb) @> jsonb_build_array({subject}))

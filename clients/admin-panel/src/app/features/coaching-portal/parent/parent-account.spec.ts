@@ -56,7 +56,8 @@ describe('ParentNotificationsComponent', () => {
 });
 
 describe('ParentNotificationSettingsComponent', () => {
-  function setup(service: object) {
+  function setup(overrides: object) {
+    const service = { getAssignmentAlerts: vi.fn(() => of([])), setAssignmentAlert: vi.fn(), ...overrides };
     TestBed.configureTestingModule({ imports: [ParentNotificationSettingsComponent], providers: [provideRouter([]),
       { provide: CoachingParentService, useValue: service }, { provide: ToasterService, useValue: toaster }] });
     const fixture = TestBed.createComponent(ParentNotificationSettingsComponent); fixture.detectChanges(); return fixture;
@@ -72,6 +73,21 @@ describe('ParentNotificationSettingsComponent', () => {
     toggle.click(); fixture.detectChanges();
     expect(service.setWeeklyEmail).toHaveBeenCalledWith({ inApp: true, email: false, sms: false, whatsApp: true });
     expect(fixture.nativeElement.textContent).toContain('kaydedildi');
+  });
+
+  it('turns an assignment notice on by e-mail, and puts the switch back when saving fails', () => {
+    const weekly = { getWeeklyEmail: vi.fn(() => of(null)) };
+    const row = { category: 'ParentAssignmentOverdue', label: 'Çocuğumun geciken ödevleri', inApp: true, email: false };
+    const setAssignmentAlert = vi.fn().mockReturnValueOnce(of([{ ...row, email: true }])).mockReturnValueOnce(throwError(() => ({ status: 500 })));
+    const fixture = setup({ ...weekly, getAssignmentAlerts: vi.fn(() => of([row])), setAssignmentAlert });
+    const box = (id: string) => fixture.nativeElement.querySelector(`[data-testid="${id}-ParentAssignmentOverdue"]`) as HTMLInputElement;
+    expect([box('app').checked, box('email').checked]).toEqual([true, false]);
+    box('email').click(); fixture.detectChanges();
+    expect(setAssignmentAlert).toHaveBeenCalledWith({ ...row, email: true });
+    expect(box('email').checked).toBe(true);
+    box('app').click(); fixture.detectChanges();
+    expect(box('app').checked).toBe(true);
+    expect(fixture.nativeElement.querySelector('[role=alert]')?.textContent).toContain('kaydedilemedi');
   });
 
   it('shows why the choice could not be loaded', () => {

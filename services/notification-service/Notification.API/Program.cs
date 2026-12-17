@@ -189,6 +189,10 @@ builder.Services.AddHttpClient<IRecipientDirectory, Notification.Infrastructure.
     .ConfigureHttpClient(client => client.Timeout = TimeSpan.FromSeconds(10))
     .AddResiliency()
     .AddCorrelationIdPropagation();
+builder.Services.AddHttpClient<ICoachingParentRecipients, Notification.Infrastructure.ExternalServices.IdentityCoachingParentRecipients>()
+    .ConfigureHttpClient(client => client.Timeout = TimeSpan.FromSeconds(10))
+    .AddResiliency()
+    .AddCorrelationIdPropagation();
 builder.Services.AddScoped<ICoachingNotificationDispatcher, CoachingNotificationDispatcher>();
 builder.Services.AddScoped<ICourseManagementNotificationDispatcher, CourseManagementNotificationDispatcher>();
 builder.Services.AddHostedService<EmailDeliveryWorker>();

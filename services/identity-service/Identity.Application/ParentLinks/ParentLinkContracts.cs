@@ -52,7 +52,9 @@ public interface IParentLinkEventPublisher
 {
     Task PublishAsync(EduPlatform.Shared.Contracts.Events.Identity.ParentLinkNotificationV1 message, CancellationToken ct);
 }
-public sealed record VerifiedParentLink(Guid ParentUserId, string ParentName, Guid StudentUserId, string StudentName, string Relationship);
+/// <summary>CoachingVisible: the child uses Coaching and left it visible to this parent (messaging does not depend on it).</summary>
+public sealed record VerifiedParentLink(Guid ParentUserId, string ParentName, Guid StudentUserId, string StudentName, string Relationship,
+    bool CoachingVisible = false);
 public sealed record ParentSummaryRecipientPage(IReadOnlyList<ParentSummaryRecipient> Items, int TotalCount);
 
 public static class ParentLinkErrors
