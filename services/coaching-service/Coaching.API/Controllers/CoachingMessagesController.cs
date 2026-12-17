@@ -54,6 +54,12 @@ public sealed class CoachingMessagesController(CoachingMessagingService messages
         return Ok(await messages.UploadAsync(UserId, conversationId, fileName ?? string.Empty, ContentTypeOf(Request, fileName), Request.Body, ct));
     });
 
+    /// <summary>The same text to several parents, each in their own conversation (a teacher).</summary>
+    [HttpPost("bulk")]
+    [RequestSizeLimit(131_072), EnableRateLimiting("study-planning-write")]
+    public async Task<IActionResult> SendToParents([FromBody] CoachingBulkMessageSend request, CancellationToken ct) =>
+        Ok(await messages.SendToParentsAsync(UserId, request, ct));
+
     internal static string ContentTypeOf(HttpRequest request, string? fileName)
     {
         var contentType = (request.ContentType ?? string.Empty).Split(';', 2)[0].Trim();
@@ -157,6 +163,11 @@ public sealed class CoachingInstitutionParentMessagesController(CoachingMessagin
     [RequestSizeLimit(32_768), EnableRateLimiting("study-planning-write")]
     public Task<IActionResult> Send(Guid conversationId, [FromBody] CoachingMessageSend request, CancellationToken ct) =>
         CoachingMessagesController.Closed(async () => Ok(await messages.SendAsync(UserId, conversationId, request, ct, await Institution(ct))));
+
+    [HttpPost("bulk")]
+    [RequestSizeLimit(131_072), EnableRateLimiting("study-planning-write")]
+    public async Task<IActionResult> SendToParents([FromBody] CoachingBulkMessageSend request, CancellationToken ct) =>
+        Ok(await messages.SendToParentsAsync(UserId, request, ct, await Institution(ct)));
 
     [HttpPost("conversations/{conversationId:guid}/attachments")]
     [RequestSizeLimit(CoachingMessagesController.UploadLimit), EnableRateLimiting("study-planning-write")]

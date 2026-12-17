@@ -85,14 +85,15 @@ public sealed class CoachingMessage : Entity
 
     private CoachingMessage() { }
 
-    public static CoachingMessage Create(Guid conversationId, Guid senderUserId, string? body, bool hasAttachments, DateTime now)
+    /// <param name="id">A message sent to many has an id of its own per conversation, so a repeated request finds it.</param>
+    public static CoachingMessage Create(Guid conversationId, Guid senderUserId, string? body, bool hasAttachments, DateTime now, Guid? id = null)
     {
         var text = (body ?? string.Empty).Trim();
         if (text.Length == 0 && !hasAttachments) throw new ArgumentException("Mesaj yazın ya da dosya ekleyin.");
         if (text.Length > MaxBodyLength) throw new ArgumentException($"Mesaj en fazla {MaxBodyLength} karakter olabilir.");
         if (text.Any(c => char.IsControl(c) && c is not ('\n' or '\r' or '\t'))) throw new ArgumentException("Mesajda geçersiz karakter var.");
         if (conversationId == Guid.Empty || senderUserId == Guid.Empty || now.Kind != DateTimeKind.Utc) throw new ArgumentException("Geçersiz mesaj.");
-        return new() { ConversationId = conversationId, SenderUserId = senderUserId, Body = text, SentAt = now, CreatedAt = now };
+        return new() { Id = id ?? Guid.NewGuid(), ConversationId = conversationId, SenderUserId = senderUserId, Body = text, SentAt = now, CreatedAt = now };
     }
 
     /// <summary>The admin who wrote it was erased: the institution stays as the sender.</summary>

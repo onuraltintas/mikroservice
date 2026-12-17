@@ -1,11 +1,13 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { vi } from 'vitest';
 import { COACHING_INSTITUTION_SECTIONS, COACHING_TEACHER_SECTIONS } from '../../navigation/staff-location.service';
 import { StaffNotificationCenterComponent } from '../../notifications/staff-notification-center.component';
 import { CoachingInstitutionAnnouncementsComponent } from './coaching-institution-announcements.component';
 import { CoachingInstitutionMessagesComponent } from './coaching-institution-messages.component';
+import { CoachingBulkMessageComponent } from '../../../../../../shared/coaching-bulk-message.component';
 import { CoachingMessagesComponent } from '../../../../../../shared/coaching-messages.component';
 import { CoachingInstitutionWorkspaceComponent } from './coaching-institution-workspace.component';
 import { CoachingInstitutionService } from './coaching-institution.service';
@@ -71,6 +73,39 @@ describe('O3 staff messages', () => {
     await opening; fixture.detectChanges();
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
     expect(text).toContain('İkinci Yönetici'); expect(text).toContain('Ada Yılmaz velisi');
+  });
+
+  it('writes to several parents chosen by grade and one by one', async () => {
+    TestBed.configureTestingModule({ imports: [CoachingMessagesComponent], providers: [provideHttpClient(), provideHttpClientTesting()] });
+    const fixture = TestBed.createComponent(CoachingMessagesComponent); const http = TestBed.inject(HttpTestingController); const root = fixture.nativeElement as HTMLElement;
+    fixture.componentRef.setInput('apiUrl', '/api'); fixture.componentRef.setInput('viewerRole', 'Teacher'); fixture.componentRef.setInput('pollMs', 0);
+    fixture.detectChanges();
+    const list = () => http.expectOne(r => r.url === '/api/coaching/messages/conversations').flush({ items: [], totalCount: 0, pageNumber: 1, pageSize: 50 });
+    list(); (root.querySelector('[data-testid="bulk-message"]') as HTMLButtonElement).click(); fixture.detectChanges();
+    const contact = (userId: string, name: string, studentId: string, studentName: string, gradeLevel: number | null, role = 'Parent') =>
+      ({ userId, name, role, studentId, studentName, conversationId: null, educationStatus: gradeLevel ? 'Student' : 'HighSchoolGraduate', gradeLevel });
+    http.expectOne('/api/coaching/messages/contacts').flush([contact('p1', 'Ayşe', 's1', 'Ada', 8), contact('p1', 'Ayşe', 's2', 'Can', 10), contact('p2', 'Ali', 's1', 'Ada', 8),
+      contact('p3', 'Ece', 's3', 'Işıl', null), contact('s1', 'Ada', 's1', 'Ada', 8, 'Student')]);
+    const bulk = fixture.debugElement.query(By.directive(CoachingBulkMessageComponent)).componentInstance as CoachingBulkMessageComponent;
+    await vi.waitFor(() => expect(bulk.loading()).toBe(false)); fixture.detectChanges();
+    expect(bulk.groups().map(x => [x.label, x.count])).toEqual([['8. sınıf', 2], ['10. sınıf', 1], ['Lise mezunu', 1]]);
+
+    (root.querySelector('.grades input') as HTMLInputElement).click(); fixture.detectChanges();
+    bulk.toggle(bulk.parents()[1]); bulk.search.set('ışıl'); fixture.detectChanges();
+    expect(bulk.visible().map(x => x.userId)).toEqual(['p3']);
+    expect(bulk.recipients()).toEqual([{ parentId: 'p1', studentId: 's1' }, { parentId: 'p2', studentId: 's1' }]);
+    expect(root.textContent).toContain('2 veli seçildi.'); expect(root.textContent).toContain('bir kez gider');
+
+    const confirm = vi.fn(async () => true); (bulk as unknown as { toaster: { confirm: typeof confirm } }).toaster = { confirm };
+    expect(bulk.canSend()).toBe(false); bulk.body = ' Cuma toplantı ';
+    const post = async () => { let request!: ReturnType<typeof http.expectOne>; await vi.waitFor(() => { request = http.expectOne('/api/coaching/messages/bulk'); }); return request; };
+    let sending = bulk.send(); const first = await post(); first.flush({}, { status: 504, statusText: 'Timeout' }); await sending;
+    expect(bulk.error()).toContain('iki kez gitmez');
+    sending = bulk.send(); const second = await post(); expect(second.request.body).toEqual(first.request.body); expect(second.request.body.body).toBe('Cuma toplantı');
+    second.flush({ sentCount: 1, skippedCount: 1 }); await sending; fixture.detectChanges();
+    expect(root.textContent).toContain('Mesaj 1 veliye gönderildi. 1 veliye gönderilemedi');
+    ([...root.querySelectorAll('button')].find(x => x.textContent?.includes('Yazışmalara dön')) as HTMLButtonElement).click(); fixture.detectChanges();
+    list(); expect(root.querySelector('edu-coaching-bulk-message')).toBeNull();
   });
 
   it('sends an announcement once, also when the answer was lost', async () => {
