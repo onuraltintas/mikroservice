@@ -1,6 +1,6 @@
 # maxkoç mobil uygulama planı
 
-Durum: ekran kapsamı ve Aşama 0 onaylandı (17.12.2026); Aşama 2 (`clients/coaching-mobile`) önerilen kararlarla başladı.
+Durum: ekran kapsamı ve Aşama 0 onaylandı (17.12.2026); Aşama 2 tamamlandı, Aşama 3'ün ekranları `clients/coaching-mobile` içinde hazır (gerçek sunucu ve telefonla denenmedi).
 
 ## Özet
 
@@ -95,6 +95,9 @@ Her aşama ayrı PR'dır. Büyüklükler birbirine göredir.
 
 - Sırayla: Bugün ve Plan, Ödevler (kamerayla teslim dahil), Denemeler (sonuç girme dahil), hedefler ve seanslar.
 - **Bitti sayılır:** Öğrenci web'e girmeden gününü görür, görevini tamamlar, ödevini teslim eder ve deneme sonucunu girer; aynı veri web'de görünür.
+- **Yapılanlar (17.12.2026):** Bugün, Plan, Ödevler, Denemeler, Hedefim ve Seanslar. Son görülen bilgiler internetsiz de okunur, değişiklik için internet gerekir.
+- **Web'de kalanlar:** plan oluşturma, hedef okul ya da bölüm seçme, derslere göre girilmiş deneme sonucunu düzenleme, ertelenen iş kararları.
+- **Kalan deneme:** gerçek telefon ve gerçek hesapla bir gün boyunca kullanım; aynı verinin web'de göründüğünün kontrolü.
 
 ### Aşama 4: Veli (orta)
 

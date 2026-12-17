@@ -6,13 +6,33 @@ import 'package:url_launcher/url_launcher.dart';
 import '../core/config.dart';
 import '../core/session.dart';
 import '../core/update.dart';
+import '../features/assignments/assignment_screen.dart';
+import '../features/assignments/assignments_screen.dart';
 import '../features/auth/auth_screens.dart';
+import '../features/exams/exam_form.dart';
+import '../features/exams/exams_screen.dart';
+import '../features/goal/goal_screen.dart';
 import '../features/home/coming_screen.dart';
 import '../features/me/me_screen.dart';
+import '../features/plan/plan_screen.dart';
+import '../features/plan/task_sheet.dart';
+import '../features/sessions/sessions_screen.dart';
+import '../features/today/today_screen.dart';
 import '../ui/widgets.dart';
 import 'shell.dart';
 
 const _guestPaths = {'/giris', '/sifremi-unuttum'};
+const _studentSubPaths = ['/odevler/', '/denemeler', '/hedef', '/seanslar'];
+
+bool _isStudentOnlyRoute(String path) => path == '/plan/gorev' || _studentSubPaths.any(path.startsWith);
+
+Widget _tabScreen(NavTab tab) => switch (tab.path) {
+      '/bugun' => const TodayScreen(),
+      '/plan' => const PlanScreen(),
+      '/odevler' => const AssignmentsScreen(),
+      '/ben' => const MeScreen(),
+      _ => ComingScreen(icon: tab.icon, title: tab.label),
+    };
 
 /// Where a user should be when opening [path]; null means stay.
 String? redirectFor(SessionState session, String path, {bool updateRequired = false}) {
@@ -26,8 +46,11 @@ String? redirectFor(SessionState session, String path, {bool updateRequired = fa
     case SessionStatus.signedOut:
       return _guestPaths.contains(path) ? null : '/giris';
     case SessionStatus.signedIn:
-      final tabs = tabsFor(session.account?.role);
-      return tabs.any((t) => t.path == path) ? null : tabs.first.path;
+      final role = session.account?.role;
+      final tabs = tabsFor(role);
+      if (tabs.any((t) => t.path == path)) return null;
+      if (role == UserRole.student && _isStudentOnlyRoute(path)) return null;
+      return tabs.first.path;
   }
 }
 
@@ -53,9 +76,25 @@ final routerProvider = Provider<GoRouter>((ref) {
             action: 'Mağazayı aç', onAction: () => launchUrl(Uri.parse(AppConfig.storeUrl), mode: LaunchMode.externalApplication))))),
         GoRoute(path: '/giris', builder: (_, _) => const SignInScreen()),
         GoRoute(path: '/sifremi-unuttum', builder: (_, _) => const ForgotPasswordScreen()),
+        GoRoute(
+          path: '/plan/gorev',
+          builder: (_, state) => TaskDetailScreen(
+            planId: state.uri.queryParameters['plan'] ?? '',
+            taskId: state.uri.queryParameters['task'] ?? '',
+          ),
+        ),
+        GoRoute(path: '/odevler/:id', builder: (_, state) => AssignmentScreen(id: state.pathParameters['id']!)),
+        GoRoute(path: '/denemeler', builder: (_, _) => const ExamsScreen()),
+        GoRoute(path: '/denemeler/yeni', builder: (_, _) => const ExamFormScreen()),
+        GoRoute(path: '/denemeler/:id', builder: (_, state) => ExamFormScreen(id: state.pathParameters['id'])),
+        GoRoute(path: '/hedef', builder: (_, _) => const GoalScreen()),
+        GoRoute(path: '/seanslar', builder: (_, _) => const SessionsScreen()),
         ShellRoute(builder: (_, state, child) => AppShell(path: state.uri.path, child: child), routes: [
-          for (final tab in allTabs) GoRoute(path: tab.path, pageBuilder: (_, state) => NoTransitionPage(key: state.pageKey,
-              child: tab.path == '/ben' ? const MeScreen() : ComingScreen(icon: tab.icon, title: tab.label))),
+          for (final tab in allTabs)
+            GoRoute(
+              path: tab.path,
+              pageBuilder: (_, state) => NoTransitionPage(key: state.pageKey, child: _tabScreen(tab)),
+            ),
         ]),
       ]);
   ref.onDispose(() { router.dispose(); changes.dispose(); });

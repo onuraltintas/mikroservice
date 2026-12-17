@@ -13,7 +13,8 @@ final updateRequiredProvider = FutureProvider<bool>((ref) async =>
 
 Future<bool> askUpdate(Api api, {required String version, required String platform}) async {
   try {
-    final r = await api.get('/api/notifications/push/apps/${AppConfig.appKey}/version', query: {'platform': platform, 'version': version});
+    final r = await api.get('/api/notifications/push/apps/${AppConfig.appKey}/version',
+        query: {'platform': platform, 'version': version}, auth: false);
     return r is Map && r['updateRequired'] == true;
   } catch (_) {
     return false;

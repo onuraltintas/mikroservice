@@ -61,6 +61,9 @@ ThemeData buildTheme(Brightness brightness) {
           labelTextStyle: WidgetStateProperty.resolveWith((s) => TextStyle(fontFamily: 'IBM Plex Sans', fontSize: 12, fontWeight: FontWeight.w600,
               color: s.contains(WidgetState.selected) ? c.brandText : c.text2))),
       navigationRailTheme: NavigationRailThemeData(backgroundColor: c.surface, indicatorColor: c.brandSoft),
+      // Honey is kept for "today" and "now"; a chosen chip uses the brand colour.
+      chipTheme: ChipThemeData(backgroundColor: c.surface, selectedColor: c.brandSoft, checkmarkColor: c.brandText, side: BorderSide(color: c.borderStrong), shape: shape,
+          labelStyle: TextStyle(fontFamily: 'IBM Plex Sans', fontSize: 14, fontWeight: FontWeight.w600, color: c.text)),
       dividerTheme: DividerThemeData(color: c.border, space: 1),
       snackBarTheme: SnackBarThemeData(behavior: SnackBarBehavior.floating, shape: shape));
 }
