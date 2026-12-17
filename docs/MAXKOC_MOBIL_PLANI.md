@@ -112,6 +112,10 @@ Her aşama ayrı PR'dır. Büyüklükler birbirine göredir.
 
 - Yazışma, dosya ekleme, bildirime dokununca ilgili ekranın açılması, okunmamış sayısı.
 - **Bitti sayılır:** Uygulama kapalıyken gelen bildirim doğru ekranı açar; çıkış yapan telefona bildirim gelmez.
+- **Yapılanlar (17.12.2026):** Yazışma listesi, yeni yazışma, mesaj ve dosya gönderme (mesaj başına 5 dosya, dosya başına 10 MB), eski mesajlar, okunmamış sayısı; Bildirimler listesi; telefon bildirimi (girişten sonra izin ve kayıt, dokununca ilgili ekran, çıkışta kaydın silinmesi).
+- Açık yazışma 20 saniyede bir yenilenir; bildirim gelirse hemen. Mesajlar telefona kaydedilmez, internetsiz görünmez.
+- **Eksik:** maxkoç için Firebase projesi henüz yok. Proje açılıp uygulama onun bilgileriyle derlenene kadar telefona bildirim gelmez; uygulamanın kalanı çalışır.
+- **Kalan deneme:** Firebase açıldıktan sonra gerçek telefonda, uygulama kapalıyken bildirim; gerçek öğretmen hesabıyla yazışma.
 
 ### Aşama 6: Deneme ve mağaza (orta)
 

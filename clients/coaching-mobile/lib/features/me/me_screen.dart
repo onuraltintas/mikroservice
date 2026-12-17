@@ -38,7 +38,8 @@ class MeScreen extends ConsumerWidget {
         for (final (path, label, icon) in [
           if (account.role == UserRole.student) ...const [('/denemeler', 'Denemeler', Icons.insights_outlined), ('/hedef', 'Hedefim', Icons.flag_outlined), ('/seanslar', 'Seanslar', Icons.event_outlined)]
           else const ('/ucretler', 'Ücretler', Icons.receipt_long_outlined),
-          const ('/bildirim-tercihleri', 'Bildirim tercihleri', Icons.notifications_outlined),
+          const ('/bildirimler', 'Bildirimler', Icons.notifications_outlined),
+          const ('/bildirim-tercihleri', 'Bildirim tercihleri', Icons.tune_rounded),
         ])
           ListTile(minTileHeight: 56, leading: Icon(icon, color: context.colors.brandText), title: Text(label),
               trailing: Icon(Icons.chevron_right_rounded, color: context.colors.text2), onTap: () => context.push(path)),

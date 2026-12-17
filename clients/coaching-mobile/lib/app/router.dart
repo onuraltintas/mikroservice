@@ -12,8 +12,10 @@ import '../features/auth/auth_screens.dart';
 import '../features/exams/exam_form.dart';
 import '../features/exams/exams_screen.dart';
 import '../features/goal/goal_screen.dart';
-import '../features/home/coming_screen.dart';
 import '../features/me/me_screen.dart';
+import '../features/messages/messages_screen.dart';
+import '../features/messages/thread_screen.dart';
+import '../features/notices/notices_screen.dart';
 import '../features/parent/announcements_screen.dart';
 import '../features/parent/child_screen.dart';
 import '../features/parent/children_screen.dart';
@@ -39,7 +41,8 @@ Widget _tabScreen(NavTab tab) => switch (tab.path) {
       '/cocuklarim' => const ChildrenScreen(),
       '/duyurular' => const AnnouncementsScreen(),
       '/ben' => const MeScreen(),
-      _ => ComingScreen(icon: tab.icon, title: tab.label),
+      '/mesajlar' => const MessagesScreen(),
+      _ => throw ArgumentError(tab.path),
     };
 
 /// Where a user should be when opening [path]; null means stay.
@@ -57,7 +60,7 @@ String? redirectFor(SessionState session, String path, {bool updateRequired = fa
       final role = session.account?.role;
       final tabs = tabsFor(role);
       if (tabs.any((t) => t.path == path)) return null;
-      if (path == '/bildirim-tercihleri') return null;
+      if (path == '/bildirim-tercihleri' || path == '/bildirimler' || path.startsWith('/mesajlar/')) return null;
       if (role == UserRole.student && _isStudentOnlyRoute(path)) return null;
       if (role == UserRole.parent && _parentSubPaths.any(path.startsWith)) return null;
       return tabs.first.path;
@@ -101,6 +104,8 @@ final routerProvider = Provider<GoRouter>((ref) {
         GoRoute(path: '/seanslar', builder: (_, _) => const SessionsScreen()),
         GoRoute(path: '/cocuklarim/:id', builder: (_, state) => ChildScreen(id: state.pathParameters['id']!)),
         GoRoute(path: '/ucretler', builder: (_, _) => const FeesScreen()),
+        GoRoute(path: '/mesajlar/:id', builder: (_, state) => ThreadScreen(id: state.pathParameters['id']!)),
+        GoRoute(path: '/bildirimler', builder: (_, _) => const NoticesScreen()),
         GoRoute(path: '/bildirim-tercihleri', builder: (_, _) => const PreferencesScreen()),
         ShellRoute(builder: (_, state, child) => AppShell(path: state.uri.path, child: child), routes: [
           for (final tab in allTabs)

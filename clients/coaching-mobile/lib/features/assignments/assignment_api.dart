@@ -121,10 +121,12 @@ class ReadyFile {
   }
 
   /// Throws an [ApiError] with the reason when the file cannot be sent.
-  factory ReadyFile.from(PickedWork work, int number) {
+  factory ReadyFile.from(PickedWork work, int number, {String prefix = 'odev'}) {
     final plain = work.name.split(RegExp(r'[\\/]')).last.trim();
     final dot = plain.lastIndexOf('.');
-    final base = dot > 0 ? plain.substring(0, dot) : plain;
+    // The photo picker names files itself (scaled_1000000032.png); the teacher gets a readable name instead.
+    final named = (dot > 0 ? plain.substring(0, dot) : plain).replaceFirst(RegExp('^scaled_'), '');
+    final base = RegExp(r'^(\d+|image_picker.*)$').hasMatch(named) ? '' : named;
     var ext = dot > 0 ? plain.substring(dot + 1).toLowerCase() : '';
     final image = _imageExtension(work.bytes);
     if (image != null && _types[ext] != _types[image]) ext = image;
@@ -134,7 +136,7 @@ class ReadyFile {
     }
     if (work.bytes.isEmpty) throw ApiError('“$plain” boş görünüyor. Başka bir dosya seç.');
     if (work.bytes.length > maxFileBytes) throw ApiError('“$plain” 10 MB’tan büyük. Daha küçük bir dosya seç.');
-    final stem = work.fromCamera || base.isEmpty ? 'odev-$number' : (base.length > 120 ? base.substring(0, 120) : base);
+    final stem = work.fromCamera || base.isEmpty ? '$prefix-$number' : (base.length > 120 ? base.substring(0, 120) : base);
     return ReadyFile('$stem.$ext', type, work.bytes);
   }
 }

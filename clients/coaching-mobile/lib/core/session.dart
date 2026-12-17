@@ -114,6 +114,9 @@ class SessionController extends StateNotifier<SessionState> {
   final Future<void> Function()? _onForget;
   final AccountStore _store;
 
+  /// Runs while the session is still open, e.g. to stop this phone's notices.
+  Future<void> Function()? beforeSignOut;
+
   /// Removal of the last user's data; the next sign-in waits for it.
   Future<void> _cleaning = Future.value();
   static const _accountKey = 'account';
@@ -202,6 +205,12 @@ class SessionController extends StateNotifier<SessionState> {
   }
 
   Future<void> _revokeAndForget() async {
+    // Without this step the token goes at once, so a renewal under way cannot bring the user back.
+    if (beforeSignOut case final run?) {
+      try {
+        await run();
+      } catch (_) {}
+    }
     await api.signOut();
     await _deleteAccount();
   }
