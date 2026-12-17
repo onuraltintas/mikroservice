@@ -123,6 +123,8 @@ Her aşama ayrı PR'dır. Büyüklükler birbirine göredir.
 - Erişilebilirlik, büyük yazı, küçük ekran ve yavaş internet kontrolü.
 - Mağaza metinleri, ekran görüntüleri, gizlilik formları, inceleme için deneme hesabı.
 - **Bitti sayılır:** Denemede veri kaybı ve giriş hatası kalmaz; iki mağaza da onay verir.
+- **Hazırlanan (17.12.2026):** Mağaza metinleri, görseller, veri güvenliği taslağı ve sıradaki adımlar: [MAXKOC_MAGAZA.md](MAXKOC_MAGAZA.md). Ben ekranına gizlilik metinleri ve hesap silme yolu eklendi.
+- **Bekleyen:** mağaza ve Firebase hesapları, yayın anahtarı, gerçek telefonda kapalı deneme, iPhone derlemesi.
 
 ### Sonraki sürüm
 
