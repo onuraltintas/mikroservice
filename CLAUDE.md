@@ -7,7 +7,7 @@
   - `site-management-service` (Site Takip), `site-service`
 - **Frontend & Mobil (`clients/`):**
   - Angular web uygulamaları: `admin-panel`, `course-management`, `site-management`, `speed-reading`, `shared`
-  - Mobil (Flutter): `site-management-mobile`
+  - Mobil (Flutter): `site-management-mobile`, `coaching-mobile` (maxkoç öğrenci ve veli)
 - **Testler (`tests/`):** `Unit`, `Integration`, `E2E`, `Shared.IntegrationTests`
 - **Referans dokümanlar:** `PROJECT_STRUCTURE.md`, `ENV_CONFIG.md`, `IMPLEMENTATION_PLAN.md`
 
