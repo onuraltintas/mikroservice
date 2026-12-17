@@ -14,8 +14,13 @@ import '../features/exams/exams_screen.dart';
 import '../features/goal/goal_screen.dart';
 import '../features/home/coming_screen.dart';
 import '../features/me/me_screen.dart';
+import '../features/parent/announcements_screen.dart';
+import '../features/parent/child_screen.dart';
+import '../features/parent/children_screen.dart';
+import '../features/parent/fees_screen.dart';
 import '../features/plan/plan_screen.dart';
 import '../features/plan/task_sheet.dart';
+import '../features/preferences/preferences_screen.dart';
 import '../features/sessions/sessions_screen.dart';
 import '../features/today/today_screen.dart';
 import '../ui/widgets.dart';
@@ -23,6 +28,7 @@ import 'shell.dart';
 
 const _guestPaths = {'/giris', '/sifremi-unuttum'};
 const _studentSubPaths = ['/odevler/', '/denemeler', '/hedef', '/seanslar'];
+const _parentSubPaths = ['/cocuklarim/', '/ucretler'];
 
 bool _isStudentOnlyRoute(String path) => path == '/plan/gorev' || _studentSubPaths.any(path.startsWith);
 
@@ -30,6 +36,8 @@ Widget _tabScreen(NavTab tab) => switch (tab.path) {
       '/bugun' => const TodayScreen(),
       '/plan' => const PlanScreen(),
       '/odevler' => const AssignmentsScreen(),
+      '/cocuklarim' => const ChildrenScreen(),
+      '/duyurular' => const AnnouncementsScreen(),
       '/ben' => const MeScreen(),
       _ => ComingScreen(icon: tab.icon, title: tab.label),
     };
@@ -49,7 +57,9 @@ String? redirectFor(SessionState session, String path, {bool updateRequired = fa
       final role = session.account?.role;
       final tabs = tabsFor(role);
       if (tabs.any((t) => t.path == path)) return null;
+      if (path == '/bildirim-tercihleri') return null;
       if (role == UserRole.student && _isStudentOnlyRoute(path)) return null;
+      if (role == UserRole.parent && _parentSubPaths.any(path.startsWith)) return null;
       return tabs.first.path;
   }
 }
@@ -89,6 +99,9 @@ final routerProvider = Provider<GoRouter>((ref) {
         GoRoute(path: '/denemeler/:id', builder: (_, state) => ExamFormScreen(id: state.pathParameters['id'])),
         GoRoute(path: '/hedef', builder: (_, _) => const GoalScreen()),
         GoRoute(path: '/seanslar', builder: (_, _) => const SessionsScreen()),
+        GoRoute(path: '/cocuklarim/:id', builder: (_, state) => ChildScreen(id: state.pathParameters['id']!)),
+        GoRoute(path: '/ucretler', builder: (_, _) => const FeesScreen()),
+        GoRoute(path: '/bildirim-tercihleri', builder: (_, _) => const PreferencesScreen()),
         ShellRoute(builder: (_, state, child) => AppShell(path: state.uri.path, child: child), routes: [
           for (final tab in allTabs)
             GoRoute(

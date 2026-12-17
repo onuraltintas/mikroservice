@@ -26,9 +26,9 @@ enum WorkState { cancelled, graded, submitted, closed, overdue, open }
 
 @immutable
 class AssignmentItem {
-  const AssignmentItem({required this.id, required this.title, this.subject, required this.dueDate, required this.state, required this.stateLabel, this.score, this.maxScore});
+  const AssignmentItem({required this.id, required this.title, this.subject, required this.dueDate, required this.state, required this.stateLabel, this.score, this.maxScore, this.feedback});
   final String id, title, stateLabel;
-  final String? subject;
+  final String? subject, feedback;
   final DateTime dueDate;
   final WorkState state;
   final double? score, maxScore;
@@ -39,7 +39,7 @@ class AssignmentItem {
     final (state, label) = workStateOf(assignmentStatus: '${j['assignmentStatus'] ?? 'Active'}', status: status,
         submitted: status == 'Submitted' || j['submittedAt'] != null, dueDate: due);
     return AssignmentItem(id: '${j['id']}', title: '${j['title'] ?? ''}', subject: asText(j['subject']), dueDate: due, state: state, stateLabel: label,
-        score: asDouble(j['score']), maxScore: asDouble(j['maxScore']));
+        score: asDouble(j['score']), maxScore: asDouble(j['maxScore']), feedback: asText(j['teacherFeedback']));
   }
 }
 
