@@ -211,6 +211,25 @@ public sealed class CoachingInstitutionParentMessagingTests
         (await s.F.Db.Set<CoachingAnnouncement>().AnyAsync()).Should().BeTrue();
     }
 
+    [Fact]
+    public async Task AnAdminOfSeveralBranchesLearnsWhichBranchAConversationBelongsTo()
+    {
+        await using var w = await World.CreateAsync(); var s = w.S;
+        var conversation = await s.Messages.StartAsync(w.Parent, new(w.School, s.Student), default);
+        var other = Guid.NewGuid(); s.F.Accounts.Institutions.Add(other);
+        s.F.Accounts.Admins[s.Admin] = new(false, other) { Institutions = [new(other, "Diğer"), new(w.School, "Merkez")] };
+        (await s.Messages.BranchAsync(s.Admin, conversation.Id, default)).Should().Be(new CoachingConversationBranch(w.School, "Kurum yönetimi", false));
+        s.F.Accounts.Admins[s.Admin] = new(false, w.School);
+        (await s.Messages.BranchAsync(s.Admin, conversation.Id, default)).IsCurrent.Should().BeTrue();
+
+        var stranger = s.Person("InstitutionAdmin", "Diğer", "Yönetici"); s.F.Accounts.Admins[stranger] = new(false, other);
+        var platform = s.Person("SystemAdmin", "Site", "Yönetici"); s.F.Accounts.Admins[platform] = new(true, null);
+        await Assert.ThrowsAsync<KeyNotFoundException>(() => s.Messages.BranchAsync(stranger, conversation.Id, default));
+        await Assert.ThrowsAsync<KeyNotFoundException>(() => s.Messages.BranchAsync(platform, conversation.Id, default));
+        await Assert.ThrowsAsync<KeyNotFoundException>(() => s.Messages.BranchAsync(s.Admin, Guid.NewGuid(), default));
+        await Forbidden(() => s.Messages.BranchAsync(w.Parent, conversation.Id, default));
+    }
+
     // User decision 17.12.2026: the same text to several parents, each in their own conversation.
     [Fact]
     public async Task ATeacherWritesToSeveralParentsOnceEachInTheirOwnConversation()

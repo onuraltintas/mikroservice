@@ -19,6 +19,8 @@ namespace Coaching.Infrastructure.Management;
 /// <summary>The student's education is given for a parent only: a teacher or an institution chooses parents by grade.</summary>
 public sealed record CoachingMessageContact(Guid UserId, string Name, string Role, Guid StudentId, string StudentName, Guid? ConversationId,
     string? EducationStatus = null, int? GradeLevel = null);
+/// <summary>The branch a parent's conversation belongs to; IsCurrent: the admin works on it now.</summary>
+public sealed record CoachingConversationBranch(Guid InstitutionId, string Name, bool IsCurrent);
 public sealed record CoachingBulkRecipient(Guid ParentId, Guid StudentId);
 public sealed record CoachingBulkMessageSend(Guid Id, string? Body, IReadOnlyList<CoachingBulkRecipient>? Recipients);
 /// <summary>SkippedCount: chosen parents who can no longer be written to.</summary>
@@ -207,6 +209,17 @@ public sealed class CoachingMessagingService(CoachingDbContext db, ICoachingAcco
             await db.SaveChangesAsync(ct);
         }
         return await ThreadAsync(conversation, side, before, ct);
+    }
+
+    /// <summary>A notice may be about another branch of the admin: the page switches to that branch before it opens the conversation.</summary>
+    public async Task<CoachingConversationBranch> BranchAsync(Guid actor, Guid conversationId, CancellationToken ct)
+    {
+        var scope = await accounts.AuthorizeAdminAsync(actor, ct) ?? throw Forbidden();
+        var branch = await db.Set<CoachingConversation>().AsNoTracking()
+            .Where(x => x.Id == conversationId && x.Kind == CoachingConversationKind.InstitutionParent)
+            .Select(x => (Guid?)x.TeacherUserId).SingleOrDefaultAsync(ct);
+        if (branch is not { } id || !scope.Manages(id) || !await accounts.IsActiveInstitutionAsync(id, ct)) throw new KeyNotFoundException();
+        return new(id, (await InstitutionsAsync([id], ct))[id].Name, scope.InstitutionId == id);
     }
 
     public async Task<CoachingMessageView> SendAsync(Guid actor, Guid conversationId, CoachingMessageSend request, CancellationToken ct, Guid? institution = null)
