@@ -12,7 +12,8 @@ public sealed class CoachingConversationConfiguration : IEntityTypeConfiguration
         builder.ToTable("coaching_conversations", table =>
         {
             table.HasCheckConstraint("ck_coaching_conversation_kind",
-                "(\"Kind\" = 'TeacherStudent' AND \"CounterpartUserId\" = \"StudentUserId\") OR (\"Kind\" = 'TeacherParent' AND \"CounterpartUserId\" <> \"StudentUserId\")");
+                "(\"Kind\" = 'TeacherStudent' AND \"CounterpartUserId\" = \"StudentUserId\") OR (\"Kind\" = 'TeacherParent' AND \"CounterpartUserId\" <> \"StudentUserId\")"
+                + " OR (\"Kind\" = 'InstitutionParent' AND \"CounterpartUserId\" <> \"StudentUserId\" AND \"InstitutionId\" IS NOT NULL AND \"InstitutionId\" = \"TeacherUserId\")");
             table.HasCheckConstraint("ck_coaching_conversation_participants", "\"TeacherUserId\" <> \"CounterpartUserId\"");
         });
         builder.HasKey(x => x.Id);

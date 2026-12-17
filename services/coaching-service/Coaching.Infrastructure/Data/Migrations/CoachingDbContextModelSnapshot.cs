@@ -695,6 +695,74 @@ namespace Coaching.Infrastructure.Data.Migrations
                     b.ToTable("coaching_agreement_documents", "coaching");
                 });
 
+            modelBuilder.Entity("Coaching.Domain.Entities.CoachingAnnouncement", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedBy")
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("InstitutionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("RecipientCount")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("SentAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("SentByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SentAt");
+
+                    b.HasIndex("SentByUserId");
+
+                    b.HasIndex("InstitutionId", "SentAt");
+
+                    b.ToTable("coaching_announcements", "coaching");
+                });
+
+            modelBuilder.Entity("Coaching.Domain.Entities.CoachingAnnouncementRecipient", b =>
+                {
+                    b.Property<Guid>("AnnouncementId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ParentUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("ReadAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("AnnouncementId", "ParentUserId");
+
+                    b.HasIndex("ParentUserId");
+
+                    b.ToTable("coaching_announcement_recipients", "coaching");
+                });
+
             modelBuilder.Entity("Coaching.Domain.Entities.CoachingBankTransferRequest", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1226,7 +1294,7 @@ namespace Coaching.Infrastructure.Data.Migrations
 
                     b.ToTable("coaching_conversations", "coaching", t =>
                         {
-                            t.HasCheckConstraint("ck_coaching_conversation_kind", "(\"Kind\" = 'TeacherStudent' AND \"CounterpartUserId\" = \"StudentUserId\") OR (\"Kind\" = 'TeacherParent' AND \"CounterpartUserId\" <> \"StudentUserId\")");
+                            t.HasCheckConstraint("ck_coaching_conversation_kind", "(\"Kind\" = 'TeacherStudent' AND \"CounterpartUserId\" = \"StudentUserId\") OR (\"Kind\" = 'TeacherParent' AND \"CounterpartUserId\" <> \"StudentUserId\") OR (\"Kind\" = 'InstitutionParent' AND \"CounterpartUserId\" <> \"StudentUserId\" AND \"InstitutionId\" IS NOT NULL AND \"InstitutionId\" = \"TeacherUserId\")");
 
                             t.HasCheckConstraint("ck_coaching_conversation_participants", "\"TeacherUserId\" <> \"CounterpartUserId\"");
                         });
@@ -4597,6 +4665,15 @@ namespace Coaching.Infrastructure.Data.Migrations
                     b.Navigation("AgreementDocument");
                 });
 
+            modelBuilder.Entity("Coaching.Domain.Entities.CoachingAnnouncementRecipient", b =>
+                {
+                    b.HasOne("Coaching.Domain.Entities.CoachingAnnouncement", null)
+                        .WithMany()
+                        .HasForeignKey("AnnouncementId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Coaching.Domain.Entities.CoachingConversationAccess", b =>
                 {
                     b.HasOne("Coaching.Domain.Entities.CoachingConversation", null)
@@ -4718,7 +4795,6 @@ namespace Coaching.Infrastructure.Data.Migrations
 
             modelBuilder.Entity("Coaching.Domain.Entities.StudentLearningContext", b =>
                 {
-
                     b.HasOne("Coaching.Domain.Profiles.CoachingStudentProfile", null)
                         .WithMany()
                         .HasForeignKey("StudentUserId")
@@ -4747,7 +4823,6 @@ namespace Coaching.Infrastructure.Data.Migrations
 
             modelBuilder.Entity("Coaching.Domain.Entities.StudyPlanTask", b =>
                 {
-
                     b.HasOne("Coaching.Domain.Entities.StudyPlanRevision", null)
                         .WithMany()
                         .HasForeignKey("RevisionId", "StudentId")
@@ -4838,7 +4913,6 @@ namespace Coaching.Infrastructure.Data.Migrations
 
                     b.Navigation("TopicStates");
                 });
-
 #pragma warning restore 612, 618
         }
     }

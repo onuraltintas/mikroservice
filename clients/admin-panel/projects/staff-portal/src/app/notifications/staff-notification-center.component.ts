@@ -19,6 +19,8 @@ type NotificationFilter = 'all' | 'unread' | 'read';
 export class StaffNotificationCenterComponent implements OnChanges, OnInit {
   @Input({ required: true }) product: StaffProduct = 'coaching';
   @Input() canOpenCoachingAssignments = false;
+  /** The institution workspace is open: a parent's message can be opened there. */
+  @Input() canOpenInstitutionMessages = false;
   @Output() readonly openCoachingAssignment = new EventEmitter<string>();
   @Output() readonly openCoachingWeekly = new EventEmitter<WeeklyDestination>();
   @Output() readonly openCoachingMessage = new EventEmitter<string>();
@@ -30,7 +32,9 @@ export class StaffNotificationCenterComponent implements OnChanges, OnInit {
     else if (target.kind === 'profile') this.openCoachingInvitations.emit();
   }
   target(notification: StaffNotification) {
-    return this.product === 'coaching' && this.canOpenCoachingAssignments ? coachingNotificationTarget(notification, 'teacher') : null;
+    if (this.product !== 'coaching') return null;
+    return this.canOpenCoachingAssignments ? coachingNotificationTarget(notification, 'teacher')
+      : this.canOpenInstitutionMessages ? coachingNotificationTarget(notification, 'institution') : null;
   }
 
   private readonly service = inject(StaffNotificationsService);

@@ -21,7 +21,7 @@ const labels: Record<string, string> = {
   AssignmentCreated: 'Yeni ödev', AssignmentUpdated: 'Ödev güncellendi',
   AssignmentSubmitted: 'Ödev teslim edildi', AssignmentGraded: 'Ödev değerlendirildi',
   WeeklyReflectionSaved: 'Haftalık değerlendirme kaydedildi', WeeklyDecisionCreated: 'Yeni haftalık karar', WeeklyDecisionUpdated: 'Haftalık karar güncellendi',
-  CoachingMessage: 'Yeni mesaj', ParentWeeklySummary: 'Haftalık özet',
+  CoachingMessage: 'Yeni mesaj', CoachingInstitutionMessage: 'Veliden mesaj', ParentAnnouncement: 'Kurum duyurusu', ParentWeeklySummary: 'Haftalık özet',
   // Live test 13.11.2026: these were shown as their English codes.
   Invitation: 'Davet', GoalCreated: 'Yeni hedef', GoalUpdated: 'Hedef güncellendi', GoalCompleted: 'Hedef tamamlandı', Account: 'Hesap',
   SessionScheduled: 'Yeni koçluk seansı', SessionCancelled: 'Seans iptal edildi', SubscriptionExpiring: 'Abonelik bitiyor', SubscriptionExpired: 'Abonelik bitti',
@@ -33,8 +33,11 @@ export function coachingNotificationLabel(type: string): string {
 }
 
 // Older notifications may have no entity reference. Never guess a destination from their text.
-export function coachingNotificationTarget(notification: CoachingNotificationReference, role: 'student' | 'teacher'): CoachingNotificationTarget | null {
+export function coachingNotificationTarget(notification: CoachingNotificationReference, role: 'student' | 'teacher' | 'institution'): CoachingNotificationTarget | null {
   const id = notification.relatedEntityId;
+  // 17.12.2026: a parent's message opens in the institution's shared inbox; nothing else leads into that workspace.
+  if (role === 'institution')
+    return notification.type === 'CoachingInstitutionMessage' && validCoachingId(id) ? { kind: 'message', id, label: 'Mesajı aç' } : null;
   if (typeof notification.type === 'string' && (role === 'teacher' && notification.type === 'WeeklyReflectionSaved'
     || role === 'student' && ['WeeklyDecisionCreated','WeeklyDecisionUpdated'].includes(notification.type))) {
     const parts = id?.split(':') ?? []; const decision = parts[3] ?? null;

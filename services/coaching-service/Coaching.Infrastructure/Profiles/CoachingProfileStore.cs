@@ -623,6 +623,13 @@ public sealed partial class CoachingProfileStore(CoachingDbContext db, ICoaching
         return institutionId;
     }
 
+    /// <summary>Speaking for the institution (messages to parents, announcements): only its own admins, not a platform admin.</summary>
+    public async Task<Guid> RequireInstitutionManagerAsync(Guid actorUserId, Guid institutionId, CancellationToken ct)
+    {
+        await RequireInstitutionAdminAsync(actorUserId, institutionId, ct);
+        return await accounts.AuthorizeAdminAsync(actorUserId, ct) is { } scope && scope.Manages(institutionId) ? institutionId : throw Forbidden();
+    }
+
     internal async Task<CoachingAccount> RequireAccountAsync(Guid userId, string role, CancellationToken ct)
     {
         if (userId == Guid.Empty) throw Forbidden();

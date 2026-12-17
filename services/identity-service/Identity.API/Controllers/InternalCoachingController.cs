@@ -51,6 +51,14 @@ public sealed class InternalCoachingController : ControllerBase
         return Ok(new { isActive = institution is { IsActive: true }, name = institution?.Name });
     }
 
+    /// <summary>The admins of an institution who can open its Coaching workspace now (they are told about a parent's message).</summary>
+    [HttpGet("institutions/{institutionId:guid}/administrators")]
+    [AllowAnonymous]
+    [InternalServiceKey]
+    public async Task<IActionResult> InstitutionAdministrators(Guid institutionId,
+        [FromServices] Identity.Infrastructure.Services.CoachingInstitutionAdministrators administrators, CancellationToken ct) =>
+        Ok(new { userIds = await administrators.GetAsync(institutionId, ct) });
+
     private const int MaxStudentTargets = 100;
     private const int MaxReportPageSize = 100;
     private const int MaxReportPageNumber = 1000;

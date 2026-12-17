@@ -5,7 +5,7 @@ import { concatMap, from, lastValueFrom, toArray } from 'rxjs';
 import { coachingFeedback } from '../src/app/features/coaching-portal/coaching-feedback';
 import {
   COACHING_MESSAGE_FILE_TYPES, COACHING_MESSAGE_MAX_FILE_BYTES, COACHING_MESSAGE_MAX_FILES, COACHING_MESSAGE_MAX_LENGTH,
-  CoachingConversation, CoachingConversationThread, CoachingMessage, CoachingMessageContact, CoachingMessageFile, CoachingMessagesApi,
+  CoachingConversation, CoachingConversationThread, CoachingMessage, CoachingMessageContact, CoachingMessageFile, CoachingMessageRole, CoachingMessagesApi,
   coachingFileSize, coachingMessageRoleLabel, saveCoachingMessageFile
 } from './coaching-messages.api';
 
@@ -49,7 +49,7 @@ export function coachingMessageEntries(messages: CoachingMessage[]): CoachingMes
       @for (entry of entries(); track entry.key) {
         @if (entry.message; as message) {
           <li class="msg" [class.mine]="message.mine">
-            @if (!message.mine) { <span class="who">{{ message.senderName }}</span> }
+            @if (!message.mine || showSenders()) { <span class="who">{{ message.senderName }}</span> }
             @if (message.body) { <p>{{ message.body }}</p> }
             @for (file of message.attachments; track file.id) {
               <button type="button" class="file" (click)="download.emit(file)">{{ file.fileName }} <small>{{ size(file.sizeBytes) }}</small></button>
@@ -57,12 +57,14 @@ export function coachingMessageEntries(messages: CoachingMessage[]): CoachingMes
             <small class="meta"><time [attr.datetime]="message.sentAt">{{ clock(message.sentAt) }}</time>@if (message.mine) {, {{ message.readByOther ? 'Okundu' : 'Gönderildi' }}}</small>
           </li>
         } @else { <li class="day">{{ entry.day }}</li> }
-      } @empty { <li class="empty">Henüz mesaj yok. İlk mesajı sen yaz.</li> }
+      } @empty { <li class="empty">{{ showSenders() ? 'Henüz mesaj yok. İlk mesajı siz yazın.' : 'Henüz mesaj yok. İlk mesajı sen yaz.' }}</li> }
     </ol>`
 })
 export class CoachingMessageListComponent {
   readonly messages = input.required<CoachingMessage[]>();
   readonly download = output<CoachingMessageFile>();
+  /** Several admins write for an institution: their own side shows who wrote too. */
+  readonly showSenders = input(false);
   readonly entries = computed(() => coachingMessageEntries(this.messages()));
   readonly clock = (value: string) => clock.format(new Date(value));
   readonly size = coachingFileSize;
@@ -88,14 +90,14 @@ export class CoachingMessageListComponent {
         @if (picking()) {
           <form class="picker" (ngSubmit)="start()">
             @if (contacts().length) {
-              <label>{{ viewerRole === 'Teacher' ? 'Kime yazacaksınız?' : 'Kime yazacaksın?' }}
+              <label>{{ isStaff ? 'Kime yazacaksınız?' : 'Kime yazacaksın?' }}
                 <select name="contact" [(ngModel)]="contactKey" required>
-                  <option value="">{{ viewerRole === 'Teacher' ? 'Seçin' : 'Seç' }}</option>
+                  <option value="">{{ isStaff ? 'Seçin' : 'Seç' }}</option>
                   @for (contact of contacts(); track key(contact)) { <option [value]="key(contact)">{{ contactLabel(contact) }}</option> }
                 </select>
               </label>
               <button type="submit" class="primary" [disabled]="!contactKey || working()">Yazışmayı aç</button>
-            } @else if (!loading()) { <p>Yazabileceğin kimse yok. Mesajlaşma, öğretmen, öğrenci ve veli arasında bağlantı varken açılır.</p> }
+            } @else if (!loading()) { <p>{{ viewerRole === 'Institution' ? 'Yazabileceğiniz veli yok. Veli, öğrencinizin hesabına bağlanınca burada görünür.' : 'Yazabileceğin kimse yok. Mesajlaşma, öğretmen, öğrenci ve veli arasında bağlantı varken açılır.' }}</p> }
           </form>
         }
         @if (loading() && !conversations().length) { <p role="status" class="empty">Yazışmalar yükleniyor…</p> }
@@ -112,7 +114,7 @@ export class CoachingMessageListComponent {
                 @if (item.unreadCount) { <span class="badge" [attr.aria-label]="item.unreadCount + ' okunmamış mesaj'">{{ item.unreadCount }}</span> }
               </button>
             </li>
-          } @empty { @if (!loading()) { <li class="empty">{{ contacts().length ? 'Henüz yazışman yok. Yeni mesajla başla.' : 'Henüz yazışman yok.' }}</li> } }
+          } @empty { @if (!loading()) { <li class="empty">{{ viewerRole === 'Institution' ? 'Henüz yazışma yok. Yeni mesajla bir veliye yazabilirsiniz.' : contacts().length ? 'Henüz yazışman yok. Yeni mesajla başla.' : 'Henüz yazışman yok.' }}</li> } }
         </ul>
       </div>
 
@@ -127,11 +129,11 @@ export class CoachingMessageListComponent {
             <p class="note">Kurum yönetimi bu yazışmayı {{ time(current.lastInstitutionReviewAt) }} tarihinde inceledi.</p>
           }
           @if (current.hasOlder) { <button type="button" class="link" (click)="older()" [disabled]="working()">Daha eski mesajlar</button> }
-          <edu-coaching-message-list [messages]="current.messages" (download)="download($event)" />
+          <edu-coaching-message-list [messages]="current.messages" [showSenders]="viewerRole === 'Institution'" (download)="download($event)" />
           @if (current.conversation.canSend) {
             <form class="composer" (ngSubmit)="send()">
-              <label for="coaching-message-text" class="sr-only">Mesajın</label>
-              <textarea id="coaching-message-text" name="body" rows="2" placeholder="Mesajını yaz" [(ngModel)]="draft" [maxlength]="maxLength" [disabled]="working()"></textarea>
+              <label for="coaching-message-text" class="sr-only">{{ viewerRole === 'Institution' ? 'Mesajınız' : 'Mesajın' }}</label>
+              <textarea id="coaching-message-text" name="body" rows="2" [placeholder]="viewerRole === 'Institution' ? 'Mesajınızı yazın' : 'Mesajını yaz'" [(ngModel)]="draft" [maxlength]="maxLength" [disabled]="working()"></textarea>
               <div class="row">
                 <label class="attach">Dosya ekle
                   <input type="file" multiple [accept]="fileTypes" (change)="addFiles($event)" [disabled]="working() || files().length >= maxFiles">
@@ -148,7 +150,7 @@ export class CoachingMessageListComponent {
               }
             </form>
           } @else {
-            <p class="note">Bu yazışma kapandı, çünkü aranızdaki bağlantı sona erdi. Eski mesajları okuyabilirsin.</p>
+            <p class="note">Bu yazışma kapandı, çünkü aranızdaki bağlantı sona erdi. {{ viewerRole === 'Institution' ? 'Eski mesajları okuyabilirsiniz.' : 'Eski mesajları okuyabilirsin.' }}</p>
           }
         </div>
       }
@@ -157,7 +159,8 @@ export class CoachingMessageListComponent {
 export class CoachingMessagesComponent implements OnInit {
   @Input({ required: true }) apiUrl = '';
   /** Who is reading: shapes how contacts are named. */
-  @Input() viewerRole: 'Teacher' | 'Student' | 'Parent' = 'Student';
+  @Input() viewerRole: CoachingMessageRole = 'Student';
+  get isStaff() { return this.viewerRole === 'Teacher' || this.viewerRole === 'Institution'; }
   /** Milliseconds between refreshes while the page is visible; 0 turns refreshing off. */
   @Input() pollMs = 30_000;
   @Input() set selectedId(value: string | null | undefined) {
@@ -201,7 +204,7 @@ export class CoachingMessagesComponent implements OnInit {
   }
 
   async ngOnInit(): Promise<void> {
-    this.api = new CoachingMessagesApi(this.http, this.apiUrl);
+    this.api = new CoachingMessagesApi(this.http, this.apiUrl, this.viewerRole === 'Institution');
     this.loading.set(true);
     try {
       await this.loadConversations();
@@ -214,10 +217,11 @@ export class CoachingMessagesComponent implements OnInit {
   contactLabel(contact: CoachingMessageContact) {
     return contact.role === 'Parent' ? `${contact.name} (${contact.studentName} velisi)`
       : contact.role === 'Student' ? `${contact.name} (öğrenci)`
+      : contact.role === 'Institution' ? `${contact.name} (${contact.studentName}, kurum yönetimi)`
       : this.viewerRole === 'Parent' ? `${contact.name} (${contact.studentName} öğretmeni)` : `${contact.name} (öğretmen)`;
   }
   roleLine(item: CoachingConversation) {
-    return item.otherRole === 'Parent' ? `${item.studentName} velisi` : item.otherRole === 'Teacher' && item.kind === 'TeacherParent' ? `${item.studentName} öğretmeni` : coachingMessageRoleLabel(item.otherRole);
+    return item.otherRole === 'Parent' ? `${item.studentName} velisi` : item.otherRole === 'Institution' ? `${item.studentName}, kurum yönetimi` : item.otherRole === 'Teacher' && item.kind === 'TeacherParent' ? `${item.studentName} öğretmeni` : coachingMessageRoleLabel(item.otherRole);
   }
   canSend() { return !this.working() && (this.draft.trim().length > 0 || this.files().length > 0) && this.draft.length <= this.maxLength; }
 

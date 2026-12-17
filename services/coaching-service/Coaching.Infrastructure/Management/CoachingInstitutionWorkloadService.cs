@@ -42,7 +42,8 @@ public sealed class CoachingInstitutionWorkloadService(CoachingDbContext db, ICo
                 select new { assignment.TeacherId, link.StudentId, link.Status, assignment.DueDate })
             .ToListAsync(ct)).Where(x => linked.Contains((x.TeacherId, x.StudentId))).ToList();
         var unread = await db.Set<Coaching.Domain.Entities.CoachingConversation>().AsNoTracking()
-            .Where(x => x.InstitutionId == institutionId && x.MessageCount > 0 && (x.TeacherReadAt == null || x.LastMessageAt > x.TeacherReadAt))
+            .Where(x => x.InstitutionId == institutionId && x.Kind != Coaching.Domain.Entities.CoachingConversationKind.InstitutionParent
+                && x.MessageCount > 0 && (x.TeacherReadAt == null || x.LastMessageAt > x.TeacherReadAt))
             .GroupBy(x => x.TeacherUserId).Select(x => new { Teacher = x.Key, Count = x.Count() }).ToListAsync(ct);
         var until = now.AddDays(7);
         var sessions = await db.CoachingSessions.AsNoTracking()

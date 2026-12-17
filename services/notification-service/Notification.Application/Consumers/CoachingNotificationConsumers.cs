@@ -396,6 +396,32 @@ public sealed class CoachingMessageReceivedConsumer(ICoachingNotificationDispatc
     }
 }
 
+/// <summary>User decision 17.12.2026: a parent wrote to the institution; every admin of it hears about it.</summary>
+public sealed class CoachingInstitutionMessageReceivedConsumer(ICoachingNotificationDispatcher dispatcher, ICoachingInstitutionAdministrators administrators)
+    : IConsumer<CoachingInstitutionMessageReceivedEvent>
+{
+    public async Task Consume(ConsumeContext<CoachingInstitutionMessageReceivedEvent> context)
+    {
+        var message = context.Message;
+        var admins = await administrators.GetAsync(message.InstitutionId, context.CancellationToken);
+        var sender = string.IsNullOrWhiteSpace(message.SenderName) ? "Bir veli" : message.SenderName.Trim();
+        await dispatcher.SendAsync(message.NoticeId, admins, $"Veliden mesaj: {sender}",
+            message.HasAttachments ? $"{sender} kurumunuza dosya ekli bir mesaj gönderdi." : $"{sender} kurumunuza mesaj gönderdi.",
+            "CoachingInstitutionMessage", message.ConversationId.ToString(), context.CancellationToken);
+    }
+}
+
+/// <summary>User decision 17.12.2026: an institution's announcement to the parents of its students.</summary>
+public sealed class CoachingAnnouncementPublishedConsumer(ICoachingNotificationDispatcher dispatcher) : IConsumer<CoachingAnnouncementPublishedEvent>
+{
+    public Task Consume(ConsumeContext<CoachingAnnouncementPublishedEvent> context)
+    {
+        var message = context.Message;
+        return dispatcher.SendAsync(message.NoticeId, message.ParentUserIds, $"Duyuru: {message.Title.Trim()}",
+            $"{message.InstitutionName.Trim()}: {message.Excerpt.Trim()}", "ParentAnnouncement", message.AnnouncementId.ToString(), context.CancellationToken);
+    }
+}
+
 /// <summary>Roadmap O8: the inviter learns that the invitation was accepted and who joined.</summary>
 public sealed class InvitationAcceptedConsumer(ICoachingNotificationDispatcher dispatcher)
     : IConsumer<EduPlatform.Shared.Contracts.Events.Identity.InvitationAcceptedEvent>

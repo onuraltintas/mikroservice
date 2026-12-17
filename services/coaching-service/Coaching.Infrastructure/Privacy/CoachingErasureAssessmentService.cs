@@ -70,7 +70,8 @@ public sealed class CoachingErasureAssessmentService(
                 || x.StudentUserId == message.SubjectUserId, cancellationToken)
             + await context.Set<Coaching.Domain.Entities.CoachingMessage>().CountAsync(x => context.Set<Coaching.Domain.Entities.CoachingConversation>()
                 .Any(c => c.Id == x.ConversationId && (c.TeacherUserId == message.SubjectUserId || c.CounterpartUserId == message.SubjectUserId
-                    || c.StudentUserId == message.SubjectUserId)), cancellationToken);
+                    || c.StudentUserId == message.SubjectUserId)), cancellationToken)
+            + await context.Set<Coaching.Domain.Entities.CoachingAnnouncementRecipient>().CountAsync(x => x.ParentUserId == message.SubjectUserId, cancellationToken);
 
         var financeCount = await context.CoachingFeeAgreements.CountAsync(x => x.StudentId == message.SubjectUserId, cancellationToken)
             + await context.CoachingFeeInstallments.CountAsync(x => context.CoachingFeeAgreements.Any(fee => fee.Id == x.AgreementId && fee.StudentId == message.SubjectUserId), cancellationToken)

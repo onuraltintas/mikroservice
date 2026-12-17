@@ -20,7 +20,7 @@ namespace Coaching.API.Controllers;
 [Route("api/coaching/messages")]
 public sealed class CoachingMessagesController(CoachingMessagingService messages, ICurrentUserService actor) : ControllerBase
 {
-    private const long UploadLimit = AssignmentAttachmentPolicy.MaxFileSizeBytes + 65_536;
+    internal const long UploadLimit = AssignmentAttachmentPolicy.MaxFileSizeBytes + 65_536;
 
     [HttpGet("contacts")]
     public async Task<IActionResult> Contacts(CancellationToken ct) => Ok(await messages.ContactsAsync(UserId, ct));
@@ -51,14 +51,16 @@ public sealed class CoachingMessagesController(CoachingMessagingService messages
     [RequestSizeLimit(UploadLimit), EnableRateLimiting("study-planning-write")]
     public Task<IActionResult> Upload(Guid conversationId, [FromQuery] string fileName, CancellationToken ct) => Closed(async () =>
     {
-        var contentType = (Request.ContentType ?? string.Empty).Split(';', 2)[0].Trim();
-        if (string.IsNullOrWhiteSpace(contentType) || contentType == "application/octet-stream")
-        {
-            try { contentType = AssignmentAttachmentPolicy.ContentTypeForFileName(fileName ?? string.Empty); }
-            catch (ArgumentException) { contentType = "application/octet-stream"; } // the service rejects it with a readable message
-        }
-        return Ok(await messages.UploadAsync(UserId, conversationId, fileName ?? string.Empty, contentType, Request.Body, ct));
+        return Ok(await messages.UploadAsync(UserId, conversationId, fileName ?? string.Empty, ContentTypeOf(Request, fileName), Request.Body, ct));
     });
+
+    internal static string ContentTypeOf(HttpRequest request, string? fileName)
+    {
+        var contentType = (request.ContentType ?? string.Empty).Split(';', 2)[0].Trim();
+        if (!string.IsNullOrWhiteSpace(contentType) && contentType != "application/octet-stream") return contentType;
+        try { return AssignmentAttachmentPolicy.ContentTypeForFileName(fileName ?? string.Empty); }
+        catch (ArgumentException) { return "application/octet-stream"; } // the service rejects it with a readable message
+    }
 
     [HttpGet("conversations/{conversationId:guid}/attachments/{attachmentId:guid}")]
     public async Task<IActionResult> Download(Guid conversationId, Guid attachmentId, CancellationToken ct)
@@ -70,7 +72,7 @@ public sealed class CoachingMessagesController(CoachingMessagingService messages
 
     private Guid UserId => actor.UserId ?? throw new BusinessRuleException("Authorization.Forbidden", "Oturum açın.");
 
-    private static async Task<IActionResult> Closed(Func<Task<IActionResult>> action)
+    internal static async Task<IActionResult> Closed(Func<Task<IActionResult>> action)
     {
         try { return await action(); }
         catch (BusinessRuleException error) when (error.Code == "Messaging.Closed")
@@ -118,3 +120,100 @@ public sealed class CoachingInstitutionMessagesController(CoachingMessagingServi
 }
 
 public sealed record CoachingConversationReviewRequest(string? Reason);
+
+/// <summary>
+/// User decision 17.12.2026: the institution's shared inbox with the parents of its students. The same calls as
+/// <see cref="CoachingMessagesController"/>, answered for the institution of the admin.
+/// </summary>
+[Coaching.API.Security.CoachingProfileExceptionFilter]
+[ApiController]
+[ApiVersion(1.0)]
+[Authorize(Roles = "InstitutionAdmin,InstitutionOwner")]
+[MfaCategory(MfaOperationCategories.Institutions)]
+[Route("api/coaching/institution/parent-messages")]
+public sealed class CoachingInstitutionParentMessagesController(CoachingMessagingService messages, ICoachingAccountDirectory accounts,
+    ICurrentUserService actor) : ControllerBase
+{
+    [HttpGet("contacts")]
+    public async Task<IActionResult> Contacts(CancellationToken ct) => Ok(await messages.ContactsAsync(UserId, ct, await Institution(ct)));
+
+    [HttpGet("conversations")]
+    public async Task<IActionResult> List([FromQuery] int pageNumber = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default) =>
+        Ok(await messages.ListAsync(UserId, pageNumber, pageSize, ct, await Institution(ct)));
+
+    [HttpGet("unread-count")]
+    public async Task<IActionResult> UnreadCount(CancellationToken ct) => Ok(new { count = await messages.UnreadCountAsync(UserId, ct, await Institution(ct)) });
+
+    [HttpPost("conversations")]
+    [RequestSizeLimit(1_024), EnableRateLimiting("study-planning-write")]
+    public async Task<IActionResult> Start([FromBody] CoachingConversationStart request, CancellationToken ct) =>
+        Ok(await messages.StartAsync(UserId, request, ct, await Institution(ct)));
+
+    [HttpGet("conversations/{conversationId:guid}")]
+    public async Task<IActionResult> Get(Guid conversationId, [FromQuery] DateTime? before, CancellationToken ct) =>
+        Ok(await messages.GetAsync(UserId, conversationId, before?.ToUniversalTime(), ct, await Institution(ct)));
+
+    [HttpPost("conversations/{conversationId:guid}/messages")]
+    [RequestSizeLimit(32_768), EnableRateLimiting("study-planning-write")]
+    public Task<IActionResult> Send(Guid conversationId, [FromBody] CoachingMessageSend request, CancellationToken ct) =>
+        CoachingMessagesController.Closed(async () => Ok(await messages.SendAsync(UserId, conversationId, request, ct, await Institution(ct))));
+
+    [HttpPost("conversations/{conversationId:guid}/attachments")]
+    [RequestSizeLimit(CoachingMessagesController.UploadLimit), EnableRateLimiting("study-planning-write")]
+    public Task<IActionResult> Upload(Guid conversationId, [FromQuery] string fileName, CancellationToken ct) => CoachingMessagesController.Closed(async () =>
+        Ok(await messages.UploadAsync(UserId, conversationId, fileName ?? string.Empty, CoachingMessagesController.ContentTypeOf(Request, fileName), Request.Body, ct,
+            await Institution(ct))));
+
+    [HttpGet("conversations/{conversationId:guid}/attachments/{attachmentId:guid}")]
+    public async Task<IActionResult> Download(Guid conversationId, Guid attachmentId, CancellationToken ct)
+    {
+        var file = await messages.OpenAttachmentAsync(UserId, conversationId, attachmentId, ct, await Institution(ct));
+        Response.Headers["X-Content-Type-Options"] = "nosniff";
+        return File(file.Content, file.ContentType, file.FileName, enableRangeProcessing: true);
+    }
+
+    private Guid UserId => actor.UserId ?? throw new BusinessRuleException("Authorization.Forbidden", "Oturum açın.");
+    private async Task<Guid> Institution(CancellationToken ct) => (await accounts.AuthorizeAdminAsync(UserId, ct))?.InstitutionId
+        ?? throw new BusinessRuleException("Authorization.Forbidden", "Kurum yetkisi gereklidir.");
+}
+
+/// <summary>User decision 17.12.2026: the institution's announcements to the parents of its students.</summary>
+[Coaching.API.Security.CoachingProfileExceptionFilter]
+[ApiController]
+[ApiVersion(1.0)]
+[Authorize(Roles = "InstitutionAdmin,InstitutionOwner")]
+[MfaCategory(MfaOperationCategories.Institutions)]
+[Route("api/coaching/institution/announcements")]
+public sealed class CoachingInstitutionAnnouncementsController(CoachingAnnouncementService announcements, ICoachingAccountDirectory accounts,
+    ICurrentUserService actor) : ControllerBase
+{
+    [HttpGet]
+    public async Task<IActionResult> List([FromQuery] int pageNumber = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default) =>
+        Ok(await announcements.ListSentAsync(UserId, await Institution(ct), pageNumber, pageSize, ct));
+
+    /// <summary>How many parents an announcement would reach now.</summary>
+    [HttpGet("audience")]
+    public async Task<IActionResult> Audience(CancellationToken ct) => Ok(new { parentCount = await announcements.AudienceCountAsync(UserId, await Institution(ct), ct) });
+
+    [HttpPost]
+    [RequestSizeLimit(32_768), EnableRateLimiting("study-planning-write")]
+    public async Task<IActionResult> Publish([FromBody] CoachingAnnouncementPublish request, CancellationToken ct) =>
+        Ok(await announcements.PublishAsync(UserId, await Institution(ct), request, ct));
+
+    private Guid UserId => actor.UserId ?? throw new BusinessRuleException("Authorization.Forbidden", "Oturum açın.");
+    private async Task<Guid> Institution(CancellationToken ct) => (await accounts.AuthorizeAdminAsync(UserId, ct))?.InstitutionId
+        ?? throw new BusinessRuleException("Authorization.Forbidden", "Kurum yetkisi gereklidir.");
+}
+
+/// <summary>The announcements a parent received; reading the list marks them read.</summary>
+[Coaching.API.Security.CoachingProfileExceptionFilter]
+[ApiController]
+[ApiVersion(1.0)]
+[Authorize(Roles = "Parent")]
+[Route("api/coaching/parents/me/announcements")]
+public sealed class CoachingParentAnnouncementsController(CoachingAnnouncementService announcements, ICurrentUserService actor) : ControllerBase
+{
+    [HttpGet]
+    public async Task<IActionResult> List([FromQuery] int pageNumber = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default) =>
+        Ok(await announcements.ListReceivedAsync(actor.UserId ?? throw new BusinessRuleException("Authorization.Forbidden", "Oturum açın."), pageNumber, pageSize, ct));
+}

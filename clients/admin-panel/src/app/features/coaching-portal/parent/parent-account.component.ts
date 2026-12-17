@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { AccountErasureNoteComponent } from '../layout/account-erasure-note.component';
 import { StudentDataExportComponent } from '../pages/student-data-export.component';
 import { CoachingParentService, ParentAssignmentAlert, ParentWeeklyEmail } from './coaching-parent.service';
@@ -6,11 +7,13 @@ import { CoachingParentService, ParentAssignmentAlert, ParentWeeklyEmail } from 
 /**
  * V4 (01.11.2026): Bildirim tercihleri for a parent — the weekly summary e-mail on or off (notification category
  * ParentSummary). The in-app summary still lands on Bildirimler.
- * 17.12.2026: also the notices about the child's new, graded and overdue assignments, each in the app and by e-mail.
+ * 17.12.2026: also the notices about the child's new, graded and overdue assignments, each in the app and by e-mail,
+ * and the institution's announcements.
  */
 @Component({
   selector: 'app-parent-notification-settings',
   standalone: true,
+  imports: [NgTemplateOutlet],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `<div class="cs-account" aria-labelledby="parent-settings-title">
     <header>
@@ -30,27 +33,35 @@ import { CoachingParentService, ParentAssignmentAlert, ParentWeeklyEmail } from 
       } @else if (loading()) { <p class="cp-muted" role="status">Tercihin yükleniyor…</p> }
       @else if (!error()) { <p class="cp-muted">Bu tercih şu an değiştirilemiyor.</p> }
     </section>
-    @if (alerts().length || alertError()) {
+    @if (assignmentAlerts().length || alertError()) {
       <section aria-labelledby="parent-assignments-title" data-testid="assignment-alerts">
         <h2 id="parent-assignments-title">Ödev bildirimleri</h2>
         <p>Yalnızca Koçluk bilgilerini seninle paylaşan çocuğunun ödevleri için gönderilir.</p>
         @if (alertError()) { <p class="cp-alert" role="alert">{{ alertError() }}</p> }
         @if (alertSaved()) { <p class="cp-success" role="status">{{ alertSaved() }}</p> }
-        @for (alert of alerts(); track alert.category) {
-          <div role="group" [attr.aria-label]="alert.label">
-            <h3>{{ alert.label }}</h3>
-            <label class="cp-switch">
-              <input type="checkbox" role="switch" [checked]="alert.inApp" [disabled]="savingAlert()" (change)="toggleAlert(alert, 'inApp', $event)" [attr.data-testid]="'app-' + alert.category" />
-              <span class="cp-switch-text"><strong>Uygulamada</strong></span>
-            </label>
-            <label class="cp-switch">
-              <input type="checkbox" role="switch" [checked]="alert.email" [disabled]="savingAlert()" (change)="toggleAlert(alert, 'email', $event)" [attr.data-testid]="'email-' + alert.category" />
-              <span class="cp-switch-text"><strong>E-postayla</strong></span>
-            </label>
-          </div>
-        }
+        @for (alert of assignmentAlerts(); track alert.category) { <ng-container *ngTemplateOutlet="channels; context: { $implicit: alert }" /> }
       </section>
     }
+    @if (announcementAlerts().length) {
+      <section aria-labelledby="parent-announcement-title" data-testid="announcement-alerts">
+        <h2 id="parent-announcement-title">Kurumdan gelenler</h2>
+        <p>Bildirimi kapatsan da duyurular Mesajlar sayfasındaki “Kurum duyurularını gör” bağlantısında durur.</p>
+        @for (alert of announcementAlerts(); track alert.category) { <ng-container *ngTemplateOutlet="channels; context: { $implicit: alert }" /> }
+      </section>
+    }
+    <ng-template #channels let-alert>
+      <div role="group" [attr.aria-label]="alert.label">
+        <h3>{{ alert.label }}</h3>
+        <label class="cp-switch">
+          <input type="checkbox" role="switch" [checked]="alert.inApp" [disabled]="savingAlert()" (change)="toggleAlert(alert, 'inApp', $event)" [attr.data-testid]="'app-' + alert.category" />
+          <span class="cp-switch-text"><strong>Uygulamada</strong></span>
+        </label>
+        <label class="cp-switch">
+          <input type="checkbox" role="switch" [checked]="alert.email" [disabled]="savingAlert()" (change)="toggleAlert(alert, 'email', $event)" [attr.data-testid]="'email-' + alert.category" />
+          <span class="cp-switch-text"><strong>E-postayla</strong></span>
+        </label>
+      </div>
+    </ng-template>
   </div>`
 })
 export class ParentNotificationSettingsComponent implements OnInit {
@@ -62,6 +73,8 @@ export class ParentNotificationSettingsComponent implements OnInit {
   readonly saved = signal<string | null>(null);
 
   readonly alerts = signal<ParentAssignmentAlert[]>([]);
+  readonly assignmentAlerts = computed(() => this.alerts().filter(x => x.category !== 'ParentAnnouncement'));
+  readonly announcementAlerts = computed(() => this.alerts().filter(x => x.category === 'ParentAnnouncement'));
   readonly savingAlert = signal(false);
   readonly alertError = signal<string | null>(null);
   readonly alertSaved = signal<string | null>(null);
@@ -69,7 +82,7 @@ export class ParentNotificationSettingsComponent implements OnInit {
   ngOnInit(): void {
     this.service.getAssignmentAlerts().subscribe({
       next: alerts => this.alerts.set(alerts),
-      error: () => this.alertError.set('Ödev bildirimi tercihlerin yüklenemedi. Sayfayı yenileyip yeniden dene.')
+      error: () => this.alertError.set('Ödev ve duyuru bildirimi tercihlerin yüklenemedi. Sayfayı yenileyip yeniden dene.')
     });
     this.service.getWeeklyEmail().subscribe({
       next: choice => { this.choice.set(choice); this.loading.set(false); },

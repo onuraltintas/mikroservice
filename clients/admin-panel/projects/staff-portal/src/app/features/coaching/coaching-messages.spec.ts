@@ -4,7 +4,9 @@ import { TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
 import { COACHING_INSTITUTION_SECTIONS, COACHING_TEACHER_SECTIONS } from '../../navigation/staff-location.service';
 import { StaffNotificationCenterComponent } from '../../notifications/staff-notification-center.component';
+import { CoachingInstitutionAnnouncementsComponent } from './coaching-institution-announcements.component';
 import { CoachingInstitutionMessagesComponent } from './coaching-institution-messages.component';
+import { CoachingMessagesComponent } from '../../../../../../shared/coaching-messages.component';
 import { CoachingInstitutionWorkspaceComponent } from './coaching-institution-workspace.component';
 import { CoachingInstitutionService } from './coaching-institution.service';
 import { CoachingTeacherWorkspaceComponent } from './coaching-teacher-workspace.component';
@@ -34,6 +36,72 @@ describe('O3 staff messages', () => {
     TestBed.configureTestingModule({ providers: [{ provide: CoachingInstitutionService, useValue: {} }] });
     const workspace = TestBed.runInInjectionContext(() => new CoachingInstitutionWorkspaceComponent());
     expect(workspace.sectionGroups.flatMap(group => group.items).some(item => item.value === 'messages' && item.label === 'Yazışmalar')).toBe(true);
+  });
+
+  // User decision 17.12.2026: the institution's inbox with the parents, and announcements to all of them.
+  it('opens a parent\'s message from its notice in the institution workspace', async () => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), { provide: CoachingInstitutionService, useValue: {} }] });
+    const workspace = TestBed.runInInjectionContext(() => new CoachingInstitutionWorkspaceComponent());
+    const labels = workspace.sectionGroups.flatMap(group => group.items).map(item => item.label);
+    expect(labels).toEqual(expect.arrayContaining(['Veli mesajları', 'Duyurular']));
+    expect(COACHING_INSTITUTION_SECTIONS).toEqual(expect.arrayContaining(['parent-messages', 'announcements']));
+    expect(await workspace.openMessageFromNotification('c1')).toBe(true);
+    expect(workspace.activeSection()).toBe('parent-messages'); expect(workspace.parentConversationId()).toBe('c1');
+
+    const id = '11111111-1111-4111-8111-111111111111';
+    const target = (teacher: boolean, institution: boolean, type = 'CoachingInstitutionMessage') => StaffNotificationCenterComponent.prototype.target.call(
+      { product: 'coaching', canOpenCoachingAssignments: teacher, canOpenInstitutionMessages: institution } as unknown as StaffNotificationCenterComponent,
+      { type, relatedEntityId: id } as never);
+    expect(target(false, true)).toEqual({ kind: 'message', id, label: 'Mesajı aç' });
+    expect(target(true, false)).toBeNull();
+    expect(target(false, true, 'CoachingMessage')).toBeNull();
+  });
+
+  it('writes for the institution in its own inbox and names each admin', async () => {
+    TestBed.configureTestingModule({ imports: [CoachingMessagesComponent], providers: [provideHttpClient(), provideHttpClientTesting()] });
+    const fixture = TestBed.createComponent(CoachingMessagesComponent); const http = TestBed.inject(HttpTestingController);
+    fixture.componentRef.setInput('apiUrl', '/api'); fixture.componentRef.setInput('viewerRole', 'Institution'); fixture.componentRef.setInput('pollMs', 0);
+    fixture.detectChanges();
+    const item = { id: 'c1', kind: 'InstitutionParent', studentId: 's1', studentName: 'Ada Yılmaz', otherUserId: 'p1', otherName: 'Ayşe Yılmaz', otherRole: 'Parent',
+      lastMessageAt: '2026-12-17T09:00:00Z', lastMessagePreview: 'Merhaba', unreadCount: 0, canSend: true };
+    http.expectOne(r => r.url === '/api/coaching/institution/parent-messages/conversations').flush({ items: [item], totalCount: 1, pageNumber: 1, pageSize: 50 });
+    const opening = fixture.componentInstance.open('c1');
+    http.expectOne('/api/coaching/institution/parent-messages/conversations/c1').flush({ conversation: item, hasOlder: false, lastInstitutionReviewAt: null,
+      messages: [{ id: 'm1', senderUserId: 'a2', senderName: 'İkinci Yönetici', mine: true, body: 'Bekliyoruz.', sentAt: '2026-12-17T09:00:00Z', readByOther: false, attachments: [] }] });
+    await opening; fixture.detectChanges();
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('İkinci Yönetici'); expect(text).toContain('Ada Yılmaz velisi');
+  });
+
+  it('sends an announcement once, also when the answer was lost', async () => {
+    TestBed.configureTestingModule({ imports: [CoachingInstitutionAnnouncementsComponent], providers: [provideHttpClient(), provideHttpClientTesting()] });
+    const fixture = TestBed.createComponent(CoachingInstitutionAnnouncementsComponent); const http = TestBed.inject(HttpTestingController);
+    const component = fixture.componentInstance; const confirm = vi.fn(async () => true);
+    (component as unknown as { toaster: { confirm: typeof confirm } }).toaster = { confirm };
+    fixture.detectChanges();
+    const list = (items: unknown[]) => http.expectOne(r => r.method === 'GET' && r.url.endsWith('/coaching/institution/announcements')).flush({ items, totalCount: items.length, pageNumber: 1, pageSize: 20 });
+    list([]); http.expectOne(r => r.url.endsWith('/announcements/audience')).flush({ parentCount: 12 });
+    await vi.waitFor(() => expect(component.loading()).toBe(false));
+    expect(component.canPublish()).toBe(false); expect(await component.canLeavePage()).toBe(true);
+    component.title = ' Veli toplantısı '; component.body = 'Cuma 18.00';
+
+    const post = async () => { let request!: ReturnType<typeof http.expectOne>;
+      await vi.waitFor(() => { request = http.expectOne(r => r.method === 'POST' && r.url.endsWith('/coaching/institution/announcements')); }); return request; };
+    let publishing = component.publish(); const first = await post();
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('12 veliye'));
+    first.flush({}, { status: 502, statusText: 'Bad Gateway' }); await publishing;
+    expect(component.error()).toContain('doğrulanamadı'); expect(component.title).toContain('Veli toplantısı');
+
+    publishing = component.publish(); const second = await post();
+    expect(second.request.body).toEqual(first.request.body); expect(second.request.body.title).toBe('Veli toplantısı');
+    const sent = { id: second.request.body.id, title: 'Veli toplantısı', body: 'Cuma 18.00', sentAt: '2026-12-17T09:00:00Z', sentByName: 'Kurum Yönetici', recipientCount: 12, readCount: 3 };
+    second.flush(sent); await vi.waitFor(() => list([sent])); await publishing; fixture.detectChanges();
+    expect(component.title).toBe(''); const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Duyuru 12 veliye gönderildi.'); expect(text).toContain('12 veliden 3 kişi okudu');
+
+    confirm.mockResolvedValue(false); component.title = 'Başka'; component.body = 'Metin';
+    await component.publish(); http.expectNone(r => r.method === 'POST');
+    expect(await component.canLeavePage()).toBe(false);
   });
 
   it('lists conversations without their text and reads one only with a reason', async () => {

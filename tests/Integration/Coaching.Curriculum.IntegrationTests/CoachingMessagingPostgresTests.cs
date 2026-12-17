@@ -147,6 +147,79 @@ public sealed class CoachingMessagingPostgresTests
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
     }
 
+    // User decision 17.12.2026: the institution's inbox with the parents and its announcements, on the real constraints.
+    [CoachingPostgres.LocalPostgresFact]
+    public async Task TheInstitutionWritesToParentsAndAnnouncesOnPostgres()
+    {
+        await using var f = await CoachingPostgres.Pg.Create();
+        var root = Path.Combine(Path.GetTempPath(), "coaching-messages-pg-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var institution = Guid.NewGuid();
+            var accounts = new Accounts(institution);
+            var student = accounts.Add("Student", "Ada"); var parent = accounts.Add("Parent", "Ayşe");
+            var admin = accounts.Add("InstitutionAdmin", "Kurum"); var colleague = accounts.Add("InstitutionAdmin", "İkinci");
+            accounts.Representatives.Add((parent, student));
+            var parents = new Parents([new(parent, "Ayşe Test", student, "Ada Test", "Mother")]);
+            var store = new CoachingProfileStore(f.Db, accounts);
+            await store.ProvisionAsync(student, "Student", default, new DateOnly(2010, 5, 1));
+            f.Db.Add(CoachingInstitutionMembership.Create(institution, student, CoachingMemberRole.Student, admin));
+            await f.Db.SaveChangesAsync();
+            var clock = new Clock();
+            var storage = new LocalAssignmentAttachmentStorage(Options.Create(new AssignmentAttachmentOptions { RootPath = root }));
+            CoachingMessagingService Messages() => new(f.Db, accounts, parents, new CoachingProfileStore(f.Db, accounts), storage, new DevelopmentAttachmentScanner(), clock);
+            CoachingAnnouncementService Announcements() => new(f.Db, accounts, parents, new CoachingProfileStore(f.Db, accounts), clock);
+
+            Assert.Equal(parent, Assert.Single(await Messages().ContactsAsync(admin, default, institution)).UserId);
+            Assert.Equal(institution, Assert.Single(await Messages().ContactsAsync(parent, default)).UserId);
+            var conversation = await Messages().StartAsync(parent, new(institution, student), default);
+            await Messages().SendAsync(parent, conversation.Id, new("Merhaba", null), default);
+            clock.Advance(TimeSpan.FromMinutes(1));
+            f.Db.ChangeTracker.Clear();
+            Assert.Equal(1, await Messages().UnreadCountAsync(colleague, default, institution));
+            var item = Assert.Single((await Messages().ListAsync(admin, 1, 20, default, institution)).Items);
+            Assert.Equal(("InstitutionParent", 1, true), (item.Kind, item.UnreadCount, item.CanSend));
+            await Messages().GetAsync(admin, conversation.Id, null, default, institution);
+            clock.Advance(TimeSpan.FromMinutes(1));
+            await Messages().SendAsync(admin, conversation.Id, new("Buyurun", null), default, institution);
+            await Messages().SendAsync(colleague, conversation.Id, new("Ben de buradayım", null), default, institution);
+            f.Db.ChangeTracker.Clear();
+            Assert.Equal(2, Assert.Single((await Messages().ListAsync(parent, 1, 20, default)).Items).UnreadCount);
+            Assert.Equal(["Ayşe Test", "Kurum Test", "İkinci Test"], (await Messages().GetAsync(parent, conversation.Id, null, default)).Messages.Select(x => x.SenderName));
+            Assert.Empty((await Messages().ListInstitutionAsync(admin, institution, 1, 20, default)).Items);
+
+            // The constraint: the staff side of such a conversation is its institution.
+            var violated = await Assert.ThrowsAnyAsync<Exception>(() => f.Db.Database.ExecuteSqlInterpolatedAsync(
+                $"UPDATE coaching.coaching_conversations SET \"InstitutionId\" = {Guid.NewGuid()} WHERE \"Id\" = {conversation.Id}"));
+            Assert.Contains("ck_coaching_conversation_kind", violated.ToString());
+
+            var id = Guid.NewGuid();
+            Assert.Equal(1, (await Announcements().PublishAsync(admin, institution, new(id, "Toplantı", "Cuma 18.00"), default)).RecipientCount);
+            f.Db.ChangeTracker.Clear();
+            Assert.Equal(id, (await Announcements().PublishAsync(admin, institution, new(id, "Toplantı", "Cuma 18.00"), default)).Id);
+            Assert.True(Assert.Single((await Announcements().ListReceivedAsync(parent, 1, 20, default)).Items).IsNew);
+            f.Db.ChangeTracker.Clear();
+            Assert.Equal(1, Assert.Single((await Announcements().ListSentAsync(admin, institution, 1, 20, default)).Items).ReadCount);
+
+            foreach (var subject in new[] { admin, parent })
+            {
+                var requestId = Guid.NewGuid();
+                var request = new PersonalDataErasureExecutionRequestedV1(requestId, requestId, subject, DateTime.UtcNow, PersonalDataScope.Coaching);
+                await new CoachingErasureAssessmentService(f.Db, TimeProvider.System).AssessAsync(new(requestId, requestId, subject, request.AuthorizedAt, DryRun: true, request.Scope), default);
+                await new CoachingErasureExecutionService(f.Db, storage, TimeProvider.System).ExecuteAsync(request, default);
+                f.Db.ChangeTracker.Clear();
+                if (subject == admin)
+                    Assert.Equal([parent, institution, colleague], await f.Db.Set<CoachingMessage>().OrderBy(x => x.SentAt).Select(x => x.SenderUserId).ToListAsync());
+            }
+            Assert.False(await f.Db.Set<CoachingConversation>().AnyAsync());
+            Assert.False(await f.Db.Set<CoachingAnnouncementRecipient>().AnyAsync());
+
+            clock.Advance(TimeSpan.FromDays(CoachingMessagingService.RetentionDays + 1));
+            Assert.Equal(1, await Announcements().CleanupAsync(default));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
     private sealed class Clock : TimeProvider
     {
         private DateTimeOffset now = DateTimeOffset.UtcNow;

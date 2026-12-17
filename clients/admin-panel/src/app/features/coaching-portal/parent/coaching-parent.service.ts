@@ -135,7 +135,7 @@ export class CoachingParentService {
 export const PARENT_PAGE_SIZE = 10;
 const WEEKLY_SUMMARY = 'ParentSummary';
 function assignmentAlerts(rows: ParentAssignmentAlert[] | null | undefined): ParentAssignmentAlert[] {
-  return (rows ?? []).filter(x => x.category.startsWith('ParentAssignment'))
+  return (rows ?? []).filter(x => x.category.startsWith('ParentAssignment') || x.category === 'ParentAnnouncement')
     .map(x => ({ category: x.category, label: x.label, inApp: !!x.inApp, email: !!x.email }));
 }
 function unwrap<T>(response: unknown): T {

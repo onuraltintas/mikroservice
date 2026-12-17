@@ -2,16 +2,22 @@ using EduPlatform.Shared.Kernel.Primitives;
 
 namespace Coaching.Domain.Entities;
 
-/// <summary>Roadmap O3: who the teacher writes with — the student, or a parent about the student.</summary>
+/// <summary>
+/// Roadmap O3: who the teacher writes with — the student, or a parent about the student. InstitutionParent (user decision
+/// 17.12.2026): the institution's management writes with a parent.
+/// </summary>
 public enum CoachingConversationKind
 {
     TeacherStudent = 1,
-    TeacherParent = 2
+    TeacherParent = 2,
+    InstitutionParent = 3
 }
 
 /// <summary>
 /// Roadmap O3: a one-to-one conversation between a teacher and a counterpart (the student, or a parent of the student).
 /// One conversation per teacher, counterpart and student. Read receipts are the last time each side opened it.
+/// In an InstitutionParent conversation the institution itself is the staff side: <see cref="TeacherUserId"/> holds the
+/// institution's id, every admin of the institution shares the inbox, and a message keeps the admin who wrote it.
 /// </summary>
 public sealed class CoachingConversation : Entity
 {
@@ -34,7 +40,8 @@ public sealed class CoachingConversation : Entity
         if (teacherUserId == Guid.Empty || studentUserId == Guid.Empty || counterpartUserId == Guid.Empty || institutionId == Guid.Empty
             || teacherUserId == counterpartUserId || teacherUserId == studentUserId
             || kind == CoachingConversationKind.TeacherStudent && counterpartUserId != studentUserId
-            || kind == CoachingConversationKind.TeacherParent && counterpartUserId == studentUserId
+            || kind != CoachingConversationKind.TeacherStudent && counterpartUserId == studentUserId
+            || kind == CoachingConversationKind.InstitutionParent && institutionId != teacherUserId
             || !Enum.IsDefined(kind) || now.Kind != DateTimeKind.Utc)
             throw new ArgumentException("Geçersiz yazışma tarafları.");
         return new() { TeacherUserId = teacherUserId, StudentUserId = studentUserId, CounterpartUserId = counterpartUserId,
@@ -55,11 +62,15 @@ public sealed class CoachingConversation : Entity
         else throw new InvalidOperationException("Not a participant.");
     }
 
+    /// <summary>The side a message was written from: the counterpart, or the staff side (an institution has several writers).</summary>
+    public Guid SideOf(Guid senderUserId) => senderUserId == CounterpartUserId ? CounterpartUserId : TeacherUserId;
+
     public void Record(CoachingMessage message, Guid? institutionId)
     {
-        if (message.ConversationId != Id || !IsParticipant(message.SenderUserId)) throw new InvalidOperationException("Message does not belong here.");
+        if (message.ConversationId != Id || Kind != CoachingConversationKind.InstitutionParent && !IsParticipant(message.SenderUserId))
+            throw new InvalidOperationException("Message does not belong here.");
         LastMessageAt = message.SentAt; MessageCount++; InstitutionId = institutionId;
-        MarkRead(message.SenderUserId, message.SentAt);
+        MarkRead(SideOf(message.SenderUserId), message.SentAt);
         UpdatedAt = message.SentAt;
     }
 }
@@ -83,6 +94,9 @@ public sealed class CoachingMessage : Entity
         if (conversationId == Guid.Empty || senderUserId == Guid.Empty || now.Kind != DateTimeKind.Utc) throw new ArgumentException("Geçersiz mesaj.");
         return new() { ConversationId = conversationId, SenderUserId = senderUserId, Body = text, SentAt = now, CreatedAt = now };
     }
+
+    /// <summary>The admin who wrote it was erased: the institution stays as the sender.</summary>
+    public void ReplaceSender(Guid institutionId) => SenderUserId = institutionId;
 }
 
 /// <summary>A file uploaded into a conversation. It stays unattached (MessageId null) until it is sent with a message.</summary>
@@ -113,6 +127,9 @@ public sealed class CoachingMessageAttachment : Entity
         if (MessageId.HasValue) throw new InvalidOperationException("The file was already sent.");
         MessageId = messageId;
     }
+
+    /// <summary>The admin who uploaded it was erased: the institution stays as the uploader.</summary>
+    public void ReplaceUploader(Guid institutionId) => UploaderUserId = institutionId;
 }
 
 /// <summary>A recorded institution review of a conversation: who, when and why. Both participants can see that it happened.</summary>

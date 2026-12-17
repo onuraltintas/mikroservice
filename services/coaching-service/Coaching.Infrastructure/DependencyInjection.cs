@@ -178,6 +178,7 @@ public static class DependencyInjection
         services.AddScoped<CoachingInstitutionSubscriptionService>();
         services.AddScoped<CoachingInstitutionExamService>();
         services.AddScoped<CoachingMessagingService>();
+        services.AddScoped<CoachingAnnouncementService>();
         services.AddScoped<CoachingScoreEstimateService>();
         services.AddScoped<Coaching.Infrastructure.StudyPlanning.CoachingStudentExamOverviewService>();
         services.AddScoped<CoachingCalendarSubscriptionService>();

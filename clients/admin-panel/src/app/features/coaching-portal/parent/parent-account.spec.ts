@@ -77,11 +77,14 @@ describe('ParentNotificationSettingsComponent', () => {
 
   it('turns an assignment notice on by e-mail, and puts the switch back when saving fails', () => {
     const weekly = { getWeeklyEmail: vi.fn(() => of(null)) };
+    const announcement = { category: 'ParentAnnouncement', label: 'Kurum duyuruları', inApp: true, email: false };
     const row = { category: 'ParentAssignmentOverdue', label: 'Çocuğumun geciken ödevleri', inApp: true, email: false };
     const setAssignmentAlert = vi.fn().mockReturnValueOnce(of([{ ...row, email: true }])).mockReturnValueOnce(throwError(() => ({ status: 500 })));
-    const fixture = setup({ ...weekly, getAssignmentAlerts: vi.fn(() => of([row])), setAssignmentAlert });
+    const fixture = setup({ ...weekly, getAssignmentAlerts: vi.fn(() => of([row, announcement])), setAssignmentAlert });
     const box = (id: string) => fixture.nativeElement.querySelector(`[data-testid="${id}-ParentAssignmentOverdue"]`) as HTMLInputElement;
     expect([box('app').checked, box('email').checked]).toEqual([true, false]);
+    expect(fixture.nativeElement.querySelector('[data-testid="announcement-alerts"] h3')?.textContent).toBe('Kurum duyuruları');
+    expect(fixture.nativeElement.querySelectorAll('[data-testid="assignment-alerts"] h3')).toHaveLength(1);
     box('email').click(); fixture.detectChanges();
     expect(setAssignmentAlert).toHaveBeenCalledWith({ ...row, email: true });
     expect(box('email').checked).toBe(true);
