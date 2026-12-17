@@ -1,6 +1,6 @@
 # maxkoç mobil uygulama planı
 
-Durum: ekran kapsamı ve Aşama 0 onaylandı (17.12.2026); Aşama 2 tamamlandı, Aşama 3'ün ekranları `clients/coaching-mobile` içinde hazır (gerçek sunucu ve telefonla denenmedi).
+Durum: ekran kapsamı ve Aşama 0 onaylandı (17.12.2026); Aşama 2 tamamlandı, Aşama 3 ve 4'ün ekranları `clients/coaching-mobile` içinde hazır (gerçek sunucu ve telefonla denenmedi).
 
 ## Özet
 
@@ -103,6 +103,10 @@ Her aşama ayrı PR'dır. Büyüklükler birbirine göredir.
 
 - Çocuklarım, haftanın özeti, duyurular, ücretler, bildirim tercihleri.
 - **Bitti sayılır:** İki çocuğu olan veli aralarında geçebilir; paylaşımı kapatılan çocuğun bilgisi görünmez.
+- **Yapılanlar (17.12.2026):** Çocuklarım, çocuğun haftası, haftalık planı, son haftaları, öğretmen değerlendirmesi ve ödevleri; Duyurular; Ücretler (yalnızca görüntüleme); Bildirim tercihleri (öğrencide de var).
+- Çocuğa ait bilgiler telefona kaydedilmez; bu yüzden internetsiz görünmez, paylaşım kapanınca telefonda kopya kalmaz.
+- **Web'de kalanlar:** veli kodu girme ve bağlantı kaldırma, çocuğun denemeleri, hedefi, kaynakları ve seans listesi, Hızlı Okuma ve maxöğren özetleri.
+- **Kalan deneme:** gerçek telefon ve iki çocuklu gerçek veli hesabı.
 
 ### Aşama 5: Mesajlar ve anlık bildirim (orta)
 

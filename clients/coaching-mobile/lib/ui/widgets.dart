@@ -122,6 +122,11 @@ class LoaderState<T> extends State<Loader<T>> {
     } catch (e) {
       if (!mounted) return;
       final error = e is ApiError ? e : const ApiError('Bir sorun oluştu. Tekrar dene.');
+      // The right to see it is gone: it leaves the screen too.
+      if (error.status == 403) {
+        setState(() { _loaded = false; _data = null; _error = error; });
+        return;
+      }
       // A failed refresh keeps what is already on the screen.
       if (_loaded) { toast(context, error.message); } else { setState(() => _error = error); }
     }
