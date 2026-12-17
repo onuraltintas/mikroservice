@@ -188,6 +188,17 @@ public sealed class CoachingMessagingPostgresTests
             Assert.Equal(["Ayşe Test", "Kurum Test", "İkinci Test"], (await Messages().GetAsync(parent, conversation.Id, null, default)).Messages.Select(x => x.SenderName));
             Assert.Empty((await Messages().ListInstitutionAsync(admin, institution, 1, 20, default)).Items);
 
+            // The same text to several parents: the ids come from the request, a repeat adds nothing, the grade is listed.
+            var contact = Assert.Single(await Messages().ContactsAsync(admin, default, institution));
+            Assert.NotNull(contact.EducationStatus);
+            var bulk = new CoachingBulkMessageSend(Guid.NewGuid(), "Toplu mesaj", [new(parent, student)]);
+            clock.Advance(TimeSpan.FromMinutes(1));
+            Assert.Equal(new CoachingBulkMessageResult(1, 0), await Messages().SendToParentsAsync(admin, bulk, default, institution));
+            Assert.Equal(new CoachingBulkMessageResult(1, 0), await Messages().SendToParentsAsync(admin, bulk, default, institution));
+            f.Db.ChangeTracker.Clear();
+            Assert.Equal(conversation.Id, (await f.Db.Set<CoachingMessage>().SingleAsync(x => x.Body == "Toplu mesaj")).ConversationId);
+            Assert.Equal(4, (await f.Db.Set<CoachingConversation>().AsNoTracking().SingleAsync()).MessageCount);
+
             // The constraint: the staff side of such a conversation is its institution.
             var violated = await Assert.ThrowsAnyAsync<Exception>(() => f.Db.Database.ExecuteSqlInterpolatedAsync(
                 $"UPDATE coaching.coaching_conversations SET \"InstitutionId\" = {Guid.NewGuid()} WHERE \"Id\" = {conversation.Id}"));
@@ -209,7 +220,7 @@ public sealed class CoachingMessagingPostgresTests
                 await new CoachingErasureExecutionService(f.Db, storage, TimeProvider.System).ExecuteAsync(request, default);
                 f.Db.ChangeTracker.Clear();
                 if (subject == admin)
-                    Assert.Equal([parent, institution, colleague], await f.Db.Set<CoachingMessage>().OrderBy(x => x.SentAt).Select(x => x.SenderUserId).ToListAsync());
+                    Assert.Equal([parent, institution, colleague, institution], await f.Db.Set<CoachingMessage>().OrderBy(x => x.SentAt).Select(x => x.SenderUserId).ToListAsync());
             }
             Assert.False(await f.Db.Set<CoachingConversation>().AnyAsync());
             Assert.False(await f.Db.Set<CoachingAnnouncementRecipient>().AnyAsync());

@@ -8,6 +8,7 @@ import {
   CoachingConversation, CoachingConversationThread, CoachingMessage, CoachingMessageContact, CoachingMessageFile, CoachingMessageRole, CoachingMessagesApi,
   coachingFileSize, coachingMessageRoleLabel, saveCoachingMessageFile
 } from './coaching-messages.api';
+import { CoachingBulkMessageComponent } from './coaching-bulk-message.component';
 
 const dateTime = new Intl.DateTimeFormat('tr-TR', { timeZone: 'Europe/Istanbul', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 export const coachingMessageTime = (value: string) => dateTime.format(new Date(value));
@@ -76,9 +77,10 @@ export class CoachingMessageListComponent {
  * an output so the page can keep it in the address.
  */
 @Component({
-  selector: 'edu-coaching-messages', standalone: true, imports: [FormsModule, CoachingMessageListComponent],
+  selector: 'edu-coaching-messages', standalone: true, imports: [FormsModule, CoachingMessageListComponent, CoachingBulkMessageComponent],
   styleUrl: './coaching-messages.component.scss',
   template: `
+    @if (bulk()) { <edu-coaching-bulk-message [api]="api" (closed)="closeBulk($event)" /> } @else {
     <section class="messages" [class.has-thread]="!!thread()" aria-labelledby="coaching-messages-title">
       <div class="inbox">
         <header>
@@ -86,6 +88,7 @@ export class CoachingMessageListComponent {
           @if (unreadMessages()) { <span class="unread-total">{{ unreadMessages() }} okunmamış</span> }
           <button type="button" class="primary" (click)="togglePicker()" [attr.aria-expanded]="picking()">Yeni mesaj</button>
         </header>
+        @if (isStaff) { <button type="button" class="link" data-testid="bulk-message" (click)="bulk.set(true)">Velilere toplu mesaj yaz</button> }
         @if (error()) { <p role="alert" class="error">{{ error() }}</p> }
         @if (picking()) {
           <form class="picker" (ngSubmit)="start()">
@@ -154,7 +157,7 @@ export class CoachingMessageListComponent {
           }
         </div>
       }
-    </section>`
+    </section> }`
 })
 export class CoachingMessagesComponent implements OnInit {
   @Input({ required: true }) apiUrl = '';
@@ -181,6 +184,8 @@ export class CoachingMessagesComponent implements OnInit {
   readonly loading = signal(false);
   readonly working = signal(false);
   readonly picking = signal(false);
+  /** 17.12.2026: staff write the same text to several parents. */
+  readonly bulk = signal(false);
   readonly error = signal<string | null>(null);
   readonly unread = computed(() => this.conversations().filter(x => x.unreadCount > 0).length);
   /** T5: the number of unread messages across all conversations, shown next to the inbox title. */
@@ -190,7 +195,7 @@ export class CoachingMessagesComponent implements OnInit {
 
   private readonly http = inject(HttpClient);
   private readonly destroy = inject(DestroyRef);
-  private api!: CoachingMessagesApi;
+  api!: CoachingMessagesApi;
   private requested: string | null = null;
   private ready = false;
 
@@ -249,6 +254,11 @@ export class CoachingMessagesComponent implements OnInit {
       this.unreadChange.emit(this.unread());
       if (announce) this.selectedIdChange.emit(id);
     });
+  }
+
+  async closeBulk(sent: boolean) {
+    this.bulk.set(false);
+    if (sent) { this.contacts.set([]); await this.refresh(); }
   }
 
   close() { this.thread.set(null); this.selectedIdChange.emit(null); }

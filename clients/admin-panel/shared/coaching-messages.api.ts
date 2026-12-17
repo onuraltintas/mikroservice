@@ -3,7 +3,9 @@ import { Observable } from 'rxjs';
 
 /** Roadmap O3: teacher–student and teacher–parent messages. */
 export type CoachingMessageRole = 'Teacher' | 'Student' | 'Parent' | 'Institution';
-export interface CoachingMessageContact { userId: string; name: string; role: CoachingMessageRole; studentId: string; studentName: string; conversationId: string | null }
+export interface CoachingMessageContact { userId: string; name: string; role: CoachingMessageRole; studentId: string; studentName: string; conversationId: string | null;
+  /** The student's education, given for parents only. */
+  educationStatus?: string | null; gradeLevel?: number | null }
 export interface CoachingConversation {
   id: string; kind: 'TeacherStudent' | 'TeacherParent' | 'InstitutionParent'; studentId: string; studentName: string; otherUserId: string; otherName: string;
   otherRole: CoachingMessageRole; lastMessageAt: string; lastMessagePreview: string | null; unreadCount: number; canSend: boolean;
@@ -22,6 +24,7 @@ export interface CoachingInstitutionConversationPage { items: CoachingInstitutio
 
 export const COACHING_MESSAGE_MAX_LENGTH = 4000;
 export const COACHING_MESSAGE_MAX_FILES = 5;
+export const COACHING_BULK_MAX_PARENTS = 500;
 export const COACHING_MESSAGE_MAX_FILE_BYTES = 10 * 1024 * 1024;
 export const COACHING_MESSAGE_FILE_TYPES = '.jpg,.jpeg,.png,.webp,.pdf,.doc,.docx,.md';
 
@@ -46,6 +49,10 @@ export class CoachingMessagesApi {
   }
   send(conversationId: string, body: string | null, attachmentIds: string[]) {
     return this.http.post<CoachingMessage>(`${this.url}/conversations/${encodeURIComponent(conversationId)}/messages`, { body, attachmentIds });
+  }
+  /** The same text to several parents, each in their own conversation; repeating it with the same id sends only what is missing. */
+  sendToParents(id: string, body: string, recipients: { parentId: string; studentId: string }[]) {
+    return this.http.post<{ sentCount: number; skippedCount: number }>(`${this.url}/bulk`, { id, body, recipients });
   }
   upload(conversationId: string, file: File): Observable<CoachingMessageFile> {
     return this.http.post<CoachingMessageFile>(`${this.url}/conversations/${encodeURIComponent(conversationId)}/attachments`, file, {

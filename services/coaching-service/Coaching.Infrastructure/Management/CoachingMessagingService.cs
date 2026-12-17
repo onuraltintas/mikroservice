@@ -16,7 +16,13 @@ using Microsoft.Extensions.Logging;
 
 namespace Coaching.Infrastructure.Management;
 
-public sealed record CoachingMessageContact(Guid UserId, string Name, string Role, Guid StudentId, string StudentName, Guid? ConversationId);
+/// <summary>The student's education is given for a parent only: a teacher or an institution chooses parents by grade.</summary>
+public sealed record CoachingMessageContact(Guid UserId, string Name, string Role, Guid StudentId, string StudentName, Guid? ConversationId,
+    string? EducationStatus = null, int? GradeLevel = null);
+public sealed record CoachingBulkRecipient(Guid ParentId, Guid StudentId);
+public sealed record CoachingBulkMessageSend(Guid Id, string? Body, IReadOnlyList<CoachingBulkRecipient>? Recipients);
+/// <summary>SkippedCount: chosen parents who can no longer be written to.</summary>
+public sealed record CoachingBulkMessageResult(int SentCount, int SkippedCount);
 public sealed record CoachingConversationStart(Guid OtherUserId, Guid StudentId);
 public sealed record CoachingConversationItem(Guid Id, string Kind, Guid StudentId, string StudentName, Guid OtherUserId, string OtherName,
     string OtherRole, DateTime LastMessageAt, string? LastMessagePreview, int UnreadCount, bool CanSend);
@@ -56,6 +62,8 @@ public sealed class CoachingMessagingService(CoachingDbContext db, ICoachingAcco
     public const int RetentionDays = 730;
     public const int MaxAttachmentsPerMessage = 5;
     public const int MaxPendingUploads = 10;
+    public const int MaxBulkRecipients = 500;
+    internal const int BulkBatch = 50;
     private const int PageLimit = 50;
     private const int ThreadPage = 50;
     private const string Teacher = "Teacher", Student = "Student", Parent = "Parent", Institution = "Institution";
@@ -100,12 +108,17 @@ public sealed class CoachingMessagingService(CoachingDbContext db, ICoachingAcco
         var conversations = await db.Set<CoachingConversation>().AsNoTracking()
             .Where(x => x.TeacherUserId == side || x.CounterpartUserId == side)
             .Select(x => new { x.Id, x.TeacherUserId, x.CounterpartUserId, x.StudentUserId }).ToListAsync(ct);
+        var parentStudents = pairs.Where(x => x.Role == Parent).Select(x => x.StudentId).Distinct().ToList();
+        var education = parentStudents.Count == 0 ? [] : await db.CoachingStudentProfiles.AsNoTracking().Where(x => parentStudents.Contains(x.UserId))
+            .Select(x => new { x.UserId, x.EducationStatus, x.GradeLevel }).ToDictionaryAsync(x => x.UserId, x => (Status: x.EducationStatus.ToString(), x.GradeLevel), ct);
         return pairs
             .Where(x => (x.Role == Institution || people.TryGetValue(x.UserId, out var person) && person.IsEligible(x.Role)) && people.ContainsKey(x.StudentId))
             .Select(x => new CoachingMessageContact(x.UserId, x.Role == Institution ? institutions[x.UserId].Name : Name(people[x.UserId]), x.Role,
                 x.StudentId, Name(people[x.StudentId]),
                 conversations.FirstOrDefault(c => c.StudentUserId == x.StudentId
-                    && (c.TeacherUserId == side && c.CounterpartUserId == x.UserId || c.CounterpartUserId == side && c.TeacherUserId == x.UserId))?.Id))
+                    && (c.TeacherUserId == side && c.CounterpartUserId == x.UserId || c.CounterpartUserId == side && c.TeacherUserId == x.UserId))?.Id,
+                x.Role == Parent && education.TryGetValue(x.StudentId, out var level) ? level.Status : null,
+                x.Role == Parent && education.TryGetValue(x.StudentId, out level) ? level.GradeLevel : null))
             .OrderBy(x => x.StudentName, StringComparer.Create(new("tr-TR"), true)).ThenBy(x => x.Role == Student ? 0 : 1)
             .ThenBy(x => x.Name, StringComparer.Create(new("tr-TR"), true))
             .ToArray();
@@ -205,9 +218,7 @@ public sealed class CoachingMessagingService(CoachingDbContext db, ICoachingAcco
             try { return await SendOnceAsync(actor, conversationId, request, institution, ct); }
             catch (DbUpdateConcurrencyException) when (attempt < 3)
             {
-                foreach (var entry in db.ChangeTracker.Entries().Where(x => x.Entity is CoachingMessage or CoachingConversation
-                    or CoachingMessageAttachment or MassTransit.EntityFrameworkCoreIntegration.OutboxMessage).ToArray())
-                    entry.State = EntityState.Detached;
+                DetachMessages();
             }
         }
     }
@@ -230,11 +241,7 @@ public sealed class CoachingMessagingService(CoachingDbContext db, ICoachingAcco
         var recipient = conversation.OtherParticipant(side);
         var recipientReadAt = conversation.ReadAtOf(recipient);
         var recipientHadUnread = conversation.MessageCount > 0 && (recipientReadAt is null || conversation.LastMessageAt > recipientReadAt);
-        // Messages of a conversation keep their order even when two arrive within the same microsecond.
-        // PostgreSQL keeps microseconds, so the comparison is made at that precision.
-        var sentAt = Now; sentAt = sentAt.AddTicks(-(sentAt.Ticks % 10));
-        if (conversation.MessageCount > 0 && sentAt <= conversation.LastMessageAt) sentAt = conversation.LastMessageAt.AddTicks(10);
-        var message = CoachingMessage.Create(conversation.Id, actor, request.Body, files.Count > 0, sentAt);
+        var message = CoachingMessage.Create(conversation.Id, actor, request.Body, files.Count > 0, NextSentAt(conversation));
         db.Add(message);
         conversation.Record(message, institutionId);
         foreach (var file in files.OrderBy(x => ids.IndexOf(x.Id))) file.AttachTo(message.Id);
@@ -249,6 +256,90 @@ public sealed class CoachingMessagingService(CoachingDbContext db, ICoachingAcco
         }
         await db.SaveChangesAsync(ct);
         return new(message.Id, actor, Name(account), true, message.Body, message.SentAt, false, files.Select(View).ToArray());
+    }
+
+    /// <summary>
+    /// User decision 17.12.2026: a teacher or an institution writes the same text to several parents. Every parent gets it in
+    /// their own conversation and sees no other recipient; a parent chosen for two children gets it once. The message ids come
+    /// from the request's id, so trying again sends only what is missing.
+    /// </summary>
+    public async Task<CoachingBulkMessageResult> SendToParentsAsync(Guid actor, CoachingBulkMessageSend request, CancellationToken ct, Guid? institution = null)
+    {
+        var (side, account) = await RequireSideAsync(actor, institution, ct);
+        if (institution is null && !account.IsEligible(Teacher)) throw Forbidden();
+        if (request.Id == Guid.Empty) throw new ArgumentException("Geçersiz mesaj.");
+        var chosen = (request.Recipients ?? []).Where(x => x is not null).DistinctBy(x => x.ParentId).ToList();
+        if (chosen.Count == 0) throw new ArgumentException("En az bir veli seçin.");
+        if (chosen.Count > MaxBulkRecipients) throw new ArgumentException($"Bir seferde en fazla {MaxBulkRecipients} veliye yazılabilir.");
+        // The text is checked before anything is written.
+        _ = CoachingMessage.Create(request.Id, actor, request.Body, false, Now);
+
+        var allowed = (await ContactsAsync(actor, ct, institution)).Where(x => x.Role == Parent).Select(x => (x.UserId, x.StudentId)).ToHashSet();
+        var targets = chosen.Where(x => allowed.Contains((x.ParentId, x.StudentId))).OrderBy(x => x.ParentId).ToList();
+        if (targets.Count == 0) throw new ArgumentException("Seçilen velilere şu an yazılamıyor. Listeyi yenileyip yeniden seçin.");
+        var students = targets.Select(x => x.StudentId).Distinct().ToList();
+        var links = institution is not null ? [] : (await ActiveLinks().Where(x => x.TeacherUserId == actor && students.Contains(x.StudentUserId))
+                .Select(x => new { x.StudentUserId, x.StartDate, x.InstitutionId }).ToListAsync(ct))
+            .GroupBy(x => x.StudentUserId).ToDictionary(x => x.Key, x => x.MaxBy(y => y.StartDate)!.InstitutionId);
+        var sender = institution is { } id ? (await InstitutionsAsync([id], ct))[id].Name : Name(account);
+        foreach (var batch in targets.Chunk(BulkBatch))
+            for (var attempt = 1; ; attempt++)
+            {
+                try { await SendBatchAsync(actor, side, request, batch, links, sender, institution, ct); break; }
+                catch (DbUpdateException) when (attempt < 3)
+                {
+                    // A parent wrote or opened the conversation at the same moment: the batch is made again from fresh data.
+                    DetachMessages();
+                }
+            }
+        return new(targets.Count, chosen.Count - targets.Count);
+    }
+
+    private async Task SendBatchAsync(Guid actor, Guid side, CoachingBulkMessageSend request, IReadOnlyList<CoachingBulkRecipient> batch,
+        IReadOnlyDictionary<Guid, Guid?> links, string sender, Guid? institution, CancellationToken ct)
+    {
+        var parentIds = batch.Select(x => x.ParentId).ToList();
+        var existing = (await db.Set<CoachingConversation>().Where(x => x.TeacherUserId == side && parentIds.Contains(x.CounterpartUserId)).ToListAsync(ct))
+            .ToDictionary(x => (x.CounterpartUserId, x.StudentUserId));
+        var ids = batch.ToDictionary(x => x.ParentId, x => BulkMessageId(request.Id, side, x.ParentId));
+        var messageIds = ids.Values.ToList();
+        var done = (await db.Set<CoachingMessage>().AsNoTracking().Where(x => messageIds.Contains(x.Id)).Select(x => x.Id).ToListAsync(ct)).ToHashSet();
+        foreach (var recipient in batch.Where(x => !done.Contains(ids[x.ParentId])))
+        {
+            var institutionId = institution ?? links.GetValueOrDefault(recipient.StudentId);
+            if (!existing.TryGetValue((recipient.ParentId, recipient.StudentId), out var conversation))
+            {
+                conversation = CoachingConversation.Create(side, recipient.StudentId, recipient.ParentId,
+                    institution is null ? CoachingConversationKind.TeacherParent : CoachingConversationKind.InstitutionParent, institutionId, Now);
+                db.Add(conversation);
+            }
+            var hadUnread = conversation.MessageCount > 0 && (conversation.CounterpartReadAt is null || conversation.LastMessageAt > conversation.CounterpartReadAt);
+            var message = CoachingMessage.Create(conversation.Id, actor, request.Body, false, NextSentAt(conversation), ids[recipient.ParentId]);
+            db.Add(message);
+            conversation.Record(message, institutionId);
+            if (!hadUnread && events is not null)
+                await events.PublishAsync(new CoachingMessageReceivedEvent(conversation.Id, recipient.ParentId, Parent, sender, false), ct);
+        }
+        await db.SaveChangesAsync(ct);
+        DetachMessages();
+    }
+
+    private static Guid BulkMessageId(Guid requestId, Guid side, Guid parent) =>
+        new(SHA256.HashData([.. requestId.ToByteArray(), .. side.ToByteArray(), .. parent.ToByteArray()]).AsSpan(0, 16));
+
+    private void DetachMessages()
+    {
+        foreach (var entry in db.ChangeTracker.Entries().Where(x => x.Entity is CoachingMessage or CoachingConversation
+            or CoachingMessageAttachment or MassTransit.EntityFrameworkCoreIntegration.OutboxMessage).ToArray())
+            entry.State = EntityState.Detached;
+    }
+
+    // Messages of a conversation keep their order even when two arrive within the same microsecond.
+    // PostgreSQL keeps microseconds, so the comparison is made at that precision.
+    private DateTime NextSentAt(CoachingConversation conversation)
+    {
+        var sentAt = Now; sentAt = sentAt.AddTicks(-(sentAt.Ticks % 10));
+        return conversation.MessageCount > 0 && sentAt <= conversation.LastMessageAt ? conversation.LastMessageAt.AddTicks(10) : sentAt;
     }
 
     public async Task<CoachingMessageAttachmentView> UploadAsync(Guid actor, Guid conversationId, string fileName, string contentType,

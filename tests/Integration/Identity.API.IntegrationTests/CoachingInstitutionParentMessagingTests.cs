@@ -211,6 +211,54 @@ public sealed class CoachingInstitutionParentMessagingTests
         (await s.F.Db.Set<CoachingAnnouncement>().AnyAsync()).Should().BeTrue();
     }
 
+    // User decision 17.12.2026: the same text to several parents, each in their own conversation.
+    [Fact]
+    public async Task ATeacherWritesToSeveralParentsOnceEachInTheirOwnConversation()
+    {
+        await using var w = await World.CreateAsync(); var s = w.S;
+        var father = s.Person("Parent", "Ali", "Yılmaz"); s.LinkParent(father, s.Student);
+        var sibling = s.Person("Student", "Can", "Yılmaz"); s.LinkParent(w.Parent, sibling);
+        s.F.Db.CoachingTeacherStudentAssignments.Add(CoachingTeacherStudentAssignment.Create(s.Teacher, sibling, w.School, null, s.Teacher));
+        await s.F.Db.SaveChangesAsync();
+        var stranger = s.Person("Parent", "Başka", "Veli"); s.LinkParent(stranger, s.Person("Student", "Yabancı", "Öğrenci"));
+        var earlier = await s.Messages.StartAsync(w.Parent, new(s.Teacher, s.Student), default);
+        await s.Messages.SendAsync(s.Teacher, earlier.Id, new("Eski mesaj", null), default);
+        s.Events.Messages.Clear();
+
+        var request = new CoachingBulkMessageSend(Guid.NewGuid(), " Cuma toplantımız var. ",
+            [new(w.Parent, s.Student), new(w.Parent, sibling), new(father, s.Student), new(stranger, s.Student)]);
+        (await s.Messages.SendToParentsAsync(s.Teacher, request, default)).Should().Be(new CoachingBulkMessageResult(2, 1));
+        (await s.Messages.SendToParentsAsync(s.Teacher, request, default)).Should().Be(new CoachingBulkMessageResult(2, 1), "a repeated request sends nothing new");
+
+        var sent = await s.F.Db.Set<CoachingMessage>().Where(x => x.Body == "Cuma toplantımız var.").ToListAsync();
+        sent.Should().HaveCount(2).And.Contain(x => x.ConversationId == earlier.Id);
+        s.Events.Messages.OfType<CoachingMessageReceivedEvent>().Should().ContainSingle("the other parent still has an unread message").Which.RecipientUserId.Should().Be(father);
+        var item = (await s.Messages.ListAsync(father, 1, 20, default)).Items.Single();
+        (item.Kind, item.OtherUserId, item.UnreadCount, item.CanSend).Should().Be(("TeacherParent", s.Teacher, 1, true));
+        (await s.Messages.ListAsync(w.Parent, 1, 20, default)).Items.Single().UnreadCount.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task TheInstitutionWritesToManyParentsAndTheListIsLimited()
+    {
+        await using var w = await World.CreateAsync(); var s = w.S;
+        for (var i = 0; i < CoachingMessagingService.BulkBatch; i++) s.LinkParent(s.Person("Parent", "Veli", i.ToString()), s.Student);
+        var all = (await s.Messages.ContactsAsync(s.Admin, default, w.School)).Select(x => new CoachingBulkRecipient(x.UserId, x.StudentId)).ToArray();
+        (await s.Messages.SendToParentsAsync(s.Admin, new(Guid.NewGuid(), "Merhaba", all), default, w.School)).SentCount.Should().Be(CoachingMessagingService.BulkBatch + 1);
+        (await s.F.Db.Set<CoachingConversation>().CountAsync(x => x.Kind == CoachingConversationKind.InstitutionParent && x.InstitutionId == w.School && x.MessageCount == 1)).Should().Be(all.Length);
+        s.Events.Messages.OfType<CoachingMessageReceivedEvent>().Should().HaveCount(all.Length).And.OnlyContain(x => x.SenderName == "Kurum yönetimi");
+
+        Task Send(Guid actor, string? body, CoachingBulkRecipient[] to, Guid? school = null) => s.Messages.SendToParentsAsync(actor, new(Guid.NewGuid(), body, to), default, school);
+        await Assert.ThrowsAsync<ArgumentException>(() => Send(s.Admin, " ", all, w.School));
+        await Assert.ThrowsAsync<ArgumentException>(() => Send(s.Admin, "Merhaba", [], w.School));
+        await Assert.ThrowsAsync<ArgumentException>(() => Send(s.Admin, "Merhaba", [new(s.Student, s.Student)], w.School));
+        await Assert.ThrowsAsync<ArgumentException>(() => Send(s.Admin, "Merhaba", Enumerable.Range(0, CoachingMessagingService.MaxBulkRecipients + 1)
+            .Select(_ => new CoachingBulkRecipient(Guid.NewGuid(), s.Student)).ToArray(), w.School));
+        await Forbidden(() => Send(w.Parent, "Merhaba", all));
+        await Forbidden(() => Send(s.Student, "Merhaba", all));
+        await Forbidden(() => Send(s.Teacher, "Merhaba", all, w.School));
+    }
+
     [Fact]
     public void TheInboxAndTheAnnouncementsAreForInstitutionAdmins()
     {
