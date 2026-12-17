@@ -6,8 +6,11 @@ import { Observable } from 'rxjs';
 export interface PushApp {
   key: string; name: string; enabled: boolean; projectId?: string | null; clientEmail?: string | null; privateKeySet: boolean;
   activeDevices: number; sentLast7Days: number; failedLast7Days: number; updatedAt?: string | null;
+  minimumAndroidVersion?: string | null; minimumIosVersion?: string | null;
 }
-export interface PushAppUpdate { name: string; enabled: boolean; serviceAccountJson?: string | null; projectId?: string | null; clientEmail?: string | null; privateKey?: string | null; }
+export interface PushAppUpdate { name: string; enabled: boolean; serviceAccountJson?: string | null; projectId?: string | null; clientEmail?: string | null; privateKey?: string | null;
+  /** Empty text removes the limit. */
+  minimumAndroidVersion?: string; minimumIosVersion?: string; }
 
 /** The platform SMS account (one OnAl Netgsm account). The password is never returned, only whether it is set. */
 export interface TextMessagingSettings {

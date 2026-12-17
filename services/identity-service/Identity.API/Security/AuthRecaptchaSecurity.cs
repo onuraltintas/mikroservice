@@ -264,9 +264,11 @@ public sealed class GoogleAuthRecaptchaVerifier(
 public sealed class AuthRecaptchaMiddleware(
     RequestDelegate next,
     IAuthRecaptchaVerifier verifier,
-    ILogger<AuthRecaptchaMiddleware> logger)
+    ILogger<AuthRecaptchaMiddleware> logger,
+    IAppCheckVerifier? appCheck = null)
 {
     public const string TokenHeaderName = "X-Auth-Recaptcha-Token";
+    public const string AppCheckHeaderName = "X-Firebase-AppCheck";
 
     public async Task InvokeAsync(HttpContext context)
     {
@@ -274,6 +276,30 @@ public sealed class AuthRecaptchaMiddleware(
         if (action is null)
         {
             await next(context);
+            return;
+        }
+
+        // The mobile app: a request that carries an App Check token is judged by that token alone.
+        var appToken = context.Request.Headers[AppCheckHeaderName].FirstOrDefault();
+        if (!string.IsNullOrWhiteSpace(appToken))
+        {
+            if (appCheck is not null && AppCheckRules.Covers(context.Request.Path)
+                && await appCheck.VerifyAsync(appToken, context.RequestAborted))
+            {
+                await next(context);
+                return;
+            }
+
+            logger.LogInformation("Rejected auth request because App Check verification failed for action {Action}.", action);
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            await context.Response.WriteAsJsonAsync(
+                new
+                {
+                    success = false,
+                    code = "Auth.AppCheckFailed",
+                    message = "Uygulama doğrulanamadı. Uygulamayı mağazadan güncelleyip tekrar dene."
+                },
+                context.RequestAborted);
             return;
         }
 

@@ -3,6 +3,7 @@ using EduPlatform.Shared.Contracts.Authorization;
 using EduPlatform.Shared.Security.Authorization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Notification.Domain.Entities;
 using Notification.Infrastructure.Services;
 
 namespace Notification.API.Controllers;
@@ -40,6 +41,12 @@ public sealed class PushController(PushOperations push) : ControllerBase
     [Authorize(Roles = "SystemAdmin")]
     [HasPermission(PlatformPermissions.Notifications.Templates)]
     public async Task<ActionResult<IReadOnlyList<PushAppView>>> AppsAsync(CancellationToken ct) => Ok(await push.AppsAsync(ct));
+
+    /// <summary>17.12.2026: asked by the app when it starts, before sign-in.</summary>
+    [HttpGet("apps/{key}/version")]
+    [AllowAnonymous]
+    public async Task<ActionResult<AppVersionView>> VersionAsync(string key, [FromQuery] PushPlatform platform, [FromQuery] string? version, CancellationToken ct) =>
+        Ok(await push.VersionAsync(key, platform, version, ct));
 
     [HttpPut("apps/{key}")]
     [Authorize(Roles = "SystemAdmin")]

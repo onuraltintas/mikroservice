@@ -40,6 +40,15 @@ describe('push apps page', () => {
     expect(host.querySelector<HTMLInputElement>('input[name=key]')?.value).toBe('site-takip');
   });
 
+  it('keeps and sends the minimum versions', async () => {
+    const { fixture, host } = await render([{ ...app, minimumAndroidVersion: '1.2.0' }]);
+    const save = vi.fn(() => of(app)); (TestBed.inject(NotificationChannelsService) as unknown as { savePushApp: unknown }).savePushApp = save;
+    button(host, 'Düzenle').click(); fixture.detectChanges(); await fixture.whenStable();
+    expect(host.querySelector<HTMLInputElement>('input[name=minAndroid]')!.value).toBe('1.2.0');
+    fixture.componentInstance.save();
+    expect(save).toHaveBeenCalledWith('site-takip', expect.objectContaining({ minimumAndroidVersion: '1.2.0', minimumIosVersion: '' }));
+  });
+
   it('never puts the saved private key in the form', async () => {
     const { fixture, host } = await render([app]);
     button(host, 'Düzenle').click();
