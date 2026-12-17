@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../app/theme.dart';
 import '../../core/prefs.dart';
@@ -32,6 +33,14 @@ class MeScreen extends ConsumerWidget {
         const SizedBox(height: 4),
         Text(account.role == UserRole.parent ? 'Veli hesabı' : 'Öğrenci hesabı', style: TextStyle(color: context.colors.text2)),
       ])),
+      if (account.role == UserRole.student) ...[
+        const SizedBox(height: 16),
+        Panel(padding: EdgeInsets.zero, child: Column(children: [
+          for (final (path, label, icon) in const [('/denemeler', 'Denemeler', Icons.insights_outlined), ('/hedef', 'Hedefim', Icons.flag_outlined), ('/seanslar', 'Seanslar', Icons.event_outlined)])
+            ListTile(minTileHeight: 56, leading: Icon(icon, color: context.colors.brandText), title: Text(label),
+                trailing: Icon(Icons.chevron_right_rounded, color: context.colors.text2), onTap: () => context.push(path)),
+        ])),
+      ],
       const SizedBox(height: 16),
       Panel(padding: const EdgeInsets.symmetric(vertical: 12), child: RadioGroup<ThemeMode>(
           groupValue: ref.watch(themeModeProvider),

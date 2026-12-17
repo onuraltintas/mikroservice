@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app/theme.dart';
 import '../core/api.dart';
+import '../core/dates.dart';
 
 class BrandMark extends StatelessWidget {
   const BrandMark({super.key, this.size = 56});
@@ -37,6 +38,27 @@ class ErrorNote extends StatelessWidget {
       ])));
 }
 
+/// Shown when displaying cached data because the server could not be reached.
+class OfflineNote extends StatelessWidget {
+  const OfflineNote(this.savedAt, {super.key});
+  final DateTime savedAt;
+  @override
+  Widget build(BuildContext context) {
+    final t = istanbul(savedAt);
+    final stamp = '${dayMonth(t)} ${clock(t.hour * 60 + t.minute)}${clockLocative(t.hour, t.minute)}';
+    return Semantics(liveRegion: true, container: true, child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(color: context.colors.muted, borderRadius: BorderRadius.circular(radiusControl),
+            border: Border.all(color: context.colors.border)),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Icon(Icons.cloud_off_rounded, size: 20, color: context.colors.text2),
+          const SizedBox(width: 10),
+          Expanded(child: Text('İnternet yok. $stamp kaydedilen bilgiler gösteriliyor.',
+              style: TextStyle(color: context.colors.text, fontWeight: FontWeight.w600))),
+        ])));
+  }
+}
+
 /// A whole screen or section that has nothing to list: what happened and what to do next.
 class StateMessage extends StatelessWidget {
   const StateMessage({super.key, required this.icon, required this.title, required this.text, this.action, this.onAction});
@@ -57,6 +79,16 @@ class StateMessage extends StatelessWidget {
       ]))));
 }
 
+/// A page opened above the tabs, with a back button.
+class SubPage extends StatelessWidget {
+  const SubPage({super.key, required this.title, required this.child});
+  final String title;
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => Scaffold(appBar: AppBar(title: Text(title)),
+      body: SafeArea(child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 720), child: child))));
+}
+
 /// Loads data for a screen and shows waiting, error (with a retry) and empty states. Pull down to refresh.
 /// [builder] returns a scrollable.
 class Loader<T> extends StatefulWidget {
@@ -66,10 +98,10 @@ class Loader<T> extends StatefulWidget {
   final bool Function(T data)? isEmpty;
   final Widget? empty;
   @override
-  State<Loader<T>> createState() => _LoaderState<T>();
+  LoaderState<T> createState() => LoaderState<T>();
 }
 
-class _LoaderState<T> extends State<Loader<T>> {
+class LoaderState<T> extends State<Loader<T>> {
   T? _data;
   ApiError? _error;
   bool _loaded = false;
@@ -79,6 +111,9 @@ class _LoaderState<T> extends State<Loader<T>> {
     super.initState();
     _load();
   }
+
+  /// Triggers a fresh load while preserving current content if already loaded.
+  Future<void> reload() => _load();
 
   Future<void> _load() async {
     try {

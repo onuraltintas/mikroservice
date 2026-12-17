@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'api.dart';
+import 'cache.dart';
+import 'secure_cookies.dart';
 
 enum UserRole { student, parent }
 
@@ -14,6 +16,21 @@ class Account {
   final String id, firstName, lastName, email;
   final UserRole? role;
   String get fullName => '$firstName $lastName'.trim();
+
+  Json toJson() => {'id': id, 'firstName': firstName, 'lastName': lastName, 'email': email, 'role': role?.name};
+
+  static Account? fromJson(Json j) {
+    final id = j['id'], roleName = j['role'];
+    if (id is! String || id.isEmpty || roleName is! String) return null;
+    final role = UserRole.values.where((r) => r.name == roleName).firstOrNull;
+    if (role == null) return null;
+    return Account(
+        id: id,
+        firstName: j['firstName'] is String ? j['firstName'] as String : '',
+        lastName: j['lastName'] is String ? j['lastName'] as String : '',
+        email: j['email'] is String ? j['email'] as String : '',
+        role: role);
+  }
 
   static Account? fromToken(String token) {
     try {
@@ -58,28 +75,67 @@ class NeedsCode extends SignInStep {
   final String challenge;
 }
 
+/// Minimal key-value storage for persisting the signed-in account for offline cold starts.
+abstract class AccountStore {
+  Future<String?> read(String key);
+  Future<void> write(String key, String value);
+  Future<void> delete(String key);
+}
+
+class _SecureAccountStore implements AccountStore {
+  const _SecureAccountStore();
+  @override
+  Future<String?> read(String key) => secureStorage.read(key: key);
+  @override
+  Future<void> write(String key, String value) => secureStorage.write(key: key, value: value);
+  @override
+  Future<void> delete(String key) => secureStorage.delete(key: key);
+}
+
 final apiProvider = Provider<Api>((ref) => throw UnimplementedError('overridden in main'));
-final sessionProvider = StateNotifierProvider<SessionController, SessionState>((ref) => SessionController(ref.read(apiProvider)));
+final sessionProvider = StateNotifierProvider<SessionController, SessionState>(
+    (ref) => SessionController(ref.read(apiProvider), onForget: () => ref.read(cacheProvider).clear()));
 
 class SessionController extends StateNotifier<SessionState> {
-  SessionController(this.api) : super(const SessionState(SessionStatus.starting)) {
+  SessionController(this.api, {Future<void> Function()? onForget, AccountStore? store})
+      : _onForget = onForget,
+        _store = store ?? const _SecureAccountStore(),
+        super(const SessionState(SessionStatus.starting)) {
     api.onRenewed = _apply;
-    api.onSessionEnded = (reason) => state = SessionState(SessionStatus.signedOut,
-        notice: _explained.contains(reason.code) ? reason.message : 'Oturumun sona erdi. Tekrar giriş yap.');
+    api.onSessionEnded = (reason) {
+      api.expectsSession = false;
+      _cleaning = Future.wait([_deleteAccount(), _clearCache()]);
+      state = SessionState(SessionStatus.signedOut,
+          notice: _explained.contains(reason.code) ? reason.message : 'Oturumun sona erdi. Tekrar giriş yap.');
+    };
   }
 
   final Api api;
+  final Future<void> Function()? _onForget;
+  final AccountStore _store;
+
+  /// Removal of the last user's data; the next sign-in waits for it.
+  Future<void> _cleaning = Future.value();
+  static const _accountKey = 'account';
   static const notForThisApp = 'Bu uygulama öğrenciler ve veliler için. Öğretmen ve kurum panelleri web sitesinden açılır.';
   static const _explained = {'Auth.NoRoleForProduct', 'Auth.ProductAccessDenied', 'Auth.UserInactive'};
 
-  /// On start the saved session is renewed; without internet it is kept and the user may try again.
+  /// On start the saved session is renewed; without internet a saved account opens offline mode, otherwise unreachable.
   Future<void> start() async {
     state = const SessionState(SessionStatus.starting);
     try {
       if (!await api.hasSession()) {
+        api.expectsSession = false;
+        await _deleteAccount();
         state = const SessionState(SessionStatus.signedOut);
       } else if (await api.renew() == Renewal.unreachable) {
-        state = const SessionState(SessionStatus.unreachable);
+        final saved = await _loadAccount();
+        if (saved?.role != null) {
+          api.expectsSession = true;
+          state = SessionState(SessionStatus.signedIn, account: saved);
+        } else {
+          state = const SessionState(SessionStatus.unreachable);
+        }
       }
     } catch (_) {
       state = const SessionState(SessionStatus.signedOut);
@@ -87,6 +143,7 @@ class SessionController extends StateNotifier<SessionState> {
   }
 
   Future<SignInStep> signIn(String email, String password) async {
+    await _cleaning;
     final r = await api.post(Api.loginPath, {'email': email.trim(), 'password': password, 'rememberMe': true}) as Json;
     if (r['requiresMfa'] == true) {
       final challenge = r['mfaChallengeToken'];
@@ -110,6 +167,8 @@ class SessionController extends StateNotifier<SessionState> {
       throw const ApiError(notForThisApp);
     }
     api.token = token as String;
+    api.expectsSession = true;
+    await _saveAccount(account);
     state = SessionState(SessionStatus.signedIn, account: account);
     return const SignedIn();
   }
@@ -117,9 +176,11 @@ class SessionController extends StateNotifier<SessionState> {
   void _apply(String token) {
     final account = Account.fromToken(token);
     if (account?.role == null) {
-      _endOnServer();
+      _cleaning = _endOnServer();
       state = const SessionState(SessionStatus.signedOut, notice: notForThisApp);
     } else {
+      api.expectsSession = true;
+      _saveAccount(account!);
       state = SessionState(SessionStatus.signedIn, account: account);
     }
   }
@@ -129,15 +190,48 @@ class SessionController extends StateNotifier<SessionState> {
   Future<void> resendVerification(String email) => api.post(Api.resendPath, {'email': email.trim(), 'product': 'coaching'});
 
   Future<void> signOut() async {
-    await _endOnServer();
+    await _revokeAndForget();
     state = const SessionState(SessionStatus.signedOut);
+    await (_cleaning = _clearCache());
   }
 
   /// The session is removed from the phone even when the server cannot be told.
   Future<void> _endOnServer() async {
+    await _revokeAndForget();
+    await _clearCache();
+  }
+
+  Future<void> _revokeAndForget() async {
+    await api.signOut();
+    await _deleteAccount();
+  }
+
+  Future<void> _saveAccount(Account account) async {
     try {
-      await api.post('/api/auth/revoke-token');
+      await _store.write(_accountKey, jsonEncode(account.toJson()));
     } catch (_) {}
-    await api.forget();
+  }
+
+  Future<Account?> _loadAccount() async {
+    try {
+      final raw = await _store.read(_accountKey);
+      if (raw == null || raw.isEmpty) return null;
+      final decoded = jsonDecode(raw);
+      return decoded is Map ? Account.fromJson(Map<String, dynamic>.from(decoded)) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _deleteAccount() async {
+    try {
+      await _store.delete(_accountKey);
+    } catch (_) {}
+  }
+
+  Future<void> _clearCache() async {
+    try {
+      await _onForget?.call();
+    } catch (_) {}
   }
 }
