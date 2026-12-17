@@ -51,6 +51,18 @@ describe('Notification preferences (roadmap O8)', () => {
     expect(fixture.componentInstance.items().find(x => x.category === 'Sessions')!.inApp).toBe(false);
     fixture.componentInstance.reset(); expect(fixture.componentInstance.dirty()).toBe(false);
   });
+  it('offers the phone choice only to a user who has the app', () => {
+    const { fixture, el } = setup();
+    expect(el('pref-push-Sessions')).toBeNull(); expect(el('all-on-push')).toBeNull();
+    const rows = [{ category: 'Sessions', label: 'Koçluk seansları', inApp: true, email: true, pushAvailable: true, push: true }];
+    const api = { list: vi.fn(() => of(rows)), save: vi.fn(() => of(rows)) };
+    const other = TestBed.createComponent(NotificationPreferencesComponent); other.componentRef.setInput('api', api); other.detectChanges();
+    const box = other.nativeElement.querySelector('[data-testid="pref-push-Sessions"]') as HTMLInputElement;
+    expect(box.checked).toBe(true); box.click(); other.detectChanges(); other.componentInstance.save();
+    expect(api.save).toHaveBeenCalledWith([{ category: 'Sessions', inApp: true, email: true, sms: false, whatsApp: false, push: false }]);
+    fixture.destroy();
+  });
+
   // F2 #31 (live test 06.11.2026): SMS and WhatsApp are not open yet, so they are not offered; their saved values are kept.
   it('does not offer SMS or WhatsApp, keeps locked e-mail on, and stores commercial consent (roadmap O9)', () => {
     const textRows = [

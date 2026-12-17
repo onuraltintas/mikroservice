@@ -501,6 +501,9 @@ namespace Notification.Infrastructure.Migrations
                     b.Property<bool>("InApp")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("Push")
+                        .HasColumnType("boolean");
+
                     b.Property<bool>("Sms")
                         .HasColumnType("boolean");
 
