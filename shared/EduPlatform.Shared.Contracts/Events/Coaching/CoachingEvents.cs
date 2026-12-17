@@ -270,3 +270,10 @@ public sealed record CoachingParentWeeklySpeedReadingSection(
 /// </summary>
 public sealed record CoachingMessageReceivedEvent(Guid ConversationId, Guid RecipientUserId, string RecipientRole, string SenderName,
     bool HasAttachments);
+
+/// <summary>A parent wrote to the institution. The notification service tells the institution's admins.</summary>
+public sealed record CoachingInstitutionMessageReceivedEvent(Guid NoticeId, Guid ConversationId, Guid InstitutionId, string SenderName, bool HasAttachments);
+
+/// <summary>An institution's announcement for these parents; a large audience is split over several messages (each its own NoticeId).</summary>
+public sealed record CoachingAnnouncementPublishedEvent(Guid NoticeId, Guid AnnouncementId, string InstitutionName, string Title, string Excerpt,
+    Guid[] ParentUserIds);

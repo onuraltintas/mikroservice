@@ -2,10 +2,10 @@ import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 
 /** Roadmap O3: teacher–student and teacher–parent messages. */
-export type CoachingMessageRole = 'Teacher' | 'Student' | 'Parent';
+export type CoachingMessageRole = 'Teacher' | 'Student' | 'Parent' | 'Institution';
 export interface CoachingMessageContact { userId: string; name: string; role: CoachingMessageRole; studentId: string; studentName: string; conversationId: string | null }
 export interface CoachingConversation {
-  id: string; kind: 'TeacherStudent' | 'TeacherParent'; studentId: string; studentName: string; otherUserId: string; otherName: string;
+  id: string; kind: 'TeacherStudent' | 'TeacherParent' | 'InstitutionParent'; studentId: string; studentName: string; otherUserId: string; otherName: string;
   otherRole: CoachingMessageRole; lastMessageAt: string; lastMessagePreview: string | null; unreadCount: number; canSend: boolean;
 }
 export interface CoachingConversationPage { items: CoachingConversation[]; totalCount: number; pageNumber: number; pageSize: number }
@@ -25,12 +25,15 @@ export const COACHING_MESSAGE_MAX_FILES = 5;
 export const COACHING_MESSAGE_MAX_FILE_BYTES = 10 * 1024 * 1024;
 export const COACHING_MESSAGE_FILE_TYPES = '.jpg,.jpeg,.png,.webp,.pdf,.doc,.docx,.md';
 
-export const coachingMessageRoleLabel = (role: CoachingMessageRole) => role === 'Teacher' ? 'Öğretmen' : role === 'Student' ? 'Öğrenci' : 'Veli';
+export const coachingMessageRoleLabel = (role: CoachingMessageRole) => role === 'Teacher' ? 'Öğretmen' : role === 'Student' ? 'Öğrenci' : role === 'Institution' ? 'Kurum yönetimi' : 'Veli';
 
-/** The messages API of a signed-in teacher, student or parent; `apiUrl` is the application's API root (for example `/api`). */
+/**
+ * The messages API of a signed-in teacher, student or parent; `apiUrl` is the application's API root (for example `/api`).
+ * 17.12.2026: `institution` answers for the inbox the admins of an institution share with the parents.
+ */
 export class CoachingMessagesApi {
-  constructor(private readonly http: HttpClient, private readonly apiUrl: string) {}
-  private get url() { return `${this.apiUrl}/coaching/messages`; }
+  constructor(private readonly http: HttpClient, private readonly apiUrl: string, private readonly institution = false) {}
+  private get url() { return `${this.apiUrl}/coaching/${this.institution ? 'institution/parent-messages' : 'messages'}`; }
   contacts() { return this.http.get<CoachingMessageContact[]>(`${this.url}/contacts`); }
   conversations(pageNumber = 1, pageSize = 50) {
     return this.http.get<CoachingConversationPage>(`${this.url}/conversations`, { params: new HttpParams().set('pageNumber', pageNumber).set('pageSize', pageSize) });
@@ -69,6 +72,26 @@ export class CoachingInstitutionMessagesApi {
     return this.http.get(`${this.url}/${encodeURIComponent(conversationId)}/attachments/${encodeURIComponent(fileId)}`, { responseType: 'blob' });
   }
 }
+
+export interface CoachingSentAnnouncement { id: string; title: string; body: string; sentAt: string; sentByName: string; recipientCount: number; readCount: number }
+export interface CoachingReceivedAnnouncement { id: string; institutionName: string; title: string; body: string; sentAt: string; isNew: boolean }
+export interface CoachingAnnouncementPage<T> { items: T[]; totalCount: number; pageNumber: number; pageSize: number }
+export const COACHING_ANNOUNCEMENT_MAX_TITLE = 120;
+export const COACHING_ANNOUNCEMENT_MAX_BODY = 4000;
+
+/** 17.12.2026: an institution's announcements to the parents of its students. */
+export class CoachingAnnouncementsApi {
+  constructor(private readonly http: HttpClient, private readonly apiUrl: string) {}
+  private get url() { return `${this.apiUrl}/coaching/institution/announcements`; }
+  sent(pageNumber = 1) { return this.http.get<CoachingAnnouncementPage<CoachingSentAnnouncement>>(this.url, { params: announcementPage(pageNumber) }); }
+  audience() { return this.http.get<{ parentCount: number }>(`${this.url}/audience`); }
+  publish(id: string, title: string, body: string) { return this.http.post<CoachingSentAnnouncement>(this.url, { id, title, body }); }
+  /** What the signed-in parent received; asking for a page marks it read. */
+  received(pageNumber = 1) {
+    return this.http.get<CoachingAnnouncementPage<CoachingReceivedAnnouncement>>(`${this.apiUrl}/coaching/parents/me/announcements`, { params: announcementPage(pageNumber) });
+  }
+}
+const announcementPage = (pageNumber: number) => new HttpParams().set('pageNumber', pageNumber).set('pageSize', 20);
 
 /** Saves a downloaded file with its own name. */
 export function saveCoachingMessageFile(blob: Blob, fileName: string): void {

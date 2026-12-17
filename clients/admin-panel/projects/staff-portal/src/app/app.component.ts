@@ -35,7 +35,7 @@ type StaffWorkspaceRole = 'teacher' | 'institution';
 export class AppComponent implements AfterViewInit {
   @ViewChild('coachingTeacherWorkspace') coachingTeacherWorkspace?: CoachingTeacherWorkspaceComponent;
   // A template reference (not the class) keeps the deferred institution workspace out of the first download (roadmap P3).
-  @ViewChild('coachingInstitutionWorkspace') coachingInstitutionWorkspace?: Pick<CoachingInstitutionWorkspaceComponent, 'canLeavePage'>;
+  @ViewChild('coachingInstitutionWorkspace') coachingInstitutionWorkspace?: Pick<CoachingInstitutionWorkspaceComponent, 'canLeavePage' | 'openMessageFromNotification'>;
   private async canLeaveCoachingWorkspace(): Promise<boolean> {
     return (await this.coachingTeacherWorkspace?.canLeavePage() ?? true) && (await this.coachingInstitutionWorkspace?.canLeavePage() ?? true);
   }
@@ -116,7 +116,9 @@ export class AppComponent implements AfterViewInit {
     }
   }
   async openCoachingMessage(id: string): Promise<void> {
-    if (this.isTeacherWorkspaceSelected && await this.coachingTeacherWorkspace?.openMessageFromNotification(id)) this.notificationsVisible = false;
+    const opened = this.isTeacherWorkspaceSelected ? await this.coachingTeacherWorkspace?.openMessageFromNotification(id)
+      : this.isInstitutionWorkspaceSelected && await this.coachingInstitutionWorkspace?.openMessageFromNotification(id);
+    if (opened) this.notificationsVisible = false;
   }
   async openCoachingInvitations(): Promise<void> {
     if (this.isTeacherWorkspaceSelected && await this.coachingTeacherWorkspace?.openInvitationsFromNotification()) this.notificationsVisible = false;

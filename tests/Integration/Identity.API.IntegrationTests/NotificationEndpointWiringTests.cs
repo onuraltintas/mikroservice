@@ -131,7 +131,9 @@ public sealed class NotificationEndpointWiringTests
              // ADR-005 A4 (09.12.2026): e-mails to the platform's own staff (the Yapay Zekâ section's alerts).
              "platform-staff-email",
              // Parents hear about new, graded and overdue assignments (17.12.2026).
-             "coaching-parent-assignment"],
+             "coaching-parent-assignment",
+             // A parent wrote to the institution; an institution announced something to the parents (17.12.2026).
+             "coaching-institution-message-received", "coaching-announcement-published"],
             "five update notifications were registered without a queue; realtime pushes now run after commit; " +
             "the password-setup e-mail no longer rides on user-created");
     }

@@ -74,6 +74,7 @@ public static class DependencyInjection
         services.AddScoped<IIdentityService, Services.LocalIdentityService>();
         services.AddScoped<ICoachingAccountReader, Services.CoachingAccountReader>();
         services.AddScoped<Services.CoachingLegacyProfileReader>();
+        services.AddScoped<Services.CoachingInstitutionAdministrators>();
         services.AddScoped<ITokenService, Services.TokenService>();
         services.AddScoped<IGoogleAuthService, Services.GoogleAuthService>();
         services.AddScoped<ISystemLogService, Services.Logs.SystemLogService>();

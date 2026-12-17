@@ -35,6 +35,11 @@
     @if (activeSection() === 'finance') { <app-coaching-finance mode="staff" [cashView]="true" /> }
     @if (activeSection() === 'exams') { <staff-coaching-institution-exams /> }
     @if (activeSection() === 'messages') { <staff-coaching-institution-messages /> }
+    @if (activeSection() === 'parent-messages') {
+      <p>Öğrencilerinizin velileriyle kurum adına yazışırsınız. Kurumun bütün yöneticileri bu yazışmaları görür ve yanıtlayabilir; veli, yazan yöneticinin adını görür. Mesajlar 2 yıl saklanır.</p>
+      <edu-coaching-messages [apiUrl]="apiUrl" viewerRole="Institution" [selectedId]="parentConversationId()" (selectedIdChange)="parentConversationId.set($event)" />
+    }
+    @if (activeSection() === 'announcements') { <staff-coaching-institution-announcements /> }
 
     @if (activeSection() === 'analytics') {
       <div class="analytics-container" [hidden]="!!selectedStudent() || !!selectedTeacher()">

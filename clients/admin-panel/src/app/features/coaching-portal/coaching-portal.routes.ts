@@ -197,6 +197,11 @@ export const COACHING_PORTAL_ROUTES: Routes = [
     path: 'parent/notifications', canActivate: [coachingRoleGuard], data: { coachingRoles: ['Parent'] },
     loadComponent: () => import('./parent/parent-notifications.component').then(m => m.ParentNotificationsComponent)
   },
+  // 17.12.2026: announcements of the child's institution.
+  {
+    path: 'parent/announcements', canActivate: [coachingRoleGuard], data: { coachingRoles: ['Parent'] },
+    loadComponent: () => import('./parent/parent-announcements.component').then(m => m.ParentAnnouncementsComponent)
+  },
   // E5 (#22): the parent's Hesabım (name, e-mail address and password).
   {
     path: 'parent/account/settings', canActivate: [coachingRoleGuard], data: { coachingRoles: ['Parent'], audience: 'parent' },

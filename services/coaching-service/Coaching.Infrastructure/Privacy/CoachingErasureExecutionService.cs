@@ -152,6 +152,23 @@ public sealed class CoachingErasureExecutionService(
         if (events is not null)
             foreach (var file in conversationFiles)
                 await events.PublishAsync(new AssignmentAttachmentDeletionRequested(file.ConversationId, file.Id, file.StorageKey), cancellationToken);
+        // 17.12.2026: what an erased admin wrote for the institution stays, with the institution as its author.
+        foreach (var row in await (from written in context.Set<CoachingMessage>()
+                                   join conversation in context.Set<CoachingConversation>() on written.ConversationId equals conversation.Id
+                                   where written.SenderUserId == message.SubjectUserId && conversation.CounterpartUserId != message.SubjectUserId
+                                       && conversation.Kind == CoachingConversationKind.InstitutionParent
+                                   select new { Message = written, conversation.TeacherUserId }).ToListAsync(cancellationToken))
+            row.Message.ReplaceSender(row.TeacherUserId);
+        foreach (var row in await (from file in context.Set<CoachingMessageAttachment>()
+                                   join conversation in context.Set<CoachingConversation>() on file.ConversationId equals conversation.Id
+                                   where file.UploaderUserId == message.SubjectUserId && conversation.CounterpartUserId != message.SubjectUserId
+                                       && conversation.Kind == CoachingConversationKind.InstitutionParent
+                                   select new { File = file, conversation.TeacherUserId }).ToListAsync(cancellationToken))
+            row.File.ReplaceUploader(row.TeacherUserId);
+        foreach (var announcement in await context.Set<CoachingAnnouncement>().Where(x => x.SentByUserId == message.SubjectUserId).ToListAsync(cancellationToken))
+            announcement.ReplaceSender();
+        var announcementReceipts = await context.Set<CoachingAnnouncementRecipient>().Where(x => x.ParentUserId == message.SubjectUserId).ToListAsync(cancellationToken);
+        context.RemoveRange(announcementReceipts);
         var reminders = await context.CoachingReminderReceipts.Where(x => x.RecipientUserId == message.SubjectUserId).ToListAsync(cancellationToken);
         // Roadmap O6: the user's private calendar links stop working.
         context.CoachingCalendarFeeds.RemoveRange(await context.CoachingCalendarFeeds.Where(x => x.UserId == message.SubjectUserId).ToListAsync(cancellationToken));
@@ -187,7 +204,7 @@ public sealed class CoachingErasureExecutionService(
             + goals.Count + primaryGoals.Count
             + attendances.Count
             + acknowledgements.Count
-            + conversationRecords;
+            + conversationRecords + announcementReceipts.Count;
         var execution = CoachingErasureExecution.Complete(
             message.RequestId, deletedRecordCount, completedAt, message.SubjectUserId, retainedFinancialRecords);
 

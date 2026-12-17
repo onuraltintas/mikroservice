@@ -135,7 +135,7 @@ export function learningStatusLine(view: ParentLearningOverview): string {
 }
 
 const NOTIFICATION_LABELS: Record<string, string> = {
-  ParentWeeklySummary: 'Haftalık özet', CoachingMessage: 'Mesaj',
+  ParentWeeklySummary: 'Haftalık özet', CoachingMessage: 'Mesaj', ParentAnnouncement: 'Kurum duyurusu',
   ParentAssignmentCreated: 'Yeni ödev', ParentAssignmentGraded: 'Ödev puanı', ParentAssignmentOverdue: 'Geciken ödev',
   ParentLinkRequested: 'Veli bağlantısı', ParentLinkApproved: 'Veli bağlantısı', ParentLinkRemoved: 'Veli bağlantısı', ParentLinkRevoked: 'Veli bağlantısı',
   SessionScheduled: 'Seans', SessionUpdated: 'Seans', SessionCancelled: 'Seans', SessionReminder: 'Seans',
@@ -148,6 +148,7 @@ export function parentNotificationTarget(item: { type?: string | number; related
   const type = String(item.type ?? ''); const id = item.relatedEntityId;
   if (type === 'ParentWeeklySummary') return validCoachingId(id) ? { path: `/coaching-portal/parent/children/${id}`, label: 'Özeti aç' } : null;
   if (type.startsWith('ParentAssignment')) return validCoachingId(id) ? { path: `/coaching-portal/parent/children/${id}`, label: 'Ödevleri gör' } : null;
+  if (type === 'ParentAnnouncement') return { path: '/coaching-portal/parent/announcements', label: 'Duyuruyu aç' };
   if (type === 'CoachingMessage') return validCoachingId(id) ? { path: `/coaching-portal/messages/${id}`, label: 'Mesajı aç' } : null;
   if (type.startsWith('ParentLink')) return { path: '/coaching-portal/parent', label: 'Çocuklarım' };
   return null;

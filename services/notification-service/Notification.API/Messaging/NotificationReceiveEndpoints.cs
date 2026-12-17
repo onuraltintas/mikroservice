@@ -51,6 +51,8 @@ public static class NotificationReceiveEndpoints
         new("billing-notice", typeof(BillingNoticeConsumer)),
         new("coaching-teacher-link-ended", typeof(CoachingTeacherLinkEndedConsumer)),
         new("coaching-message-received", typeof(CoachingMessageReceivedConsumer)),
+        new("coaching-institution-message-received", typeof(CoachingInstitutionMessageReceivedConsumer)),
+        new("coaching-announcement-published", typeof(CoachingAnnouncementPublishedConsumer)),
         new("coaching-parent-weekly-summary", typeof(CoachingParentWeeklySummaryConsumer)),
         new("coaching-parent-assignment", typeof(ParentAssignmentConsumer)),
         new("identity-parent-link-changed", typeof(ParentLinkNotificationConsumer)),

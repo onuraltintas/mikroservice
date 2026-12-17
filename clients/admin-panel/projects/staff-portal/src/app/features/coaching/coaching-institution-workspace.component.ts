@@ -25,14 +25,17 @@ import { StaffLocationService, StaffPlace } from '../../navigation/staff-locatio
 import { StaffSectionGroup, StaffSectionNavComponent } from '../../navigation/staff-section-nav.component';
 import { CoachingInstitutionExamsComponent } from './coaching-institution-exams.component';
 import { CoachingInstitutionMessagesComponent } from './coaching-institution-messages.component';
+import { CoachingInstitutionAnnouncementsComponent } from './coaching-institution-announcements.component';
+import { CoachingMessagesComponent } from '../../../../../../shared/coaching-messages.component';
+import { environment } from '../../../environments/environment';
 import { StaffMeterComponent, StaffSplitComponent } from '../../shared/staff-charts';
 import { CoachingInstitutionBranchesComponent, CoachingInstitutionBulkImportComponent, CoachingInstitutionWorkloadComponent } from './coaching-institution-reports';
-type InstitutionSection = 'overview' | 'students' | 'teachers' | 'analytics' | 'exams' | 'messages' | 'subscription' | 'finance';
+type InstitutionSection = 'overview' | 'students' | 'teachers' | 'analytics' | 'exams' | 'messages' | 'parent-messages' | 'announcements' | 'subscription' | 'finance';
 
 @Component({
   selector: 'staff-coaching-institution-workspace',
   standalone: true,
-  imports: [CoachingLabelPipe, CommonModule, FormsModule, CoachingInstitutionStudentReportComponent, CoachingInstitutionTeacherReportComponent, CoachingInstitutionAnalyticsComponent, CoachingInstitutionSubscriptionComponent, StaffPendingInvitationsComponent, CoachingFinanceComponent, StaffSectionNavComponent, CoachingInstitutionExamsComponent, CoachingInstitutionMessagesComponent, CoachingInstitutionBranchesComponent, CoachingInstitutionWorkloadComponent, CoachingInstitutionBulkImportComponent, StaffMeterComponent, StaffSplitComponent],
+  imports: [CoachingLabelPipe, CommonModule, FormsModule, CoachingInstitutionStudentReportComponent, CoachingInstitutionTeacherReportComponent, CoachingInstitutionAnalyticsComponent, CoachingInstitutionSubscriptionComponent, StaffPendingInvitationsComponent, CoachingFinanceComponent, StaffSectionNavComponent, CoachingInstitutionExamsComponent, CoachingInstitutionMessagesComponent, CoachingMessagesComponent, CoachingInstitutionAnnouncementsComponent, CoachingInstitutionBranchesComponent, CoachingInstitutionWorkloadComponent, CoachingInstitutionBulkImportComponent, StaffMeterComponent, StaffSplitComponent],
   templateUrl: './coaching-institution-workspace.component.html',
   styleUrl: './coaching-institution-workspace.component.scss'
 })
@@ -47,6 +50,19 @@ export class CoachingInstitutionWorkspaceComponent implements OnInit {
   @ViewChild(CoachingInstitutionSubscriptionComponent) subscriptionPanel?: Pick<CoachingInstitutionSubscriptionComponent, 'canLeavePage'>;
   @ViewChild(CoachingInstitutionStudentReportComponent) studentReportPanel?: Pick<CoachingInstitutionStudentReportComponent, 'canLeavePage'>;
   @ViewChild(CoachingFinanceComponent) financePanel?: Pick<CoachingFinanceComponent, 'canLeavePage'>;
+  @ViewChild(CoachingInstitutionAnnouncementsComponent) announcementsPanel?: Pick<CoachingInstitutionAnnouncementsComponent, 'canLeavePage'>;
+  readonly apiUrl = environment.apiUrl;
+  /** The open conversation of "Veli mesajları". */
+  readonly parentConversationId = signal<string | null>(null);
+  /** 17.12.2026: the notice of a parent's message opens its conversation. */
+  async openMessageFromNotification(id: string): Promise<boolean> {
+    if (this.activeSection() !== 'parent-messages') {
+      await this.selectSection('parent-messages');
+      if (this.activeSection() !== 'parent-messages') return false;
+    }
+    this.parentConversationId.set(id);
+    return true;
+  }
   private readonly institutionService = inject(CoachingInstitutionService);
   private readonly destroyRef = inject(DestroyRef);
   readonly editingStudentId = signal<string | null>(null);
@@ -75,7 +91,7 @@ export class CoachingInstitutionWorkspaceComponent implements OnInit {
 
   async canLeavePage(): Promise<boolean> {
     if (!(await this.studentReportPanel?.canLeavePage() ?? true) || !(await this.financePanel?.canLeavePage() ?? true)) return false;
-    if (!(await this.subscriptionPanel?.canLeavePage() ?? true)) return false;
+    if (!(await this.subscriptionPanel?.canLeavePage() ?? true) || !(await this.announcementsPanel?.canLeavePage() ?? true)) return false;
     if (this.isMembershipSaving()) { this.membershipError.set('Üye işlemi sürüyor. Tamamlanmasını bekleyin.'); return false; }
     return !this.membershipDirty || await this.toaster.confirm('Kaydedilmemiş öğrenci değişikliklerinden vazgeçerek ayrılmak istiyor musunuz?');
   }
@@ -204,6 +220,8 @@ export class CoachingInstitutionWorkspaceComponent implements OnInit {
     { label: 'Kişiler', items: [
       { value: 'students', label: 'Öğrenciler', testId: 'institution-students-tab' },
       { value: 'teachers', label: 'Öğretmenler', testId: 'institution-teachers-tab' },
+      { value: 'parent-messages', label: 'Veli mesajları', testId: 'institution-parent-messages-tab' },
+      { value: 'announcements', label: 'Duyurular', testId: 'institution-announcements-tab' },
       { value: 'messages', label: 'Yazışmalar', testId: 'institution-messages-tab' }] },
     { label: 'Ödeme', items: [
       { value: 'subscription', label: 'Abonelik ve kontenjan', testId: 'institution-subscription-tab' },

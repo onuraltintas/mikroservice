@@ -28,6 +28,12 @@ public interface ICoachingParentRecipients
     Task<IReadOnlyList<CoachingParentRecipient>> GetAsync(IReadOnlyCollection<Guid> studentUserIds, CancellationToken ct);
 }
 
+public interface ICoachingInstitutionAdministrators
+{
+    /// <summary>Throws <see cref="RecipientDirectoryUnavailableException"/> when Identity cannot be asked, so the notice is retried.</summary>
+    Task<IReadOnlyList<Guid>> GetAsync(Guid institutionId, CancellationToken ct);
+}
+
 public sealed record NotificationChannels(bool InApp, bool Email, bool Sms = false, bool WhatsApp = false);
 
 /// <summary>Roadmap O8: which channels each recipient chose for a notification type, and the e-mail channel itself.</summary>

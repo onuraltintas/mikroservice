@@ -189,11 +189,18 @@ describe('Staff portal product deep links', () => {
     expect(open).toHaveBeenCalledWith('assignment-1');expect(component.notificationsVisible).toBe(true);
     open.mockReturnValue(true);(await component.openCoachingAssignment('assignment-2'));expect(component.notificationsVisible).toBe(false);
   });
+  it('opens a parent\'s message through the institution workspace',async ()=>{
+    const component=createComponent({products:signal<StaffProductAccess[]>([{product:'coaching',roles:['InstitutionAdmin']}]),activeProduct:signal('coaching')});
+    const open=vi.fn(async()=>false);component.coachingInstitutionWorkspace={canLeavePage:async()=>true,openMessageFromNotification:open};
+    component.notificationsVisible=true;await component.openCoachingMessage('c1');
+    expect(open).toHaveBeenCalledWith('c1');expect(component.notificationsVisible).toBe(true);
+    open.mockResolvedValue(true);await component.openCoachingMessage('c1');expect(component.notificationsVisible).toBe(false);
+  });
   it('blocks role, product and logout transitions while an institution membership save is pending', async () => {
     const auth = { products: signal<StaffProductAccess[]>([{ product: 'coaching', roles: ['Teacher', 'InstitutionAdmin'] }]),
       activeProduct: signal<'coaching'>('coaching'), switchProduct: vi.fn(), logout: vi.fn() };
     const component = createComponent(auth);
-    component.coachingInstitutionWorkspace = { canLeavePage: async () => false };
+    component.coachingInstitutionWorkspace = { canLeavePage: async () => false, openMessageFromNotification: async () => false };
     (await component.selectWorkspaceRole('teacher')); await component.switchProduct('speed-reading'); await component.logout();
     expect(component.activeWorkspaceRole).toBe('institution');
     expect(auth.switchProduct).not.toHaveBeenCalled(); expect(auth.logout).not.toHaveBeenCalled();

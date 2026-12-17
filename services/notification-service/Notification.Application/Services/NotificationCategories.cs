@@ -25,7 +25,7 @@ public static class NotificationCategories
         new("Assignments", "Ödevler (yeni, değişen, iptal, teslim ve değerlendirme)", true,
             ["AssignmentCreated", "AssignmentUpdated", "AssignmentCancelled", "AssignmentSubmitted", "AssignmentGraded"]),
         new("AssignmentReminders", "Ödev teslim hatırlatması (teslimden bir gün önce)", true, ["AssignmentDueReminder"]),
-        new("Messages", "Yeni mesajlar", true, ["CoachingMessage"]),
+        new("Messages", "Yeni mesajlar", true, ["CoachingMessage", "CoachingInstitutionMessage"]),
         new("Fees", "Ödeme hatırlatmaları", true, ["FeeOverdueReminder"]),
         new("Connections", "Davet ve öğretmen bağlantıları", true, ["InvitationAccepted", "TeacherLinkEnded"]),
         new("Exams", "Deneme ve sınav sonuçları", false, ["ExamResultAdded", "ExamResultUpdated", "ExamUpdated"]),
@@ -36,6 +36,7 @@ public static class NotificationCategories
         new("ParentAssignmentNew", "Çocuğumun yeni ödevleri", false, ["ParentAssignmentCreated"], ParentOnly: true),
         new("ParentAssignmentGraded", "Çocuğumun puanlanan ödevleri", false, ["ParentAssignmentGraded"], ParentOnly: true),
         new("ParentAssignmentOverdue", "Çocuğumun geciken ödevleri", false, ["ParentAssignmentOverdue"], ParentOnly: true),
+        new("ParentAnnouncement", "Kurum duyuruları", false, ["ParentAnnouncement"], ParentOnly: true),
         new("Subscription", "Abonelik bitiş hatırlatmaları (e-posta her zaman gönderilir)", true, ["SubscriptionExpiring", "SubscriptionExpired"],
             OwnEmail: true, EmailEditable: false, TextTypes: ["SubscriptionExpiring", "SubscriptionExpired"]),
     ];
