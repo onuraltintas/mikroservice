@@ -15,6 +15,9 @@ public sealed class CourseManagementFeatures
     /// <summary>Homework file uploads and downloads (needs a virus scanner in production).</summary>
     public bool AssignmentAttachments { get; init; }
 
+    /// <summary>Written announcements to students and guardians by e-mail (18.12.2026).</summary>
+    public bool Announcements { get; init; }
+
     private const string Prefix = "/api/course-management/v1";
 
     private static readonly string[] StudentPortalPaths =
@@ -34,6 +37,8 @@ public sealed class CourseManagementFeatures
         if (!StudentPortal && StudentPortalPaths.Any(prefix => StartsWithSegment(value, prefix))) return true;
         if (!AssignmentAttachments && value.StartsWith(Prefix + "/", StringComparison.OrdinalIgnoreCase)
             && value.Contains("/attachments", StringComparison.OrdinalIgnoreCase)) return true;
+        if (!Announcements && value.StartsWith(Prefix + "/", StringComparison.OrdinalIgnoreCase)
+            && value.Contains("/announcements", StringComparison.OrdinalIgnoreCase)) return true;
         return false;
     }
 

@@ -8,7 +8,7 @@ import { PROBLEM_TEXTS } from './problem-codes';
 /** Where the panel runs: the maxkampüs site or the eduivme staff portal (kurum.eduivme.com). */
 export type PanelSite = 'maxkampus' | 'eduivme';
 
-export type PanelSection = 'setup' | 'overview' | 'students' | 'courses' | 'calendar' | 'attendance' | 'finance' | 'teachers' | 'reports' | 'settings';
+export type PanelSection = 'setup' | 'overview' | 'students' | 'courses' | 'calendar' | 'attendance' | 'announcements' | 'finance' | 'teachers' | 'reports' | 'settings';
 
 /** Side menu groups (20.11.2026 decision: by daily use, not by setup order). */
 export type SectionGroup = 'setup' | 'daily' | 'institution' | 'other';
@@ -22,6 +22,8 @@ export const SECTIONS: { id: PanelSection; label: string; slug: string; ownerOnl
   { id: 'overview', label: 'Genel bakış', slug: 'genel-bakis', ownerOnly: false, group: 'daily' },
   { id: 'calendar', label: 'Takvim', slug: 'takvim', ownerOnly: false, group: 'daily' },
   { id: 'attendance', label: 'Yoklama ve ödev', slug: 'yoklama', ownerOnly: false, group: 'daily' },
+  // Shown only where the deployment has switched announcements on (CoursePanelComponent.visibleSections).
+  { id: 'announcements', label: 'Duyurular', slug: 'duyurular', ownerOnly: false, group: 'daily' },
   { id: 'finance', label: 'Tahsilat', slug: 'tahsilat', ownerOnly: true, group: 'daily' },
   { id: 'students', label: 'Öğrenciler', slug: 'ogrenciler', ownerOnly: false, group: 'institution' },
   { id: 'courses', label: 'Kurslar ve gruplar', slug: 'kurslar', ownerOnly: true, group: 'institution' },
@@ -55,7 +57,7 @@ export class CoursePanelState {
   readonly setup = signal<PanelSetup | null>(null);
   readonly myUserId = signal<string>('');
   /** Switched features; both off until the server says otherwise, so a closed feature never shows a dead button. */
-  readonly features = signal<PanelFeatures>({ studentPortal: false, assignmentAttachments: false });
+  readonly features = signal<PanelFeatures>({ studentPortal: false, assignmentAttachments: false, announcements: false });
   readonly site = signal<PanelSite>('eduivme');
   /** Product name for texts shown inside the panel. */
   readonly brand = computed(() => this.site() === 'maxkampus' ? 'maxkampüs' : 'eduivme');
@@ -131,7 +133,8 @@ export class CoursePanelState {
   private async loadFeatures(): Promise<void> {
     try {
       const features = await this.api.features();
-      this.features.set({ studentPortal: features?.studentPortal === true, assignmentAttachments: features?.assignmentAttachments === true });
+      this.features.set({ studentPortal: features?.studentPortal === true, assignmentAttachments: features?.assignmentAttachments === true,
+        announcements: features?.announcements === true });
     } catch { /* Older server: keep both off. */ }
   }
 
