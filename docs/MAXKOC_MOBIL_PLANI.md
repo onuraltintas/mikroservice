@@ -16,13 +16,13 @@ Durum: ekran kapsamı ve Aşama 0 onaylandı (17.12.2026); Aşama 2 tamamlandı,
 |---|---|---|
 | Koçluk API'leri | Öğrenci ve veli ekranlarının verisi hazır | `services/coaching-service/Coaching.API/Controllers` |
 | Oturum yenileme | Çerezle çalışıyor; Site Takip uygulaması aynı yolu kullanıyor | `clients/site-management-mobile/lib/core/api.dart` |
-| Giriş koruması | reCAPTCHA açıksa mobil giriş **reddedilir**, çünkü web sitesi adına üretilmiş kod ister | `Identity.API/Security/AuthRecaptchaSecurity.cs` |
+| Giriş koruması | Web reCAPTCHA ile, mobil uygulama Firebase App Check ile doğrulanır; App Check canlıda açık (18.12.2026) | `Identity.API/Security/AppCheckSecurity.cs` |
 | Anlık bildirim altyapısı | Var: cihaz kaydı, ürün başına Firebase projesi, gönderim kuyruğu | `Notification.API/Controllers/PushController.cs` |
-| Koçluk bildirimlerinin telefona gitmesi | **Yok**: kanallar uygulama içi, e-posta, SMS ve WhatsApp | `Notification.Application/Interfaces/IRecipientDirectory.cs` |
+| Koçluk bildirimlerinin telefona gitmesi | Var (Aşama 1 ve 5); maxkoç Firebase projesi `maxkoc-85014` | `Notification.Application/Services/CoachingPushTexts.cs` |
 | Hesap silme | Uygulama içinde başlatılamıyor; kullanıcı KVKK adresine yönlendiriliyor (karar 17.11.2026) | `account-erasure-note.component.ts` |
 | Siteyi telefona ekleme | Aşama 0 ile eklendi (17.12.2026) | `clients/admin-panel/src/server-site.ts` |
 
-Canlıda reCAPTCHA'nın açık olup olmadığı koddan görülmüyor (`AUTH_RECAPTCHA_ENABLED`); Aşama 1'den önce bakılmalı.
+Canlı ayarlar `.env` içinde: `AUTH_RECAPTCHA_ENABLED` (web) ve `APP_CHECK_ENABLED`, `APP_CHECK_PROJECT_NUMBER`, `APP_CHECK_ANDROID_APP_ID` (mobil).
 
 ## İlk sürümün ekranları
 
@@ -88,7 +88,8 @@ Her aşama ayrı PR'dır. Büyüklükler birbirine göredir.
 ### Aşama 2: İskelet ve giriş (orta)
 
 - Proje, tema, e-posta ve şifreyle giriş, şifremi unuttum, role göre menü, oturum yenileme, hata ve boş durumlar, CI.
-- **Kod hazır (17.12.2026):** `clients/coaching-mobile`. Gerçek telefonda giriş denemesi, Firebase projesi ve canlı App Check ayarları bekliyor.
+- **Kod hazır (17.12.2026):** `clients/coaching-mobile`.
+- **Canlıda denendi (18.12.2026):** App Check açık; öykünücüden gerçek veli hesabıyla canlı sunucuya giriş yapıldı, sahte doğrulama reddedildi.
 - **Bitti sayılır:** Öğrenci ve veli gerçek telefonda girer, uygulamayı kapatıp açınca oturumu sürer.
 
 ### Aşama 3: Öğrenci (büyük)
@@ -106,7 +107,8 @@ Her aşama ayrı PR'dır. Büyüklükler birbirine göredir.
 - **Yapılanlar (17.12.2026):** Çocuklarım, çocuğun haftası, haftalık planı, son haftaları, öğretmen değerlendirmesi ve ödevleri; Duyurular; Ücretler (yalnızca görüntüleme); Bildirim tercihleri (öğrencide de var).
 - Çocuğa ait bilgiler telefona kaydedilmez; bu yüzden internetsiz görünmez, paylaşım kapanınca telefonda kopya kalmaz.
 - **Web'de kalanlar:** veli kodu girme ve bağlantı kaldırma, çocuğun denemeleri, hedefi, kaynakları ve seans listesi, Hızlı Okuma ve maxöğren özetleri.
-- **Kalan deneme:** gerçek telefon ve iki çocuklu gerçek veli hesabı.
+- **Canlıda denendi (18.12.2026):** tek çocuklu test veli hesabıyla çocuğun sayfası, geçmiş haftalar, duyurular, ücretler, bildirimler ve tercihler.
+- **Kalan deneme:** iki çocuklu veli hesabı.
 
 ### Aşama 5: Mesajlar ve anlık bildirim (orta)
 
@@ -114,8 +116,9 @@ Her aşama ayrı PR'dır. Büyüklükler birbirine göredir.
 - **Bitti sayılır:** Uygulama kapalıyken gelen bildirim doğru ekranı açar; çıkış yapan telefona bildirim gelmez.
 - **Yapılanlar (17.12.2026):** Yazışma listesi, yeni yazışma, mesaj ve dosya gönderme (mesaj başına 5 dosya, dosya başına 10 MB), eski mesajlar, okunmamış sayısı; Bildirimler listesi; telefon bildirimi (girişten sonra izin ve kayıt, dokununca ilgili ekran, çıkışta kaydın silinmesi).
 - Açık yazışma 20 saniyede bir yenilenir; bildirim gelirse hemen. Mesajlar telefona kaydedilmez, internetsiz görünmez.
-- **Eksik:** maxkoç için Firebase projesi henüz yok. Proje açılıp uygulama onun bilgileriyle derlenene kadar telefona bildirim gelmez; uygulamanın kalanı çalışır.
-- **Kalan deneme:** Firebase açıldıktan sonra gerçek telefonda, uygulama kapalıyken bildirim; gerçek öğretmen hesabıyla yazışma.
+- **Firebase (18.12.2026):** proje `maxkoc-85014`; hizmet hesabı yönetim panelinde (Bildirimler, Push). Uygulama `config/firebase.json` ile derlenir (depoya girmez).
+- **Canlıda denendi (18.12.2026):** öğretmene ve kuruma mesaj, fotoğraf eki gönderme ve açma, internetsiz gönderme; uygulama kapalıyken öğretmen yanıtı telefona bildirim olarak geldi, dokununca ilgili yazışma açıldı.
+- **Bildirim metni (karar 18.12.2026):** mesaj bildirimi gönderenin adını söyler ("Ahmet Keke sana mesaj gönderdi."); mesajın içeriği, not ve tutar telefonda görünmez.
 
 ### Aşama 6: Deneme ve mağaza (orta)
 
@@ -124,7 +127,7 @@ Her aşama ayrı PR'dır. Büyüklükler birbirine göredir.
 - Mağaza metinleri, ekran görüntüleri, gizlilik formları, inceleme için deneme hesabı.
 - **Bitti sayılır:** Denemede veri kaybı ve giriş hatası kalmaz; iki mağaza da onay verir.
 - **Hazırlanan (17.12.2026):** Mağaza metinleri, görseller, veri güvenliği taslağı ve sıradaki adımlar: [MAXKOC_MAGAZA.md](MAXKOC_MAGAZA.md). Ben ekranına gizlilik metinleri ve hesap silme yolu eklendi.
-- **Bekleyen:** mağaza ve Firebase hesapları, yayın anahtarı, gerçek telefonda kapalı deneme, iPhone derlemesi.
+- **Bekleyen:** mağaza hesapları, yayın anahtarı, gerçek telefonda kapalı deneme, iPhone derlemesi. Play hesabı açılınca imzalama anahtarının SHA-256'sı Firebase'e eklenir.
 
 ### Sonraki sürüm
 
@@ -157,5 +160,5 @@ Karar 4 onaylandı. 1, 2 ve 3 için Aşama 2'ye öneriyle başlandı; 3 numaral�
 ## Senin açman gereken hesaplar
 
 - Google Play geliştirici hesabı ve Apple Developer üyeliği (Site Takip için açıldıysa aynısı kullanılabilir).
-- maxkoç için ayrı bir Firebase projesi. Hizmet hesabını yönetim panelinden sen girersin.
+- ~~maxkoç için ayrı bir Firebase projesi~~ açıldı (18.12.2026).
 - iOS derlemesi için bir Mac ya da macOS çalıştıran bir CI.

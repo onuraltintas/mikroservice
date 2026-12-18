@@ -43,8 +43,8 @@ public interface INotificationChannelPolicy
     Task EmailAsync(Guid eventMessageId, IReadOnlyCollection<Guid> userIds, string title, string message, string type, CancellationToken ct);
     /// <summary>Roadmap O9: SMS / WhatsApp copies for the users who opted in (channel per user from PlanAsync).</summary>
     Task TextAsync(Guid eventMessageId, IReadOnlyDictionary<Guid, NotificationChannels> plan, string title, string message, string type, CancellationToken ct) => Task.CompletedTask;
-    /// <summary>17.12.2026: a notice on the phones of these users. It names only what happened, never the content.</summary>
-    Task PushAsync(Guid eventMessageId, IReadOnlyCollection<Guid> userIds, string type, string? relatedEntityId, CancellationToken ct) => Task.CompletedTask;
+    /// <summary>17.12.2026: a notice on the phones of these users. It names only what happened (and who wrote), never the content.</summary>
+    Task PushAsync(Guid eventMessageId, IReadOnlyCollection<Guid> userIds, string type, string message, string? relatedEntityId, CancellationToken ct) => Task.CompletedTask;
 }
 
 /// <summary>28.11.2026: the push outbox shared by every product (one row per user; sent by PushDeliveryWorker).</summary>
