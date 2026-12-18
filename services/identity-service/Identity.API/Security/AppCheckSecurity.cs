@@ -4,7 +4,7 @@ using Microsoft.IdentityModel.Tokens;
 namespace Identity.API.Security;
 
 /// <summary>
-/// The maxkoç mobile app cannot solve the web CAPTCHA, so it proves itself with Firebase App Check instead.
+/// The maxkoç and maxkampüs mobile apps cannot solve the web CAPTCHA, so they prove themselves with Firebase App Check instead.
 /// Off until the Firebase project is set; the web protection does not change.
 /// </summary>
 public sealed record AppCheckOptions
@@ -14,7 +14,7 @@ public sealed record AppCheckOptions
     public bool Enabled { get; init; }
     /// <summary>The Firebase project number (digits), not the project id.</summary>
     public string? ProjectNumber { get; init; }
-    /// <summary>Firebase app ids of the maxkoç app, e.g. "1:1234567890:android:abc123".</summary>
+    /// <summary>Firebase app ids of the mobile apps (maxkoç, maxkampüs), e.g. "1:1234567890:android:abc123".</summary>
     public string[] AppIds { get; init; } = [];
 
     public AppCheckOptions Validate()
@@ -34,7 +34,8 @@ public static class AppCheckRules
 {
     /// <summary>Only the sign-in and recovery calls the app makes; registration stays on the web.</summary>
     public static bool Covers(PathString path) => path.Value?.TrimEnd('/').ToLowerInvariant()
-        is "/api/auth/coaching/login" or "/api/auth/forgot-password" or "/api/auth/resend-verification-email";
+        is "/api/auth/coaching/login" or "/api/auth/course-management/login" or "/api/auth/forgot-password"
+            or "/api/auth/resend-verification-email";
 }
 
 public interface IAppCheckVerifier

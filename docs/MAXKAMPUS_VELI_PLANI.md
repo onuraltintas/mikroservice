@@ -1,6 +1,6 @@
 # MaxKampüs veli paneli, duyuru ve mesajlaşma planı
 
-Durum (18.12.2026): web tarafındaki altı aşama kodlandı; her biri kendi PR'ında, sırayla birleştirilmeyi bekliyor. Sıradaki iş Flutter veli uygulaması.
+Durum (18.12.2026): web tarafındaki altı aşama kodlandı; her biri kendi PR'ında, sırayla birleştirilmeyi bekliyor. Flutter veli uygulamasının ilk sürümü de kodlandı (`clients/maxkampus-mobile`); mağazaya çıkması Firebase projesi ve mağaza hesaplarını bekliyor.
 
 | Aşama | Dal / PR | Açma anahtarı (varsayılan kapalı) |
 |---|---|---|
@@ -166,14 +166,26 @@ Web kısmı kodlandı (18.12.2026):
 - **Personel paneli:** veli satırında "Ödeme sorumlusu yap" (yalnızca kurum sahibi) ve "Mesaj yaz"; mesajlara dosya eki; bildirim merkezinde kurs bildirim tercihleri.
 - **Telefon bildirimi:** sunucu `maxkampus` uygulaması için hazır (`CoursePushTexts.App`); mobil uygulama gelene kadar telefon seçeneği kapalı görünür.
 
-Sıradaki iş: Flutter veli uygulaması. maxkoç'un uygulaması örnek alınır. Başlamak için kurumun hazırlaması gerekenler: MaxKampüs Firebase projesi, uygulama adı ve paket kimliği, App Store ve Google Play hesapları.
+### Flutter veli uygulaması (`clients/maxkampus-mobile`)
+
+maxkoç uygulamasının yapısı kopyalanıp uyarlandı (kod paylaşılmaz). Paket adı `com.onalyazilim.maxkampus`, bildirim anahtarı `maxkampus`.
+
+- **Giriş:** maxkampüs girişi ve iki adımlı doğrulama; yalnızca `CourseGuardian` rolü girer. Oturum maxkampüs'ün kendi yenileme çereziyle tutulur.
+- **Sekmeler:** Öğrenciler (kuruma göre gruplu), Mesajlar, Duyurular, Ben.
+- **Öğrenci sayfası:** Program, Yoklama, Ödevler (not, puan, geri bildirim) ve ödeme sorumlusuysa Ödemeler; salt okunur.
+- **Mesajlar:** yazışma listesi, yeni mesaj (öğrenci ve alıcı seçimi), yanıt, okundu bilgisi, sunucu açtıysa PDF/JPG/PNG gönderme ve dosya açma.
+- **Bildirimler ve tercihler:** uygulama içi bildirim listesi; veliye ait kategorilerde uygulama içi, e-posta ve (Firebase varsa) telefon bildirimi seçimi.
+- **Telefon bildirimi:** Firebase ayarları derlemeye verilince açılır; bildirime dokununca ilgili sayfa açılır.
+- **Sunucu:** kimlik servisinde App Check artık `/api/auth/course-management/login` için de kabul edilir (web reCAPTCHA'sı değişmedi).
+
+Mağazaya çıkmak için gerekenler: MaxKampüs Firebase projesi (App Check ve bildirim), kimlik servisinde `AppCheck:AppIds` listesine uygulamanın app id'si, bildirim servisinde `maxkampus` uygulamasının Firebase ayarı, yayın anahtarı, App Store ve Google Play hesapları. iOS klasörü henüz yok.
 
 ## Sıra ve bağımlılıklar
 
 ```
 Aşama 1 (duyuru e-postası) ── bağımsız, hemen başlanabilir
 Aşama 2 (ödev değerlendirme) ── bağımsız
-Aşama 3 (veli hesabı) ── Aşama 4 ── Aşama 5 ── Aşama 6 (web) ── Flutter veli uygulaması
+Aşama 3 (veli hesabı) ── Aşama 4 ── Aşama 5 ── Aşama 6 (web) ── Flutter veli uygulaması (kodlandı)
 ```
 
 Aşama 1 ve 2 birbirinden bağımsızdır, aynı anda yürütülebilir.

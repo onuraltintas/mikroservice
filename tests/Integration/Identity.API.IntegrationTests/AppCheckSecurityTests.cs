@@ -59,6 +59,9 @@ public sealed class AppCheckSecurityTests
     [InlineData("/api/auth/coaching/login", true, 200)]
     [InlineData("/api/auth/forgot-password", true, 200)]
     [InlineData("/api/auth/coaching/login", false, 403)]
+    // The maxkampüs guardian app (18.12.2026).
+    [InlineData("/api/auth/course-management/login", true, 200)]
+    [InlineData("/api/auth/course-management/register", true, 403)]
     // The app's proof opens nothing else.
     [InlineData("/api/auth/login", true, 403)]
     [InlineData("/api/auth/staff/login", true, 403)]
