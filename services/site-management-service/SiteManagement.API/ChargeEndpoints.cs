@@ -69,6 +69,13 @@ public static class ChargeEndpoints
                 await ops.CreateAsync(propertyId, request, kind, UserId(user), ct));
         });
         // 15.12.2026: open=true asks for open and partly paid debts on the server; a site with years of history has more than the list's limit.
+        // 18.12.2026: the debts list page by page with a search over every debt; /charges stays for older apps.
+        readers.MapGet("/charges/page", async (Guid propertyId, Guid? unitId, ChargeStatus? status, string? period, bool? open, string? q,
+            int? skip, int? take, ChargeOperations ops, CancellationToken ct) =>
+        {
+            var page = Paging.Of(skip, take, 100, 500);
+            return Results.Ok(await ops.GetChargePageAsync(propertyId, unitId, status, period, open == true, q, page.Skip, page.Take, ct));
+        });
         readers.MapGet("/charges", async (Guid propertyId, Guid? unitId, ChargeStatus? status, string? period, bool? open, ChargeOperations ops, CancellationToken ct) =>
             Results.Ok(await ops.GetChargesAsync(propertyId, null, unitId, status, period, null, ct, open == true)));
         managers.MapPost("/charges/{chargeId:guid}/cancel", async (Guid propertyId, Guid chargeId, ReasonPayload payload, ClaimsPrincipal user, ChargeOperations ops, CancellationToken ct) =>
@@ -76,8 +83,11 @@ public static class ChargeEndpoints
             await ops.CancelChargeAsync(propertyId, chargeId, payload.Reason ?? "", UserId(user), ct);
             return Results.NoContent();
         });
-        readers.MapGet("/charge-batches", async (Guid propertyId, ChargeOperations ops, CancellationToken ct) =>
-            Results.Ok(await ops.GetBatchesAsync(propertyId, ct)));
+        readers.MapGet("/charge-batches", async (Guid propertyId, int? skip, int? take, ChargeOperations ops, CancellationToken ct) =>
+        {
+            var page = Paging.Of(skip, take, 200, 500);
+            return Results.Ok(await ops.GetBatchesAsync(propertyId, ct, page.Skip, page.Take));
+        });
         readers.MapGet("/charge-batches/{batchId:guid}/charges", async (Guid propertyId, Guid batchId, ChargeOperations ops, CancellationToken ct) =>
             Results.Ok(await ops.GetChargesAsync(propertyId, batchId, null, null, null, null, ct)));
         managers.MapPost("/charge-batches/{batchId:guid}/publish", async (Guid propertyId, Guid batchId, ClaimsPrincipal user, ChargeOperations ops, CancellationToken ct) =>
@@ -181,8 +191,11 @@ public static class ChargeEndpoints
             Results.Ok(await ops.RunLateFeesAsync(propertyId, Today(time), UserId(user), ct)));
 
         // ---- Accounts ----
-        readers.MapGet("/units/{unitId:guid}/messages", async (Guid propertyId, Guid unitId, ChargeOperations ops, CancellationToken ct) =>
-            await ops.GetUnitMessagesAsync(propertyId, unitId, ct) is { } list ? Results.Ok(list) : Results.NotFound());
+        readers.MapGet("/units/{unitId:guid}/messages", async (Guid propertyId, Guid unitId, int? skip, int? take, ChargeOperations ops, CancellationToken ct) =>
+        {
+            var page = Paging.Of(skip, take, 100, 200);
+            return await ops.GetUnitMessagesAsync(propertyId, unitId, ct, page.Skip, page.Take) is { } list ? Results.Ok(list) : Results.NotFound();
+        });
 
         // 14.12.2026: per-unit amounts from an Excel list (a heat cost company's, say), for a charge where every unit owes a different amount.
         managers.MapPost("/charges/amount-file", async (Guid propertyId, IFormFile file, SiteManagementDbContext db, CancellationToken ct) =>

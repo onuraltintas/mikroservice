@@ -42,6 +42,7 @@ class ChargeScreen extends ConsumerStatefulWidget {
 
 class _ChargeState extends ConsumerState<ChargeScreen> {
   int _v = 0;
+  Map<dynamic, Json> _types = const {};
 
   @override
   Widget build(BuildContext context) {
@@ -52,12 +53,17 @@ class _ChargeState extends ConsumerState<ChargeScreen> {
       floatingActionButton: manager ? FloatingActionButton.extended(
           onPressed: () async { await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NewChargeScreen())); setState(() => _v++); },
           icon: const Icon(Icons.post_add_rounded), label: const Text('Yeni borçlandırma')) : null,
-      body: Loader<List<dynamic>>(
+      // 18.12.2026: batches page by page, newest first from the server (the list stopped at 200).
+      body: PagedLoader(
         key: ValueKey(_v),
-        load: () => Future.wait([api.get(api.p('/charge-batches')), api.get(api.p('/charge-types'))]),
-        builder: (context, d, reload) {
-          final batches = (d[0] as List).cast<Json>()..sort((a, b) => (b['createdAtUtc'] as String).compareTo(a['createdAtUtc'] as String));
-          final types = {for (final t in (d[1] as List).cast<Json>()) t['id']: t};
+        pageSize: 30,
+        load: (skip, take) async {
+          if (skip == 0) _types = {for (final t in ((await api.get(api.p('/charge-types'))) as List).cast<Json>()) t['id']: t};
+          return await api.get(api.p('/charge-batches'), query: {'skip': skip, 'take': take}) as List;
+        },
+        builder: (context, d, more, reload) {
+          final batches = d.cast<Json>();
+          final types = _types;
           if (batches.isEmpty) return ListView(children: [EmptyView(icon: Icons.post_add_rounded, title: 'Henüz borçlandırma yok', text: 'Aidat, ısınma ya da ek ödemeleri buradan dairelere yazın.', accent: Accent.finance(context))]);
           return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 96), children: [
             if (manager) Card(color: context.c.brandTint, child: ListTile(
@@ -76,6 +82,7 @@ class _ChargeState extends ConsumerState<ChargeScreen> {
               ]),
               onTap: manager ? () => _actions(b, reload) : null,
             )),
+            if (more != null) more,
           ]);
         },
       ),

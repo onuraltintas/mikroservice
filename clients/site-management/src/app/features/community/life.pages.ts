@@ -2,6 +2,7 @@ import { Component, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { ApiService } from '../../core/api.service';
+import { Pager } from '../../core/pager';
 import { Facility, MaintenanceItem, Parcel, Reservation, VisitorPass } from '../../core/models';
 import { SessionService, errorText } from '../../core/session.service';
 import { ToastService } from '../../core/toast.service';
@@ -50,7 +51,7 @@ const CARRIERS = ['Yurtiçi', 'Aras', 'MNG', 'PTT', 'Trendyol Express', 'HepsiJe
             @else { <span class="chip">{{ status(p.status) }}</span> }
           </div>
         } @empty { <app-empty [title]="gate() ? 'Beklenen ziyaretçi yok' : 'Davetiniz yok'" icon="user-plus" module="m-member" /> }
-      </div></div>
+      </div>@if (pager.more()) { <div class="p-3 border-t border-[var(--c-border)]"><button type="button" class="btn btn-ghost btn-sm w-full max-md:min-h-[44px]" (click)="pager.next()" [disabled]="pager.loading()">Daha fazla göster</button></div> }</div>
     </div>
     <app-modal [open]="open()" title="Ziyaretçi davet et" (closed)="open.set(false)">
       <div class="stack">
@@ -72,7 +73,9 @@ export class VisitorsPage {
   readonly session = inject(SessionService);
   private readonly api = inject(ApiService);
   private readonly toast = inject(ToastService);
-  readonly items = signal<VisitorPass[]>([]);
+  /** 18.12.2026: page by page (the list stopped at 200). */
+  readonly pager = new Pager<VisitorPass>((skip, take) => this.api.visitorPasses(undefined, skip, take), 50);
+  readonly items = this.pager.items;
   readonly units = signal<UnitOption[]>([]);
   readonly open = signal(false);
   readonly created = signal<string | null>(null);
@@ -80,7 +83,7 @@ export class VisitorsPage {
   code = ''; name = ''; plate = ''; unitId = ''; from = localInput(new Date()); hours = 4;
 
   constructor() { effect(() => { if (this.session.propertyId()) this.load(); }); }
-  load(): void { this.api.visitorPasses().subscribe(v => this.items.set(v)); }
+  load(): void { this.pager.reload(); }
   status(s: number): string { return VISITOR_STATUS[s] ?? ''; }
   openNew(): void { this.created.set(null); this.name = ''; this.plate = ''; this.from = localInput(new Date()); loadUnits(this.api, this.session, u => { this.units.set(u); this.unitId ||= u[0]?.unitId ?? ''; }); this.open.set(true); }
   create(): void {
@@ -112,7 +115,7 @@ export class VisitorsPage {
             @else { <span class="chip" [class.chip-warning]="p.status === 1">{{ p.status === 1 ? 'Güvenlikte' : 'Teslim edildi' }}</span> }
           </div>
         } @empty { <app-empty [title]="waiting() ? 'Bekleyen kargo yok' : 'Kargo kaydı yok'" icon="package" module="m-notice" /> }
-      </div></div>
+      </div>@if (pager.more()) { <div class="p-3 border-t border-[var(--c-border)]"><button type="button" class="btn btn-ghost btn-sm w-full max-md:min-h-[44px]" (click)="pager.next()" [disabled]="pager.loading()">Daha fazla göster</button></div> }</div>
     </div>
     <app-modal [open]="open()" title="Kargo kaydet" (closed)="open.set(false)">
       <div class="stack">
@@ -129,7 +132,8 @@ export class ParcelsPage {
   private readonly api = inject(ApiService);
   private readonly toast = inject(ToastService);
   readonly carriers = CARRIERS;
-  readonly items = signal<Parcel[]>([]);
+  readonly pager = new Pager<Parcel>((skip, take) => this.api.parcels(this.waiting() ? 1 : undefined, skip, take), 50);
+  readonly items = this.pager.items;
   readonly units = signal<UnitOption[]>([]);
   readonly open = signal(false);
   readonly waiting = signal(true);
@@ -137,7 +141,7 @@ export class ParcelsPage {
   unitId = ''; carrier = CARRIERS[0]; tracking = '';
 
   constructor() { effect(() => { if (this.session.propertyId()) this.load(); }); }
-  load(): void { this.api.parcels(this.waiting() ? 1 : undefined).subscribe(p => this.items.set(p)); }
+  load(): void { this.pager.reload(); }
   openNew(): void { this.tracking = ''; loadUnits(this.api, this.session, u => { this.units.set(u); this.unitId ||= u[0]?.unitId ?? ''; }); this.open.set(true); }
   create(): void {
     this.api.createParcel({ unitId: this.unitId, carrierName: this.carrier, trackingCode: this.tracking.trim() || null })

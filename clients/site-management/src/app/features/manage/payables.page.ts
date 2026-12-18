@@ -59,6 +59,7 @@ type Tab = 'open' | 'paid' | 'cancelled' | 'all';
           }
         </div>
         <span class="spacer"></span>
+        <div class="field min-w-40"><label for="pm">Son ödeme ayı</label><input id="pm" class="input" type="month" [ngModel]="month()" (ngModelChange)="month.set($event)" /></div>
         <div class="field min-w-[14rem]"><label for="pq">Ara</label><input id="pq" class="input" type="search" [ngModel]="q()" (ngModelChange)="q.set($event)" placeholder="Kime, gider türü ya da başlık" /></div>
       </div>
 
@@ -240,6 +241,8 @@ export class PayablesPage {
   readonly loaded = signal(false);
   readonly tab = signal<Tab>('open');
   readonly q = signal('');
+  /** 18.12.2026: a month narrows the list to bills due in it (empty = every month). */
+  readonly month = signal('');
   readonly busy = signal(false);
   readonly accounts = signal<Account[]>([]);
   readonly categoryRows = signal<ExpenseCategory[]>([]);
@@ -254,8 +257,10 @@ export class PayablesPage {
   });
   readonly rows = computed(() => {
     const q = this.q().trim().toLocaleLowerCase('tr');
+    const m = this.month();
     return this.items().filter(p => this.inTab(p, this.tab()))
-      .filter(p => !q || `${p.payeeName} ${p.category} ${p.title} ${p.invoiceNumber ?? ''}`.toLocaleLowerCase('tr').includes(q));
+      .filter(p => !m || p.dueDate.startsWith(m))
+      .filter(p => !q || `${p.payeeName} ${p.category} ${p.title} ${p.invoiceNumber ?? ''} ${p.note ?? ''}`.toLocaleLowerCase('tr').includes(q));
   });
   readonly categories = computed(() => this.categoryRows().filter(c => !c.isHidden).map(c => c.name));
   readonly payees = computed(() => [...new Set([...this.items().map(p => p.payeeName), ...this.recurring().map(r => r.payeeName)])].sort((a, b) => a.localeCompare(b, 'tr')));
@@ -271,13 +276,22 @@ export class PayablesPage {
     if (this.route.snapshot.queryParamMap.get('yeni')) queueMicrotask(() => this.openNew());
   }
 
-  load(): void {
-    this.api.payables('all').subscribe({ next: x => { this.items.set(x); this.loaded.set(true); }, error: e => { this.loaded.set(true); this.toast.error(errorText(e)); } });
+  /** Reads every bill, 1000 at a time, so the counts and totals never miss the oldest ones (18.12.2026). */
+  load(): void { this.readFrom(0, []); }
+  private readFrom(skip: number, acc: Payable[]): void {
+    this.api.payables('all', undefined, skip, 1000).subscribe({
+      next: x => {
+        const all = [...acc, ...x];
+        if (x.length === 1000) { this.readFrom(skip + 1000, all); return; }
+        this.items.set(all); this.loaded.set(true);
+      },
+      error: e => { this.loaded.set(true); this.toast.error(errorText(e)); }
+    });
   }
   private inTab(p: Payable, t: Tab): boolean {
     return t === 'all' || (t === 'open' && (p.status === 'open' || p.status === 'partial')) || p.status === t;
   }
-  count(t: Tab): number { return this.items().filter(p => this.inTab(p, t)).length; }
+  count(t: Tab): number { const m = this.month(); return this.items().filter(p => this.inTab(p, t) && (!m || p.dueDate.startsWith(m))).length; }
   fmt(v: number): string { return money(v); }
   dueText(p: Payable): string {
     if (p.isOverdue) return `${-p.daysToDue} gün gecikti`;

@@ -34,8 +34,11 @@ public static class NotificationEndpoints
         managers.MapPut("/notification-settings", async (Guid propertyId, NotificationSettingsDto request, NotificationOperations ops, CancellationToken ct) =>
             Results.Ok(await ops.SetSettingsAsync(propertyId, request, ct)));
 
-        managers.MapGet("/broadcasts", async (Guid propertyId, NotificationOperations ops, CancellationToken ct) =>
-            Results.Ok(await ops.GetBroadcastsAsync(propertyId, ct)));
+        managers.MapGet("/broadcasts", async (Guid propertyId, int? skip, int? take, NotificationOperations ops, CancellationToken ct) =>
+        {
+            var page = SiteManagement.Infrastructure.Paging.Of(skip, take, 100, 200);
+            return Results.Ok(await ops.GetBroadcastsAsync(propertyId, ct, page.Skip, page.Take));
+        });
         managers.MapPost("/broadcasts/preview", async (Guid propertyId, RecipientPreviewRequest request, NotificationOperations ops, CancellationToken ct) =>
             Results.Ok(await ops.PreviewRecipientsAsync(propertyId, request.Target, request.TargetIds, ct)));
         managers.MapPost("/broadcasts", async (Guid propertyId, BroadcastRequest request, ClaimsPrincipal user, NotificationOperations ops, CancellationToken ct) =>

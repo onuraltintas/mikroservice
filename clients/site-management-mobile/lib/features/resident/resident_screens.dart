@@ -370,14 +370,17 @@ class _AnnouncementsState extends ConsumerState<AnnouncementsScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Duyurular')),
       floatingActionButton: manager ? FloatingActionButton.extended(onPressed: _write, icon: const Icon(Icons.edit_rounded), label: const Text('Duyuru yaz')) : null,
-      body: Loader<List<dynamic>>(
+      // 18.12.2026: page by page (the list stopped at 50).
+      body: PagedLoader(
         key: ValueKey(_v),
-        load: () async => await api.get(api.p('/announcements')) as List,
-        builder: (context, list, _) => list.isEmpty
+        pageSize: 30,
+        load: (skip, take) async => await api.get(api.p('/announcements'), query: {'skip': skip, 'take': take}) as List,
+        builder: (context, list, more, _) => list.isEmpty
             ? ListView(children: [EmptyView(icon: Icons.campaign_rounded, title: 'Henüz duyuru yok', accent: Accent.announce(context))])
             : ListView.separated(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 96), itemCount: list.length, separatorBuilder: (_, __) => const SizedBox(height: 10),
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 96), itemCount: list.length + (more == null ? 0 : 1), separatorBuilder: (_, __) => const SizedBox(height: 10),
                 itemBuilder: (_, i) {
+                  if (i == list.length) return more!;
                   final a = list[i] as Json;
                   return Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Row(children: [Expanded(child: Text(a['title'] as String, style: Theme.of(context).textTheme.titleMedium)), if (a['isPinned'] == true) const Pill('Sabit')]),
@@ -433,11 +436,13 @@ class _TicketsState extends ConsumerState<TicketsScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Talepler')),
       floatingActionButton: resident ? FloatingActionButton.extended(onPressed: _new, icon: const Icon(Icons.add), label: const Text('Yeni talep')) : null,
-      body: Loader<List<dynamic>>(
-        key: ValueKey(_v),
-        load: () async => await api.get(api.p('/tickets')) as List,
-        builder: (context, all, _) {
-          final list = all.cast<Json>().where((t) => _show == 'all' || (_show == 'open') == ((t['status'] as int) <= 2)).toList();
+      // 18.12.2026: the tab is filtered on the server and read page by page (the list stopped at 100).
+      body: PagedLoader(
+        key: ValueKey('$_v$_show'),
+        pageSize: 30,
+        load: (skip, take) async => await api.get(api.p('/tickets'), query: {if (_show != 'all') 'state': _show, 'skip': skip, 'take': take}) as List,
+        builder: (context, all, more, _) {
+          final list = all.cast<Json>();
           return Column(children: [
             Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 0), child: Align(alignment: Alignment.centerLeft, child: SegmentedButton<String>(
               segments: [for (final e in _shows.entries) ButtonSegment(value: e.key, label: Text(e.value))],
@@ -451,6 +456,7 @@ class _TicketsState extends ConsumerState<TicketsScreen> {
                   subtitle: Text('${t['category']} · ${ago(t['updatedAtUtc'] as String)}${t['managerNote'] != null ? '\nYönetim: ${t['managerNote']}' : ''}'),
                   trailing: Pill(ticketStatus[t['status']] ?? '', fg: ticketAccent(context, t['status'] as int).fg, bg: ticketAccent(context, t['status'] as int).bg),
                   onTap: () async { await context.push('/talepler/${t['id']}'); if (mounted) setState(() => _v++); })),
+                if (more != null) more,
               ])),
           ]);
         },

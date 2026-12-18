@@ -59,11 +59,12 @@ public static class PaymentChannelEndpoints
             var (ok, error) = await ops.AttachReceiptAsync(propertyId, noticeId, PropertyAccessContext.Get(http).UserId, file.FileName, ms.ToArray(), ct);
             return ok ? Results.NoContent() : Results.BadRequest(new { code = "Notice.Receipt", message = error });
         }).DisableAntiforgery();
-        members.MapGet("/payment-notices", async (Guid propertyId, PaymentNoticeStatus? status, HttpContext http, PaymentChannelOperations ops, CancellationToken ct) =>
+        members.MapGet("/payment-notices", async (Guid propertyId, PaymentNoticeStatus? status, int? skip, int? take, HttpContext http, PaymentChannelOperations ops, CancellationToken ct) =>
         {
             var access = PropertyAccessContext.Get(http);
             var seesAll = access.Has(PropertyRole.PropertyManager, PropertyRole.BoardMember, PropertyRole.Auditor);
-            return Results.Ok(await ops.GetNoticesAsync(propertyId, seesAll ? null : access.UserId, status, null, ct));
+            var page = Paging.Of(skip, take, 500, 500);
+            return Results.Ok(await ops.GetNoticesAsync(propertyId, seesAll ? null : access.UserId, status, null, ct, page.Skip, page.Take));
         });
         members.MapGet("/payment-notices/{noticeId:guid}/receipt", async (Guid propertyId, Guid noticeId, HttpContext http, PaymentChannelOperations ops, CancellationToken ct) =>
         {
@@ -98,8 +99,11 @@ public static class PaymentChannelEndpoints
         managers.MapPut("/expenses/{expenseId:guid}/category", async (Guid propertyId, Guid expenseId, CategoryPayload payload, ClaimsPrincipal user,
             PaymentChannelOperations ops, CancellationToken ct) =>
             await ops.ChangeExpenseCategoryAsync(propertyId, expenseId, payload.Category ?? "", UserId(user), ct) ? Results.NoContent() : Results.NotFound());
-        readers.MapGet("/bank-statements", async (Guid propertyId, PaymentChannelOperations ops, CancellationToken ct) =>
-            Results.Ok(await ops.GetImportsAsync(propertyId, ct)));
+        readers.MapGet("/bank-statements", async (Guid propertyId, int? skip, int? take, PaymentChannelOperations ops, CancellationToken ct) =>
+        {
+            var page = Paging.Of(skip, take, 100, 200);
+            return Results.Ok(await ops.GetImportsAsync(propertyId, ct, page.Skip, page.Take));
+        });
         managers.MapPost("/bank-statements/{importId:guid}/recheck", async (Guid propertyId, Guid importId, PaymentChannelOperations ops, CancellationToken ct) =>
             Results.Ok(await ops.RecheckImportAsync(propertyId, importId, ct)));
         readers.MapGet("/expense-categories", async (Guid propertyId, PaymentChannelOperations ops, CancellationToken ct) =>

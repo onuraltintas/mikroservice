@@ -38,7 +38,7 @@ public sealed partial class PayableOperations(
 
     // ---------------- Reading ----------------
 
-    public async Task<IReadOnlyList<PayableDto>> GetAsync(Guid propertyId, string? status, CancellationToken ct)
+    public async Task<IReadOnlyList<PayableDto>> GetAsync(Guid propertyId, string? status, CancellationToken ct, string? search = null, int skip = 0, int take = 1000)
     {
         var list = await db.Payables.AsNoTracking().Where(p => p.PropertyId == propertyId).ToListAsync(ct);
         var dtos = await ToDtosAsync(propertyId, list, ct);
@@ -46,11 +46,16 @@ public sealed partial class PayableOperations(
             dtos = status == "open"
                 ? dtos.Where(d => d.Status is "open" or "partial").ToList()
                 : dtos.Where(d => d.Status == status).ToList();
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = Paging.Fold(search);
+            dtos = dtos.Where(d => Paging.Fold($"{d.PayeeName} {d.Title} {d.Category} {d.InvoiceNumber} {d.Note}").Contains(term)).ToList();
+        }
         // Unpaid bills first, the most urgent on top; then the rest, newest first.
         return dtos.OrderBy(d => d.Status is "open" or "partial" ? 0 : 1)
             .ThenBy(d => d.Status is "open" or "partial" ? d.DueDate.DayNumber : -d.DueDate.DayNumber)
             .ThenBy(d => d.PayeeName, StringComparer.Create(Tr, true))
-            .Take(1000).ToList();
+            .Skip(skip).Take(take).ToList();
     }
 
     public async Task<PayableDto?> GetOneAsync(Guid propertyId, Guid id, CancellationToken ct)

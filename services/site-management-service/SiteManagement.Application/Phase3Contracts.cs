@@ -29,6 +29,9 @@ public sealed record LedgerReportRowDto(
     string? ReceiptNumber = null,
     bool IsReversed = false);
 
+/// <summary>One page of the ledger with the count and total of every matching row (18.12.2026).</summary>
+public sealed record LedgerPageDto(IReadOnlyList<LedgerReportRowDto> Items, int TotalCount, long TotalMinorUnits);
+
 public sealed record UnitBalanceAgingDto(
     Guid UnitId,
     string BlockName,

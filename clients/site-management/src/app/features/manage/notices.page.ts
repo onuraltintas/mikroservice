@@ -1,6 +1,7 @@
 import { Component, computed, effect, inject, signal } from '@angular/core';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { ApiService } from '../../core/api.service';
+import { Pager } from '../../core/pager';
 import { LiveService } from '../../core/live.service';
 import { Account, PaymentNotice, PaymentNoticeStatus } from '../../core/models';
 import { money, saveBlob } from '../../core/format';
@@ -18,9 +19,9 @@ import { AgoPipe, MoneyPipe, TrDatePipe } from '../../ui/pipes';
     <div class="page">
       <app-page-header title="Ödeme bildirimleri" subtitle="Sakinlerin havale bildirimleri. Onaylayınca tahsilat kaydı ve makbuz oluşur." icon="bell-ring" module="m-notice" />
       <div class="segmented self-start">
-        <button [class.active]="status() === 1" (click)="status.set(1)">Bekleyen ({{ pendingCount() }})</button>
-        <button [class.active]="status() === 2" (click)="status.set(2)">Onaylanan</button>
-        <button [class.active]="status() === 3" (click)="status.set(3)">Reddedilen</button>
+        <button [class.active]="status() === 1" (click)="show(1)">Bekleyen ({{ pendingCount() }})</button>
+        <button [class.active]="status() === 2" (click)="show(2)">Onaylanan</button>
+        <button [class.active]="status() === 3" (click)="show(3)">Reddedilen</button>
       </div>
       <div class="grid gap-3 stagger">
         @for (n of shown(); track n.id) {
@@ -43,6 +44,7 @@ import { AgoPipe, MoneyPipe, TrDatePipe } from '../../ui/pipes';
             </div>
           </div>
         } @empty { <div class="card"><app-empty [title]="status() === 1 ? 'Bekleyen bildirim yok' : 'Kayıt yok'" text="Ödeme kodunu yazan sakinlerin havaleleri banka ekstresiyle kendiliğinden eşleşir." icon="bell-ring" module="m-notice" /></div> }
+        @if (pager.more()) { <button type="button" class="btn btn-ghost w-full max-md:min-h-[44px]" (click)="pager.next()" [disabled]="pager.loading()">Daha fazla göster</button> }
       </div>
     </div>
   `
@@ -54,15 +56,19 @@ export class NoticesPage {
   private readonly confirm = inject(ConfirmService);
   private readonly live = inject(LiveService);
   readonly status = signal<PaymentNoticeStatus>(PaymentNoticeStatus.Pending);
-  readonly items = signal<PaymentNotice[]>([]);
+  /** 18.12.2026: the tab's notices filtered on the server, page by page (old approved ones pushed new ones past 500). */
+  readonly pager = new Pager<PaymentNotice>((skip, take) => this.api.notices(this.status(), skip, take), 30);
+  readonly items = this.pager.items;
+  readonly pendingCount = signal(0);
   readonly accounts = signal<Account[]>([]);
   readonly busy = signal(false);
-  readonly shown = computed(() => this.items().filter(n => n.status === this.status()));
-  readonly pendingCount = computed(() => this.items().filter(n => n.status === 1).length);
+  readonly shown = this.items;
 
   constructor() { effect(() => { if (this.session.propertyId()) this.load(); }); }
+  show(status: PaymentNoticeStatus): void { this.status.set(status); this.pager.reload(); }
   load(): void {
-    this.api.notices().subscribe(n => this.items.set([...n].sort((a, b) => b.createdAtUtc.localeCompare(a.createdAtUtc))));
+    this.pager.reload();
+    this.api.notices(PaymentNoticeStatus.Pending, 0, 500).subscribe(n => this.pendingCount.set(n.length));
     this.api.accounts().subscribe(a => this.accounts.set(a));
   }
   accountName(id: string): string { return this.accounts().find(a => a.id === id)?.name ?? ''; }

@@ -118,7 +118,7 @@ import { MoneyPipe, TrDatePipe, TrDateTimePipe } from '../../ui/pipes';
           @if (messages().length) {
             <!-- 14.12.2026: what the site sent to the people of this unit, by which channel (addresses masked). -->
             <details class="stack">
-              <summary class="cursor-pointer font-semibold">Gönderilenler ({{ messages().length }})</summary>
+              <summary class="cursor-pointer font-semibold">Gönderilenler ({{ messages().length }}{{ messagesMore() ? '+' : '' }})</summary>
               <div class="list mt-2 max-h-64 overflow-y-auto">
                 @for (m of messages(); track $index) {
                   <div class="list-item py-2 text-sm">
@@ -126,6 +126,7 @@ import { MoneyPipe, TrDatePipe, TrDateTimePipe } from '../../ui/pipes';
                     <div class="flex-1 min-w-0"><p class="truncate">{{ m.title }}</p><p class="text-xs muted truncate">{{ m.personName ?? '' }} {{ m.recipient }}</p></div>
                     <span class="text-xs muted shrink-0">{{ m.sentAtUtc | trDateTime }}</span></div>
                 }
+                @if (messagesMore()) { <button type="button" class="btn btn-ghost btn-sm w-full max-md:min-h-[44px]" (click)="moreMessages()">Daha eski mesajlar</button> }
               </div>
             </details>
           }
@@ -250,6 +251,8 @@ export class StructurePage {
   readonly editOcc = signal<string | null>(null);
   oName = ''; oPhone = ''; oEmail = ''; oNoContact = false;
   readonly messages = signal<UnitMessage[]>([]);
+  /** 18.12.2026: a full page came back, so older messages may be waiting (the list stopped at 100). */
+  readonly messagesMore = signal(false);
   bName = ''; bFloors = 5;
   uBlock = ''; uNumber = ''; uFloor = 1; uType = 1; uArea = 0; uLand = 0;
   csv = '';
@@ -294,7 +297,15 @@ export class StructurePage {
     const u = this.unit();
     if (!u || !this.session.isOversight()) { this.residents.set([]); this.messages.set([]); return; }
     this.api.residents(u.id).subscribe({ next: r => { if (this.unit()?.id === u.id) this.residents.set(r); }, error: () => this.residents.set([]) });
-    this.api.unitMessages(u.id).subscribe({ next: m => { if (this.unit()?.id === u.id) this.messages.set(m); }, error: () => this.messages.set([]) });
+    this.api.unitMessages(u.id, 0, 50).subscribe({ next: m => { if (this.unit()?.id === u.id) { this.messages.set(m); this.messagesMore.set(m.length === 50); } }, error: () => this.messages.set([]) });
+  }
+
+  moreMessages(): void {
+    const u = this.unit(); if (!u) return;
+    this.api.unitMessages(u.id, this.messages().length, 50).subscribe(m => {
+      if (this.unit()?.id !== u.id) return;
+      this.messages.set([...this.messages(), ...m]); this.messagesMore.set(m.length === 50);
+    });
   }
 
   resident(occupancyId: string): Resident | undefined { return this.residents().find(r => r.id === occupancyId); }

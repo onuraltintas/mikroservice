@@ -2,6 +2,7 @@ import { Component, computed, effect, inject, input, signal } from '@angular/cor
 import { FormsModule } from '@angular/forms';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { ApiService } from '../../core/api.service';
+import { Pager } from '../../core/pager';
 import { PaymentInfo, Ticket, TicketStatus, TicketThread, TICKET_STATUS_LABEL } from '../../core/models';
 import { SessionService, errorText } from '../../core/session.service';
 import { ToastService } from '../../core/toast.service';
@@ -22,7 +23,7 @@ const CATEGORIES = ['Arıza', 'Temizlik', 'Güvenlik', 'Asansör', 'Bahçe', 'Ot
       </app-page-header>
 
       <div class="segmented self-start">
-        @for (f of filters; track f.id) { <button [class.active]="filter() === f.id" (click)="filter.set(f.id)">{{ f.label }}</button> }
+        @for (f of filters; track f.id) { <button [class.active]="filter() === f.id" (click)="filter.set(f.id); load()">{{ f.label }}</button> }
       </div>
 
       <div class="grid gap-3 stagger">
@@ -43,6 +44,7 @@ const CATEGORIES = ['Arıza', 'Temizlik', 'Güvenlik', 'Asansör', 'Bahçe', 'Ot
         } @empty {
           <div class="card"><app-empty title="Talep yok" [text]="session.isResident() ? 'Bir arıza ya da isteğiniz olduğunda buradan iletebilirsiniz.' : null" icon="wrench" module="m-ticket" /></div>
         }
+        @if (pager.more()) { <button type="button" class="btn btn-ghost w-full max-md:min-h-[44px]" (click)="pager.next()" [disabled]="pager.loading()">Daha fazla göster</button> }
       </div>
     </div>
 
@@ -104,13 +106,15 @@ export class TicketsPage {
   readonly categories = CATEGORIES;
   readonly filters = [{ id: 'open', label: 'Açık' }, { id: 'done', label: 'Kapanan' }, { id: 'all', label: 'Tümü' }];
   readonly filter = signal('open');
-  readonly items = signal<Ticket[]>([]);
+  /** 18.12.2026: the tab's requests, filtered on the server and read page by page (the list stopped at 100). */
+  readonly pager = new Pager<Ticket>((skip, take) => this.api.tickets(this.filter() === 'all' ? null : this.filter(), skip, take), 30);
+  readonly items = this.pager.items;
   readonly info = signal<PaymentInfo | null>(null);
   readonly open = signal(false);
   readonly editing = signal<Ticket | null>(null);
   readonly busy = signal(false);
   readonly canManage = computed(() => this.session.has(1, 2, 6));
-  readonly shown = computed(() => this.items().filter(t => this.filter() === 'all' || (this.filter() === 'open') === (t.status <= TicketStatus.InProgress)));
+  readonly shown = this.items;
   category = 'Arıza'; unitId = ''; title = ''; description = ''; newStatus = 2; note = ''; reply = '';
   /** 15.12.2026: ?talep=<id> (a notification's link) opens that request's messages. */
   readonly talep = input<string>();
@@ -149,7 +153,7 @@ export class TicketsPage {
   }
 
   load(): void {
-    this.api.tickets().subscribe(t => this.items.set([...t].sort((a, b) => b.createdAtUtc.localeCompare(a.createdAtUtc))));
+    this.pager.reload();
     if (this.session.isResident()) this.api.paymentInfo().subscribe(i => { this.info.set(i); this.unitId = i.units[0]?.unitId ?? ''; });
   }
   label(s: number): string { return TICKET_STATUS_LABEL[s]; }

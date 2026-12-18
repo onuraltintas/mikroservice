@@ -54,10 +54,11 @@ class _VisitorsState extends ConsumerState<VisitorsScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Ziyaretçiler')),
       floatingActionButton: s.isResident ? FloatingActionButton.extended(onPressed: _invite, icon: const Icon(Icons.person_add_alt_rounded), label: const Text('Ziyaretçi davet et')) : null,
-      body: Loader<List<dynamic>>(
+      // 18.12.2026: page by page (the list stopped at 200).
+      body: PagedLoader(
         key: ValueKey(_v),
-        load: () async => await api.get(api.p('/visitors/passes')) as List,
-        builder: (context, list, reload) {
+        load: (skip, take) async => await api.get(api.p('/visitors/passes'), query: {'skip': skip, 'take': take}) as List,
+        builder: (context, list, more, reload) {
           final passes = list.cast<Json>();
           return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 96), children: [
             if (gate) Card(child: Padding(padding: const EdgeInsets.all(12), child: Row(children: [
@@ -79,6 +80,7 @@ class _VisitorsState extends ConsumerState<VisitorsScreen> {
                   : Pill(visitorStatus[p['status']] ?? ''),
               onLongPress: !gate && p['status'] == 1 ? () => _revoke(p) : null,
             )),
+            if (more != null) more,
           ]);
         },
       ),
@@ -186,10 +188,10 @@ class _ParcelsState extends ConsumerState<ParcelsScreen> {
         Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 0), child: Align(alignment: Alignment.centerLeft, child: SegmentedButton<bool>(
           segments: const [ButtonSegment(value: true, label: Text('Bekleyen')), ButtonSegment(value: false, label: Text('Tümü'))],
           selected: {_waiting}, showSelectedIcon: false, onSelectionChanged: (v) => setState(() => _waiting = v.first)))),
-        Expanded(child: Loader<List<dynamic>>(
+        Expanded(child: PagedLoader(
           key: ValueKey('$_v$_waiting'),
-          load: () async => await api.get(api.p('/parcels'), query: _waiting ? {'status': 1} : null) as List,
-          builder: (context, list, reload) {
+          load: (skip, take) async => await api.get(api.p('/parcels'), query: {if (_waiting) 'status': 1, 'skip': skip, 'take': take}) as List,
+          builder: (context, list, more, reload) {
             final parcels = list.cast<Json>();
             if (parcels.isEmpty) return ListView(children: [EmptyView(icon: Icons.inventory_2_rounded, title: _waiting ? 'Bekleyen kargo yok' : 'Kargo kaydı yok', accent: Accent.notice(context))]);
             return ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 96), children: [for (final p in parcels) Card(child: ListTile(
@@ -198,7 +200,7 @@ class _ParcelsState extends ConsumerState<ParcelsScreen> {
               subtitle: Text([if (p['trackingCode'] != null) p['trackingCode'], 'Geldi ${localTime(p['receivedAtUtc'] as String)}',
                 if (p['deliveredAtUtc'] != null) 'teslim ${localTime(p['deliveredAtUtc'] as String)}'].join(' · ')),
               trailing: p['status'] == 1 ? (gate ? FilledButton.tonal(onPressed: () => _deliver(p), child: const Text('Teslim et')) : const Pill('Güvenlikte')) : const Pill('Teslim edildi'),
-            ))]);
+            )), if (more != null) more]);
           },
         )),
       ]),

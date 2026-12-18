@@ -753,9 +753,10 @@ public sealed class NotificationOperations(
             b.Push, b.Email, BroadcastId: b.Id, SmsKind: b.Sms ? SmsKinds.Broadcast : null, Contacts: contacts), ct);
     }
 
-    public async Task<IReadOnlyList<BroadcastDto>> GetBroadcastsAsync(Guid propertyId, CancellationToken ct)
+    public async Task<IReadOnlyList<BroadcastDto>> GetBroadcastsAsync(Guid propertyId, CancellationToken ct, int skip = 0, int take = 100)
     {
-        var list = await db.Broadcasts.AsNoTracking().Where(b => b.PropertyId == propertyId).OrderByDescending(b => b.CreatedAtUtc).Take(100).ToListAsync(ct);
+        var list = await db.Broadcasts.AsNoTracking().Where(b => b.PropertyId == propertyId).OrderByDescending(b => b.CreatedAtUtc)
+            .Skip(skip).Take(take).ToListAsync(ct);
         var sent = list.Where(b => b.SentAtUtc != null).Select(b => b.Id).ToArray();
         var reads = sent.Length == 0 ? new Dictionary<Guid, BroadcastReads>() : await inboxReads.GetAsync(sent, ct);
         return list.Select(b => new BroadcastDto(b.Id, b.Target, b.Title, b.Push, b.Email, b.ScheduledAtUtc, b.SentAtUtc, b.RecipientCount,
