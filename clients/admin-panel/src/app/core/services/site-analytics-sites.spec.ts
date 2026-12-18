@@ -11,10 +11,12 @@ describe('GA4 per site (18.12.2026)', () => {
     expect(measurementIdForHost('masterhizliokuma.com:443')).toBe('G-DJ9PNDMXL5');
     expect(measurementIdForHost('maxkampus.com')).toBe('G-TJX4H9G45Z');
     expect(measurementIdForHost('maxogren.com')).toBe('G-TLTG3C396R');
+    expect(measurementIdForHost('maxogren.eduivme.com')).toBe('G-TLTG3C396R');
     expect(measurementIdForHost('onalsitetakip.com')).toBe('G-GTJQE69B97');
     for (const host of ['admin.eduivme.com', 'veli.maxkoc.com', 'staging.maxkampus.com', 'localhost', '', null, undefined])
       expect(measurementIdForHost(host)).toBeNull();
     expect(new Set(Object.values(GA_MEASUREMENT_IDS)).size).toBe(6);
+    expect(Object.keys(GA_MEASUREMENT_IDS)).toHaveLength(7);
   });
 
   it('keeps the consent record and never sends a query string', () => {
