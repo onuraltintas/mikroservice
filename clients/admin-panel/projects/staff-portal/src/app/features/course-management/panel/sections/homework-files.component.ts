@@ -48,13 +48,14 @@ const MAX_BYTES = 10 * 1024 * 1024;
                 @for (file of row.attachments; track file.id) {
                   <button type="button" class="btn-quiet btn-small" [disabled]="busy()" (click)="download(file)">{{ file.fileName }} dosyasını indir</button>
                 }
-                @if (!state.readOnly()) {
-                  <form class="review" (ngSubmit)="review(row)">
-                    <label class="field">Puan (0–100)<input type="number" min="0" max="100" step="1" [name]="'s' + row.studentId" [(ngModel)]="scores[row.studentId]"></label>
-                    <label class="field grow">Geri bildirim<input [name]="'f' + row.studentId" [(ngModel)]="notes[row.studentId]" maxlength="3000"></label>
-                    <button type="submit" class="btn-secondary btn-small" [disabled]="busy() || (scores[row.studentId] == null && !notes[row.studentId]?.trim())">Kaydet</button>
-                  </form>
-                }
+              }
+              <!-- 18.12.2026: a score and feedback no longer wait for a submission. -->
+              @if (!state.readOnly()) {
+                <form class="review" (ngSubmit)="review(row)">
+                  <label class="field">Puan (0–100)<input type="number" inputmode="decimal" min="0" max="100" step="0.01" [name]="'s' + row.studentId" [(ngModel)]="scores[row.studentId]"></label>
+                  <label class="field grow">Geri bildirim<input [name]="'f' + row.studentId" [(ngModel)]="notes[row.studentId]" maxlength="3000"></label>
+                  <button type="submit" class="btn-secondary btn-small" [disabled]="busy() || (scores[row.studentId] == null && !notes[row.studentId]?.trim())">Kaydet</button>
+                </form>
               }
             </li>
           } @empty { <li class="muted">Bu ödevin alıcısı yok.</li> }
@@ -107,8 +108,8 @@ export class HomeworkFilesComponent implements OnChanges {
   purgeOn(): string { return new Date(Date.parse(this.assignment.dueAt) + 180 * 86_400_000).toISOString(); }
   size(bytes: number): string { return bytes >= 1_048_576 ? `${(bytes / 1_048_576).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`; }
   statusText(row: CourseAssignmentSubmission): string {
+    if (row.status === 'Reviewed') return !row.submissionId ? 'Teslimsiz değerlendirildi' : row.isLate ? 'Geç teslim, değerlendirildi' : 'Değerlendirildi';
     if (row.status === 'Pending' || !row.submissionId) return 'Teslim etmedi';
-    if (row.status === 'Reviewed') return row.isLate ? 'Geç teslim, değerlendirildi' : 'Değerlendirildi';
     return row.isLate ? 'Geç teslim' : 'Teslim etti';
   }
 

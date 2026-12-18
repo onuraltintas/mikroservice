@@ -58,7 +58,8 @@ export interface PanelAnnouncement {
   skippedCount: number; recipientCount: number; failedRecipientCount: number;
 }
 export type CompletionMark = 0 | 1 | 2 | 3;
-export interface PanelCompletion { studentId: string; studentName: string; completion: 'NotMarked' | 'Done' | 'Partial' | 'NotDone'; note: string | null; markedAt: string | null; }
+export interface PanelCompletion { studentId: string; studentName: string; completion: 'NotMarked' | 'Done' | 'Partial' | 'NotDone'; note: string | null; markedAt: string | null;
+  score: number | null; feedback: string | null; reviewedAt: string | null; }
 export interface PanelEmailRule { kind: string; kindValue: number; enabled: boolean; audience: number; note: string | null; }
 export interface PanelEmailSettings {
   rules: PanelEmailRule[]; installmentDaysBefore: number; installmentOnDueDay: boolean; overdueDaysAfter: number; sendHour: number;

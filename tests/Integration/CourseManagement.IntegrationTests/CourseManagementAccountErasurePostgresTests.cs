@@ -139,7 +139,9 @@ public sealed class CourseManagementAccountErasurePostgresTests
             var reviewedAt = DateTimeOffset.UtcNow.AddHours(-1);
             var submission = CourseAssignmentSubmission.Create(Guid.NewGuid(), institution.Id, assignment.Id,
                 student.Id, "Kişisel teslim metni", submittedAt);
-            submission.Review(92, "Kişisel geri bildirim", subjectId, reviewedAt);
+            var recipient = CourseAssignmentRecipient.Create(Guid.NewGuid(), institution.Id, assignment.Id, student.Id);
+            recipient.MarkCompletion(CourseAssignmentCompletion.Done, "Kişisel not", subjectId, reviewedAt);
+            recipient.Review(92, "Kişisel geri bildirim", subjectId, reviewedAt);
             var attachment = CourseAssignmentAttachment.Create(Guid.NewGuid(), institution.Id, assignment.Id,
                 student.Id, submission.Id, CourseAssignmentAttachmentPurpose.StudentSubmission, "yanit.pdf",
                 "application/pdf", 16, new string('A', 64), "student/answer.pdf", subjectId,
@@ -172,6 +174,7 @@ public sealed class CourseManagementAccountErasurePostgresTests
                 seed.Students.Add(student);
                 seed.Courses.AddRange(course, teacherCourse);
                 seed.Assignments.AddRange(assignment, teacherAssignment);
+                seed.AssignmentRecipients.Add(recipient);
                 seed.AssignmentSubmissions.Add(submission);
                 seed.AssignmentAttachments.AddRange(attachment, teacherMaterial);
                 seed.FeeAgreements.Add(agreement);
@@ -236,13 +239,16 @@ public sealed class CourseManagementAccountErasurePostgresTests
 
                 var retainedSubmission = await verification.AssignmentSubmissions.SingleAsync();
                 Assert.Null(retainedSubmission.Text);
-                Assert.Null(retainedSubmission.Feedback);
-                Assert.Equal(92, retainedSubmission.Score);
                 Assert.Equal(submittedAt.UtcDateTime.Ticks / 10,
                     retainedSubmission.SubmittedAt.UtcDateTime.Ticks / 10);
+                var retainedRecipient = await verification.AssignmentRecipients.SingleAsync();
+                Assert.Null(retainedRecipient.Feedback);
+                Assert.Null(retainedRecipient.CompletionNote);
+                Assert.Equal(92, retainedRecipient.Score);
                 Assert.Equal(reviewedAt.UtcDateTime.Ticks / 10,
-                    retainedSubmission.ReviewedAt!.Value.UtcDateTime.Ticks / 10);
-                Assert.Equal(anonymizedOwnerId, retainedSubmission.ReviewedByUserId);
+                    retainedRecipient.ReviewedAt!.Value.UtcDateTime.Ticks / 10);
+                Assert.Equal(anonymizedOwnerId, retainedRecipient.ReviewedByUserId);
+                Assert.Equal(anonymizedOwnerId, retainedRecipient.CompletionMarkedByUserId);
                 var retainedMaterial = await verification.AssignmentAttachments.SingleAsync();
                 Assert.Equal(teacherMaterial.Id, retainedMaterial.Id);
                 Assert.Equal("worksheet.pdf", retainedMaterial.FileName);

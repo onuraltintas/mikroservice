@@ -252,6 +252,24 @@ test('institution panel: switched-off student portal and files, teacher homework
     assert.equal(byStudent[studentB].note, 'defter evde kalmış');
     assert.ok(byStudent[studentB].markedAt);
 
+    // 18.12.2026: a score and feedback are given without a student submission and show with the marks.
+    const gradeA = `${ws}/assignments/${assignmentId}/submissions/${studentA}/grade`;
+    const graded = await call(gradeA, teacher, 'PUT', { score: 87.5, feedback: ' Düzenli çalışmış. ' });
+    assert.equal(graded.status, 200, await graded.clone().text());
+    const gradedView = await graded.json();
+    assert.equal(gradedView.status, 'Reviewed');
+    assert.equal(gradedView.submissionId, null);
+    assert.equal((await call(gradeA, teacher, 'PUT', { score: 100.5, feedback: null })).status, 400);
+    assert.equal((await call(gradeA, teacher, 'PUT', { score: 80.555, feedback: null })).status, 400);
+    assert.equal((await call(gradeA, teacher, 'PUT', { score: null, feedback: ' ' })).status, 400);
+    assert.equal((await call(gradeA, outsider, 'PUT', { score: 50, feedback: null })).status, 404);
+    const reviewed = Object.fromEntries((await (await call(completions, teacher)).json()).map(item => [item.studentId, item]));
+    assert.equal(reviewed[studentA].score, 87.5);
+    assert.equal(reviewed[studentA].feedback, 'Düzenli çalışmış.');
+    assert.ok(reviewed[studentA].reviewedAt);
+    assert.equal(reviewed[studentB].score, null);
+    assert.equal(reviewed[studentB].note, 'defter evde kalmış', 'grading another student leaves this note alone');
+
     assert.equal((await call(completions, owner)).status, 200, 'the owner sees the marks');
     assert.equal((await call(completions, outsider)).status, 404, 'a teacher outside the workspace sees nothing');
     assert.equal((await call(completions, teacher, 'PUT', { items: [{ studentId: randomUUID(), completion: 1 }] })).status, 404,
