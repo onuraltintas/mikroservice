@@ -75,6 +75,24 @@ public sealed class GatewayContractTests
         response.StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
+    // An invitation link is opened before signing in: the page reads who invited whom (18.12.2026).
+    [Theory]
+    [InlineData("/api/course-management/public/teacher-invitations/abc")]
+    [InlineData("/api/course-management/public/guardian-invitations/abc")]
+    public async Task Course_management_invitation_links_are_read_without_a_token(string path)
+    {
+        await using var gateway = _fixture.CreateGateway();
+        using var client = gateway.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Get, path);
+        request.Headers.Add(GatewayFactory.TestRemoteIpHeader, GatewayFactory.RandomClientIp());
+
+        using var response = await client.SendAsync(request);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var echo = await EchoResponse.ReadAsync(response);
+        echo.Cluster.Should().Be("course-management");
+    }
+
     [Theory]
     [InlineData("/api/coaching/cms/newsletter/subscriptions")]
     [InlineData("/api/speed-reading/cms/newsletter/subscribe")]
