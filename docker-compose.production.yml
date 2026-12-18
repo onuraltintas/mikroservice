@@ -87,6 +87,8 @@ services:
       AppCheck__Enabled: ${APP_CHECK_ENABLED:-false}
       AppCheck__ProjectNumber: ${APP_CHECK_PROJECT_NUMBER:-}
       AppCheck__AppIds__0: ${APP_CHECK_ANDROID_APP_ID:-}
+      # maxkampüs guardian app (18.12.2026), a second Android app in the same Firebase project.
+      AppCheck__AppIds__1: ${APP_CHECK_MAXKAMPUS_ANDROID_APP_ID:-}
       DataProtection__CertificatePath: /run/secrets/eduplatform-dataprotection.pfx
       DataProtection__CertificatePassword: ${DATAPROTECTION_CERTIFICATE_PASSWORD:?DATAPROTECTION_CERTIFICATE_PASSWORD must be set}
     depends_on:

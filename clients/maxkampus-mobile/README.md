@@ -16,6 +16,13 @@ flutter run --dart-define=API_BASE_URL=http://10.0.2.2:5000
 - Canlıda giriş için Firebase App Check gerekir. `config/firebase.example.json` dosyasını `config/firebase.json` olarak
   kopyalayın, MaxKampüs Firebase projesinin değerlerini doldurun ve `--dart-define-from-file=config/firebase.json` ekleyin. Bu dosya depoya girmez.
   Sunucuda kimlik servisinin `AppCheck:AppIds` listesine bu uygulamanın Firebase app id'si eklenmelidir.
+- **Mağaza dışı test APK'sı:** Google Play'den kurulmayan uygulamaya Play Integrity kefil olmaz. Firebase konsolunda
+  App Check > uygulama > *Hata ayıklama jetonlarını yönet* ile bir jeton oluşturup `config/firebase.json` içindeki
+  `APP_CHECK_DEBUG_TOKEN` alanına yazın, sonra `flutter build apk --release --dart-define-from-file=config/firebase.json`.
+  Bu jetonla derlenen APK'yı yalnızca denemecilere verin; jetonu konsoldan silmek o APK'ların girişini kapatır.
+  Mağaza paketinde bu alan boş bırakılır.
+- Sunucuda: maxkampüs, maxkoç'la aynı Firebase projesinde ikinci Android uygulamasıdır. Kimlik servisi için `.env`'deki
+  `APP_CHECK_MAXKAMPUS_ANDROID_APP_ID` bu uygulamanın app id'sidir (`APP_CHECK_PROJECT_NUMBER` ortak).
 - Telefon bildirimleri Firebase ayarları verilince açılır. Bildirim servisinde `maxkampus` uygulamasının Firebase projesi
   sistem yöneticisi panelinden girilmelidir. Firebase ayarı yoksa uygulama bildirimsiz çalışır; uygulama içi bildirimler ve e-posta etkilenmez.
 - Yayın anahtarı `android/key.properties` dosyasından okunur; dosya yoksa derleme deneme anahtarıyla imzalanır.

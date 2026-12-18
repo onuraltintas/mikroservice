@@ -1,8 +1,10 @@
 import 'dart:io';
 
+import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:maxkampus_mobile/app/router.dart';
 import 'package:maxkampus_mobile/core/api.dart';
+import 'package:maxkampus_mobile/core/app_check.dart';
 import 'package:maxkampus_mobile/core/push.dart';
 import 'package:maxkampus_mobile/core/session.dart';
 import 'package:maxkampus_mobile/features/guardian/guardian_api.dart';
@@ -57,6 +59,14 @@ void main() {
       ..respondJson(Api.revokePath, {});
     await expectLater(session.signIn('ogretmen@example.com', 'secret'), throwsA(isA<ApiError>().having((e) => e.message, 'message', contains('maxkampus.com'))));
     expect(env.adapter.requests.map((r) => r.path), contains(Api.revokePath));
+  });
+
+  test('store builds prove themselves with Play Integrity; test APKs with a registered debug token', () {
+    expect(AppCheck.androidProvider(debugMode: false, debugToken: ''), isA<AndroidPlayIntegrityProvider>());
+    final apk = AppCheck.androidProvider(debugMode: false, debugToken: 'kayitli-token');
+    expect(apk, isA<AndroidDebugProvider>());
+    expect((apk as AndroidDebugProvider).debugToken, 'kayitli-token');
+    expect((AppCheck.androidProvider(debugMode: true, debugToken: '') as AndroidDebugProvider).debugToken, isNull);
   });
 
   test('notices lead to the right page', () {
