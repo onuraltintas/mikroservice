@@ -9,12 +9,15 @@ import { environment } from '../environments/environment';
 import { routes } from './app.routes';
 import { maxkampusAuthInterceptor, maxkampusRecaptchaInterceptor } from './core/interceptors';
 import { MaxkampusStaffAuthAdapter } from './core/staff-auth-adapter';
+import { SITE_ANALYTICS_CONFIG } from '../../../../src/app/core/services/site-analytics.service';
+import { MAXKAMPUS_ANALYTICS_CONFIG } from './analytics';
 
 registerLocaleData(localeTr);
 
 export const appConfig: ApplicationConfig = {
   providers: [
     provideZonelessChangeDetection(),
+    { provide: SITE_ANALYTICS_CONFIG, useValue: MAXKAMPUS_ANALYTICS_CONFIG },
     { provide: LOCALE_ID, useValue: 'tr' },
     provideRouter(routes, withComponentInputBinding(), withInMemoryScrolling({ scrollPositionRestoration: 'enabled', anchorScrolling: 'enabled' })),
     provideHttpClient(withFetch(), withInterceptors([maxkampusRecaptchaInterceptor, maxkampusAuthInterceptor])),
