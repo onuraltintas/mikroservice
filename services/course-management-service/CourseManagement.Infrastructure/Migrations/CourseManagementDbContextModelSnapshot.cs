@@ -745,6 +745,29 @@ namespace CourseManagement.Infrastructure.Migrations
                     b.ToTable("FeeAgreements", (string)null);
                 });
 
+            modelBuilder.Entity("CourseManagement.Domain.GuardianAnnouncementRead", b =>
+                {
+                    b.Property<Guid>("AnnouncementId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("ReadAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("AnnouncementId", "UserId");
+
+                    b.HasIndex("WorkspaceId");
+
+                    b.HasIndex("UserId", "ReadAt");
+
+                    b.ToTable("CourseGuardianAnnouncementReads", (string)null);
+                });
+
             modelBuilder.Entity("CourseManagement.Domain.GuardianContact", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2260,6 +2283,21 @@ namespace CourseManagement.Infrastructure.Migrations
                         .WithMany()
                         .HasForeignKey("StudentId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("CourseManagement.Domain.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CourseManagement.Domain.GuardianAnnouncementRead", b =>
+                {
+                    b.HasOne("CourseManagement.Domain.CourseAnnouncement", null)
+                        .WithMany()
+                        .HasForeignKey("AnnouncementId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
                     b.HasOne("CourseManagement.Domain.Workspace", null)

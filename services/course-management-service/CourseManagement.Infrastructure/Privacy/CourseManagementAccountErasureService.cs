@@ -199,6 +199,11 @@ public sealed class CourseManagementAccountErasureService(
             .ToListAsync(cancellationToken);
         foreach (var guardianAccount in guardianAccounts)
             guardianAccount.UnlinkAccount();
+        var announcementReads = await context.GuardianAnnouncementReads
+            .Where(read => read.UserId == message.SubjectUserId)
+            .ToListAsync(cancellationToken);
+        context.GuardianAnnouncementReads.RemoveRange(announcementReads);
+        deletedRecordCount += announcementReads.Count;
 
         var attachments = await context.AssignmentAttachments
             .Where(attachment => attachment.Purpose == CourseAssignmentAttachmentPurpose.StudentSubmission
@@ -283,11 +288,11 @@ public sealed class CourseManagementAccountErasureService(
             message.SubjectUserId, anonymizedUserId, cancellationToken);
         referenceCount += await ReplaceReferencesAsync<CourseAssignmentRecipient>(nameof(CourseAssignmentRecipient.CompletionMarkedByUserId),
             message.SubjectUserId, anonymizedUserId, cancellationToken);
-        referenceCount += await ReplaceReferencesAsync<CourseAnnouncement>(nameof(CourseAnnouncement.SentByUserId),
-            message.SubjectUserId, anonymizedUserId, cancellationToken);
         referenceCount += await ReplaceReferencesAsync<GuardianInvitation>(nameof(GuardianInvitation.AcceptedUserId),
             message.SubjectUserId, anonymizedUserId, cancellationToken);
         referenceCount += await ReplaceReferencesAsync<GuardianInvitation>(nameof(GuardianInvitation.CreatedByUserId),
+            message.SubjectUserId, anonymizedUserId, cancellationToken);
+        referenceCount += await ReplaceReferencesAsync<CourseAnnouncement>(nameof(CourseAnnouncement.SentByUserId),
             message.SubjectUserId, anonymizedUserId, cancellationToken);
         referenceCount += await ReplaceReferencesAsync<FeeAgreement>(nameof(FeeAgreement.CreatedByUserId),
             message.SubjectUserId, anonymizedUserId, cancellationToken);

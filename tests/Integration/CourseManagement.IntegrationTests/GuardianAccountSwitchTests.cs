@@ -28,6 +28,8 @@ public sealed class GuardianAccountSwitchTests
 
     [Theory]
     [InlineData("/api/course-management/v1/me/guardian/children")]
+    [InlineData("/api/course-management/v1/me/guardian/children/a2c7f6d1-7b14-4c1e-8f53-0f5a9d6e2b31/lessons")]
+    [InlineData("/api/course-management/v1/me/guardian/children/a2c7f6d1-7b14-4c1e-8f53-0f5a9d6e2b31/assignments")]
     [InlineData("/api/course-management/v1/me/guardian-invitations/abc/accept")]
     [InlineData("/api/course-management/public/guardian-invitations/abc")]
     [InlineData("/api/course-management/v1/workspaces/4b1e1d0a-6f0e-4c55-9d43-3d6f3a2c9b10/guardians/a2c7f6d1-7b14-4c1e-8f53-0f5a9d6e2b31/invitation")]
@@ -46,4 +48,23 @@ public sealed class GuardianAccountSwitchTests
     [InlineData("/api/course-management/v1/me/teacher-invitations/abc/accept")]
     public void Guardian_contacts_and_teacher_invitations_stay_open(string path) =>
         Assert.False(new CourseManagementFeatures().IsDisabledPath(new PathString(path)));
+
+    [Fact]
+    public void Guardian_announcements_need_both_switches()
+    {
+        const string path = "/api/course-management/v1/me/guardian/announcements";
+        Assert.True(new CourseManagementFeatures { GuardianPortal = true }.IsDisabledPath(new PathString(path)));
+        Assert.True(new CourseManagementFeatures { Announcements = true }.IsDisabledPath(new PathString(path)));
+        Assert.False(new CourseManagementFeatures { GuardianPortal = true, Announcements = true }.IsDisabledPath(new PathString(path)));
+    }
+
+    [Fact]
+    public void The_announcement_of_an_announcement_email_is_read_from_its_key()
+    {
+        var announcementId = Guid.NewGuid();
+        Assert.Equal(announcementId, GuardianPanelEndpoints.AnnouncementIdOf(CourseAnnouncement.EmailKey(announcementId, Guid.NewGuid())));
+        Assert.Null(GuardianPanelEndpoints.AnnouncementIdOf("absence:abc:def"));
+        Assert.Null(GuardianPanelEndpoints.AnnouncementIdOf("announcement:not-a-guid:x"));
+        Assert.Null(GuardianPanelEndpoints.AnnouncementIdOf("announcement:"));
+    }
 }

@@ -35,6 +35,15 @@ export interface TeacherInvitationInfo { workspaceName: string; email: string; s
 /** A guardian's account invitation (18.12.2026): same shape as a teacher's. */
 export type GuardianInvitationInfo = TeacherInvitationInfo;
 export interface GuardianChild { studentId: string; studentName: string; workspaceId: string; workspaceName: string; relationship: string; }
+/** The guardian panel (veli planı Aşama 4, 18.12.2026). */
+export interface GuardianLesson { lessonId: string; courseName: string; subject: string | null; groupName: string | null; teacherName: string | null;
+  startsAt: string; endsAt: string; status: 'Scheduled' | 'Cancelled'; }
+export interface GuardianAttendance { lessonId: string; courseName: string; subject: string | null; startsAt: string; endsAt: string;
+  status: 'Present' | 'Absent' | 'Excused' | 'Late'; }
+export interface GuardianAssignment { assignmentId: string; courseName: string; title: string; instructions: string | null; dueAt: string;
+  completion: 'NotMarked' | 'Done' | 'Partial' | 'NotDone'; completionNote: string | null; score: number | null; feedback: string | null; reviewedAt: string | null; }
+export interface GuardianAnnouncement { id: string; workspaceId: string; workspaceName: string; title: string; body: string; sentAt: string;
+  studentNames: string[]; readAt: string | null; }
 export type RegistrationKindValue = 'institution' | 'teacher' | 'invited' | 'guardian';
 export interface RegisterRequest {
   kind: RegistrationKindValue; email: string; password: string; firstName: string; lastName: string; phone: string;
@@ -47,6 +56,7 @@ export interface GoogleCompleteRequest {
 const SITE = `${environment.apiUrl}/site/sites/maxkampus`;
 const AUTH = `${environment.apiUrl}/auth`;
 const CM = `${environment.apiUrl}/auth/course-management`;
+const GUARDIAN = `${environment.apiUrl}/course-management/v1/me/guardian`;
 
 /** Every call maxkampus.com makes outside the institution panel. */
 @Injectable({ providedIn: 'root' })
@@ -123,5 +133,17 @@ export class MaxkampusApi {
   }
   /** Adds the guardian role to the account, so its next session opens the guardian page. */
   joinAsGuardian() { return firstValueFrom(this.http.post<void>(`${CM}/join`, { role: 'Guardian' })); }
-  guardianChildren() { return firstValueFrom(this.http.get<GuardianChild[]>(`${environment.apiUrl}/course-management/v1/me/guardian/children`)); }
+  guardianChildren() { return firstValueFrom(this.http.get<GuardianChild[]>(`${GUARDIAN}/children`)); }
+  guardianLessons(studentId: string) { return firstValueFrom(this.http.get<GuardianLesson[]>(`${GUARDIAN}/children/${encodeURIComponent(studentId)}/lessons`)); }
+  guardianAttendance(studentId: string) {
+    return firstValueFrom(this.http.get<GuardianAttendance[]>(`${GUARDIAN}/children/${encodeURIComponent(studentId)}/attendance`));
+  }
+  guardianAssignments(studentId: string) {
+    return firstValueFrom(this.http.get<GuardianAssignment[]>(`${GUARDIAN}/children/${encodeURIComponent(studentId)}/assignments`));
+  }
+  /** 404 while announcements are switched off on the server. */
+  guardianAnnouncements() { return firstValueFrom(this.http.get<GuardianAnnouncement[]>(`${GUARDIAN}/announcements`)); }
+  markGuardianAnnouncementRead(id: string) {
+    return firstValueFrom(this.http.post<void>(`${GUARDIAN}/announcements/${encodeURIComponent(id)}/read`, {}));
+  }
 }
