@@ -12,6 +12,7 @@ public enum CourseAssignmentCompletion
 public sealed class CourseAssignmentRecipient
 {
     public const int MaxCompletionNoteLength = 500;
+    public const int MaxFeedbackLength = 3000;
 
     private CourseAssignmentRecipient() { }
 
@@ -23,6 +24,11 @@ public sealed class CourseAssignmentRecipient
     public string? CompletionNote { get; private set; }
     public Guid? CompletionMarkedByUserId { get; private set; }
     public DateTimeOffset? CompletionMarkedAt { get; private set; }
+    // The teacher's score and feedback live here, not on the submission: a teacher grades without a student portal (18.12.2026).
+    public decimal? Score { get; private set; }
+    public string? Feedback { get; private set; }
+    public Guid? ReviewedByUserId { get; private set; }
+    public DateTimeOffset? ReviewedAt { get; private set; }
 
     public static CourseAssignmentRecipient Create(Guid id, Guid workspaceId, Guid assignmentId, Guid studentId)
     {
@@ -56,5 +62,38 @@ public sealed class CourseAssignmentRecipient
             CompletionMarkedAt = markedAt.ToUniversalTime();
         }
         return true;
+    }
+
+    /// <summary>Whether a score (0–100, up to two decimals) and feedback can be saved: at least one of them is required.</summary>
+    public static bool IsValidReview(decimal? score, string? feedback)
+    {
+        if (score is { } value && (value < 0 || value > 100 || decimal.Round(value, 2) != value)) return false;
+        if (feedback?.Trim().Length > MaxFeedbackLength) return false;
+        return score is not null || !string.IsNullOrWhiteSpace(feedback);
+    }
+
+    /// <summary>Records the teacher's score and feedback. Returns false when nothing changed.</summary>
+    public bool Review(decimal? score, string? feedback, Guid reviewerUserId, DateTimeOffset reviewedAt)
+    {
+        if (!IsValidReview(score, feedback))
+            throw new ArgumentException("A score between 0 and 100 (two decimals) or feedback is required.", nameof(score));
+        if (reviewerUserId == Guid.Empty || reviewedAt == default)
+            throw new ArgumentException("Review identifiers and time are required.");
+        var normalized = string.IsNullOrWhiteSpace(feedback) ? null : feedback.Trim();
+        if (ReviewedAt is not null && Score == score && Feedback == normalized) return false;
+        Score = score;
+        Feedback = normalized;
+        ReviewedByUserId = reviewerUserId;
+        ReviewedAt = reviewedAt.ToUniversalTime();
+        return true;
+    }
+
+    /// <summary>A revised submission needs a new look, so the previous review is dropped.</summary>
+    public void ClearReview()
+    {
+        Score = null;
+        Feedback = null;
+        ReviewedByUserId = null;
+        ReviewedAt = null;
     }
 }

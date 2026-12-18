@@ -157,7 +157,7 @@ public static class AssignmentEndpoints
                 join student in db.Students.AsNoTracking() on recipient.StudentId equals student.Id
                 where recipient.WorkspaceId == workspaceId && recipient.AssignmentId == assignmentId
                 orderby student.DisplayName
-                select new { student.Id, student.DisplayName }).ToListAsync(ct);
+                select new { student.Id, student.DisplayName, recipient }).ToListAsync(ct);
             var submissions = await db.AssignmentSubmissions.AsNoTracking().Where(item => item.WorkspaceId == workspaceId
                 && item.AssignmentId == assignmentId).ToDictionaryAsync(item => item.StudentId, ct);
             var now = DateTimeOffset.UtcNow;
@@ -165,40 +165,40 @@ public static class AssignmentEndpoints
             var attachments = submissionIds.Length == 0 ? [] : await db.AssignmentAttachments.AsNoTracking()
                 .Where(item => item.ExpiresAt > now && item.SubmissionId != null
                     && Enumerable.Contains(submissionIds, item.SubmissionId.Value)).ToListAsync(ct);
-            return Results.Ok(recipients.Select(student => submissions.TryGetValue(student.Id, out var submission)
-                ? new AssignmentSubmissionView(student.Id, student.DisplayName, submission.Id, submission.Text,
-                    SubmissionStatus(submission, assignment.DueAt), submission.SubmittedAt > assignment.DueAt,
-                    submission.SubmittedAt, submission.Score, submission.Feedback, submission.ReviewedAt,
-                    attachments.Where(item => item.SubmissionId == submission.Id).Select(AssignmentAttachmentEndpoints.ToView).ToArray())
-                : new AssignmentSubmissionView(student.Id, student.DisplayName, null, null, "Pending", false,
-                    null, null, null, null, [])));
+            return Results.Ok(recipients.Select(row =>
+            {
+                submissions.TryGetValue(row.Id, out var submission);
+                return ToView(row.recipient, submission, assignment.DueAt, row.DisplayName, submission is null ? []
+                    : attachments.Where(item => item.SubmissionId == submission.Id).Select(AssignmentAttachmentEndpoints.ToView).ToArray());
+            }));
         });
 
         api.MapPut("/workspaces/{workspaceId:guid}/assignments/{assignmentId:guid}/submissions/{studentId:guid}/grade",
             async (Guid workspaceId, Guid assignmentId, Guid studentId, ReviewCourseAssignmentRequest request,
                 ClaimsPrincipal user, CourseManagementDbContext db, IPublishEndpoint publishEndpoint, CancellationToken ct) =>
         {
-            if (request.Score is < 0 or > 100 || request.Score is { } score && decimal.Round(score, 2) != score
-                || request.Feedback?.Length > 3000 || request.Score is null && string.IsNullOrWhiteSpace(request.Feedback))
+            if (!CourseAssignmentRecipient.IsValidReview(request.Score, request.Feedback))
                 return Results.BadRequest(new { code = "AssignmentReview.InvalidInput" });
             var assignment = await db.Assignments.SingleOrDefaultAsync(item => item.Id == assignmentId
                 && item.WorkspaceId == workspaceId, ct);
             if (assignment is null || !await CanManageAssignment(db, assignment, UserId(user), ct)) return Results.NotFound();
-            if (!await db.AssignmentRecipients.AnyAsync(item => item.WorkspaceId == workspaceId
-                    && item.AssignmentId == assignmentId && item.StudentId == studentId, ct)) return Results.NotFound();
-            var submission = await db.AssignmentSubmissions.SingleOrDefaultAsync(item => item.WorkspaceId == workspaceId
+            var recipient = await db.AssignmentRecipients.SingleOrDefaultAsync(item => item.WorkspaceId == workspaceId
                 && item.AssignmentId == assignmentId && item.StudentId == studentId, ct);
-            if (submission is null) return Results.NotFound();
+            if (recipient is null) return Results.NotFound();
+            // No submission is needed: the teacher grades homework seen in class (18.12.2026).
+            var submission = await db.AssignmentSubmissions.AsNoTracking().SingleOrDefaultAsync(item => item.WorkspaceId == workspaceId
+                && item.AssignmentId == assignmentId && item.StudentId == studentId, ct);
             var userId = UserId(user);
-            submission.Review(request.Score, request.Feedback, userId, DateTimeOffset.UtcNow);
+            if (!recipient.Review(request.Score, request.Feedback, userId, DateTimeOffset.UtcNow))
+                return Results.Ok(ToView(recipient, submission, assignment.DueAt, string.Empty, []));
             var studentUserId = await db.Students.AsNoTracking().Where(item => item.WorkspaceId == workspaceId
                     && item.Id == studentId && item.IsActive).Select(item => item.UserId).SingleOrDefaultAsync(ct);
             if (studentUserId.HasValue)
                 await publishEndpoint.Publish(new CourseManagementAssignmentReviewedV1(assignmentId, workspaceId,
                     studentUserId.Value), ct);
-            AddAudit(db, workspaceId, userId, submission.Id, "Assignment.Reviewed");
+            AddAudit(db, workspaceId, userId, recipient.Id, "Assignment.Reviewed");
             await db.SaveChangesAsync(ct);
-            return Results.Ok(ToView(submission, assignment.DueAt));
+            return Results.Ok(ToView(recipient, submission, assignment.DueAt, string.Empty, []));
         });
 
         api.MapGet("/me/assignments", async (ClaimsPrincipal user, CourseManagementDbContext db, CancellationToken ct) =>
@@ -214,7 +214,7 @@ public static class AssignmentEndpoints
                 where student.UserId == userId && student.IsActive && membership.IsActive
                     && membership.Role == WorkspaceRole.Student
                 orderby assignment.DueAt
-                select new { student.Id, assignment, workspaceName = workspace.Name, courseName = course.Name })
+                select new { student.Id, recipient, assignment, workspaceName = workspace.Name, courseName = course.Name })
                 .Take(200).ToListAsync(ct);
             var assignmentIds = recipients.Select(row => row.assignment.Id).Distinct().ToArray();
             var studentIds = recipients.Select(row => row.Id).Distinct().ToArray();
@@ -229,9 +229,9 @@ public static class AssignmentEndpoints
                 submissions.TryGetValue(row.assignment.Id, out var submission);
                 return new StudentAssignmentView(row.assignment.Id, row.assignment.WorkspaceId, row.workspaceName,
                     row.assignment.CourseId, row.courseName, row.assignment.Title, row.assignment.Instructions,
-                    row.assignment.DueAt, SubmissionStatus(submission, row.assignment.DueAt),
+                    row.assignment.DueAt, SubmissionStatus(row.recipient, submission, row.assignment.DueAt),
                     submission is not null && submission.SubmittedAt > row.assignment.DueAt,
-                    submission?.Text, submission?.SubmittedAt, submission?.Score, submission?.Feedback, submission?.ReviewedAt,
+                    submission?.Text, submission?.SubmittedAt, row.recipient.Score, row.recipient.Feedback, row.recipient.ReviewedAt,
                     attachments.Where(item => item.AssignmentId == row.assignment.Id
                         && item.Purpose == CourseAssignmentAttachmentPurpose.TeacherMaterial)
                         .Select(AssignmentAttachmentEndpoints.ToView).ToArray(),
@@ -253,7 +253,7 @@ public static class AssignmentEndpoints
                 join membership in db.Memberships.AsNoTracking() on item.WorkspaceId equals membership.WorkspaceId
                 where item.AssignmentId == assignmentId && student.UserId == userId && student.IsActive
                     && membership.UserId == userId && membership.IsActive && membership.Role == WorkspaceRole.Student
-                select new { item.WorkspaceId, item.StudentId }).SingleOrDefaultAsync(ct);
+                select new { item.Id, item.WorkspaceId, item.StudentId }).SingleOrDefaultAsync(ct);
             if (recipient is null) return Results.NotFound();
             var assignment = await db.Assignments.SingleOrDefaultAsync(item => item.Id == assignmentId
                 && item.WorkspaceId == recipient.WorkspaceId, ct);
@@ -271,8 +271,10 @@ public static class AssignmentEndpoints
             else if (!string.Equals(submission!.Text, request.Text.Trim(), StringComparison.Ordinal))
             {
                 submission.UpdateSubmission(request.Text, now);
+                (await db.AssignmentRecipients.SingleAsync(item => item.Id == recipient.Id, ct)).ClearReview();
             }
-            else return Results.Ok(ToView(submission!, assignment.DueAt));
+            else return Results.Ok(ToView(await db.AssignmentRecipients.AsNoTracking().SingleAsync(item => item.Id == recipient.Id, ct),
+                submission, assignment.DueAt, string.Empty, []));
             AddAudit(db, recipient.WorkspaceId, userId, submission!.Id,
                 created ? "Assignment.Submitted" : "Assignment.Revised");
             await publishEndpoint.Publish(new CourseManagementAssignmentSubmittedV1(assignmentId,
@@ -285,9 +287,11 @@ public static class AssignmentEndpoints
             {
                 return Results.Conflict(new { code = "AssignmentSubmission.ConcurrentUpdate" });
             }
+            var reviewed = await db.AssignmentRecipients.AsNoTracking().SingleAsync(item => item.Id == recipient.Id, ct);
+            var view = ToView(reviewed, submission, assignment.DueAt, string.Empty, []);
             return created
-                ? Results.Created($"/api/course-management/v1/me/assignments/{assignmentId}/submission", ToView(submission!, assignment.DueAt))
-                : Results.Ok(ToView(submission!, assignment.DueAt));
+                ? Results.Created($"/api/course-management/v1/me/assignments/{assignmentId}/submission", view)
+                : Results.Ok(view);
         });
 
         // Homework without a student portal: the teacher marks each student in class (done, partial, not done).
@@ -384,7 +388,8 @@ public static class AssignmentEndpoints
             where recipient.WorkspaceId == workspaceId && recipient.AssignmentId == assignmentId
             orderby student.DisplayName, student.Id
             select new AssignmentCompletionView(student.Id, student.DisplayName, recipient.Completion.ToString(),
-                recipient.CompletionNote, recipient.CompletionMarkedAt)).ToListAsync(ct)).ToArray();
+                recipient.CompletionNote, recipient.CompletionMarkedAt, recipient.Score, recipient.Feedback,
+                recipient.ReviewedAt)).ToListAsync(ct)).ToArray();
 
     private static bool Matches(CourseAssignment assignment, Guid workspaceId, CreateCourseAssignmentRequest request) =>
         assignment.WorkspaceId == workspaceId && assignment.CourseId == request.CourseId
@@ -429,17 +434,20 @@ public static class AssignmentEndpoints
 
     private static string? Normalize(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
-    private static string SubmissionStatus(CourseAssignmentSubmission? submission, DateTimeOffset dueAt) => submission is null
-        ? "Pending" : submission.ReviewedAt is not null ? "Reviewed" : submission.SubmittedAt > dueAt ? "Late" : "Submitted";
+    private static string SubmissionStatus(CourseAssignmentRecipient recipient, CourseAssignmentSubmission? submission,
+        DateTimeOffset dueAt) => recipient.ReviewedAt is not null ? "Reviewed"
+        : submission is null ? "Pending" : submission.SubmittedAt > dueAt ? "Late" : "Submitted";
 
     private static AssignmentView ToView(CourseAssignment assignment, int recipientCount, int? submissionCount,
         string? courseName = null) => new(assignment.Id, assignment.WorkspaceId, assignment.CourseId, courseName,
         assignment.GroupId, assignment.StudentId, assignment.TeacherUserId, assignment.Title, assignment.Instructions,
         assignment.DueAt, assignment.CreatedAt, recipientCount, submissionCount);
 
-    private static AssignmentSubmissionView ToView(CourseAssignmentSubmission submission, DateTimeOffset dueAt) =>
-        new(submission.StudentId, string.Empty, submission.Id, submission.Text, SubmissionStatus(submission, dueAt),
-            submission.SubmittedAt > dueAt, submission.SubmittedAt, submission.Score, submission.Feedback, submission.ReviewedAt, []);
+    private static AssignmentSubmissionView ToView(CourseAssignmentRecipient recipient, CourseAssignmentSubmission? submission,
+        DateTimeOffset dueAt, string studentName, CourseAssignmentAttachmentView[] attachments) =>
+        new(recipient.StudentId, studentName, submission?.Id, submission?.Text, SubmissionStatus(recipient, submission, dueAt),
+            submission is not null && submission.SubmittedAt > dueAt, submission?.SubmittedAt, recipient.Score, recipient.Feedback,
+            recipient.ReviewedAt, attachments);
 }
 
 public sealed record ReviseCourseAssignmentRequest(string? Title, string? Instructions, DateTimeOffset? DueAt);
@@ -450,7 +458,7 @@ public sealed record SubmitCourseAssignmentRequest(string? Text);
 public sealed record MarkAssignmentCompletionsRequest(AssignmentCompletionItem[]? Items);
 public sealed record AssignmentCompletionItem(Guid StudentId, CourseAssignmentCompletion Completion, string? Note);
 public sealed record AssignmentCompletionView(Guid StudentId, string StudentName, string Completion, string? Note,
-    DateTimeOffset? MarkedAt);
+    DateTimeOffset? MarkedAt, decimal? Score, string? Feedback, DateTimeOffset? ReviewedAt);
 public sealed record ReviewCourseAssignmentRequest(decimal? Score, string? Feedback);
 public sealed record AssignmentView(Guid Id, Guid WorkspaceId, Guid CourseId, string? CourseName, Guid? GroupId,
     Guid? StudentId, Guid TeacherUserId, string Title, string? Instructions, DateTimeOffset DueAt,
