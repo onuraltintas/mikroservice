@@ -26,7 +26,7 @@ public sealed class CourseManagementEmailConsumer(IEmailDeliveryQueue queue, INo
         if (string.IsNullOrWhiteSpace(message.RecipientEmail) || !message.RecipientEmail.Contains('@')) return;
         var template = await db.EmailTemplates.AsNoTracking()
             .FirstOrDefaultAsync(item => item.TemplateName == TemplateName && item.IsActive, context.CancellationToken);
-        var content = string.Concat(message.Paragraphs.Select(paragraph => $"<p style=\"margin:0 0 12px\">{EmailContent.Html(paragraph)}</p>"));
+        var content = string.Concat(message.Paragraphs.Select(paragraph => $"<p style=\"margin:0 0 12px;white-space:pre-line\">{EmailContent.Html(paragraph)}</p>"));
         var note = string.IsNullOrWhiteSpace(message.InstitutionNote) ? string.Empty
             : $"<p style=\"margin:16px 0 0;padding:12px 14px;background:#F4F5F7;border-radius:8px\">{EmailContent.Html(message.InstitutionNote)}</p>";
         var link = EmailContent.Html(message.UnsubscribeUrl);

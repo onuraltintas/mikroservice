@@ -12,7 +12,9 @@ public enum CourseEmailKind
     InstallmentOverdue = 4,
     LessonChanged = 5,
     WeeklySchedule = 6,
-    PaymentReceived = 7
+    PaymentReceived = 7,
+    /// <summary>Written by the institution (<see cref="CourseAnnouncement"/>); not a setting, it needs only the consent statement.</summary>
+    Announcement = 8
 }
 
 /// <summary>Who receives a kind: the student's guardians, the student, or both.</summary>
@@ -53,17 +55,24 @@ public sealed class WorkspaceEmailSettings
         return new WorkspaceEmailSettings { WorkspaceId = workspaceId, UpdatedAt = now.ToUniversalTime() };
     }
 
+    /// <summary>The automatic kinds the owner switches on and off; an announcement is sent by hand.</summary>
+    public static IReadOnlyList<CourseEmailKind> RuleKinds { get; } =
+        Enum.GetValues<CourseEmailKind>().Where(kind => kind != CourseEmailKind.Announcement).ToArray();
+
     public IReadOnlyList<CourseEmailRule> Rules
     {
         get
         {
             var stored = JsonSerializer.Deserialize<CourseEmailRule[]>(RulesJson, Json) ?? [];
-            return Enum.GetValues<CourseEmailKind>().Select(kind => stored.FirstOrDefault(rule => rule.Kind == kind)
+            return RuleKinds.Select(kind => stored.FirstOrDefault(rule => rule.Kind == kind)
                 ?? new CourseEmailRule(kind, false, DefaultAudience(kind), null)).ToArray();
         }
     }
 
-    public CourseEmailRule Rule(CourseEmailKind kind) => Rules.Single(rule => rule.Kind == kind);
+    /// <summary>An announcement's audience is chosen per announcement; its rule only says that it may be sent.</summary>
+    public CourseEmailRule Rule(CourseEmailKind kind) => kind == CourseEmailKind.Announcement
+        ? new CourseEmailRule(kind, true, CourseEmailAudience.Guardians, null)
+        : Rules.Single(rule => rule.Kind == kind);
 
     public bool IsEnabled(CourseEmailKind kind) => InformedConsentAt is not null && Rule(kind).Enabled;
 
@@ -77,7 +86,7 @@ public sealed class WorkspaceEmailSettings
         int overdueDaysAfter, int sendHour, string? replyToEmail, bool informedConsentConfirmed, Guid userId, DateTimeOffset now)
     {
         if (rules.Select(rule => rule.Kind).Distinct().Count() != rules.Count
-            || rules.Any(rule => !Enum.IsDefined(rule.Kind) || !Enum.IsDefined(rule.Audience)))
+            || rules.Any(rule => !RuleKinds.Contains(rule.Kind) || !Enum.IsDefined(rule.Audience)))
             throw new ArgumentException("Each e-mail kind may appear once with a known audience.", nameof(rules));
         if (installmentDaysBefore is < 1 or > 7) throw new ArgumentOutOfRangeException(nameof(installmentDaysBefore));
         if (overdueDaysAfter is < 1 or > 30) throw new ArgumentOutOfRangeException(nameof(overdueDaysAfter));
