@@ -44,3 +44,12 @@ test('each web app shows the consent banner and the images carry the shared code
     'clients/speed-reading/Dockerfile', 'clients/site-management/Dockerfile'])
     assert.match(read(dockerfile), /COPY shared\/ \/workspace\/clients\/shared\//, dockerfile);
 });
+
+test("Site Takip's cookie policy names the analytics it really uses", () => {
+  const cookies = JSON.parse(read('clients/site-management/src/app/core/public-content.defaults.json'))['legal.cerez'];
+  const text = cookies.sections.flatMap(section => section.paragraphs).join('\n');
+  assert.doesNotMatch(text, /izleme çerezi kullanılmaz/i);
+  assert.match(text, /Google Analytics 4/);
+  assert.match(text, /yalnız çerez bandında "Kabul et" seçildiğinde/);
+  assert.ok(text.includes('eduivme.cookie-consent.v1'));
+});
