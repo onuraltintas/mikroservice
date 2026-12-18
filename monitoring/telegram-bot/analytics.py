@@ -141,11 +141,12 @@ class Analytics:
         top = lambda dimension, metric: {"dateRanges": span, "dimensions": [{"name": dimension}], "metrics": [{"name": metric}],
                                          "orderBys": [{"metric": {"metricName": metric}, "desc": True}], "limit": TOP}
         requests = [{"dateRanges": both, "metrics": [{"name": "activeUsers"}, {"name": "sessions"}, {"name": "screenPageViews"}]},
-                    top("pagePath", "screenPageViews"), top("sessionSource", "sessions")]
+                    top("pagePath", "screenPageViews"), top("sessionSource", "sessions"),
+                    top("city", "activeUsers"), top("country", "activeUsers")]
         sites = []
         for name, title in self.properties():
             reports = self._call(REPORT_URL.format(name), {"requests": requests}).get("reports", [])
-            reports += [{}] * (3 - len(reports))
+            reports += [{}] * (len(requests) - len(reports))
             totals = {"now": [0, 0, 0], "before": [0, 0, 0]}
             for row in reports[0].get("rows", []):
                 key = row.get("dimensionValues", [{"value": "now"}])[0]["value"]
@@ -153,8 +154,39 @@ class Analytics:
             pairs = lambda report: [(row["dimensionValues"][0]["value"], int(float(row["metricValues"][0]["value"])))
                                     for row in report.get("rows", [])]
             sites.append({"title": title, "users": totals["now"][0], "sessions": totals["now"][1], "views": totals["now"][2],
-                          "users_before": totals["before"][0], "pages": pairs(reports[1]), "sources": pairs(reports[2])})
+                          "users_before": totals["before"][0], "pages": pairs(reports[1]), "sources": pairs(reports[2]),
+                          "cities": pairs(reports[3]), "countries": pairs(reports[4])})
         return current, sites
+
+
+# ---- anonymous cookie-banner choices (gateway counters in Prometheus) ---------------------
+CONSENT_MAX_DAYS = 14  # Prometheus keeps 15 days
+CHOICES_QUERY = "sum by (site, choice, device) (increase(eduplatform_gateway_consent_choices_total[{days}d] offset {offset}s))"
+SOURCES_QUERY = "sum by (site, choice, source) (increase(eduplatform_gateway_consent_sources_total[{days}d] offset {offset}s))"
+TURKISH = str.maketrans("çğıöşüÇĞİÖŞÜ", "cgiosuCGIOSU")
+
+
+def site_key(title):
+    """The gateway's site key for a GA property title: "maxkoç" -> "maxkoc", "Onal Site Takip" -> "onalsitetakip"."""
+    return "".join(ch for ch in title.translate(TURKISH).lower() if ch.isalnum())
+
+
+def consent_counts(query, days, offset):
+    """First banner choices of the `days` days ending `offset` seconds ago, per site key:
+    {"kabul": n, "ret": n, "devices": {"ret": {"telefon": n}}, "sources": {"ret": {"instagram": n}}}."""
+    span = {"days": min(days, CONSENT_MAX_DAYS), "offset": max(0, int(offset))}
+    counts = {}
+    for expression, label, key in ((CHOICES_QUERY, "device", "devices"), (SOURCES_QUERY, "source", "sources")):
+        for metric, value in query(expression.format(**span)):
+            site, choice, name, n = metric.get("site"), metric.get("choice"), metric.get(label), round(value)
+            if not site or choice not in ("kabul", "ret") or not n:
+                continue
+            entry = counts.setdefault(site, {"kabul": 0, "ret": 0, "devices": {}, "sources": {}})
+            if key == "devices":
+                entry[choice] += n
+            bucket = entry[key].setdefault(choice, {})
+            bucket[name or "diger"] = bucket.get(name or "diger", 0) + n
+    return counts
 
 
 def describe(error):
@@ -173,7 +205,34 @@ def change(now, before):
     return " (=)" if round(ratio * 100) == 0 else f" ({'▲' if ratio > 0 else '▼'} %{abs(ratio) * 100:.0f})"
 
 
-def render(title, current, sites):
+LABELS = {"dogrudan": "doğrudan", "site-ici": "site içi", "diger": "diğer", "(not set)": "bilinmiyor", "(direct)": "doğrudan"}
+COUNTRIES = {"Turkey": "Türkiye", "Türkiye": "Türkiye", "Germany": "Almanya", "Netherlands": "Hollanda", "France": "Fransa",
+             "United States": "ABD", "United Kingdom": "Birleşik Krallık", "Azerbaijan": "Azerbaycan", "Belgium": "Belçika",
+             "Austria": "Avusturya", "Switzerland": "İsviçre", "Cyprus": "Kıbrıs", "Northern Cyprus": "KKTC", "Russia": "Rusya",
+             "Ireland": "İrlanda", "Bulgaria": "Bulgaristan", "Greece": "Yunanistan", "Georgia": "Gürcistan"}
+
+
+def label(value):
+    return escape(LABELS.get(value, value))
+
+
+def top(counts, limit=TOP):
+    return ", ".join(f"{label(name)} {number(n)}" for name, n in sorted(counts.items(), key=lambda item: (-item[1], item[0]))[:limit])
+
+
+def estimate(users, accepted, refused):
+    """Visitors including those who refused: GA visitors divided by the acceptance rate; None below 5 acceptances."""
+    return round(users * (accepted + refused) / accepted) if accepted >= 5 and users else None
+
+
+def consent_line(users, entry):
+    accepted, refused = entry["kabul"], entry["ret"]
+    line = f"Onay: %{accepted * 100 / (accepted + refused):.0f} kabul ({number(accepted)} kabul, {number(refused)} ret)"
+    guess = estimate(users, accepted, refused)
+    return line + (f" · tahmini ~{number(guess)} ziyaretçi" if guess else "")
+
+
+def render(title, current, sites, consent=None, consent_days=None):
     start, end = current
     days = (end - start).days + 1
     lines = [f"📈 <b>{escape(title)}: {start:%d.%m}–{end:%d.%m.%Y}</b>"]
@@ -182,10 +241,16 @@ def render(title, current, sites):
     users, before = sum(s["users"] for s in sites), sum(s["users_before"] for s in sites)
     lines.append(f"Toplam {number(users)} ziyaretçi{change(users, before)}, {number(sum(s['sessions'] for s in sites))} oturum, "
                  f"{number(sum(s['views'] for s in sites))} sayfa görüntüleme")
+    choices = {site["title"]: (consent or {}).get(site_key(site["title"])) for site in sites}
+    accepted = sum(entry["kabul"] for entry in choices.values() if entry)
+    refused = sum(entry["ret"] for entry in choices.values() if entry)
+    if accepted + refused:
+        lines.append(consent_line(users, {"kabul": accepted, "ret": refused}).replace("Onay:", "Onay oranı:", 1))
     lines.append(f"<i>Parantez içi: önceki {days} güne göre.</i>")
     quiet = []
     for site in sorted(sites, key=lambda s: (-s["users"], s["title"].lower())):
-        if not site["users"] and not site["views"]:
+        entry = choices[site["title"]]
+        if not site["users"] and not site["views"] and not entry:
             quiet.append(escape(site["title"]))
             continue
         lines.append("")
@@ -194,8 +259,23 @@ def render(title, current, sites):
         if site["pages"]:
             lines.append("   Sayfalar: " + ", ".join(f"{escape(path)} ({number(count)})" for path, count in site["pages"]))
         if site["sources"]:
-            lines.append("   Kaynak: " + ", ".join(f"{escape(source)} ({number(count)})" for source, count in site["sources"]))
+            lines.append("   Kaynak: " + ", ".join(f"{label(source)} ({number(count)})" for source, count in site["sources"]))
+        if site.get("cities"):
+            lines.append("   Şehir: " + ", ".join(f"{label(city)} ({number(count)})" for city, count in site["cities"]))
+        if site.get("countries"):
+            lines.append("   Ülke: " + ", ".join(f"{escape(COUNTRIES.get(c, LABELS.get(c, c)))} ({number(count)})"
+                                               for c, count in site["countries"]))
+        if entry:
+            lines.append("   " + consent_line(site["users"], entry))
+            if entry["ret"]:
+                lines.append("   Reddedenler: " + top(entry["devices"].get("ret", {})) + " · kaynak: " + top(entry["sources"].get("ret", {})))
     if quiet:
         lines += ["", "Ziyaret yok: " + ", ".join(quiet)]
-    lines += ["", "<i>Yalnız çerez bandında \"Kabul et\" diyen ziyaretçiler sayılır.</i>"]
+    note = ("Ziyaretçi, sayfa, kaynak, şehir ve ülke yalnız çerez bandında \"Kabul et\" diyenlerden gelir. "
+            "Onay oranı ve reddedenler kimliksiz sayaçtan; tahmin = ziyaretçi ÷ kabul oranı.")
+    if consent is None:
+        note += " Onay sayıları şu an okunamadı."
+    elif consent_days and consent_days < days:
+        note += f" Onay sayıları son {consent_days} güne göre."
+    lines += ["", f"<i>{note}</i>"]
     return "\n".join(lines)

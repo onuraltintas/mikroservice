@@ -92,8 +92,10 @@ class AnalyticsTests(unittest.TestCase):
         self.google = FakeGoogle()
         self.google.reports = {
             ("properties/1", "eduivme"): [report([("now", (120, 150, 400)), ("before", (100, 130, 300))]),
-                                          report([("/", (200,)), ("/blog/a<b", (50,))]), report([("google", (90,)), ("(direct)", (40,))])],
-            ("properties/2", "maxkoç"): [{}, {}, {}],
+                                          report([("/", (200,)), ("/blog/a<b", (50,))]), report([("google", (90,)), ("(direct)", (40,))]),
+                                          report([("Istanbul", (70,)), ("(not set)", (9,))]), report([("Turkey", (110,)), ("Germany", (6,))])],
+            ("properties/2", "maxkoç"): [{}, {}, {}, {}, {}],
+            ("properties/3", "Onal Site Takip"): [{}],
         }
         self.analytics = analytics.Analytics(self.key, fetch=self.google, clock=lambda: self.now)
 
@@ -101,7 +103,10 @@ class AnalyticsTests(unittest.TestCase):
         current, sites = self.analytics.report(7, date(2026, 12, 21))
         self.assertEqual(current, (date(2026, 12, 14), date(2026, 12, 20)))
         self.assertEqual(sites[0], {"title": "eduivme", "users": 120, "sessions": 150, "views": 400, "users_before": 100,
-                                    "pages": [("/", 200), ("/blog/a<b", 50)], "sources": [("google", 90), ("(direct)", 40)]})
+                                    "pages": [("/", 200), ("/blog/a<b", 50)], "sources": [("google", 90), ("(direct)", 40)],
+                                    "cities": [("Istanbul", 70), ("(not set)", 9)], "countries": [("Turkey", 110), ("Germany", 6)]})
+        self.assertEqual([r["dimensions"][0]["name"] for r in json.loads(self.google.calls[2][1])["requests"][1:]],
+                         ["pagePath", "sessionSource", "city", "country"])
         self.assertEqual(sites[1]["users"], 0)
         body = json.loads(self.google.calls[2][1])["requests"]
         self.assertEqual([r["startDate"] for r in body[0]["dateRanges"]], ["2026-12-14", "2026-12-07"])
@@ -134,12 +139,59 @@ class AnalyticsTests(unittest.TestCase):
         self.assertIn("Toplam 120 ziyaretçi (▲ %20), 150 oturum, 400 sayfa görüntüleme", text)
         self.assertIn("<b>eduivme</b>: 120 ziyaretçi (▲ %20), 150 oturum, 400 sayfa", text)
         self.assertIn("Sayfalar: / (200), /blog/a&lt;b (50)", text)
-        self.assertIn("Kaynak: google (90), (direct) (40)", text)
-        self.assertIn("Ziyaret yok: maxkoç", text)
+        self.assertIn("Kaynak: google (90), doğrudan (40)", text)
+        self.assertIn("Şehir: Istanbul (70), bilinmiyor (9)", text)
+        self.assertIn("Ülke: Türkiye (110), Almanya (6)", text)
+        self.assertIn("Ziyaret yok: maxkoç, Onal Site Takip", text)
+        self.assertIn("Onay sayıları şu an okunamadı.", text)
         self.assertIn("Kabul et", text)
         self.assertEqual(analytics.change(5, 0), " (yeni)")
         self.assertEqual(analytics.change(80, 100), " (▼ %20)")
         self.assertEqual(analytics.number(12345), "12.345")
+
+
+class ConsentTests(unittest.TestCase):
+    ROWS = {
+        "consent_choices_total": [({"site": "eduivme", "choice": "kabul", "device": "telefon"}, 59.6),
+                                  ({"site": "eduivme", "choice": "ret", "device": "telefon"}, 30.2),
+                                  ({"site": "eduivme", "choice": "ret", "device": "bilgisayar"}, 9.9),
+                                  ({"site": "onalsitetakip", "choice": "ret", "device": "telefon"}, 2.0),
+                                  ({"site": "eduivme", "choice": "baska", "device": "telefon"}, 4.0)],
+        "consent_sources_total": [({"site": "eduivme", "choice": "ret", "source": "instagram"}, 25.0),
+                                  ({"site": "eduivme", "choice": "ret", "source": "dogrudan"}, 15.0),
+                                  ({"site": "onalsitetakip", "choice": "ret", "source": "google"}, 2.0)],
+    }
+
+    def query(self, expression):
+        self.expressions.append(expression)
+        return next(rows for key, rows in self.ROWS.items() if key in expression)
+
+    def setUp(self):
+        self.expressions = []
+        self.counts = analytics.consent_counts(self.query, 30, 3600.7)
+
+    def test_counts_are_rounded_per_site_and_the_window_is_capped(self):
+        self.assertEqual(self.counts["eduivme"]["kabul"], 60)
+        self.assertEqual(self.counts["eduivme"]["ret"], 40)
+        self.assertEqual(self.counts["eduivme"]["devices"]["ret"], {"telefon": 30, "bilgisayar": 10})
+        self.assertEqual(self.counts["eduivme"]["sources"]["ret"], {"instagram": 25, "dogrudan": 15})
+        self.assertIn("[14d] offset 3600s", self.expressions[0])
+        self.assertEqual(analytics.site_key("maxkoç"), "maxkoc")
+        self.assertEqual(analytics.site_key("Master Hizli Okuma"), "masterhizliokuma")
+        self.assertEqual(analytics.site_key("maxöğren"), "maxogren")
+
+    def test_message_adds_the_rate_the_estimate_and_who_refused(self):
+        sites = [{"title": "eduivme", "users": 120, "sessions": 150, "views": 400, "users_before": 0, "pages": [], "sources": []},
+                 {"title": "Onal Site Takip", "users": 0, "sessions": 0, "views": 0, "users_before": 0, "pages": [], "sources": []}]
+        text = analytics.render("Trafik", (date(2026, 12, 1), date(2026, 12, 30)), sites, self.counts, 14)
+        self.assertIn("Onay oranı: %59 kabul (60 kabul, 42 ret) · tahmini ~204 ziyaretçi", text)
+        self.assertIn("   Onay: %60 kabul (60 kabul, 40 ret) · tahmini ~200 ziyaretçi", text)
+        self.assertIn("   Reddedenler: telefon 30, bilgisayar 10 · kaynak: instagram 25, doğrudan 15", text)
+        self.assertIn("<b>Onal Site Takip</b>: 0 ziyaretçi", text)
+        self.assertIn("   Onay: %0 kabul (0 kabul, 2 ret)", text)
+        self.assertNotIn("Ziyaret yok", text)
+        self.assertIn("Onay sayıları son 14 güne göre.", text)
+        self.assertIsNone(analytics.estimate(10, 4, 1))
 
 
 class FakeTraffic:
@@ -196,6 +248,14 @@ class TrafficCommandTests(unittest.TestCase):
         self.say("/trafik")
         self.assertIn("anahtarı yok", self.telegram.texts()[0])
         self.assertIn("ulaşılamadı", self.telegram.texts()[1])
+
+    def test_consent_counts_come_from_prometheus_and_an_outage_only_adds_a_note(self):
+        self.say("/trafik")
+        self.bot.prometheus.down = True
+        self.say("/trafik")
+        self.assertNotIn("okunamadı", self.telegram.texts()[0])
+        self.assertIn("Onay sayıları şu an okunamadı.", self.telegram.texts()[1])
+        self.assertIn("3 ziyaretçi", self.telegram.texts()[1])
 
     def test_weekly_report_goes_to_the_group_once_from_monday_nine(self):
         self.bot.check_weekly()  # first start on a Friday: nothing this week
