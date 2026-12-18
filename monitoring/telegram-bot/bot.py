@@ -1,6 +1,6 @@
 """Telegram commands for the monitoring stack (standard library only).
 
-Read-only answers come from Prometheus. The only action is asking the host for the existing
+Read-only answers come from Prometheus; site traffic comes from Google Analytics (analytics.py). The only action is asking the host for the existing
 nightly backup: the bot drops a request file and a root-owned systemd path unit starts the
 fixed backup service. The bot has no Docker socket, no shell access and no database access.
 """
@@ -15,12 +15,17 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 from html import escape
 
+import analytics
+
 TURKIYE = timezone(timedelta(hours=3))
 MAX_MESSAGE_AGE = 120
 CONFIRM_SECONDS = 120
 BACKUP_COOLDOWN = 1800
 BACKUP_TIMEOUT = 3600
 TEXT_LIMIT = 4000
+WEEKLY_REPORT = (0, 9)  # Monday 09:00, Türkiye
+WEEKLY_RETRY = 3600
+TRAFFIC_MAX_DAYS = 90
 
 COMMANDS = [
     ("durum", "Servisler, siteler ve aktif alarmlar"),
@@ -28,6 +33,7 @@ COMMANDS = [
     ("ssl", "SSL sertifikalarının kalan süresi"),
     ("yedek", "Son veritabanı yedeği"),
     ("yedekal", "Yeni yedek başlat (onay ister)"),
+    ("trafik", "Son 7 günün site trafiği (/trafik 30: son 30 gün)"),
     ("kimlik", "Telegram kimliğiniz"),
     ("yardim", "Komut listesi"),
 ]
@@ -98,10 +104,12 @@ def when(timestamp):
 
 
 class Bot:
-    def __init__(self, telegram, prometheus, group, users, request_file, clock=time.time):
+    def __init__(self, telegram, prometheus, group, users, request_file, clock=time.time, traffic=None, weekly_file=None):
         self.telegram, self.prometheus = telegram, prometheus
         self.group, self.users = group, users
         self.request_file, self.clock = request_file, clock
+        self.traffic_source, self.weekly_file = traffic, weekly_file
+        self.weekly_sent, self.weekly_retry = self._read_weekly(), 0
         self.confirmations = {}
         self.pending = None
         self.last_request = None
@@ -164,6 +172,26 @@ class Bot:
             lines.append(f"{int(value['databases'] or 0)} veritabanı, {size(value['size'] or 0)}")
         return "<b>Yedek</b>\n" + "\n".join(lines)
 
+    def traffic(self, days=7, title=None):
+        if self.traffic_source is None:
+            return "Google Analytics bağlantısı kurulmadı."
+        today = datetime.fromtimestamp(self.clock(), TURKIYE).date()
+        try:
+            current, sites = self.traffic_source.report(days, today)
+        except analytics.NotConfigured:
+            return "Google Analytics bağlantısı kurulmadı: sunucuda hizmet hesabı anahtarı yok."
+        except analytics.AnalyticsUnavailable as error:
+            log(f"Google Analytics did not answer ({error})")
+            return "🔴 Google Analytics'e ulaşılamadı. Biraz sonra tekrar deneyin."
+        midnight = datetime.combine(today, datetime.min.time(), TURKIYE).timestamp()
+        try:
+            consent = analytics.consent_counts(self.prometheus.query, days, self.clock() - midnight)
+        except Unavailable:
+            log("Prometheus did not answer the consent counts")
+            consent = None
+        return analytics.render(title or f"Trafik, son {days} gün", current, sites, consent,
+                                min(days, analytics.CONSENT_MAX_DAYS))
+
     @staticmethod
     def help():
         return "<b>Komutlar</b>\n" + "\n".join(f"/{name} - {text}" for name, text in COMMANDS)
@@ -219,6 +247,39 @@ class Bot:
             self.telegram.send(chat, text)
             self.pending = None
 
+    # ---- weekly traffic report -----------------------------------------------------------
+    def _read_weekly(self):
+        try:
+            with open(self.weekly_file, encoding="ascii") as file:
+                return file.read().strip()
+        except (OSError, TypeError):
+            return ""
+
+    def check_weekly(self):
+        """Once per ISO week, from Monday 09:00 on; a bot that was down on Monday sends it when it is back."""
+        now = datetime.fromtimestamp(self.clock(), TURKIYE)
+        week = now.strftime("%G-W%V")
+        if not self.weekly_sent:
+            # First start: the report begins next Monday instead of arriving mid-week.
+            self._write_weekly(week)
+        if (self.traffic_source is None or week == self.weekly_sent or (now.weekday(), now.hour) < WEEKLY_REPORT
+                or self.clock() < self.weekly_retry):
+            return
+        text = self.traffic(7, "Haftalık trafik")
+        if not text.startswith("📈"):
+            self.weekly_retry = self.clock() + WEEKLY_RETRY
+            return
+        self.telegram.send(self.group, text)
+        self._write_weekly(week)
+
+    def _write_weekly(self, week):
+        self.weekly_sent = week
+        try:
+            with open(self.weekly_file, "w", encoding="ascii") as file:
+                file.write(week)
+        except (OSError, TypeError) as error:
+            log(f"weekly report state could not be written: {type(error).__name__}")
+
     # ---- updates -------------------------------------------------------------------------
     def allowed(self, chat, user):
         """Only listed users, and only in the alert group or in their own private chat."""
@@ -246,6 +307,14 @@ class Bot:
             return
         if command == "yedekal":
             self.ask_backup(chat, user)
+            return
+        if command == "trafik":
+            words = text.split()[1:]
+            days = int(words[0]) if words and words[0].isdigit() else 7
+            if not 1 <= days <= TRAFFIC_MAX_DAYS:
+                self.telegram.send(chat, f"Gün sayısı 1 ile {TRAFFIC_MAX_DAYS} arasında olmalı. Örnek: /trafik 30")
+                return
+            self.telegram.send(chat, self.traffic(days))
             return
         answer = {"durum": self.status, "sunucu": self.server, "ssl": self.certificates,
                   "yedek": self.backup, "yardim": self.help, "start": self.help}.get(command)
@@ -289,6 +358,7 @@ class Bot:
                 offset = update["update_id"] + 1
                 self.guard(self.handle, update)
             self.guard(self.check_pending)
+            self.guard(self.check_weekly)
 
     @staticmethod
     def guard(action, *arguments):
@@ -319,7 +389,9 @@ def main():
         log("TELEGRAM_COMMAND_USER_IDS is empty; only /kimlik is answered.")
     telegram = Telegram(token, os.environ.get("TELEGRAM_API_URL", "https://api.telegram.org"))
     prometheus = Prometheus(os.environ.get("PROMETHEUS_URL", "http://prometheus:9090"))
-    bot = Bot(telegram, prometheus, int(group), users, os.environ.get("BACKUP_REQUEST_FILE", "/requests/backup-request"))
+    traffic = analytics.Analytics(os.environ.get("GA_KEY_FILE", "/requests/ga-service-account.json"))
+    bot = Bot(telegram, prometheus, int(group), users, os.environ.get("BACKUP_REQUEST_FILE", "/requests/backup-request"),
+              traffic=traffic, weekly_file=os.environ.get("WEEKLY_REPORT_FILE", "/requests/traffic-weekly"))
     while True:
         try:
             bot.run()

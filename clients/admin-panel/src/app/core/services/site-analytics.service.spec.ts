@@ -55,6 +55,24 @@ describe('SiteAnalyticsService (O11)', () => {
     expect(next.needsChoice()).toBe(true);
   });
 
+  it('counts only the first banner choice in the anonymous tally', () => {
+    withGaId('G-TEST1234');
+    const beacon = vi.fn(() => true);
+    Object.defineProperty(navigator, 'sendBeacon', { value: beacon, configurable: true });
+    try {
+      const analytics = create();
+      analytics.setConsent('denied');
+      analytics.reopen();
+      analytics.setConsent('granted');
+      expect(beacon).toHaveBeenCalledTimes(1);
+      const [url, body] = beacon.mock.calls[0] as unknown as [string, Blob];
+      expect(url).toBe('/api/consent-choice');
+      expect(body.type).toBe('text/plain');
+    } finally {
+      delete (navigator as { sendBeacon?: unknown }).sendBeacon;
+    }
+  });
+
   it('captures the campaign tags of the landing URL for the registration, without storing them before consent', () => {
     withGaId('G-TEST1234');
     const analytics = create();

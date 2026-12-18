@@ -11,6 +11,7 @@ import '../../ui/kit.dart';
 import '../../ui/widgets.dart';
 import 'debtor_files.dart';
 import 'quick_collect.dart';
+import 'resident_change.dart';
 
 /// 15.12.2026 (mobil Faz 3a): the manager's daily work — who owes, one flat's card, collecting, expenses.
 
@@ -310,8 +311,16 @@ class _UnitState extends ConsumerState<UnitScreen> {
                   ]))),
             ]),
             ListView(padding: const EdgeInsets.all(16), children: [
+              if (s.isManager) Padding(padding: const EdgeInsets.only(bottom: 12), child: FilledButton.tonalIcon(
+                  onPressed: () async {
+                    final hasOwner = people.any((p) => p['role'] == 1 && p['isActive'] == true);
+                    if (await showResidentChangeSheet(context, ref, unitId: widget.id, label: name, hasOwner: hasOwner)) setState(() => _v++);
+                  },
+                  icon: const Icon(Icons.swap_horiz_rounded), label: const Text('Sakin değişikliği'))),
               if (people.isEmpty) Card(child: EmptyView(icon: Icons.person_off_rounded, title: 'Kayıtlı kişi yok')),
-              for (final p in people) _Person(p, reminder: reminder),
+              for (final p in people) _Person(p, reminder: reminder,
+                  onEnd: s.isManager && p['role'] == 2 && p['isActive'] == true
+                      ? () async { if (await endTenancy(context, ref, p)) setState(() => _v++); } : null),
             ]),
             messages.isEmpty
                 ? ListView(children: [EmptyView(icon: Icons.outbox_rounded, title: 'Gönderilen mesaj yok', text: 'Hatırlatma, makbuz ve duyurular burada görünür.')])
@@ -341,9 +350,11 @@ class _Figure extends StatelessWidget {
 }
 
 class _Person extends StatelessWidget {
-  const _Person(this.p, {required this.reminder});
+  const _Person(this.p, {required this.reminder, this.onEnd});
   final Json p;
   final String reminder;
+  /// 18.12.2026: the tenant moved out and nobody moved in (managers only).
+  final VoidCallback? onEnd;
   @override
   Widget build(BuildContext context) {
     final links = phoneLinks(p['phoneNumber'] as String?, text: reminder);
@@ -366,6 +377,8 @@ class _Person extends StatelessWidget {
         if (!noContact) OutlinedButton.icon(onPressed: () => launchUrl(links.sms), icon: const Icon(Icons.sms_rounded), label: const Text('SMS')),
         if (!noContact) OutlinedButton.icon(onPressed: () => launchUrl(links.whatsapp, mode: LaunchMode.externalApplication), icon: const Icon(Icons.chat_rounded), label: const Text('WhatsApp')),
       ])),
+      if (onEnd != null) Padding(padding: const EdgeInsets.only(top: 10), child: OutlinedButton.icon(onPressed: onEnd,
+          icon: const Icon(Icons.logout_rounded), label: const Text('Kiracı çıktı (yeni kiracı yok)'))),
     ])));
   }
 }

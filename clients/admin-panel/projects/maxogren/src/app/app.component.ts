@@ -6,6 +6,8 @@ import { AccountApi } from './account-api';
 import { TutorApi } from './tutor-api';
 import { LearningSession } from './session';
 import { ThemeService } from './theme';
+import { SiteAnalyticsService } from '../../../../src/app/core/services/site-analytics.service';
+import { CookieConsentComponent } from '../../../../src/app/shared/components/cookie-consent.component';
 
 interface NavItem { label: string; link: string; icon: string; tone: string; exact?: boolean; badge?: () => number }
 
@@ -32,7 +34,7 @@ export const ICONS: Record<string, string> = {
  * drawer with the same menu and a tab bar with the four places a student goes most. Signed-out pages have their own frame.
  */
 @Component({
-  selector: 'mo-root', standalone: true, imports: [RouterOutlet, RouterLink, RouterLinkActive],
+  selector: 'mo-root', standalone: true, imports: [RouterOutlet, RouterLink, RouterLinkActive, CookieConsentComponent],
   template: `<a class="skip" href="#main">İçeriğe geç</a>
     @if (session.signedIn()) {
       <div class="shell">
@@ -88,11 +90,14 @@ export const ICONS: Record<string, string> = {
       </div>
     } @else {
       <div id="main" tabindex="-1" class="bare"><router-outlet /></div>
+      <app-cookie-consent />
     }`
 })
 export class AppComponent {
   readonly session = inject(LearningSession);
   readonly theme = inject(ThemeService);
+  /** GA4 on maxogren.com after consent (18.12.2026): the banner is on the signed-out pages only. */
+  private readonly analytics = inject(SiteAnalyticsService);
   readonly account_ = inject(AccountApi);
   /** ADR-005 A4: the helper's menu item shows only where ai-service is configured. */
   readonly tutor = inject(TutorApi);

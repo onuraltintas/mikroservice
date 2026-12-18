@@ -17,6 +17,7 @@ public sealed class CourseManagementFeatures
 
     /// <summary>Written announcements to students and guardians by e-mail (18.12.2026).</summary>
     public bool Announcements { get; init; }
+
     /// <summary>Guardian accounts: invitations, acceptance and the guardian's own pages (veli planı Aşama 3, 18.12.2026).</summary>
     public bool GuardianPortal { get; init; }
     /// <summary>Conversations between teachers or the institution and guardians (veli planı Aşama 5); needs <see cref="GuardianPortal"/>.</summary>

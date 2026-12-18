@@ -67,10 +67,12 @@ test('cookies: the inventory matches the code', async () => {
     'clients/admin-panel/src/app/features/coaching-portal/pages/student-score-estimate.component.ts',
     'clients/admin-panel/shared/coaching-motivation.component.ts',
     'clients/admin-panel/src/app/core/services/site-analytics.service.ts',
+    'clients/shared/analytics/site-analytics.ts',
     'clients/speed-reading/src/app/features/auth/login/login.component.ts'
   ].map(read))).join('\n');
   for (const name of names) assert.ok(code.includes(name), `code ${name}`);
-  assert.match(code, /TRACKED_PATH = \/\^\\\/\(\?:\$\|coaching\(\?:\\\/\|\$\)\|legal\\\/\|auth\\\/\(\?:login\|register\)/);
+  // 18.12.2026: maxkoç's public pages moved to the root; analytics still covers the Koçluk, legal, sign-in and sign-up pages.
+  assert.ok(code.includes('EDUIVME_TRACKED_PATH = /^\\/(?:$|') && code.includes('coaching(?:\\/|$)|legal\\/[a-z0-9-]+$|auth\\/(?:login|register)'), 'analytics paths');
 });
 
 test('Hızlı Okuma terms describe the purchase as the service now runs it', async () => {

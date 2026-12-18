@@ -69,6 +69,17 @@ www.masterhizliokuma.com:80 {
         }
     }
 
+    # 18.12.2026: the cookie banner's anonymous choice tally (POST, no sign-in, nothing identifying is kept).
+    @consentChoice {
+        method POST
+        path /api/consent-choice
+    }
+    handle @consentChoice {
+        reverse_proxy api-gateway:8080 {
+            header_up X-Forwarded-Proto https
+        }
+    }
+
     # Keep the legacy CMS URLs working while the standalone client moves to
     # the bounded-context route above.
     @legacyCmsApi path /api/v1/cms /api/v1/cms/*

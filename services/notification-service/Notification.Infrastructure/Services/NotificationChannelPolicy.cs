@@ -103,9 +103,9 @@ public sealed class NotificationChannelPolicy(
         }
     }
 
-    public async Task PushAsync(Guid eventMessageId, IReadOnlyCollection<Guid> userIds, string type, string? relatedEntityId, CancellationToken ct)
+    public async Task PushAsync(Guid eventMessageId, IReadOnlyCollection<Guid> userIds, string type, string message, string? relatedEntityId, CancellationToken ct)
     {
-        if (push is null || userIds.Count == 0 || CoachingPushTexts.ForType(type) is not { } text) return;
+        if (push is null || userIds.Count == 0 || CoachingPushTexts.ForType(type, message) is not { } text) return;
         var ids = userIds.ToArray();
         // Only users with the app on a phone get an outbox row; everyone else would fill it for nothing.
         var users = await db.PushDevices.AsNoTracking().Where(x => x.App == CoachingPushTexts.App && x.IsActive && Enumerable.Contains(ids, x.UserId))
