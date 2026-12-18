@@ -15,13 +15,20 @@ class AppCheck {
           apiKey: AppConfig.firebaseApiKey, appId: AppConfig.firebaseAppId,
           messagingSenderId: AppConfig.firebaseSenderId, projectId: AppConfig.firebaseProjectId));
       await FirebaseAppCheck.instance.activate(
-          providerAndroid: kDebugMode ? const AndroidDebugProvider() : const AndroidPlayIntegrityProvider(),
+          providerAndroid: androidProvider(debugMode: kDebugMode, debugToken: AppConfig.appCheckDebugToken),
           providerApple: kDebugMode ? const AppleDebugProvider() : const AppleAppAttestWithDeviceCheckFallbackProvider());
       _ready = true;
     } catch (e) {
       debugPrint('App Check off: $e');
     }
   }
+
+  /// Play Integrity for store builds. Debug builds, and test APKs given a registered debug token, use the debug provider:
+  /// Play Integrity does not vouch for an app installed outside Google Play.
+  static AndroidAppCheckProvider androidProvider({required bool debugMode, required String debugToken}) =>
+      debugMode || debugToken.isNotEmpty
+          ? AndroidDebugProvider(debugToken: debugToken.isEmpty ? null : debugToken)
+          : const AndroidPlayIntegrityProvider();
 
   /// Null when it is not set up or could not be fetched; the server then decides.
   static Future<String?> token() async {

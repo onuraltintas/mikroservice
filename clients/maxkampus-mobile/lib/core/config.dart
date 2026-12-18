@@ -13,6 +13,8 @@ class AppConfig {
   static const firebaseAppId = String.fromEnvironment('FIREBASE_APP_ID');
   static const firebaseSenderId = String.fromEnvironment('FIREBASE_SENDER_ID');
   static const firebaseProjectId = String.fromEnvironment('FIREBASE_PROJECT_ID');
+  // Test APKs installed outside Google Play: a debug token registered in Firebase App Check. Never in a store build.
+  static const appCheckDebugToken = String.fromEnvironment('APP_CHECK_DEBUG_TOKEN');
   static bool get firebaseConfigured =>
       firebaseApiKey.isNotEmpty && firebaseAppId.isNotEmpty && firebaseSenderId.isNotEmpty && firebaseProjectId.isNotEmpty;
 }
