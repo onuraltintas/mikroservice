@@ -135,7 +135,7 @@ public static class CourseEmailCollector
         var settings = await db.EmailSettings.AsNoTracking().Where(item => item.InformedConsentAt != null).ToListAsync(ct);
         foreach (var workspace in settings)
         {
-            if (!Enum.GetValues<CourseEmailKind>().Any(workspace.IsEnabled)) continue;
+            if (!WorkspaceEmailSettings.RuleKinds.Any(workspace.IsEnabled)) continue;
             await CollectWorkspaceAsync(db, workspace, options, now, ct);
             await db.SaveChangesAsync(ct);
             db.ChangeTracker.Clear();
@@ -350,12 +350,20 @@ public static class CourseEmailSender
         if (content is null) { email.Skip("Artık geçerli değil", now); return; }
 
         var rule = settings.Rule(email.Kind);
-        var addresses = await CourseEmailContent.RecipientsAsync(db, email.WorkspaceId, student, rule.Audience, ct);
+        var announcement = email.Kind == CourseEmailKind.Announcement ? await CourseEmailContent.AnnouncementAsync(db, email, ct) : null;
+        var addresses = await CourseEmailContent.RecipientsAsync(db, email.WorkspaceId, student, announcement?.Audience ?? rule.Audience, ct);
         if (addresses.Count == 0) { email.Skip("Alıcı e-postası yok", now); return; }
         var optedOut = await db.EmailOptOuts.AsNoTracking().Where(item => item.WorkspaceId == email.WorkspaceId
             && addresses.Contains(item.Email)).Select(item => item.Email).ToListAsync(ct);
         var recipients = addresses.Except(optedOut).ToArray();
         if (recipients.Length == 0) { email.Skip("Alıcılar e-postalardan çıktı", now); return; }
+        if (announcement is not null)
+        {
+            // A guardian of two students reads the announcement once.
+            var told = await AnnouncementAddressesAsync(db, email, announcement.Id, ct);
+            recipients = recipients.Where(address => !told.Contains(address)).ToArray();
+            if (recipients.Length == 0) { email.Skip("Aynı adrese gönderildi", now); return; }
+        }
 
         foreach (var address in recipients)
             await publish.Publish(new CourseManagementEmailRequestedV1(email.Id, email.WorkspaceId, workspace.Name,
@@ -363,6 +371,18 @@ public static class CourseEmailSender
                     CourseEmailLinks.UnsubscribeUrl(options, email.WorkspaceId, address)),
                 context => context.MessageId = CourseEmailLinks.MessageId(email.Id, address), ct);
         email.MarkSent(content.Subject, recipients, now);
+    }
+
+    /// <summary>Addresses the announcement already went to through another student's e-mail, saved or sent in this run.</summary>
+    private static async Task<HashSet<string>> AnnouncementAddressesAsync(CourseManagementDbContext db, CourseEmail email,
+        Guid announcementId, CancellationToken ct)
+    {
+        var prefix = CourseAnnouncement.KeyPrefix(announcementId);
+        var saved = await db.Emails.AsNoTracking().Where(item => item.WorkspaceId == email.WorkspaceId && item.Id != email.Id
+            && item.Status == CourseEmailStatus.Sent && item.DedupKey.StartsWith(prefix)).ToListAsync(ct);
+        var inRun = db.Emails.Local.Where(item => item.WorkspaceId == email.WorkspaceId && item.Id != email.Id
+            && item.Status == CourseEmailStatus.Sent && item.DedupKey.StartsWith(prefix, StringComparison.Ordinal));
+        return saved.Concat(inRun).SelectMany(item => item.RecipientList).ToHashSet(StringComparer.Ordinal);
     }
 }
 
@@ -528,9 +548,25 @@ public static class CourseEmailContent
                 return new($"{name}: haftalık ders programı", "Bu haftanın dersleri",
                     lessons.Select(lesson => $"{When(lesson.StartsAt)}: {lesson.Name}").ToArray());
             }
+            case CourseEmailKind.Announcement:
+            {
+                var announcement = await AnnouncementAsync(db, email, ct);
+                if (announcement is null) return null;
+                return new(announcement.Title, announcement.Title, announcement.Target == CourseAnnouncementTarget.Student
+                    ? [.. announcement.Paragraphs, $"Bu duyuru {name} ile ilgili olarak gönderildi."]
+                    : announcement.Paragraphs);
+            }
             default:
                 return null;
         }
+    }
+
+    /// <summary>The announcement an announcement e-mail carries (its only reference).</summary>
+    public static Task<CourseAnnouncement?> AnnouncementAsync(CourseManagementDbContext db, CourseEmail email, CancellationToken ct)
+    {
+        var announcementId = email.References.FirstOrDefault();
+        return db.Announcements.AsNoTracking().SingleOrDefaultAsync(item => item.Id == announcementId
+            && item.WorkspaceId == email.WorkspaceId, ct);
     }
 
     /// <summary>Sample texts for the settings page preview and the test e-mail.</summary>
@@ -552,6 +588,8 @@ public static class CourseEmailContent
                 [$"Matematik: {lesson} dersi iptal edildi."]),
             CourseEmailKind.WeeklySchedule => new("Örnek Öğrenci: haftalık ders programı", "Bu haftanın dersleri",
                 [$"{lesson}: Matematik", $"{When(new DateTimeOffset(2026, 11, 26, 17, 0, 0, TimeSpan.FromHours(3)))}: Fen bilimleri"]),
+            CourseEmailKind.Announcement => new("Veli toplantısı", "Veli toplantısı",
+                ["27 Kasım Cuma 18:00'de kurumumuzda veli toplantısı yapılacaktır.", "Katılımınızı rica ederiz."]),
             _ => new("Örnek Öğrenci: ödemeniz alındı", "Ödemeniz alındı",
                 [$"Örnek Öğrenci için {Day(new DateOnly(2026, 11, 20))} tarihinde {Money(2500)} ödeme alındı (nakit).",
                  "Bu e-posta bilgilendirme amaçlıdır; resmi makbuz yerine geçmez."])

@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { ApiService } from '../../core/api.service';
+import { Pager } from '../../core/pager';
 import { Broadcast, BroadcastTarget, RecipientPreview, Structure, TARGET_LABEL } from '../../core/models';
 import { SessionService, errorText } from '../../core/session.service';
 import { ToastService } from '../../core/toast.service';
@@ -75,6 +76,7 @@ import { TrDateTimePipe } from '../../ui/pipes';
               </div>
             } @empty { <p class="px-5 pb-5 muted text-sm">Henüz mesaj gönderilmedi.</p> }
           </div>
+          @if (pager.more()) { <div class="p-3 border-t border-[var(--c-border)]"><button type="button" class="btn btn-ghost btn-sm w-full max-md:min-h-[44px]" (click)="pager.next()" [disabled]="pager.loading()">Daha fazla göster</button></div> }
         </div>
       </div>
     </div>
@@ -89,7 +91,9 @@ export class BroadcastsPage {
   readonly ids = signal<Set<string>>(new Set());
   readonly count = signal<number | null>(null);
   readonly sms = signal<RecipientPreview | null>(null);
-  readonly history = signal<Broadcast[]>([]);
+  /** 18.12.2026: page by page (the list stopped at 100). */
+  readonly pager = new Pager<Broadcast>((skip, take) => this.api.broadcasts(skip, take), 30);
+  readonly history = this.pager.items;
   readonly structure = signal<Structure | null>(null);
   readonly busy = signal(false);
   readonly units = computed(() => (this.structure()?.blocks ?? []).flatMap(b => b.units));
@@ -105,7 +109,7 @@ export class BroadcastsPage {
   }
 
   label(t: number): string { return TARGET_LABEL[t]; }
-  loadHistory(): void { this.api.broadcasts().subscribe(b => this.history.set(b)); }
+  loadHistory(): void { this.pager.reload(); }
   setTarget(t: BroadcastTarget): void { this.target.set(t); this.ids.set(new Set()); this.preview(); }
   flip(id: string): void { this.ids.update(s => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; }); this.preview(); }
 

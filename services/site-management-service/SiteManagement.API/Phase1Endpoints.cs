@@ -202,6 +202,18 @@ public static class Phase1Endpoints
                 : Results.Conflict(new { code = result.Code, message = result.Message, openMinorUnits = result.OpenMinorUnits });
         });
 
+        // 18.12.2026: a tenant moves out and nobody moves in.
+        managers.MapPost("/properties/{propertyId:guid}/occupancies/{occupancyId:guid}/end", async (
+            Guid propertyId, Guid occupancyId, EndOccupancyRequest request, ClaimsPrincipal user, ISiteManagementOperations ops, CancellationToken ct) =>
+        {
+            var result = await ops.EndOccupancyAsync(propertyId, occupancyId, request, GetUserId(user), ct);
+            if (result is null) return Results.NotFound();
+            if (result.Code is null) return Results.Ok(result.Occupancy);
+            return result.Code == "Occupancy.OpenDebt"
+                ? Results.Conflict(new { code = result.Code, message = result.Message, openMinorUnits = result.OpenMinorUnits })
+                : Results.BadRequest(new { code = result.Code, message = result.Message });
+        });
+
         // 14.12.2026: a resident's name, phone or e-mail corrected.
         managers.MapPut("/properties/{propertyId:guid}/occupancies/{occupancyId:guid}", async (
             Guid propertyId, Guid occupancyId, UpdateOccupancyRequest request, ClaimsPrincipal user, ISiteManagementOperations ops, CancellationToken ct) =>

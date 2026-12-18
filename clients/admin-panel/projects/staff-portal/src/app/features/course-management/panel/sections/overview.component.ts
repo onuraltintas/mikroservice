@@ -4,7 +4,7 @@ import { CoursePanelState, PanelSection, formatDay, formatMoney, formatTime, for
 
 const EMAIL_KINDS: Record<string, string> = {
   Absence: 'devamsızlık', HomeworkNotDone: 'ödev', InstallmentReminder: 'taksit hatırlatma', InstallmentOverdue: 'geciken taksit',
-  LessonChanged: 'ders değişikliği', WeeklySchedule: 'haftalık program', PaymentReceived: 'ödeme bilgisi'
+  LessonChanged: 'ders değişikliği', WeeklySchedule: 'haftalık program', PaymentReceived: 'ödeme bilgisi', Announcement: 'duyuru'
 };
 
 /** Genel bakış: today's lessons, lessons still waiting for attendance and, for the owner, money and e-mails. */

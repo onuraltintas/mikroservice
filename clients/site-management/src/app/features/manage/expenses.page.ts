@@ -28,8 +28,9 @@ const CATEGORIES = ['Elektrik', 'Su', 'Doğalgaz', 'Temizlik', 'Güvenlik', 'Asa
       <div class="card card-pad row items-end">
         <div class="field"><label for="ff">Başlangıç</label><input id="ff" class="input" type="date" [(ngModel)]="from" (ngModelChange)="load()" /></div>
         <div class="field"><label for="ft">Bitiş</label><input id="ft" class="input" type="date" [(ngModel)]="to" (ngModelChange)="load()" /></div>
+        <div class="field min-w-40"><label for="fc">Kategori</label><select id="fc" class="select" [(ngModel)]="fCategory" (ngModelChange)="load()"><option [ngValue]="null">Hepsi</option>@for (c of categoryRows(); track c.name) { <option [ngValue]="c.name">{{ c.name }}</option> }</select></div>
         <div class="field"><label for="fd">Belge</label><select id="fd" class="select" [(ngModel)]="doc" (ngModelChange)="load()"><option [ngValue]="null">Hepsi</option><option [ngValue]="true">Belgeli</option><option [ngValue]="false">Belgesiz</option></select></div>
-        <span class="spacer"></span>
+        <div class="field min-w-48 flex-1"><label for="fq">Ara</label><input id="fq" class="input" type="search" [ngModel]="q()" (ngModelChange)="q.set($event)" placeholder="Açıklama, firma ya da kategori" /></div>
         <div class="text-right"><p class="text-sm muted">{{ live().length }} gider</p><p class="font-display num text-xl font-extrabold">{{ total() | money }}</p></div>
       </div>
 
@@ -37,7 +38,7 @@ const CATEGORIES = ['Elektrik', 'Su', 'Doğalgaz', 'Temizlik', 'Güvenlik', 'Asa
         <table class="table">
           <thead><tr><th>Tarih</th><th>Kategori</th><th>Açıklama</th><th>Hesap</th><th>Belge</th><th class="right">Tutar</th><th></th></tr></thead>
           <tbody>
-            @for (x of items(); track x.id) {
+            @for (x of shown(); track x.id) {
               <tr [style.opacity]="x.isReversed ? .5 : 1">
                 <td class="whitespace-nowrap">{{ x.expenseDate | trDate }}</td>
                 <td>@if (session.isManager() && !x.isReversed) {
@@ -171,9 +172,15 @@ export class ExpensesPage {
   readonly accounts = signal<Account[]>([]);
   readonly open = signal(false);
   readonly busy = signal(false);
-  readonly live = computed(() => this.items().filter(x => !x.isReversed));
+  /** 18.12.2026: a search over what the dates, category and document filters brought. */
+  readonly q = signal('');
+  readonly shown = computed(() => {
+    const q = this.q().trim().toLocaleLowerCase('tr');
+    return q ? this.items().filter(x => `${x.title} ${x.vendorName ?? ''} ${x.category}`.toLocaleLowerCase('tr').includes(q)) : this.items();
+  });
+  readonly live = computed(() => this.shown().filter(x => !x.isReversed));
   readonly total = computed(() => this.live().reduce((s, x) => s + x.amountMinorUnits, 0));
-  from = `${new Date().getFullYear()}-01-01`; to = todayIso(); doc: boolean | null = null;
+  from = `${new Date().getFullYear()}-01-01`; to = todayIso(); doc: boolean | null = null; fCategory: string | null = null;
   category = ''; amount = ''; title = ''; vendor = ''; date = todayIso(); accountId = ''; hasDocument = true; reason = '';
   newFile: File | null = null; newShare = false;
 
@@ -181,7 +188,7 @@ export class ExpensesPage {
     effect(() => { if (this.session.propertyId()) { this.load(); this.loadCategories(); this.api.accounts().subscribe(a => { this.accounts.set(a.filter(x => x.isActive)); this.accountId ||= this.accounts()[0]?.id ?? ''; }); } });
   }
 
-  load(): void { this.api.expenses({ from: this.from, to: this.to, hasDocument: this.doc ?? undefined }).subscribe(x => this.items.set([...x].sort((a, b) => b.expenseDate.localeCompare(a.expenseDate)))); }
+  load(): void { this.api.expenses({ from: this.from, to: this.to, hasDocument: this.doc ?? undefined, category: this.fCategory ?? undefined }).subscribe(x => this.items.set([...x].sort((a, b) => b.expenseDate.localeCompare(a.expenseDate)))); }
   /** The categories this site already uses first, then the usual ones. */
   readonly categoryRows = signal<ExpenseCategory[]>([]);
   readonly allCategories = computed(() => {
@@ -290,7 +297,7 @@ export class ExpensesPage {
 
   /** 07.12.2026: the list as shown (dates and document filter) as Excel. */
   excel(): void {
-    this.api.download(this.api.expensesXlsxUrl({ from: this.from, to: this.to, hasDocument: this.doc ?? undefined }))
+    this.api.download(this.api.expensesXlsxUrl({ from: this.from, to: this.to, hasDocument: this.doc ?? undefined, category: this.fCategory ?? undefined }))
       .subscribe({ next: b => saveBlob(b, `giderler-${this.from}-${this.to}.xlsx`), error: e => this.toast.error(errorText(e)) });
   }
 

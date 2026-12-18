@@ -98,7 +98,7 @@ public static class Phase5Endpoints
         });
 
         // ---- 15.12.2026 (mobile and web): the lists the gate, the residents and the managers work from ----
-        members.MapGet("/visitors/passes", async (Guid propertyId, string? scope, HttpContext http, SiteManagementDbContext db, TimeProvider time, CancellationToken ct) =>
+        members.MapGet("/visitors/passes", async (Guid propertyId, string? scope, int? skip, int? take, HttpContext http, SiteManagementDbContext db, TimeProvider time, CancellationToken ct) =>
         {
             var access = PropertyAccessContext.Get(http);
             var gate = access.Has(PropertyRole.PropertyManager, PropertyRole.BoardMember, PropertyRole.Staff);
@@ -106,7 +106,8 @@ public static class Phase5Endpoints
             var query = db.VisitorPasses.AsNoTracking().Where(v => v.PropertyId == propertyId);
             if (!gate || scope == "mine") query = query.Where(v => v.CreatedByUserId == access.UserId);
             if (gate && scope != "mine" && scope != "all") query = query.Where(v => v.ValidUntilUtc >= now.AddHours(-12) && v.ValidFromUtc <= now.AddHours(48));
-            var passes = await query.OrderByDescending(v => v.ValidFromUtc).Take(200).ToListAsync(ct);
+            var page = Paging.Of(skip, take, 200, 200);
+            var passes = await query.OrderByDescending(v => v.ValidFromUtc).ThenBy(v => v.Id).Skip(page.Skip).Take(page.Take).ToListAsync(ct);
             var units = await UnitLabelsAsync(db, passes.Select(p => p.UnitId), ct);
             return Results.Ok(passes.Select(v => new VisitorPassView(v.Id, v.UnitId, units.GetValueOrDefault(v.UnitId) ?? "", v.VisitorName, v.VehiclePlate, v.QrToken,
                 v.ValidFromUtc, v.ValidUntilUtc, v.Status == VisitorPassStatus.Active && v.ValidUntilUtc < now ? VisitorPassStatus.Expired : v.Status, v.CheckedInAtUtc)));
@@ -133,7 +134,7 @@ public static class Phase5Endpoints
             return Results.NoContent();
         });
 
-        members.MapGet("/parcels", async (Guid propertyId, ParcelStatus? status, HttpContext http, SiteManagementDbContext db, CancellationToken ct) =>
+        members.MapGet("/parcels", async (Guid propertyId, ParcelStatus? status, int? skip, int? take, HttpContext http, SiteManagementDbContext db, CancellationToken ct) =>
         {
             var access = PropertyAccessContext.Get(http);
             var query = db.ParcelRecords.AsNoTracking().Where(p => p.PropertyId == propertyId);
@@ -144,7 +145,8 @@ public static class Phase5Endpoints
                 query = query.Where(p => mine.Contains(p.UnitId));
             }
             if (status is { } s) query = query.Where(p => p.Status == s);
-            var parcels = await query.OrderByDescending(p => p.ReceivedAtUtc).Take(200).ToListAsync(ct);
+            var page = Paging.Of(skip, take, 200, 200);
+            var parcels = await query.OrderByDescending(p => p.ReceivedAtUtc).ThenBy(p => p.Id).Skip(page.Skip).Take(page.Take).ToListAsync(ct);
             var units = await UnitLabelsAsync(db, parcels.Select(p => p.UnitId), ct);
             return Results.Ok(parcels.Select(p => new ParcelView(p.Id, p.UnitId, units.GetValueOrDefault(p.UnitId) ?? "", p.CarrierName, p.TrackingCode, p.Status, p.ReceivedAtUtc, p.DeliveredAtUtc)));
         });

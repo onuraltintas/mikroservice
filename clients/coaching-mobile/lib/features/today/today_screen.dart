@@ -302,6 +302,12 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
         final offline = loaded.fromCache;
         final c = context.colors;
         final text = Theme.of(context).textTheme;
+        // The next step has its own card, so the lists below leave it out.
+        final next = data.nextStep?.item;
+        bool notNext(TodayItem x) => next == null || x.kind != next.kind || x.recordId != next.recordId;
+        final items = data.items.where(notNext).toList();
+        final overdue = data.overdue.where(notNext).toList();
+        final overdueTitle = overdue.length < data.overdue.length ? 'Diğer gecikenler' : 'Gecikenler';
 
         return ListView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -335,14 +341,14 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                 ]),
               ),
             ],
-            if (data.hasActivePlan || data.items.isNotEmpty) ...[
+            if (data.hasActivePlan || items.isNotEmpty) ...[
               const SizedBox(height: 20),
               Semantics(
                 header: true,
-                child: Text(data.items.isEmpty ? 'Bugün' : 'Bugün (${data.items.length})', style: text.titleLarge),
+                child: Text(items.isEmpty ? 'Bugün' : 'Bugün (${items.length})', style: text.titleLarge),
               ),
               const SizedBox(height: 10),
-              if (data.items.isEmpty)
+              if (items.isEmpty)
                 Panel(
                   child: Row(children: [
                     Icon(Icons.check_circle_outline_rounded, color: c.brandText),
@@ -351,32 +357,32 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                   ]),
                 )
               else
-                for (var i = 0; i < data.items.length; i++) ...[
+                for (var i = 0; i < items.length; i++) ...[
                   if (i > 0) const SizedBox(height: 10),
                   _TodayItemCard(
-                    item: data.items[i],
+                    item: items[i],
                     todayDate: data.todayDate,
-                    onTap: () => _openItem(data.items[i]),
-                    onComplete: () => _completeStudyItem(data.items[i], offline),
+                    onTap: () => _openItem(items[i]),
+                    onComplete: () => _completeStudyItem(items[i], offline),
                   ),
                 ],
             ],
-            if (data.overdue.isNotEmpty) ...[
+            if (overdue.isNotEmpty) ...[
               const SizedBox(height: 20),
               Semantics(
                 header: true,
-                child: Text('Gecikenler (${data.overdue.length})', style: text.titleLarge?.copyWith(color: c.danger)),
+                child: Text('$overdueTitle (${overdue.length})', style: text.titleLarge?.copyWith(color: c.danger)),
               ),
               const SizedBox(height: 10),
-              for (var i = 0; i < data.overdue.length; i++) ...[
+              for (var i = 0; i < overdue.length; i++) ...[
                 if (i > 0) const SizedBox(height: 10),
                 _TodayItemCard(
-                  item: data.overdue[i],
+                  item: overdue[i],
                   todayDate: data.todayDate,
                   showDate: true,
                   overdueMark: true,
-                  onTap: () => _openItem(data.overdue[i]),
-                  onComplete: () => _completeStudyItem(data.overdue[i], offline),
+                  onTap: () => _openItem(overdue[i]),
+                  onComplete: () => _completeStudyItem(overdue[i], offline),
                 ),
               ],
             ],

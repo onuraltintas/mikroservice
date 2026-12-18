@@ -15,7 +15,9 @@ const KINDS: Record<string, { title: string; when: string }> = {
   InstallmentOverdue: { title: 'Geciken taksit', when: 'Vadeden sonra, en çok iki kez' },
   LessonChanged: { title: 'Ders iptali ya da saat değişikliği', when: 'Değişiklikten 10 dakika sonra' },
   WeeklySchedule: { title: 'Haftalık program', when: 'Pazar 18.00, gelecek haftanın dersleri' },
-  PaymentReceived: { title: 'Ödeme alındı', when: 'Ödeme kaydedilince (makbuz yerine geçmez)' }
+  PaymentReceived: { title: 'Ödeme alındı', when: 'Ödeme kaydedilince (makbuz yerine geçmez)' },
+  // Not a setting (Duyurular sends it by hand); named in the sending record.
+  Announcement: { title: 'Duyuru', when: 'Duyurular bölümünden gönderilince' }
 };
 
 /** Ayarlar: e-mails (with consent, preview, test and the sending record), branches and rooms, support access, plan, profile. */
@@ -455,7 +457,7 @@ export class SettingsSectionComponent {
   change(before: string | null, after: string): string {
     const labels: Record<string, string> = { Present: 'geldi', Absent: 'gelmedi', Late: 'geç geldi', Excused: 'izinli', Yok: 'yoklama yok', Kapalı: 'kapalı',
       Absence: 'devamsızlık', HomeworkNotDone: 'yapılmayan ödev', InstallmentReminder: 'taksit hatırlatma', InstallmentOverdue: 'geciken taksit',
-      LessonChanged: 'ders değişikliği', WeeklySchedule: 'haftalık program', PaymentReceived: 'ödeme alındı' };
+      LessonChanged: 'ders değişikliği', WeeklySchedule: 'haftalık program', PaymentReceived: 'ödeme alındı', Announcement: 'duyuru' };
     const name = (value: string) => labels[value] ?? value;
     return before ? `${name(before)} → ${name(after)}` : name(after);
   }

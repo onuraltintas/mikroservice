@@ -192,6 +192,10 @@ export interface BudgetActualLine { kind: BudgetLineKind; category: string; labe
 export interface BudgetActual { year: number; asOf: string; lines: BudgetActualLine[]; plannedIncomeMinorUnits: number; actualIncomeMinorUnits: number; plannedExpenseMinorUnits: number; actualExpenseMinorUnits: number; }
 export interface AgingRow { unitId: string; blockName: string; unitNumber: string; primaryResidentName?: string | null; totalAssessedMinorUnits: number; totalPaidMinorUnits: number; balanceMinorUnits: number; maxOverdueDays: number; agingBucket: string; }
 
+/** 18.12.2026: ledger filters; every one is applied on the server over every row. */
+export interface LedgerQuery { from?: string; to?: string; entryType?: number; unitId?: string; blockId?: string; paymentMethod?: number; q?: string }
+export interface LedgerPage { items: LedgerRow[]; totalCount: number; totalMinorUnits: number; }
+export interface ChargePage { items: Charge[]; totalCount: number; remainingMinorUnits: number; }
 export interface LedgerRow {
   id: string; entryDate: string; dueDate?: string | null; entryType: number; chargeScope?: number | null; paymentMethod?: number | null; blockName?: string | null;
   unitNumber?: string | null; amountMinorUnits: number; description: string; reversalOfEntryId?: string | null; createdAtUtc: string; receiptNumber?: string | null; isReversed: boolean;

@@ -58,6 +58,10 @@ export class ApiService {
   structure(): Observable<M.Structure> { return this.http.get<M.Structure>(`${BASE}/properties/${this.session.propertyId()}/structure`); }
   addBlock(body: { name: string; floorCount: number }) { return this.http.post(`${BASE}/properties/${this.session.propertyId()}/blocks`, body); }
   addUnit(body: unknown) { return this.http.post<M.Unit>(`${BASE}/properties/${this.session.propertyId()}/units`, body); }
+  /** 18.12.2026: a tenant moves out and nobody moves in. */
+  endOccupancy(occupancyId: string, body: { lastDay: string; acknowledgeOpenDebt: boolean }) {
+    return this.http.post(`${BASE}/properties/${this.session.propertyId()}/occupancies/${occupancyId}/end`, body);
+  }
   transferOccupancy(unitId: string, body: unknown) { return this.http.post(`${BASE}/properties/${this.session.propertyId()}/units/${unitId}/transfer`, body); }
   /** 07.12.2026: removes a unit, resident record or empty block that nothing refers to yet (409 with a reason otherwise). */
   /** 14.12.2026: corrects a unit's block, number, floor, type, area or land share. */
@@ -78,8 +82,8 @@ export class ApiService {
   importTemplateUrl(): string { return this.p('/units/import-template'); }
   /** 07.12.2026: every export is Excel. */
   unitsXlsxUrl(): string { return this.p('/units/export'); }
-  ledgerXlsxUrl(q: { from?: string; to?: string; entryType?: number }): string { return this.fileUrl('/reports/ledger/xlsx', q); }
-  expensesXlsxUrl(q: { from?: string; to?: string; hasDocument?: boolean }): string { return this.fileUrl('/reports/expenses/xlsx', q); }
+  ledgerXlsxUrl(q: M.LedgerQuery): string { return this.fileUrl('/reports/ledger/xlsx', q as Query); }
+  expensesXlsxUrl(q: { from?: string; to?: string; hasDocument?: boolean; category?: string }): string { return this.fileUrl('/reports/expenses/xlsx', q); }
   importUnitsCsv(csvContent: string) { return this.http.post<{ createdBlocks: number; createdUnits: number; createdOccupancies: number; skippedDuplicates: number; warnings: string[] }>(`${BASE}/properties/${this.session.propertyId()}/units/bulk-import-csv`, { csvContent }); }
   plan(): Observable<M.PlanInfo> { return this.http.get<M.PlanInfo>(this.p('/plan')); }
   financeSummary(): Observable<M.FinanceSummary> { return this.http.get<M.FinanceSummary>(this.p('/finance/summary')); }
@@ -99,11 +103,15 @@ export class ApiService {
   saveCoefficients(body: { chargeTypeId?: string | null; units: { unitId: string; coefficient: number }[] }) { return this.http.put(this.p('/coefficients'), body); }
   previewCharges(body: M.ChargeRequest): Observable<M.ChargePreview> { return this.http.post<M.ChargePreview>(this.p('/charges/preview'), body); }
   amountFile(file: File): Observable<M.AmountFileResult> { const f = new FormData(); f.append('file', file, file.name); return this.http.post<M.AmountFileResult>(this.p('/charges/amount-file'), f); }
-  unitMessages(unitId: string): Observable<M.UnitMessage[]> { return this.http.get<M.UnitMessage[]>(this.p(`/units/${unitId}/messages`)); }
+  unitMessages(unitId: string, skip = 0, take = 50): Observable<M.UnitMessage[]> { return this.http.get<M.UnitMessage[]>(this.p(`/units/${unitId}/messages`), { params: params({ skip, take }) }); }
   createCharges(body: M.ChargeRequest): Observable<M.ChargeBatch> { return this.http.post<M.ChargeBatch>(this.p('/charges'), body); }
   charges(q?: { unitId?: string; status?: number; period?: string; open?: boolean }): Observable<M.Charge[]> { return this.http.get<M.Charge[]>(this.p('/charges'), { params: params(q) }); }
   cancelCharge(id: string, reason: string) { return this.http.post<void>(this.p(`/charges/${id}/cancel`), { reason }); }
-  batches(): Observable<M.ChargeBatch[]> { return this.http.get<M.ChargeBatch[]>(this.p('/charge-batches')); }
+  batches(skip = 0, take = 30): Observable<M.ChargeBatch[]> { return this.http.get<M.ChargeBatch[]>(this.p('/charge-batches'), { params: params({ skip, take }) }); }
+  /** 18.12.2026: the debts list page by page, searched and totalled on the server. */
+  chargePage(q: { unitId?: string; status?: number; period?: string; open?: boolean; q?: string; skip?: number; take?: number }): Observable<M.ChargePage> {
+    return this.http.get<M.ChargePage>(this.p('/charges/page'), { params: params(q) });
+  }
   batchCharges(id: string): Observable<M.Charge[]> { return this.http.get<M.Charge[]>(this.p(`/charge-batches/${id}/charges`)); }
   publishBatch(id: string) { return this.http.post<M.ChargeBatch>(this.p(`/charge-batches/${id}/publish`), {}); }
   cancelBatch(id: string, reason: string) { return this.http.post<M.ChargeBatch>(this.p(`/charge-batches/${id}/cancel`), { reason }); }
@@ -129,7 +137,7 @@ export class ApiService {
   accounts(): Observable<M.Account[]> { return this.http.get<M.Account[]>(this.p('/accounts')); }
   saveAccount(id: string | null, body: unknown) { return id ? this.http.put<M.Account>(this.p(`/accounts/${id}`), body) : this.http.post<M.Account>(this.p('/accounts'), body); }
   paymentInfo(): Observable<M.PaymentInfo> { return this.http.get<M.PaymentInfo>(this.p('/payment-info')); }
-  notices(status?: number): Observable<M.PaymentNotice[]> { return this.http.get<M.PaymentNotice[]>(this.p('/payment-notices'), { params: params({ status }) }); }
+  notices(status?: number, skip?: number, take?: number): Observable<M.PaymentNotice[]> { return this.http.get<M.PaymentNotice[]>(this.p('/payment-notices'), { params: params({ status, skip, take }) }); }
   createNotice(body: { unitId: string; financialAccountId: string; amountMinorUnits: number; transferDate: string; senderName: string; note?: string | null; chargeIds?: string[] | null }) {
     return this.http.post<M.PaymentNotice>(this.p('/payment-notices'), body);
   }
@@ -142,7 +150,7 @@ export class ApiService {
     if (notBefore) f.append('notBefore', notBefore);
     return this.http.post<M.StatementImport>(this.p('/bank-statements/upload'), f);
   }
-  statementImports(): Observable<M.StatementImportSummary[]> { return this.http.get<M.StatementImportSummary[]>(this.p('/bank-statements')); }
+  statementImports(skip = 0, take = 30): Observable<M.StatementImportSummary[]> { return this.http.get<M.StatementImportSummary[]>(this.p('/bank-statements'), { params: params({ skip, take }) }); }
   recheckStatement(importId: string): Observable<M.StatementLine[]> { return this.http.post<M.StatementLine[]>(this.p(`/bank-statements/${importId}/recheck`), {}); }
   expenseCategories(): Observable<M.ExpenseCategory[]> { return this.http.get<M.ExpenseCategory[]>(this.p('/expense-categories')); }
   addExpenseCategory(name: string) { return this.http.post<M.ExpenseCategory>(this.p('/expense-categories'), { name }); }
@@ -184,7 +192,7 @@ export class ApiService {
   }
 
   // ---- Payables: the site's own bills (16.12.2026) ----
-  payables(status?: string): Observable<M.Payable[]> { return this.http.get<M.Payable[]>(this.p('/payables'), { params: params({ status }) }); }
+  payables(status?: string, q?: string, skip?: number, take?: number): Observable<M.Payable[]> { return this.http.get<M.Payable[]>(this.p('/payables'), { params: params({ status, q, skip, take }) }); }
   payablesSummary(): Observable<M.PayablesSummary> { return this.http.get<M.PayablesSummary>(this.p('/payables/summary')); }
   createPayable(body: M.UpsertPayable) { return this.http.post<M.Payable>(this.p('/payables'), body); }
   updatePayable(id: string, body: M.UpsertPayable) { return this.http.put<M.Payable>(this.p(`/payables/${id}`), body); }
@@ -205,7 +213,7 @@ export class ApiService {
   // ---- Notifications (site) ----
   notificationSettings(): Observable<M.NotificationSettings> { return this.http.get<M.NotificationSettings>(this.p('/notification-settings')); }
   saveNotificationSettings(body: M.NotificationSettings) { return this.http.put<M.NotificationSettings>(this.p('/notification-settings'), body); }
-  broadcasts(): Observable<M.Broadcast[]> { return this.http.get<M.Broadcast[]>(this.p('/broadcasts')); }
+  broadcasts(skip = 0, take = 30): Observable<M.Broadcast[]> { return this.http.get<M.Broadcast[]>(this.p('/broadcasts'), { params: params({ skip, take }) }); }
   previewBroadcast(target: number, targetIds: string[] | null) { return this.http.post<M.RecipientPreview>(this.p('/broadcasts/preview'), { target, targetIds }); }
   sendBroadcast(body: { target: number; targetIds: string[] | null; title: string; body: string; push: boolean; email: boolean; sms: boolean; alsoAnnouncement: boolean; scheduledAtUtc: string | null }) {
     return this.http.post<M.Broadcast>(this.p('/broadcasts'), body);
@@ -216,9 +224,9 @@ export class ApiService {
   }
 
   // ---- Community ----
-  announcements(): Observable<M.Announcement[]> { return this.http.get<M.Announcement[]>(this.p('/announcements')); }
+  announcements(skip = 0, take = 50): Observable<M.Announcement[]> { return this.http.get<M.Announcement[]>(this.p('/announcements'), { params: params({ skip, take }) }); }
   createAnnouncement(body: { title: string; content: string; isPinned: boolean }) { return this.http.post<M.Announcement>(this.p('/announcements'), body); }
-  tickets(): Observable<M.Ticket[]> { return this.http.get<M.Ticket[]>(this.p('/tickets')); }
+  tickets(state?: string | null, skip = 0, take = 50): Observable<M.Ticket[]> { return this.http.get<M.Ticket[]>(this.p('/tickets'), { params: params({ state, skip, take }) }); }
   createTicket(body: { unitId: string | null; category: string; title: string; description: string; hasPhotoAttachment: boolean }) { return this.http.post<M.Ticket>(this.p('/tickets'), body); }
   updateTicket(id: string, status: number, managerNote: string | null) { return this.http.patch<M.Ticket>(this.p(`/tickets/${id}/status`), { status, managerNote }); }
   /** 15.12.2026: receipts on payments and bills shown to residents. */
@@ -233,12 +241,12 @@ export class ApiService {
   sharedInvoices(): Observable<M.SharedInvoice[]> { return this.http.get<M.SharedInvoice[]>(this.p('/shared-invoices')); }
   sharedInvoiceFileUrl(expenseId: string, fileId: string) { return this.p(`/shared-invoices/${expenseId}/files/${fileId}`); }
   /** 15.12.2026: the gate, parcels, bookings and maintenance (Faz 5). */
-  visitorPasses(scope?: string): Observable<M.VisitorPass[]> { return this.http.get<M.VisitorPass[]>(this.p('/visitors/passes'), { params: scope ? { scope } : {} }); }
+  visitorPasses(scope?: string, skip = 0, take = 50): Observable<M.VisitorPass[]> { return this.http.get<M.VisitorPass[]>(this.p('/visitors/passes'), { params: params({ scope, skip, take }) }); }
   createVisitorPass(body: { unitId: string; visitorName: string; vehiclePlate: string | null; validFromUtc: string; validUntilUtc: string }) { return this.http.post<M.VisitorPass>(this.p('/visitors/passes'), body); }
   checkInPass(id: string) { return this.http.post<{ message: string }>(this.p(`/visitors/passes/${id}/check-in`), {}); }
   checkInCode(qrToken: string) { return this.http.post<{ message: string }>(this.p('/visitors/check-in'), { qrToken }); }
   revokePass(id: string) { return this.http.post<void>(this.p(`/visitors/passes/${id}/revoke`), {}); }
-  parcels(status?: number): Observable<M.Parcel[]> { return this.http.get<M.Parcel[]>(this.p('/parcels'), { params: status ? { status } : {} }); }
+  parcels(status?: number, skip = 0, take = 50): Observable<M.Parcel[]> { return this.http.get<M.Parcel[]>(this.p('/parcels'), { params: params({ status, skip, take }) }); }
   createParcel(body: { unitId: string; carrierName: string; trackingCode: string | null }) { return this.http.post<M.Parcel>(this.p('/parcels'), body); }
   deliverParcel(id: string) { return this.http.post<M.Parcel>(this.p(`/parcels/${id}/deliver`), {}); }
   facilities(): Observable<M.Facility[]> { return this.http.get<M.Facility[]>(this.p('/facilities')); }
@@ -268,8 +276,12 @@ export class ApiService {
   incomeExpense(from?: string, to?: string): Observable<M.IncomeExpense> { return this.http.get<M.IncomeExpense>(this.p('/reports/income-expense'), { params: params({ from, to }) }); }
   trialBalance(from?: string, to?: string): Observable<M.TrialBalance> { return this.http.get<M.TrialBalance>(this.p('/reports/trial-balance'), { params: params({ from, to }) }); }
   budgetActual(year: number): Observable<M.BudgetActual> { return this.http.get<M.BudgetActual>(this.p('/reports/budget-actual'), { params: params({ year }) }); }
-  ledger(q: { from?: string; to?: string; entryType?: number; unitId?: string; q?: string }): Observable<M.LedgerRow[]> {
-    return this.http.get<M.LedgerRow[]>(this.p('/reports/ledger'), { params: params(q) });
+  ledger(q: M.LedgerQuery): Observable<M.LedgerRow[]> {
+    return this.http.get<M.LedgerRow[]>(this.p('/reports/ledger'), { params: params(q as Query) });
+  }
+  /** 18.12.2026: the ledger page by page with the count and total of every matching row. */
+  ledgerPage(q: M.LedgerQuery & { skip?: number; take?: number }): Observable<M.LedgerPage> {
+    return this.http.get<M.LedgerPage>(this.p('/reports/ledger/page'), { params: params(q as Query) });
   }
   aging(): Observable<M.AgingRow[]> { return this.http.get<M.AgingRow[]>(this.p('/reports/unit-balances')); }
   budget(year: number): Observable<{ year: number; lines: M.BudgetLine[] }> { return this.http.get<{ year: number; lines: M.BudgetLine[] }>(this.p(`/budgets/${year}`)); }

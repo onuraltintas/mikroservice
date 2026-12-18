@@ -134,6 +134,73 @@ class _LoaderState<T> extends State<Loader<T>> {
       );
 }
 
+/// 18.12.2026: like [Loader] for a list read page by page. [builder] gets the rows so far and a "Daha fazla göster"
+/// button to put under them (null when the last page came back short), so a list no longer stops at a fixed row count.
+class PagedLoader extends StatefulWidget {
+  const PagedLoader({super.key, required this.load, required this.builder, this.pageSize = 50});
+  final Future<List<dynamic>> Function(int skip, int take) load;
+  final Widget Function(BuildContext, List<dynamic> rows, Widget? more, Future<void> Function() reload) builder;
+  final int pageSize;
+  @override
+  State<PagedLoader> createState() => _PagedLoaderState();
+}
+
+class _PagedLoaderState extends State<PagedLoader> {
+  List<dynamic>? _rows;
+  Object? _error;
+  bool _more = false, _busy = false;
+  int _run = 0;
+
+  @override
+  void initState() { super.initState(); reload(); }
+
+  Future<void> reload() => _read(0);
+
+  Future<void> _read(int skip) async {
+    final run = ++_run;
+    setState(() { _busy = true; if (skip == 0) _error = null; });
+    try {
+      final page = await widget.load(skip, widget.pageSize);
+      if (!mounted || run != _run) return;
+      setState(() { _rows = skip == 0 ? page : [...?_rows, ...page]; _more = page.length == widget.pageSize; _busy = false; });
+    } catch (e) {
+      if (!mounted || run != _run) return;
+      setState(() { _busy = false; if (skip == 0) _error = e; });
+      if (skip > 0) toast(context, e is ApiError ? e.toString() : 'Yüklenemedi.', error: true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = _rows;
+    if (rows == null || _error != null) {
+      if (_error == null) return const Center(child: Padding(padding: EdgeInsets.all(40), child: CircularProgressIndicator()));
+      return ListView(children: [
+        EmptyView(icon: Icons.cloud_off_rounded, title: 'Yüklenemedi', text: _error is ApiError ? _error.toString() : 'Bağlantınızı kontrol edin.', accent: Accent.ticket(context)),
+        Center(child: OutlinedButton.icon(onPressed: reload, icon: const Icon(Icons.refresh), label: const Text('Tekrar dene'))),
+      ]);
+    }
+    final more = _more ? MoreButton(busy: _busy, onPressed: () => _read(rows.length)) : null;
+    return RefreshIndicator(onRefresh: reload, child: widget.builder(context, rows, more, reload));
+  }
+}
+
+/// The "Daha fazla göster" button under a list read page by page.
+class MoreButton extends StatelessWidget {
+  const MoreButton({super.key, required this.onPressed, this.busy = false, this.label = 'Daha fazla göster'});
+  final VoidCallback onPressed;
+  final bool busy;
+  final String label;
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: SizedBox(width: double.infinity, child: OutlinedButton.icon(
+          onPressed: busy ? null : onPressed,
+          icon: busy ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.expand_more_rounded),
+          label: Text(label))),
+      );
+}
+
 void toast(BuildContext context, String text, {bool error = false}) {
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()

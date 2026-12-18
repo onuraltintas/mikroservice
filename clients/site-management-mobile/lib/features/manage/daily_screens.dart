@@ -11,6 +11,7 @@ import '../../ui/kit.dart';
 import '../../ui/widgets.dart';
 import 'debtor_files.dart';
 import 'quick_collect.dart';
+import 'resident_change.dart';
 
 /// 15.12.2026 (mobil Faz 3a): the manager's daily work — who owes, one flat's card, collecting, expenses.
 
@@ -229,6 +230,22 @@ class UnitScreen extends ConsumerStatefulWidget {
 
 class _UnitState extends ConsumerState<UnitScreen> {
   int _v = 0;
+  /// 18.12.2026: how many debts the list shows (60 more per tap) and the older messages read after the first 100.
+  int _shown = 60;
+  List<Json> _older = [];
+  bool _olderMore = false, _olderBusy = false;
+
+  Future<void> _moreMessages(int loaded) async {
+    final api = ref.read(apiProvider);
+    setState(() => _olderBusy = true);
+    try {
+      final page = ((await api.get(api.p('/units/${widget.id}/messages'), query: {'skip': loaded, 'take': 100})) as List).cast<Json>();
+      if (mounted) setState(() { _older = [..._older, ...page]; _olderMore = page.length == 100; _olderBusy = false; });
+    } catch (e) {
+      if (mounted) { setState(() => _olderBusy = false); toast(context, e is ApiError ? e.message : 'Yüklenemedi.', error: true); }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final api = ref.read(apiProvider);
@@ -237,16 +254,18 @@ class _UnitState extends ConsumerState<UnitScreen> {
       appBar: AppBar(title: const Text('Daire'), bottom: const TabBar(tabs: [Tab(text: 'Hesap'), Tab(text: 'Kişiler'), Tab(text: 'Gönderilenler')])),
       body: Loader<List<dynamic>>(
         key: ValueKey(_v),
-        load: () => Future.wait([
+        load: () { _older = []; _olderMore = false; return Future.wait([
           api.get(api.p('/units/${widget.id}/account')),
           api.get(api.p('/units/${widget.id}/residents')),
           api.get(api.p('/units/${widget.id}/messages')),
           api.get(api.p('/reports/unit-balances')),
-        ]),
+        ]); },
         builder: (context, d, reload) {
           final account = d[0] as Json;
           final people = (d[1] as List).cast<Json>();
-          final messages = (d[2] as List).cast<Json>();
+          final first = (d[2] as List).cast<Json>();
+          final messages = [...first, ..._older];
+          final moreMessages = _older.isEmpty ? first.length == 100 : _olderMore;
           final row = (d[3] as List).cast<Json>().where((r) => r['unitId'] == widget.id).firstOrNull;
           final name = row == null ? 'Daire' : '${row['blockName']} / ${row['unitNumber']}';
           final charges = (account['charges'] as List).cast<Json>()..sort((a, b) => (b['dueDate'] as String).compareTo(a['dueDate'] as String));
@@ -277,7 +296,7 @@ class _UnitState extends ConsumerState<UnitScreen> {
               ]))),
               Section(title: 'Borçlar', child: charges.isEmpty
                   ? Card(child: EmptyView(icon: Icons.receipt_long_rounded, title: 'Borç kaydı yok'))
-                  : Card(child: Column(children: [for (final c in charges.take(60)) ListTile(
+                  : Card(child: Column(children: [for (final c in charges.take(_shown)) ListTile(
                       dense: true,
                       title: Text(c['description'] as String, style: const TextStyle(fontWeight: FontWeight.w600)),
                       // The status sits in the subtitle so large text never squeezes it out of the row.
@@ -286,11 +305,22 @@ class _UnitState extends ConsumerState<UnitScreen> {
                         TextSpan(text: switch (c['status'] as int) { 3 => 'Ödendi', 4 => 'İptal', 2 => 'Kısmen', _ => (c['remainingMinorUnits'] as int) > 0 && daysUntil(c['dueDate'] as String) < 0 ? 'Gecikmiş' : 'Açık' },
                             style: TextStyle(fontWeight: FontWeight.w700, color: c['status'] == 3 ? context.c.success : c['status'] == 4 ? context.c.text3 : context.c.warning)),
                       ])),
-                      trailing: MoneyText(money(c['amountMinorUnits'] as int), size: 14))]))),
+                      trailing: MoneyText(money(c['amountMinorUnits'] as int), size: 14)),
+                    if (charges.length > _shown) Padding(padding: const EdgeInsets.symmetric(horizontal: 12),
+                        child: MoreButton(label: 'Daha fazla göster (${charges.length - _shown} kaldı)', onPressed: () => setState(() => _shown += 60))),
+                  ]))),
             ]),
             ListView(padding: const EdgeInsets.all(16), children: [
+              if (s.isManager) Padding(padding: const EdgeInsets.only(bottom: 12), child: FilledButton.tonalIcon(
+                  onPressed: () async {
+                    final hasOwner = people.any((p) => p['role'] == 1 && p['isActive'] == true);
+                    if (await showResidentChangeSheet(context, ref, unitId: widget.id, label: name, hasOwner: hasOwner)) setState(() => _v++);
+                  },
+                  icon: const Icon(Icons.swap_horiz_rounded), label: const Text('Sakin değişikliği'))),
               if (people.isEmpty) Card(child: EmptyView(icon: Icons.person_off_rounded, title: 'Kayıtlı kişi yok')),
-              for (final p in people) _Person(p, reminder: reminder),
+              for (final p in people) _Person(p, reminder: reminder,
+                  onEnd: s.isManager && p['role'] == 2 && p['isActive'] == true
+                      ? () async { if (await endTenancy(context, ref, p)) setState(() => _v++); } : null),
             ]),
             messages.isEmpty
                 ? ListView(children: [EmptyView(icon: Icons.outbox_rounded, title: 'Gönderilen mesaj yok', text: 'Hatırlatma, makbuz ve duyurular burada görünür.')])
@@ -298,7 +328,9 @@ class _UnitState extends ConsumerState<UnitScreen> {
                     dense: true,
                     leading: Icon(switch (m['channel']) { 'sms' => Icons.sms_rounded, 'email' => Icons.mail_rounded, _ => Icons.notifications_rounded }, color: context.c.text3),
                     title: Text(m['title'] as String),
-                    subtitle: Text([m['personName'], m['recipient'], ago(m['sentAtUtc'] as String)].where((x) => x != null && '$x'.isNotEmpty).join(' · ')))]))]),
+                    subtitle: Text([m['personName'], m['recipient'], ago(m['sentAtUtc'] as String)].where((x) => x != null && '$x'.isNotEmpty).join(' · ')))])),
+                    if (moreMessages) MoreButton(label: 'Daha eski mesajlar', busy: _olderBusy, onPressed: () => _moreMessages(messages.length)),
+                  ]),
           ]);
         },
       ),
@@ -318,9 +350,11 @@ class _Figure extends StatelessWidget {
 }
 
 class _Person extends StatelessWidget {
-  const _Person(this.p, {required this.reminder});
+  const _Person(this.p, {required this.reminder, this.onEnd});
   final Json p;
   final String reminder;
+  /// 18.12.2026: the tenant moved out and nobody moved in (managers only).
+  final VoidCallback? onEnd;
   @override
   Widget build(BuildContext context) {
     final links = phoneLinks(p['phoneNumber'] as String?, text: reminder);
@@ -343,6 +377,8 @@ class _Person extends StatelessWidget {
         if (!noContact) OutlinedButton.icon(onPressed: () => launchUrl(links.sms), icon: const Icon(Icons.sms_rounded), label: const Text('SMS')),
         if (!noContact) OutlinedButton.icon(onPressed: () => launchUrl(links.whatsapp, mode: LaunchMode.externalApplication), icon: const Icon(Icons.chat_rounded), label: const Text('WhatsApp')),
       ])),
+      if (onEnd != null) Padding(padding: const EdgeInsets.only(top: 10), child: OutlinedButton.icon(onPressed: onEnd,
+          icon: const Icon(Icons.logout_rounded), label: const Text('Kiracı çıktı (yeni kiracı yok)'))),
     ])));
   }
 }

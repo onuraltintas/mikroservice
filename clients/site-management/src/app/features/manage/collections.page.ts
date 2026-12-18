@@ -2,7 +2,7 @@ import { Component, computed, effect, inject, input, signal } from '@angular/cor
 import { FormsModule } from '@angular/forms';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { ApiService } from '../../core/api.service';
-import { AgingRow, ChargeStatus, LedgerRow, METHOD_LABEL, Structure, Unit, UnitAccount } from '../../core/models';
+import { AgingRow, ChargeStatus, LedgerQuery, LedgerRow, METHOD_LABEL, Structure, Unit, UnitAccount } from '../../core/models';
 import { daysUntil, money, parseMoney, saveBlob, todayIso } from '../../core/format';
 import { SessionService, errorText } from '../../core/session.service';
 import { ToastService } from '../../core/toast.service';
@@ -93,17 +93,41 @@ import { DebtorFilesComponent } from './debtor-files.component';
             </div>
           }
 
-          <div class="card overflow-hidden">
-            <div class="row px-5 pt-4 pb-2"><h3 class="flex-1">Son tahsilatlar</h3><button type="button" class="btn btn-ghost btn-sm" (click)="paymentsExcel()"><svg lucideIcon="file-spreadsheet"></svg>Tümü (Excel)</button></div>
+          <!-- 18.12.2026: payments with filters, read page by page; the count, the total and the Excel cover every matching payment. -->
+          <div class="card overflow-hidden" id="payments">
+            <div class="px-5 pt-4 pb-3 stack gap-3 border-b border-[var(--c-border)]">
+              <div class="row flex-wrap">
+                <h3 class="flex-1 min-w-40">Tahsilatlar</h3>
+                <button type="button" class="btn btn-ghost btn-sm max-md:min-h-[44px]" (click)="paymentsExcel()" [disabled]="!payCount()"><svg lucideIcon="file-spreadsheet"></svg>Excel</button>
+              </div>
+              <div class="grid gap-2 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)]">
+                <div><label class="sr-only" for="pq">Tahsilat ara</label>
+                  <input id="pq" class="input" type="search" [ngModel]="payQ()" (ngModelChange)="searchPayments($event)" placeholder="Makbuz no, açıklama ya da daire" /></div>
+                <div><label class="sr-only" for="pm">Ay</label>
+                  <input id="pm" class="input" type="month" [ngModel]="payMonth()" (ngModelChange)="payMonth.set($event); loadPayments()" title="Ay (boş = tüm zamanlar)" /></div>
+                <div><label class="sr-only" for="pw">Ödeme yöntemi</label>
+                  <select id="pw" class="select" [ngModel]="payMethod()" (ngModelChange)="payMethod.set($event); loadPayments()">
+                    <option [ngValue]="null">Tüm yöntemler</option>
+                    @for (m of methods; track m.id) { <option [ngValue]="m.id">{{ m.label }}</option> }
+                  </select></div>
+              </div>
+              <div class="row flex-wrap gap-2">
+                @if (unit(); as u) {
+                  <label class="check max-md:min-h-[44px]"><input type="checkbox" [ngModel]="payOnlyUnit()" (ngModelChange)="payOnlyUnit.set($event); loadPayments()" /><span>Yalnızca {{ u.blockName }} / {{ u.unitNumber }}</span></label>
+                }
+                <span class="flex-1"></span>
+                <p class="text-sm muted num" aria-live="polite">{{ payCount() }} tahsilat · <span class="font-bold" style="color:var(--c-text)">{{ payTotal() | money }}</span></p>
+              </div>
+            </div>
             <div class="list">
               @for (p of payments(); track p.id) {
-                <div class="list-item" [style.opacity]="p.isReversed ? .55 : 1">
+                <div class="list-item max-sm:flex-wrap max-sm:!gap-y-1" [style.opacity]="p.isReversed ? .55 : 1">
                   <span class="icon-tile m-payment max-sm:hidden" style="width:2.25rem;height:2.25rem"><svg lucideIcon="receipt"></svg></span>
-                  <div class="flex-1 min-w-0"><p class="font-semibold">{{ p.blockName }} / {{ p.unitNumber }} · {{ method(p.paymentMethod) }}</p>
+                  <div class="flex-1 min-w-0 max-sm:min-w-[55%]"><p class="font-semibold">{{ p.blockName }} / {{ p.unitNumber }} · {{ method(p.paymentMethod) }}</p>
                     <p class="text-xs muted truncate">{{ p.entryDate | trDate }}@if (p.receiptNumber) { · {{ p.receiptNumber }} }@if (p.description) { · {{ p.description }} }</p></div>
                   @if (p.isReversed) { <span class="chip chip-danger">İptal</span> }
                   <span class="num font-bold whitespace-nowrap">{{ p.amountMinorUnits | money }}</span>
-                  <div class="flex shrink-0">
+                  <div class="flex shrink-0 max-sm:w-full max-sm:justify-end">
                   <button type="button" class="btn btn-ghost btn-sm max-md:min-h-[44px]" (click)="receipt(p.id, p.receiptNumber)" aria-label="Makbuzu indir"><svg lucideIcon="file-down"></svg></button>
                   @if (session.isManager() && !p.isReversed && p.paymentMethod !== 4) {
                     <label class="btn btn-ghost btn-sm max-md:min-h-[44px]" title="Dekont ekle (PDF ya da fotoğraf)" aria-label="Dekont ekle"><svg lucideIcon="paperclip"></svg><input type="file" accept="application/pdf,image/jpeg,image/png" class="sr-only" (change)="attachDekont(p.id, $event)" /></label>
@@ -112,8 +136,13 @@ import { DebtorFilesComponent } from './debtor-files.component';
                   @if (session.isManager() && !p.isReversed) { <button type="button" class="btn btn-ghost btn-sm max-md:min-h-[44px]" (click)="reverse(p)" aria-label="Tahsilatı iptal et"><svg lucideIcon="rotate-ccw"></svg></button> }
                   </div>
                 </div>
-              } @empty { <p class="px-5 pb-5 muted text-sm">Henüz tahsilat yok.</p> }
+              } @empty { <p class="px-5 py-5 muted text-sm">{{ payFiltered() ? 'Bu filtrelere uyan tahsilat yok.' : 'Henüz tahsilat yok.' }}</p> }
             </div>
+            @if (payments().length < payCount()) {
+              <div class="p-3 border-t border-[var(--c-border)]">
+                <button type="button" class="btn btn-ghost btn-sm w-full max-md:min-h-[44px]" (click)="morePayments()" [disabled]="payLoading()">Daha fazla göster ({{ payCount() - payments().length }} kaldı)</button>
+              </div>
+            }
           </div>
         </div>
       </div>
@@ -196,6 +225,17 @@ export class CollectionsPage {
   readonly aging = signal<AgingRow[]>([]);
   readonly agingLoaded = signal(false);
   readonly payments = signal<LedgerRow[]>([]);
+  readonly payCount = signal(0);
+  readonly payTotal = signal(0);
+  readonly payLoading = signal(false);
+  readonly payQ = signal('');
+  readonly payMonth = signal('');
+  readonly payMethod = signal<number | null>(null);
+  /** On by default once a flat is picked: its payments are what the manager looks for. */
+  readonly payOnlyUnit = signal(true);
+  readonly methods = Object.entries(METHOD_LABEL).map(([id, label]) => ({ id: +id, label }));
+  private payRun = 0;
+  private payTimer: ReturnType<typeof setTimeout> | undefined;
   readonly unit = signal<Unit | null>(null);
   readonly account = signal<UnitAccount | null>(null);
   readonly q = signal('');
@@ -251,20 +291,58 @@ export class CollectionsPage {
     this.api.aging().subscribe({ next: a => { this.aging.set(a); this.agingLoaded.set(true); }, error: () => this.agingLoaded.set(true) });
     this.loadPayments();
   }
-  /** 07.12.2026: every payment of this year as Excel (the list shows the last 30). */
+  /** The payments the filters show, every one of them, as Excel. */
   paymentsExcel(): void {
-    const from = `${new Date().getFullYear()}-01-01`;
-    this.api.download(this.api.ledgerXlsxUrl({ entryType: 3, from })).subscribe({ next: b => saveBlob(b, `tahsilatlar-${from.slice(0, 4)}.xlsx`), error: e => this.toast.error(errorText(e)) });
+    const q = this.payQuery();
+    const name = ['tahsilatlar', this.payMonth() || 'tum', q.unitId ? `${this.unit()!.blockName}-${this.unit()!.unitNumber}` : ''].filter(Boolean).join('-').replace(/\s+/g, '');
+    this.api.download(this.api.ledgerXlsxUrl(q)).subscribe({ next: b => saveBlob(b, `${name}.xlsx`), error: e => this.toast.error(errorText(e)) });
   }
 
-  loadPayments(): void { this.api.ledger({ entryType: 3 }).subscribe(p => this.payments.set(p.slice(0, 30))); }
+  payFiltered(): boolean { return !!(this.payQ().trim() || this.payMonth() || this.payMethod() || this.payQuery().unitId); }
+
+  private payQuery(): LedgerQuery {
+    const m = this.payMonth();
+    const end = m ? new Date(+m.slice(0, 4), +m.slice(5, 7), 0).getDate() : 0;
+    return {
+      entryType: 3,
+      from: m ? `${m}-01` : undefined, to: m ? `${m}-${end}` : undefined,
+      unitId: this.payOnlyUnit() && this.unit() ? this.unit()!.id : undefined,
+      paymentMethod: this.payMethod() ?? undefined,
+      q: this.payQ().trim() || undefined
+    };
+  }
+
+  searchPayments(text: string): void {
+    this.payQ.set(text);
+    clearTimeout(this.payTimer);
+    this.payTimer = setTimeout(() => this.loadPayments(), 300);
+  }
+
+  loadPayments(): void { this.readPayments(0); }
+  morePayments(): void { if (!this.payLoading()) this.readPayments(this.payments().length); }
+
+  private readPayments(skip: number): void {
+    const run = ++this.payRun;
+    this.payLoading.set(true);
+    this.api.ledgerPage({ ...this.payQuery(), skip, take: 30 }).subscribe({
+      next: page => {
+        if (run !== this.payRun) return;
+        this.payments.set(skip ? [...this.payments(), ...page.items] : page.items);
+        this.payCount.set(page.totalCount); this.payTotal.set(page.totalMinorUnits);
+        this.payLoading.set(false);
+      },
+      error: e => { if (run === this.payRun) { this.payLoading.set(false); this.toast.error(errorText(e)); } }
+    });
+  }
 
   balance(unitId: string): AgingRow | undefined { return this.aging().find(a => a.unitId === unitId); }
   resident(u: Unit): string { return u.activeOccupancies.map(o => o.fullName).join(', ') || 'Boş'; }
   method(m?: number | null): string { return METHOD_LABEL[m ?? 1]; }
 
   pick(u: Unit, reveal = true): void {
+    const changed = this.unit()?.id !== u.id;
     this.unit.set(u); this.account.set(null);
+    if (changed && this.payOnlyUnit()) this.loadPayments();
     this.api.unitAccount(u.id).subscribe(a => this.account.set(a));
     // On a phone the flat's card is below the list: bring it into view.
     if (reveal && typeof window !== 'undefined' && window.matchMedia('(max-width: 767.98px)').matches)

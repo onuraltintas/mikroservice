@@ -44,7 +44,19 @@ export interface PanelStudentFilter {
   q?: string; courseId?: string; groupId?: string; teacherId?: string; status?: 'active' | 'archived' | 'trial' | 'all';
   overdue?: boolean | null; sort?: 'name' | '-name' | 'created' | '-created'; skip?: number; take?: number;
 }
-export interface PanelFeatures { studentPortal: boolean; assignmentAttachments: boolean; }
+export interface PanelFeatures { studentPortal: boolean; assignmentAttachments: boolean; announcements: boolean; }
+/** Duyurular (18.12.2026): 1 tüm kurum, 2 kurs, 3 grup, 4 öğrenci; alıcı 1 veli, 2 öğrenci, 3 ikisi. */
+export type AnnouncementTarget = 1 | 2 | 3 | 4;
+export type AnnouncementAudience = 1 | 2 | 3;
+export interface PanelAnnouncementAudience {
+  studentCount: number; reachableStudentCount: number; noAddressStudentCount: number; mutedStudentCount: number; addressCount: number;
+  consentConfirmed: boolean; dailyLimit: number;
+}
+export interface PanelAnnouncement {
+  id: string; title: string; body: string; target: 'Workspace' | 'Course' | 'Group' | 'Student'; targetId: string | null; targetName: string | null;
+  audience: 'Guardians' | 'Student' | 'Both'; sentByMe: boolean; sentAt: string; studentCount: number; pendingCount: number; sentCount: number;
+  skippedCount: number; recipientCount: number; failedRecipientCount: number;
+}
 export type CompletionMark = 0 | 1 | 2 | 3;
 export interface PanelCompletion { studentId: string; studentName: string; completion: 'NotMarked' | 'Done' | 'Partial' | 'NotDone'; note: string | null; markedAt: string | null;
   score: number | null; feedback: string | null; reviewedAt: string | null; }
@@ -220,6 +232,18 @@ export class CoursePanelApi {
   }
   muteStudentEmails(id: string, studentId: string, muted: boolean) {
     return firstValueFrom(this.http.put<{ emailsMuted: boolean }>(`${this.ws(id)}/students/${studentId}/email-mute`, { muted }));
+  }
+  announcementAudience(id: string, target: AnnouncementTarget, targetId: string | null, audience: AnnouncementAudience) {
+    let params = new HttpParams().set('target', target).set('audience', audience);
+    if (targetId) params = params.set('targetId', targetId);
+    return firstValueFrom(this.http.get<PanelAnnouncementAudience>(`${this.ws(id)}/announcements/audience`, { params }));
+  }
+  announcements(id: string, skip: number, take: number) {
+    const params = new HttpParams().set('skip', skip).set('take', take);
+    return firstValueFrom(this.http.get<PanelAnnouncement[]>(`${this.ws(id)}/announcements`, { params }));
+  }
+  sendAnnouncement(id: string, request: { id: string; title: string; body: string; target: AnnouncementTarget; targetId: string | null; audience: AnnouncementAudience }) {
+    return firstValueFrom(this.http.post<PanelAnnouncement>(`${this.ws(id)}/announcements`, request));
   }
   support(id: string) { return firstValueFrom(this.http.get<PanelSupportView>(`${this.ws(id)}/support-access`)); }
   downloadPdf(id: string, document: PanelPdfDocument): Promise<Blob> {

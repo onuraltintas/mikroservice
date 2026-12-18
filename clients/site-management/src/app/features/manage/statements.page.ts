@@ -2,6 +2,7 @@ import { Component, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { ApiService } from '../../core/api.service';
+import { Pager } from '../../core/pager';
 import { Account, BankLineDirection, BankLineMatchStatus, StatementImport, StatementImportSummary, StatementLine, Structure } from '../../core/models';
 import { SessionService, errorText } from '../../core/session.service';
 import { ToastService } from '../../core/toast.service';
@@ -58,6 +59,7 @@ const EXPENSE_CATEGORIES = ['Elektrik', 'Su', 'Doğalgaz', 'Temizlik', 'Güvenli
               </tbody>
             </table>
           </div>
+          @if (pager.more()) { <button type="button" class="btn btn-ghost btn-sm w-full mt-2 max-md:min-h-[44px]" (click)="pager.next()" [disabled]="pager.loading()">Daha eski yüklemeler</button> }
         </details>
       }
 
@@ -133,11 +135,13 @@ export class StatementsPage {
   /** The categories this site already uses first (e.g. "Elektrik G Blok"), then the usual ones. */
   readonly siteCategories = signal<string[]>([]);
   readonly categories = computed(() => this.siteCategories().length ? this.siteCategories() : EXPENSE_CATEGORIES);
-  readonly imports = signal<StatementImportSummary[]>([]);
+  /** 18.12.2026: page by page (the list stopped at 100). */
+  readonly pager = new Pager<StatementImportSummary>((skip, take) => this.api.statementImports(skip, take), 30);
+  readonly imports = this.pager.items;
   readonly opened = signal<string | null>(null);
   readonly openedImport = computed(() => this.imports().find(i => i.importId === this.opened()) ?? null);
   readonly waitingTotal = computed(() => this.imports().reduce((s, i) => s + i.waiting, 0));
-  loadImports(): void { this.api.statementImports().subscribe({ next: i => this.imports.set(i), error: () => {} }); }
+  loadImports(): void { this.pager.reload(); }
 
   openImport(i: StatementImportSummary): void {
     this.busy.set(true);

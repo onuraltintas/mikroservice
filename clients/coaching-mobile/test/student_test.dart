@@ -167,6 +167,20 @@ Finder _field(String label) => find.widgetWithText(TextField, label);
 
 void main() {
   group('Bugün ve Plan', () {
+    testWidgets('An overdue next step is not listed again under the overdue tasks', (tester) async {
+      final env = _Env();
+      Map<String, dynamic> late(String id, String title) =>
+          {..._study(id, title), 'date': dateOnly(today().subtract(const Duration(days: 3)))};
+      env.server.respondJson(_todayPath, {..._todayJson,
+        'nextStep': {'item': late('t-5', 'Kesirler tekrarı'), 'overdue': true},
+        'items': [_study('t-2', 'Paragraf çöz')], 'overdue': [late('t-5', 'Kesirler tekrarı'), late('t-6', 'Çarpanlar')], 'overdueCount': 2});
+      await _open(tester, env);
+      await tester.scrollUntilVisible(find.text('Çarpanlar'), 200, scrollable: find.byType(Scrollable).first);
+      expect(find.text('Kesirler tekrarı'), findsOneWidget);
+      expect(find.text('Diğer gecikenler (1)'), findsOneWidget);
+      expect(find.textContaining('Gecikenler ('), findsNothing);
+    });
+
     testWidgets('Today shows the day and opens the task', (tester) async {
       final env = _Env();
       await _open(tester, env);

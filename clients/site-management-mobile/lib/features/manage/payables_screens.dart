@@ -204,10 +204,12 @@ class _PayablesState extends ConsumerState<PayablesScreen> {
           segments: const [ButtonSegment(value: 'open', label: Text('Ödenecek')), ButtonSegment(value: 'paid', label: Text('Ödendi')), ButtonSegment(value: 'all', label: Text('Tümü'))],
           selected: {_tab}, onSelectionChanged: (s) => setState(() => _tab = s.first),
         )),
-        Expanded(child: Loader<List<dynamic>>(
+        // 18.12.2026: unpaid bills come whole (their count and total sit on top); paid history loads 50 at a time.
+        Expanded(child: PagedLoader(
           key: ValueKey('$_v$_tab'),
-          load: () async => await api.get(api.p('/payables'), query: {'status': _tab}) as List,
-          builder: (context, list, reload) {
+          pageSize: _tab == 'open' ? 1000 : 50,
+          load: (skip, take) async => await api.get(api.p('/payables'), query: {'status': _tab, 'skip': skip, 'take': take}) as List,
+          builder: (context, list, more, reload) {
             final rows = list.cast<Json>();
             if (rows.isEmpty) {
               return ListView(children: [EmptyView(icon: Icons.event_available_rounded, title: _tab == 'open' ? 'Ödenecek bir şey yok' : 'Kayıt yok',
@@ -230,6 +232,7 @@ class _PayablesState extends ConsumerState<PayablesScreen> {
                 trailing: MoneyText(money((p['status'] == 'paid' ? p['amountMinorUnits'] : p['remainingMinorUnits']) as int)),
                 onTap: () => _open(p),
               )),
+              if (more != null) more,
             ]);
           },
         )),

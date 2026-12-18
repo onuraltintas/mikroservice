@@ -27,7 +27,7 @@ public static class CourseEmailEndpoints
             ClaimsPrincipal user, CourseManagementDbContext db, CancellationToken ct) =>
         {
             if (!await IsOwner(db, workspaceId, user, ct)) return Results.NotFound();
-            if (request.Rules is null || request.Rules.Length > Enum.GetValues<CourseEmailKind>().Length)
+            if (request.Rules is null || request.Rules.Length > WorkspaceEmailSettings.RuleKinds.Count)
                 return Results.BadRequest(new { code = "EmailSettings.InvalidInput" });
             var now = DateTimeOffset.UtcNow;
             var settings = await db.EmailSettings.SingleOrDefaultAsync(item => item.WorkspaceId == workspaceId, ct);
@@ -56,7 +56,7 @@ public static class CourseEmailEndpoints
         api.MapGet("/workspaces/{workspaceId:guid}/email-settings/preview/{kind}", async (Guid workspaceId, CourseEmailKind kind,
             ClaimsPrincipal user, CourseManagementDbContext db, CancellationToken ct) =>
         {
-            if (!Enum.IsDefined(kind)) return Results.NotFound();
+            if (!WorkspaceEmailSettings.RuleKinds.Contains(kind)) return Results.NotFound();
             if (!await IsOwner(db, workspaceId, user, ct)) return Results.NotFound();
             var name = await db.Workspaces.AsNoTracking().Where(item => item.Id == workspaceId).Select(item => item.Name).SingleAsync(ct);
             var note = (await db.EmailSettings.AsNoTracking().SingleOrDefaultAsync(item => item.WorkspaceId == workspaceId, ct))
@@ -72,7 +72,8 @@ public static class CourseEmailEndpoints
             string? address;
             try { address = WorkspaceEmailSettings.NormalizeEmail(request.Email); }
             catch (ArgumentException) { address = null; }
-            if (address is null || !Enum.IsDefined(request.Kind)) return Results.BadRequest(new { code = "EmailTest.InvalidInput" });
+            if (address is null || !WorkspaceEmailSettings.RuleKinds.Contains(request.Kind))
+                return Results.BadRequest(new { code = "EmailTest.InvalidInput" });
             var dayStart = DateTimeOffset.UtcNow.AddDays(-1);
             if (await db.AuditEntries.CountAsync(entry => entry.WorkspaceId == workspaceId && entry.Action == "Email.TestSent"
                     && entry.OccurredAt >= dayStart, ct) >= TestEmailsPerDay)

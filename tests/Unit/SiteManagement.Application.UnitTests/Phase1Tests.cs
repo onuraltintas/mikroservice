@@ -89,7 +89,7 @@ public sealed class Phase1Tests
         var all = await db.UnitOccupancies.Where(x => x.UnitId == unitId).ToListAsync();
         all.Should().HaveCount(2);
         all.Single(x => x.FullName == "Eski Kiracı").IsActive.Should().BeFalse();
-        all.Single(x => x.FullName == "Eski Kiracı").EndDate.Should().Be(new DateOnly(2026, 11, 1));
+        all.Single(x => x.FullName == "Eski Kiracı").EndDate.Should().Be(new DateOnly(2026, 10, 31));
         all.Single(x => x.FullName == "Yeni Kiracı").IsActive.Should().BeTrue();
     }
 
