@@ -1,0 +1,50 @@
+name: maxkampus_mobile
+description: maxkampüs veli mobil uygulaması
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.10.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  flutter_riverpod: ^2.6.1
+  go_router: ^14.8.1
+  dio: ^5.8.0
+  cookie_jar: ^4.0.9
+  dio_cookie_manager: ^3.5.0
+  flutter_secure_storage: ^9.2.4
+  url_launcher: ^6.3.3
+  package_info_plus: ^9.0.1
+  firebase_core: ^5.3.0
+  firebase_app_check: ^0.5.3
+  image_picker: ^1.2.4
+  file_selector: ^1.0.3
+  path_provider: ^2.1.7
+  crypto: ^3.0.8
+  open_filex: ^5.0.0
+  intl: any
+  firebase_messaging: ^17.2.0
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+  plugin_platform_interface: ^2.1.8
+  url_launcher_platform_interface: ^2.3.2
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/brand/
+  fonts:
+    # IBM Plex Sans (SIL OFL 1.1, assets/fonts/LICENSE-IBMPlexSans.txt), kept in the app: nothing is fetched from Google.
+    - family: IBM Plex Sans
+      fonts:
+        - asset: assets/fonts/IBMPlexSans-400.ttf
+        - asset: assets/fonts/IBMPlexSans-600.ttf
+          weight: 600
+        - asset: assets/fonts/IBMPlexSans-700.ttf
+          weight: 700

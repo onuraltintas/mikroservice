@@ -1,0 +1,23 @@
+# maxkampüs mobil (veli)
+
+Plan: `docs/MAXKAMPUS_VELI_PLANI.md` (Aşama 6, mobil). Paket adı: `com.onalyazilim.maxkampus`.
+Yapı maxkoç uygulamasından (`clients/coaching-mobile`) alındı; kod paylaşılmaz, kopyalanıp uyarlandı.
+
+```
+flutter pub get
+flutter analyze --no-fatal-infos
+flutter test
+flutter run --dart-define=API_BASE_URL=http://10.0.2.2:5000
+```
+
+- Sunucu adresi verilmezse uygulama `https://maxkampus.com` adresine bağlanır.
+- Yalnızca `CourseGuardian` rolündeki hesaplar girer. Öğretmen ve kurum hesapları maxkampus.com'a yönlendirilir.
+- Oturum maxkampüs'ün kendi yenileme çerezini (`eduplatform_course_management_refresh`) kullanır; diğer ürünlerin oturumundan ayrıdır.
+- Canlıda giriş için Firebase App Check gerekir. `config/firebase.example.json` dosyasını `config/firebase.json` olarak
+  kopyalayın, MaxKampüs Firebase projesinin değerlerini doldurun ve `--dart-define-from-file=config/firebase.json` ekleyin. Bu dosya depoya girmez.
+  Sunucuda kimlik servisinin `AppCheck:AppIds` listesine bu uygulamanın Firebase app id'si eklenmelidir.
+- Telefon bildirimleri Firebase ayarları verilince açılır. Bildirim servisinde `maxkampus` uygulamasının Firebase projesi
+  sistem yöneticisi panelinden girilmelidir. Firebase ayarı yoksa uygulama bildirimsiz çalışır; uygulama içi bildirimler ve e-posta etkilenmez.
+- Yayın anahtarı `android/key.properties` dosyasından okunur; dosya yoksa derleme deneme anahtarıyla imzalanır.
+- Yazı tipi (IBM Plex Sans) uygulamanın içindedir; hiçbir şey Google'dan indirilmez.
+- Çocuk bilgileri telefonda saklanmaz: kurum veli bağlantısını kaldırınca telefonda bir kopyası kalmaz.

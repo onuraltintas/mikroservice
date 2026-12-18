@@ -955,6 +955,116 @@ jobs:
           sleep 20
           flutter build apk --debug
 
+  # The maxkampüs guardian app (18.12.2026), built the same way: only when it (or this file) changes.
+  maxkampus-mobile-changes:
+    name: maxkampüs mobile app changes
+    runs-on: ubuntu-latest
+    needs: [source-safety]
+    outputs:
+      changed: ${{ steps.diff.outputs.changed }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      # HEAD is a merge commit on a pull request and after a merge to main: its first parent is the branch it goes into.
+      - name: Compare with the target branch
+        id: diff
+        run: |
+          if git diff --quiet HEAD^1 HEAD -- clients/maxkampus-mobile .github/workflows/ci.yml; then changed=false; else changed=true; fi
+          echo "changed=$changed" | tee -a "$GITHUB_OUTPUT"
+
+  maxkampus-mobile:
+    name: maxkampüs mobile app
+    runs-on: ubuntu-latest
+    needs: [maxkampus-mobile-changes]
+    if: needs.maxkampus-mobile-changes.outputs.changed == 'true'
+    defaults:
+      run:
+        working-directory: clients/maxkampus-mobile
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.1
+          cache: true
+
+      - name: Get packages
+        run: flutter pub get
+
+      # Infos (Flutter's own deprecation notices) are allowed; warnings and errors fail the job.
+      - name: Analyze
+        run: flutter analyze --no-fatal-infos
+
+      - name: Session and screen tests
+        run: flutter test
+
+      # a plugin can pass analyze and tests and still not compile for Android; build the APK (debug key, no Firebase).
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # the NDK and the Gradle distribution were downloaded on every run, and a broken download failed the
+      # job twice in one day (and with it every production image). Both are cached now, and the NDK is fetched with retries.
+      - name: Android NDK version
+        id: ndk
+        run: |
+          root="${FLUTTER_ROOT:-$(dirname "$(dirname "$(readlink -f "$(command -v flutter)")")")}"
+          version=$(grep -hoE 'val ndkVersion: String = "[0-9.]+"' "$root/packages/flutter_tools/gradle/src/main/kotlin/FlutterExtension.kt" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
+          test -n "$version" || { echo "::error::Flutter's NDK version was not found"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "sdk=$ANDROID_HOME" >> "$GITHUB_OUTPUT"
+          echo "NDK $version"
+
+      - name: Cache Android NDK
+        id: ndk-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.ndk.outputs.sdk }}/ndk/${{ steps.ndk.outputs.version }}
+          key: android-ndk-${{ runner.os }}-${{ steps.ndk.outputs.version }}
+
+      - name: Install Android NDK
+        if: steps.ndk-cache.outputs.cache-hit != 'true'
+        run: |
+          # "yes" ends with SIGPIPE when sdkmanager stops reading; with pipefail that would fail a good install.
+          set +o pipefail
+          ndk="$ANDROID_HOME/ndk/${{ steps.ndk.outputs.version }}"
+          test -f "$ndk/source.properties" && { echo "NDK already on the runner"; exit 0; }
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$sdkmanager" || sdkmanager="$(command -v sdkmanager)"
+          for attempt in 1 2 3; do
+            rm -rf "$ndk"
+            if yes | "$sdkmanager" --install "ndk;${{ steps.ndk.outputs.version }}" > /dev/null && test -f "$ndk/source.properties"; then
+              echo "NDK installed (attempt $attempt)"; exit 0
+            fi
+            echo "::warning::NDK download failed (attempt $attempt)"; sleep $((attempt * 20))
+          done
+          exit 1
+
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('clients/maxkampus-mobile/android/**/*.gradle*', 'clients/maxkampus-mobile/android/gradle/wrapper/gradle-wrapper.properties', 'clients/maxkampus-mobile/pubspec.lock') }}
+          restore-keys: gradle-${{ runner.os }}-
+
+      # A download inside Gradle can still break; one more try costs little and a real compile error fails both.
+      - name: Android build
+        run: |
+          flutter build apk --debug && exit 0
+          echo "::warning::Android build failed once; trying again"
+          sleep 20
+          flutter build apk --debug
+
   course-management-messaging-integration:
     name: Course Management RabbitMQ and PostgreSQL integration
     runs-on: ubuntu-latest
