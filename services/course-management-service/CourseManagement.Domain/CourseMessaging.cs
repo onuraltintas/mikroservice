@@ -135,7 +135,8 @@ public sealed class CourseMessageAttachment
     public static CourseMessageAttachment Create(Guid id, CourseMessage message, string fileName, string contentType, long sizeBytes,
         string sha256, string storageKey, DateTimeOffset now)
     {
-        var name = Path.GetFileName((fileName ?? string.Empty).Trim());
+        // Browsers on Windows may send a full path; the server runs on Linux, where Path.GetFileName keeps backslashes.
+        var name = Path.GetFileName((fileName ?? string.Empty).Trim().Replace('\\', '/'));
         if (id == Guid.Empty || name.Length is 0 or > MaxFileNameLength || string.IsNullOrWhiteSpace(contentType) || sizeBytes <= 0
             || string.IsNullOrWhiteSpace(sha256) || string.IsNullOrWhiteSpace(storageKey))
             throw new ArgumentException("Dosya bilgileri geçersiz.");
