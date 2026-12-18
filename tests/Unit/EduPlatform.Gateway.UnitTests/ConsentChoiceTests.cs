@@ -83,6 +83,18 @@ public sealed class ConsentChoiceTests
     }
 
     [Fact]
+    public async Task The_gateway_starts_the_counters_at_zero_before_any_request()
+    {
+        var counted = new List<string>();
+        using var listener = Listen(counted);
+        await using var gateway = _fixture.CreateGateway();
+        using var client = gateway.CreateClient();
+
+        using var health = await client.GetAsync("/health");
+        Assert.Contains("eduplatform.gateway.consent.choices site=eduivme choice=kabul device=telefon #0", counted);
+    }
+
+    [Fact]
     public async Task A_choice_is_counted_without_sign_in_and_answers_204()
     {
         var counted = new List<string>();

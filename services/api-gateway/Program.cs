@@ -196,7 +196,9 @@ app.MapGet("/", () => "EduPlatform API Gateway Running 🚀").AllowAnonymous();
 
 app.MapGet("/health", () => Results.Ok("Healthy")).AllowAnonymous();
 
-// Anonymous cookie-banner choice tally for the Telegram traffic report (no cookie, IP or identifier kept).
+// Anonymous cookie-banner choice tally for the Telegram traffic report (no cookie, IP or identifier kept). Created at
+// start-up so its counters are exported at 0 before the first choice; Prometheus' increase() needs that first sample.
+app.Services.GetRequiredService<ConsentChoices>();
 app.MapConsentChoices();
 app.MapHealthChecks("/health/live", new HealthCheckOptions
 {
