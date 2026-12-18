@@ -84,6 +84,21 @@ public sealed class CourseManagementAssignmentReviewedConsumer(ICourseManagement
     }
 }
 
+/// <summary>Veli planı Aşama 5 (18.12.2026): a new message for a teacher, the institution or a guardian; never its text.</summary>
+public sealed class CourseManagementMessageReceivedConsumer(ICourseManagementNotificationDispatcher dispatcher)
+    : IConsumer<CourseManagementMessageReceivedV1>
+{
+    public Task Consume(ConsumeContext<CourseManagementMessageReceivedV1> context)
+    {
+        var message = context.Message;
+        if (message.RecipientUserIds is not { Count: > 0 }) return Task.CompletedTask;
+        return CourseManagementDelivery.DispatchAsync(context, () => dispatcher.SendAsync(
+            MessageIds.Require(context), message.RecipientUserIds.Distinct().ToArray(), "Yeni mesajınız var",
+            "Mesajı maxkampüs'te okuyup yanıtlayabilirsiniz.",
+            "CourseManagement.MessageReceived", message.ConversationId.ToString(), context.CancellationToken));
+    }
+}
+
 public sealed class CourseManagementPaymentRecordedConsumer(ICourseManagementNotificationDispatcher dispatcher)
     : IConsumer<CourseManagementPaymentRecordedV1>
 {

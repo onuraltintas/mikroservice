@@ -35,6 +35,16 @@ public sealed record CourseManagementAssignmentReviewedV1(
     Guid WorkspaceId,
     Guid StudentUserId);
 
+/// <summary>
+/// A new message in a conversation with a guardian (veli planı Aşama 5, 18.12.2026): an in-app notice to the other side.
+/// It carries no message text.
+/// </summary>
+public sealed record CourseManagementMessageReceivedV1(
+    Guid MessageId,
+    Guid WorkspaceId,
+    Guid ConversationId,
+    IReadOnlyList<Guid> RecipientUserIds);
+
 public sealed record CourseManagementPaymentRecordedV1(
     Guid PaymentId,
     Guid WorkspaceId,

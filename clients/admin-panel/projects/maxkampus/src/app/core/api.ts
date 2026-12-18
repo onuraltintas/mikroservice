@@ -44,6 +44,14 @@ export interface GuardianAssignment { assignmentId: string; courseName: string; 
   completion: 'NotMarked' | 'Done' | 'Partial' | 'NotDone'; completionNote: string | null; score: number | null; feedback: string | null; reviewedAt: string | null; }
 export interface GuardianAnnouncement { id: string; workspaceId: string; workspaceName: string; title: string; body: string; sentAt: string;
   studentNames: string[]; readAt: string | null; }
+/** Veli planı Aşama 5 (18.12.2026): conversations with the institution or a teacher about one child. */
+export interface GuardianConversation { id: string; kind: 'TeacherGuardian' | 'InstitutionGuardian'; workspaceId: string; workspaceName: string;
+  studentId: string; studentName: string; guardianId: string; guardianName: string; teacherUserId: string | null; teacherName: string | null;
+  lastMessageAt: string; messageCount: number; unread: boolean; reviewOnly: boolean; lastReviewedAt: string | null; }
+export interface GuardianMessage { id: string; side: 'Staff' | 'Guardian'; senderName: string; mine: boolean; body: string; sentAt: string; }
+export interface GuardianConversationDetail { conversation: GuardianConversation; messages: GuardianMessage[];
+  reviews: { accessedAt: string; viewerName: string; reason: string | null }[]; otherSideReadAt: string | null; canWrite: boolean; }
+export interface GuardianMessageTarget { kind: 'TeacherGuardian' | 'InstitutionGuardian'; teacherUserId: string | null; name: string; }
 export type RegistrationKindValue = 'institution' | 'teacher' | 'invited' | 'guardian';
 export interface RegisterRequest {
   kind: RegistrationKindValue; email: string; password: string; firstName: string; lastName: string; phone: string;
@@ -145,5 +153,19 @@ export class MaxkampusApi {
   guardianAnnouncements() { return firstValueFrom(this.http.get<GuardianAnnouncement[]>(`${GUARDIAN}/announcements`)); }
   markGuardianAnnouncementRead(id: string) {
     return firstValueFrom(this.http.post<void>(`${GUARDIAN}/announcements/${encodeURIComponent(id)}/read`, {}));
+  }
+  guardianConversations() { return firstValueFrom(this.http.get<GuardianConversation[]>(`${GUARDIAN}/conversations`)); }
+  guardianConversation(id: string) {
+    return firstValueFrom(this.http.get<GuardianConversationDetail>(`${GUARDIAN}/conversations/${encodeURIComponent(id)}`));
+  }
+  guardianMessageTargets(studentId: string) {
+    return firstValueFrom(this.http.get<GuardianMessageTarget[]>(`${GUARDIAN}/children/${encodeURIComponent(studentId)}/message-targets`));
+  }
+  startGuardianConversation(request: { id: string; messageId: string; studentId: string; kind: 1 | 2; teacherUserId: string | null; body: string }) {
+    return firstValueFrom(this.http.post<GuardianConversationDetail>(`${GUARDIAN}/conversations`, request));
+  }
+  sendGuardianMessage(conversationId: string, body: string) {
+    return firstValueFrom(this.http.post<GuardianConversationDetail>(`${GUARDIAN}/conversations/${encodeURIComponent(conversationId)}/messages`,
+      { id: crypto.randomUUID(), body }));
   }
 }

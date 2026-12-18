@@ -19,6 +19,11 @@ public sealed class CourseManagementFeatures
     public bool Announcements { get; init; }
     /// <summary>Guardian accounts: invitations, acceptance and the guardian's own pages (veli planı Aşama 3, 18.12.2026).</summary>
     public bool GuardianPortal { get; init; }
+    /// <summary>Conversations between teachers or the institution and guardians (veli planı Aşama 5); needs <see cref="GuardianPortal"/>.</summary>
+    public bool Messaging { get; init; }
+
+    /// <summary>What the panel is told: messaging works only with guardian accounts.</summary>
+    public bool MessagingAvailable => Messaging && GuardianPortal;
 
     private const string Prefix = "/api/course-management/v1";
     private const string PublicPrefix = "/api/course-management/public";
@@ -43,6 +48,9 @@ public sealed class CourseManagementFeatures
         if (!Announcements && value.StartsWith(Prefix + "/", StringComparison.OrdinalIgnoreCase)
             && value.Contains("/announcements", StringComparison.OrdinalIgnoreCase)) return true;
         if (!GuardianPortal && IsGuardianPortalPath(value)) return true;
+        if (!MessagingAvailable && value.StartsWith(Prefix + "/", StringComparison.OrdinalIgnoreCase)
+            && (value.Contains("/conversations", StringComparison.OrdinalIgnoreCase)
+                || value.Contains("/message-targets", StringComparison.OrdinalIgnoreCase))) return true;
         return false;
     }
 

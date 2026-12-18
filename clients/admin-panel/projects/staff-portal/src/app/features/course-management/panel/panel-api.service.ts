@@ -44,7 +44,20 @@ export interface PanelStudentFilter {
   q?: string; courseId?: string; groupId?: string; teacherId?: string; status?: 'active' | 'archived' | 'trial' | 'all';
   overdue?: boolean | null; sort?: 'name' | '-name' | 'created' | '-created'; skip?: number; take?: number;
 }
-export interface PanelFeatures { studentPortal: boolean; assignmentAttachments: boolean; announcements: boolean; guardianPortal: boolean; }
+export interface PanelFeatures { studentPortal: boolean; assignmentAttachments: boolean; announcements: boolean; guardianPortal: boolean; messaging: boolean; }
+/** Veli planı Aşama 5 (18.12.2026): conversations with guardians. */
+export type ConversationKind = 'TeacherGuardian' | 'InstitutionGuardian';
+export interface PanelConversation {
+  id: string; kind: ConversationKind; workspaceId: string; workspaceName: string; studentId: string; studentName: string; guardianId: string;
+  guardianName: string; teacherUserId: string | null; teacherName: string | null; lastMessageAt: string; messageCount: number; unread: boolean;
+  reviewOnly: boolean; lastReviewedAt: string | null;
+}
+export interface PanelMessage { id: string; side: 'Staff' | 'Guardian'; senderName: string; mine: boolean; body: string; sentAt: string; }
+export interface PanelConversationReview { accessedAt: string; viewerName: string; reason: string | null; }
+export interface PanelConversationDetail {
+  conversation: PanelConversation; messages: PanelMessage[]; reviews: PanelConversationReview[]; otherSideReadAt: string | null; canWrite: boolean;
+}
+export interface PanelMessageTarget { guardianId: string; name: string; relationship: string; hasAccount: boolean; asTeacher: boolean; asInstitution: boolean; }
 /** Duyurular (18.12.2026): 1 tüm kurum, 2 kurs, 3 grup, 4 öğrenci; alıcı 1 veli, 2 öğrenci, 3 ikisi. */
 export type AnnouncementTarget = 1 | 2 | 3 | 4;
 export type AnnouncementAudience = 1 | 2 | 3;
@@ -244,6 +257,23 @@ export class CoursePanelApi {
   }
   sendAnnouncement(id: string, request: { id: string; title: string; body: string; target: AnnouncementTarget; targetId: string | null; audience: AnnouncementAudience }) {
     return firstValueFrom(this.http.post<PanelAnnouncement>(`${this.ws(id)}/announcements`, request));
+  }
+  conversations(id: string) { return firstValueFrom(this.http.get<PanelConversation[]>(`${this.ws(id)}/conversations`)); }
+  conversation(id: string, conversationId: string) {
+    return firstValueFrom(this.http.get<PanelConversationDetail>(`${this.ws(id)}/conversations/${conversationId}`));
+  }
+  messageTargets(id: string, studentId: string) {
+    return firstValueFrom(this.http.get<PanelMessageTarget[]>(`${this.ws(id)}/students/${studentId}/message-targets`));
+  }
+  startConversation(id: string, request: { id: string; messageId: string; studentId: string; guardianId: string; kind: 1 | 2; body: string }) {
+    return firstValueFrom(this.http.post<PanelConversationDetail>(`${this.ws(id)}/conversations`, request));
+  }
+  sendMessage(id: string, conversationId: string, body: string) {
+    return firstValueFrom(this.http.post<PanelConversationDetail>(`${this.ws(id)}/conversations/${conversationId}/messages`,
+      { id: crypto.randomUUID(), body }));
+  }
+  reviewConversation(id: string, conversationId: string, reason: string) {
+    return firstValueFrom(this.http.post<PanelConversationDetail>(`${this.ws(id)}/conversations/${conversationId}/review`, { reason }));
   }
   support(id: string) { return firstValueFrom(this.http.get<PanelSupportView>(`${this.ws(id)}/support-access`)); }
   downloadPdf(id: string, document: PanelPdfDocument): Promise<Blob> {

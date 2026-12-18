@@ -54,10 +54,10 @@ public sealed class NotificationEndpointWiringTests
 
         on.Should().BeEquivalentTo(NotificationReceiveEndpoints.All);
         NotificationReceiveEndpoints.All.Where(endpoint => endpoint.CourseManagement).Select(endpoint => endpoint.Queue)
-            .Should().HaveCount(10).And.OnlyContain(queue => queue.StartsWith("course-management-"));
+            .Should().HaveCount(11).And.OnlyContain(queue => queue.StartsWith("course-management-"));
         off.Should().NotContain(endpoint => endpoint.Queue.StartsWith("course-management-")
             || endpoint.Consumer.Name.StartsWith("CourseManagement"));
-        off.Should().HaveCount(NotificationReceiveEndpoints.All.Count - 10);
+        off.Should().HaveCount(NotificationReceiveEndpoints.All.Count - 11);
     }
 
     [Fact]
@@ -122,6 +122,8 @@ public sealed class NotificationEndpointWiringTests
              "course-management-institution-email",
              // ... and eduivme's service e-mails to an institution's owner (support access).
              "course-management-owner-email",
+             // MaxKampüs veli planı Aşama 5 (18.12.2026): a new message to a teacher, the institution or a guardian.
+             "course-management-message-received",
              // OnAl Site Takip: e-mails (27.11.2026) and SMS through the platform Netgsm account (28.11.2026).
              "site-management-email", "site-management-text",
              // Push for every product through notification-service (28.11.2026).

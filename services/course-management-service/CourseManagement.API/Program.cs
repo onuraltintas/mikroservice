@@ -218,6 +218,7 @@ api.MapTeacherInvitationEndpoints(app);
 // Guardian accounts: the owner invites, the guardian accepts at maxkampus.com/veli-davet (18.12.2026).
 api.MapGuardianAccountEndpoints(app);
 api.MapGuardianPanelEndpoints();
+api.MapCourseMessagingEndpoints();
 api.MapLegacyInstitutionImportEndpoints();
 api.MapLearningEndpoints();
 api.MapSetupEndpoints();
@@ -229,7 +230,7 @@ api.MapAssignmentEndpoints();
 api.MapPdfDocumentEndpoints();
 // Which switched features are on, so the panel hides what this deployment has closed (21.11.2026).
 api.MapGet("/features", () =>
-    Results.Ok(new { features.StudentPortal, features.AssignmentAttachments, features.Announcements, features.GuardianPortal }));
+    Results.Ok(new { features.StudentPortal, features.AssignmentAttachments, features.Announcements, features.GuardianPortal, Messaging = features.MessagingAvailable }));
 api.MapCourseEmailEndpoints(app);
 // Written announcements by e-mail (18.12.2026).
 api.MapCourseAnnouncementEndpoints();
