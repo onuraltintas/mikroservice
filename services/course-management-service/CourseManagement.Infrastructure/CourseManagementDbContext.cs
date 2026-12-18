@@ -36,6 +36,7 @@ public sealed class CourseManagementDbContext(DbContextOptions<CourseManagementD
     public DbSet<WorkspaceEmailSettings> EmailSettings => Set<WorkspaceEmailSettings>();
     public DbSet<CourseEmail> Emails => Set<CourseEmail>();
     public DbSet<CourseEmailOptOut> EmailOptOuts => Set<CourseEmailOptOut>();
+    public DbSet<CourseAnnouncement> Announcements => Set<CourseAnnouncement>();
     public DbSet<CourseAssignmentRecipient> AssignmentRecipients => Set<CourseAssignmentRecipient>();
     public DbSet<CourseAssignmentSubmission> AssignmentSubmissions => Set<CourseAssignmentSubmission>();
     public DbSet<CourseAssignmentAttachment> AssignmentAttachments => Set<CourseAssignmentAttachment>();
@@ -296,6 +297,16 @@ public sealed class CourseManagementDbContext(DbContextOptions<CourseManagementD
             entity.HasIndex(optOut => new { optOut.WorkspaceId, optOut.Email }).IsUnique();
             entity.HasOne<Workspace>().WithMany().HasForeignKey(optOut => optOut.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
         });
+        modelBuilder.Entity<CourseAnnouncement>(entity =>
+        {
+            entity.ToTable("CourseAnnouncements");
+            entity.HasKey(announcement => announcement.Id);
+            entity.Ignore(announcement => announcement.Paragraphs);
+            entity.Property(announcement => announcement.Title).HasMaxLength(CourseAnnouncement.MaxTitleLength);
+            entity.Property(announcement => announcement.Body).HasMaxLength(CourseAnnouncement.MaxBodyLength);
+            entity.HasIndex(announcement => new { announcement.WorkspaceId, announcement.SentAt });
+            entity.HasOne<Workspace>().WithMany().HasForeignKey(announcement => announcement.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
+        });
         modelBuilder.Entity<CourseAssignmentRecipient>(entity =>
         {
             entity.ToTable("CourseAssignmentRecipients");
@@ -303,6 +314,8 @@ public sealed class CourseManagementDbContext(DbContextOptions<CourseManagementD
             entity.HasIndex(recipient => new { recipient.AssignmentId, recipient.StudentId }).IsUnique();
             entity.HasIndex(recipient => new { recipient.WorkspaceId, recipient.StudentId });
             entity.Property(recipient => recipient.CompletionNote).HasMaxLength(CourseAssignmentRecipient.MaxCompletionNoteLength);
+            entity.Property(recipient => recipient.Score).HasPrecision(5, 2);
+            entity.Property(recipient => recipient.Feedback).HasMaxLength(CourseAssignmentRecipient.MaxFeedbackLength);
             entity.HasOne<Workspace>().WithMany().HasForeignKey(recipient => recipient.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<CourseAssignment>().WithMany().HasForeignKey(recipient => recipient.AssignmentId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<StudentRecord>().WithMany().HasForeignKey(recipient => recipient.StudentId).OnDelete(DeleteBehavior.Restrict);
@@ -312,8 +325,6 @@ public sealed class CourseManagementDbContext(DbContextOptions<CourseManagementD
             entity.ToTable("CourseAssignmentSubmissions");
             entity.HasKey(submission => submission.Id);
             entity.Property(submission => submission.Text).HasMaxLength(8000);
-            entity.Property(submission => submission.Score).HasPrecision(5, 2);
-            entity.Property(submission => submission.Feedback).HasMaxLength(3000);
             entity.HasIndex(submission => new { submission.WorkspaceId, submission.AssignmentId, submission.StudentId }).IsUnique();
             entity.HasIndex(submission => new { submission.WorkspaceId, submission.StudentId, submission.SubmittedAt });
             entity.HasOne<Workspace>().WithMany().HasForeignKey(submission => submission.WorkspaceId).OnDelete(DeleteBehavior.Restrict);

@@ -217,15 +217,21 @@ public sealed class CourseManagementAccountErasureService(
             teacherMaterial.AnonymizeUploader(anonymizedUserId);
 
         var submissions = await context.AssignmentSubmissions
-            .Where(submission => studentIds.Contains(submission.StudentId)
-                || submission.ReviewedByUserId == message.SubjectUserId)
+            .Where(submission => studentIds.Contains(submission.StudentId))
             .ToListAsync(cancellationToken);
         foreach (var submission in submissions)
+            context.Entry(submission).Property(nameof(CourseAssignmentSubmission.Text)).CurrentValue = null;
+        // Free text about the student (feedback, completion note) goes; the score and dates stay for the institution's record.
+        var reviewedRecipients = await context.AssignmentRecipients
+            .Where(recipient => studentIds.Contains(recipient.StudentId)
+                || recipient.ReviewedByUserId == message.SubjectUserId)
+            .ToListAsync(cancellationToken);
+        foreach (var recipient in reviewedRecipients)
         {
-            var entry = context.Entry(submission);
-            if (studentIds.Contains(submission.StudentId))
-                entry.Property(nameof(CourseAssignmentSubmission.Text)).CurrentValue = null;
-            entry.Property(nameof(CourseAssignmentSubmission.Feedback)).CurrentValue = null;
+            var entry = context.Entry(recipient);
+            entry.Property(nameof(CourseAssignmentRecipient.Feedback)).CurrentValue = null;
+            if (studentIds.Contains(recipient.StudentId))
+                entry.Property(nameof(CourseAssignmentRecipient.CompletionNote)).CurrentValue = null;
         }
         var studentPayments = await context.Payments
             .Where(payment => studentIds.Contains(payment.StudentId)
@@ -273,7 +279,11 @@ public sealed class CourseManagementAccountErasureService(
             message.SubjectUserId, anonymizedUserId, cancellationToken);
         referenceCount += await ReplaceReferencesAsync<StudentRecord>(nameof(StudentRecord.OneToOneTeacherUserId),
             message.SubjectUserId, anonymizedUserId, cancellationToken);
-        referenceCount += await ReplaceReferencesAsync<CourseAssignmentSubmission>(nameof(CourseAssignmentSubmission.ReviewedByUserId),
+        referenceCount += await ReplaceReferencesAsync<CourseAssignmentRecipient>(nameof(CourseAssignmentRecipient.ReviewedByUserId),
+            message.SubjectUserId, anonymizedUserId, cancellationToken);
+        referenceCount += await ReplaceReferencesAsync<CourseAssignmentRecipient>(nameof(CourseAssignmentRecipient.CompletionMarkedByUserId),
+            message.SubjectUserId, anonymizedUserId, cancellationToken);
+        referenceCount += await ReplaceReferencesAsync<CourseAnnouncement>(nameof(CourseAnnouncement.SentByUserId),
             message.SubjectUserId, anonymizedUserId, cancellationToken);
         referenceCount += await ReplaceReferencesAsync<GuardianInvitation>(nameof(GuardianInvitation.AcceptedUserId),
             message.SubjectUserId, anonymizedUserId, cancellationToken);
@@ -325,9 +335,10 @@ public sealed class CourseManagementAccountErasureService(
             ["makeupCredits"] = await context.MakeupCredits.CountAsync(credit => credit.GrantedByUserId == subjectUserId, cancellationToken),
             ["assignments"] = await context.Assignments.CountAsync(assignment => assignment.TeacherUserId == subjectUserId
                 || (assignment.StudentId.HasValue && studentIds.Contains(assignment.StudentId.Value)), cancellationToken),
-            ["assignmentRecipients"] = await context.AssignmentRecipients.CountAsync(recipient => studentIds.Contains(recipient.StudentId), cancellationToken),
+            ["assignmentRecipients"] = await context.AssignmentRecipients.CountAsync(recipient => studentIds.Contains(recipient.StudentId)
+                || recipient.ReviewedByUserId == subjectUserId || recipient.CompletionMarkedByUserId == subjectUserId, cancellationToken),
             ["assignmentSubmissions"] = await context.AssignmentSubmissions.CountAsync(submission =>
-                studentIds.Contains(submission.StudentId) || submission.ReviewedByUserId == subjectUserId, cancellationToken),
+                studentIds.Contains(submission.StudentId), cancellationToken),
             ["attachments"] = await context.AssignmentAttachments.CountAsync(attachment =>
                 attachment.Purpose == CourseAssignmentAttachmentPurpose.StudentSubmission
                     && (attachment.UploadedByUserId == subjectUserId

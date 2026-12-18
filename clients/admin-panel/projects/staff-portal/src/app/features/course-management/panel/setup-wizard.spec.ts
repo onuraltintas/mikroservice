@@ -28,7 +28,7 @@ describe('setup guide', () => {
     expect(SECTION_GROUPS.map(group => group.label)).toEqual(['', 'Günlük', 'Kurum', 'Diğer']);
     const of = (group: string) => SECTIONS.filter(item => item.group === group).map(item => item.label);
     expect(of('setup')).toEqual(['Kurulum']);
-    expect(of('daily')).toEqual(['Genel bakış', 'Takvim', 'Yoklama ve ödev', 'Tahsilat']);
+    expect(of('daily')).toEqual(['Genel bakış', 'Takvim', 'Yoklama ve ödev', 'Duyurular', 'Tahsilat']);
     expect(of('institution')).toEqual(['Öğrenciler', 'Kurslar ve gruplar', 'Öğretmenler']);
     expect(SECTIONS.find(item => item.id === 'setup')?.ownerOnly).toBe(true);
   });

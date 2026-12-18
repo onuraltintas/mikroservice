@@ -131,8 +131,10 @@ public sealed class CourseManagementAccountErasureTests
             "Kesirler", "Yanıtı yazın", DateTimeOffset.UtcNow.AddDays(1), DateTimeOffset.UtcNow);
         var submission = CourseAssignmentSubmission.Create(Guid.NewGuid(), workspace.Id, assignment.Id, student.Id,
             "Yanıt içeriği", DateTimeOffset.UtcNow.AddMinutes(-5));
+        var recipient = CourseAssignmentRecipient.Create(Guid.NewGuid(), workspace.Id, assignment.Id, student.Id);
         var reviewedAt = DateTimeOffset.UtcNow;
-        submission.Review(92, "Öğretmen geri bildirimi", ownerId, reviewedAt);
+        recipient.MarkCompletion(CourseAssignmentCompletion.Partial, "Öğrenci hakkında not", ownerId, reviewedAt);
+        recipient.Review(92, "Öğretmen geri bildirimi", ownerId, reviewedAt);
         var attachment = CourseAssignmentAttachment.Create(Guid.NewGuid(), workspace.Id, assignment.Id, student.Id,
             submission.Id, CourseAssignmentAttachmentPurpose.StudentSubmission, "yanit.pdf", "application/pdf", 16,
             new string('A', 64), "student/answer.pdf", subjectId, DateTimeOffset.UtcNow, assignment.DueAt);
@@ -154,6 +156,7 @@ public sealed class CourseManagementAccountErasureTests
             seed.StudentGuardianLinks.Add(guardianLink);
             seed.Courses.Add(course);
             seed.Assignments.Add(assignment);
+            seed.AssignmentRecipients.Add(recipient);
             seed.AssignmentSubmissions.Add(submission);
             seed.AssignmentAttachments.Add(attachment);
             seed.FeeAgreements.Add(agreement);
@@ -188,10 +191,13 @@ public sealed class CourseManagementAccountErasureTests
 
         var retainedSubmission = await verify.AssignmentSubmissions.SingleAsync();
         Assert.Null(retainedSubmission.Text);
-        Assert.Null(retainedSubmission.Feedback);
-        Assert.Equal(92, retainedSubmission.Score);
         Assert.Equal(submission.SubmittedAt, retainedSubmission.SubmittedAt);
-        Assert.Equal(reviewedAt, retainedSubmission.ReviewedAt);
+        var retainedRecipient = await verify.AssignmentRecipients.SingleAsync();
+        Assert.Null(retainedRecipient.Feedback);
+        Assert.Null(retainedRecipient.CompletionNote);
+        Assert.Equal(92, retainedRecipient.Score);
+        Assert.Equal(CourseAssignmentCompletion.Partial, retainedRecipient.Completion);
+        Assert.Equal(reviewedAt, retainedRecipient.ReviewedAt);
         Assert.Empty(await verify.AssignmentAttachments.ToListAsync());
         Assert.DoesNotContain("student/answer.pdf", storage.Files);
         Assert.Equal(500, (await verify.Installments.SingleAsync()).Amount);

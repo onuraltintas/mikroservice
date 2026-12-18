@@ -228,8 +228,10 @@ api.MapAssignmentEndpoints();
 api.MapPdfDocumentEndpoints();
 // Which switched features are on, so the panel hides what this deployment has closed (21.11.2026).
 api.MapGet("/features", () =>
-    Results.Ok(new { features.StudentPortal, features.AssignmentAttachments, features.GuardianPortal }));
+    Results.Ok(new { features.StudentPortal, features.AssignmentAttachments, features.Announcements, features.GuardianPortal }));
 api.MapCourseEmailEndpoints(app);
+// Written announcements by e-mail (18.12.2026).
+api.MapCourseAnnouncementEndpoints();
 app.MapSupportAccessEndpoints(api);
 app.MapSupportChangeEndpoints();
 api.MapOverviewEndpoints();

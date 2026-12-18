@@ -7,12 +7,14 @@ import { SeoService } from './core/seo.service';
 import { ToastService } from './core/toast.service';
 import { ConfirmService } from './ui/confirm.service';
 import { ModalComponent } from './ui/modal.component';
+import { CookieConsentComponent, SiteAnalyticsService } from './core/analytics/site-analytics';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, LucideDynamicIcon, ModalComponent, FormsModule],
+  imports: [RouterOutlet, LucideDynamicIcon, ModalComponent, FormsModule, CookieConsentComponent],
   template: `
     <router-outlet />
+    <app-cookie-consent />
 
     <!-- 07.12.2026: a popover, so toasts sit in the top layer above an open <dialog> (they were hidden under its backdrop).
          Phones: at the top, clear of the dialog sheet's buttons at the bottom. -->

@@ -15,6 +15,9 @@ public sealed class CourseManagementFeatures
     /// <summary>Homework file uploads and downloads (needs a virus scanner in production).</summary>
     public bool AssignmentAttachments { get; init; }
 
+    /// <summary>Written announcements to students and guardians by e-mail (18.12.2026).</summary>
+    public bool Announcements { get; init; }
+
     /// <summary>Guardian accounts: invitations, acceptance and the guardian's own pages (veli planı Aşama 3, 18.12.2026).</summary>
     public bool GuardianPortal { get; init; }
 
@@ -38,6 +41,8 @@ public sealed class CourseManagementFeatures
         if (!StudentPortal && StudentPortalPaths.Any(prefix => StartsWithSegment(value, prefix))) return true;
         if (!AssignmentAttachments && value.StartsWith(Prefix + "/", StringComparison.OrdinalIgnoreCase)
             && value.Contains("/attachments", StringComparison.OrdinalIgnoreCase)) return true;
+        if (!Announcements && value.StartsWith(Prefix + "/", StringComparison.OrdinalIgnoreCase)
+            && value.Contains("/announcements", StringComparison.OrdinalIgnoreCase)) return true;
         if (!GuardianPortal && IsGuardianPortalPath(value)) return true;
         return false;
     }

@@ -52,11 +52,14 @@ public static class ChargeEngine
         else
         {
             var days = periodEnd.DayNumber - periodStart.DayNumber + 1;
+            // 18.12.2026: a day is paid once; a handover day shared by the leaving and the arriving tenant goes to the one leaving.
+            var coveredTo = periodStart.DayNumber - 1;
             foreach (var tenant in tenants.OrderBy(t => t.Start))
             {
-                var from = Math.Max(tenant.Start.DayNumber, periodStart.DayNumber);
+                var from = Math.Max(Math.Max(tenant.Start.DayNumber, periodStart.DayNumber), coveredTo + 1);
                 var to = Math.Min((tenant.End ?? periodEnd).DayNumber, periodEnd.DayNumber);
                 if (to < from) continue;
+                coveredTo = to;
                 var part = (long)Math.Floor(tenantPortion * (decimal)(to - from + 1) / days);
                 if (part <= 0) continue;
                 shares.Add(new DebtorShare(tenant.Id, OccupancyRole.Tenant, tenant.Name, part));

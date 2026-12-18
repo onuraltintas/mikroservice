@@ -68,8 +68,9 @@ test('the texts describe the sale as the product makes it', async () => {
   assert.match(final.get('kvkk').content, /havale\/EFT bildirimi \(ödeme referansı, gönderen adı ve yüklenirse dekont\), onaylanan ön bilgilendirme formu ile mesafeli satış sözleşmesi, cayma talebi ve fatura kayıtları/);
   assert.match(final.get('privacy').content, /havale\/EFT bildirimi, onaylanan sözleşme metinleri ve fatura kayıtları[^.]*; kart bilgisi alınmaz\./);
   // The cookie policy names the analytics consent the site really asks for (roadmap O11).
-  const analytics = await read('clients/admin-panel/src/app/core/services/site-analytics.service.ts');
-  const key = analytics.match(/const CONSENT_KEY = '([^']+)'/)[1];
+  // 18.12.2026: every site keeps the choice under one key, defined in the shared analytics code.
+  const analytics = await read('clients/shared/analytics/site-analytics.ts');
+  const key = analytics.match(/export const CONSENT_STORAGE_KEY = '([^']+)'/)[1];
   assert.ok(final.get('cookies').content.includes(`tercih tarayıcıda ${key} kaydında tutulur`));
   assert.match(final.get('cookies').content, /Google Analytics 4[^.]*yalnız çerez bandında "Kabul et" seçildiğinde kullanılır/);
 });

@@ -172,6 +172,15 @@ export const PROBLEM_TEXTS: Record<string, string> = {
   'EmailTest.InvalidInput': 'Deneme e-postası adresini kontrol edin.',
   'Email.InvalidPage': 'Sayfa bilgisi hatalı; sayfayı yenileyin.',
 
+  // Announcements
+  'Announcement.InvalidInput': 'Duyuruyu kontrol edin: başlık en fazla 120, metin en fazla 4000 karakter olabilir; kime gideceğini seçin.',
+  'Announcement.NoStudents': 'Bu seçimde aktif öğrenci yok; başka bir grup ya da öğrenci seçin.',
+  'Announcement.ConsentRequired': 'Duyuru göndermek için kurum sahibinin Ayarlar › E-postalar bölümünde bilgilendirme onayını vermesi gerekir.',
+  'Announcement.DailyLimit': 'Bugünkü duyuru sınırına ulaşıldı; yarın yeniden deneyin.',
+  'Announcement.IdempotencyConflict': 'Bu duyuru farklı bilgilerle zaten gönderilmiş; sayfayı yenileyin.',
+  'Announcement.ConcurrentCreation': 'Duyuru aynı anda iki kez gönderilmeye çalışıldı; listeyi kontrol edin.',
+  'Announcement.InvalidPage': 'Sayfa bilgisi hatalı; sayfayı yenileyin.',
+
   // Workspace and subscription
   'Workspace.ErasureReadOnly': 'Kurum salt okunur; değişiklik yapılamaz.',
   'Workspace.InvalidInput': 'Kurum adını kontrol edin.',
