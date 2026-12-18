@@ -8,6 +8,7 @@ import express from 'express';
 import { join } from 'node:path';
 import { googleAuthOpenerPolicy, resolveServerAllowedHosts, serverTrustProxyHeaders } from './server-config';
 import { CachedFetcher, SITE_BRAND_NAME, SitemapEntry, SocialPreview, brandForHost, buildRobots, buildEduivmeSitemap, buildSitemap, cmsPreviewTarget, enrichHead, isEduivmeSiteHost, isMaxkocSiteHost, pageCanonical, permanentRedirect, productPagePreviewTarget, publicOrigin, webManifest } from './server-site';
+import { measurementIdForHost } from '../../shared/analytics/site-analytics';
 
 const browserDistFolder = join(import.meta.dirname, '../browser');
 
@@ -25,7 +26,8 @@ const angularApp = new AngularNodeAppEngine({
 
 // Roadmap O11: robots.txt, sitemap.xml, link previews of CMS pages and the GA4 id for the browser.
 // SITE_API_ORIGIN is the internal API gateway (for example http://api-gateway:8080); without it the sitemap lists only
-// the fixed pages and previews use the site-wide defaults. GA4_MEASUREMENT_ID turns analytics on (after consent).
+// the fixed pages and previews use the site-wide defaults. GA4: each public address has its own id (shared/analytics);
+// GA4_MEASUREMENT_ID, when set, is used for every address instead (after consent in the browser either way).
 const siteApiOrigin = (process.env['SITE_API_ORIGIN'] ?? '').replace(/\/+$/, '');
 const gaMeasurementId = process.env['GA4_MEASUREMENT_ID'] ?? '';
 const sitemapFetcher = new CachedFetcher(60 * 60 * 1000, 3000);
@@ -142,7 +144,7 @@ app.use((req, res, next) => {
         return writeResponseToNodeResponse(response, res);
       }
       const canonical = response.status === 200 ? pageCanonical(requestOrigin(req), req.path) : null;
-      const html = enrichHead(await response.text(), { gaMeasurementId, preview: await socialPreview(req), brand: requestBrand(req), canonical });
+      const html = enrichHead(await response.text(), { gaMeasurementId: gaMeasurementId || measurementIdForHost(req.get('x-forwarded-host') ?? req.get('host')), preview: await socialPreview(req), brand: requestBrand(req), canonical });
       const headers = new Headers(response.headers);
       headers.delete('content-length');
       return writeResponseToNodeResponse(new Response(html, { status: response.status, statusText: response.statusText, headers }), res);

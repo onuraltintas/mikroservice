@@ -25,12 +25,15 @@ public sealed class CoachingPushNotificationTests
         for (var i = 0; i < 2; i++)
             await f.Dispatcher.SendAsync(eventId, [WithApp, WithoutApp], "Yeni mesaj: Ayşe Yılmaz", "Ayşe Yılmaz sana mesaj gönderdi.", "CoachingMessage", "c1", default);
         var row = (await f.Db.PushDeliveries.ToListAsync()).Should().ContainSingle().Subject;
-        (row.App, row.UserId, row.Title, row.Body).Should().Be(("maxkoc", WithApp, "maxkoç", "Yeni bir mesaj var."));
+        // User decision 18.12.2026: a message notice names the sender, never the message.
+        (row.App, row.UserId, row.Title, row.Body).Should().Be(("maxkoc", WithApp, "maxkoç", "Ayşe Yılmaz sana mesaj gönderdi."));
         row.DataJson.Should().Contain("CoachingMessage").And.Contain("c1").And.NotContain("Ay");
 
         // One event may tell a student and a parent different things; both reach the phone.
         await f.Dispatcher.SendAsync(eventId, [WithApp], "Ödev", "Ödev", "ParentAssignmentCreated", "a1", default);
         (await f.Db.PushDeliveries.CountAsync()).Should().Be(2);
+        // Every other notice keeps its fixed text, whatever the in-app note says.
+        (await f.Db.PushDeliveries.OrderBy(x => x.Id).ToListAsync()).Should().Contain(x => x.Body == "Çocuğunun yeni bir ödevi var.");
         await f.Dispatcher.SendAsync(Guid.NewGuid(), [WithApp], "Bilinmeyen", "Bilinmeyen", "SomethingElse", null, default);
         (await f.Db.PushDeliveries.CountAsync()).Should().Be(2);
     }
