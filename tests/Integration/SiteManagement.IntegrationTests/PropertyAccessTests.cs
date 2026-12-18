@@ -39,6 +39,7 @@ public sealed class PropertyAccessTests(SiteManagementHost host)
         ["DELETE /units/{unitId:guid}"] = M,
         ["DELETE /occupancies/{occupancyId:guid}"] = M,
         ["PUT /occupancies/{occupancyId:guid}"] = M,
+        ["POST /occupancies/{occupancyId:guid}/end"] = M,
         ["DELETE /blocks/{blockId:guid}"] = M,
         ["GET /finance/summary"] = O,
         ["POST /payments/manual"] = M,
