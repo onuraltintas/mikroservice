@@ -187,7 +187,8 @@ public sealed class PaymentChannelOperations(
         return (await File.ReadAllBytesAsync(full, ct), notice.ReceiptContentType ?? "application/octet-stream", notice.ReceiptFileName ?? "dekont");
     }
 
-    public async Task<IReadOnlyList<PaymentNoticeDto>> GetNoticesAsync(Guid propertyId, Guid? submitter, PaymentNoticeStatus? status, Guid? id, CancellationToken ct) =>
+    public async Task<IReadOnlyList<PaymentNoticeDto>> GetNoticesAsync(Guid propertyId, Guid? submitter, PaymentNoticeStatus? status, Guid? id, CancellationToken ct,
+        int skip = 0, int take = 500) =>
         await (from n in db.PaymentNotices.AsNoTracking()
                join u in db.Units on n.UnitId equals u.Id
                join b in db.Blocks on u.BlockId equals b.Id
@@ -198,7 +199,7 @@ public sealed class PaymentChannelOperations(
                    n.SenderName, n.Note, n.ReceiptPath != null, n.Status, n.RejectionReason, n.PaymentLedgerEntryId,
                    db.LedgerEntries.Where(e => e.Id == n.PaymentLedgerEntryId).Select(e => e.ReceiptNumber).FirstOrDefault(),
                    n.CreatedAtUtc, n.ReviewedAtUtc))
-            .Take(500).ToListAsync(ct);
+            .Skip(skip).Take(take).ToListAsync(ct);
 
     /// <summary>The manager confirms the money arrived: a payment is recorded and allocated; the resident gets a receipt.</summary>
     public async Task<PaymentNoticeDto> ApproveNoticeAsync(Guid propertyId, Guid noticeId, Guid actor, CancellationToken ct, Guid? statementLineId = null)
@@ -586,10 +587,10 @@ public sealed class PaymentChannelOperations(
 
     // ---------------- Statement history (16.12.2026) ----------------
 
-    public async Task<IReadOnlyList<StatementImportSummaryDto>> GetImportsAsync(Guid propertyId, CancellationToken ct)
+    public async Task<IReadOnlyList<StatementImportSummaryDto>> GetImportsAsync(Guid propertyId, CancellationToken ct, int skip = 0, int take = 100)
     {
         var imports = await db.BankStatementImports.AsNoTracking().Where(i => i.PropertyId == propertyId)
-            .OrderByDescending(i => i.UploadedAtUtc).Take(100).ToListAsync(ct);
+            .OrderByDescending(i => i.UploadedAtUtc).Skip(skip).Take(take).ToListAsync(ct);
         var ids = imports.Select(i => i.Id).ToList();
         var stats = await db.BankStatementLines.AsNoTracking().Where(l => ids.Contains(l.ImportId))
             .GroupBy(l => l.ImportId)

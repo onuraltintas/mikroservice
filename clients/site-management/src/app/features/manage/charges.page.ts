@@ -2,6 +2,7 @@ import { Component, computed, effect, inject, input, signal } from '@angular/cor
 import { FormsModule } from '@angular/forms';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { ApiService } from '../../core/api.service';
+import { Pager } from '../../core/pager';
 import {
   ASSIGNMENT_LABEL, Charge, ChargeBatch, ChargeBatchStatus, ChargePreview, ChargeRequest, ChargeStatus, ChargeType, CHARGE_STATUS_LABEL,
   DISTRIBUTION_LABEL, RecurringPlan, Structure, AmountFileResult
@@ -38,14 +39,15 @@ type Tab = 'borclar' | 'partiler' | 'planlar' | 'turler' | 'katsayilar';
         <div class="card card-pad row">
           <div class="field min-w-40"><label for="fs">Durum</label><select id="fs" class="select" [(ngModel)]="fStatus" (ngModelChange)="loadCharges()"><option [ngValue]="null">Açık olanlar</option><option [ngValue]="3">Ödenenler</option><option [ngValue]="4">İptaller</option><option [ngValue]="0">Tümü</option></select></div>
           <div class="field min-w-40"><label for="fp">Dönem</label><input id="fp" class="input" type="month" [(ngModel)]="fPeriod" (ngModelChange)="loadCharges()" /></div>
-          <div class="field min-w-48 flex-1"><label for="fq">Ara</label><input id="fq" class="input" [ngModel]="textFilter()" (ngModelChange)="textFilter.set($event)" placeholder="Daire, kişi ya da açıklama" /></div>
-          <div class="text-right"><p class="text-sm muted">{{ filtered().length }} borç · kalan</p><p class="font-display num text-xl font-extrabold">{{ filteredRemaining() | money }}</p></div>
+          <div class="field min-w-44"><label for="fu">Daire</label><select id="fu" class="select" [(ngModel)]="fUnit" (ngModelChange)="loadCharges()"><option [ngValue]="null">Tüm daireler</option>@for (u of units(); track u.id) { <option [ngValue]="u.id">{{ u.blockName }} / {{ u.unitNumber }}</option> }</select></div>
+          <div class="field min-w-48 flex-1"><label for="fq">Ara</label><input id="fq" class="input" type="search" [ngModel]="textFilter()" (ngModelChange)="search($event)" placeholder="Daire, kişi ya da açıklama" /></div>
+          <div class="text-right"><p class="text-sm muted">{{ chargeCount() }} borç · kalan</p><p class="font-display num text-xl font-extrabold">{{ chargeRemaining() | money }}</p></div>
         </div>
         <div class="table-wrap">
           <table class="table">
             <thead><tr><th>Daire</th><th>Borçlu</th><th>Açıklama</th><th>Son ödeme</th><th class="right">Tutar</th><th class="right">Kalan</th><th>Durum</th><th></th></tr></thead>
             <tbody>
-              @for (c of filtered(); track c.id) {
+              @for (c of charges(); track c.id) {
                 <tr>
                   <td class="font-semibold whitespace-nowrap">{{ c.blockName }} / {{ c.unitNumber }}</td>
                   <td>{{ c.debtorName }} @if (c.debtorRole) { <span class="chip ml-1">{{ c.debtorRole === 1 ? 'Malik' : 'Kiracı' }}</span> }</td>
@@ -60,6 +62,9 @@ type Tab = 'borclar' | 'partiler' | 'planlar' | 'turler' | 'katsayilar';
             </tbody>
           </table>
         </div>
+        @if (charges().length < chargeCount()) {
+          <button type="button" class="btn btn-ghost w-full max-md:min-h-[44px]" (click)="moreCharges()" [disabled]="chargeLoading()">Daha fazla göster ({{ chargeCount() - charges().length }} kaldı)</button>
+        }
       }
 
       <!-- Batches -->
@@ -81,6 +86,7 @@ type Tab = 'borclar' | 'partiler' | 'planlar' | 'turler' | 'katsayilar';
               @if (session.isManager() && b.status === 2) { <button class="btn btn-sm btn-ghost" (click)="cancelBatch(b)">İptal et</button> }
             </div>
           } @empty { <div class="card"><app-empty title="Henüz borçlandırma yok" text="Borçlandır düğmesiyle ilk aidatı yazın ya da aidat planı kurun." icon="receipt-text" /></div> }
+          @if (batchPager.more()) { <button type="button" class="btn btn-ghost w-full max-md:min-h-[44px]" (click)="batchPager.next()" [disabled]="batchPager.loading()">Daha fazla göster</button> }
         </div>
       }
 
@@ -289,7 +295,14 @@ export class ChargesPage {
   readonly methods = [1, 2, 3, 4, 5].map(id => ({ id, label: DISTRIBUTION_LABEL[id] }));
   readonly tab = signal<Tab>('borclar');
   readonly charges = signal<Charge[]>([]);
-  readonly batches = signal<ChargeBatch[]>([]);
+  /** 18.12.2026: batches page by page (the list stopped at 200). */
+  readonly batchPager = new Pager<ChargeBatch>((skip, take) => this.api.batches(skip, take), 30);
+  readonly batches = this.batchPager.items;
+  readonly chargeCount = signal(0);
+  readonly chargeRemaining = signal(0);
+  readonly chargeLoading = signal(false);
+  private chargeRun = 0;
+  private searchTimer: ReturnType<typeof setTimeout> | undefined;
   readonly plans = signal<RecurringPlan[]>([]);
   readonly types = signal<ChargeType[]>([]);
   readonly structure = signal<Structure | null>(null);
@@ -305,18 +318,13 @@ export class ChargesPage {
   readonly plan = signal<(Omit<RecurringPlan, 'id' | 'nextPeriods' | 'lastGeneratedPeriod'> & { id: string | null }) | null>(null);
   readonly type = signal<(Omit<ChargeType, 'id' | 'code' | 'isSystem'> & { id: string | null }) | null>(null);
 
-  fStatus: number | null = null; fPeriod = '';
+  fStatus: number | null = null; fPeriod = ''; fUnit: string | null = null;
   amount = ''; planAmount = ''; scope: 'all' | 'blocks' | 'units' = 'all'; includeVacant = true;
   pickBlocks = new Set<string>(); pickUnits = new Set<string>();
   req: ChargeRequest = this.blankRequest();
 
   readonly units = computed(() => (this.structure()?.blocks ?? []).flatMap(b => b.units));
   readonly activeTypes = computed(() => this.types().filter(t => t.isActive && t.code !== 'GECIKME'));
-  readonly filtered = computed(() => {
-    const q = this.textFilter().toLocaleLowerCase('tr');
-    return this.charges().filter(c => !q || `${c.blockName} ${c.unitNumber} ${c.debtorName} ${c.description}`.toLocaleLowerCase('tr').includes(q));
-  });
-  readonly filteredRemaining = computed(() => this.filtered().reduce((s, c) => s + c.remainingMinorUnits, 0));
   readonly textFilter = signal('');
   private handledNew = false;
 
@@ -336,18 +344,36 @@ export class ChargesPage {
   loadAll(): void {
     this.api.chargeTypes().subscribe(t => this.types.set(t));
     this.api.structure().subscribe(s => this.structure.set(s));
-    this.api.batches().subscribe(b => this.batches.set(b));
+    this.batchPager.reload();
     this.api.plans().subscribe(p => this.plans.set(p));
     this.api.coefficients().subscribe(c => this.coef.set(Object.fromEntries(c.filter(x => !x.chargeTypeId).map(x => [x.unitId, x.coefficient]))));
     this.loadCharges();
   }
 
-  loadCharges(): void {
-    const status = this.fStatus === null ? undefined : this.fStatus === 0 ? undefined : this.fStatus;
-    // 15.12.2026: open debts are filtered on the server; the list has a limit and years of paid history must not push them out.
-    this.api.charges({ status, period: this.fPeriod || undefined, open: this.fStatus === null || undefined }).subscribe(list =>
-      this.charges.set(this.fStatus === null ? list.filter(c => c.status === ChargeStatus.Open || c.status === ChargeStatus.PartiallyPaid) : list));
+  /** 18.12.2026: filtered, searched, counted and totalled on the server over every debt; the list loads 100 at a time. */
+  loadCharges(): void { this.readCharges(0); }
+  moreCharges(): void { if (!this.chargeLoading()) this.readCharges(this.charges().length); }
+  search(text: string): void {
+    this.textFilter.set(text);
+    clearTimeout(this.searchTimer);
+    this.searchTimer = setTimeout(() => this.loadCharges(), 300);
   }
+  private readCharges(skip: number): void {
+    const run = ++this.chargeRun;
+    const status = this.fStatus && this.fStatus > 0 ? this.fStatus : undefined;
+    this.chargeLoading.set(true);
+    this.api.chargePage({ status, period: this.fPeriod || undefined, open: this.fStatus === null || undefined, unitId: this.fUnit ?? undefined,
+      q: this.textFilter().trim() || undefined, skip, take: 100 }).subscribe({
+      next: page => {
+        if (run !== this.chargeRun) return;
+        this.charges.set(skip ? [...this.charges(), ...page.items] : page.items);
+        this.chargeCount.set(page.totalCount); this.chargeRemaining.set(page.remainingMinorUnits);
+        this.chargeLoading.set(false);
+      },
+      error: e => { if (run === this.chargeRun) { this.chargeLoading.set(false); this.toast.error(errorText(e)); } }
+    });
+  }
+
 
   // ---- helpers ----
   isLate(c: Charge): boolean { return (c.status === 1 || c.status === 2) && daysUntil(c.dueDate) < 0; }

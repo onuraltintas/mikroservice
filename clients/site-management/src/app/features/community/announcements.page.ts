@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { ApiService } from '../../core/api.service';
+import { Pager } from '../../core/pager';
 import { Announcement } from '../../core/models';
 import { SessionService, errorText } from '../../core/session.service';
 import { ToastService } from '../../core/toast.service';
@@ -35,6 +36,7 @@ import { TrDateTimePipe } from '../../ui/pipes';
           @if (loaded()) { <div class="card"><app-empty title="Henüz duyuru yok" icon="megaphone" module="m-announce" /></div> }
           @else { <div class="card card-pad"><div class="skeleton h-24"></div></div> }
         }
+        @if (pager.more()) { <button type="button" class="btn btn-ghost w-full max-md:min-h-[44px]" (click)="pager.next()" [disabled]="pager.loading()">Daha eski duyurular</button> }
       </div>
     </div>
 
@@ -53,14 +55,16 @@ export class AnnouncementsPage {
   readonly session = inject(SessionService);
   private readonly api = inject(ApiService);
   private readonly toast = inject(ToastService);
-  readonly items = signal<Announcement[]>([]);
-  readonly loaded = signal(false);
+  /** 18.12.2026: page by page (the list stopped at 50); pinned ones come first from the server. */
+  readonly pager = new Pager<Announcement>((skip, take) => this.api.announcements(skip, take), 30);
+  readonly items = this.pager.items;
+  readonly loaded = this.pager.loaded;
   readonly open = signal(false);
   readonly busy = signal(false);
   title = ''; content = ''; pinned = false;
 
   constructor() { effect(() => { if (this.session.propertyId()) this.load(); }); }
-  load(): void { this.api.announcements().subscribe({ next: a => { this.items.set([...a].sort((x, y) => Number(y.isPinned) - Number(x.isPinned))); this.loaded.set(true); }, error: () => this.loaded.set(true) }); }
+  load(): void { this.pager.reload(); }
 
   create(): void {
     this.busy.set(true);

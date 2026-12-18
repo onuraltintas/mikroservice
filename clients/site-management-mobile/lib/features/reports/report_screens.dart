@@ -71,6 +71,8 @@ class _ReportState extends ConsumerState<ReportScreen> {
   late var _period = _k.yearOnly ? PeriodRange.thisYear() : PeriodRange.thisMonth();
   int? _entryType;
   String _q = '';
+  /// 18.12.2026: the ledger's count and total over every matching row (the list loads 50 at a time).
+  int _count = 0, _total = 0;
 
   String get _base => switch (_k.id) {
         'gelir-gider' => '/reports/income-expense',
@@ -135,6 +137,16 @@ class _ReportState extends ConsumerState<ReportScreen> {
                 const SizedBox(height: 12),
                 FilledButton.icon(onPressed: _pdf, icon: const Icon(Icons.ios_share_rounded), label: const Text('PDF’i hazırla ve paylaş')),
               ])
+            : _k.id == 'hareketler'
+            ? PagedLoader(
+                key: ValueKey('${_k.id}$_query'),
+                load: (skip, take) async {
+                  final r = await api.get(api.p('/reports/ledger/page'), query: {..._query, 'skip': skip, 'take': take}) as Json;
+                  _count = r['totalCount'] as int; _total = r['totalMinorUnits'] as int;
+                  return r['items'] as List;
+                },
+                builder: (context, rows, more, _) => _ledger(context, rows.cast<Json>(), more),
+              )
             : Loader<dynamic>(
                 key: ValueKey('${_k.id}$_query'),
                 load: () => api.get(api.p(_base), query: _query),
@@ -145,6 +157,24 @@ class _ReportState extends ConsumerState<ReportScreen> {
   }
 
   static const _entryTypes = {1: 'Borç', 2: 'Gecikme faizi', 3: 'Tahsilat', 4: 'Gider', 5: 'Ters kayıt'};
+
+  /// Every matching row page by page; the search also finds a receipt number or a flat ("G-7").
+  Widget _ledger(BuildContext context, List<Json> rows, Widget? more) {
+    if (rows.isEmpty) return ListView(children: [EmptyView(icon: Icons.inbox_rounded, title: 'Bu dönemde kayıt yok', accent: Accent.report(context))]);
+    return ListView(padding: const EdgeInsets.all(16), children: [
+      Card(child: ListTile(
+        title: Text('$_count kayıt', style: const TextStyle(fontWeight: FontWeight.w800)),
+        subtitle: Text(_entryType == null ? 'Toplam için bir tür seçin' : '${_entryTypes[_entryType]} toplamı (iptaller hariç)'),
+        trailing: _entryType == null ? null : MoneyText(money(_total), size: 16))),
+      const SizedBox(height: 8),
+      Card(child: Column(children: [for (final x in rows) ListTile(
+        dense: true, title: Text(x['description'] as String, style: const TextStyle(fontWeight: FontWeight.w600)),
+        subtitle: Text([_entryTypes[x['entryType']], date(x['entryDate'] as String), if (x['blockName'] != null) '${x['blockName']} / ${x['unitNumber']}',
+          if (x['receiptNumber'] != null) 'Makbuz ${x['receiptNumber']}', if (x['isReversed'] == true) 'ters kayıtla kapandı'].join(' · ')),
+        trailing: MoneyText(money(x['amountMinorUnits'] as int), size: 14))])),
+      if (more != null) more,
+    ]);
+  }
 
   Widget _body(BuildContext context, dynamic data) {
     Widget line(String label, int amount, {String? sub, bool danger = false, bool bold = false}) => ListTile(
@@ -222,13 +252,6 @@ class _ReportState extends ConsumerState<ReportScreen> {
           Card(child: Column(children: [for (final x in rows) line(x['title'] as String, x['amountMinorUnits'] as int,
               sub: '${x['category']} · ${date(x['date'] as String)}${x['hasDocument'] == true ? '' : ' · belgesiz'}${x['reversed'] == true ? ' · iptal' : ''}')])),
         ]);
-      case 'hareketler':
-        final rows = (data as List).cast<Json>();
-        if (rows.isEmpty) return empty();
-        return ListView(padding: const EdgeInsets.all(16), children: [Card(child: Column(children: [for (final x in rows.take(300)) line(
-            x['description'] as String, x['amountMinorUnits'] as int,
-            sub: [_entryTypes[x['entryType']], date(x['entryDate'] as String), if (x['blockName'] != null) '${x['blockName']} / ${x['unitNumber']}',
-              if (x['receiptNumber'] != null) 'Makbuz ${x['receiptNumber']}', if (x['isReversed'] == true) 'ters kayıtla kapandı'].join(' · '))]))]);
       case 'iptaller':
         final rows = (data as List).cast<Json>();
         if (rows.isEmpty) return empty();

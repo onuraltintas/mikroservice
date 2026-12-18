@@ -58,6 +58,9 @@ public sealed record ChargeBatchDto(
     Guid Id, ChargeBatchKind Kind, ChargeBatchStatus Status, Guid ChargeTypeId, string Period, string Description,
     long TotalMinorUnits, int LineCount, DateOnly DueDate, DateTimeOffset CreatedAtUtc, DateTimeOffset? PublishedAtUtc);
 
+/// <summary>One page of debts with the count and the unpaid total of every matching debt (18.12.2026).</summary>
+public sealed record ChargePageDto(IReadOnlyList<ChargeDto> Items, int TotalCount, long RemainingMinorUnits);
+
 public sealed record ChargeDto(
     Guid Id, Guid BatchId, Guid UnitId, string BlockName, string UnitNumber, Guid? OccupancyId, OccupancyRole? DebtorRole,
     string DebtorName, Guid ChargeTypeId, string ChargeTypeName, string ChargeTypeColor, string Period, string Description,

@@ -22,8 +22,11 @@ public static class PayableEndpoints
         var managers = api.MapGroup("").RequirePropertyRoles(PropertyRoleSets.Manager);
         var readers = api.MapGroup("").RequirePropertyRoles(PropertyRoleSets.Oversight);
 
-        readers.MapGet("/payables", async (Guid propertyId, string? status, PayableOperations ops, CancellationToken ct) =>
-            Results.Ok(await ops.GetAsync(propertyId, status, ct)));
+        readers.MapGet("/payables", async (Guid propertyId, string? status, string? q, int? skip, int? take, PayableOperations ops, CancellationToken ct) =>
+        {
+            var page = Paging.Of(skip, take, 1000, 1000);
+            return Results.Ok(await ops.GetAsync(propertyId, status, ct, q, page.Skip, page.Take));
+        });
         readers.MapGet("/payables/summary", async (Guid propertyId, PayableOperations ops, CancellationToken ct) =>
             Results.Ok(await ops.GetSummaryAsync(propertyId, ct)));
         readers.MapGet("/payables/{id:guid}", async (Guid propertyId, Guid id, PayableOperations ops, CancellationToken ct) =>

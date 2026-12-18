@@ -33,11 +33,36 @@ public static class Phase3Endpoints
             long? minMinor,
             long? maxMinor,
             string? q,
+            int? skip,
+            int? take,
             ISiteManagementPhase3Operations ops,
             CancellationToken ct) =>
         {
             var filter = new LedgerFilterQuery(from, to, entryType, blockId, unitId, paymentMethod, minMinor, maxMinor, q);
-            return Results.Ok(await ops.QueryLedgerAsync(propertyId, filter, ct));
+            var page = Paging.Of(skip, take, 500, 1000);
+            return Results.Ok(await ops.QueryLedgerAsync(propertyId, filter, ct, page.Skip, page.Take));
+        });
+
+        // 18.12.2026: the same rows page by page, with the count and the total of every matching row.
+        readers.MapGet("/reports/ledger/page", async (
+            Guid propertyId,
+            DateOnly? from,
+            DateOnly? to,
+            LedgerEntryType? entryType,
+            Guid? blockId,
+            Guid? unitId,
+            PaymentMethod? paymentMethod,
+            long? minMinor,
+            long? maxMinor,
+            string? q,
+            int? skip,
+            int? take,
+            ISiteManagementPhase3Operations ops,
+            CancellationToken ct) =>
+        {
+            var filter = new LedgerFilterQuery(from, to, entryType, blockId, unitId, paymentMethod, minMinor, maxMinor, q);
+            var page = Paging.Of(skip, take, 50, 500);
+            return Results.Ok(await ops.QueryLedgerPageAsync(propertyId, filter, page.Skip, page.Take, ct));
         });
 
         readers.MapGet("/reports/ledger/xlsx", async (
@@ -99,8 +124,11 @@ public static class Phase3Endpoints
         });
 
         // ---- Announcements & Maintenance Tickets ----
-        members.MapGet("/announcements", async (Guid propertyId, ISiteManagementPhase3Operations ops, CancellationToken ct) =>
-            Results.Ok(await ops.GetAnnouncementsAsync(propertyId, ct)));
+        members.MapGet("/announcements", async (Guid propertyId, int? skip, int? take, ISiteManagementPhase3Operations ops, CancellationToken ct) =>
+        {
+            var page = Paging.Of(skip, take, 50, 200);
+            return Results.Ok(await ops.GetAnnouncementsAsync(propertyId, ct, page.Skip, page.Take));
+        });
 
         managers.MapPost("/announcements", async (
             Guid propertyId,
@@ -119,6 +147,9 @@ public static class Phase3Endpoints
         members.MapGet("/tickets", async (
             Guid propertyId,
             bool? mineOnly,
+            string? state,
+            int? skip,
+            int? take,
             HttpContext http,
             ISiteManagementPhase3Operations ops,
             CancellationToken ct) =>
@@ -126,7 +157,8 @@ public static class Phase3Endpoints
             // A resident sees only their own requests; management and staff may filter.
             var access = PropertyAccessContext.Get(http);
             var onlyMine = mineOnly == true || !access.Has(PropertyRole.PropertyManager, PropertyRole.BoardMember, PropertyRole.Staff);
-            return Results.Ok(await ops.GetTicketsAsync(propertyId, onlyMine ? access.UserId : null, ct));
+            var page = Paging.Of(skip, take, 100, 200);
+            return Results.Ok(await ops.GetTicketsAsync(propertyId, onlyMine ? access.UserId : null, ct, state, page.Skip, page.Take));
         });
 
         members.MapPost("/tickets", async (

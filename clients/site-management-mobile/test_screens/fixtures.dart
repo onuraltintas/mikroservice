@@ -22,6 +22,12 @@ final _balances = [
   {'unitId': 'u5', 'blockName': 'A Blok', 'unitNumber': '5', 'primaryResidentName': 'Can Öztürk', 'totalAssessedMinorUnits': 0, 'totalPaidMinorUnits': 0, 'balanceMinorUnits': 0, 'maxOverdueDays': 0, 'agingBucket': 'Güncel'},
 ];
 
+final _tickets = <Map<String, dynamic>>[
+    {'id': 't1', 'unitId': 'u1', 'category': 'Arıza', 'title': 'Mutfak musluğu damlatıyor', 'description': 'İki gündür damlatıyor.', 'hasPhotoAttachment': true, 'status': 2, 'managerNote': null, 'createdAtUtc': '2026-12-12T10:00:00Z', 'updatedAtUtc': _now},
+    {'id': 't2', 'unitId': null, 'category': 'Asansör', 'title': 'B Blok asansörü sesli çalışıyor', 'description': 'Özellikle 3. katta.', 'hasPhotoAttachment': false, 'status': 1, 'managerNote': null, 'createdAtUtc': '2026-12-13T18:00:00Z', 'updatedAtUtc': '2026-12-13T18:00:00Z'},
+    {'id': 't3', 'unitId': null, 'category': 'Bahçe', 'title': 'Bahçe aydınlatması', 'description': 'Lamba yanmıyor.', 'hasPhotoAttachment': false, 'status': 3, 'managerNote': 'Lamba değişti.', 'createdAtUtc': '2026-12-01T18:00:00Z', 'updatedAtUtc': '2026-12-03T18:00:00Z'},
+];
+
 dynamic answer(String path, Map<String, dynamic> q) {
   if (path.startsWith('/api/notifications/inbox')) return {'items': [], 'unreadCount': 3};
   const base = '/api/site-management/v1/properties/s1';
@@ -48,11 +54,8 @@ dynamic answer(String path, Map<String, dynamic> q) {
       {'id': 'p2', 'unitId': 'u1', 'unit': 'A Blok / 12', 'date': '2026-10-15', 'amountMinorUnits': 232050, 'method': 2, 'receiptNumber': '2026-000377', 'description': 'Havale', 'reversed': false,
         'lines': [{'description': 'Aidat Ekim 2026', 'period': '2026-10', 'amountMinorUnits': 150000}, {'description': 'Isınma Ekim 2026', 'period': '2026-10', 'amountMinorUnits': 82050}]},
     ],
-    '/tickets' => [
-      {'id': 't1', 'unitId': 'u1', 'category': 'Arıza', 'title': 'Mutfak musluğu damlatıyor', 'description': 'İki gündür damlatıyor.', 'hasPhotoAttachment': true, 'status': 2, 'managerNote': null, 'createdAtUtc': '2026-12-12T10:00:00Z', 'updatedAtUtc': _now},
-      {'id': 't2', 'unitId': null, 'category': 'Asansör', 'title': 'B Blok asansörü sesli çalışıyor', 'description': 'Özellikle 3. katta.', 'hasPhotoAttachment': false, 'status': 1, 'managerNote': null, 'createdAtUtc': '2026-12-13T18:00:00Z', 'updatedAtUtc': '2026-12-13T18:00:00Z'},
-      {'id': 't3', 'unitId': null, 'category': 'Bahçe', 'title': 'Bahçe aydınlatması', 'description': 'Lamba yanmıyor.', 'hasPhotoAttachment': false, 'status': 3, 'managerNote': 'Lamba değişti.', 'createdAtUtc': '2026-12-01T18:00:00Z', 'updatedAtUtc': '2026-12-03T18:00:00Z'},
-    ],
+    // The tab filters on the server (18.12.2026): "open" is waiting or in progress, "done" resolved or closed.
+    '/tickets' => _tickets.where((t) => switch (q['state']) { 'open' => (t['status'] as int) <= 2, 'done' => (t['status'] as int) > 2, _ => true }).toList(),
     '/tickets/t1/thread' => {
       'ticket': {'id': 't1', 'unitId': 'u1', 'category': 'Arıza', 'title': 'Mutfak musluğu damlatıyor', 'description': 'İki gündür damlatıyor, conta olabilir.', 'hasPhotoAttachment': false, 'status': 2, 'managerNote': null, 'createdAtUtc': '2026-12-12T10:00:00Z', 'updatedAtUtc': _now},
       'unit': 'A Blok / 12', 'openedBy': 'Ayşe Yılmaz', 'photos': [], 'canUpdateStatus': false,
@@ -80,9 +83,10 @@ dynamic answer(String path, Map<String, dynamic> q) {
     '/units/u1/messages' => [
       {'sentAtUtc': '2026-12-10T07:00:00Z', 'channel': 'sms', 'recipient': '0532***2233', 'category': 'hatirlatma', 'title': 'Ödeme hatırlatması', 'personName': 'Ayşe Yılmaz'},
     ],
+    // Newest first, as the server sends them (18.12.2026).
     '/charge-batches' => [
-      {'id': 'b1', 'kind': 1, 'status': 2, 'chargeTypeId': 'ct1', 'period': '2026-12', 'description': 'Aidat Aralık 2026', 'totalMinorUnits': 7200000, 'lineCount': 48, 'dueDate': '2026-12-20', 'createdAtUtc': '2026-12-01T08:00:00Z', 'publishedAtUtc': '2026-12-01T08:05:00Z'},
       {'id': 'b2', 'kind': 1, 'status': 1, 'chargeTypeId': 'ct2', 'period': '2026-12', 'description': 'Isınma Aralık 2026', 'totalMinorUnits': 3938400, 'lineCount': 48, 'dueDate': '2026-12-25', 'createdAtUtc': '2026-12-14T08:00:00Z', 'publishedAtUtc': null},
+      {'id': 'b1', 'kind': 1, 'status': 2, 'chargeTypeId': 'ct1', 'period': '2026-12', 'description': 'Aidat Aralık 2026', 'totalMinorUnits': 7200000, 'lineCount': 48, 'dueDate': '2026-12-20', 'createdAtUtc': '2026-12-01T08:00:00Z', 'publishedAtUtc': '2026-12-01T08:05:00Z'},
     ],
     '/charge-types' => [
       {'id': 'ct1', 'code': 'AIDAT', 'name': 'Aidat', 'color': '#0F766E', 'assignment': 1, 'tenantSharePercent': 100, 'lateFeeApplies': true, 'cardPayable': true, 'isSystem': true, 'isActive': true, 'sortOrder': 1},

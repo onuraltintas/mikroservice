@@ -321,9 +321,9 @@ public sealed partial class ChargeOperations(SiteManagementDbContext db, TimePro
         Audit(propertyId, actor, "ChargeCancelled", nameof(Charge), charge.Id.ToString(), new { reason, charge.AmountMinorUnits });
     }
 
-    public async Task<IReadOnlyList<ChargeBatchDto>> GetBatchesAsync(Guid propertyId, CancellationToken ct) =>
+    public async Task<IReadOnlyList<ChargeBatchDto>> GetBatchesAsync(Guid propertyId, CancellationToken ct, int skip = 0, int take = 200) =>
         (await db.ChargeBatches.AsNoTracking().Where(b => b.PropertyId == propertyId)
-            .OrderByDescending(b => b.CreatedAtUtc).Take(200).ToListAsync(ct)).Select(ToDto).ToList();
+            .OrderByDescending(b => b.CreatedAtUtc).Skip(skip).Take(take).ToListAsync(ct)).Select(ToDto).ToList();
 
     public async Task<IReadOnlyList<ChargeDto>> GetChargesAsync(Guid propertyId, Guid? batchId, Guid? unitId, ChargeStatus? status,
         string? period, IReadOnlyCollection<Guid>? occupancyIds, CancellationToken ct, bool openOnly = false)
@@ -343,6 +343,37 @@ public sealed partial class ChargeOperations(SiteManagementDbContext db, TimePro
             ? query.OrderByDescending(c => c.DueDate).ThenBy(c => c.UnitId)
             : query.OrderBy(c => c.DueDate).ThenBy(c => c.UnitId);
         return await ProjectAsync(ordered.Take(2000), ct);
+    }
+
+    /// <summary>The debts list page by page, searched over every matching debt (18.12.2026: the list stopped at 2000 rows).</summary>
+    public async Task<ChargePageDto> GetChargePageAsync(Guid propertyId, Guid? unitId, ChargeStatus? status, string? period, bool openOnly,
+        string? search, int skip, int take, CancellationToken ct)
+    {
+        var query = db.Charges.AsNoTracking().Where(c => c.PropertyId == propertyId
+            && db.ChargeBatches.Any(x => x.Id == c.BatchId && x.Status != ChargeBatchStatus.Draft));
+        if (unitId is { } u) query = query.Where(c => c.UnitId == u);
+        if (status is { } s) query = query.Where(c => c.Status == s);
+        if (openOnly) query = query.Where(c => c.Status == ChargeStatus.Open || c.Status == ChargeStatus.PartiallyPaid);
+        if (!string.IsNullOrWhiteSpace(period)) query = query.Where(c => c.Period == period);
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = Paging.Fold(search);
+            var compact = Paging.Compact(search);
+            var labels = await (from unit in db.Units.AsNoTracking()
+                                join block in db.Blocks on unit.BlockId equals block.Id
+                                where unit.PropertyId == propertyId
+                                select new { unit.Id, block.Name, unit.UnitNumber }).ToListAsync(ct);
+            var unitHits = labels.Where(l => compact.Length > 0 && (Paging.Compact(l.UnitNumber) == compact || Paging.Compact($"{l.Name} {l.UnitNumber}") == compact))
+                .Select(l => l.Id).ToHashSet();
+            var candidates = await query.Select(c => new { c.Id, c.DebtorName, c.Description, c.UnitId }).ToListAsync(ct);
+            var ids = candidates.Where(c => unitHits.Contains(c.UnitId) || Paging.Fold(c.DebtorName).Contains(term) || Paging.Fold(c.Description).Contains(term))
+                .Select(c => c.Id).ToList();
+            query = query.Where(c => ids.Contains(c.Id));
+        }
+        var count = await query.CountAsync(ct);
+        var remaining = await query.Where(c => c.Status != ChargeStatus.Cancelled).SumAsync(c => (long?)(c.AmountMinorUnits - c.PaidMinorUnits), ct) ?? 0;
+        var items = await ProjectAsync(query.OrderByDescending(c => c.DueDate).ThenBy(c => c.UnitId).ThenBy(c => c.Id).Skip(skip).Take(take), ct);
+        return new ChargePageDto(items, count, remaining);
     }
 
     private async Task<IReadOnlyList<ChargeDto>> ProjectAsync(IQueryable<Charge> query, CancellationToken ct) =>
@@ -927,7 +958,7 @@ public sealed partial class ChargeOperations(SiteManagementDbContext db, TimePro
     }
 
     /// <summary>14.12.2026: the last messages sent to the unit's present and past residents (newest first).</summary>
-    public async Task<IReadOnlyList<UnitMessageDto>?> GetUnitMessagesAsync(Guid propertyId, Guid unitId, CancellationToken ct)
+    public async Task<IReadOnlyList<UnitMessageDto>?> GetUnitMessagesAsync(Guid propertyId, Guid unitId, CancellationToken ct, int skip = 0, int take = 100)
     {
         if (!await db.Units.AnyAsync(u => u.Id == unitId && u.PropertyId == propertyId, ct)) return null;
         var people = await db.UnitOccupancies.AsNoTracking().Where(o => o.PropertyId == propertyId && o.UnitId == unitId)
@@ -937,7 +968,7 @@ public sealed partial class ChargeOperations(SiteManagementDbContext db, TimePro
         var rows = await db.MessageLogs.AsNoTracking()
             .Where(m => m.PropertyId == propertyId && (m.UnitId == unitId || (m.OccupancyId != null && occIds.Contains(m.OccupancyId.Value))
                 || (m.UnitId == null && m.UserId != null && userIds.Contains(m.UserId.Value))))
-            .OrderByDescending(m => m.CreatedAtUtc).Take(100).ToListAsync(ct);
+            .OrderByDescending(m => m.CreatedAtUtc).Skip(skip).Take(take).ToListAsync(ct);
         string? Who(MessageLog m) =>
             people.FirstOrDefault(p => (m.OccupancyId != null && p.Id == m.OccupancyId) || (m.UserId != null && p.IdentityUserId == m.UserId))?.FullName;
         return rows.Select(m => new UnitMessageDto(m.CreatedAtUtc, m.Channel, m.Recipient, m.Category, m.Title, Who(m))).ToList();
