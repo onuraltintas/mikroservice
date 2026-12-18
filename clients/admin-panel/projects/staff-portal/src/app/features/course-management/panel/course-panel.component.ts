@@ -15,6 +15,7 @@ import { FinanceSectionComponent } from './sections/finance.component';
 import { TeachersSectionComponent } from './sections/teachers.component';
 import { ReportsSectionComponent } from './sections/reports.component';
 import { SettingsSectionComponent } from './sections/settings.component';
+import { AnnouncementsSectionComponent } from './sections/announcements.component';
 
 /**
  * Kurs Yönetimi institution panel (19.11.2026, design approved 17.42): one panel, nine sections in a side menu.
@@ -25,7 +26,8 @@ import { SettingsSectionComponent } from './sections/settings.component';
   selector: 'staff-course-panel',
   standalone: true,
   imports: [FormsModule, OverviewSectionComponent, StudentsSectionComponent, CoursesSectionComponent, CalendarSectionComponent,
-    AttendanceSectionComponent, FinanceSectionComponent, TeachersSectionComponent, ReportsSectionComponent, SettingsSectionComponent, PanelConfirmDialogComponent, SetupWizardComponent],
+    AttendanceSectionComponent, FinanceSectionComponent, TeachersSectionComponent, ReportsSectionComponent, SettingsSectionComponent, PanelConfirmDialogComponent, SetupWizardComponent,
+    AnnouncementsSectionComponent],
   providers: [CoursePanelState],
   styleUrl: './panel.scss',
   styles: `
@@ -79,6 +81,7 @@ import { SettingsSectionComponent } from './sections/settings.component';
             @case ('courses') { <course-courses-section /> }
             @case ('calendar') { <course-calendar-section (navigate)="go($event)" /> }
             @case ('attendance') { <course-attendance-section /> }
+            @case ('announcements') { <course-announcements-section (navigate)="go($event)" /> }
             @case ('finance') { <course-finance-section /> }
             @case ('teachers') { <course-teachers-section /> }
             @case ('reports') { <course-reports-section /> }
@@ -123,9 +126,13 @@ export class CoursePanelComponent implements OnInit {
   readonly workspaces = signal<CourseWorkspace[]>([]);
   readonly pending = signal<PendingCourseInvitation[]>([]);
   readonly section = signal<PanelSection>('overview');
-  /** Sections this user may open (a teacher: no owner-only ones). The setup guide stays reachable after it is closed. */
+  /**
+   * Sections this user may open (a teacher: no owner-only ones). The setup guide stays reachable after it is closed;
+   * Duyurular shows only where the deployment has switched announcements on.
+   */
   readonly visibleSections = computed(() => SECTIONS.filter(item => (this.state.isOwner() || !item.ownerOnly)
-    && (item.id !== 'setup' || this.state.isInstitutionOwner())));
+    && (item.id !== 'setup' || this.state.isInstitutionOwner())
+    && (item.id !== 'announcements' || this.state.features().announcements)));
   /** The side menu, grouped by daily use; "Kurulum (x/8)" sits on top until the owner finishes or closes the guide. */
   readonly menu = computed(() => {
     const setup = this.state.setup();

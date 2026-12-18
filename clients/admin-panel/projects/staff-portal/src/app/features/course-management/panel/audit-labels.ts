@@ -66,6 +66,7 @@ export const AUDIT_LABELS: Record<string, string> = {
   'Assignment.CompletionMarked': 'Ödev durumu işaretlendi',
   'Email.TestSent': 'Deneme e-postası gönderildi',
   'EmailSettings.Updated': 'E-posta ayarları değişti',
+  'Announcement.Sent': 'Duyuru gönderildi',
   'Enrollment.Archived': 'Öğrenci gruptan çıkarıldı',
   'Group.Renamed': 'Grubun adı değişti',
   'Group.TeacherChanged': 'Grubun öğretmeni değişti',

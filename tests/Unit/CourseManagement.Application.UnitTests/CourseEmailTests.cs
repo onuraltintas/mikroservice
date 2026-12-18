@@ -16,7 +16,7 @@ public sealed class CourseEmailTests
     {
         var settings = WorkspaceEmailSettings.CreateDefault(WorkspaceId, Now);
 
-        Assert.Equal(Enum.GetValues<CourseEmailKind>().Length, settings.Rules.Count);
+        Assert.Equal(WorkspaceEmailSettings.RuleKinds.Count, settings.Rules.Count);
         Assert.All(settings.Rules, rule => Assert.False(rule.Enabled));
         Assert.Equal(CourseEmailAudience.Both, settings.Rule(CourseEmailKind.WeeklySchedule).Audience);
         Assert.Equal(CourseEmailAudience.Guardians, settings.Rule(CourseEmailKind.Absence).Audience);

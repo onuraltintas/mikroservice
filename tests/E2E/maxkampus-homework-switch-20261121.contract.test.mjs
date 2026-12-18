@@ -20,7 +20,7 @@ test('homework file buttons only show when files are switched on', () => {
   const guarded = attendance.match(/@if \(state\.features\(\)\.assignmentAttachments\) \{[\s\S]{0,300}?\(click\)="toggleFiles\(/g) ?? [];
   assert.equal(guarded.length, 2, 'both file buttons sit behind the switch');
   const state = read(panel + 'panel-state.ts');
-  assert.match(state, /assignmentAttachments: false \}\)/, 'off until the server says otherwise');
+  assert.match(state, /assignmentAttachments: false(, announcements: false)? \}\)/, 'off until the server says otherwise');
   assert.match(state, /this\.loadFeatures\(\)/);
 });
 
