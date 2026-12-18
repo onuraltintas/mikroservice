@@ -10,7 +10,7 @@ Google Play kuralları 17.12.2026'da resmî yardım sayfalarından okundu; bağl
    Integrity açılır.
 2. Uygulama bilgileri `clients/coaching-mobile/config/firebase.json` dosyasına yazılır (örneği yanında; depoya girmez).
    Hizmet hesabını yönetim panelindeki telefon bildirimi ayarlarına sen girersin.
-3. **Canlı sunucu ayarı:** `AppCheck__Enabled`, `AppCheck__ProjectNumber`, `AppCheck__AppIds__0`. Bunlar girilmeden mobil
+3. **Canlı sunucu ayarı:** `.env` içinde `APP_CHECK_ENABLED=true`, `APP_CHECK_PROJECT_NUMBER`, `APP_CHECK_ANDROID_APP_ID`. Bunlar girilmeden mobil
    uygulama canlıda giriş yapamaz.
 4. **Yayın anahtarı:** aşağıdaki komutla oluşturulur, depo dışında ve yedekli saklanır. `android/key.properties` dosyasına
    `storeFile`, `storePassword`, `keyAlias`, `keyPassword` yazılır. Bu dosya da depoya girmez.

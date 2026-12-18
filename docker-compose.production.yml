@@ -83,6 +83,10 @@ services:
       AuthRecaptcha__AllowedHostnames__8: ${AUTH_RECAPTCHA_ALLOWED_HOSTNAME_8:-eduivme.com}
       # 10.12.2026: maxöğren öğrenci paneli (MAXOGREN_HOST).
       AuthRecaptcha__AllowedHostnames__9: ${AUTH_RECAPTCHA_ALLOWED_HOSTNAME_9:-maxogren.eduivme.com}
+      # 18.12.2026: maxkoç mobile app proves itself with Firebase App Check (off while empty).
+      AppCheck__Enabled: ${APP_CHECK_ENABLED:-false}
+      AppCheck__ProjectNumber: ${APP_CHECK_PROJECT_NUMBER:-}
+      AppCheck__AppIds__0: ${APP_CHECK_ANDROID_APP_ID:-}
       DataProtection__CertificatePath: /run/secrets/eduplatform-dataprotection.pfx
       DataProtection__CertificatePassword: ${DATAPROTECTION_CERTIFICATE_PASSWORD:?DATAPROTECTION_CERTIFICATE_PASSWORD must be set}
     depends_on:
