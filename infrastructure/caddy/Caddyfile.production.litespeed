@@ -406,6 +406,18 @@ admin.eduivme.com:80 {
 		}
 	}
 
+	# 18.12.2026: the cookie banner's anonymous choice tally (POST, no sign-in, nothing identifying is kept). The other
+	# public sites already send every /api/* path to the gateway.
+	@consentChoice {
+		method POST
+		path /api/consent-choice
+	}
+	handle @consentChoice {
+		reverse_proxy api-gateway:8080 {
+			header_up X-Forwarded-Proto https
+		}
+	}
+
 	# 28.11.2026: eduivme.com's contact form and newsletter load the public robot-test key here (no sign-in, read only).
 	@captchaConfig {
 		method GET

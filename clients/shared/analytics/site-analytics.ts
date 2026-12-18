@@ -45,6 +45,24 @@ export function writeConsent(storage: Pick<Storage, 'setItem'> | null | undefine
   try { storage?.setItem(CONSENT_STORAGE_KEY, JSON.stringify({ analytics: choice === 'granted', at: now.toISOString() })); } catch { /* storage blocked */ }
 }
 
+/** Same-origin address of the gateway's anonymous choice tally (no cookie, IP or identifier is kept there). */
+export const CONSENT_CHOICE_PATH = '/api/consent-choice';
+
+/**
+ * Counts a first banner choice so the traffic report can estimate visitors who refused analytics. Only the choice, the
+ * first path segment and the referring site's host name are sent; the server adds the site and the device type.
+ */
+export function reportConsentChoice(doc: Document, choice: AnalyticsConsent): void {
+  const nav = doc.defaultView?.navigator;
+  if (!nav || typeof nav.sendBeacon !== 'function') return;
+  const page = (doc.location?.pathname ?? '/').split('/')[1] ?? '';
+  let source = '';
+  try { source = doc.referrer ? new URL(doc.referrer).hostname : ''; } catch { source = ''; }
+  try {
+    nav.sendBeacon(CONSENT_CHOICE_PATH, new Blob([JSON.stringify({ choice, page, source })], { type: 'text/plain' }));
+  } catch { /* beacon blocked */ }
+}
+
 type GtagWindow = Window & { dataLayer?: unknown[]; gtag?: (...args: unknown[]) => void };
 
 /**

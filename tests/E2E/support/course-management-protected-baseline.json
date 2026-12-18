@@ -1900,7 +1900,7 @@
     "services/coaching-service/Coaching.API/Controllers/CoachingCurriculumUsageController.cs": "dbc58a398cd2bf2364d5b698e4e36e78cdf0fa597c4acd6bf860ce932b4f87f7",
     "services/coaching-service/Coaching.Infrastructure/StudyPlanning/CoachingCurriculumUsageReader.cs": "74b39fd9599ad6ec4cb1fe68f03f94863c9938f6d33773326f52bceff649502f",
     "clients/speed-reading/src/app/core/services/site-analytics.service.spec.ts": "affc49523cda372e7d00e4fa96b63a582baa3bf3d92a184d0d1c6783dbcd6dfa",
-    "clients/speed-reading/src/app/core/services/site-analytics.service.ts": "9eb3ade04864eafd745bcd2faf462c1bf68a981b242bf2ad8c4c4627c33aa5fb",
+    "clients/speed-reading/src/app/core/services/site-analytics.service.ts": "b04cdc58f82ea7d013ddff80bc240c3bebc64937b29bee9ef12c941a87b5835d",
     "clients/speed-reading/src/app/shared/components/cookie-consent/cookie-consent.component.ts": "cba3eb1f226972a43c727a79e4d4575ee61b4f6496e3e7ab487f52edb7f803a4"
   },
   "routes": {

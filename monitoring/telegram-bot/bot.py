@@ -183,7 +183,14 @@ class Bot:
         except analytics.AnalyticsUnavailable as error:
             log(f"Google Analytics did not answer ({error})")
             return "🔴 Google Analytics'e ulaşılamadı. Biraz sonra tekrar deneyin."
-        return analytics.render(title or f"Trafik, son {days} gün", current, sites)
+        midnight = datetime.combine(today, datetime.min.time(), TURKIYE).timestamp()
+        try:
+            consent = analytics.consent_counts(self.prometheus.query, days, self.clock() - midnight)
+        except Unavailable:
+            log("Prometheus did not answer the consent counts")
+            consent = None
+        return analytics.render(title or f"Trafik, son {days} gün", current, sites, consent,
+                                min(days, analytics.CONSENT_MAX_DAYS))
 
     @staticmethod
     def help():

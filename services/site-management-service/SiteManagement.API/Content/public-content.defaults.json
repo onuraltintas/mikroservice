@@ -362,6 +362,7 @@
         "paragraphs": [
           "Tanıtım, fiyat, iletişim, yasal metin, giriş ve kayıt sayfalarına yapılan ziyaretler, yalnız çerez bandında \"Kabul et\" seçildiğinde Google Analytics 4 ile ölçülür; \"Reddet\" seçildiğinde analiz çerezleri (_ga ile başlayanlar) yüklenmez.",
           "Yönetim paneli, sakin ekranları, davet ve ödeme bağlantıları ölçülmez; daire, borç ya da ödeme bilgisi Google'a gönderilmez. Ölçüm açılan sayfanın adresini (sorgu kısmı olmadan), gelinen siteyi, cihaz ve tarayıcı türünü ve yaklaşık konumu içerir; Google sinyalleri ve reklam kişiselleştirmesi kapalıdır. Veriler Google Analytics'te 14 ay saklanır.",
+          "Çerez bandında yapılan ilk seçim (kabul ya da ret), Google'a gönderilmeden kendi sunucumuzda kimliksiz bir sayaca eklenir: yalnız sitenin adı, sayfa adresinin ilk bölümü, cihaz türü (telefon, tablet, bilgisayar) ve gelinen sitenin adı sayılır. Bu sayım çerez kullanmaz; IP adresi, tarayıcı kimliği veya kişiyi tanıtan başka bir bilgi bu sayım için saklanmaz.",
           "Tercihiniz tarayıcıda eduivme.cookie-consent.v1 kaydında tutulur; onayı geri aldığınızda analiz çerezleri silinir."
         ]
       },

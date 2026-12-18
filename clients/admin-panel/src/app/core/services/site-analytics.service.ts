@@ -3,7 +3,7 @@ import { Injectable, InjectionToken, PLATFORM_ID, inject, signal } from '@angula
 import { NavigationEnd, Router } from '@angular/router';
 import { filter } from 'rxjs';
 import {
-  AnalyticsConsent, GA_ID_PATTERN, loadGtag, measurementIdForHost, pathOf, readConsent, sendEvent, sendPageView, withdrawConsent, writeConsent
+  AnalyticsConsent, GA_ID_PATTERN, loadGtag, measurementIdForHost, pathOf, readConsent, reportConsentChoice, sendEvent, sendPageView, withdrawConsent, writeConsent
 } from '../../../../../shared/analytics/site-analytics';
 
 export type { AnalyticsConsent } from '../../../../../shared/analytics/site-analytics';
@@ -67,6 +67,7 @@ export class SiteAnalyticsService {
   needsChoice(): boolean { return !!this.measurementId() && (this.consent() === null || this.editing()); }
 
   setConsent(choice: AnalyticsConsent): void {
+    if (this.consent() === null) reportConsentChoice(this.document, choice);
     this.consent.set(choice); this.editing.set(false);
     writeConsent(this.storage('local'), choice);
     if (choice === 'granted') {

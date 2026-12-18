@@ -1,6 +1,7 @@
 using System.Threading.RateLimiting;
 using DotNetEnv;
 using EduPlatform.Gateway.Configuration;
+using EduPlatform.Gateway.Consent;
 using EduPlatform.Gateway.Http;
 using EduPlatform.Gateway.Infrastructure;
 using EduPlatform.Gateway.Middlewares;
@@ -96,6 +97,7 @@ builder.Services.AddOptions<GatewayRateLimitOptions>()
     .ValidateOnStart();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<GatewayMetrics>();
+builder.Services.AddSingleton<ConsentChoices>();
 builder.Services.AddSingleton<LocalSlidingWindowStore>();
 builder.Services.AddSingleton(provider => new RedisSlidingWindowStore(
     provider.GetRequiredService<Lazy<IConnectionMultiplexer>>(),
@@ -193,6 +195,9 @@ app.MapReverseProxy(proxyPipeline =>
 app.MapGet("/", () => "EduPlatform API Gateway Running 🚀").AllowAnonymous();
 
 app.MapGet("/health", () => Results.Ok("Healthy")).AllowAnonymous();
+
+// Anonymous cookie-banner choice tally for the Telegram traffic report (no cookie, IP or identifier kept).
+app.MapConsentChoices();
 app.MapHealthChecks("/health/live", new HealthCheckOptions
 {
     Predicate = _ => false

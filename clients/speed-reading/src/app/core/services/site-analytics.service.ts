@@ -3,7 +3,7 @@ import { Injectable, PLATFORM_ID, inject, signal } from '@angular/core';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter } from 'rxjs';
 import {
-  AnalyticsConsent, loadGtag, measurementIdForHost, pathOf, readConsent, sendEvent, sendPageView, withdrawConsent, writeConsent
+  AnalyticsConsent, loadGtag, measurementIdForHost, pathOf, readConsent, reportConsentChoice, sendEvent, sendPageView, withdrawConsent, writeConsent
 } from '../../../../../shared/analytics/site-analytics';
 
 /** Top-level addresses that are not public pages (panels, sign-in flows, token links). */
@@ -40,6 +40,7 @@ export class SiteAnalyticsService {
   needsChoice(): boolean { return !!this.measurementId() && (this.consent() === null || this.editing()); }
 
   setConsent(choice: AnalyticsConsent): void {
+    if (this.consent() === null) reportConsentChoice(this.document, choice);
     this.consent.set(choice); this.editing.set(false);
     writeConsent(this.local(), choice);
     if (choice === 'granted') { this.load(); this.pageView(this.router.url); } else withdrawConsent(this.document);

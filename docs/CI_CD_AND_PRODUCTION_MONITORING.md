@@ -224,7 +224,15 @@ yanıtları Prometheus'tan, site trafiğini Google Analytics'ten (`analytics.py`
   görüntüleme, en çok açılan 3 sayfa, en çok gelinen 3 kaynak ve önceki aynı süreye göre değişim. Aynı rapor her pazartesi
   09:00'da (Türkiye saati) son 7 gün için alarm grubuna kendiliğinden gelir; bot o gün kapalıysa açılınca gönderir, Google
   yanıt vermezse saatte bir yeniden dener. Gönderilen hafta `/var/lib/eduivme-telegram/traffic-weekly` dosyasında tutulur.
-  Yalnız çerez bandında "Kabul et" diyen ziyaretçiler sayılır.
+  Ziyaretçi, sayfa, kaynak, şehir ve ülke yalnız çerez bandında "Kabul et" diyenlerden gelir.
+- Onay oranı (18.12.2026): sitelerde bandda yapılan **ilk** seçim `POST /api/consent-choice` ile gateway'deki kimliksiz
+  sayaçlara eklenir (`services/api-gateway/Consent/ConsentChoices.cs`). Yalnız site, seçim, cihaz türü (User-Agent'tan),
+  gelinen sitenin kısa adı ve sayfa adresinin ilk bölümü (site başına en çok 40 ad) sayılır; çerez, IP veya kimlik
+  tutulmaz. Prometheus'ta `eduplatform_gateway_consent_choices_total`, `..._sources_total`, `..._pages_total`.
+  `/trafik` site başına onay oranını, "tahmini toplam = GA ziyaretçisi ÷ kabul oranı" (en az 5 kabulle) ve reddedenlerin
+  cihaz/kaynak dağılımını ekler. Prometheus 15 gün tuttuğu için onay sayıları en çok son 14 güne göredir.
+  eduivme.com ve masterhizliokuma.com'da bu yol Caddy'de ayrıca açılır; diğer siteler zaten bütün `/api/*` yollarını
+  gateway'e gönderir.
 
 Google Analytics bağlantısı (bir kez):
 
