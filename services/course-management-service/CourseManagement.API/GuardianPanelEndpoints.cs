@@ -19,6 +19,12 @@ public sealed record GuardianAnnouncementView(Guid Id, Guid WorkspaceId, string 
 /// The guardian panel (veli planı Aşama 4, 18.12.2026): what a guardian sees about the children an institution linked
 /// to their account. Every address answers 404 for a student who is not their active, linked child.
 /// </summary>
+public sealed record GuardianInstallmentView(Guid Id, string Label, decimal Amount, decimal RemainingAmount, DateOnly DueOn);
+public sealed record GuardianPaymentView(Guid Id, string Method, decimal Amount, DateTimeOffset ReceivedAt);
+public sealed record GuardianFinanceView(Guid StudentId, decimal Balance, decimal TotalCharges, decimal TotalPayments,
+    IReadOnlyList<GuardianInstallmentView> Installments, IReadOnlyList<GuardianPaymentView> Payments);
+public sealed record SetGuardianPayerRequest(bool IsPayer);
+
 public static class GuardianPanelEndpoints
 {
     private const int PageSize = 100;
@@ -50,6 +56,33 @@ public static class GuardianPanelEndpoints
             return Results.Ok(await AssignmentsAsync(db, child, ct));
         });
 
+        // Veli planı Aşama 6 (K5): only a guardian the institution marked as payer sees installments and payments, read-only.
+        api.MapGet("/me/guardian/children/{studentId:guid}/finance", async (Guid studentId, ClaimsPrincipal user,
+            CourseManagementDbContext db, CancellationToken ct) =>
+        {
+            var child = await ChildAsync(db, UserId(user), studentId, ct);
+            if (child is null || !child.IsPayer) return Results.NotFound();
+            return Results.Ok(await FinanceAsync(db, child, ct));
+        });
+
+        api.MapPut("/workspaces/{workspaceId:guid}/students/{studentId:guid}/guardians/{guardianId:guid}/payer", async (Guid workspaceId,
+            Guid studentId, Guid guardianId, SetGuardianPayerRequest request, ClaimsPrincipal user, CourseManagementDbContext db, CancellationToken ct) =>
+        {
+            var userId = UserId(user);
+            // Money is the owner's business, as in the finance pages.
+            if (!await db.Workspaces.AnyAsync(item => item.Id == workspaceId && item.OwnerUserId == userId, ct)) return Results.NotFound();
+            var link = await db.StudentGuardianLinks.SingleOrDefaultAsync(item => item.WorkspaceId == workspaceId && item.StudentId == studentId
+                && item.GuardianContactId == guardianId && item.IsActive, ct);
+            if (link is null) return Results.NotFound();
+            if (link.IsPayer != request.IsPayer)
+            {
+                link.SetPayer(request.IsPayer);
+                AssignmentEndpoints.AddAudit(db, workspaceId, userId, link.Id, request.IsPayer ? "StudentGuardian.PayerSet" : "StudentGuardian.PayerCleared");
+                await db.SaveChangesAsync(ct);
+            }
+            return Results.Ok(new { guardianId, isPayer = link.IsPayer });
+        });
+
         api.MapGet("/me/guardian/announcements", async (ClaimsPrincipal user, CourseManagementDbContext db, CancellationToken ct) =>
             Results.Ok(await AnnouncementsAsync(db, UserId(user), null, ct)));
 
@@ -68,6 +101,33 @@ public static class GuardianPanelEndpoints
             }
             return Results.NoContent();
         });
+    }
+
+    /// <summary>
+    /// What the payer sees: open and paid installments and the payments, without reversed entries, internal notes or
+    /// package details. The balance is the same as in the institution's account page.
+    /// </summary>
+    public static async Task<GuardianFinanceView> FinanceAsync(CourseManagementDbContext db, GuardianChildView child, CancellationToken ct)
+    {
+        var installments = await db.Installments.AsNoTracking().Where(item => item.WorkspaceId == child.WorkspaceId && item.StudentId == child.StudentId)
+            .OrderBy(item => item.DueOn).ThenBy(item => item.CreatedAt).ToListAsync(ct);
+        var payments = await db.Payments.AsNoTracking().Where(item => item.WorkspaceId == child.WorkspaceId && item.StudentId == child.StudentId)
+            .OrderBy(item => item.ReceivedAt).ToListAsync(ct);
+        var paymentIds = payments.Select(item => item.Id).ToArray();
+        var allocations = await db.PaymentAllocations.AsNoTracking().Where(item => item.WorkspaceId == child.WorkspaceId
+            && Enumerable.Contains(paymentIds, item.PaymentId)).ToListAsync(ct);
+        var reversedInstallments = installments.Where(item => item.ReversalOfInstallmentId is not null)
+            .Select(item => item.ReversalOfInstallmentId!.Value).ToHashSet();
+        var reversedPayments = payments.Where(item => item.ReversalOfPaymentId is not null).Select(item => item.ReversalOfPaymentId!.Value).ToHashSet();
+        var charges = installments.Sum(item => item.Amount);
+        var paid = payments.Sum(item => item.Amount);
+        return new GuardianFinanceView(child.StudentId, charges - paid, charges, paid,
+            installments.Where(item => item.ReversalOfInstallmentId is null && !reversedInstallments.Contains(item.Id))
+                .Select(item => new GuardianInstallmentView(item.Id, item.Label, item.Amount,
+                    Math.Max(0, item.Amount - allocations.Where(allocation => allocation.InstallmentId == item.Id).Sum(allocation => allocation.Amount)),
+                    item.DueOn)).ToArray(),
+            payments.Where(item => item.ReversalOfPaymentId is null && !reversedPayments.Contains(item.Id))
+                .Select(item => new GuardianPaymentView(item.Id, item.Method.ToString(), item.Amount, item.ReceivedAt)).ToArray());
     }
 
     /// <summary>The guardian's active, linked child, or null: the only gate of every child address.</summary>

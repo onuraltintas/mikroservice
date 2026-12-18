@@ -81,6 +81,27 @@ public sealed class CourseManagementNotificationsController(NotificationDbContex
         return Ok();
     }
 
+    public sealed record SavePreferencesRequest(IReadOnlyList<Notification.Application.Interfaces.NotificationPreferenceUpdate>? Preferences);
+
+    /// <summary>Veli planı Aşama 6: the signed-in user's maxkampüs notification choices (app, e-mail, phone) per category.</summary>
+    [HttpGet("preferences")]
+    public async Task<IActionResult> GetPreferences([FromServices] Notification.Infrastructure.Services.CourseNotificationPreferenceService preferences,
+        CancellationToken cancellationToken = default)
+    {
+        if (!TryGetUserId(out var userId)) return Unauthorized();
+        return Ok(new { data = await preferences.GetAsync(userId, cancellationToken) });
+    }
+
+    [HttpPut("preferences")]
+    [RequestSizeLimit(8_192)]
+    public async Task<IActionResult> SavePreferences([FromServices] Notification.Infrastructure.Services.CourseNotificationPreferenceService preferences,
+        [FromBody] SavePreferencesRequest request, CancellationToken cancellationToken = default)
+    {
+        if (!TryGetUserId(out var userId)) return Unauthorized();
+        try { return Ok(new { data = await preferences.SaveAsync(userId, request.Preferences ?? [], cancellationToken) }); }
+        catch (ArgumentException error) { return BadRequest(new { message = error.Message }); }
+    }
+
     private bool TryGetUserId(out Guid userId)
     {
         var id = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");

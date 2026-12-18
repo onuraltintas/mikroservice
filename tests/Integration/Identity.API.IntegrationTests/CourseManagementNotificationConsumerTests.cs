@@ -99,6 +99,45 @@ public sealed class CourseManagementNotificationConsumerTests
         }
     }
 
+    // Veli planı Aşama 6 (18.12.2026): a guardian notice reaches each guardian account once, under its own type; an unknown kind is dropped.
+    [Fact]
+    public async Task GuardianNotice_MapsKindToGuardianTypeAndDropsUnknownKinds()
+    {
+        var guardian = Guid.NewGuid();
+        var dispatcher = new RecordingDispatcher();
+        var services = new ServiceCollection();
+        services.AddSingleton<ICourseManagementNotificationDispatcher>(dispatcher);
+        services.AddMassTransitTestHarness(configurator =>
+        {
+            configurator.UseSuiteTimeouts();
+            configurator.AddConsumer<CourseManagementGuardianNoticeConsumer>();
+            configurator.UsingInMemory((context, bus) => bus.ConfigureEndpoints(context));
+        });
+        await using var provider = services.BuildServiceProvider();
+        var harness = provider.GetRequiredService<ITestHarness>();
+        await harness.Start();
+        try
+        {
+            await harness.Bus.Publish(new CourseManagementGuardianNoticeV1(Guid.NewGuid(), Guid.NewGuid(), "Unknown", Guid.NewGuid(), "Başlık",
+                "Metin", [guardian], null));
+            await harness.Bus.Publish(new CourseManagementGuardianNoticeV1(Guid.NewGuid(), Guid.NewGuid(), "Absence", Guid.NewGuid(), "Devamsızlık",
+                new string('a', 1500), [guardian, guardian], "lesson-1"));
+
+            await TestHarnessTimeouts.UntilAsync(() => dispatcher.Calls.Count >= 1);
+            (await harness.Consumed.Any<CourseManagementGuardianNoticeV1>(item => item.Context.Message.Kind == "Unknown")).Should().BeTrue();
+
+            var call = dispatcher.Calls.Should().ContainSingle().Subject;
+            call.Type.Should().Be("CourseManagement.GuardianAbsence");
+            call.RecipientIds.Should().Equal(guardian);
+            call.Message.Should().HaveLength(1000);
+            call.RelatedEntityId.Should().Be("lesson-1");
+        }
+        finally
+        {
+            await harness.Stop();
+        }
+    }
+
     [Fact]
     public async Task ReminderConsumer_RetryAfterPersistence_LeavesOneNotificationForTheRecipient()
     {

@@ -281,7 +281,7 @@ test('institution panel: switched-off student portal and files, teacher homework
     assert.equal((await call(`${ws}/assignments/${assignmentId}/attachments`, teacher)).status, 404);
     const features = await call('/features', teacher);
     assert.equal(features.status, 200);
-    assert.deepEqual(await features.json(), { studentPortal: false, assignmentAttachments: false, announcements: false, guardianPortal: false, messaging: false },
+    assert.deepEqual(await features.json(), { studentPortal: false, assignmentAttachments: false, announcements: false, guardianPortal: false, messaging: false, messageAttachments: false },
       'the panel learns which switched features are off and hides their buttons');
     // Announcements (18.12.2026) are off too: neither the preview nor sending answers.
     assert.equal((await call(`${ws}/announcements/audience?target=1&audience=1`, owner)).status, 404);

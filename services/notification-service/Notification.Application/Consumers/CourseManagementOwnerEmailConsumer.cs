@@ -10,12 +10,16 @@ namespace Notification.Application.Consumers;
 /// maxkampüs' own service e-mail (Kurs Yönetimi, 19.11.2026): to an institution's owner (support access) or to a teacher
 /// invited by e-mail. Sent from the platform's address. A link outside eduivme's and maxkampüs' addresses is dropped.
 /// </summary>
-public sealed class CourseManagementOwnerEmailConsumer(IEmailDeliveryQueue queue, IRecipientDirectory? directory = null)
+public sealed class CourseManagementOwnerEmailConsumer(IEmailDeliveryQueue queue, IRecipientDirectory? directory = null,
+    Services.ICourseNotificationChannelPolicy? choices = null)
     : IConsumer<CourseManagementOwnerEmailRequestedV1>
 {
     public async Task Consume(ConsumeContext<CourseManagementOwnerEmailRequestedV1> context)
     {
         var message = context.Message;
+        // Veli planı Aşama 6: an e-mail tied to a notification category (new message) follows the recipient's choice.
+        if (message.PreferenceCategory is { } category && message.RecipientUserId is { } chooser && choices is not null
+            && !await choices.EmailWantedAsync(chooser, category, context.CancellationToken)) return;
         var recipient = message.RecipientEmail?.Trim();
         // A workspace owner is named by user id (retention warning, 20.11.2026); Identity knows the address. When Identity
         // cannot be asked the exception lets the message be retried.

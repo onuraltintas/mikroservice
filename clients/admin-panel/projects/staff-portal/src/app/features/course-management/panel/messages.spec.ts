@@ -1,4 +1,4 @@
-import { conversationSide, conversationTitle, readReceipt, targetText } from './sections/messages.component';
+import { conversationSide, conversationTitle, messageFileCheck, messageFileLabel, readReceipt, targetText } from './sections/messages.component';
 
 // 18.12.2026: Mesajlar (veli planı Aşama 5) — list lines, who may be written to and the read receipt.
 describe('message helpers', () => {
@@ -22,5 +22,20 @@ describe('message helpers', () => {
     expect(readReceipt({ messages, otherSideReadAt: null })).toBe('Henüz okunmadı');
     expect(readReceipt({ messages, otherSideReadAt: '2026-12-18T09:01:00Z' })).toBe('Okundu');
     expect(readReceipt({ messages: [messages[1]], otherSideReadAt: null })).toBe('');
+  });
+});
+
+// 18.12.2026: veli planı Aşama 6 — files in messages.
+describe('message files', () => {
+  it('accepts PDF, JPG and PNG up to 10 MB', () => {
+    expect(messageFileCheck({ name: 'odev.pdf', size: 2000 })).toBe('');
+    expect(messageFileCheck({ name: 'foto.JPG', size: 2000 })).toBe('');
+    expect(messageFileCheck({ name: 'tablo.xlsx', size: 2000 })).toContain('PDF, JPG veya PNG');
+    expect(messageFileCheck({ name: 'buyuk.pdf', size: 10 * 1024 * 1024 + 1 })).toBe('Dosya en fazla 10 MB olabilir.');
+  });
+
+  it('labels a file with its size', () => {
+    expect(messageFileLabel({ fileName: 'a.pdf', sizeBytes: 3 * 1024 })).toBe('a.pdf · 3 KB');
+    expect(messageFileLabel({ fileName: 'b.pdf', sizeBytes: 2 * 1024 * 1024 })).toBe('b.pdf · 2 MB');
   });
 });

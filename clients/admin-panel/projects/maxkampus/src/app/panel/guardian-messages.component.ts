@@ -1,7 +1,8 @@
 import { Component, EventEmitter, Input, OnInit, Output, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { HttpErrorResponse } from '@angular/common/http';
 import {
-  GuardianChild, GuardianConversation, GuardianConversationDetail, GuardianMessageTarget, MaxkampusApi
+  GuardianChild, GuardianConversation, GuardianConversationDetail, GuardianMessageTarget, MaxkampusApi, MessageAttachment
 } from '../core/api';
 import { problemCode, problemText } from '../core/problem';
 
@@ -10,11 +11,34 @@ export const MESSAGE_MAX = 4000;
 const MESSAGE_PROBLEMS: Record<string, string> = {
   'Message.InvalidBody': 'Mesaj boş olamaz ve en fazla 4000 karakter olabilir.',
   'Message.RateLimited': 'Bir saatte en fazla 60 mesaj gönderebilirsiniz; biraz sonra yeniden deneyin.',
-  'Message.RequestConflict': 'Mesaj iki kez gönderilmeye çalışıldı; sayfayı yenileyin.'
+  'Message.RequestConflict': 'Mesaj iki kez gönderilmeye çalışıldı; sayfayı yenileyin.',
+  'Message.UnsupportedFile': 'Yalnızca PDF, JPG veya PNG dosyası gönderebilirsiniz.',
+  'AssignmentAttachment.Rejected': 'Dosya güvenlik taramasından geçemedi; gönderilmedi.',
+  'AssignmentAttachment.InvalidFile': 'Dosya bozuk ya da uzantısıyla uyuşmuyor.'
 };
+
+/** Files a message may carry (veli planı Aşama 6): what the server accepts. */
+export const FILE_ACCEPT = '.pdf,.jpg,.jpeg,.png';
+export const FILE_MAX_BYTES = 10 * 1024 * 1024;
+
+/** Why a file cannot be sent, checked before upload; empty when it can. */
+export function fileCheck(file: Pick<File, 'name' | 'size'>): string {
+  if (!/\.(pdf|jpe?g|png)$/i.test(file.name)) return MESSAGE_PROBLEMS['Message.UnsupportedFile'];
+  if (file.size > FILE_MAX_BYTES) return 'Dosya en fazla 10 MB olabilir.';
+  return '';
+}
+
+/** "dosya.pdf · 240 KB" */
+export function fileLabel(file: Pick<MessageAttachment, 'fileName' | 'sizeBytes'>): string {
+  const size = file.sizeBytes >= 1024 * 1024 ? `${(file.sizeBytes / 1024 / 1024).toLocaleString('tr-TR', { maximumFractionDigits: 1 })} MB`
+    : `${Math.max(1, Math.round(file.sizeBytes / 1024))} KB`;
+  return `${file.fileName} · ${size}`;
+}
 
 /** The message for a failed request, in the guardian's words. */
 export function messageProblem(error: unknown, fallback: string): string {
+  if (error instanceof HttpErrorResponse && error.status === 413) return 'Dosya en fazla 10 MB olabilir.';
+  if (error instanceof HttpErrorResponse && error.status === 503) return 'Dosya şu an gönderilemiyor; biraz sonra yeniden deneyin.';
   const code = problemCode(error);
   return (code && MESSAGE_PROBLEMS[code]) || problemText(error, fallback);
 }
@@ -84,13 +108,21 @@ export function messageTime(value: string): string {
         <ol class="thread">
           @for (message of open.messages; track message.id) {
             <li [class.mine]="message.mine"><span class="mk-muted small">{{ message.mine ? 'Siz' : message.senderName }} · {{ time(message.sentAt) }}</span>
-              <p>{{ message.body }}</p></li>
+              @if (message.body) { <p>{{ message.body }}</p> }
+              @if (message.attachment; as file) {
+                <button type="button" class="link file" (click)="download(open.conversation.id, file)" [disabled]="busy()">📎 {{ fileText(file) }}</button>
+              }</li>
           }
         </ol>
         @if (receipt(open); as text) { <p class="mk-muted small" style="margin: 0; text-align: right">{{ text }}</p> }
         <label class="field">Yanıt<textarea [(ngModel)]="reply" [maxlength]="max" rows="4"></textarea>
           <span class="mk-muted small">{{ reply.length }} / {{ max }} karakter</span></label>
-        <div class="actions"><button type="button" class="ds-btn ds-btn-primary" (click)="send()" [disabled]="busy() || !reply.trim()">Gönder</button></div>
+        <div class="actions"><button type="button" class="ds-btn ds-btn-primary" (click)="send()" [disabled]="busy() || !reply.trim()">Gönder</button>
+          @if (filesEnabled) {
+            <label class="ds-btn file-pick">Dosya gönder<input type="file" [accept]="accept" (change)="sendFile($event)" [disabled]="busy()"></label>
+            <span class="mk-muted small">PDF, JPG veya PNG; en fazla 10 MB.</span>
+          }
+        </div>
       </section>
     } @else {
       <div class="actions" style="margin-bottom: 12px">
@@ -123,12 +155,17 @@ export function messageTime(value: string): string {
     .thread li { align-self: flex-start; max-width: 85%; padding: 8px 12px; border-radius: 12px; background: var(--mk-soft); color: var(--mk-on-soft); }
     .thread li.mine { align-self: flex-end; background: color-mix(in srgb, var(--ds-primary) 12%, transparent); color: var(--ds-text); }
     .thread p { margin: 4px 0 0; white-space: pre-line; overflow-wrap: anywhere; }
+    .file { display: block; margin-top: 6px; text-align: left; overflow-wrap: anywhere; }
+    .file-pick { position: relative; overflow: hidden; }
+    .file-pick input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
   `
 })
 export class GuardianMessagesComponent implements OnInit {
   private readonly api = inject(MaxkampusApi);
   @Input({ required: true }) children: GuardianChild[] = [];
   @Input({ required: true }) conversations: GuardianConversation[] = [];
+  /** Files in messages are switched on (and scanned) on the server. */
+  @Input() filesEnabled = false;
   /** A conversation was read or written: the panel reloads the list and the unread count. */
   @Output() readonly changed = new EventEmitter<void>();
 
@@ -137,6 +174,8 @@ export class GuardianMessagesComponent implements OnInit {
   readonly label = targetLabel;
   readonly receipt = guardianReadReceipt;
   readonly time = messageTime;
+  readonly fileText = fileLabel;
+  readonly accept = FILE_ACCEPT;
   readonly detail = signal<GuardianConversationDetail | null>(null);
   readonly composing = signal(false);
   readonly studentId = signal('');
@@ -196,6 +235,34 @@ export class GuardianMessagesComponent implements OnInit {
       this.reply = '';
       this.changed.emit();
     });
+  }
+
+  async sendFile(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    const open = this.detail();
+    if (!file || !open) return;
+    const problem = fileCheck(file);
+    if (problem) { this.error.set(problem); return; }
+    await this.run(async () => {
+      this.detail.set(await this.api.sendGuardianFile(open.conversation.id, file));
+      this.changed.emit();
+    });
+  }
+
+  /** Files need the session, so they come as a blob and open from a short-lived address. */
+  async download(conversationId: string, file: MessageAttachment): Promise<void> {
+    this.error.set('');
+    try {
+      const blob = await this.api.guardianFile(conversationId, file.id);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = file.fileName;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (error) { this.error.set(messageProblem(error, 'Dosya açılamadı.')); }
   }
 
   private async run(action: () => Promise<void>): Promise<void> {

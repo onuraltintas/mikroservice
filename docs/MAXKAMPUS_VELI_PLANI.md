@@ -1,6 +1,15 @@
 # MaxKampüs veli paneli, duyuru ve mesajlaşma planı
 
-Durum: Aşama 1 (duyuru e-postası) kodlandı (18.12.2026, `feat/maxkampus-duyuru`); `CourseManagement:Features:Announcements` anahtarıyla açılır, varsayılan kapalı. K1 ve K2 önerildiği gibi uygulandı. Diğer aşamalar için kararlar bekleniyor.
+Durum (18.12.2026): web tarafındaki altı aşama kodlandı; her biri kendi PR'ında, sırayla birleştirilmeyi bekliyor. Sıradaki iş Flutter veli uygulaması.
+
+| Aşama | Dal / PR | Açma anahtarı (varsayılan kapalı) |
+|---|---|---|
+| 1 — Duyuru e-postası | `feat/maxkampus-duyuru` / #438 | `CourseManagement:Features:Announcements` |
+| 2 — Ödev değerlendirme | `feat/maxkampus-odev-degerlendirme` / #440 | — |
+| 3 — Veli hesabı | `feat/maxkampus-veli-hesabi` / #442 | `CourseManagement:Features:GuardianPortal` |
+| 4 — Veli paneli | `feat/maxkampus-veli-paneli` / #446 | `GuardianPortal` |
+| 5 — Mesajlaşma | `feat/maxkampus-mesajlasma` / #448 | `CourseManagement:Features:Messaging` |
+| 6 — Bildirim kanalları (web) | `feat/maxkampus-veli-web` | Mesaj eki: `CourseManagement:Features:MessageAttachments` (virüs tarayıcı açık olmalı) |
 
 ## Özet
 
@@ -59,10 +68,10 @@ Ekranlar ve akışlar kullanıcıya maxkoç'takiyle aynı görünür. Farklar al
 | K2 | Duyuru abonelikten çıkan veliye gider mi? | Gitmez. Abonelikten çıkma ve öğrenci susturma bugünkü gibi geçerli kalır |
 | K3 | Öğrenci teslim etmeden öğretmen puan verebilsin mi? | Evet. Puan ve geri bildirim teslim kaydına değil öğrencinin ödev kaydına yazılsın |
 | K4 | Veli hesabı nasıl açılır? | Kurum, velinin kayıtlı e-postasına davet gönderir. Veli hesap açar veya mevcut hesabıyla girer |
-| K5 | Veli panelinde ne görünür? | Ders programı, yoklama, ödevler (durum, puan, geri bildirim), duyurular. **Borç ve taksit ayrı karar**: ödeme sorumlusu ile veli aynı kişi olmayabilir (yol haritası, bölüm 4) |
+| K5 | Veli panelinde ne görünür? | Ders programı, yoklama, ödevler (durum, puan, geri bildirim), duyurular. **Karar (18.12.2026):** borç ve taksitleri yalnızca kurumun "ödeme sorumlusu" olarak işaretlediği veli görür, salt okunur |
 | K6 | Öğretmen veliyle doğrudan yazışabilir mi? | Evet, yalnızca kendi öğrencilerinin velileriyle. Kurum sahibi gerekçe yazarak yazışmayı inceleyebilir (maxkoç'taki gibi) |
 | K7 | Veli paneli nerede? | Önce web: öğrenci uygulaması (`clients/course-management`) veli görünümüyle genişletilir. Mobil sonraki aşama |
-| K8 | Hukuk | Veliye görünürlük, mesaj saklama süresi ve rıza metni yayından önce hukuk onayına gider |
+| K8 | Hukuk | Veliye görünürlük, mesaj saklama süresi ve rıza metni yayından önce hukuk onayına gider. **Kodun varsayılanı (18.12.2026):** yazışma son mesajdan 1 yıl sonra dosyalarıyla silinir (`CourseManagement:Messaging:RetentionDays`, 365); hukuk onayı hâlâ gerekli |
 
 ## Aşamalar
 
@@ -126,7 +135,7 @@ Sunucu (`/me/guardian/...`, yalnızca bağlı ve aktif çocuklar için):
 - `children/{studentId}/attendance`: yoklama.
 - `children/{studentId}/assignments`: ödevler; durum, puan, geri bildirim ve öğretmen notu.
 - `announcements`: duyurular ve okundu bilgisi.
-- `children/{studentId}/finance`: yalnızca K5'te onaylanırsa.
+- `children/{studentId}/finance`: yalnızca ödeme sorumlusu veli için (K5, Aşama 6'da eklendi).
 
 Arayüz (`clients/course-management`):
 - Girişten sonra role göre öğrenci ya da veli görünümü açılır.
@@ -144,20 +153,27 @@ Aşama 1'de gönderilen duyurular, velinin hesabı varsa panelde de görünür. 
 - Kurum sahibi gerekçe yazarak yazışmayı inceleyebilir. İnceleme kaydedilir ve iki taraf da incelendiğini görür.
 - Dosya eki yalnızca virüs tarayıcısı (ClamAV) açıkken etkinleşir. Bugünkü ödev dosyası kuralları kullanılır.
 - Bildirim: uygulama içi bildirim gider. Ayrıca "Yeni mesajınız var" e-postası gider; e-postada mesaj metni bulunmaz.
-- Saklama süresi K8 ile belirlenir (maxkoç'ta 730 gün). Hesap silme akışına eklenir.
+- Saklama süresi K8 ile belirlenir: son mesajdan 365 gün (maxkoç'ta 730 gün). Hesap silme akışına eklenir.
 - Hesabı olmayan veliye mesaj gönderilemez. Panelde "Önce veliyi davet edin" uyarısı gösterilir.
 
 ### Aşama 6 — Bildirim kanalları ve mobil
 
-- Kurs ürünü için bildirim kanalı kuralı eklenir: e-posta ve push (`RecipientNotificationDispatcher.cs:52`).
-- Mobil uygulama ayrı bir plan konusudur. maxkoç'un Flutter uygulaması örnek alınır.
+Web kısmı kodlandı (18.12.2026):
+
+- **Veli bildirimleri:** hesabı olan veliye uygulama içi bildirim gider: ders değişikliği ve iptal, yeni ödev, ödev değerlendirmesi, devamsızlık, kurum duyurusu, yeni mesaj. E-postalardaki gibi 10 dakikalık düzeltme süresinden sonra toplanır ve gönderilirken yeniden denetlenir; düzeltilen bir işaret kimseye gitmez (`CourseGuardianNotices.cs`).
+- **Seçilebilir kanallar:** veli ve personel her konu için bildirimin panelde, e-postayla ve telefonda gelip gelmeyeceğini seçer (`/api/course-management/notifications/preferences`). Kurumun otomatik e-postaları kendi abonelikten çıkma kuralıyla sürer.
+- **Veli paneli:** "Bildirimler" sekmesi (liste, okundu, ayarlar); ödeme sorumlusu için çocuk başına "Ödemeler" sekmesi; mesajlara PDF/JPG/PNG eki.
+- **Personel paneli:** veli satırında "Ödeme sorumlusu yap" (yalnızca kurum sahibi) ve "Mesaj yaz"; mesajlara dosya eki; bildirim merkezinde kurs bildirim tercihleri.
+- **Telefon bildirimi:** sunucu `maxkampus` uygulaması için hazır (`CoursePushTexts.App`); mobil uygulama gelene kadar telefon seçeneği kapalı görünür.
+
+Sıradaki iş: Flutter veli uygulaması. maxkoç'un uygulaması örnek alınır. Başlamak için kurumun hazırlaması gerekenler: MaxKampüs Firebase projesi, uygulama adı ve paket kimliği, App Store ve Google Play hesapları.
 
 ## Sıra ve bağımlılıklar
 
 ```
 Aşama 1 (duyuru e-postası) ── bağımsız, hemen başlanabilir
 Aşama 2 (ödev değerlendirme) ── bağımsız
-Aşama 3 (veli hesabı) ── Aşama 4 ── Aşama 5 ── Aşama 6
+Aşama 3 (veli hesabı) ── Aşama 4 ── Aşama 5 ── Aşama 6 (web) ── Flutter veli uygulaması
 ```
 
 Aşama 1 ve 2 birbirinden bağımsızdır, aynı anda yürütülebilir.

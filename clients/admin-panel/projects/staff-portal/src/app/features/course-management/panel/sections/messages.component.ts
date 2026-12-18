@@ -1,9 +1,10 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { HttpErrorResponse } from '@angular/common/http';
 import {
-  CoursePanelApi, PanelConversation, PanelConversationDetail, PanelMessageTarget, PanelStudentRow
+  CoursePanelApi, PanelConversation, PanelConversationDetail, PanelMessageAttachment, PanelMessageTarget, PanelStudentRow, saveBlob
 } from '../panel-api.service';
-import { CoursePanelState, formatDateTime, problemText, sameStudentName } from '../panel-state';
+import { CoursePanelState, formatDateTime, problemText, readHashQuery, sameStudentName } from '../panel-state';
 
 export const MESSAGE_MAX = 4000;
 const RELATION: Record<string, string> = { Mother: 'annesi', Father: 'babası', LegalGuardian: 'yasal vasisi', Parent: 'velisi', Other: 'yakını' };
@@ -22,6 +23,35 @@ export function conversationSide(item: Pick<PanelConversation, 'kind' | 'teacher
 export function targetText(target: PanelMessageTarget): string {
   const relation = RELATION[target.relationship] ?? 'velisi';
   return target.hasAccount ? `${target.name} (${relation})` : `${target.name} (${relation}) · hesabı yok, önce davet edin`;
+}
+
+/** Files a message may carry (veli planı Aşama 6): what the server accepts. */
+export const FILE_ACCEPT = '.pdf,.jpg,.jpeg,.png';
+const FILE_MAX_BYTES = 10 * 1024 * 1024;
+const FILE_PROBLEMS: Record<string, string> = {
+  'Message.UnsupportedFile': 'Yalnızca PDF, JPG veya PNG dosyası gönderebilirsiniz.',
+  'AssignmentAttachment.Rejected': 'Dosya güvenlik taramasından geçemedi; gönderilmedi.',
+  'AssignmentAttachment.InvalidFile': 'Dosya bozuk ya da uzantısıyla uyuşmuyor.'
+};
+
+/** Why a file cannot be sent, checked before upload; empty when it can. */
+export function messageFileCheck(file: Pick<File, 'name' | 'size'>): string {
+  if (!/\.(pdf|jpe?g|png)$/i.test(file.name)) return FILE_PROBLEMS['Message.UnsupportedFile'];
+  return file.size > FILE_MAX_BYTES ? 'Dosya en fazla 10 MB olabilir.' : '';
+}
+
+/** "dosya.pdf · 240 KB" */
+export function messageFileLabel(file: Pick<PanelMessageAttachment, 'fileName' | 'sizeBytes'>): string {
+  const size = file.sizeBytes >= 1024 * 1024 ? `${(file.sizeBytes / 1024 / 1024).toLocaleString('tr-TR', { maximumFractionDigits: 1 })} MB`
+    : `${Math.max(1, Math.round(file.sizeBytes / 1024))} KB`;
+  return `${file.fileName} · ${size}`;
+}
+
+function fileProblem(error: unknown): string {
+  if (error instanceof HttpErrorResponse && error.status === 413) return 'Dosya en fazla 10 MB olabilir.';
+  if (error instanceof HttpErrorResponse && error.status === 503) return 'Dosya şu an gönderilemiyor; biraz sonra yeniden deneyin.';
+  const code = (error as { error?: { code?: string } })?.error?.code ?? '';
+  return (code && FILE_PROBLEMS[code]) || problemText(error, 'Dosya gönderilemedi.');
 }
 
 /** "Okundu" under the last own message, once the other side has opened the conversation after it. */
@@ -101,14 +131,22 @@ export function readReceipt(detail: Pick<PanelConversationDetail, 'messages' | '
             <ol class="thread">
               @for (message of open.messages; track message.id) {
                 <li [class.mine]="message.mine"><span class="muted">{{ message.senderName }} · {{ dateTime(message.sentAt) }}</span>
-                  <p>{{ message.body }}</p></li>
+                  @if (message.body) { <p>{{ message.body }}</p> }
+                  @if (message.attachment; as file) {
+                    <button type="button" class="file-link" (click)="download(file)" [disabled]="busy()">📎 {{ fileText(file) }}</button>
+                  }</li>
               }
             </ol>
             @if (receipt(open); as text) { <p class="muted" style="margin: 0; text-align: right">{{ text }}</p> }
             @if (open.canWrite && !state.readOnly()) {
               <label class="field">Yanıt<textarea [(ngModel)]="reply" [maxlength]="max" rows="4"></textarea>
                 <span class="hint">{{ reply.length }} / {{ max }} karakter</span></label>
-              <div class="actions"><button type="button" class="btn" (click)="send()" [disabled]="busy() || !reply.trim()">Gönder</button></div>
+              <div class="actions"><button type="button" class="btn" (click)="send()" [disabled]="busy() || !reply.trim()">Gönder</button>
+                @if (state.features().messageAttachments) {
+                  <label class="btn-secondary file-pick">Dosya gönder<input type="file" [accept]="accept" (change)="sendFile($event)" [disabled]="busy()"></label>
+                  <span class="hint">PDF, JPG veya PNG; en fazla 10 MB.</span>
+                }
+              </div>
             } @else if (!open.canWrite && !item.reviewOnly) {
               <p class="muted">Bu öğrenciye artık ders vermediğiniz için yazışmaya yazamazsınız.</p>
             }
@@ -136,6 +174,10 @@ export function readReceipt(detail: Pick<PanelConversationDetail, 'messages' | '
     .thread li.mine { align-self: flex-end; background: var(--ds-primary-soft, #E6EEF9); }
     .thread p { margin: 4px 0 0; white-space: pre-line; overflow-wrap: anywhere; }
     .reviews { margin: 0; padding-left: 18px; font-size: 14px; }
+    .file-link { display: block; margin-top: 6px; background: none; border: 0; padding: 0; font: inherit; color: var(--ds-primary, #1F5FAF);
+      cursor: pointer; text-align: left; overflow-wrap: anywhere; min-height: 32px; }
+    .file-pick { position: relative; overflow: hidden; }
+    .file-pick input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
   `]
 })
 export class MessagesSectionComponent {
@@ -148,6 +190,8 @@ export class MessagesSectionComponent {
   readonly side = conversationSide;
   readonly targetText = targetText;
   readonly receipt = readReceipt;
+  readonly fileText = messageFileLabel;
+  readonly accept = FILE_ACCEPT;
 
   readonly conversations = signal<PanelConversation[]>([]);
   readonly selectedId = signal('');
@@ -170,9 +214,14 @@ export class MessagesSectionComponent {
   reason = '';
 
   constructor() {
+    // "Mesaj yaz" on a guardian row opens #mesajlar?ogrenci=..&ad=..&veli=.. (veli planı Aşama 6).
+    const query = readHashQuery();
+    let wanted = query.get('ogrenci') ? { studentId: query.get('ogrenci')!, name: query.get('ad') ?? '', guardianId: query.get('veli') ?? '' } : null;
     effect(() => {
       this.state.id(); this.state.version();
-      untracked(() => void this.load());
+      untracked(() => void this.load().then(() => {
+        if (wanted) { const target = wanted; wanted = null; void this.writeTo(target.studentId, target.name, target.guardianId); }
+      }));
     });
   }
 
@@ -180,6 +229,39 @@ export class MessagesSectionComponent {
     try {
       this.conversations.set(await this.api.conversations(this.state.id()));
     } catch (error) { this.error.set(problemText(error, 'Yazışmalar yüklenemedi.')); }
+  }
+
+  /** Opens the conversation with this guardian when there is one, else a new message to them. */
+  async writeTo(studentId: string, name: string, guardianId: string): Promise<void> {
+    if (this.state.readOnly()) return;
+    const existing = this.conversations().find(item => item.studentId === studentId && item.guardianId === guardianId && !item.reviewOnly);
+    if (existing) { await this.open(existing); return; }
+    this.startNew();
+    this.studentName.set(name);
+    await this.pickStudent(studentId);
+    if (guardianId && this.targets().some(item => item.guardianId === guardianId && item.hasAccount)) this.guardianId.set(guardianId);
+  }
+
+  async sendFile(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file || !this.selectedId()) return;
+    const problem = messageFileCheck(file);
+    if (problem) { this.error.set(problem); return; }
+    this.busy.set(true);
+    this.error.set('');
+    try {
+      this.show(await this.api.sendMessageFile(this.state.id(), this.selectedId(), file));
+      await this.load();
+    } catch (error) { this.error.set(fileProblem(error)); }
+    finally { this.busy.set(false); }
+  }
+
+  async download(file: PanelMessageAttachment): Promise<void> {
+    this.error.set('');
+    try { saveBlob(await this.api.messageFile(this.state.id(), this.selectedId(), file.id), file.fileName); }
+    catch (error) { this.error.set(problemText(error, 'Dosya açılamadı.')); }
   }
 
   startNew(): void {

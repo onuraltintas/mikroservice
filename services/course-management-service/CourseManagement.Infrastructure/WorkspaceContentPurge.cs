@@ -39,8 +39,10 @@ public static class WorkspaceContentPurge
         "CourseEmails",
         "CourseEmailOptOuts",
         "CourseConversationAccesses",
+        "CourseMessageAttachments",
         "CourseMessages",
         "CourseConversations",
+        "CourseGuardianNotices",
         "CourseGuardianAnnouncementReads",
         "CourseAnnouncements",
         "StudentGuardianLinks",
@@ -97,6 +99,11 @@ public static class WorkspaceContentPurge
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO "CourseAssignmentAttachmentCleanupRequests" ("Id", "StorageKey", "QueuedAt")
                 SELECT gen_random_uuid(), a."StorageKey", {now} FROM "CourseAssignmentAttachments" a WHERE a."WorkspaceId" = {workspaceId}
+                ON CONFLICT ("StorageKey") DO NOTHING
+                """, cancellationToken);
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO "CourseAssignmentAttachmentCleanupRequests" ("Id", "StorageKey", "QueuedAt")
+                SELECT gen_random_uuid(), a."StorageKey", {now} FROM "CourseMessageAttachments" a WHERE a."WorkspaceId" = {workspaceId}
                 ON CONFLICT ("StorageKey") DO NOTHING
                 """, cancellationToken);
             foreach (var statement in CutSelfReferences)

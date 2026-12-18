@@ -170,7 +170,7 @@ public static class AssignmentAttachmentEndpoints
         });
     }
 
-    private static async Task<(StoredCourseAssignmentAttachment? Stored, IResult? Error)> StoreAndScanAsync(
+    internal static async Task<(StoredCourseAssignmentAttachment? Stored, IResult? Error)> StoreAndScanAsync(
         ICourseAssignmentAttachmentStorage storage, ICourseAssignmentAttachmentScanner scanner,
         CourseAssignmentAttachmentCleanupQueue cleanupQueue, string storageKey, Stream content, string contentType,
         CancellationToken cancellationToken)

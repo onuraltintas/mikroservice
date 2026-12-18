@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using CourseManagement.Application.CourseAssignments;
 using CourseManagement.Domain;
 using CourseManagement.Infrastructure;
 using EduPlatform.Shared.Contracts.Events.CourseManagement;
@@ -17,7 +18,9 @@ public sealed record ReviewConversationRequest(string? Reason);
 public sealed record ConversationView(Guid Id, string Kind, Guid WorkspaceId, string WorkspaceName, Guid StudentId, string StudentName,
     Guid GuardianId, string GuardianName, Guid? TeacherUserId, string? TeacherName, DateTimeOffset LastMessageAt, int MessageCount,
     bool Unread, bool ReviewOnly, DateTimeOffset? LastReviewedAt);
-public sealed record MessageView(Guid Id, string Side, string SenderName, bool Mine, string Body, DateTimeOffset SentAt);
+public sealed record MessageAttachmentView(Guid Id, string FileName, string ContentType, long SizeBytes);
+public sealed record MessageView(Guid Id, string Side, string SenderName, bool Mine, string Body, DateTimeOffset SentAt,
+    MessageAttachmentView? Attachment = null);
 public sealed record ConversationReviewView(DateTimeOffset AccessedAt, string ViewerName, string? Reason);
 public sealed record ConversationDetailView(ConversationView Conversation, IReadOnlyList<MessageView> Messages,
     IReadOnlyList<ConversationReviewView> Reviews, DateTimeOffset? OtherSideReadAt, bool CanWrite);
@@ -136,6 +139,44 @@ public static class CourseMessagingEndpoints
             return problem ?? Results.Ok(await DetailAsync(db, conversation, CourseMessageSide.Staff, actor, true, ct));
         });
 
+        // Veli planı Aşama 6: one PDF or picture per message, scanned like homework files; only with the scanner switched on.
+        api.MapPost("/workspaces/{workspaceId:guid}/conversations/{conversationId:guid}/files", async (Guid workspaceId, Guid conversationId,
+            Guid id, string fileName, HttpRequest request, ClaimsPrincipal user, CourseManagementDbContext db, IPublishEndpoint publisher,
+            CourseEmailOptions emailOptions, ICourseAssignmentAttachmentStorage storage, ICourseAssignmentAttachmentScanner scanner,
+            CourseAssignmentAttachmentCleanupQueue cleanupQueue, CancellationToken ct) =>
+        {
+            var access = await StaffAccessAsync(db, workspaceId, conversationId, user, ct);
+            if (access is null) return Results.NotFound();
+            var (conversation, actor, canWrite) = access.Value;
+            if (!canWrite) return Results.Conflict(new { code = "Message.CannotWrite" });
+            var guardian = await db.Guardians.AsNoTracking().SingleAsync(item => item.Id == conversation.GuardianContactId, ct);
+            if (guardian.UserId is null) return Results.Conflict(new { code = "Message.GuardianNoAccount" });
+            var upload = FileUpload.From(request, fileName, storage, scanner, cleanupQueue, out var invalid);
+            if (upload is null) return invalid!;
+            var problem = await SendAsync(db, publisher, emailOptions, conversation, CourseMessageSide.Staff, actor, id, null,
+                DateTimeOffset.UtcNow, ct, upload);
+            return problem ?? Results.Ok(await DetailAsync(db, conversation, CourseMessageSide.Staff, actor, true, ct));
+        });
+
+        api.MapGet("/workspaces/{workspaceId:guid}/conversations/{conversationId:guid}/files/{attachmentId:guid}", async (Guid workspaceId,
+            Guid conversationId, Guid attachmentId, ClaimsPrincipal user, CourseManagementDbContext db, ICourseAssignmentAttachmentStorage storage,
+            CancellationToken ct) =>
+        {
+            var userId = AssignmentEndpoints.UserId(user);
+            var access = await StaffAccessAsync(db, workspaceId, conversationId, user, ct);
+            // The owner opens a teacher's file only if it was there when they last reviewed the conversation (with a reason).
+            if (access is null)
+            {
+                var sentAt = await db.MessageAttachments.AsNoTracking().Where(item => item.Id == attachmentId && item.ConversationId == conversationId
+                    && item.WorkspaceId == workspaceId).Select(item => (DateTimeOffset?)item.CreatedAt).SingleOrDefaultAsync(ct);
+                if (sentAt is null || !await db.Workspaces.AnyAsync(item => item.Id == workspaceId && item.OwnerUserId == userId, ct)
+                    || !await db.ConversationAccesses.AnyAsync(item => item.ConversationId == conversationId && item.ViewerUserId == userId
+                        && item.WorkspaceId == workspaceId && item.AccessedAt >= sentAt, ct))
+                    return Results.NotFound();
+            }
+            return await FileAsync(db, storage, workspaceId, conversationId, attachmentId, ct);
+        });
+
         // The owner reads a teacher's conversation with a reason; every reading is recorded and shown to both sides.
         api.MapPost("/workspaces/{workspaceId:guid}/conversations/{conversationId:guid}/review", async (Guid workspaceId, Guid conversationId,
             ReviewConversationRequest request, ClaimsPrincipal user, CourseManagementDbContext db, CancellationToken ct) =>
@@ -224,6 +265,58 @@ public static class CourseMessagingEndpoints
                 DateTimeOffset.UtcNow, ct);
             return problem ?? Results.Ok(await DetailAsync(db, conversation, CourseMessageSide.Guardian, userId, true, ct));
         });
+
+        api.MapPost("/me/guardian/conversations/{conversationId:guid}/files", async (Guid conversationId, Guid id, string fileName,
+            HttpRequest request, ClaimsPrincipal user, CourseManagementDbContext db, IPublishEndpoint publisher, CourseEmailOptions emailOptions,
+            ICourseAssignmentAttachmentStorage storage, ICourseAssignmentAttachmentScanner scanner, CourseAssignmentAttachmentCleanupQueue cleanupQueue,
+            CancellationToken ct) =>
+        {
+            var userId = AssignmentEndpoints.UserId(user);
+            var conversation = await GuardianConversationsQuery(db, userId, tracking: true).SingleOrDefaultAsync(item => item.Id == conversationId, ct);
+            if (conversation is null) return Results.NotFound();
+            var upload = FileUpload.From(request, fileName, storage, scanner, cleanupQueue, out var invalid);
+            if (upload is null) return invalid!;
+            var problem = await SendAsync(db, publisher, emailOptions, conversation, CourseMessageSide.Guardian, userId, id, null,
+                DateTimeOffset.UtcNow, ct, upload);
+            return problem ?? Results.Ok(await DetailAsync(db, conversation, CourseMessageSide.Guardian, userId, true, ct));
+        });
+
+        api.MapGet("/me/guardian/conversations/{conversationId:guid}/files/{attachmentId:guid}", async (Guid conversationId, Guid attachmentId,
+            ClaimsPrincipal user, CourseManagementDbContext db, ICourseAssignmentAttachmentStorage storage, CancellationToken ct) =>
+        {
+            var conversation = await GuardianConversationsQuery(db, AssignmentEndpoints.UserId(user)).SingleOrDefaultAsync(item => item.Id == conversationId, ct);
+            if (conversation is null) return Results.NotFound();
+            return await FileAsync(db, storage, conversation.WorkspaceId, conversation.Id, attachmentId, ct);
+        });
+    }
+
+    /// <summary>A file a message carries: the request body, checked for kind and size before it is stored.</summary>
+    internal sealed record FileUpload(HttpRequest Request, string FileName, string ContentType, ICourseAssignmentAttachmentStorage Storage,
+        ICourseAssignmentAttachmentScanner Scanner, CourseAssignmentAttachmentCleanupQueue CleanupQueue)
+    {
+        public static FileUpload? From(HttpRequest request, string? fileName, ICourseAssignmentAttachmentStorage storage,
+            ICourseAssignmentAttachmentScanner scanner, CourseAssignmentAttachmentCleanupQueue cleanupQueue, out IResult? problem)
+        {
+            problem = null;
+            var name = Path.GetFileName((fileName ?? string.Empty).Replace('\\', '/').Trim());
+            var contentType = name.Length is 0 or > CourseMessageAttachment.MaxFileNameLength ? null : CourseAssignmentAttachmentPolicy.ContentTypeForFileName(name);
+            var requestContentType = request.ContentType?.Split(';', 2)[0].Trim().ToLowerInvariant();
+            if (contentType is null || !string.Equals(contentType, requestContentType, StringComparison.Ordinal))
+                problem = Results.BadRequest(new { code = "Message.UnsupportedFile" });
+            else if (request.ContentLength > CourseAssignmentAttachmentPolicy.MaxFileSizeBytes)
+                problem = Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+            return problem is null ? new FileUpload(request, name, contentType!, storage, scanner, cleanupQueue) : null;
+        }
+    }
+
+    private static async Task<IResult> FileAsync(CourseManagementDbContext db, ICourseAssignmentAttachmentStorage storage, Guid workspaceId,
+        Guid conversationId, Guid attachmentId, CancellationToken ct)
+    {
+        var attachment = await db.MessageAttachments.AsNoTracking().SingleOrDefaultAsync(item => item.Id == attachmentId
+            && item.ConversationId == conversationId && item.WorkspaceId == workspaceId, ct);
+        if (attachment is null) return Results.NotFound();
+        try { return Results.File(await storage.OpenReadAsync(attachment.StorageKey, ct), attachment.ContentType, attachment.FileName); }
+        catch (FileNotFoundException) { return Results.NotFound(); }
     }
 
     /// <summary>Whether the user teaches the student: their one-to-one teacher or the teacher of a group the student is active in.</summary>
@@ -286,10 +379,10 @@ public static class CourseMessagingEndpoints
     /// <summary>Adds one message and notifies the other side; null on success, otherwise the answer to return.</summary>
     private static async Task<IResult?> SendAsync(CourseManagementDbContext db, IPublishEndpoint publisher, CourseEmailOptions emailOptions,
         CourseConversation conversation, CourseMessageSide side, Guid senderUserId, Guid messageId, string? body, DateTimeOffset now,
-        CancellationToken ct)
+        CancellationToken ct, FileUpload? upload = null)
     {
         if (messageId == Guid.Empty) return Results.BadRequest(new { code = "Message.InvalidInput" });
-        if (CourseMessage.CleanBody(body) is null) return Results.BadRequest(new { code = "Message.InvalidBody" });
+        if (upload is null && CourseMessage.CleanBody(body) is null) return Results.BadRequest(new { code = "Message.InvalidBody" });
         if (await db.Messages.AnyAsync(item => item.Id == messageId, ct)) return Results.Conflict(new { code = "Message.RequestConflict" });
         var hourAgo = now.AddHours(-1);
         if (await db.Messages.CountAsync(item => item.SenderUserId == senderUserId && item.SentAt >= hourAgo, ct) >= MessagesPerHour)
@@ -298,7 +391,20 @@ public static class CourseMessagingEndpoints
         var otherSide = side == CourseMessageSide.Staff ? CourseMessageSide.Guardian : CourseMessageSide.Staff;
         // Only the first unread message sends an e-mail; the rest wait until the other side opens the conversation.
         var otherSideWasUpToDate = conversation.IsReadBy(otherSide);
-        var message = CourseMessage.Create(messageId, conversation, side, senderUserId, body, now);
+        var message = CourseMessage.Create(messageId, conversation, side, senderUserId, body, now, withAttachment: upload is not null);
+        string? storageKey = null;
+        try
+        {
+        if (upload is not null)
+        {
+            var attachmentId = Guid.NewGuid();
+            storageKey = CourseMessageAttachment.KeyFor(conversation.WorkspaceId, conversation.Id, attachmentId);
+            var (stored, error) = await AssignmentAttachmentEndpoints.StoreAndScanAsync(upload.Storage, upload.Scanner, upload.CleanupQueue,
+                storageKey, upload.Request.Body, upload.ContentType, ct);
+            if (error is not null) return error;
+            db.MessageAttachments.Add(CourseMessageAttachment.Create(attachmentId, message, upload.FileName, upload.ContentType, stored!.SizeBytes,
+                stored.Sha256, storageKey, now));
+        }
         db.Messages.Add(message);
         conversation.Record(message);
 
@@ -314,13 +420,17 @@ public static class CourseMessagingEndpoints
                     await publisher.Publish(NewMessageEmail(emailOptions, workspaceName, otherSide, recipient), ct);
             }
         }
-        try
-        {
-            await db.SaveChangesAsync(ct);
+        await db.SaveChangesAsync(ct);
         }
         catch (DbUpdateException exception) when (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
+            if (storageKey is not null) await upload!.CleanupQueue.DeleteOrQueueAsync(upload.Storage, storageKey);
             return Results.Conflict(new { code = "Message.RequestConflict" });
+        }
+        catch when (storageKey is not null)
+        {
+            await upload!.CleanupQueue.DeleteOrQueueAsync(upload.Storage, storageKey);
+            throw;
         }
         return null;
     }
@@ -355,7 +465,7 @@ public static class CourseMessagingEndpoints
                 $"{workspaceName} üzerinden size yeni bir mesaj gönderildi.",
                 $"Mesajı {place} okuyabilir ve yanıtlayabilirsiniz. Güvenliğiniz için mesajın kendisi e-postada yer almaz."
             ],
-            url, "Mesajı oku", recipientUserId);
+            url, "Mesajı oku", recipientUserId, PreferenceCategory: "CourseMessages");
     }
 
     private static async Task<IReadOnlyList<ConversationView>> ViewsAsync(CourseManagementDbContext db, IReadOnlyList<CourseConversation> conversations,
@@ -392,6 +502,9 @@ public static class CourseMessagingEndpoints
         var messages = await db.Messages.AsNoTracking().Where(item => item.ConversationId == conversation.Id)
             .OrderByDescending(item => item.SentAt).ThenByDescending(item => item.Id).Take(MessagePageSize).ToListAsync(ct);
         messages.Reverse();
+        var messageIds = messages.Select(item => item.Id).ToArray();
+        var files = await db.MessageAttachments.AsNoTracking().Where(item => messageIds.Contains(item.MessageId))
+            .ToDictionaryAsync(item => item.MessageId, item => new MessageAttachmentView(item.Id, item.FileName, item.ContentType, item.SizeBytes), ct);
         var accesses = await db.ConversationAccesses.AsNoTracking().Where(item => item.ConversationId == conversation.Id)
             .OrderBy(item => item.AccessedAt).ToListAsync(ct);
         var names = await NamesAsync(db, messages.Select(item => item.SenderUserId).Concat(accesses.Select(item => item.ViewerUserId)), ct);
@@ -402,7 +515,7 @@ public static class CourseMessagingEndpoints
                 item.Side == CourseMessageSide.Guardian ? guardianName
                     // In the institution's inbox the guardian sees the institution; staff see who of them wrote.
                     : side == CourseMessageSide.Guardian ? staffName : names.GetValueOrDefault(item.SenderUserId) ?? staffName,
-                item.SenderUserId == userId, item.Body, item.SentAt)).ToArray(),
+                item.SenderUserId == userId, item.Body, item.SentAt, files.GetValueOrDefault(item.Id))).ToArray(),
             // The guardian sees that and when the institution read the conversation; staff also see who and why.
             accesses.Select(item => new ConversationReviewView(item.AccessedAt,
                 side == CourseMessageSide.Guardian ? view.WorkspaceName : names.GetValueOrDefault(item.ViewerUserId) ?? "Kurum sahibi",

@@ -4,7 +4,7 @@ import { Component, EventEmitter, Input, OnChanges, OnInit, Output, inject, sign
 import { FormsModule } from '@angular/forms';
 import { finalize } from 'rxjs';
 import { StaffProduct } from '../auth/staff-auth.models';
-import { SpeedReadingNotificationPreference, StaffNotification, StaffNotificationsService } from './staff-notifications.service';
+import { CourseNotificationPreference, SpeedReadingNotificationPreference, StaffNotification, StaffNotificationsService } from './staff-notifications.service';
 import { coachingNotificationLabel, coachingNotificationTarget, CoachingNotificationTarget, WeeklyDestination } from '../../../../../shared/coaching-notification-target';
 
 type NotificationFilter = 'all' | 'unread' | 'read';
@@ -40,6 +40,7 @@ export class StaffNotificationCenterComponent implements OnChanges, OnInit {
   private readonly service = inject(StaffNotificationsService);
   readonly notifications = signal<StaffNotification[]>([]);
   readonly preferences = signal<SpeedReadingNotificationPreference[]>([]);
+  readonly coursePreferences = signal<CourseNotificationPreference[]>([]);
   readonly isLoading = signal(false);
   readonly isUpdating = signal(false);
   readonly isSavingPreferences = signal(false);
@@ -109,6 +110,7 @@ export class StaffNotificationCenterComponent implements OnChanges, OnInit {
   }
 
   togglePreferences(): void {
+    if (this.product === 'course-management') { this.toggleCoursePreferences(); return; }
     if (this.product !== 'speed-reading') return;
     if (this.preferences().length > 0) {
       this.preferencesVisible.update(value => !value);
@@ -129,12 +131,26 @@ export class StaffNotificationCenterComponent implements OnChanges, OnInit {
     this.isSavingPreferences.set(true);
     this.errorMessage.set(null);
     this.successMessage.set(null);
-    this.service.saveSpeedReadingPreferences(this.preferences())
+    const request = this.product === 'course-management'
+      ? this.service.saveCoursePreferences(this.coursePreferences())
+      : this.service.saveSpeedReadingPreferences(this.preferences());
+    request
       .pipe(finalize(() => this.isSavingPreferences.set(false)))
       .subscribe({
         next: () => this.successMessage.set('Bildirim tercihleri kaydedildi.'),
         error: () => this.errorMessage.set('Bildirim tercihleri kaydedilemedi. Lütfen yeniden deneyin.')
       });
+  }
+
+  /** Veli planı Aşama 6: maxkampüs categories with panel, e-mail and phone choices. */
+  private toggleCoursePreferences(): void {
+    if (this.coursePreferences().length > 0) { this.preferencesVisible.update(value => !value); return; }
+    this.isLoading.set(true);
+    this.errorMessage.set(null);
+    this.service.getCoursePreferences().pipe(finalize(() => this.isLoading.set(false))).subscribe({
+      next: preferences => { this.coursePreferences.set(preferences); this.preferencesVisible.set(true); },
+      error: () => this.errorMessage.set('Bildirim tercihleri yüklenemedi. Lütfen yeniden deneyin.')
+    });
   }
 
   setAllInApp(enabled: boolean): void {
@@ -154,7 +170,8 @@ export class StaffNotificationCenterComponent implements OnChanges, OnInit {
         'CourseManagement.AssignmentPublished': 'Yeni ödev',
         'CourseManagement.AssignmentSubmitted': 'Ödev teslim edildi',
         'CourseManagement.AssignmentReviewed': 'Ödev değerlendirildi',
-        'CourseManagement.PaymentRecorded': 'Finans özeti güncellendi'
+        'CourseManagement.PaymentRecorded': 'Finans özeti güncellendi',
+        'CourseManagement.MessageReceived': 'Yeni mesaj'
       };
       return courseLabels[type] ?? coachingNotificationLabel(type);
     }

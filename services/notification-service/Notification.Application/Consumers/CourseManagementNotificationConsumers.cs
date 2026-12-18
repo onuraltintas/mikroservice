@@ -99,6 +99,29 @@ public sealed class CourseManagementMessageReceivedConsumer(ICourseManagementNot
     }
 }
 
+/// <summary>
+/// Veli planı Aşama 6 (18.12.2026): a lesson change, new or reviewed assignment, absence or announcement for a student's
+/// guardians. Course Management wrote the text; each guardian's choices decide app, e-mail and phone.
+/// </summary>
+public sealed class CourseManagementGuardianNoticeConsumer(ICourseManagementNotificationDispatcher dispatcher)
+    : IConsumer<CourseManagementGuardianNoticeV1>
+{
+    private static readonly HashSet<string> Kinds = new(StringComparer.Ordinal)
+        { "LessonChanged", "AssignmentNew", "AssignmentReviewed", "Absence", "Announcement" };
+
+    public Task Consume(ConsumeContext<CourseManagementGuardianNoticeV1> context)
+    {
+        var message = context.Message;
+        if (!Kinds.Contains(message.Kind) || message.RecipientUserIds is not { Count: > 0 }
+            || string.IsNullOrWhiteSpace(message.Title) || string.IsNullOrWhiteSpace(message.Body)) return Task.CompletedTask;
+        return CourseManagementDelivery.DispatchAsync(context, () => dispatcher.SendAsync(
+            MessageIds.Require(context), message.RecipientUserIds.Distinct().ToArray(), Trim(message.Title, 200), Trim(message.Body, 1000),
+            $"CourseManagement.Guardian{message.Kind}", message.RelatedEntityId, context.CancellationToken));
+    }
+
+    private static string Trim(string value, int max) => value.Length <= max ? value : value[..max];
+}
+
 public sealed class CourseManagementPaymentRecordedConsumer(ICourseManagementNotificationDispatcher dispatcher)
     : IConsumer<CourseManagementPaymentRecordedV1>
 {

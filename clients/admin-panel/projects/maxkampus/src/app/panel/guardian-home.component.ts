@@ -2,12 +2,13 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute } from '@angular/router';
 import {
-  GuardianAnnouncement, GuardianAssignment, GuardianAttendance, GuardianChild, GuardianConversation, GuardianLesson, MaxkampusApi
+  GuardianAnnouncement, GuardianAssignment, GuardianAttendance, GuardianChild, GuardianConversation, GuardianFinance, GuardianLesson, MaxkampusApi
 } from '../core/api';
 import { problemText } from '../core/problem';
 import { Seo } from '../core/seo';
 import { trDate } from '../core/text';
 import { GuardianMessagesComponent } from './guardian-messages.component';
+import { GuardianNotificationsComponent } from './guardian-notifications.component';
 import { PanelFrameComponent } from './panel-frame.component';
 
 const RELATIONSHIPS: Record<string, string> = {
@@ -55,8 +56,20 @@ export function lessonTimeText(startsAt: string, endsAt: string): string {
   return `${day}, ${time(startsAt)}–${time(endsAt)}`;
 }
 
-type Tab = 'children' | 'announcements' | 'messages';
-type ChildTab = 'lessons' | 'attendance' | 'assignments';
+/** "1.250,00 ₺" */
+export const moneyText = (value: number) => new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY' }).format(value);
+const METHODS: Record<string, string> = { Cash: 'Nakit', BankTransfer: 'Havale / EFT' };
+export const paymentMethodText = (value: string) => METHODS[value] ?? value;
+/** "Ödendi", or what is left of an installment. */
+export const installmentState = (item: { remainingAmount: number }) => item.remainingAmount <= 0 ? 'Ödendi' : `Kalan ${moneyText(item.remainingAmount)}`;
+/** "18 Aralık 2026" for a date without time (installment due date). */
+export const dueText = (value: string) => {
+  const [year, month, day] = value.split('-').map(Number);
+  return new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(year, month - 1, day));
+};
+
+type Tab = 'children' | 'announcements' | 'messages' | 'notifications';
+type ChildTab = 'lessons' | 'attendance' | 'assignments' | 'finance';
 
 /**
  * /veli: the guardian panel (veli planı Aşama 3–4, 18.12.2026). The children an institution linked to the account; for each,
@@ -65,7 +78,7 @@ type ChildTab = 'lessons' | 'attendance' | 'assignments';
 @Component({
   selector: 'mk-guardian-home',
   standalone: true,
-  imports: [PanelFrameComponent, GuardianMessagesComponent],
+  imports: [PanelFrameComponent, GuardianMessagesComponent, GuardianNotificationsComponent],
   template: `
     <mk-panel-frame>
       <div class="mk-wrap page">
@@ -88,6 +101,8 @@ type ChildTab = 'lessons' | 'attendance' | 'assignments';
               <button type="button" role="tab" [attr.aria-selected]="tab() === 'messages'" (click)="tab.set('messages')">
                 Mesajlar @if (unreadMessages()) { <span class="count" [attr.aria-label]="unreadMessages() + ' okunmamış yazışma'">{{ unreadMessages() }}</span> }</button>
             }
+            <button type="button" role="tab" [attr.aria-selected]="tab() === 'notifications'" (click)="tab.set('notifications')">
+              Bildirimler @if (unreadNotices()) { <span class="count" [attr.aria-label]="unreadNotices() + ' okunmamış bildirim'">{{ unreadNotices() }}</span> }</button>
           </div>
 
           @if (tab() === 'children') {
@@ -111,6 +126,9 @@ type ChildTab = 'lessons' | 'attendance' | 'assignments';
                   <button type="button" role="tab" [attr.aria-selected]="childTab() === 'lessons'" (click)="childTab.set('lessons')">Ders programı</button>
                   <button type="button" role="tab" [attr.aria-selected]="childTab() === 'attendance'" (click)="childTab.set('attendance')">Yoklama</button>
                   <button type="button" role="tab" [attr.aria-selected]="childTab() === 'assignments'" (click)="childTab.set('assignments')">Ödevler</button>
+                  @if (child.isPayer) {
+                    <button type="button" role="tab" [attr.aria-selected]="childTab() === 'finance'" (click)="childTab.set('finance')">Ödemeler</button>
+                  }
                 </div>
                 @if (childLoading()) { <p class="mk-status" role="status"><span class="ds-spinner" aria-hidden="true"></span> Yükleniyor</p> }
                 @else if (childError()) { <p class="ds-alert" role="alert">{{ childError() }}</p> }
@@ -151,12 +169,35 @@ type ChildTab = 'lessons' | 'attendance' | 'assignments';
                         } @empty { <li class="mk-muted">Ödev yok.</li> }
                       </ul>
                     }
+                    @case ('finance') {
+                      @if (finance(); as account) {
+                        <p class="summary">Kalan borç: {{ money(account.balance > 0 ? account.balance : 0) }}
+                          <span class="mk-muted">· Toplam {{ money(account.totalCharges) }}, ödenen {{ money(account.totalPayments) }}</span></p>
+                        @if (account.balance < 0) { <p class="mk-muted">Fazla ödeme: {{ money(-account.balance) }}</p> }
+                        <h3>Taksitler</h3>
+                        <ul class="rows">
+                          @for (item of account.installments; track item.id) {
+                            <li><div><strong>{{ item.label }}</strong><br><span class="mk-muted">Vade: {{ due(item.dueOn) }} · {{ money(item.amount) }}</span></div>
+                              <span class="badge" [class.ok]="item.remainingAmount <= 0">{{ installment(item) }}</span></li>
+                          } @empty { <li class="mk-muted">Taksit yok.</li> }
+                        </ul>
+                        <h3>Ödemeler</h3>
+                        <ul class="rows">
+                          @for (item of account.payments; track item.id) {
+                            <li><div><strong>{{ money(item.amount) }}</strong><br><span class="mk-muted">{{ date(item.receivedAt) }} · {{ method(item.method) }}</span></div></li>
+                          } @empty { <li class="mk-muted">Kayıtlı ödeme yok.</li> }
+                        </ul>
+                        <p class="mk-muted small-note">Bu bilgiler kurumun kayıtlarıdır. Bir yanlışlık görürseniz kurumunuza mesaj yazabilirsiniz.</p>
+                      } @else { <p class="mk-muted">Ödeme bilgisi yok.</p> }
+                    }
                   }
                 }
               </section>
             }
           } @else if (tab() === 'messages') {
-            <mk-guardian-messages [children]="children()" [conversations]="conversations() ?? []" (changed)="loadConversations()" />
+            <mk-guardian-messages [children]="children()" [conversations]="conversations() ?? []" [filesEnabled]="filesEnabled()" (changed)="loadConversations()" />
+          } @else if (tab() === 'notifications') {
+            <mk-guardian-notifications (unreadChanged)="unreadNotices.set($event)" />
           } @else {
             <ul class="rows announcements">
               @for (item of announcements() ?? []; track item.id) {
@@ -198,6 +239,8 @@ type ChildTab = 'lessons' | 'attendance' | 'assignments';
     .text { margin: 0; white-space: pre-line; }
     .note { margin: 0; }
     .summary { margin: 0 0 8px; font-weight: 600; }
+    h3 { margin: 16px 0 6px; font-size: 16px; }
+    .small-note { margin-top: 12px; font-size: 13px; }
     .badge { padding: 2px 10px; border-radius: 999px; background: var(--mk-soft); color: var(--mk-on-soft); font-size: 13px; white-space: nowrap; }
     .badge.ok { background: color-mix(in srgb, var(--ds-success, #2e7d32) 15%, transparent); color: var(--ds-success, #2e7d32); }
     .badge.bad { background: color-mix(in srgb, var(--ds-danger, #c62828) 15%, transparent); color: var(--ds-danger, #c62828); }
@@ -228,6 +271,14 @@ export class GuardianHomeComponent implements OnInit {
   /** null: messaging is switched off on the server, so there is no tab. */
   readonly conversations = signal<GuardianConversation[] | null>(null);
   readonly unreadMessages = computed(() => (this.conversations() ?? []).filter(item => item.unread).length);
+  /** Veli planı Aşama 6: notices in the panel, files in messages, and the payer's view of payments. */
+  readonly unreadNotices = signal(0);
+  readonly filesEnabled = signal(false);
+  readonly finance = signal<GuardianFinance | null>(null);
+  readonly money = moneyText;
+  readonly method = paymentMethodText;
+  readonly installment = installmentState;
+  readonly due = dueText;
   private readonly route = inject(ActivatedRoute);
   readonly summary = computed(() => attendanceSummary(this.attendance()));
   readonly relation = relationshipText;
@@ -245,9 +296,13 @@ export class GuardianHomeComponent implements OnInit {
       const first = childrenByInstitution(children)[0]?.children[0];
       if (first) void this.select(first);
       void this.loadAnnouncements();
+      void this.loadNoticeCount();
+      void this.api.courseFeatures().then(features => this.filesEnabled.set(!!features.messageAttachments)).catch(() => undefined);
       await this.loadConversations();
-      // The "yeni mesajınız var" e-mail links to /veli?sekme=mesajlar.
-      if (this.route.snapshot.queryParamMap.get('sekme') === 'mesajlar' && this.conversations() !== null) this.tab.set('messages');
+      // The "yeni mesajınız var" e-mail links to /veli?sekme=mesajlar; notice e-mails to ?sekme=bildirimler.
+      const wanted = this.route.snapshot.queryParamMap.get('sekme');
+      if (wanted === 'mesajlar' && this.conversations() !== null) this.tab.set('messages');
+      if (wanted === 'bildirimler') this.tab.set('notifications');
     } catch (error) { this.error.set(problemText(error, 'Liste yüklenemedi. Sayfayı yenileyin.')); }
     finally { this.loading.set(false); }
   }
@@ -257,12 +312,15 @@ export class GuardianHomeComponent implements OnInit {
     this.childLoading.set(true);
     this.childError.set('');
     try {
-      const [lessons, attendance, assignments] = await Promise.all([
-        this.api.guardianLessons(child.studentId), this.api.guardianAttendance(child.studentId), this.api.guardianAssignments(child.studentId)]);
+      if (!child.isPayer && this.childTab() === 'finance') this.childTab.set('lessons');
+      const [lessons, attendance, assignments, finance] = await Promise.all([
+        this.api.guardianLessons(child.studentId), this.api.guardianAttendance(child.studentId), this.api.guardianAssignments(child.studentId),
+        child.isPayer ? this.api.guardianFinance(child.studentId).catch(() => null) : Promise.resolve(null)]);
       if (this.selected()?.studentId !== child.studentId) return;
       this.lessons.set(lessons);
       this.attendance.set(attendance);
       this.assignments.set(assignments);
+      this.finance.set(finance);
     } catch (error) {
       if (this.selected()?.studentId === child.studentId) this.childError.set(problemText(error, 'Bilgiler yüklenemedi. Sayfayı yenileyin.'));
     } finally {
@@ -284,6 +342,10 @@ export class GuardianHomeComponent implements OnInit {
   async loadConversations(): Promise<void> {
     try { this.conversations.set(await this.api.guardianConversations()); }
     catch (error) { if (!(error instanceof HttpErrorResponse && error.status === 404) && this.conversations() === null) this.conversations.set([]); }
+  }
+
+  private async loadNoticeCount(): Promise<void> {
+    try { this.unreadNotices.set((await this.api.courseNotices(1)).unread); } catch { /* the tab still opens and shows the error */ }
   }
 
   private async loadAnnouncements(): Promise<void> {

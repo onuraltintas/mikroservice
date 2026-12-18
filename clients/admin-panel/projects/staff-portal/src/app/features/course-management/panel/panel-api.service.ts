@@ -44,7 +44,8 @@ export interface PanelStudentFilter {
   q?: string; courseId?: string; groupId?: string; teacherId?: string; status?: 'active' | 'archived' | 'trial' | 'all';
   overdue?: boolean | null; sort?: 'name' | '-name' | 'created' | '-created'; skip?: number; take?: number;
 }
-export interface PanelFeatures { studentPortal: boolean; assignmentAttachments: boolean; announcements: boolean; guardianPortal: boolean; messaging: boolean; }
+export interface PanelFeatures { studentPortal: boolean; assignmentAttachments: boolean; announcements: boolean; guardianPortal: boolean; messaging: boolean;
+  messageAttachments?: boolean; }
 /** Veli planı Aşama 5 (18.12.2026): conversations with guardians. */
 export type ConversationKind = 'TeacherGuardian' | 'InstitutionGuardian';
 export interface PanelConversation {
@@ -52,7 +53,9 @@ export interface PanelConversation {
   guardianName: string; teacherUserId: string | null; teacherName: string | null; lastMessageAt: string; messageCount: number; unread: boolean;
   reviewOnly: boolean; lastReviewedAt: string | null;
 }
-export interface PanelMessage { id: string; side: 'Staff' | 'Guardian'; senderName: string; mine: boolean; body: string; sentAt: string; }
+export interface PanelMessageAttachment { id: string; fileName: string; contentType: string; sizeBytes: number; }
+export interface PanelMessage { id: string; side: 'Staff' | 'Guardian'; senderName: string; mine: boolean; body: string; sentAt: string;
+  attachment?: PanelMessageAttachment | null; }
 export interface PanelConversationReview { accessedAt: string; viewerName: string; reason: string | null; }
 export interface PanelConversationDetail {
   conversation: PanelConversation; messages: PanelMessage[]; reviews: PanelConversationReview[]; otherSideReadAt: string | null; canWrite: boolean;
@@ -114,6 +117,13 @@ export interface PanelPdfDocument {
   scope?: string | null;
   fileName?: string | null;
   sections: PanelPdfSection[];
+}
+
+/** The type the server expects for the file's extension; some systems leave File.type empty or non-standard. */
+export function uploadContentType(file: Pick<File, 'name' | 'type'>): string {
+  const extension = file.name.split('.').pop()?.toLowerCase();
+  return extension === 'pdf' ? 'application/pdf' : extension === 'png' ? 'image/png'
+    : extension === 'jpg' || extension === 'jpeg' ? 'image/jpeg' : file.type || 'application/octet-stream';
 }
 
 export function saveBlob(blob: Blob, fileName: string): void {
@@ -271,6 +281,15 @@ export class CoursePanelApi {
   sendMessage(id: string, conversationId: string, body: string) {
     return firstValueFrom(this.http.post<PanelConversationDetail>(`${this.ws(id)}/conversations/${conversationId}/messages`,
       { id: crypto.randomUUID(), body }));
+  }
+  /** A PDF or picture as its own message (veli planı Aşama 6); the server scans it before it is kept. */
+  sendMessageFile(id: string, conversationId: string, file: File) {
+    return firstValueFrom(this.http.post<PanelConversationDetail>(`${this.ws(id)}/conversations/${conversationId}/files`, file, {
+      params: { id: crypto.randomUUID(), fileName: file.name }, headers: { 'Content-Type': uploadContentType(file) }
+    }));
+  }
+  messageFile(id: string, conversationId: string, attachmentId: string): Promise<Blob> {
+    return firstValueFrom(this.http.get(`${this.ws(id)}/conversations/${conversationId}/files/${attachmentId}`, { responseType: 'blob' }));
   }
   reviewConversation(id: string, conversationId: string, reason: string) {
     return firstValueFrom(this.http.post<PanelConversationDetail>(`${this.ws(id)}/conversations/${conversationId}/review`, { reason }));

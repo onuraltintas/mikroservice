@@ -23,6 +23,11 @@ export interface SpeedReadingNotificationPreference {
   preferredTime?: string;
 }
 
+/** Veli planı Aşama 6: one maxkampüs notification category and where it arrives (panel, e-mail, phone). */
+export interface CourseNotificationPreference {
+  category: string; label: string; audience: string[]; inApp: boolean; email: boolean; pushAvailable: boolean; push: boolean;
+}
+
 @Injectable({ providedIn: 'root' })
 export class StaffNotificationsService {
   private readonly http = inject(HttpClient);
@@ -64,6 +69,18 @@ export class StaffNotificationsService {
 
   saveSpeedReadingPreferences(preferences: SpeedReadingNotificationPreference[]): Observable<unknown> {
     return this.http.put(`${this.speedReadingUrl}/preferences`, preferences);
+  }
+
+  /** The staff's own categories only: guardian-only kinds are left out. */
+  getCoursePreferences(): Observable<CourseNotificationPreference[]> {
+    return this.http.get<{ data: CourseNotificationPreference[] }>(`${this.courseManagementUrl}/preferences`)
+      .pipe(map(answer => answer.data.filter(item => item.audience.includes('Staff'))));
+  }
+
+  saveCoursePreferences(preferences: CourseNotificationPreference[]): Observable<unknown> {
+    return this.http.put(`${this.courseManagementUrl}/preferences`, {
+      preferences: preferences.map(item => ({ category: item.category, inApp: item.inApp, email: item.email, push: item.push }))
+    });
   }
 
   private urlFor(product: StaffProduct): string {

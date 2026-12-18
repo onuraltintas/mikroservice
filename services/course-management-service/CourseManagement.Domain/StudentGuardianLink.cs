@@ -39,5 +39,17 @@ public sealed class StudentGuardianLink
         IsActive = true;
     }
 
-    public void Deactivate() => IsActive = false;
+    /// <summary>
+    /// The institution marked this guardian as the one who pays (veli planı Aşama 6, user decision 18.12.2026): only such a
+    /// guardian sees the child's installments and payments in the guardian panel.
+    /// </summary>
+    public bool IsPayer { get; private set; }
+
+    public void SetPayer(bool isPayer) => IsPayer = isPayer;
+
+    public void Deactivate()
+    {
+        IsActive = false;
+        IsPayer = false;
+    }
 }
