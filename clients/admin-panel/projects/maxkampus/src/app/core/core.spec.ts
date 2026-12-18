@@ -9,7 +9,9 @@ import { isInternalLink, textBlocks } from './text';
 import { needsPlan } from '../panel/panel-gate.component';
 import { planEndingSoon } from '../panel/panel-frame.component';
 import { trMoney } from './text';
-import { passwordLooksValid, phoneLooksValid } from '../account/register.component';
+import { isInvitedKind, passwordLooksValid, phoneLooksValid } from '../account/register.component';
+import { guardianAcceptProblem } from '../account/guardian-invite.component';
+import { childrenByInstitution, relationshipText } from '../panel/guardian-home.component';
 
 const post = (url: string) => new HttpRequest('POST', url, {});
 
@@ -68,7 +70,42 @@ describe('maxkampus.com core rules', () => {
     expect(session.accessToken()).not.toBe('');
     session.apply({ accessToken: token({ sub: 'u2', exp, 'http://schemas.microsoft.com/ws/2008/06/identity/claims/role': ['CourseTeacher'] }) });
     expect(session.role()).toBe('teacher');
+    // Guardians (18.12.2026): their own page, unless they also teach.
+    session.apply({ accessToken: token({ sub: 'u3', exp, 'http://schemas.microsoft.com/ws/2008/06/identity/claims/role': ['CourseGuardian'] }) });
+    expect(session.role()).toBe('guardian');
+    session.apply({ accessToken: token({ sub: 'u4', exp, 'http://schemas.microsoft.com/ws/2008/06/identity/claims/role': ['CourseGuardian', 'CourseTeacher'] }) });
+    expect(session.role()).toBe('teacher');
     expect(session.apply({ requiresMfa: true, mfaChallengeToken: 'c' })).toBe(false);
+  });
+});
+
+describe('guardian accounts (veli planı Aşama 3, 18.12.2026)', () => {
+  const child = (studentName: string, workspaceName: string, workspaceId = workspaceName) =>
+    ({ studentId: studentName, studentName, workspaceId, workspaceName, relationship: 'Mother' });
+
+  it('lists children by institution, both in Turkish order', () => {
+    expect(childrenByInstitution([child('Zeynep', 'Çınar Kurs'), child('Can', 'Ankara Etüt'), child('Ömer', 'Çınar Kurs'), child('Ali', 'Çınar Kurs')]))
+      .toEqual([
+        { workspaceName: 'Ankara Etüt', children: [child('Can', 'Ankara Etüt')] },
+        { workspaceName: 'Çınar Kurs', children: [child('Ali', 'Çınar Kurs'), child('Ömer', 'Çınar Kurs'), child('Zeynep', 'Çınar Kurs')] }
+      ]);
+    expect(childrenByInstitution([])).toEqual([]);
+    expect(relationshipText('Father')).toBe('Baba');
+    expect(relationshipText('Unknown')).toBe('Veli');
+  });
+
+  it('explains why an invitation could not be accepted', () => {
+    const problem = (code: string) => new HttpErrorResponse({ status: 409, error: { code } });
+    expect(guardianAcceptProblem(problem('Invitation.OtherEmail'))).toContain('başka bir e-posta');
+    expect(guardianAcceptProblem(problem('Invitation.NotAvailable'))).toContain('artık geçerli değil');
+    expect(guardianAcceptProblem(problem('Guardian.AlreadyLinked'))).toContain('başka bir hesap');
+  });
+
+  it('treats a guardian invitation like a teacher invitation: no workspace, no plan', () => {
+    expect(isInvitedKind('guardian')).toBe(true);
+    expect(isInvitedKind('invited')).toBe(true);
+    expect(isInvitedKind('institution')).toBe(false);
+    expect(isInvitedKind(null)).toBe(false);
   });
 });
 

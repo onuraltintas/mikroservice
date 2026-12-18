@@ -34,14 +34,18 @@ public static class CourseManagementRegistration
     public const string TeacherKind = "teacher";
     /// <summary>A teacher who came with an institution's e-mail invitation: no workspace of their own.</summary>
     public const string InvitedKind = "invited";
+    /// <summary>A guardian who came with an institution's guardian invitation (18.12.2026): no workspace of their own.</summary>
+    public const string GuardianKind = "guardian";
     public const string OwnerRole = "CourseInstitutionOwner";
     public const string TeacherRole = "CourseTeacher";
+    public const string GuardianRole = "CourseGuardian";
     public const int WorkspaceNameLength = 200;
 
     public static string? RoleFor(string? kind) => kind switch
     {
         InstitutionKind => OwnerRole,
         TeacherKind or InvitedKind => TeacherRole,
+        GuardianKind => GuardianRole,
         _ => null
     };
 
@@ -71,7 +75,7 @@ public static class CourseManagementRegistration
     public static string? WorkspaceName(string kind, string? given, string firstName, string lastName)
     {
         var name = given?.Trim();
-        if (string.IsNullOrEmpty(name) && kind is TeacherKind or InvitedKind) name = $"{firstName.Trim()} {lastName.Trim()}".Trim();
+        if (string.IsNullOrEmpty(name) && kind is TeacherKind or InvitedKind or GuardianKind) name = $"{firstName.Trim()} {lastName.Trim()}".Trim();
         return string.IsNullOrEmpty(name) || name.Length > WorkspaceNameLength ? null : name;
     }
 

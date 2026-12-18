@@ -44,7 +44,7 @@ export interface PanelStudentFilter {
   q?: string; courseId?: string; groupId?: string; teacherId?: string; status?: 'active' | 'archived' | 'trial' | 'all';
   overdue?: boolean | null; sort?: 'name' | '-name' | 'created' | '-created'; skip?: number; take?: number;
 }
-export interface PanelFeatures { studentPortal: boolean; assignmentAttachments: boolean; }
+export interface PanelFeatures { studentPortal: boolean; assignmentAttachments: boolean; guardianPortal: boolean; }
 export type CompletionMark = 0 | 1 | 2 | 3;
 export interface PanelCompletion { studentId: string; studentName: string; completion: 'NotMarked' | 'Done' | 'Partial' | 'NotDone'; note: string | null; markedAt: string | null; }
 export interface PanelEmailRule { kind: string; kindValue: number; enabled: boolean; audience: number; note: string | null; }

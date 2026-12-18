@@ -32,12 +32,16 @@ export interface MyBilling {
 export interface RegistrationOutcome { userId: string; verificationEmail: 'sent' | 'notRequired'; }
 export interface GooglePending { requiresLegalAcceptance: boolean; registrationToken: string; registrationExpiresAt: string; }
 export interface TeacherInvitationInfo { workspaceName: string; email: string; status: 'Pending' | 'Accepted' | 'Cancelled' | 'Expired'; expiresAt: string; }
+/** A guardian's account invitation (18.12.2026): same shape as a teacher's. */
+export type GuardianInvitationInfo = TeacherInvitationInfo;
+export interface GuardianChild { studentId: string; studentName: string; workspaceId: string; workspaceName: string; relationship: string; }
+export type RegistrationKindValue = 'institution' | 'teacher' | 'invited' | 'guardian';
 export interface RegisterRequest {
-  kind: 'institution' | 'teacher' | 'invited'; email: string; password: string; firstName: string; lastName: string; phone: string;
+  kind: RegistrationKindValue; email: string; password: string; firstName: string; lastName: string; phone: string;
   workspaceName: string | null; legalAcceptances: LegalAcceptance[]; mfaCode?: string | null;
 }
 export interface GoogleCompleteRequest {
-  registrationToken: string; kind: 'institution' | 'teacher' | 'invited'; phone: string; workspaceName: string | null; legalAcceptances: LegalAcceptance[];
+  registrationToken: string; kind: RegistrationKindValue; phone: string; workspaceName: string | null; legalAcceptances: LegalAcceptance[];
 }
 
 const SITE = `${environment.apiUrl}/site/sites/maxkampus`;
@@ -108,4 +112,16 @@ export class MaxkampusApi {
     return firstValueFrom(this.http.post<{ workspaceId: string }>(
       `${environment.apiUrl}/course-management/v1/me/teacher-invitations/${encodeURIComponent(code)}/accept`, { displayName }));
   }
+
+  // ---- Guardian accounts (Course Management, 18.12.2026) ----
+  guardianInvitation(code: string) {
+    return firstValueFrom(this.http.get<GuardianInvitationInfo>(`${environment.apiUrl}/course-management/public/guardian-invitations/${encodeURIComponent(code)}`));
+  }
+  acceptGuardianInvitation(code: string) {
+    return firstValueFrom(this.http.post<{ workspaceId: string }>(
+      `${environment.apiUrl}/course-management/v1/me/guardian-invitations/${encodeURIComponent(code)}/accept`, {}));
+  }
+  /** Adds the guardian role to the account, so its next session opens the guardian page. */
+  joinAsGuardian() { return firstValueFrom(this.http.post<void>(`${CM}/join`, { role: 'Guardian' })); }
+  guardianChildren() { return firstValueFrom(this.http.get<GuardianChild[]>(`${environment.apiUrl}/course-management/v1/me/guardian/children`)); }
 }

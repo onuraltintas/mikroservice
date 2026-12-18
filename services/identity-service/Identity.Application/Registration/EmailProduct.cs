@@ -30,7 +30,8 @@ public static class EmailProduct
         Identity.Domain.Enums.UserRole.InstitutionOwner.ToString(),
         // maxkampüs (maxkampus.com): its links follow the product, not the role.
         "CourseInstitutionOwner",
-        "CourseTeacher"
+        "CourseTeacher",
+        "CourseGuardian"
     ];
 
     /// <summary>

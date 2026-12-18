@@ -74,7 +74,8 @@ public class RefreshTokenCommandHandler : IRequestHandler<RefreshTokenCommand, R
                 && user.GetRolesForProductScope(Identity.Domain.Enums.PlatformProduct.CourseManagement).Any(userRole =>
                     userRole.Role is not null
                     && !userRole.Role.IsDeleted
-                    && string.Equals(userRole.Role.Name, "CourseStudent", StringComparison.OrdinalIgnoreCase))))
+                    && (string.Equals(userRole.Role.Name, "CourseStudent", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(userRole.Role.Name, "CourseGuardian", StringComparison.OrdinalIgnoreCase)))))
         {
             return Result.Failure<RefreshTokenResponse>(new Error(
                 "Auth.ProductAccessDenied",

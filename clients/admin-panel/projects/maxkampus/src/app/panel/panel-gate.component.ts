@@ -44,8 +44,12 @@ export class PanelGateComponent implements OnInit {
 
   async ngOnInit(): Promise<void> {
     this.seo.set({ title: 'Panel', path: '/panel', noindex: true });
+    const guardianInvite = this.signup.guardianInvite();
+    if (guardianInvite) { await this.router.navigateByUrl(`/veli-davet/${guardianInvite}`); return; }
     const invite = this.signup.invite();
     if (invite) { await this.router.navigateByUrl(`/davet/${invite}`); return; }
+    // A guardian who works at no institution has no panel: their children's page (18.12.2026).
+    if (this.session.role() === 'guardian') { await this.router.navigateByUrl('/veli'); return; }
     if (this.session.role() === 'owner') {
       const billing = await this.api.myBilling().catch(() => null);
       if (needsPlan(billing)) { await this.router.navigateByUrl('/plan'); return; }

@@ -215,6 +215,8 @@ api.MapGet("/me/workspaces", async (ClaimsPrincipal user, ICourseManagementStore
 app.MapWorkspaceEndpoints(api);
 // Teachers invited by e-mail address (maxkampus.com/davet).
 api.MapTeacherInvitationEndpoints(app);
+// Guardian accounts: the owner invites, the guardian accepts at maxkampus.com/veli-davet (18.12.2026).
+api.MapGuardianAccountEndpoints(app);
 api.MapLegacyInstitutionImportEndpoints();
 api.MapLearningEndpoints();
 api.MapSetupEndpoints();
@@ -226,7 +228,7 @@ api.MapAssignmentEndpoints();
 api.MapPdfDocumentEndpoints();
 // Which switched features are on, so the panel hides what this deployment has closed (21.11.2026).
 api.MapGet("/features", () =>
-    Results.Ok(new { features.StudentPortal, features.AssignmentAttachments }));
+    Results.Ok(new { features.StudentPortal, features.AssignmentAttachments, features.GuardianPortal }));
 api.MapCourseEmailEndpoints(app);
 app.MapSupportAccessEndpoints(api);
 app.MapSupportChangeEndpoints();

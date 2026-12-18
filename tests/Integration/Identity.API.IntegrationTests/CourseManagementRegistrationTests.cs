@@ -80,6 +80,20 @@ public sealed class CourseManagementRegistrationTests
     }
 
     [Fact]
+    public async Task An_invited_guardian_gets_the_guardian_role_and_no_workspace()
+    {
+        await using var db = Db();
+        var setup = Setup(db, created: User.Create(Guid.NewGuid(), "test-veli@example.test", "TEST", "Veli"));
+        var result = await setup.Handler.Handle(new RegisterCourseManagementCommand("guardian", "test-veli@example.test", Password,
+            "TEST", "Veli", "05321234567", null), CancellationToken.None);
+        Assert.True(result.IsSuccess, result.IsFailure ? result.Error.Code : null);
+        Assert.Empty(setup.Publisher.Messages.OfType<CourseManagementWorkspaceRequestedV1>());
+        Assert.Equal("CourseGuardian", Assert.Single(setup.Publisher.Messages.OfType<UserRegisteredEvent>()).Role);
+        Assert.Equal("CourseGuardian", CourseManagementRegistration.RoleFor("guardian"));
+        Assert.False(CourseManagementRegistration.OpensWorkspace("guardian"));
+    }
+
+    [Fact]
     public async Task A_weak_password_opens_no_new_account()
     {
         await using var db = Db();

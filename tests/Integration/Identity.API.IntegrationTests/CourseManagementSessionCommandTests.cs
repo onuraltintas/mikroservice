@@ -34,6 +34,23 @@ public sealed class CourseManagementSessionCommandTests
     }
 
     [Fact]
+    public async Task GuardianWithCourseAccess_ShouldReceiveCourseSession()
+    {
+        var user = CreateUser("CourseGuardian", PlatformProduct.CourseManagement);
+        user.GrantProductAccess(PlatformProduct.CourseManagement, UserProductAccessSource.SelfRegistration, null, DateTimeOffset.UtcNow);
+        var issuer = new CapturingSessionIssuer();
+        var handler = new OpenCourseManagementSessionCommandHandler(
+            CreateRepository(user), issuer, CreateConfiguration("Enabled"), NullLogger<OpenCourseManagementSessionCommandHandler>.Instance);
+
+        var result = await handler.Handle(
+            new OpenCourseManagementSessionCommand(user.Id, "127.0.0.1", DateTimeOffset.UtcNow),
+            CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(PlatformProduct.CourseManagement, issuer.Product);
+    }
+
+    [Fact]
     public async Task UserWithoutCourseRole_ShouldNotReceiveCourseSession()
     {
         var user = User.Create(Guid.NewGuid(), "unjoined@example.test");

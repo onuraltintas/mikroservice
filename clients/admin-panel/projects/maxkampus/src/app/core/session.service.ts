@@ -26,7 +26,7 @@ interface Claims {
   'http://schemas.microsoft.com/ws/2008/06/identity/claims/role'?: string | string[];
 }
 
-export type MaxkampusRole = 'owner' | 'teacher' | 'other';
+export type MaxkampusRole = 'owner' | 'teacher' | 'guardian' | 'other';
 
 /**
  * The maxkampus.com session. The access token lives in memory only; the refresh token is Identity's host-only cookie of
@@ -60,6 +60,8 @@ export class MaxkampusSession {
     const roles = this.roles();
     if (roles.includes('CourseInstitutionOwner')) return 'owner';
     if (roles.includes('CourseTeacher')) return 'teacher';
+    // A guardian (18.12.2026) who works at no institution: the guardian page instead of the panel.
+    if (roles.includes('CourseGuardian')) return 'guardian';
     return 'other';
   });
 

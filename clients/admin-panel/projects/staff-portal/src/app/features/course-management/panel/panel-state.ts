@@ -55,7 +55,7 @@ export class CoursePanelState {
   readonly setup = signal<PanelSetup | null>(null);
   readonly myUserId = signal<string>('');
   /** Switched features; both off until the server says otherwise, so a closed feature never shows a dead button. */
-  readonly features = signal<PanelFeatures>({ studentPortal: false, assignmentAttachments: false });
+  readonly features = signal<PanelFeatures>({ studentPortal: false, assignmentAttachments: false, guardianPortal: false });
   readonly site = signal<PanelSite>('eduivme');
   /** Product name for texts shown inside the panel. */
   readonly brand = computed(() => this.site() === 'maxkampus' ? 'maxkampüs' : 'eduivme');
@@ -131,7 +131,8 @@ export class CoursePanelState {
   private async loadFeatures(): Promise<void> {
     try {
       const features = await this.api.features();
-      this.features.set({ studentPortal: features?.studentPortal === true, assignmentAttachments: features?.assignmentAttachments === true });
+      this.features.set({ studentPortal: features?.studentPortal === true, assignmentAttachments: features?.assignmentAttachments === true,
+        guardianPortal: features?.guardianPortal === true });
     } catch { /* Older server: keep both off. */ }
   }
 

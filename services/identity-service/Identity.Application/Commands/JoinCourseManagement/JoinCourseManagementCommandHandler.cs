@@ -18,6 +18,8 @@ public sealed class JoinCourseManagementCommandHandler(
             "Teacher" => "CourseTeacher",
             "InstitutionOwner" => "CourseInstitutionOwner",
             "Student" => "CourseStudent",
+            // A guardian linked by an institution's invitation (18.12.2026); the link itself lives in Kurs Yönetimi.
+            "Guardian" => "CourseGuardian",
             _ => null
         };
         if (roleName is null) return Result.Failure(new Error("CourseJoin.InvalidRole", "Geçersiz kurs katılım türü."));

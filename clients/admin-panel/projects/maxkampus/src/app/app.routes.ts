@@ -37,6 +37,8 @@ export const routes: Routes = [
   { path: 'sifre-yenile', loadComponent: () => import('./account/recovery.component').then(m => m.ResetComponent) },
   { path: 'eposta-dogrula', loadComponent: () => import('./account/recovery.component').then(m => m.VerifyEmailComponent) },
   { path: 'davet/:kod', loadComponent: () => import('./account/invite.component').then(m => m.InviteComponent) },
+  { path: 'veli-davet/:kod', loadComponent: () => import('./account/guardian-invite.component').then(m => m.GuardianInviteComponent) },
+  { path: 'veli', canActivate: [signedIn], loadComponent: () => import('./panel/guardian-home.component').then(m => m.GuardianHomeComponent) },
   { path: 'panel', canActivate: [signedIn], loadComponent: () => import('./panel/panel-gate.component').then(m => m.PanelGateComponent) },
   { path: 'plan', canActivate: [signedIn], loadComponent: () => import('./panel/panel-gate.component').then(m => m.PlanComponent) },
   {

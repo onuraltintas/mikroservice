@@ -362,13 +362,29 @@ public static class LearningEndpoints
             var userId = UserId(user);
             if (!await CanManageStudent(db, workspaceId, studentId, userId, ct)) return Results.NotFound();
             var contactVisible = await ContactVisibleAsync(db, workspaceId, studentId, userId, ct);
-            return Results.Ok(await db.StudentGuardianLinks.AsNoTracking()
+            var rows = await db.StudentGuardianLinks.AsNoTracking()
                 .Join(db.Guardians.AsNoTracking(), link => link.GuardianContactId, guardian => guardian.Id, (link, guardian) => new { link, guardian })
                 .Where(item => item.link.WorkspaceId == workspaceId && item.link.StudentId == studentId && item.link.IsActive)
                 .OrderBy(item => item.guardian.DisplayName)
-                .Select(item => new { item.guardian.Id, item.guardian.DisplayName,
+                .ToListAsync(ct);
+            // Guardian accounts (18.12.2026): whether the guardian has an account, or an invitation waiting.
+            var guardianIds = rows.Select(item => item.guardian.Id).ToArray();
+            var pending = await db.GuardianInvitations.AsNoTracking().Where(item => item.WorkspaceId == workspaceId
+                    && item.Status == InvitationStatus.Pending && Enumerable.Contains(guardianIds, item.GuardianContactId))
+                .ToDictionaryAsync(item => item.GuardianContactId, ct);
+            var now = DateTimeOffset.UtcNow;
+            return Results.Ok(rows.Select(item =>
+            {
+                pending.TryGetValue(item.guardian.Id, out var invitation);
+                return new
+                {
+                    item.guardian.Id, item.guardian.DisplayName,
                     Email = contactVisible ? item.guardian.Email : null, PhoneNumber = contactVisible ? item.guardian.PhoneNumber : null,
-                    relationship = item.link.Relationship.ToString() }).ToListAsync(ct));
+                    relationship = item.link.Relationship.ToString(),
+                    account = GuardianAccountEndpoints.AccountState(item.guardian, invitation, now),
+                    invitationExpiresAt = invitation?.ExpiresAt
+                };
+            }));
         });
 
         api.MapPost("/workspaces/{workspaceId:guid}/students/{studentId:guid}/guardians", async (Guid workspaceId, Guid studentId, LinkGuardianRequest request, ClaimsPrincipal user, CourseManagementDbContext db, CancellationToken ct) =>
