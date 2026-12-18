@@ -15,7 +15,7 @@ import { ThemeMenuComponent } from '../core/theme-menu.component';
       <a routerLink="/panel" class="brand" aria-label="maxkampüs paneli"><mk-brand-mark [size]="30" /><strong>maxkampüs</strong></a>
       <nav aria-label="Hesap">
         @if (session.role() !== 'guardian') { <a routerLink="/panel" routerLinkActive="on" [routerLinkActiveOptions]="{ exact: true }" ariaCurrentWhenActive="page">Panel</a> }
-        @if (session.roles().includes('CourseGuardian')) { <a routerLink="/veli" routerLinkActive="on" ariaCurrentWhenActive="page">Çocuklarım</a> }
+        @if (session.roles().includes('CourseGuardian')) { <a routerLink="/veli" routerLinkActive="on" ariaCurrentWhenActive="page">Veli paneli</a> }
         @if (session.role() === 'owner') { <a routerLink="/plan" routerLinkActive="on" ariaCurrentWhenActive="page">Planım ve ödemeler</a> }
         <a routerLink="/iletisim">Destek</a>
         <button type="button" (click)="signOut()">Çıkış yap</button>

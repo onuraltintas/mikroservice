@@ -1047,6 +1047,7 @@ jobs:
           grep -q '20261218084904_V1CourseAnnouncements' artifacts/course-management/course-management-idempotent.sql
           grep -q '20261218095749_V1RecipientReview' artifacts/course-management/course-management-idempotent.sql
           grep -q '20261218102230_V1GuardianAccounts' artifacts/course-management/course-management-idempotent.sql
+          grep -q '20261218104540_V1GuardianAnnouncementReads' artifacts/course-management/course-management-idempotent.sql
 
       - name: Upload Course Management migration SQL for review
         uses: actions/upload-artifact@v4

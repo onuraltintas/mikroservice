@@ -1,12 +1,16 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
-import { GuardianChild, MaxkampusApi } from '../core/api';
+import { HttpErrorResponse } from '@angular/common/http';
+import { GuardianAnnouncement, GuardianAssignment, GuardianAttendance, GuardianChild, GuardianLesson, MaxkampusApi } from '../core/api';
 import { problemText } from '../core/problem';
 import { Seo } from '../core/seo';
+import { trDate } from '../core/text';
 import { PanelFrameComponent } from './panel-frame.component';
 
 const RELATIONSHIPS: Record<string, string> = {
   Parent: 'Veli', Mother: 'Anne', Father: 'Baba', LegalGuardian: 'Yasal vasi', Other: 'Yakını'
 };
+const ATTENDANCE: Record<string, string> = { Present: 'Geldi', Late: 'Geç geldi', Absent: 'Gelmedi', Excused: 'İzinli' };
+const COMPLETION: Record<string, string> = { Done: 'Yaptı', Partial: 'Eksik yaptı', NotDone: 'Yapmadı', NotMarked: 'İşaretlenmedi' };
 
 /** The children grouped by institution, institutions and children in Turkish alphabetical order. */
 export function childrenByInstitution(children: GuardianChild[]): { workspaceName: string; children: GuardianChild[] }[] {
@@ -23,10 +27,36 @@ export function childrenByInstitution(children: GuardianChild[]): { workspaceNam
 }
 
 export const relationshipText = (value: string) => RELATIONSHIPS[value] ?? 'Veli';
+export const attendanceText = (value: string) => ATTENDANCE[value] ?? value;
+export const completionText = (value: string) => COMPLETION[value] ?? value;
+
+/** "Geldi 10 · Geç geldi 1 · Gelmedi 2": only the kinds that happened, in a fixed order. */
+export function attendanceSummary(records: Pick<GuardianAttendance, 'status'>[]): string {
+  return Object.keys(ATTENDANCE)
+    .map(status => ({ status, count: records.filter(record => record.status === status).length }))
+    .filter(item => item.count > 0)
+    .map(item => `${ATTENDANCE[item.status]} ${item.count}`)
+    .join(' · ');
+}
+
+/** A score in Turkish style (72,5); null when not graded. */
+export const scoreText = (score: number | null) =>
+  score === null || score === undefined ? null : new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 2 }).format(score);
+
+/** "19 Aralık Cuma, 14:00–15:00" in Turkey's time. */
+export function lessonTimeText(startsAt: string, endsAt: string): string {
+  const zone = { timeZone: 'Europe/Istanbul' } as const;
+  const day = new Intl.DateTimeFormat('tr-TR', { ...zone, day: 'numeric', month: 'long', weekday: 'long' }).format(new Date(startsAt));
+  const time = (value: string) => new Intl.DateTimeFormat('tr-TR', { ...zone, hour: '2-digit', minute: '2-digit' }).format(new Date(value));
+  return `${day}, ${time(startsAt)}–${time(endsAt)}`;
+}
+
+type Tab = 'children' | 'announcements';
+type ChildTab = 'lessons' | 'attendance' | 'assignments';
 
 /**
- * /veli (veli planı Aşama 3, 18.12.2026): the children an institution linked to the guardian's account.
- * The schedule, attendance, homework and announcements come with the guardian panel (Aşama 4).
+ * /veli: the guardian panel (veli planı Aşama 3–4, 18.12.2026). The children an institution linked to the account; for each,
+ * the coming lessons, attendance and homework with the teacher's mark, score and feedback; and the institution's announcements.
  */
 @Component({
   selector: 'mk-guardian-home',
@@ -36,53 +66,206 @@ export const relationshipText = (value: string) => RELATIONSHIPS[value] ?? 'Veli
     <mk-panel-frame>
       <div class="mk-wrap page">
         <header class="head">
-          <h1>Çocuklarım</h1>
-          <p class="mk-muted">Kurumların hesabınıza bağladığı öğrenciler burada. Ders programı, yoklama ve ödevler yakında bu sayfada olacak;
-            o zamana kadar kurumunuzun e-postaları gelmeye devam eder.</p>
+          <h1>Veli paneli</h1>
+          <p class="mk-muted">Kurumların hesabınıza bağladığı öğrenciler burada. Kurumunuzun e-postaları da gelmeye devam eder.</p>
         </header>
         @if (loading()) { <p class="mk-status" role="status"><span class="ds-spinner" aria-hidden="true"></span> Yükleniyor</p> }
         @else if (error()) { <p class="ds-alert" role="alert">{{ error() }}</p> }
-        @else {
-          @for (group of groups(); track group.workspaceName) {
-            <section class="group" [attr.aria-label]="group.workspaceName">
-              <h2>{{ group.workspaceName }}</h2>
-              <ul>
-                @for (child of group.children; track child.studentId) {
-                  <li><strong>{{ child.studentName }}</strong><span class="mk-muted">{{ relation(child.relationship) }}</span></li>
+        @else if (!children().length) {
+          <p class="empty">Hesabınıza bağlı öğrenci yok. Kurum bağlantıyı kaldırmış olabilir; kurumunuzla iletişime geçin.</p>
+        } @else {
+          <div class="tabs" role="tablist" aria-label="Veli paneli">
+            <button type="button" role="tab" [attr.aria-selected]="tab() === 'children'" (click)="tab.set('children')">Çocuklarım</button>
+            @if (announcements() !== null) {
+              <button type="button" role="tab" [attr.aria-selected]="tab() === 'announcements'" (click)="openAnnouncements()">
+                Duyurular @if (unread()) { <span class="count" [attr.aria-label]="unread() + ' okunmamış'">{{ unread() }}</span> }</button>
+            }
+          </div>
+
+          @if (tab() === 'children') {
+            @if (children().length > 1) {
+              @for (group of groups(); track group.workspaceName) {
+                <section class="group" [attr.aria-label]="group.workspaceName">
+                  <h2>{{ group.workspaceName }}</h2>
+                  <div class="kids">
+                    @for (child of group.children; track child.studentId) {
+                      <button type="button" class="kid" [class.on]="child.studentId === selected()?.studentId" [attr.aria-pressed]="child.studentId === selected()?.studentId"
+                        (click)="select(child)"><strong>{{ child.studentName }}</strong><span>{{ relation(child.relationship) }}</span></button>
+                    }
+                  </div>
+                </section>
+              }
+            }
+            @if (selected(); as child) {
+              <section class="child" [attr.aria-label]="child.studentName">
+                <h2>{{ child.studentName }} <span class="mk-muted">· {{ child.workspaceName }}</span></h2>
+                <div class="tabs small" role="tablist" [attr.aria-label]="child.studentName">
+                  <button type="button" role="tab" [attr.aria-selected]="childTab() === 'lessons'" (click)="childTab.set('lessons')">Ders programı</button>
+                  <button type="button" role="tab" [attr.aria-selected]="childTab() === 'attendance'" (click)="childTab.set('attendance')">Yoklama</button>
+                  <button type="button" role="tab" [attr.aria-selected]="childTab() === 'assignments'" (click)="childTab.set('assignments')">Ödevler</button>
+                </div>
+                @if (childLoading()) { <p class="mk-status" role="status"><span class="ds-spinner" aria-hidden="true"></span> Yükleniyor</p> }
+                @else if (childError()) { <p class="ds-alert" role="alert">{{ childError() }}</p> }
+                @else {
+                  @switch (childTab()) {
+                    @case ('lessons') {
+                      <ul class="rows">
+                        @for (lesson of lessons(); track lesson.lessonId) {
+                          <li [class.off]="lesson.status === 'Cancelled'">
+                            <div><strong>{{ lesson.courseName }}</strong>@if (lesson.groupName) { <span class="mk-muted"> · {{ lesson.groupName }}</span> }
+                              <br><span>{{ time(lesson.startsAt, lesson.endsAt) }}</span>@if (lesson.teacherName) { <span class="mk-muted"> · {{ lesson.teacherName }}</span> }</div>
+                            @if (lesson.status === 'Cancelled') { <span class="badge bad">İptal edildi</span> }
+                          </li>
+                        } @empty { <li class="mk-muted">Yaklaşan ders yok.</li> }
+                      </ul>
+                    }
+                    @case ('attendance') {
+                      @if (attendance().length) { <p class="summary">{{ summary() }}</p> }
+                      <ul class="rows">
+                        @for (record of attendance(); track record.lessonId) {
+                          <li><div><strong>{{ record.courseName }}</strong><br><span>{{ time(record.startsAt, record.endsAt) }}</span></div>
+                            <span class="badge" [class.ok]="record.status === 'Present'" [class.bad]="record.status === 'Absent'">{{ attendanceLabel(record.status) }}</span></li>
+                        } @empty { <li class="mk-muted">Henüz yoklama alınmadı.</li> }
+                      </ul>
+                    }
+                    @case ('assignments') {
+                      <ul class="rows">
+                        @for (item of assignments(); track item.assignmentId) {
+                          <li class="homework">
+                            <div class="top"><div><strong>{{ item.title }}</strong><span class="mk-muted"> · {{ item.courseName }}</span><br>
+                              <span class="mk-muted">Teslim: {{ date(item.dueAt) }}</span></div>
+                              <span class="badge" [class.ok]="item.completion === 'Done'" [class.bad]="item.completion === 'NotDone'">{{ completionLabel(item.completion) }}</span></div>
+                            @if (item.instructions) { <p class="text">{{ item.instructions }}</p> }
+                            @if (item.completionNote) { <p class="note"><strong>Öğretmen notu:</strong> {{ item.completionNote }}</p> }
+                            @if (score(item.score); as value) { <p class="note"><strong>Puan:</strong> {{ value }}</p> }
+                            @if (item.feedback) { <p class="note"><strong>Geri bildirim:</strong> {{ item.feedback }}</p> }
+                          </li>
+                        } @empty { <li class="mk-muted">Ödev yok.</li> }
+                      </ul>
+                    }
+                  }
                 }
-              </ul>
-            </section>
-          } @empty {
-            <p class="empty">Hesabınıza bağlı öğrenci yok. Kurum bağlantıyı kaldırmış olabilir; kurumunuzla iletişime geçin.</p>
+              </section>
+            }
+          } @else {
+            <ul class="rows announcements">
+              @for (item of announcements() ?? []; track item.id) {
+                <li class="announcement" [class.new]="newIds().has(item.id)">
+                  <div class="top"><div><strong>{{ item.title }}</strong>@if (newIds().has(item.id)) { <span class="badge new-badge">Yeni</span> }<br>
+                    <span class="mk-muted">{{ item.workspaceName }} · {{ date(item.sentAt) }} · {{ item.studentNames.join(', ') }}</span></div></div>
+                  <p class="text">{{ item.body }}</p>
+                </li>
+              } @empty { <li class="mk-muted">Duyuru yok.</li> }
+            </ul>
           }
         }
       </div>
     </mk-panel-frame>
   `,
   styles: `
-    .page { padding-top: 28px; padding-bottom: 48px; max-width: 760px; }
-    .head { display: flex; flex-direction: column; gap: 8px; margin-bottom: 24px; }
+    .page { padding-top: 28px; padding-bottom: 48px; max-width: 820px; }
+    .head { display: flex; flex-direction: column; gap: 8px; margin-bottom: 20px; }
     h1 { margin: 0; font-size: 30px; } .head p { margin: 0; max-width: 46em; }
-    .group { margin-bottom: 20px; padding: 16px 18px; border: 1px solid var(--ds-line); border-radius: 14px; background: var(--ds-surface); }
-    h2 { margin: 0 0 10px; font-size: 18px; }
-    ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-    li { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    h2 { margin: 0 0 12px; font-size: 18px; }
+    .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 18px; border-bottom: 1px solid var(--ds-line); }
+    .tabs button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 8px 14px; border: 0; border-bottom: 3px solid transparent;
+      background: none; color: var(--ds-text); font: inherit; font-weight: 600; cursor: pointer; }
+    .tabs button[aria-selected="true"] { border-bottom-color: var(--ds-primary); color: var(--ds-primary); }
+    .tabs.small button { min-height: 40px; font-weight: 500; }
+    .count { min-width: 22px; padding: 1px 7px; border-radius: 999px; background: var(--ds-primary); color: var(--ds-on-primary, #fff); font-size: 13px; text-align: center; }
+    .group, .child { margin-bottom: 20px; padding: 16px 18px; border: 1px solid var(--ds-line); border-radius: 14px; background: var(--ds-surface); }
+    .kids { display: flex; flex-wrap: wrap; gap: 8px; }
+    .kid { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 44px; padding: 10px 14px; border: 1.5px solid var(--ds-line);
+      border-radius: 12px; background: var(--ds-surface); color: var(--ds-text); font: inherit; cursor: pointer; }
+    .kid span { font-size: 13px; color: var(--ds-muted, inherit); }
+    .kid.on { border-color: var(--ds-primary); }
+    .rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+    .rows > li { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; padding: 12px 0; border-bottom: 1px solid var(--ds-line); }
+    .rows > li:last-child { border-bottom: 0; }
+    .rows > li.off strong { text-decoration: line-through; }
+    .homework, .announcement { flex-direction: column; }
+    .top { display: flex; justify-content: space-between; gap: 12px; width: 100%; flex-wrap: wrap; }
+    .text { margin: 0; white-space: pre-line; }
+    .note { margin: 0; }
+    .summary { margin: 0 0 8px; font-weight: 600; }
+    .badge { padding: 2px 10px; border-radius: 999px; background: var(--mk-soft); color: var(--mk-on-soft); font-size: 13px; white-space: nowrap; }
+    .badge.ok { background: color-mix(in srgb, var(--ds-success, #2e7d32) 15%, transparent); color: var(--ds-success, #2e7d32); }
+    .badge.bad { background: color-mix(in srgb, var(--ds-danger, #c62828) 15%, transparent); color: var(--ds-danger, #c62828); }
+    .new-badge { margin-left: 8px; }
     .empty { padding: 16px 18px; border-radius: 14px; background: var(--mk-soft); color: var(--mk-on-soft); }
   `
 })
 export class GuardianHomeComponent implements OnInit {
   private readonly api = inject(MaxkampusApi);
   private readonly seo = inject(Seo);
-  private readonly children = signal<GuardianChild[]>([]);
+  readonly children = signal<GuardianChild[]>([]);
   readonly groups = computed(() => childrenByInstitution(this.children()));
   readonly loading = signal(true);
   readonly error = signal('');
+  readonly tab = signal<Tab>('children');
+  readonly childTab = signal<ChildTab>('lessons');
+  readonly selected = signal<GuardianChild | null>(null);
+  readonly childLoading = signal(false);
+  readonly childError = signal('');
+  readonly lessons = signal<GuardianLesson[]>([]);
+  readonly attendance = signal<GuardianAttendance[]>([]);
+  readonly assignments = signal<GuardianAssignment[]>([]);
+  /** null: announcements are switched off on the server, so there is no tab. */
+  readonly announcements = signal<GuardianAnnouncement[] | null>(null);
+  /** Unread when the page opened: they keep their "Yeni" mark until the guardian leaves the page. */
+  readonly newIds = signal<Set<string>>(new Set());
+  readonly unread = computed(() => (this.announcements() ?? []).filter(item => !item.readAt).length);
+  readonly summary = computed(() => attendanceSummary(this.attendance()));
   readonly relation = relationshipText;
+  readonly attendanceLabel = attendanceText;
+  readonly completionLabel = completionText;
+  readonly score = scoreText;
+  readonly time = lessonTimeText;
+  readonly date = trDate;
 
   async ngOnInit(): Promise<void> {
-    this.seo.set({ title: 'Çocuklarım', path: '/veli', noindex: true });
-    try { this.children.set(await this.api.guardianChildren()); }
-    catch (error) { this.error.set(problemText(error, 'Liste yüklenemedi. Sayfayı yenileyin.')); }
+    this.seo.set({ title: 'Veli paneli', path: '/veli', noindex: true });
+    try {
+      const children = await this.api.guardianChildren();
+      this.children.set(children);
+      const first = childrenByInstitution(children)[0]?.children[0];
+      if (first) void this.select(first);
+      void this.loadAnnouncements();
+    } catch (error) { this.error.set(problemText(error, 'Liste yüklenemedi. Sayfayı yenileyin.')); }
     finally { this.loading.set(false); }
+  }
+
+  async select(child: GuardianChild): Promise<void> {
+    this.selected.set(child);
+    this.childLoading.set(true);
+    this.childError.set('');
+    try {
+      const [lessons, attendance, assignments] = await Promise.all([
+        this.api.guardianLessons(child.studentId), this.api.guardianAttendance(child.studentId), this.api.guardianAssignments(child.studentId)]);
+      if (this.selected()?.studentId !== child.studentId) return;
+      this.lessons.set(lessons);
+      this.attendance.set(attendance);
+      this.assignments.set(assignments);
+    } catch (error) {
+      if (this.selected()?.studentId === child.studentId) this.childError.set(problemText(error, 'Bilgiler yüklenemedi. Sayfayı yenileyin.'));
+    } finally {
+      if (this.selected()?.studentId === child.studentId) this.childLoading.set(false);
+    }
+  }
+
+  async openAnnouncements(): Promise<void> {
+    this.tab.set('announcements');
+    const unread = (this.announcements() ?? []).filter(item => !item.readAt);
+    if (!unread.length) return;
+    this.newIds.set(new Set([...this.newIds(), ...unread.map(item => item.id)]));
+    const now = new Date().toISOString();
+    // Opening the tab reads them; a failed mark only leaves the count for next time.
+    await Promise.all(unread.map(item => this.api.markGuardianAnnouncementRead(item.id).catch(() => undefined)));
+    this.announcements.update(list => list?.map(item => item.readAt ? item : { ...item, readAt: now }) ?? null);
+  }
+
+  private async loadAnnouncements(): Promise<void> {
+    try { this.announcements.set(await this.api.guardianAnnouncements()); }
+    catch (error) { if (!(error instanceof HttpErrorResponse && error.status === 404)) this.announcements.set([]); }
   }
 }

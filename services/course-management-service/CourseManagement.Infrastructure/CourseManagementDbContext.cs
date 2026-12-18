@@ -13,6 +13,7 @@ public sealed class CourseManagementDbContext(DbContextOptions<CourseManagementD
     public DbSet<WorkspaceInvitation> Invitations => Set<WorkspaceInvitation>();
     public DbSet<TeacherEmailInvitation> TeacherEmailInvitations => Set<TeacherEmailInvitation>();
     public DbSet<GuardianInvitation> GuardianInvitations => Set<GuardianInvitation>();
+    public DbSet<GuardianAnnouncementRead> GuardianAnnouncementReads => Set<GuardianAnnouncementRead>();
     public DbSet<WorkspaceAuditEntry> AuditEntries => Set<WorkspaceAuditEntry>();
     public DbSet<StudentRecord> Students => Set<StudentRecord>();
     public DbSet<LegacyStudentImportMapping> LegacyStudentImports => Set<LegacyStudentImportMapping>();
@@ -306,6 +307,15 @@ public sealed class CourseManagementDbContext(DbContextOptions<CourseManagementD
             entity.Property(announcement => announcement.Body).HasMaxLength(CourseAnnouncement.MaxBodyLength);
             entity.HasIndex(announcement => new { announcement.WorkspaceId, announcement.SentAt });
             entity.HasOne<Workspace>().WithMany().HasForeignKey(announcement => announcement.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<GuardianAnnouncementRead>(entity =>
+        {
+            entity.ToTable("CourseGuardianAnnouncementReads");
+            entity.HasKey(read => new { read.AnnouncementId, read.UserId });
+            entity.HasIndex(read => new { read.UserId, read.ReadAt });
+            entity.HasIndex(read => read.WorkspaceId);
+            entity.HasOne<Workspace>().WithMany().HasForeignKey(read => read.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<CourseAnnouncement>().WithMany().HasForeignKey(read => read.AnnouncementId).OnDelete(DeleteBehavior.Cascade);
         });
         modelBuilder.Entity<CourseAssignmentRecipient>(entity =>
         {

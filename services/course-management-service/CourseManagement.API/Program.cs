@@ -217,6 +217,7 @@ app.MapWorkspaceEndpoints(api);
 api.MapTeacherInvitationEndpoints(app);
 // Guardian accounts: the owner invites, the guardian accepts at maxkampus.com/veli-davet (18.12.2026).
 api.MapGuardianAccountEndpoints(app);
+api.MapGuardianPanelEndpoints();
 api.MapLegacyInstitutionImportEndpoints();
 api.MapLearningEndpoints();
 api.MapSetupEndpoints();

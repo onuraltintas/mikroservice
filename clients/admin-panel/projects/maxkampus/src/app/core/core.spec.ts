@@ -11,7 +11,7 @@ import { planEndingSoon } from '../panel/panel-frame.component';
 import { trMoney } from './text';
 import { isInvitedKind, passwordLooksValid, phoneLooksValid } from '../account/register.component';
 import { guardianAcceptProblem } from '../account/guardian-invite.component';
-import { childrenByInstitution, relationshipText } from '../panel/guardian-home.component';
+import { attendanceSummary, attendanceText, childrenByInstitution, completionText, lessonTimeText, relationshipText, scoreText } from '../panel/guardian-home.component';
 
 const post = (url: string) => new HttpRequest('POST', url, {});
 
@@ -99,6 +99,20 @@ describe('guardian accounts (veli planı Aşama 3, 18.12.2026)', () => {
     expect(guardianAcceptProblem(problem('Invitation.OtherEmail'))).toContain('başka bir e-posta');
     expect(guardianAcceptProblem(problem('Invitation.NotAvailable'))).toContain('artık geçerli değil');
     expect(guardianAcceptProblem(problem('Guardian.AlreadyLinked'))).toContain('başka bir hesap');
+  });
+
+  it('writes the guardian panel in plain Turkish (Aşama 4)', () => {
+    expect(attendanceSummary([{ status: 'Present' }, { status: 'Present' }, { status: 'Absent' }, { status: 'Late' }]))
+      .toBe('Geldi 2 · Geç geldi 1 · Gelmedi 1');
+    expect(attendanceSummary([])).toBe('');
+    expect(attendanceText('Excused')).toBe('İzinli');
+    expect(completionText('Partial')).toBe('Eksik yaptı');
+    expect(completionText('NotMarked')).toBe('İşaretlenmedi');
+    expect(scoreText(72.5)).toBe('72,5');
+    expect(scoreText(100)).toBe('100');
+    expect(scoreText(null)).toBeNull();
+    // 11:00Z is 14:00 in Turkey.
+    expect(lessonTimeText('2026-12-18T11:00:00Z', '2026-12-18T12:00:00Z')).toBe('18 Aralık Cuma, 14:00–15:00');
   });
 
   it('treats a guardian invitation like a teacher invitation: no workspace, no plan', () => {
