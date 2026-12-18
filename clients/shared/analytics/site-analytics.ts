@@ -14,6 +14,8 @@ export const GA_MEASUREMENT_IDS: Readonly<Record<string, string>> = {
   'masterhizliokuma.com': 'G-DJ9PNDMXL5',
   'maxkampus.com': 'G-TJX4H9G45Z',
   'maxogren.com': 'G-TLTG3C396R',
+  // 18.12.2026: maxöğren is served from this address until maxogren.com goes live.
+  'maxogren.eduivme.com': 'G-TLTG3C396R',
   'onalsitetakip.com': 'G-GTJQE69B97'
 };
 
