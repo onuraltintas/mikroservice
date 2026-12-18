@@ -15,6 +15,28 @@ const ATTENDANCE = [
   { value: 4, key: 'Late', label: 'Geç', tone: 'warn' },
   { value: 3, key: 'Excused', label: 'İzinli', tone: 'soft' }
 ] as const;
+const NOTE_MAX = 500;
+const FEEDBACK_MAX = 3000;
+export interface ReviewDraft { note: string; score: number | string | null; feedback: string; }
+
+/** The short line under a student's name: score, note and whether feedback was written. */
+export function reviewSummary(row: Pick<PanelCompletion, 'note' | 'score' | 'feedback'>): string {
+  const parts: string[] = [];
+  if (row.score !== null && row.score !== undefined) parts.push(`Puan ${String(row.score).replace('.', ',')}`);
+  if (row.note) parts.push(`Not: ${row.note}`);
+  if (row.feedback) parts.push('Geri bildirim yazıldı');
+  return parts.join(' · ');
+}
+
+/** A score field's value as the server wants it: empty is null, otherwise a number (comma accepted). */
+export function parseScore(value: number | string | null | undefined): number | null | 'invalid' {
+  if (value === null || value === undefined || String(value).trim() === '') return null;
+  const text = String(value).trim().replace(',', '.');
+  if (!/^\d{1,3}(\.\d{1,2})?$/.test(text)) return 'invalid';
+  const number = Number(text);
+  return number > 100 ? 'invalid' : number;
+}
+
 const HOMEWORK: { value: CompletionMark; key: PanelCompletion['completion']; label: string; tone: string }[] = [
   { value: 1, key: 'Done', label: 'Yaptı', tone: 'ok' },
   { value: 2, key: 'Partial', label: 'Eksik', tone: 'warn' },
@@ -79,13 +101,36 @@ const HOMEWORK: { value: CompletionMark; key: PanelCompletion['completion']; lab
             <ul class="people">
               @for (row of completions(); track row.studentId) {
                 <li>
-                  <span class="name">{{ row.studentName }}</span>
+                  <div class="who">
+                    <span class="name">{{ row.studentName }}</span>
+                    @if (reviewSummary(row); as summary) { <span class="muted summary">{{ summary }}</span> }
+                  </div>
                   <div class="segmented" role="radiogroup" [attr.aria-label]="row.studentName + ' ödev'">
                     @for (option of homework; track option.value) {
                       <button type="button" role="radio" [class]="option.tone" [attr.aria-checked]="row.completion === option.key"
                         [disabled]="state.readOnly() || busy()" (click)="markHomework(row, option.value)">{{ option.label }}</button>
                     }
                   </div>
+                  @if (!state.readOnly()) {
+                    <button type="button" class="btn-quiet btn-small" [attr.aria-expanded]="reviewFor() === row.studentId"
+                      [attr.aria-label]="row.studentName + ' için not ve puan'" (click)="toggleReview(row)">
+                      {{ reviewFor() === row.studentId ? 'Kapat' : 'Not ve puan' }}</button>
+                  }
+                  @if (reviewFor() === row.studentId) {
+                    <form class="review" (ngSubmit)="saveReview(row)">
+                      <label class="field grow">Not <span class="muted">(en çok {{ noteMax }} karakter)</span>
+                        <input name="note" [(ngModel)]="draft.note" [maxlength]="noteMax" [disabled]="row.completion === 'NotMarked'"
+                          [placeholder]="row.completion === 'NotMarked' ? 'Önce yaptı, eksik ya da yapmadı seçin' : 'Örneğin: 3. ve 5. soru boş'"></label>
+                      <label class="field score">Puan (0–100)
+                        <input name="score" type="number" inputmode="decimal" min="0" max="100" step="0.01" [(ngModel)]="draft.score"></label>
+                      <label class="field grow">Geri bildirim <span class="muted">(en çok {{ feedbackMax }} karakter)</span>
+                        <textarea name="feedback" rows="2" [(ngModel)]="draft.feedback" [maxlength]="feedbackMax"></textarea></label>
+                      <p class="muted hint">Not, kurum açtıysa "yapmadı" ve "eksik" e-postasında veliye gider. Puan ve geri bildirim şimdilik yalnızca bu panelde görünür.</p>
+                      <div class="actions">
+                        <button type="submit" class="btn-secondary btn-small" [disabled]="busy() || !reviewChanged(row)">Kaydet</button>
+                      </div>
+                    </form>
+                  }
                 </li>
               }
             </ul>
@@ -139,6 +184,11 @@ const HOMEWORK: { value: CompletionMark; key: PanelCompletion['completion']; lab
     .people { list-style: none; margin: 0; padding: 0; }
     .people li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 20px; border-top: 1px solid var(--ds-line); }
     .name { font-weight: 600; min-width: 160px; }
+    .who { display: flex; flex-direction: column; gap: 2px; min-width: 160px; }
+    .summary { font-size: 14px; max-width: 46ch; overflow-wrap: anywhere; }
+    .review { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; flex-basis: 100%; }
+    .review .grow { flex: 1 1 240px; } .review .score { flex: 0 1 140px; }
+    .review .hint { flex-basis: 100%; margin: 0; font-size: 13px; } .review .actions { flex-basis: 100%; }
     .given { list-style: none; margin: 0; padding: 0; }
     .given li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--ds-line); }
     .segmented button { min-width: 72px; min-height: 44px; }
@@ -167,6 +217,11 @@ export class AttendanceSectionComponent {
   /** The homework whose files and answers are open (moved from the earlier screen, 21.11.2026). */
   readonly filesFor = signal('');
   toggleFiles(id: string): void { this.filesFor.set(this.filesFor() === id ? '' : id); }
+  readonly noteMax = NOTE_MAX;
+  readonly feedbackMax = FEEDBACK_MAX;
+  /** The student whose note, score and feedback are open (18.12.2026: written in class, no submission needed). */
+  readonly reviewFor = signal('');
+  draft: ReviewDraft = { note: '', score: null, feedback: '' };
   private readonly confirm = inject(PanelConfirm);
   /** Clock for "started" and "ended": the screen opens attendance and completion on time without a reload. */
   readonly now = signal(Date.now());
@@ -301,8 +356,48 @@ export class AttendanceSectionComponent {
     if (!homework) return;
     const key = HOMEWORK.find(item => item.value === value)!.key;
     const next: CompletionMark = row.completion === key ? 0 : value; // tapping the chosen mark again clears it
-    try { this.completions.set(await this.api.markCompletions(this.state.id(), homework.id, [{ studentId: row.studentId, completion: next, note: null }])); }
+    // The note stays with a new mark (18.12.2026: tapping a mark used to wipe it); clearing the mark clears the note.
+    const note = next === 0 ? null : row.note;
+    try { this.completions.set(await this.api.markCompletions(this.state.id(), homework.id, [{ studentId: row.studentId, completion: next, note }])); }
     catch (error) { this.error.set(problemText(error)); }
+  }
+
+  readonly reviewSummary = reviewSummary;
+
+  toggleReview(row: PanelCompletion): void {
+    if (this.reviewFor() === row.studentId) { this.reviewFor.set(''); return; }
+    this.draft = { note: row.note ?? '', score: row.score, feedback: row.feedback ?? '' };
+    this.reviewFor.set(row.studentId);
+  }
+
+  reviewChanged(row: PanelCompletion): boolean {
+    const score = parseScore(this.draft.score);
+    return (row.completion !== 'NotMarked' && this.draft.note.trim() !== (row.note ?? ''))
+      || score !== row.score || this.draft.feedback.trim() !== (row.feedback ?? '');
+  }
+
+  async saveReview(row: PanelCompletion): Promise<void> {
+    const homework = this.previousHomework();
+    if (!homework) return;
+    const score = parseScore(this.draft.score);
+    if (score === 'invalid') { this.error.set('Puan 0 ile 100 arasında olmalı; en çok iki ondalık yazılabilir.'); return; }
+    const feedback = this.draft.feedback.trim();
+    const note = this.draft.note.trim();
+    const reviewChanged = score !== row.score || feedback !== (row.feedback ?? '');
+    if (reviewChanged && score === null && !feedback) {
+      this.error.set('Puan ve geri bildirim birlikte silinemez; en az birini doldurun.'); return;
+    }
+    this.busy.set(true); this.error.set(''); this.notice.set('');
+    try {
+      const mark = HOMEWORK.find(item => item.key === row.completion);
+      if (mark && note !== (row.note ?? ''))
+        await this.api.markCompletions(this.state.id(), homework.id, [{ studentId: row.studentId, completion: mark.value, note: note || null }]);
+      if (reviewChanged) await this.service.reviewAssignment(this.state.id(), homework.id, row.studentId, score, feedback);
+      this.completions.set(await this.api.completions(this.state.id(), homework.id));
+      this.reviewFor.set('');
+      this.notice.set(`${row.studentName} için kaydedildi.`);
+    } catch (error) { this.error.set(problemText(error)); }
+    finally { this.busy.set(false); }
   }
 
   editHomework(item: CourseAssignment): void {

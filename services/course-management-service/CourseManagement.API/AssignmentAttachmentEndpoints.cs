@@ -101,7 +101,13 @@ public static class AssignmentAttachmentEndpoints
                     recipient.StudentId, null, now);
                 db.AssignmentSubmissions.Add(submission);
             }
-            else submission!.UpdateSubmission(submission.Text, now);
+            else
+            {
+                submission!.UpdateSubmission(submission.Text, now);
+                // A new file is a revised answer: the previous review no longer applies.
+                (await db.AssignmentRecipients.SingleAsync(item => item.WorkspaceId == recipient.WorkspaceId
+                    && item.AssignmentId == assignmentId && item.StudentId == recipient.StudentId, ct)).ClearReview();
+            }
 
             var attachmentId = Guid.NewGuid();
             var storageKey = $"{recipient.WorkspaceId:N}/{assignmentId:N}/{attachmentId:N}";

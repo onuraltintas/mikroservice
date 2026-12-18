@@ -40,31 +40,58 @@ public sealed class CourseAssignmentTests
     }
 
     [Fact]
-    public void Revised_submission_clears_the_previous_review()
+    public void Teacher_reviews_the_homework_record_without_a_submission()
     {
-        var submittedAt = DateTimeOffset.UtcNow;
-        var submission = CourseAssignmentSubmission.Create(Guid.NewGuid(), WorkspaceId, Guid.NewGuid(),
-            Guid.NewGuid(), "İlk yanıt", submittedAt);
-        submission.Review(95, "Doğru çözüm.", TeacherId, submittedAt.AddHours(1));
+        var now = DateTimeOffset.UtcNow;
+        var recipient = CourseAssignmentRecipient.Create(Guid.NewGuid(), WorkspaceId, Guid.NewGuid(), Guid.NewGuid());
 
-        submission.UpdateSubmission("Düzeltilmiş yanıt", submittedAt.AddHours(2));
+        Assert.True(recipient.Review(87.5m, "  Güzel çalışma.  ", TeacherId, now));
 
-        Assert.Equal("Düzeltilmiş yanıt", submission.Text);
-        Assert.Null(submission.Score);
-        Assert.Null(submission.Feedback);
-        Assert.Null(submission.ReviewedByUserId);
-        Assert.Null(submission.ReviewedAt);
+        Assert.Equal(87.5m, recipient.Score);
+        Assert.Equal("Güzel çalışma.", recipient.Feedback);
+        Assert.Equal(TeacherId, recipient.ReviewedByUserId);
+        Assert.Equal(now, recipient.ReviewedAt);
+        Assert.False(recipient.Review(87.5m, "Güzel çalışma.", TeacherId, now.AddMinutes(1)), "the same review changes nothing");
+        Assert.True(recipient.Review(null, "Yalnızca not.", TeacherId, now.AddMinutes(2)));
+        Assert.Null(recipient.Score);
     }
 
     [Fact]
-    public void Review_rejects_scores_outside_the_scale_and_empty_reviews()
+    public void Revised_submission_clears_the_previous_review()
     {
-        var now = DateTimeOffset.UtcNow;
-        var submission = CourseAssignmentSubmission.Create(Guid.NewGuid(), WorkspaceId, Guid.NewGuid(),
-            Guid.NewGuid(), "Yanıt", now);
+        var recipient = CourseAssignmentRecipient.Create(Guid.NewGuid(), WorkspaceId, Guid.NewGuid(), Guid.NewGuid());
+        recipient.Review(95, "Doğru çözüm.", TeacherId, DateTimeOffset.UtcNow);
 
-        Assert.Throws<ArgumentOutOfRangeException>(() => submission.Review(101, "Geri bildirim", TeacherId, now));
-        Assert.Throws<ArgumentException>(() => submission.Review(null, " ", TeacherId, now));
+        recipient.ClearReview();
+
+        Assert.Null(recipient.Score);
+        Assert.Null(recipient.Feedback);
+        Assert.Null(recipient.ReviewedByUserId);
+        Assert.Null(recipient.ReviewedAt);
+    }
+
+    [Theory]
+    [InlineData(101d, "Geri bildirim")]
+    [InlineData(-1d, null)]
+    [InlineData(80.555, null)]
+    [InlineData(null, " ")]
+    [InlineData(null, null)]
+    public void Review_rejects_scores_outside_the_scale_and_empty_reviews(double? score, string? feedback)
+    {
+        var recipient = CourseAssignmentRecipient.Create(Guid.NewGuid(), WorkspaceId, Guid.NewGuid(), Guid.NewGuid());
+        var value = score is null ? (decimal?)null : (decimal)score.Value;
+
+        Assert.False(CourseAssignmentRecipient.IsValidReview(value, feedback));
+        Assert.Throws<ArgumentException>(() => recipient.Review(value, feedback, TeacherId, DateTimeOffset.UtcNow));
+    }
+
+    [Fact]
+    public void Review_accepts_two_decimals_and_long_feedback_up_to_the_limit()
+    {
+        Assert.True(CourseAssignmentRecipient.IsValidReview(99.99m, null));
+        Assert.True(CourseAssignmentRecipient.IsValidReview(0, null));
+        Assert.True(CourseAssignmentRecipient.IsValidReview(null, new string('a', CourseAssignmentRecipient.MaxFeedbackLength)));
+        Assert.False(CourseAssignmentRecipient.IsValidReview(null, new string('a', CourseAssignmentRecipient.MaxFeedbackLength + 1)));
     }
 
     [Fact]
