@@ -281,12 +281,16 @@ test('institution panel: switched-off student portal and files, teacher homework
     assert.equal((await call(`${ws}/assignments/${assignmentId}/attachments`, teacher)).status, 404);
     const features = await call('/features', teacher);
     assert.equal(features.status, 200);
-    assert.deepEqual(await features.json(), { studentPortal: false, assignmentAttachments: false, announcements: false },
+    assert.deepEqual(await features.json(), { studentPortal: false, assignmentAttachments: false, announcements: false, guardianPortal: false },
       'the panel learns which switched features are off and hides their buttons');
     // Announcements (18.12.2026) are off too: neither the preview nor sending answers.
     assert.equal((await call(`${ws}/announcements/audience?target=1&audience=1`, owner)).status, 404);
     assert.equal((await call(`${ws}/announcements`, owner, 'POST', { id: randomUUID(), title: 'TEST', body: 'TEST',
       target: 1, targetId: null, audience: 1 })).status, 404);
+    // Guardian accounts (18.12.2026) are off too: no invitation, acceptance or guardian pages.
+    assert.equal((await call(`${ws}/guardians/${randomUUID()}/invitation`, owner, 'POST', { id: randomUUID() })).status, 404);
+    assert.equal((await call('/me/guardian/children', owner)).status, 404);
+    assert.equal((await fetch(`${base}/api/course-management/public/guardian-invitations/${'a'.repeat(64)}`)).status, 404);
 
     // Mehmet's guardian is added before e-mails are switched on: the sender runs in the background, and an e-mail it picks up
     // before the address exists is skipped ("Alıcı e-postası yok"), which made this test fail now and then (22.11.2026).

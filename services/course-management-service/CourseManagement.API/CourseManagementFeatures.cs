@@ -18,7 +18,11 @@ public sealed class CourseManagementFeatures
     /// <summary>Written announcements to students and guardians by e-mail (18.12.2026).</summary>
     public bool Announcements { get; init; }
 
+    /// <summary>Guardian accounts: invitations, acceptance and the guardian's own pages (veli planı Aşama 3, 18.12.2026).</summary>
+    public bool GuardianPortal { get; init; }
+
     private const string Prefix = "/api/course-management/v1";
+    private const string PublicPrefix = "/api/course-management/public";
 
     private static readonly string[] StudentPortalPaths =
     [
@@ -39,8 +43,19 @@ public sealed class CourseManagementFeatures
             && value.Contains("/attachments", StringComparison.OrdinalIgnoreCase)) return true;
         if (!Announcements && value.StartsWith(Prefix + "/", StringComparison.OrdinalIgnoreCase)
             && value.Contains("/announcements", StringComparison.OrdinalIgnoreCase)) return true;
+        if (!GuardianPortal && IsGuardianPortalPath(value)) return true;
         return false;
     }
+
+    private static bool IsGuardianPortalPath(string value) =>
+        StartsWithSegment(value, Prefix + "/me/guardian")
+        || StartsWithSegment(value, Prefix + "/me/guardian-invitations")
+        || StartsWithSegment(value, PublicPrefix + "/guardian-invitations")
+        || value.StartsWith(Prefix + "/workspaces/", StringComparison.OrdinalIgnoreCase)
+            && value.Contains("/guardians/", StringComparison.OrdinalIgnoreCase)
+            && (value.Contains("/invitation", StringComparison.OrdinalIgnoreCase)
+                || value.EndsWith("/account", StringComparison.OrdinalIgnoreCase)
+                || value.Contains("/account/", StringComparison.OrdinalIgnoreCase));
 
     private static bool StartsWithSegment(string value, string prefix) =>
         value.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)

@@ -11,6 +11,16 @@ import { StudentImportComponent, groupsForStudentPlacement, studentImportCommitS
 import { StaffAuthService } from '../../../../auth/staff-auth.service';
 import { ageOf } from '../student-age';
 
+/** The line under a guardian: whether they opened an account, or the invitation is waiting (18.12.2026). */
+export function guardianAccountText(guardian: Pick<StudentGuardianLink, 'account' | 'invitationExpiresAt'>): string {
+  switch (guardian.account) {
+    case 'Linked': return 'Hesabı bağlı';
+    case 'Invited': return guardian.invitationExpiresAt ? `Hesap daveti gönderildi, ${formatDate(guardian.invitationExpiresAt)} tarihine kadar geçerli` : 'Hesap daveti gönderildi';
+    case 'Expired': return 'Hesap davetinin süresi doldu';
+    default: return '';
+  }
+}
+
 export {
   STUDENT_TEMPLATE,
   formatImportGuardian,
@@ -244,8 +254,25 @@ const RELATIONSHIPS = [{ value: 2, label: 'Annesi' }, { value: 3, label: 'Babas�
                 @for (guardian of guardians(); track guardian.id) {
                   <div class="actions" style="justify-content: space-between">
                     <div><strong>{{ guardian.displayName }}</strong>, {{ relationLabel(guardian.relationship) }}<br>
-                      <span [class.muted]="guardian.email" [style.color]="guardian.email ? null : 'var(--ds-danger)'">{{ guardian.email ?? 'E-posta adresi yok; e-posta gönderilemez.' }}</span></div>
-                    @if (!state.readOnly()) { <button type="button" class="btn-quiet" (click)="unlink(guardian)">Kaldır</button> }
+                      <span [class.muted]="guardian.email" [style.color]="guardian.email ? null : 'var(--ds-danger)'">{{ guardian.email ?? 'E-posta adresi yok; e-posta gönderilemez.' }}</span>
+                      @if (state.features().guardianPortal && guardianAccountText(guardian); as text) { <br><span class="badge" [class.ok]="guardian.account === 'Linked'">{{ text }}</span> }</div>
+                    @if (!state.readOnly()) {
+                      <div class="actions">
+                        <!-- Guardian accounts (18.12.2026): only the owner invites or removes an account. -->
+                        @if (state.features().guardianPortal && state.isOwner()) {
+                          @if (guardian.account === 'Linked') {
+                            <button type="button" class="btn-quiet" (click)="unlinkGuardianAccount(guardian)" [disabled]="busy()">Hesap bağlantısını kaldır</button>
+                          } @else if (guardian.email) {
+                            <button type="button" class="btn-quiet" (click)="inviteGuardian(guardian)" [disabled]="busy()">
+                              {{ guardian.account === 'Invited' || guardian.account === 'Expired' ? 'Daveti yeniden gönder' : 'Hesap daveti gönder' }}</button>
+                            @if (guardian.account === 'Invited') {
+                              <button type="button" class="btn-quiet" (click)="cancelGuardianInvitation(guardian)" [disabled]="busy()">Daveti geri al</button>
+                            }
+                          }
+                        }
+                        <button type="button" class="btn-quiet" (click)="unlink(guardian)">Kaldır</button>
+                      </div>
+                    }
                   </div>
                 } @empty { <p class="muted" style="margin: 0">Veli eklenmemiş.</p> }
                 @if (!state.readOnly()) {
@@ -669,6 +696,37 @@ export class StudentsSectionComponent {
       await this.service.unlinkGuardian(this.state.id(), form.id, guardian.id);
       this.guardians.set(await this.service.getStudentGuardians(this.state.id(), form.id));
     }, 'Veli bağlantısı kaldırıldı.');
+  }
+
+  readonly guardianAccountText = guardianAccountText;
+
+  async inviteGuardian(guardian: StudentGuardianLink): Promise<void> {
+    const form = this.editing();
+    if (!form?.id) return;
+    await this.act(async () => {
+      await this.service.inviteGuardian(this.state.id(), guardian.id);
+      this.guardians.set(await this.service.getStudentGuardians(this.state.id(), form.id));
+    }, `Davet ${guardian.email} adresine gönderildi. Veli 7 gün içinde hesabını açıp bağlayabilir.`);
+  }
+
+  async cancelGuardianInvitation(guardian: StudentGuardianLink): Promise<void> {
+    const form = this.editing();
+    if (!form?.id) return;
+    await this.act(async () => {
+      await this.service.cancelGuardianInvitation(this.state.id(), guardian.id);
+      this.guardians.set(await this.service.getStudentGuardians(this.state.id(), form.id));
+    }, 'Davet geri alındı; e-postadaki bağlantı artık açılmaz.');
+  }
+
+  async unlinkGuardianAccount(guardian: StudentGuardianLink): Promise<void> {
+    const form = this.editing();
+    if (!form?.id) return;
+    if (!await this.confirm.ask(`${guardian.displayName} adlı velinin hesap bağlantısı kaldırılsın mı? Veli, bu kurumdaki çocuklarını hemen göremez olur. Veli kaydı ve e-postalar sürer.`,
+      { title: 'Hesap bağlantısı kaldırılsın mı?', confirmText: 'Bağlantıyı kaldır', danger: true })) return;
+    await this.act(async () => {
+      await this.service.unlinkGuardianAccount(this.state.id(), guardian.id);
+      this.guardians.set(await this.service.getStudentGuardians(this.state.id(), form.id));
+    }, 'Hesap bağlantısı kaldırıldı.');
   }
 
   async mute(muted: boolean): Promise<void> {

@@ -40,6 +40,7 @@ public static class WorkspaceContentPurge
         "CourseEmailOptOuts",
         "CourseAnnouncements",
         "StudentGuardianLinks",
+        "CourseGuardianInvitations",
         "GuardianContacts",
         "LegacyStudentImportMappings",
         "WorkspaceInvitations",

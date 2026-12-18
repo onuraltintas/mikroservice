@@ -14,7 +14,8 @@ import { ThemeMenuComponent } from '../core/theme-menu.component';
     <header class="bar">
       <a routerLink="/panel" class="brand" aria-label="maxkampüs paneli"><mk-brand-mark [size]="30" /><strong>maxkampüs</strong></a>
       <nav aria-label="Hesap">
-        <a routerLink="/panel" routerLinkActive="on" [routerLinkActiveOptions]="{ exact: true }" ariaCurrentWhenActive="page">Panel</a>
+        @if (session.role() !== 'guardian') { <a routerLink="/panel" routerLinkActive="on" [routerLinkActiveOptions]="{ exact: true }" ariaCurrentWhenActive="page">Panel</a> }
+        @if (session.roles().includes('CourseGuardian')) { <a routerLink="/veli" routerLinkActive="on" ariaCurrentWhenActive="page">Çocuklarım</a> }
         @if (session.role() === 'owner') { <a routerLink="/plan" routerLinkActive="on" ariaCurrentWhenActive="page">Planım ve ödemeler</a> }
         <a routerLink="/iletisim">Destek</a>
         <button type="button" (click)="signOut()">Çıkış yap</button>
@@ -84,7 +85,7 @@ export class PanelFrameComponent implements OnInit {
     this.destroyRef.onDestroy(() => globalThis.removeEventListener?.('storage', onStorage));
   }
 
-  roleName(): string { return this.session.role() === 'owner' ? 'kurum sahibi' : 'öğretmen'; }
+  roleName(): string { return this.session.role() === 'owner' ? 'kurum sahibi' : this.session.role() === 'guardian' ? 'veli' : 'öğretmen'; }
 
   async signOut(): Promise<void> {
     await this.session.signOut();

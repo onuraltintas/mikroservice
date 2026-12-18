@@ -12,6 +12,7 @@ public sealed class CourseManagementDbContext(DbContextOptions<CourseManagementD
     public DbSet<WorkspaceSubscription> WorkspaceSubscriptions => Set<WorkspaceSubscription>();
     public DbSet<WorkspaceInvitation> Invitations => Set<WorkspaceInvitation>();
     public DbSet<TeacherEmailInvitation> TeacherEmailInvitations => Set<TeacherEmailInvitation>();
+    public DbSet<GuardianInvitation> GuardianInvitations => Set<GuardianInvitation>();
     public DbSet<WorkspaceAuditEntry> AuditEntries => Set<WorkspaceAuditEntry>();
     public DbSet<StudentRecord> Students => Set<StudentRecord>();
     public DbSet<LegacyStudentImportMapping> LegacyStudentImports => Set<LegacyStudentImportMapping>();
@@ -114,6 +115,9 @@ public sealed class CourseManagementDbContext(DbContextOptions<CourseManagementD
             entity.Property(guardian => guardian.Email).HasMaxLength(320);
             entity.Property(guardian => guardian.PhoneNumber).HasMaxLength(40);
             entity.HasIndex(guardian => new { guardian.WorkspaceId, guardian.DisplayName });
+            // An account may stand behind several contacts (the same parent recorded twice for siblings, or another workspace).
+            entity.HasIndex(guardian => new { guardian.WorkspaceId, guardian.UserId });
+            entity.HasIndex(guardian => guardian.UserId);
             entity.HasOne<Workspace>().WithMany().HasForeignKey(guardian => guardian.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
         });
         modelBuilder.Entity<StudentGuardianLink>(entity =>
@@ -443,6 +447,20 @@ public sealed class CourseManagementDbContext(DbContextOptions<CourseManagementD
             entity.Property(invitation => invitation.Status).IsConcurrencyToken();
             entity.HasIndex(invitation => new { invitation.WorkspaceId, invitation.TargetUserId }).IsUnique().HasFilter("\"Status\" = 1");
             entity.HasIndex(invitation => new { invitation.TargetUserId, invitation.Status });
+
+        modelBuilder.Entity<GuardianInvitation>(entity =>
+        {
+            entity.ToTable("CourseGuardianInvitations");
+            entity.HasKey(invitation => invitation.Id);
+            entity.Property(invitation => invitation.Email).HasMaxLength(320).IsRequired();
+            entity.Property(invitation => invitation.CodeHash).HasMaxLength(64).IsRequired();
+            entity.Property(invitation => invitation.Status).IsConcurrencyToken();
+            entity.HasIndex(invitation => invitation.CodeHash).IsUnique();
+            entity.HasIndex(invitation => invitation.GuardianContactId).IsUnique().HasFilter("\"Status\" = 1");
+            entity.HasIndex(invitation => new { invitation.WorkspaceId, invitation.CreatedAt });
+            entity.HasOne<Workspace>().WithMany().HasForeignKey(invitation => invitation.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<GuardianContact>().WithMany().HasForeignKey(invitation => invitation.GuardianContactId).OnDelete(DeleteBehavior.Cascade);
+        });
 
         modelBuilder.Entity<TeacherEmailInvitation>(entity =>
         {

@@ -193,6 +193,13 @@ public sealed class CourseManagementAccountErasureService(
         }
         deletedRecordCount += guardianLinks.Count;
 
+        // A guardian's account leaves every guardian contact it stood behind; the institution's contact stays.
+        var guardianAccounts = await context.Guardians
+            .Where(guardian => guardian.UserId == message.SubjectUserId)
+            .ToListAsync(cancellationToken);
+        foreach (var guardianAccount in guardianAccounts)
+            guardianAccount.UnlinkAccount();
+
         var attachments = await context.AssignmentAttachments
             .Where(attachment => attachment.Purpose == CourseAssignmentAttachmentPurpose.StudentSubmission
                 && (attachment.UploadedByUserId == message.SubjectUserId
@@ -278,6 +285,10 @@ public sealed class CourseManagementAccountErasureService(
             message.SubjectUserId, anonymizedUserId, cancellationToken);
         referenceCount += await ReplaceReferencesAsync<CourseAnnouncement>(nameof(CourseAnnouncement.SentByUserId),
             message.SubjectUserId, anonymizedUserId, cancellationToken);
+        referenceCount += await ReplaceReferencesAsync<GuardianInvitation>(nameof(GuardianInvitation.AcceptedUserId),
+            message.SubjectUserId, anonymizedUserId, cancellationToken);
+        referenceCount += await ReplaceReferencesAsync<GuardianInvitation>(nameof(GuardianInvitation.CreatedByUserId),
+            message.SubjectUserId, anonymizedUserId, cancellationToken);
         referenceCount += await ReplaceReferencesAsync<FeeAgreement>(nameof(FeeAgreement.CreatedByUserId),
             message.SubjectUserId, anonymizedUserId, cancellationToken);
         referenceCount += await ReplaceReferencesAsync<Payment>(nameof(Payment.RecordedByUserId),
@@ -312,6 +323,7 @@ public sealed class CourseManagementAccountErasureService(
             ["students"] = studentIds.Count,
             ["legacyImportMappings"] = await context.LegacyStudentImports.CountAsync(mapping => studentIds.Contains(mapping.StudentRecordId), cancellationToken),
             ["guardianLinks"] = await context.StudentGuardianLinks.CountAsync(link => studentIds.Contains(link.StudentId), cancellationToken),
+            ["guardianAccounts"] = await context.Guardians.CountAsync(guardian => guardian.UserId == subjectUserId, cancellationToken),
             ["groups"] = await context.Groups.CountAsync(group => group.TeacherUserId == subjectUserId, cancellationToken),
             ["lessonSeries"] = await context.LessonSeries.CountAsync(series => series.TeacherUserId == subjectUserId, cancellationToken),
             ["lessonSessions"] = await context.LessonSessions.CountAsync(lesson => lesson.TeacherUserId == subjectUserId, cancellationToken),

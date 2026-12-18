@@ -70,7 +70,11 @@ export interface LegacyInstitutionImportCommit {
   previewId: string; name: string; institutionCategory: LegacyInstitutionCategory | null; alreadyApplied: boolean;
 }
 export interface GuardianContact { id: string; displayName: string; email: string | null; phoneNumber: string | null; }
-export interface StudentGuardianLink extends GuardianContact { relationship: string; }
+export interface StudentGuardianLink extends GuardianContact {
+  relationship: string;
+  /** Guardian accounts (18.12.2026): Linked, Invited (until invitationExpiresAt), Expired or None. */
+  account?: 'Linked' | 'Invited' | 'Expired' | 'None'; invitationExpiresAt?: string | null;
+}
 export interface CourseSummary { id: string; name: string; subject: string; }
 export interface CourseGroup { id: string; courseId: string; courseName: string; name: string; teacherUserId: string; archivedAt?: string | null; studentCount?: number; }
 export interface CourseBranch { id: string; name: string; archivedAt?: string | null; }
@@ -242,6 +246,18 @@ export class CourseManagementService {
     return firstValueFrom(this.http.put<GuardianContact>(`${this.base}/workspaces/${workspaceId}/guardians/${guardianId}`, {
       displayName, email: email.trim() || null, phoneNumber: phoneNumber.trim() || null
     }));
+  }
+  /** Sends (or sends again) the guardian's account invitation to the recorded e-mail address. */
+  inviteGuardian(workspaceId: string, guardianId: string) {
+    return firstValueFrom(this.http.post<{ id: string; email: string; status: string; expiresAt: string }>(
+      `${this.base}/workspaces/${workspaceId}/guardians/${guardianId}/invitation`, { id: crypto.randomUUID() }));
+  }
+  cancelGuardianInvitation(workspaceId: string, guardianId: string) {
+    return firstValueFrom(this.http.post<void>(`${this.base}/workspaces/${workspaceId}/guardians/${guardianId}/invitation/cancel`, {}));
+  }
+  /** Removes the guardian's account from the contact: their access ends at once. */
+  unlinkGuardianAccount(workspaceId: string, guardianId: string) {
+    return firstValueFrom(this.http.delete<void>(`${this.base}/workspaces/${workspaceId}/guardians/${guardianId}/account`));
   }
   getStudentGuardians(workspaceId: string, studentId: string) {
     return firstValueFrom(this.http.get<StudentGuardianLink[]>(`${this.base}/workspaces/${workspaceId}/students/${studentId}/guardians`));

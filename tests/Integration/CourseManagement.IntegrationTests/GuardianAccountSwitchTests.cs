@@ -1,0 +1,49 @@
+using CourseManagement.API;
+using CourseManagement.Domain;
+using Microsoft.AspNetCore.Http;
+
+namespace CourseManagement.IntegrationTests;
+
+// Veli planı Aşama 3 (18.12.2026): what the panel shows beside a guardian, and the addresses the switch closes.
+public sealed class GuardianAccountSwitchTests
+{
+    private static readonly Guid WorkspaceId = Guid.Parse("4b1e1d0a-6f0e-4c55-9d43-3d6f3a2c9b10");
+    private static readonly Guid OwnerId = Guid.Parse("a2c7f6d1-7b14-4c1e-8f53-0f5a9d6e2b31");
+    private static readonly DateTimeOffset Now = new(2026, 12, 18, 9, 0, 0, TimeSpan.Zero);
+
+    [Fact]
+    public void The_panel_shows_linked_invited_expired_or_nothing()
+    {
+        var guardian = GuardianContact.Create(Guid.NewGuid(), WorkspaceId, "Ayşe Yılmaz", "veli@ornek.test", null, Now);
+        var (pending, _) = GuardianInvitation.Create(Guid.NewGuid(), WorkspaceId, guardian.Id, "veli@ornek.test", OwnerId, Now);
+
+        Assert.Equal("None", GuardianAccountEndpoints.AccountState(guardian, null, Now));
+        Assert.Equal("Invited", GuardianAccountEndpoints.AccountState(guardian, pending, Now.AddDays(1)));
+        Assert.Equal("Expired", GuardianAccountEndpoints.AccountState(guardian, pending, Now.AddDays(8)));
+        guardian.Update("Ayşe Yılmaz", "baska@ornek.test", null);
+        Assert.Equal("Expired", GuardianAccountEndpoints.AccountState(guardian, pending, Now.AddDays(1)));
+        guardian.LinkAccount(Guid.NewGuid(), Now);
+        Assert.Equal("Linked", GuardianAccountEndpoints.AccountState(guardian, null, Now));
+    }
+
+    [Theory]
+    [InlineData("/api/course-management/v1/me/guardian/children")]
+    [InlineData("/api/course-management/v1/me/guardian-invitations/abc/accept")]
+    [InlineData("/api/course-management/public/guardian-invitations/abc")]
+    [InlineData("/api/course-management/v1/workspaces/4b1e1d0a-6f0e-4c55-9d43-3d6f3a2c9b10/guardians/a2c7f6d1-7b14-4c1e-8f53-0f5a9d6e2b31/invitation")]
+    [InlineData("/api/course-management/v1/workspaces/4b1e1d0a-6f0e-4c55-9d43-3d6f3a2c9b10/guardians/a2c7f6d1-7b14-4c1e-8f53-0f5a9d6e2b31/invitation/cancel")]
+    [InlineData("/api/course-management/v1/workspaces/4b1e1d0a-6f0e-4c55-9d43-3d6f3a2c9b10/guardians/a2c7f6d1-7b14-4c1e-8f53-0f5a9d6e2b31/account")]
+    public void The_switch_closes_every_guardian_account_address(string path)
+    {
+        Assert.True(new CourseManagementFeatures().IsDisabledPath(new PathString(path)));
+        Assert.False(new CourseManagementFeatures { GuardianPortal = true }.IsDisabledPath(new PathString(path)));
+    }
+
+    [Theory]
+    [InlineData("/api/course-management/v1/workspaces/4b1e1d0a-6f0e-4c55-9d43-3d6f3a2c9b10/guardians")]
+    [InlineData("/api/course-management/v1/workspaces/4b1e1d0a-6f0e-4c55-9d43-3d6f3a2c9b10/guardians/a2c7f6d1-7b14-4c1e-8f53-0f5a9d6e2b31")]
+    [InlineData("/api/course-management/v1/workspaces/4b1e1d0a-6f0e-4c55-9d43-3d6f3a2c9b10/students/a2c7f6d1-7b14-4c1e-8f53-0f5a9d6e2b31/guardians")]
+    [InlineData("/api/course-management/v1/me/teacher-invitations/abc/accept")]
+    public void Guardian_contacts_and_teacher_invitations_stay_open(string path) =>
+        Assert.False(new CourseManagementFeatures().IsDisabledPath(new PathString(path)));
+}

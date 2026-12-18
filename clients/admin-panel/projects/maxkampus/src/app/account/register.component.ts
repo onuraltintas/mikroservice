@@ -2,7 +2,7 @@ import { Component, OnInit, computed, inject, input, signal } from '@angular/cor
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { StaffAuthRecaptchaService } from '../../../../staff-portal/src/app/auth/staff-auth-recaptcha.service';
-import { LegalAcceptance, MaxkampusApi, TeacherInvitationInfo } from '../core/api';
+import { LegalAcceptance, MaxkampusApi, RegistrationKindValue, TeacherInvitationInfo } from '../core/api';
 import { fieldErrors, problemCode, problemText } from '../core/problem';
 import { Seo } from '../core/seo';
 import { SiteFormsApi } from '../../../../../src/app/shared/site-forms/site-forms';
@@ -14,7 +14,9 @@ import { LegalConsentComponent } from './legal-consent.component';
 import { StartStepsComponent } from '../site/start-steps.component';
 import { googleProblem } from './login.component';
 
-export type RegistrationKind = 'institution' | 'teacher' | 'invited';
+export type RegistrationKind = RegistrationKindValue;
+/** Kinds that came with an invitation: no workspace, no plan steps, the invited address is fixed. */
+export const isInvitedKind = (kind: RegistrationKind | null) => kind === 'invited' || kind === 'guardian';
 
 /** A Turkish phone number as people write it: ten digits after 0 or +90 (the service checks it again). */
 export function phoneLooksValid(value: string): boolean {
@@ -29,7 +31,7 @@ export function passwordLooksValid(value: string): boolean {
 
 /**
  * /kayit: "Kurumum var" or "Özel ders veriyorum", then the form (name, e-mail, password, workspace, phone, consents).
- * A teacher who came with an invitation (?davet=) skips the choice. Google sign-up continues on /kayit/google.
+ * A teacher who came with an invitation (?davet=), or a guardian (?veli=, 18.12.2026), skips the choice. Google sign-up continues on /kayit/google.
  */
 @Component({
   selector: 'mk-register',
@@ -37,17 +39,17 @@ export function passwordLooksValid(value: string): boolean {
   imports: [FormsModule, RouterLink, AuthLayoutComponent, GoogleButtonComponent, LegalConsentComponent, StartStepsComponent],
   template: `
     <mk-auth-layout [headline]="invitation() ? invitation()!.workspaceName + ' sizi bekliyor' : 'Kurumunuzu birkaç dakikada açın'">
-      @if (kind() !== 'invited') { <mk-start-steps [current]="0" /> }
+      @if (!invited()) { <mk-start-steps [current]="0" /> }
       @if (done(); as outcome) {
         <div class="ds-auth__heading"><h1 class="ds-auth__title">{{ outcome === 'sent' ? 'E-postanızı doğrulayın' : 'Hesabınız hazır' }}</h1></div>
         @if (outcome === 'sent') {
-          <p>{{ email }} adresine bir bağlantı gönderdik. Bağlantıya tıklayınca hesabınız doğrulanır ve {{ kind() === 'invited' ? 'davetinize dönersiniz' : 'plan seçimine geçersiniz' }}.</p>
+          <p>{{ email }} adresine bir bağlantı gönderdik. Bağlantıya tıklayınca hesabınız doğrulanır ve {{ invited() ? 'davetinize dönersiniz' : 'plan seçimine geçersiniz' }}.</p>
           <ul class="mk-muted tips"><li>E-posta birkaç dakika içinde gelir.</li><li>Gelmediyse istenmeyen e-posta klasörüne bakın.</li></ul>
           @if (resent()) { <p class="mk-success" role="status">Bağlantı yeniden gönderildi.</p> }
           <button type="button" class="ds-btn ds-btn--secondary" (click)="resend()" [disabled]="busy()">Bağlantıyı yeniden gönder</button>
         } @else {
           <p>maxkoç ya da Master Hızlı Okuma hesabınız maxkampüs'e eklendi. Aynı e-posta ve şifreyle giriş yapın.</p>
-          <a class="ds-btn ds-btn--primary ds-btn--large ds-btn--block" routerLink="/giris" [queryParams]="kind() === 'invited' && davet() ? { donus: '/davet/' + davet() } : {}">Giriş yap</a>
+          <a class="ds-btn ds-btn--primary ds-btn--large ds-btn--block" routerLink="/giris" [queryParams]="returnPath() ? { donus: returnPath() } : {}">Giriş yap</a>
         }
       } @else if (!kind()) {
         <div class="ds-auth__heading"><h1 class="ds-auth__title">Kayıt olun</h1>
@@ -60,10 +62,10 @@ export function passwordLooksValid(value: string): boolean {
         <mk-google-button (token)="google($event)" />
         @if (error()) { <p class="ds-alert" role="alert">{{ error() }}</p> }
         <div class="ds-auth__footer"><span>Hesabınız var mı? <a class="ds-link" routerLink="/giris">Giriş yapın</a></span>
-          <span>Öğretmen daveti mi aldınız? E-postadaki bağlantıyı açın.</span></div>
+          <span>Öğretmen ya da veli daveti mi aldınız? E-postadaki bağlantıyı açın.</span></div>
       } @else {
         <div class="ds-auth__heading">
-          @if (kind() !== 'invited') { <button type="button" class="ds-btn ds-btn--quiet ds-back-link" (click)="kind.set(null)">Hesap türünü değiştir</button> }
+          @if (!invited()) { <button type="button" class="ds-btn ds-btn--quiet ds-back-link" (click)="kind.set(null)">Hesap türünü değiştir</button> }
           <h1 class="ds-auth__title">{{ title() }}</h1>
           <p class="ds-auth__lead">{{ lead() }}</p>
         </div>
@@ -74,8 +76,8 @@ export function passwordLooksValid(value: string): boolean {
           </div>
           @if (err('firstName') || err('lastName')) { <p class="ds-field__error">{{ err('firstName') || err('lastName') }}</p> }
           <label class="ds-field"><span class="ds-field__label">E-posta</span>
-            <input class="ds-input" type="email" name="email" [(ngModel)]="email" autocomplete="email" [readonly]="kind() === 'invited' && !!invitation()" [attr.aria-invalid]="!!err('email')">
-            @if (kind() === 'invited' && invitation()) { <span class="ds-field__hint">Davet bu adrese gönderildi.</span> }</label>
+            <input class="ds-input" type="email" name="email" [(ngModel)]="email" autocomplete="email" [readonly]="invited() && !!invitation()" [attr.aria-invalid]="!!err('email')">
+            @if (invited() && invitation()) { <span class="ds-field__hint">Davet bu adrese gönderildi.</span> }</label>
           @if (err('email')) { <p class="ds-field__error">{{ err('email') }}</p> }
           <div class="ds-field"><label class="ds-field__label" for="register-password">Şifre</label>
             <span class="ds-input-wrap">
@@ -94,7 +96,7 @@ export function passwordLooksValid(value: string): boolean {
           <label class="ds-field"><span class="ds-field__label">Şifre (tekrar)</span>
             <input class="ds-input" [type]="showPassword() ? 'text' : 'password'" name="passwordAgain" [(ngModel)]="passwordAgain" autocomplete="new-password" [attr.aria-invalid]="!!err('passwordAgain')"></label>
           @if (err('passwordAgain')) { <p class="ds-field__error">{{ err('passwordAgain') }}</p> }
-          @if (kind() !== 'invited') {
+          @if (!invited()) {
             <label class="ds-field"><span class="ds-field__label">{{ kind() === 'institution' ? 'Kurumunuzun adı' : 'Çalışma alanınızın adı (isteğe bağlı)' }}</span>
               <input class="ds-input" name="workspaceName" [(ngModel)]="workspaceName" maxlength="200" autocomplete="organization" [attr.aria-invalid]="!!err('workspaceName')">
               <span class="ds-field__hint">{{ kind() === 'institution' ? 'Velilere giden e-postalarda bu ad görünür.' : 'Boş bırakırsanız adınız kullanılır.' }}</span></label>
@@ -110,13 +112,13 @@ export function passwordLooksValid(value: string): boolean {
           }
           <mk-legal-consent (accepted)="legal.set($event)" />
           @if (err('legal')) { <p class="ds-field__error">{{ err('legal') }}</p> }
-          @if (kind() !== 'invited') {
+          @if (!invited()) {
             <label class="ds-check optin"><input type="checkbox" name="optIn" [(ngModel)]="newsletter"> <span>maxkampüs bültenini e-postayla almak istiyorum (isteğe bağlı; <a routerLink="/yasal/maxkampus-newsletter-consent" target="_blank" rel="noopener">bülten onay metni</a>). Kayıttan sonra gelen e-postadaki bağlantıyla onaylarsınız.</span></label>
           }
           @if (error()) { <p class="ds-alert" role="alert">{{ error() }}</p> }
           <button class="ds-btn ds-btn--primary ds-btn--large ds-btn--block" type="submit" [disabled]="busy()">{{ busy() ? 'Kaydediliyor' : 'Hesabı aç' }}</button>
         </form>
-        @if (kind() !== 'invited') { <p class="ds-divider">ya da</p><mk-google-button (token)="google($event)" /> }
+        @if (!invited()) { <p class="ds-divider">ya da</p><mk-google-button (token)="google($event)" /> }
       }
     </mk-auth-layout>
   `,
@@ -139,6 +141,12 @@ export class RegisterComponent implements OnInit {
   private readonly recaptcha = inject(StaffAuthRecaptchaService);
   /** The invitation code of a teacher (?davet=). */
   readonly davet = input<string | undefined>();
+  /** The account invitation code of a guardian (?veli=, 18.12.2026). */
+  readonly veli = input<string | undefined>();
+  readonly invited = computed(() => isInvitedKind(this.kind()));
+  /** Where sign-in goes back to after an invited registration. */
+  readonly returnPath = computed(() => this.kind() === 'guardian' && this.veli() ? `/veli-davet/${this.veli()}`
+    : this.kind() === 'invited' && this.davet() ? `/davet/${this.davet()}` : null);
   readonly kind = signal<RegistrationKind | null>(null);
   readonly invitation = signal<TeacherInvitationInfo | null>(null);
   readonly legal = signal<LegalAcceptance[] | null>(null);
@@ -149,8 +157,11 @@ export class RegisterComponent implements OnInit {
   readonly done = signal<'sent' | 'notRequired' | null>(null);
   readonly resent = signal(false);
   readonly passwordRule = PASSWORD_RULE;
-  readonly title = computed(() => this.kind() === 'institution' ? 'Kurumunuzu açın' : this.kind() === 'teacher' ? 'Özel ders alanınızı açın' : 'Öğretmen hesabınızı açın');
-  readonly lead = computed(() => this.kind() === 'invited'
+  readonly title = computed(() => this.kind() === 'institution' ? 'Kurumunuzu açın' : this.kind() === 'teacher' ? 'Özel ders alanınızı açın'
+    : this.kind() === 'guardian' ? 'Veli hesabınızı açın' : 'Öğretmen hesabınızı açın');
+  readonly lead = computed(() => this.kind() === 'guardian'
+    ? `${this.invitation()?.workspaceName ?? 'Kurum'} sizi veli olarak davet etti. Hesap açıp e-postanızı doğrulayınca daveti kabul edersiniz.`
+    : this.kind() === 'invited'
     ? `${this.invitation()?.workspaceName ?? 'Kurumunuz'} sizi öğretmen olarak davet etti. Hesap açınca daveti kabul edersiniz.`
     : 'Kayıttan sonra e-posta adresinizi doğrularsınız, ardından planınızı seçersiniz.');
   /** 20.11.2026 live test: the password is typed twice and can be shown. */
@@ -160,6 +171,15 @@ export class RegisterComponent implements OnInit {
 
   async ngOnInit(): Promise<void> {
     this.seo.set({ title: 'Kayıt olun', path: '/kayit', description: 'maxkampüs\'te kurumunuzu ya da özel ders alanınızı açın.' });
+    const guardianCode = this.veli();
+    if (guardianCode) {
+      this.signup.rememberGuardianInvite(guardianCode);
+      this.kind.set('guardian');
+      const info = await this.api.guardianInvitation(guardianCode).catch(() => null);
+      this.invitation.set(info);
+      if (info) this.email = info.email;
+      return;
+    }
     const code = this.davet();
     if (code) {
       this.signup.rememberInvite(code);
@@ -192,7 +212,7 @@ export class RegisterComponent implements OnInit {
     try {
       const outcome = await this.api.register({
         kind, email: this.email.trim(), password: this.password, firstName: this.firstName.trim(), lastName: this.lastName.trim(),
-        phone: this.phone.trim(), workspaceName: kind === 'invited' ? null : this.workspaceName.trim() || null,
+        phone: this.phone.trim(), workspaceName: isInvitedKind(kind) ? null : this.workspaceName.trim() || null,
         legalAcceptances: this.legal()!, mfaCode: this.needsCode() ? this.mfaCode.trim() : null
       });
       if (this.newsletter) void this.subscribe();
@@ -224,7 +244,7 @@ export class RegisterComponent implements OnInit {
       const answer = await this.api.google(idToken);
       if (answer.registrationToken) {
         this.signup.start(answer.registrationToken);
-        await this.router.navigate(['/kayit/google'], { queryParams: this.kind() && this.kind() !== 'invited' ? { tur: this.kind() } : {} });
+        await this.router.navigate(['/kayit/google'], { queryParams: this.kind() && !this.invited() ? { tur: this.kind() } : {} });
         return;
       }
       // The Google account already has maxkampüs: this is a sign-in.

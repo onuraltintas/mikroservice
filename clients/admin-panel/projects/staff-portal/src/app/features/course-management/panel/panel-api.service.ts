@@ -44,7 +44,7 @@ export interface PanelStudentFilter {
   q?: string; courseId?: string; groupId?: string; teacherId?: string; status?: 'active' | 'archived' | 'trial' | 'all';
   overdue?: boolean | null; sort?: 'name' | '-name' | 'created' | '-created'; skip?: number; take?: number;
 }
-export interface PanelFeatures { studentPortal: boolean; assignmentAttachments: boolean; announcements: boolean; }
+export interface PanelFeatures { studentPortal: boolean; assignmentAttachments: boolean; announcements: boolean; guardianPortal: boolean; }
 /** Duyurular (18.12.2026): 1 tüm kurum, 2 kurs, 3 grup, 4 öğrenci; alıcı 1 veli, 2 öğrenci, 3 ikisi. */
 export type AnnouncementTarget = 1 | 2 | 3 | 4;
 export type AnnouncementAudience = 1 | 2 | 3;

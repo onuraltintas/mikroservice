@@ -31,8 +31,10 @@ public sealed class OpenCourseManagementSessionCommandHandler(
         var productRoles = user.GetRolesForProductScope(PlatformProduct.CourseManagement)
             .Where(userRole => userRole.Role is not null && !userRole.Role.IsDeleted)
             .ToArray();
+        // Students and guardians (18.12.2026) have no staff role but open their own pages.
         var isCourseStudent = productRoles.Any(userRole =>
-            string.Equals(userRole.Role!.Name, "CourseStudent", StringComparison.OrdinalIgnoreCase));
+            string.Equals(userRole.Role!.Name, "CourseStudent", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(userRole.Role!.Name, "CourseGuardian", StringComparison.OrdinalIgnoreCase));
         var isSystemAdministrator = productRoles.Any(userRole =>
             string.Equals(userRole.Role!.Name, "SystemAdmin", StringComparison.OrdinalIgnoreCase));
         var hasStaffAccess = StaffProductAccessPolicy.GetStaffRoles(user, PlatformProduct.CourseManagement).Count > 0;
