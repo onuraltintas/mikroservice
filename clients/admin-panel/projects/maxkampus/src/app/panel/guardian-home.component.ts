@@ -1,9 +1,13 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
-import { GuardianAnnouncement, GuardianAssignment, GuardianAttendance, GuardianChild, GuardianLesson, MaxkampusApi } from '../core/api';
+import { ActivatedRoute } from '@angular/router';
+import {
+  GuardianAnnouncement, GuardianAssignment, GuardianAttendance, GuardianChild, GuardianConversation, GuardianLesson, MaxkampusApi
+} from '../core/api';
 import { problemText } from '../core/problem';
 import { Seo } from '../core/seo';
 import { trDate } from '../core/text';
+import { GuardianMessagesComponent } from './guardian-messages.component';
 import { PanelFrameComponent } from './panel-frame.component';
 
 const RELATIONSHIPS: Record<string, string> = {
@@ -51,7 +55,7 @@ export function lessonTimeText(startsAt: string, endsAt: string): string {
   return `${day}, ${time(startsAt)}–${time(endsAt)}`;
 }
 
-type Tab = 'children' | 'announcements';
+type Tab = 'children' | 'announcements' | 'messages';
 type ChildTab = 'lessons' | 'attendance' | 'assignments';
 
 /**
@@ -61,7 +65,7 @@ type ChildTab = 'lessons' | 'attendance' | 'assignments';
 @Component({
   selector: 'mk-guardian-home',
   standalone: true,
-  imports: [PanelFrameComponent],
+  imports: [PanelFrameComponent, GuardianMessagesComponent],
   template: `
     <mk-panel-frame>
       <div class="mk-wrap page">
@@ -79,6 +83,10 @@ type ChildTab = 'lessons' | 'attendance' | 'assignments';
             @if (announcements() !== null) {
               <button type="button" role="tab" [attr.aria-selected]="tab() === 'announcements'" (click)="openAnnouncements()">
                 Duyurular @if (unread()) { <span class="count" [attr.aria-label]="unread() + ' okunmamış'">{{ unread() }}</span> }</button>
+            }
+            @if (conversations() !== null) {
+              <button type="button" role="tab" [attr.aria-selected]="tab() === 'messages'" (click)="tab.set('messages')">
+                Mesajlar @if (unreadMessages()) { <span class="count" [attr.aria-label]="unreadMessages() + ' okunmamış yazışma'">{{ unreadMessages() }}</span> }</button>
             }
           </div>
 
@@ -147,6 +155,8 @@ type ChildTab = 'lessons' | 'attendance' | 'assignments';
                 }
               </section>
             }
+          } @else if (tab() === 'messages') {
+            <mk-guardian-messages [children]="children()" [conversations]="conversations() ?? []" (changed)="loadConversations()" />
           } @else {
             <ul class="rows announcements">
               @for (item of announcements() ?? []; track item.id) {
@@ -215,6 +225,10 @@ export class GuardianHomeComponent implements OnInit {
   /** Unread when the page opened: they keep their "Yeni" mark until the guardian leaves the page. */
   readonly newIds = signal<Set<string>>(new Set());
   readonly unread = computed(() => (this.announcements() ?? []).filter(item => !item.readAt).length);
+  /** null: messaging is switched off on the server, so there is no tab. */
+  readonly conversations = signal<GuardianConversation[] | null>(null);
+  readonly unreadMessages = computed(() => (this.conversations() ?? []).filter(item => item.unread).length);
+  private readonly route = inject(ActivatedRoute);
   readonly summary = computed(() => attendanceSummary(this.attendance()));
   readonly relation = relationshipText;
   readonly attendanceLabel = attendanceText;
@@ -231,6 +245,9 @@ export class GuardianHomeComponent implements OnInit {
       const first = childrenByInstitution(children)[0]?.children[0];
       if (first) void this.select(first);
       void this.loadAnnouncements();
+      await this.loadConversations();
+      // The "yeni mesajınız var" e-mail links to /veli?sekme=mesajlar.
+      if (this.route.snapshot.queryParamMap.get('sekme') === 'mesajlar' && this.conversations() !== null) this.tab.set('messages');
     } catch (error) { this.error.set(problemText(error, 'Liste yüklenemedi. Sayfayı yenileyin.')); }
     finally { this.loading.set(false); }
   }
@@ -262,6 +279,11 @@ export class GuardianHomeComponent implements OnInit {
     // Opening the tab reads them; a failed mark only leaves the count for next time.
     await Promise.all(unread.map(item => this.api.markGuardianAnnouncementRead(item.id).catch(() => undefined)));
     this.announcements.update(list => list?.map(item => item.readAt ? item : { ...item, readAt: now }) ?? null);
+  }
+
+  async loadConversations(): Promise<void> {
+    try { this.conversations.set(await this.api.guardianConversations()); }
+    catch (error) { if (!(error instanceof HttpErrorResponse && error.status === 404) && this.conversations() === null) this.conversations.set([]); }
   }
 
   private async loadAnnouncements(): Promise<void> {

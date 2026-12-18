@@ -63,6 +63,7 @@ public static class NotificationReceiveEndpoints
         new("course-management-assignment-submitted", typeof(CourseManagementAssignmentSubmittedConsumer), CourseManagement: true),
         new("course-management-assignment-reviewed", typeof(CourseManagementAssignmentReviewedConsumer), CourseManagement: true),
         new("course-management-payment-recorded", typeof(CourseManagementPaymentRecordedConsumer), CourseManagement: true),
+        new("course-management-message-received", typeof(CourseManagementMessageReceivedConsumer), CourseManagement: true),
         new("course-management-reminder-due", typeof(CourseManagementReminderDueConsumer), CourseManagement: true),
         new("course-management-institution-email", typeof(CourseManagementEmailConsumer), CourseManagement: true),
         new("course-management-owner-email", typeof(CourseManagementOwnerEmailConsumer), CourseManagement: true),

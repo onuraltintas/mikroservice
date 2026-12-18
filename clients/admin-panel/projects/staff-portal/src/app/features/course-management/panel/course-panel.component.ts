@@ -16,6 +16,7 @@ import { TeachersSectionComponent } from './sections/teachers.component';
 import { ReportsSectionComponent } from './sections/reports.component';
 import { SettingsSectionComponent } from './sections/settings.component';
 import { AnnouncementsSectionComponent } from './sections/announcements.component';
+import { MessagesSectionComponent } from './sections/messages.component';
 
 /**
  * Kurs Yönetimi institution panel (19.11.2026, design approved 17.42): one panel, nine sections in a side menu.
@@ -27,7 +28,7 @@ import { AnnouncementsSectionComponent } from './sections/announcements.componen
   standalone: true,
   imports: [FormsModule, OverviewSectionComponent, StudentsSectionComponent, CoursesSectionComponent, CalendarSectionComponent,
     AttendanceSectionComponent, FinanceSectionComponent, TeachersSectionComponent, ReportsSectionComponent, SettingsSectionComponent, PanelConfirmDialogComponent, SetupWizardComponent,
-    AnnouncementsSectionComponent],
+    AnnouncementsSectionComponent, MessagesSectionComponent],
   providers: [CoursePanelState],
   styleUrl: './panel.scss',
   styles: `
@@ -82,6 +83,7 @@ import { AnnouncementsSectionComponent } from './sections/announcements.componen
             @case ('calendar') { <course-calendar-section (navigate)="go($event)" /> }
             @case ('attendance') { <course-attendance-section /> }
             @case ('announcements') { <course-announcements-section (navigate)="go($event)" /> }
+            @case ('messages') { <course-messages-section /> }
             @case ('finance') { <course-finance-section /> }
             @case ('teachers') { <course-teachers-section /> }
             @case ('reports') { <course-reports-section /> }
@@ -132,7 +134,8 @@ export class CoursePanelComponent implements OnInit {
    */
   readonly visibleSections = computed(() => SECTIONS.filter(item => (this.state.isOwner() || !item.ownerOnly)
     && (item.id !== 'setup' || this.state.isInstitutionOwner())
-    && (item.id !== 'announcements' || this.state.features().announcements)));
+    && (item.id !== 'announcements' || this.state.features().announcements)
+    && (item.id !== 'messages' || this.state.features().messaging)));
   /** The side menu, grouped by daily use; "Kurulum (x/8)" sits on top until the owner finishes or closes the guide. */
   readonly menu = computed(() => {
     const setup = this.state.setup();

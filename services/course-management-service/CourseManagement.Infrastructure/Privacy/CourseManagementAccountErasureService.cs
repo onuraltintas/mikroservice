@@ -294,6 +294,13 @@ public sealed class CourseManagementAccountErasureService(
             message.SubjectUserId, anonymizedUserId, cancellationToken);
         referenceCount += await ReplaceReferencesAsync<CourseAnnouncement>(nameof(CourseAnnouncement.SentByUserId),
             message.SubjectUserId, anonymizedUserId, cancellationToken);
+        // Conversations with guardians (veli planı Aşama 5) stay the institution's record; the account is no longer named in them.
+        referenceCount += await ReplaceReferencesAsync<CourseMessage>(nameof(CourseMessage.SenderUserId),
+            message.SubjectUserId, anonymizedUserId, cancellationToken);
+        referenceCount += await ReplaceReferencesAsync<CourseConversation>(nameof(CourseConversation.TeacherUserId),
+            message.SubjectUserId, anonymizedUserId, cancellationToken);
+        referenceCount += await ReplaceReferencesAsync<CourseConversationAccess>(nameof(CourseConversationAccess.ViewerUserId),
+            message.SubjectUserId, anonymizedUserId, cancellationToken);
         referenceCount += await ReplaceReferencesAsync<FeeAgreement>(nameof(FeeAgreement.CreatedByUserId),
             message.SubjectUserId, anonymizedUserId, cancellationToken);
         referenceCount += await ReplaceReferencesAsync<Payment>(nameof(Payment.RecordedByUserId),

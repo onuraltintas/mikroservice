@@ -14,6 +14,9 @@ public sealed class CourseManagementDbContext(DbContextOptions<CourseManagementD
     public DbSet<TeacherEmailInvitation> TeacherEmailInvitations => Set<TeacherEmailInvitation>();
     public DbSet<GuardianInvitation> GuardianInvitations => Set<GuardianInvitation>();
     public DbSet<GuardianAnnouncementRead> GuardianAnnouncementReads => Set<GuardianAnnouncementRead>();
+    public DbSet<CourseConversation> Conversations => Set<CourseConversation>();
+    public DbSet<CourseMessage> Messages => Set<CourseMessage>();
+    public DbSet<CourseConversationAccess> ConversationAccesses => Set<CourseConversationAccess>();
     public DbSet<WorkspaceAuditEntry> AuditEntries => Set<WorkspaceAuditEntry>();
     public DbSet<StudentRecord> Students => Set<StudentRecord>();
     public DbSet<LegacyStudentImportMapping> LegacyStudentImports => Set<LegacyStudentImportMapping>();
@@ -307,6 +310,45 @@ public sealed class CourseManagementDbContext(DbContextOptions<CourseManagementD
             entity.Property(announcement => announcement.Body).HasMaxLength(CourseAnnouncement.MaxBodyLength);
             entity.HasIndex(announcement => new { announcement.WorkspaceId, announcement.SentAt });
             entity.HasOne<Workspace>().WithMany().HasForeignKey(announcement => announcement.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
+        });
+        // Veli planı Aşama 5 (18.12.2026): conversations with guardians.
+        // Erasing the student or the guardian record removes the conversations about them.
+        modelBuilder.Entity<CourseConversation>(entity =>
+        {
+            entity.ToTable("CourseConversations");
+            entity.HasKey(conversation => conversation.Id);
+            entity.Property(conversation => conversation.Kind).HasConversion<int>();
+            entity.HasIndex(conversation => new { conversation.Kind, conversation.StudentId, conversation.GuardianContactId, conversation.TeacherUserId })
+                .IsUnique().HasFilter("\"TeacherUserId\" IS NOT NULL");
+            entity.HasIndex(conversation => new { conversation.Kind, conversation.StudentId, conversation.GuardianContactId })
+                .IsUnique().HasFilter("\"TeacherUserId\" IS NULL");
+            entity.HasIndex(conversation => new { conversation.WorkspaceId, conversation.LastMessageAt });
+            entity.HasIndex(conversation => new { conversation.TeacherUserId, conversation.LastMessageAt });
+            entity.HasIndex(conversation => conversation.GuardianContactId);
+            entity.HasOne<Workspace>().WithMany().HasForeignKey(conversation => conversation.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<StudentRecord>().WithMany().HasForeignKey(conversation => conversation.StudentId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<GuardianContact>().WithMany().HasForeignKey(conversation => conversation.GuardianContactId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<CourseMessage>(entity =>
+        {
+            entity.ToTable("CourseMessages");
+            entity.HasKey(message => message.Id);
+            entity.Property(message => message.Side).HasConversion<int>();
+            entity.Property(message => message.Body).HasMaxLength(CourseMessage.MaxBodyLength);
+            entity.HasIndex(message => new { message.ConversationId, message.SentAt });
+            entity.HasIndex(message => message.SenderUserId);
+            entity.HasIndex(message => message.WorkspaceId);
+            entity.HasOne<CourseConversation>().WithMany().HasForeignKey(message => message.ConversationId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<CourseConversationAccess>(entity =>
+        {
+            entity.ToTable("CourseConversationAccesses");
+            entity.HasKey(access => access.Id);
+            entity.Property(access => access.Reason).HasMaxLength(500);
+            entity.HasIndex(access => new { access.ConversationId, access.AccessedAt });
+            entity.HasIndex(access => access.ViewerUserId);
+            entity.HasIndex(access => access.WorkspaceId);
+            entity.HasOne<CourseConversation>().WithMany().HasForeignKey(access => access.ConversationId).OnDelete(DeleteBehavior.Cascade);
         });
         modelBuilder.Entity<GuardianAnnouncementRead>(entity =>
         {

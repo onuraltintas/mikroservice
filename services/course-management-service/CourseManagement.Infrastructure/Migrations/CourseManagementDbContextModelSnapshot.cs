@@ -392,6 +392,97 @@ namespace CourseManagement.Infrastructure.Migrations
                     b.ToTable("CourseBranches", (string)null);
                 });
 
+            modelBuilder.Entity("CourseManagement.Domain.CourseConversation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("GuardianContactId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("GuardianReadAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("LastMessageAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("MessageCount")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("StaffReadAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("StudentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("TeacherUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GuardianContactId");
+
+                    b.HasIndex("StudentId");
+
+                    b.HasIndex("TeacherUserId", "LastMessageAt");
+
+                    b.HasIndex("WorkspaceId", "LastMessageAt");
+
+                    b.HasIndex("Kind", "StudentId", "GuardianContactId")
+                        .IsUnique()
+                        .HasFilter("\"TeacherUserId\" IS NULL");
+
+                    b.HasIndex("Kind", "StudentId", "GuardianContactId", "TeacherUserId")
+                        .IsUnique()
+                        .HasFilter("\"TeacherUserId\" IS NOT NULL");
+
+                    b.ToTable("CourseConversations", (string)null);
+                });
+
+            modelBuilder.Entity("CourseManagement.Domain.CourseConversationAccess", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("AccessedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("ConversationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<Guid>("ViewerUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ViewerUserId");
+
+                    b.HasIndex("WorkspaceId");
+
+                    b.HasIndex("ConversationId", "AccessedAt");
+
+                    b.ToTable("CourseConversationAccesses", (string)null);
+                });
+
             modelBuilder.Entity("CourseManagement.Domain.CourseEmail", b =>
                 {
                     b.Property<Guid>("Id")
@@ -630,6 +721,43 @@ namespace CourseManagement.Infrastructure.Migrations
                     b.HasIndex("WorkspaceId", "RelatedEntityId", "RecipientUserId", "Type", "TargetAt");
 
                     b.ToTable("CourseManagementReminders", (string)null);
+                });
+
+            modelBuilder.Entity("CourseManagement.Domain.CourseMessage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
+
+                    b.Property<Guid>("ConversationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("SenderUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("SentAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Side")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SenderUserId");
+
+                    b.HasIndex("WorkspaceId");
+
+                    b.HasIndex("ConversationId", "SentAt");
+
+                    b.ToTable("CourseMessages", (string)null);
                 });
 
             modelBuilder.Entity("CourseManagement.Domain.CourseRoom", b =>
@@ -2208,6 +2336,36 @@ namespace CourseManagement.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("CourseManagement.Domain.CourseConversation", b =>
+                {
+                    b.HasOne("CourseManagement.Domain.GuardianContact", null)
+                        .WithMany()
+                        .HasForeignKey("GuardianContactId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("CourseManagement.Domain.StudentRecord", null)
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("CourseManagement.Domain.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CourseManagement.Domain.CourseConversationAccess", b =>
+                {
+                    b.HasOne("CourseManagement.Domain.CourseConversation", null)
+                        .WithMany()
+                        .HasForeignKey("ConversationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("CourseManagement.Domain.CourseEmail", b =>
                 {
                     b.HasOne("CourseManagement.Domain.StudentRecord", null)
@@ -2253,6 +2411,15 @@ namespace CourseManagement.Infrastructure.Migrations
                         .WithMany()
                         .HasForeignKey("WorkspaceId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CourseManagement.Domain.CourseMessage", b =>
+                {
+                    b.HasOne("CourseManagement.Domain.CourseConversation", null)
+                        .WithMany()
+                        .HasForeignKey("ConversationId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 

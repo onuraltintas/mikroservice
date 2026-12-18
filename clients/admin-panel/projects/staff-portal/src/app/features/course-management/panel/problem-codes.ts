@@ -181,6 +181,15 @@ export const PROBLEM_TEXTS: Record<string, string> = {
   'Announcement.ConcurrentCreation': 'Duyuru aynı anda iki kez gönderilmeye çalışıldı; listeyi kontrol edin.',
   'Announcement.InvalidPage': 'Sayfa bilgisi hatalı; sayfayı yenileyin.',
 
+  // Messages with guardians
+  'Message.InvalidInput': 'Mesaj bilgileri hatalı; sayfayı yenileyin.',
+  'Message.InvalidBody': 'Mesaj boş olamaz ve en fazla 4000 karakter olabilir.',
+  'Message.InvalidReason': 'İnceleme gerekçesi 10–500 karakter olmalıdır.',
+  'Message.GuardianNoAccount': 'Bu velinin maxkampüs hesabı yok. Önce veliyi Öğrenciler bölümünden davet edin.',
+  'Message.CannotWrite': 'Bu öğrenciye artık ders vermediğiniz için bu yazışmaya yazamazsınız.',
+  'Message.RateLimited': 'Bir saatte en fazla 60 mesaj gönderebilirsiniz; biraz sonra yeniden deneyin.',
+  'Message.RequestConflict': 'Mesaj iki kez gönderilmeye çalışıldı; yazışmayı yenileyin.',
+
   // Workspace and subscription
   'Workspace.ErasureReadOnly': 'Kurum salt okunur; değişiklik yapılamaz.',
   'Workspace.InvalidInput': 'Kurum adını kontrol edin.',
