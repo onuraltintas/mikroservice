@@ -45,6 +45,22 @@ public sealed record CourseManagementMessageReceivedV1(
     Guid ConversationId,
     IReadOnlyList<Guid> RecipientUserIds);
 
+/// <summary>
+/// A notice to a student's guardians who have accounts (veli planı Aşama 6, 18.12.2026): a lesson change, a new or reviewed
+/// assignment, an absence or an announcement. Course Management writes the text; the notification service stores it and
+/// copies it by e-mail or to the phone as each guardian chose. Kind is LessonChanged, AssignmentNew, AssignmentReviewed,
+/// Absence or Announcement.
+/// </summary>
+public sealed record CourseManagementGuardianNoticeV1(
+    Guid NoticeId,
+    Guid WorkspaceId,
+    string Kind,
+    Guid StudentId,
+    string Title,
+    string Body,
+    IReadOnlyList<Guid> RecipientUserIds,
+    string? RelatedEntityId);
+
 public sealed record CourseManagementPaymentRecordedV1(
     Guid PaymentId,
     Guid WorkspaceId,
@@ -90,7 +106,12 @@ public sealed record CourseManagementOwnerEmailRequestedV1(
     /// When RecipientEmail is empty: the user whose address the notification service looks up in
     /// Identity (a workspace owner; Course Management keeps no e-mail addresses of owners).
     /// </summary>
-    Guid? RecipientUserId = null);
+    Guid? RecipientUserId = null,
+    /// <summary>
+    /// Veli planı Aşama 6: the recipient's notification category (e.g. CourseMessages); the e-mail is skipped when the
+    /// recipient turned e-mail off for it. Null: always sent.
+    /// </summary>
+    string? PreferenceCategory = null);
 
 /// <summary>
 /// maxkampus.com registration (19.11.2026): Identity opened an account for an institution owner ("institution") or a

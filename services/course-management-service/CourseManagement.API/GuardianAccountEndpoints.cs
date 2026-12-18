@@ -10,7 +10,9 @@ namespace CourseManagement.API;
 public sealed record SendGuardianInvitationRequest(Guid Id);
 public sealed record GuardianInvitationView(Guid Id, string Email, string Status, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt,
     DateTimeOffset? AcceptedAt);
-public sealed record GuardianChildView(Guid StudentId, string StudentName, Guid WorkspaceId, string WorkspaceName, string Relationship);
+/// <param name="IsPayer">The institution marked this account as the child's payer (veli planı Aşama 6): it sees the payments.</param>
+public sealed record GuardianChildView(Guid StudentId, string StudentName, Guid WorkspaceId, string WorkspaceName, string Relationship,
+    bool IsPayer = false);
 
 /// <summary>
 /// Guardian accounts (veli planı Aşama 3, 18.12.2026). The owner invites a guardian at the recorded address; the guardian
@@ -162,11 +164,12 @@ public static class GuardianAccountEndpoints
             where guardian.UserId == userId && link.IsActive && student.IsActive
                 && link.WorkspaceId == guardian.WorkspaceId && student.WorkspaceId == guardian.WorkspaceId
             orderby workspace.Name, student.DisplayName
-            select new { student.Id, student.DisplayName, workspace.Name, WorkspaceId = workspace.Id, link.Relationship })
+            select new { student.Id, student.DisplayName, workspace.Name, WorkspaceId = workspace.Id, link.Relationship, link.IsPayer })
             .Take(100).ToListAsync(ct))
         .GroupBy(row => row.Id)
-        .Select(group => group.First())
-        .Select(row => new GuardianChildView(row.Id, row.DisplayName, row.WorkspaceId, row.Name, row.Relationship.ToString()))
+        .Select(group => new { Row = group.First(), IsPayer = group.Any(row => row.IsPayer) })
+        .Select(item => new GuardianChildView(item.Row.Id, item.Row.DisplayName, item.Row.WorkspaceId, item.Row.Name, item.Row.Relationship.ToString(),
+            item.IsPayer))
         .ToArray();
 
     /// <summary>The account state the panel shows beside a guardian: linked, invited (until when) or nothing yet.</summary>

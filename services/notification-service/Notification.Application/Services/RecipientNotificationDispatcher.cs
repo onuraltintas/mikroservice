@@ -49,5 +49,6 @@ public abstract class RecipientNotificationDispatcher(INotificationService notif
 public sealed class CoachingNotificationDispatcher(INotificationService notificationService, INotificationChannelPolicy? channels = null)
     : RecipientNotificationDispatcher(notificationService, "coaching-notification:", channels), ICoachingNotificationDispatcher;
 
-public sealed class CourseManagementNotificationDispatcher(INotificationService notificationService)
-    : RecipientNotificationDispatcher(notificationService, "course-management-notification:"), ICourseManagementNotificationDispatcher;
+/// <summary>Veli planı Aşama 6: maxkampüs notices follow each user's own choices (app, e-mail, phone).</summary>
+public sealed class CourseManagementNotificationDispatcher(INotificationService notificationService, ICourseNotificationChannelPolicy? channels = null)
+    : RecipientNotificationDispatcher(notificationService, "course-management-notification:", channels), ICourseManagementNotificationDispatcher;

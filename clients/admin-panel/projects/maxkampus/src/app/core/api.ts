@@ -34,7 +34,8 @@ export interface GooglePending { requiresLegalAcceptance: boolean; registrationT
 export interface TeacherInvitationInfo { workspaceName: string; email: string; status: 'Pending' | 'Accepted' | 'Cancelled' | 'Expired'; expiresAt: string; }
 /** A guardian's account invitation (18.12.2026): same shape as a teacher's. */
 export type GuardianInvitationInfo = TeacherInvitationInfo;
-export interface GuardianChild { studentId: string; studentName: string; workspaceId: string; workspaceName: string; relationship: string; }
+/** isPayer: the institution marked this account as the child's payer, so it sees the payments (veli planı Aşama 6). */
+export interface GuardianChild { studentId: string; studentName: string; workspaceId: string; workspaceName: string; relationship: string; isPayer?: boolean; }
 /** The guardian panel (veli planı Aşama 4, 18.12.2026). */
 export interface GuardianLesson { lessonId: string; courseName: string; subject: string | null; groupName: string | null; teacherName: string | null;
   startsAt: string; endsAt: string; status: 'Scheduled' | 'Cancelled'; }
@@ -48,7 +49,9 @@ export interface GuardianAnnouncement { id: string; workspaceId: string; workspa
 export interface GuardianConversation { id: string; kind: 'TeacherGuardian' | 'InstitutionGuardian'; workspaceId: string; workspaceName: string;
   studentId: string; studentName: string; guardianId: string; guardianName: string; teacherUserId: string | null; teacherName: string | null;
   lastMessageAt: string; messageCount: number; unread: boolean; reviewOnly: boolean; lastReviewedAt: string | null; }
-export interface GuardianMessage { id: string; side: 'Staff' | 'Guardian'; senderName: string; mine: boolean; body: string; sentAt: string; }
+export interface MessageAttachment { id: string; fileName: string; contentType: string; sizeBytes: number; }
+export interface GuardianMessage { id: string; side: 'Staff' | 'Guardian'; senderName: string; mine: boolean; body: string; sentAt: string;
+  attachment?: MessageAttachment | null; }
 export interface GuardianConversationDetail { conversation: GuardianConversation; messages: GuardianMessage[];
   reviews: { accessedAt: string; viewerName: string; reason: string | null }[]; otherSideReadAt: string | null; canWrite: boolean; }
 export interface GuardianMessageTarget { kind: 'TeacherGuardian' | 'InstitutionGuardian'; teacherUserId: string | null; name: string; }
@@ -61,10 +64,30 @@ export interface GoogleCompleteRequest {
   registrationToken: string; kind: RegistrationKindValue; phone: string; workspaceName: string | null; legalAcceptances: LegalAcceptance[];
 }
 
+/** Veli planı Aşama 6: what the payer sees; reversed entries and internal notes are left out by the server. */
+export interface GuardianInstallment { id: string; label: string; amount: number; remainingAmount: number; dueOn: string; }
+export interface GuardianPayment { id: string; method: string; amount: number; receivedAt: string; }
+export interface GuardianFinance { studentId: string; balance: number; totalCharges: number; totalPayments: number;
+  installments: GuardianInstallment[]; payments: GuardianPayment[]; }
+/** An in-app notice of maxkampüs (notification service). */
+export interface CourseNotice { id: string; title: string; message: string; type?: string; isRead: boolean; createdAt?: string; relatedEntityId?: string | null; }
+export interface CourseNoticePage { items: CourseNotice[]; unread: number; total: number; }
+/** One category of the user's notification choices; audience says who it is for (Guardian, Staff, Student). */
+export interface CourseNotificationPreference { category: string; label: string; audience: string[]; inApp: boolean; email: boolean;
+  pushAvailable: boolean; push: boolean; }
+
+/** The type the server expects for the file's extension; some systems leave File.type empty or non-standard. */
+export function uploadContentType(file: Pick<File, 'name' | 'type'>): string {
+  const extension = file.name.split('.').pop()?.toLowerCase();
+  return extension === 'pdf' ? 'application/pdf' : extension === 'png' ? 'image/png'
+    : extension === 'jpg' || extension === 'jpeg' ? 'image/jpeg' : file.type || 'application/octet-stream';
+}
+
 const SITE = `${environment.apiUrl}/site/sites/maxkampus`;
 const AUTH = `${environment.apiUrl}/auth`;
 const CM = `${environment.apiUrl}/auth/course-management`;
 const GUARDIAN = `${environment.apiUrl}/course-management/v1/me/guardian`;
+const NOTICES = `${environment.apiUrl}/course-management/notifications`;
 
 /** Every call maxkampus.com makes outside the institution panel. */
 @Injectable({ providedIn: 'root' })
@@ -167,5 +190,38 @@ export class MaxkampusApi {
   sendGuardianMessage(conversationId: string, body: string) {
     return firstValueFrom(this.http.post<GuardianConversationDetail>(`${GUARDIAN}/conversations/${encodeURIComponent(conversationId)}/messages`,
       { id: crypto.randomUUID(), body }));
+  }
+  /** A PDF or picture as its own message; 404 while files in messages are switched off. */
+  sendGuardianFile(conversationId: string, file: File) {
+    return firstValueFrom(this.http.post<GuardianConversationDetail>(`${GUARDIAN}/conversations/${encodeURIComponent(conversationId)}/files`, file, {
+      params: { id: crypto.randomUUID(), fileName: file.name }, headers: { 'Content-Type': uploadContentType(file) }
+    }));
+  }
+  guardianFile(conversationId: string, attachmentId: string) {
+    return firstValueFrom(this.http.get(`${GUARDIAN}/conversations/${encodeURIComponent(conversationId)}/files/${encodeURIComponent(attachmentId)}`,
+      { responseType: 'blob' }));
+  }
+  /** 404 unless the institution marked this account as the child's payer. */
+  guardianFinance(studentId: string) {
+    return firstValueFrom(this.http.get<GuardianFinance>(`${GUARDIAN}/children/${encodeURIComponent(studentId)}/finance`));
+  }
+
+  /** Which switched features the server has on (files in messages and so on). */
+  courseFeatures() {
+    return firstValueFrom(this.http.get<{ messaging?: boolean; messageAttachments?: boolean }>(`${environment.apiUrl}/course-management/v1/features`));
+  }
+
+  // ---- Notifications (notification service, veli planı Aşama 6) ----
+  async courseNotices(pageSize = 50): Promise<CourseNoticePage> {
+    const response = await firstValueFrom(this.http.get<CourseNotice[]>(NOTICES, { params: { pageNumber: 1, pageSize }, observe: 'response' }));
+    return { items: response.body ?? [], unread: Number(response.headers.get('X-Unread-Count') ?? 0), total: Number(response.headers.get('X-Total-Count') ?? 0) };
+  }
+  markNoticeRead(id: string) { return firstValueFrom(this.http.post<void>(`${NOTICES}/${encodeURIComponent(id)}/mark-as-read`, {})); }
+  markAllNoticesRead() { return firstValueFrom(this.http.post<void>(`${NOTICES}/mark-all-as-read`, {})); }
+  notificationPreferences() {
+    return firstValueFrom(this.http.get<{ data: CourseNotificationPreference[] }>(`${NOTICES}/preferences`)).then(answer => answer.data);
+  }
+  saveNotificationPreferences(preferences: { category: string; inApp: boolean; email: boolean; push: boolean }[]) {
+    return firstValueFrom(this.http.put<{ data: CourseNotificationPreference[] }>(`${NOTICES}/preferences`, { preferences })).then(answer => answer.data);
   }
 }

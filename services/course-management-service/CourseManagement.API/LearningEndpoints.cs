@@ -381,6 +381,8 @@ public static class LearningEndpoints
                     item.guardian.Id, item.guardian.DisplayName,
                     Email = contactVisible ? item.guardian.Email : null, PhoneNumber = contactVisible ? item.guardian.PhoneNumber : null,
                     relationship = item.link.Relationship.ToString(),
+                    // Veli planı Aşama 6: only a guardian marked as payer sees the child's payments in the guardian panel.
+                    isPayer = item.link.IsPayer,
                     account = GuardianAccountEndpoints.AccountState(item.guardian, invitation, now),
                     invitationExpiresAt = invitation?.ExpiresAt
                 };

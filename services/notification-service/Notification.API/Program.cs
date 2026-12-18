@@ -164,6 +164,9 @@ builder.Services.AddScoped<INotificationChannelPolicy>(provider =>
 // Coaching audit K3: copies whose address lookup failed during an Identity outage are sent later.
 builder.Services.AddScoped<Notification.Infrastructure.Services.PendingContactDeliveryProcessor>();
 builder.Services.AddScoped<INotificationPreferenceService, Notification.Infrastructure.Services.NotificationPreferenceService>();
+// Veli planı Aşama 6: maxkampüs' own categories, e-mail copy and phone notices.
+builder.Services.AddScoped<ICourseNotificationChannelPolicy, Notification.Infrastructure.Services.CourseNotificationChannelPolicy>();
+builder.Services.AddScoped<Notification.Infrastructure.Services.CourseNotificationPreferenceService>();
 // Roadmap O9: SMS / WhatsApp outbox (sending is off until a provider is connected) and İYS commercial consent.
 builder.Services.Configure<Notification.Application.Configuration.TextMessagingOptions>(builder.Configuration.GetSection(Notification.Application.Configuration.TextMessagingOptions.SectionName));
 builder.Services.AddScoped<ITextMessageQueue, Notification.Infrastructure.Services.TextMessageQueue>();

@@ -93,16 +93,57 @@ public sealed class CourseMessage
         return text.Any(character => char.IsControl(character) && character is not '\n' and not '\t') ? null : text;
     }
 
+    /// <param name="withAttachment">A message that carries a file may have no text (veli planı Aşama 6).</param>
     public static CourseMessage Create(Guid id, CourseConversation conversation, CourseMessageSide side, Guid senderUserId, string? body,
-        DateTimeOffset now)
+        DateTimeOffset now, bool withAttachment = false)
     {
-        var text = CleanBody(body);
+        var text = withAttachment && string.IsNullOrWhiteSpace(body) ? string.Empty : CleanBody(body);
         if (id == Guid.Empty || senderUserId == Guid.Empty || text is null || !Enum.IsDefined(side))
             throw new ArgumentException("Mesaj boş olamaz ve en fazla 4000 karakter olabilir.");
         return new CourseMessage
         {
             Id = id, WorkspaceId = conversation.WorkspaceId, ConversationId = conversation.Id, Side = side, SenderUserId = senderUserId,
             Body = text, SentAt = now
+        };
+    }
+}
+
+/// <summary>
+/// A file sent with a message (veli planı Aşama 6, 18.12.2026). Stored and virus-scanned like homework files; removed with
+/// its conversation.
+/// </summary>
+public sealed class CourseMessageAttachment
+{
+    public const int MaxFileNameLength = 200;
+
+    private CourseMessageAttachment() { }
+
+    public Guid Id { get; private set; }
+    public Guid WorkspaceId { get; private set; }
+    public Guid ConversationId { get; private set; }
+    public Guid MessageId { get; private set; }
+    public string FileName { get; private set; } = string.Empty;
+    public string ContentType { get; private set; } = string.Empty;
+    public long SizeBytes { get; private set; }
+    public string Sha256 { get; private set; } = string.Empty;
+    public string StorageKey { get; private set; } = string.Empty;
+    public DateTimeOffset CreatedAt { get; private set; }
+
+    public static string KeyFor(Guid workspaceId, Guid conversationId, Guid attachmentId) =>
+        $"messages/{workspaceId:N}/{conversationId:N}/{attachmentId:N}";
+
+    public static CourseMessageAttachment Create(Guid id, CourseMessage message, string fileName, string contentType, long sizeBytes,
+        string sha256, string storageKey, DateTimeOffset now)
+    {
+        // Browsers on Windows may send a full path; the server runs on Linux, where Path.GetFileName keeps backslashes.
+        var name = Path.GetFileName((fileName ?? string.Empty).Trim().Replace('\\', '/'));
+        if (id == Guid.Empty || name.Length is 0 or > MaxFileNameLength || string.IsNullOrWhiteSpace(contentType) || sizeBytes <= 0
+            || string.IsNullOrWhiteSpace(sha256) || string.IsNullOrWhiteSpace(storageKey))
+            throw new ArgumentException("Dosya bilgileri geçersiz.");
+        return new CourseMessageAttachment
+        {
+            Id = id, WorkspaceId = message.WorkspaceId, ConversationId = message.ConversationId, MessageId = message.Id, FileName = name,
+            ContentType = contentType, SizeBytes = sizeBytes, Sha256 = sha256, StorageKey = storageKey, CreatedAt = now
         };
     }
 }

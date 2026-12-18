@@ -74,6 +74,8 @@ export interface StudentGuardianLink extends GuardianContact {
   relationship: string;
   /** Guardian accounts (18.12.2026): Linked, Invited (until invitationExpiresAt), Expired or None. */
   account?: 'Linked' | 'Invited' | 'Expired' | 'None'; invitationExpiresAt?: string | null;
+  /** Veli planı Aşama 6 (K5): the payer sees installments and payments in the guardian panel. */
+  isPayer?: boolean;
 }
 export interface CourseSummary { id: string; name: string; subject: string; }
 export interface CourseGroup { id: string; courseId: string; courseName: string; name: string; teacherUserId: string; archivedAt?: string | null; studentCount?: number; }
@@ -254,6 +256,11 @@ export class CourseManagementService {
   }
   cancelGuardianInvitation(workspaceId: string, guardianId: string) {
     return firstValueFrom(this.http.post<void>(`${this.base}/workspaces/${workspaceId}/guardians/${guardianId}/invitation/cancel`, {}));
+  }
+  /** Marks (or clears) the guardian as the student's payer; owner only. */
+  setGuardianPayer(workspaceId: string, studentId: string, guardianId: string, isPayer: boolean) {
+    return firstValueFrom(this.http.put<{ guardianId: string; isPayer: boolean }>(
+      `${this.base}/workspaces/${workspaceId}/students/${studentId}/guardians/${guardianId}/payer`, { isPayer }));
   }
   /** Removes the guardian's account from the contact: their access ends at once. */
   unlinkGuardianAccount(workspaceId: string, guardianId: string) {

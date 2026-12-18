@@ -17,6 +17,8 @@ public sealed class CourseManagementDbContext(DbContextOptions<CourseManagementD
     public DbSet<CourseConversation> Conversations => Set<CourseConversation>();
     public DbSet<CourseMessage> Messages => Set<CourseMessage>();
     public DbSet<CourseConversationAccess> ConversationAccesses => Set<CourseConversationAccess>();
+    public DbSet<CourseMessageAttachment> MessageAttachments => Set<CourseMessageAttachment>();
+    public DbSet<CourseGuardianNotice> GuardianNotices => Set<CourseGuardianNotice>();
     public DbSet<WorkspaceAuditEntry> AuditEntries => Set<WorkspaceAuditEntry>();
     public DbSet<StudentRecord> Students => Set<StudentRecord>();
     public DbSet<LegacyStudentImportMapping> LegacyStudentImports => Set<LegacyStudentImportMapping>();
@@ -129,6 +131,7 @@ public sealed class CourseManagementDbContext(DbContextOptions<CourseManagementD
             entity.ToTable("StudentGuardianLinks");
             entity.HasKey(link => link.Id);
             entity.Property(link => link.IsActive).HasDefaultValue(true);
+            entity.Property(link => link.IsPayer).HasDefaultValue(false);
             entity.HasIndex(link => new { link.StudentId, link.GuardianContactId }).IsUnique();
             entity.HasIndex(link => new { link.WorkspaceId, link.StudentId, link.IsActive });
             entity.HasOne<Workspace>().WithMany().HasForeignKey(link => link.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
@@ -339,6 +342,30 @@ public sealed class CourseManagementDbContext(DbContextOptions<CourseManagementD
             entity.HasIndex(message => message.SenderUserId);
             entity.HasIndex(message => message.WorkspaceId);
             entity.HasOne<CourseConversation>().WithMany().HasForeignKey(message => message.ConversationId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<CourseMessageAttachment>(entity =>
+        {
+            entity.ToTable("CourseMessageAttachments");
+            entity.HasKey(attachment => attachment.Id);
+            entity.Property(attachment => attachment.FileName).HasMaxLength(CourseMessageAttachment.MaxFileNameLength);
+            entity.Property(attachment => attachment.ContentType).HasMaxLength(100);
+            entity.Property(attachment => attachment.Sha256).HasMaxLength(64);
+            entity.Property(attachment => attachment.StorageKey).HasMaxLength(300);
+            entity.HasIndex(attachment => attachment.MessageId);
+            entity.HasIndex(attachment => attachment.ConversationId);
+            entity.HasIndex(attachment => attachment.WorkspaceId);
+            entity.HasOne<CourseMessage>().WithMany().HasForeignKey(attachment => attachment.MessageId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<CourseGuardianNotice>(entity =>
+        {
+            entity.ToTable("CourseGuardianNotices");
+            entity.HasKey(notice => notice.Id);
+            entity.Property(notice => notice.Kind).HasConversion<int>();
+            entity.Property(notice => notice.Status).HasConversion<int>();
+            entity.Property(notice => notice.DedupKey).HasMaxLength(CourseGuardianNotice.MaxDedupKeyLength);
+            entity.HasIndex(notice => new { notice.WorkspaceId, notice.DedupKey }).IsUnique();
+            entity.HasIndex(notice => new { notice.Status, notice.CreatedAt });
+            entity.HasOne<Workspace>().WithMany().HasForeignKey(notice => notice.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
         });
         modelBuilder.Entity<CourseConversationAccess>(entity =>
         {

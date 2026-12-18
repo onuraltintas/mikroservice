@@ -184,6 +184,7 @@ export const PROBLEM_TEXTS: Record<string, string> = {
   // Messages with guardians
   'Message.InvalidInput': 'Mesaj bilgileri hatalı; sayfayı yenileyin.',
   'Message.InvalidBody': 'Mesaj boş olamaz ve en fazla 4000 karakter olabilir.',
+  'Message.UnsupportedFile': 'Yalnızca PDF, JPG veya PNG dosyası gönderebilirsiniz.',
   'Message.InvalidReason': 'İnceleme gerekçesi 10–500 karakter olmalıdır.',
   'Message.GuardianNoAccount': 'Bu velinin maxkampüs hesabı yok. Önce veliyi Öğrenciler bölümünden davet edin.',
   'Message.CannotWrite': 'Bu öğrenciye artık ders vermediğiniz için bu yazışmaya yazamazsınız.',

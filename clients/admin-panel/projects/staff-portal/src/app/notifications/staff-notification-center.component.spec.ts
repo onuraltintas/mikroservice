@@ -90,6 +90,26 @@ describe('StaffNotificationCenterComponent', () => {
     expect(component.successMessage()).toBe('Bildirim tercihleri kaydedildi.');
   });
 
+  it('loads Kurs Yönetimi notification choices and saves them (veli planı Aşama 6)', () => {
+    const preferences = [{ category: 'CourseSubmissions', label: 'Ödev teslimleri', audience: ['Staff'], inApp: true, email: false, pushAvailable: false, push: false }];
+    const service = {
+      getNotifications: vi.fn().mockReturnValue(of([])),
+      getCoursePreferences: vi.fn().mockReturnValue(of(preferences)),
+      saveCoursePreferences: vi.fn().mockReturnValue(of(null))
+    };
+    const { fixture, component } = createComponent(service);
+    fixture.componentRef.setInput('product', 'course-management');
+    fixture.detectChanges();
+
+    component.togglePreferences();
+    expect(service.getCoursePreferences).toHaveBeenCalledOnce();
+    expect(component.preferencesVisible()).toBe(true);
+    component.coursePreferences()[0].email = true;
+    component.savePreferences();
+    expect(service.saveCoursePreferences).toHaveBeenCalledWith(component.coursePreferences());
+    expect(component.successMessage()).toBe('Bildirim tercihleri kaydedildi.');
+  });
+
   it('does not expose Speed Reading preferences in Coaching', () => {
     const service = {
       getNotifications: vi.fn().mockReturnValue(of([])),

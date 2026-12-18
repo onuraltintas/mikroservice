@@ -23,8 +23,12 @@ public sealed class CourseManagementFeatures
     /// <summary>Conversations between teachers or the institution and guardians (veli planı Aşama 5); needs <see cref="GuardianPortal"/>.</summary>
     public bool Messaging { get; init; }
 
+    /// <summary>Files in messages (veli planı Aşama 6); needs messaging and, in production, the virus scanner.</summary>
+    public bool MessageAttachments { get; init; }
+
     /// <summary>What the panel is told: messaging works only with guardian accounts.</summary>
     public bool MessagingAvailable => Messaging && GuardianPortal;
+    public bool MessageAttachmentsAvailable => MessageAttachments && MessagingAvailable;
 
     private const string Prefix = "/api/course-management/v1";
     private const string PublicPrefix = "/api/course-management/public";
@@ -52,6 +56,9 @@ public sealed class CourseManagementFeatures
         if (!MessagingAvailable && value.StartsWith(Prefix + "/", StringComparison.OrdinalIgnoreCase)
             && (value.Contains("/conversations", StringComparison.OrdinalIgnoreCase)
                 || value.Contains("/message-targets", StringComparison.OrdinalIgnoreCase))) return true;
+        if (!MessageAttachmentsAvailable && value.StartsWith(Prefix + "/", StringComparison.OrdinalIgnoreCase)
+            && value.Contains("/conversations/", StringComparison.OrdinalIgnoreCase)
+            && value.Contains("/files", StringComparison.OrdinalIgnoreCase)) return true;
         return false;
     }
 
@@ -63,6 +70,7 @@ public sealed class CourseManagementFeatures
             && value.Contains("/guardians/", StringComparison.OrdinalIgnoreCase)
             && (value.Contains("/invitation", StringComparison.OrdinalIgnoreCase)
                 || value.EndsWith("/account", StringComparison.OrdinalIgnoreCase)
+                || value.TrimEnd('/').EndsWith("/payer", StringComparison.OrdinalIgnoreCase)
                 || value.Contains("/account/", StringComparison.OrdinalIgnoreCase));
 
     private static bool StartsWithSegment(string value, string prefix) =>

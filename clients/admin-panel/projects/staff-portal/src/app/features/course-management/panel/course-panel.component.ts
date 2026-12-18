@@ -78,7 +78,7 @@ import { MessagesSectionComponent } from './sections/messages.component';
           @switch (section()) {
             @case ('setup') { <course-setup-wizard (navigate)="leaveSetup($event)" /> }
             @case ('overview') { <course-overview-section (navigate)="go($event)" /> }
-            @case ('students') { <course-students-section /> }
+            @case ('students') { <course-students-section (navigate)="go($event)" /> }
             @case ('courses') { <course-courses-section /> }
             @case ('calendar') { <course-calendar-section (navigate)="go($event)" /> }
             @case ('attendance') { <course-attendance-section /> }

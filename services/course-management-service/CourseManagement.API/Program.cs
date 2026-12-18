@@ -97,7 +97,7 @@ builder.Services.AddSingleton(features);
 var attachmentOptions = builder.Configuration.GetSection(CourseAssignmentAttachmentStorageOptions.SectionName)
     .Get<CourseAssignmentAttachmentStorageOptions>() ?? new CourseAssignmentAttachmentStorageOptions();
 // Uploads are the only use of the scanner and the storage root; without them nothing is stored or scanned.
-if (builder.Environment.IsProduction() && features.AssignmentAttachments)
+if (builder.Environment.IsProduction() && (features.AssignmentAttachments || features.MessageAttachments))
 {
     var configuredRoot = builder.Configuration[$"{CourseAssignmentAttachmentStorageOptions.SectionName}:RootPath"];
     if (string.IsNullOrWhiteSpace(configuredRoot) || !Path.IsPathFullyQualified(attachmentOptions.RootPath))
@@ -147,6 +147,14 @@ if (!Uri.TryCreate(emailOptions.PublicBaseUrl, UriKind.Absolute, out var emailBa
     throw new InvalidOperationException("Course Management e-mail links need an absolute https base address.");
 builder.Services.AddSingleton(emailOptions);
 builder.Services.AddHostedService<CourseEmailWorker>();
+// Veli planı Aşama 6: in-app notices to guardians with accounts, and the one-year limit on conversations.
+builder.Services.AddSingleton<CourseGuardianNoticeWorker>();
+builder.Services.AddHostedService(provider => provider.GetRequiredService<CourseGuardianNoticeWorker>());
+builder.Services.AddSingleton(builder.Configuration.GetSection(CourseMessagingOptions.SectionName).Get<CourseMessagingOptions>()
+    ?? new CourseMessagingOptions());
+builder.Services.AddSingleton<CourseMessageRetentionWorker>();
+if (!builder.Environment.IsEnvironment("Testing"))
+    builder.Services.AddHostedService(provider => provider.GetRequiredService<CourseMessageRetentionWorker>());
 builder.Services.AddCustomAuthentication(builder.Configuration);
 builder.Services.AddAuthorization(options =>
 {
@@ -230,7 +238,8 @@ api.MapAssignmentEndpoints();
 api.MapPdfDocumentEndpoints();
 // Which switched features are on, so the panel hides what this deployment has closed (21.11.2026).
 api.MapGet("/features", () =>
-    Results.Ok(new { features.StudentPortal, features.AssignmentAttachments, features.Announcements, features.GuardianPortal, Messaging = features.MessagingAvailable }));
+    Results.Ok(new { features.StudentPortal, features.AssignmentAttachments, features.Announcements, features.GuardianPortal, Messaging = features.MessagingAvailable,
+        MessageAttachments = features.MessageAttachmentsAvailable }));
 api.MapCourseEmailEndpoints(app);
 // Written announcements by e-mail (18.12.2026).
 api.MapCourseAnnouncementEndpoints();

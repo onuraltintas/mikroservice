@@ -1,10 +1,10 @@
 import { saveXlsx } from '../../../../../../../../src/app/shared/spreadsheet';
-import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, EventEmitter, Output, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CourseManagementService, CourseStudentAccount, StudentCsvImportCommit, StudentGuardianLink } from '../../course-management.service';
 import { courseStudentStatementPdf, courseStudentStatementRows, foldTurkishFileName } from '../../course-management-reports';
 import { CoursePanelApi, PanelSentEmail, PanelStudentFilter, PanelStudentPage, PanelStudentRow, saveBlob } from '../panel-api.service';
-import { CoursePanelState, fullRoomNotice, formatDate, formatDateTime, formatMoney, problemText, problemTextAsync, readHashQuery, writeHashQuery } from '../panel-state';
+import { CoursePanelState, PanelSection, fullRoomNotice, formatDate, formatDateTime, formatMoney, hashUrl, problemText, problemTextAsync, readHashQuery, writeHashQuery } from '../panel-state';
 import { PanelConfirm } from '../panel-confirm';
 import { LegacyImportComponent, legacySources } from './legacy-import.component';
 import { StudentImportComponent, groupsForStudentPlacement, studentImportCommitSummary } from './student-import.component';
@@ -255,7 +255,8 @@ const RELATIONSHIPS = [{ value: 2, label: 'Annesi' }, { value: 3, label: 'Babas�
                   <div class="actions" style="justify-content: space-between">
                     <div><strong>{{ guardian.displayName }}</strong>, {{ relationLabel(guardian.relationship) }}<br>
                       <span [class.muted]="guardian.email" [style.color]="guardian.email ? null : 'var(--ds-danger)'">{{ guardian.email ?? 'E-posta adresi yok; e-posta gönderilemez.' }}</span>
-                      @if (state.features().guardianPortal && guardianAccountText(guardian); as text) { <br><span class="badge" [class.ok]="guardian.account === 'Linked'">{{ text }}</span> }</div>
+                      @if (state.features().guardianPortal && guardianAccountText(guardian); as text) { <br><span class="badge" [class.ok]="guardian.account === 'Linked'">{{ text }}</span> }
+                      @if (state.features().guardianPortal && guardian.isPayer) { <span class="badge">Ödeme sorumlusu</span> }</div>
                     @if (!state.readOnly()) {
                       <div class="actions">
                         <!-- Guardian accounts (18.12.2026): only the owner invites or removes an account. -->
@@ -269,6 +270,14 @@ const RELATIONSHIPS = [{ value: 2, label: 'Annesi' }, { value: 3, label: 'Babas�
                               <button type="button" class="btn-quiet" (click)="cancelGuardianInvitation(guardian)" [disabled]="busy()">Daveti geri al</button>
                             }
                           }
+                        }
+                        @if (state.features().guardianPortal && state.isOwner()) {
+                          <button type="button" class="btn-quiet" (click)="togglePayer(guardian)" [disabled]="busy()"
+                            [title]="guardian.isPayer ? '' : 'Ödeme sorumlusu, hesabı varsa taksitleri ve ödemeleri veli panelinde görür.'">
+                            {{ guardian.isPayer ? 'Ödeme sorumluluğunu kaldır' : 'Ödeme sorumlusu yap' }}</button>
+                        }
+                        @if (state.features().messaging && guardian.account === 'Linked') {
+                          <button type="button" class="btn-quiet" (click)="writeTo(guardian)">Mesaj yaz</button>
                         }
                         <button type="button" class="btn-quiet" (click)="unlink(guardian)">Kaldır</button>
                       </div>
@@ -699,6 +708,29 @@ export class StudentsSectionComponent {
   }
 
   readonly guardianAccountText = guardianAccountText;
+  /** "Mesaj yaz" opens Mesajlar with this student and guardian chosen. */
+  @Output() readonly navigate = new EventEmitter<PanelSection>();
+
+  writeTo(guardian: StudentGuardianLink): void {
+    const form = this.editing();
+    if (!form?.id) return;
+    const query = new URLSearchParams({ ogrenci: form.id, ad: form.displayName ?? '', veli: guardian.id });
+    globalThis.history?.replaceState(null, '', hashUrl(`#mesajlar?${query}`));
+    this.navigate.emit('messages');
+  }
+
+  async togglePayer(guardian: StudentGuardianLink): Promise<void> {
+    const form = this.editing();
+    if (!form?.id) return;
+    const next = !guardian.isPayer;
+    if (next && guardian.account !== 'Linked' && !await this.confirm.ask(
+      `${guardian.displayName} ödeme sorumlusu yapılsın mı? Velinin henüz hesabı yok; hesap açtığında taksitleri ve ödemeleri veli panelinde görür.`,
+      { title: 'Ödeme sorumlusu', confirmText: 'Ödeme sorumlusu yap' })) return;
+    await this.act(async () => {
+      await this.service.setGuardianPayer(this.state.id(), form.id, guardian.id, next);
+      this.guardians.set(await this.service.getStudentGuardians(this.state.id(), form.id));
+    }, next ? `${guardian.displayName} ödeme sorumlusu olarak işaretlendi.` : 'Ödeme sorumluluğu kaldırıldı.');
+  }
 
   async inviteGuardian(guardian: StudentGuardianLink): Promise<void> {
     const form = this.editing();

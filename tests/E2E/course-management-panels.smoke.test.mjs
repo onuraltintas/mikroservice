@@ -179,7 +179,11 @@ test('student signs in with an existing product, accepts invitation and joins th
     await page.getByText('Davet kabul edildi.', { exact: true }).waitFor();
     await page.getByRole('heading', { name: 'Kurs bildirimlerim' }).waitFor();
     await page.getByText('Dersiniz yarın planlandı.', { exact: true }).waitFor();
-    await page.getByRole('button', { name: 'Okundu işaretle', exact: true }).click();
+    // The click returns before the request is answered.
+    await Promise.all([
+      page.waitForResponse(response => response.url().endsWith('/notifications/course-notice-1/mark-as-read')),
+      page.getByRole('button', { name: 'Okundu işaretle', exact: true }).click(),
+    ]);
     assert.equal(courseNotificationRead, true);
     const notificationRegion = page.getByRole('region', { name: 'Kurs bildirimlerim' });
     await notificationRegion.getByRole('button', { name: 'Yenile', exact: true }).click();

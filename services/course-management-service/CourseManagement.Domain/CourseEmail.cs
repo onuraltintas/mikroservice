@@ -200,8 +200,10 @@ public sealed class CourseEmail
         return email;
     }
 
-    public IReadOnlyList<Guid> References =>
-        ReferencesJson is null ? [] : JsonSerializer.Deserialize<Guid[]>(ReferencesJson) ?? [];
+    public IReadOnlyList<Guid> References => ParseReferences(ReferencesJson);
+
+    public static IReadOnlyList<Guid> ParseReferences(string? json) =>
+        json is null ? [] : JsonSerializer.Deserialize<Guid[]>(json) ?? [];
 
     /// <summary>Adds what the e-mail is about (lessons, assignments) while it still waits.</summary>
     public void AddReferences(IEnumerable<Guid> references)

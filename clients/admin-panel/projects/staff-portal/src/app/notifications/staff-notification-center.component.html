@@ -6,7 +6,7 @@
       <p>Okunmamış {{ unreadCount }} bildiriminiz var.</p>
     </div>
     <div class="heading-actions">
-      @if (product === 'speed-reading') {
+      @if (product === 'speed-reading' || product === 'course-management') {
         <button type="button" class="secondary-button" (click)="togglePreferences()">{{ preferencesVisible() ? 'Tercihleri gizle' : 'Bildirim tercihleri' }}</button>
       }
       <button type="button" class="secondary-button" (click)="loadNotifications()">Yenile</button>
@@ -17,7 +17,22 @@
   @if (errorMessage()) { <p class="notice error" role="alert">{{ errorMessage() }}</p> }
   @if (successMessage()) { <p class="notice success" role="status">{{ successMessage() }}</p> }
 
-  @if (preferencesVisible()) {
+  @if (preferencesVisible() && product === 'course-management') {
+    <div class="preference-panel">
+      <div class="preference-title"><h3>Kurs Yönetimi bildirim tercihleri</h3><p>Her konu için bildirimin panelde, e-postayla ya da telefonda gelip gelmeyeceğini seçin.</p></div>
+      @for (preference of coursePreferences(); track preference.category) {
+        <div class="preference-row">
+          <strong>{{ preference.label }}</strong>
+          <label><input type="checkbox" [(ngModel)]="preference.inApp"> Uygulama içi</label>
+          <label><input type="checkbox" [(ngModel)]="preference.email"> E-posta</label>
+          <label [title]="preference.pushAvailable ? '' : 'maxkampüs uygulaması telefonunuzda yüklü olduğunda açılır.'">
+            <input type="checkbox" [(ngModel)]="preference.push" [disabled]="!preference.pushAvailable"> Telefon</label>
+        </div>
+      }
+      @if (coursePreferences().length === 0) { <p class="empty-state">Yönetilebilecek bildirim tercihi bulunmuyor.</p> }
+      <button type="button" class="primary-button" [disabled]="isSavingPreferences()" (click)="savePreferences()">{{ isSavingPreferences() ? 'Kaydediliyor…' : 'Tercihleri kaydet' }}</button>
+    </div>
+  } @else if (preferencesVisible()) {
     <div class="preference-panel">
       <div class="preference-title"><h3>Hızlı Okuma bildirim tercihleri</h3><p>Tercihler yalnızca Hızlı Okuma hesabınıza uygulanır.</p></div>
       <div class="preference-bulk-actions">
