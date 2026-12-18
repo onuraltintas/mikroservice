@@ -58,6 +58,10 @@ export class ApiService {
   structure(): Observable<M.Structure> { return this.http.get<M.Structure>(`${BASE}/properties/${this.session.propertyId()}/structure`); }
   addBlock(body: { name: string; floorCount: number }) { return this.http.post(`${BASE}/properties/${this.session.propertyId()}/blocks`, body); }
   addUnit(body: unknown) { return this.http.post<M.Unit>(`${BASE}/properties/${this.session.propertyId()}/units`, body); }
+  /** 18.12.2026: a tenant moves out and nobody moves in. */
+  endOccupancy(occupancyId: string, body: { lastDay: string; acknowledgeOpenDebt: boolean }) {
+    return this.http.post(`${BASE}/properties/${this.session.propertyId()}/occupancies/${occupancyId}/end`, body);
+  }
   transferOccupancy(unitId: string, body: unknown) { return this.http.post(`${BASE}/properties/${this.session.propertyId()}/units/${unitId}/transfer`, body); }
   /** 07.12.2026: removes a unit, resident record or empty block that nothing refers to yet (409 with a reason otherwise). */
   /** 14.12.2026: corrects a unit's block, number, floor, type, area or land share. */

@@ -212,14 +212,29 @@ Bunun için siteleri dışarıdan yoklayan ayrı bir araç gerekir.
 
 ## Telegram komutları
 
-`/durum`, `/sunucu`, `/ssl`, `/yedek`, `/yedekal`, `/kimlik`, `/yardim`. Bot (`monitoring/telegram-bot/bot.py`)
-yanıtları Prometheus'tan okur. Docker soketine, veritabanına ve yedek dosyalarına erişemez; dışarıya port açmaz.
+`/durum`, `/sunucu`, `/ssl`, `/yedek`, `/yedekal`, `/trafik`, `/kimlik`, `/yardim`. Bot (`monitoring/telegram-bot/bot.py`)
+yanıtları Prometheus'tan, site trafiğini Google Analytics'ten (`analytics.py`) okur. Docker soketine, veritabanına ve yedek dosyalarına erişemez; dışarıya port açmaz.
 
 - Yalnız `TELEGRAM_COMMAND_USER_IDS` listesindeki kişiler, alarm grubunda veya bota özelden yazarak komut verebilir.
   Liste boşsa yalnız `/kimlik` yanıtlanır.
 - `/yedekal` onay ister, yarım saatte bir kullanılabilir ve yalnız mevcut gece yedeğini başlatır. Bot boş bir istek
   dosyası bırakır; `eduivme-telegram-backup.path` birimi bunu görüp yedek servisini çalıştırır.
 - Yedek dosyası Telegram'a gönderilmez.
+- `/trafik` son 7 günün, `/trafik 30` son 30 günün (en çok 90) trafiğini verir: site başına ziyaretçi, oturum, sayfa
+  görüntüleme, en çok açılan 3 sayfa, en çok gelinen 3 kaynak ve önceki aynı süreye göre değişim. Aynı rapor her pazartesi
+  09:00'da (Türkiye saati) son 7 gün için alarm grubuna kendiliğinden gelir; bot o gün kapalıysa açılınca gönderir, Google
+  yanıt vermezse saatte bir yeniden dener. Gönderilen hafta `/var/lib/eduivme-telegram/traffic-weekly` dosyasında tutulur.
+  Yalnız çerez bandında "Kabul et" diyen ziyaretçiler sayılır.
+
+Google Analytics bağlantısı (bir kez):
+
+1. Google Cloud'da bir proje açın, **Google Analytics Data API** ve **Google Analytics Admin API**'yi etkinleştirin.
+2. Bir hizmet hesabı oluşturun ve JSON anahtarını indirin.
+3. Raporlanacak her GA4 mülkünde **Yönetici → Mülk erişim yönetimi** bölümünden hizmet hesabının e-postasını
+   **Görüntüleyen** rolüyle ekleyin. Rapor, hesabın görebildiği bütün mülkleri listeler; yeni site için yalnız bu adım yeter.
+4. Anahtarı sunucuya koyun (içeriği hiçbir yere yapıştırmayın):
+   `install -m 400 -o 65534 -g 65534 <indirilen>.json /var/lib/eduivme-telegram/ga-service-account.json`
+   Bot dosyayı her yeni token alırken okur; yeniden başlatma gerekmez.
 
 Kurulum (sunucuda, bir kez, izleme başlatılmadan önce):
 

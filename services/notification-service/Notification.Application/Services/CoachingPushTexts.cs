@@ -2,7 +2,8 @@ namespace Notification.Application.Services;
 
 /// <summary>
 /// User decision 17.12.2026: what a phone shows for a coaching notice. Others may see a locked screen, so it says only what
-/// happened: no name, message text, grade or amount.
+/// happened: no message text, grade or amount.
+/// User decision 18.12.2026: a message notice names its sender ("Ahmet Keke sana mesaj gönderdi."), never what was written.
 /// </summary>
 public static class CoachingPushTexts
 {
@@ -46,7 +47,14 @@ public static class CoachingPushTexts
         ["SubscriptionExpired"] = "Abonelik sona erdi.",
     };
 
-    public static string? ForType(string? type) => type is not null && Texts.TryGetValue(type, out var text) ? text : null;
+    private static readonly HashSet<string> NamesSender = new(StringComparer.Ordinal) { "CoachingMessage", "CoachingInstitutionMessage" };
+
+    /// <summary>The phone text for a notice type; a message notice uses the in-app note, which names only the sender.</summary>
+    public static string? ForType(string? type, string? notice = null)
+    {
+        if (type is null || !Texts.TryGetValue(type, out var text)) return null;
+        return NamesSender.Contains(type) && !string.IsNullOrWhiteSpace(notice) ? notice.Trim() : text;
+    }
 
     /// <summary>Between 22.00 and 08.00 (Türkiye time) a notice waits for the morning; otherwise null.</summary>
     public static DateTimeOffset? NotBefore(DateTimeOffset now)

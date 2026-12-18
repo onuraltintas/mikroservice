@@ -21,6 +21,7 @@ public interface ISiteManagementOperations
     Task<BlockDto?> AddBlockAsync(Guid propertyId, CreateBlockRequest req, Guid actorUserId, CancellationToken ct);
     Task<UnitDto?> AddUnitAsync(Guid propertyId, CreateUnitRequest req, Guid actorUserId, CancellationToken ct);
     Task<TransferOccupancyResult?> TransferOccupancyAsync(Guid propertyId, Guid unitId, TransferOccupancyRequest req, Guid actorUserId, CancellationToken ct);
+    Task<TransferOccupancyResult?> EndOccupancyAsync(Guid propertyId, Guid occupancyId, EndOccupancyRequest req, Guid actorUserId, CancellationToken ct);
     Task<OccupancyUpdateResult> UpdateOccupancyAsync(Guid propertyId, Guid occupancyId, UpdateOccupancyRequest req, Guid actorUserId, CancellationToken ct);
     Task<BulkUnitImportResult> BulkImportUnitsAsync(Guid propertyId, IReadOnlyList<BulkUnitImportRow> rows, Guid actorUserId, CancellationToken ct);
     Task<UnitUpdateResult> UpdateUnitAsync(Guid propertyId, Guid unitId, UpdateUnitRequest req, Guid actorUserId, CancellationToken ct);
@@ -570,10 +571,11 @@ public sealed class SiteManagementOperations(SiteManagementDbContext db, TimePro
                     $"{string.Join(", ", previous.Select(p => p.FullName))} adına {openOfLeaving / 100m:N2} TL ödenmemiş borç var. Bu borç onda kalır; yeni kişiye geçmez.",
                     openOfLeaving);
 
+            // 18.12.2026: the person leaving lived there until the day before; the arrival day is the new person's.
             foreach (var oldOcc in previous)
             {
                 oldOcc.IsActive = false;
-                oldOcc.EndDate = req.EffectiveDate;
+                oldOcc.EndDate = req.EffectiveDate > oldOcc.StartDate ? req.EffectiveDate.AddDays(-1) : oldOcc.StartDate;
             }
         }
 
@@ -609,6 +611,40 @@ public sealed class SiteManagementOperations(SiteManagementDbContext db, TimePro
         await db.SaveChangesAsync(ct);
         return new TransferOccupancyResult(new UnitOccupancyDto(nextOcc.Id, nextOcc.Role, nextOcc.FullName, nextOcc.PhoneNumber, nextOcc.Email,
             nextOcc.StartDate, nextOcc.EndDate, nextOcc.IsActive));
+    }
+
+    /// <summary>
+    /// 18.12.2026: a tenant moves out and the flat stays empty or the owner moves in. From the next charge run on, the
+    /// tenant's share goes to the owner. Their unpaid debt stays with them, which the manager acknowledges as on a change.
+    /// An owner is never closed alone: a sold flat gets its new owner through the resident change.
+    /// </summary>
+    public async Task<TransferOccupancyResult?> EndOccupancyAsync(Guid propertyId, Guid occupancyId, EndOccupancyRequest req, Guid actorUserId, CancellationToken ct)
+    {
+        var occ = await db.UnitOccupancies.FirstOrDefaultAsync(x => x.Id == occupancyId && x.PropertyId == propertyId, ct);
+        if (occ is null) return null;
+        if (!occ.IsActive)
+            return new TransferOccupancyResult(null, "Occupancy.NotActive", "Bu kişinin kaydı zaten kapalı.");
+        if (occ.Role != OccupancyRole.Tenant)
+            return new TransferOccupancyResult(null, "Occupancy.OwnerNeedsSuccessor",
+                "Malik kaydı tek başına kapatılamaz. Daire satıldıysa \"Sakin değişikliği\" ile yeni maliki girin.");
+        if (req.LastDay < occ.StartDate)
+            return new TransferOccupancyResult(null, "Occupancy.EndBeforeStart",
+                $"Çıkış tarihi, kiracının giriş tarihinden ({occ.StartDate:dd.MM.yyyy}) önce olamaz.");
+
+        var open = await db.Charges
+            .Where(c => c.PropertyId == propertyId && c.UnitOccupancyId == occupancyId
+                && c.Status != ChargeStatus.Cancelled && c.Status != ChargeStatus.Paid)
+            .SumAsync(c => c.AmountMinorUnits - c.PaidMinorUnits, ct);
+        if (open > 0 && !req.AcknowledgeOpenDebt)
+            return new TransferOccupancyResult(null, "Occupancy.OpenDebt",
+                $"{occ.FullName} adına {open / 100m:N2} TL ödenmemiş borç var. Bu borç onda kalır; malike geçmez.", open);
+
+        occ.IsActive = false;
+        occ.EndDate = req.LastDay;
+        Audit(propertyId, actorUserId, "UnitOccupancyEnded", nameof(UnitOccupancy), occupancyId,
+            new { LastDay = req.LastDay, OpenDebtLeftMinorUnits = open });
+        await db.SaveChangesAsync(ct);
+        return new TransferOccupancyResult(new UnitOccupancyDto(occ.Id, occ.Role, occ.FullName, occ.PhoneNumber, occ.Email, occ.StartDate, occ.EndDate, occ.IsActive));
     }
 
     /// <summary>

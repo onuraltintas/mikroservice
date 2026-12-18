@@ -6,6 +6,8 @@ COPY site-management/package.json site-management/package-lock.json ./
 RUN npm ci --ignore-scripts
 
 COPY site-management/ ./
+# 18.12.2026: GA4 ids and consent helpers shared with the other web apps.
+COPY shared/ /workspace/clients/shared/
 # prebuild writes the design tokens (design/tokens.json -> src/styles/tokens.css).
 RUN npm run build -- --configuration production
 

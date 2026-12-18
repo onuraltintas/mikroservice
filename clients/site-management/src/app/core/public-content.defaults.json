@@ -348,13 +348,27 @@
   },
   "legal.cerez": {
     "title": "Çerez politikası",
-    "updated": "28.11.2026",
+    "updated": "18.12.2026",
     "description": "OnAl Site Takip çerez politikası: hangi çerezlerin neden kullanıldığı ve nasıl yönetileceği.",
     "sections": [
       {
         "heading": "Kullandığımız çerezler",
         "paragraphs": [
-          "Yalnız hizmetin çalışması için zorunlu çerezler kullanılır: oturumun yenilenmesini sağlayan güvenli (httpOnly) çerez ve tema tercihiniz. Reklam ya da izleme çerezi kullanılmaz."
+          "Hizmetin çalışması için zorunlu çerezler her durumda kullanılır: oturumun yenilenmesini sağlayan güvenli (httpOnly) çerez ve tema tercihiniz. Reklam çerezi kullanılmaz."
+        ]
+      },
+      {
+        "heading": "Analiz çerezleri",
+        "paragraphs": [
+          "Tanıtım, fiyat, iletişim, yasal metin, giriş ve kayıt sayfalarına yapılan ziyaretler, yalnız çerez bandında \"Kabul et\" seçildiğinde Google Analytics 4 ile ölçülür; \"Reddet\" seçildiğinde analiz çerezleri (_ga ile başlayanlar) yüklenmez.",
+          "Yönetim paneli, sakin ekranları, davet ve ödeme bağlantıları ölçülmez; daire, borç ya da ödeme bilgisi Google'a gönderilmez. Ölçüm açılan sayfanın adresini (sorgu kısmı olmadan), gelinen siteyi, cihaz ve tarayıcı türünü ve yaklaşık konumu içerir; Google sinyalleri ve reklam kişiselleştirmesi kapalıdır. Veriler Google Analytics'te 14 ay saklanır.",
+          "Tercihiniz tarayıcıda eduivme.cookie-consent.v1 kaydında tutulur; onayı geri aldığınızda analiz çerezleri silinir."
+        ]
+      },
+      {
+        "heading": "Tercihinizi yönetme",
+        "paragraphs": [
+          "Çerezleri tarayıcı ayarlarından silebilir ya da sınırlayabilirsiniz. Tarayıcı verilerini temizlediğinizde çerez bandı yeniden görünür ve tercihinizi tekrar seçebilirsiniz."
         ]
       }
     ]

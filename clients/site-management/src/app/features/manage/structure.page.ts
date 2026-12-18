@@ -86,7 +86,21 @@ import { MoneyPipe, TrDatePipe, TrDateTimePipe } from '../../ui/pipes';
             }
           }
           @for (o of u.activeOccupancies; track o.id) {
-            @if (editOcc() === o.id) {
+            @if (endOcc() === o.id) {
+              <!-- 18.12.2026: the tenant moves out and nobody moves in; from the next charge run on the owner pays. -->
+              <div class="stack p-3 rounded-[var(--r-md)]" style="border:1px solid var(--c-border)">
+                <h3>{{ o.fullName }} daireden çıktı</h3>
+                <div class="field sm:max-w-xs"><label for="xd">Dairedeki son günü</label><input id="xd" class="input" type="date" [(ngModel)]="xDate" /></div>
+                @if (openOf(o.id) > 0) {
+                  <div class="alert alert-warning" role="status"><svg lucideIcon="triangle-exclamation-point"></svg>
+                    <div class="stack gap-2"><span><strong>{{ o.fullName }}</strong> adına <strong class="num">{{ openOf(o.id) | money }}</strong> ödenmemiş borç var. Bu borç onda kalır, malike geçmez.</span>
+                      <label class="check"><input type="checkbox" [(ngModel)]="xAck" />Biliyorum, borç kiracıda kalsın</label></div></div>
+                }
+                <p class="hint">Bu tarihten sonraki borçlandırmalar kat malikine yazılır. Daireye yeni kiracı girdiyse bunun yerine aşağıdaki "Sakin değişikliği"ni kullanın.</p>
+                <div class="row justify-end"><button type="button" class="btn btn-secondary" (click)="endOcc.set(null)">Vazgeç</button>
+                  <button type="button" class="btn btn-primary" (click)="endTenancy(o.id)" [disabled]="busy() || !xDate || (openOf(o.id) > 0 && !xAck)">Kaydet</button></div>
+              </div>
+            } @else if (editOcc() === o.id) {
               <!-- 14.12.2026: a wrong name, phone or e-mail is corrected here; dates and money stay as they are. -->
               <div class="stack p-3 rounded-[var(--r-md)]" style="border:1px solid var(--c-border)">
                 <h3>{{ o.role === 1 ? 'Kat maliki' : 'Kiracı' }} bilgileri</h3>
@@ -109,6 +123,9 @@ import { MoneyPipe, TrDatePipe, TrDateTimePipe } from '../../ui/pipes';
                     @if (resident(o.id); as r) { @if (r.hasAccount) { <span class="chip ml-1">Uygulamada</span> } @if (r.noContact) { <span class="chip chip-warning ml-1">SMS/e-posta kapalı</span> } }</p>
                   @if (openOf(o.id) > 0) { <p class="text-sm num font-bold" style="color:var(--c-danger)">Açık borç {{ openOf(o.id) | money }}</p> }</div>
                 @if (session.isManager()) {
+                  @if (o.role === 2) {
+                    <button type="button" class="btn btn-ghost btn-sm max-md:min-h-[44px]" (click)="startEnd(o.id)" [disabled]="busy()" [attr.aria-label]="o.fullName + ' daireden çıktı'" title="Kiracı çıktı, yeni kiracı yok"><svg lucideIcon="door-open"></svg>Çıktı</button>
+                  }
                   <button type="button" class="btn btn-ghost btn-icon btn-sm" (click)="startOccEdit(o)" [disabled]="busy()" [attr.aria-label]="o.fullName + ' bilgilerini düzenle'" title="Bilgileri düzenle"><svg lucideIcon="pencil"></svg></button>
                   <button type="button" class="btn btn-ghost btn-icon btn-sm" (click)="removeOccupancy(o.id, o.fullName)" [disabled]="busy()" [attr.aria-label]="o.fullName + ' kaydını sil'" title="Kaydı sil"><svg lucideIcon="trash"></svg></button>
                 }
@@ -155,7 +172,7 @@ import { MoneyPipe, TrDatePipe, TrDateTimePipe } from '../../ui/pipes';
               <div class="field"><label for="tp">Telefon</label><input id="tp" class="input" type="tel" [(ngModel)]="tPhone" /></div>
               <div class="field"><label for="te">E-posta</label><input id="te" class="input" type="email" [(ngModel)]="tEmail" /></div>
             </div>
-            <label class="check"><input type="checkbox" [(ngModel)]="tClose" />Önceki {{ tRole === 1 ? 'malikin' : 'kiracının' }} kaydını bu tarihte kapat</label>
+            <label class="check"><input type="checkbox" [(ngModel)]="tClose" />Önceki {{ tRole === 1 ? 'malikin' : 'kiracının' }} kaydını kapat (son günü başlangıçtan bir gün önce olur)</label>
             @if (leavingDebt(); as debt) {
               <!-- 14.12.2026: the person leaving still owes; that debt stays with them and does not pass to the new person. -->
               <div class="alert alert-warning" role="status"><svg lucideIcon="triangle-exclamation-point"></svg>
@@ -249,6 +266,9 @@ export class StructurePage {
   tRole = 2; tName = ''; tPhone = ''; tEmail = ''; tDate = todayIso(); tClose = true; ackDebt = false;
   readonly residents = signal<Resident[]>([]);
   readonly editOcc = signal<string | null>(null);
+  /** 18.12.2026: the tenant whose move-out is being entered. */
+  readonly endOcc = signal<string | null>(null);
+  xDate = todayIso(); xAck = false;
   oName = ''; oPhone = ''; oEmail = ''; oNoContact = false;
   readonly messages = signal<UnitMessage[]>([]);
   /** 18.12.2026: a full page came back, so older messages may be waiting (the list stopped at 100). */
@@ -286,7 +306,7 @@ export class StructurePage {
   late(id: string): boolean { return (this.aging().find(a => a.unitId === id)?.maxOverdueDays ?? 0) > 0; }
 
   select(u: Unit): void {
-    this.unit.set(u); this.editing.set(false); this.editOcc.set(null); this.ackDebt = false;
+    this.unit.set(u); this.editing.set(false); this.editOcc.set(null); this.endOcc.set(null); this.ackDebt = false;
     this.tName = ''; this.tPhone = ''; this.tEmail = ''; this.tDate = todayIso(); this.tRole = u.activeOccupancies.some(o => o.role === 1) ? 2 : 1;
     this.residents.set([]); this.messages.set([]);
     this.loadResidents();
@@ -321,7 +341,7 @@ export class StructurePage {
   leavingNames(): string { return this.residents().filter(r => r.isActive && r.role === this.tRole && r.openMinorUnits > 0).map(r => r.fullName).join(', '); }
 
   startOccEdit(o: Occupancy): void {
-    this.oName = o.fullName; this.oPhone = o.phoneNumber ?? ''; this.oEmail = o.email ?? ''; this.oNoContact = this.resident(o.id)?.noContact ?? false;
+    this.endOcc.set(null); this.oName = o.fullName; this.oPhone = o.phoneNumber ?? ''; this.oEmail = o.email ?? ''; this.oNoContact = this.resident(o.id)?.noContact ?? false;
     this.editOcc.set(o.id);
   }
 
@@ -330,6 +350,18 @@ export class StructurePage {
     this.api.updateOccupancy(o.id, { fullName: this.oName.trim(), phoneNumber: this.oPhone.trim() || null, email: this.oEmail.trim() || null,
       noContact: this.session.isOversight() ? this.oNoContact : null }).subscribe({
       next: () => { this.busy.set(false); this.editOcc.set(null); this.toast.success('Sakin bilgileri kaydedildi.'); this.load(); },
+      error: e => { this.busy.set(false); this.toast.error(errorText(e, 'Kaydedilemedi.')); }
+    });
+  }
+
+  startEnd(occupancyId: string): void {
+    this.editOcc.set(null); this.xDate = todayIso(); this.xAck = false; this.endOcc.set(occupancyId);
+  }
+
+  endTenancy(occupancyId: string): void {
+    this.busy.set(true);
+    this.api.endOccupancy(occupancyId, { lastDay: this.xDate, acknowledgeOpenDebt: this.xAck }).subscribe({
+      next: () => { this.busy.set(false); this.endOcc.set(null); this.toast.success('Kiracının çıkışı kaydedildi. Sonraki borçlar malike yazılır.'); this.load(); },
       error: e => { this.busy.set(false); this.toast.error(errorText(e, 'Kaydedilemedi.')); }
     });
   }

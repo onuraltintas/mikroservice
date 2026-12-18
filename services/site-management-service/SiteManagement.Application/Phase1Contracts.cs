@@ -183,6 +183,9 @@ public sealed record TransferOccupancyRequest(
 
 /// <summary>14.12.2026: a resident change. Refused with <c>Occupancy.OpenDebt</c> while the person leaving still owes and the
 /// manager has not acknowledged that the debt stays with them.</summary>
+/// <summary>18.12.2026: a tenant moves out and nobody moves in; <paramref name="LastDay"/> is the last day they lived there.</summary>
+public sealed record EndOccupancyRequest(DateOnly LastDay, bool AcknowledgeOpenDebt = false);
+
 public sealed record TransferOccupancyResult(UnitOccupancyDto? Occupancy, string? Code = null, string? Message = null, long OpenMinorUnits = 0);
 
 /// <summary>14.12.2026: corrects a resident's name, phone or e-mail; dates, role and the money stay as they are.</summary>
