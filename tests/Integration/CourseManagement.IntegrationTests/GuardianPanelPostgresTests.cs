@@ -37,7 +37,7 @@ public sealed class GuardianPanelPostgresTests
             var past = LessonSession.Create(Guid.NewGuid(), workspace.Id, course.Id, null, teacher, now.AddDays(-2), now.AddDays(-2).AddHours(1), now);
             past.Complete();
 
-            var assignment = CourseAssignment.Create(Guid.NewGuid(), workspace.Id, course.Id, null, null, teacher, "TEST Ödev", "Sayfa 12",
+            var assignment = CourseAssignment.Create(Guid.NewGuid(), workspace.Id, course.Id, null, child.Id, teacher, "TEST Ödev", "Sayfa 12",
                 now.AddDays(-1), now.AddDays(-3));
             var recipient = CourseAssignmentRecipient.Create(Guid.NewGuid(), workspace.Id, assignment.Id, child.Id);
             recipient.MarkCompletion(CourseAssignmentCompletion.Partial, "3. soru boş", teacher, now);
