@@ -69,6 +69,20 @@ public sealed class ConsentChoiceTests
     }
 
     [Fact]
+    public void Every_site_choice_device_and_source_starts_at_zero()
+    {
+        var counted = new List<string>();
+        using var listener = Listen(counted);
+        using var choices = new ConsentChoices();
+
+        Assert.Equal(6 * 2 * 3, counted.Count(entry => entry.StartsWith("eduplatform.gateway.consent.choices ", StringComparison.Ordinal) && entry.EndsWith(" #0", StringComparison.Ordinal)));
+        Assert.Contains("eduplatform.gateway.consent.choices site=onalsitetakip choice=ret device=tablet #0", counted);
+        Assert.Contains("eduplatform.gateway.consent.sources site=maxogren choice=kabul source=instagram #0", counted);
+        Assert.Contains("eduplatform.gateway.consent.sources site=eduivme choice=ret source=dogrudan #0", counted);
+        Assert.Equal(1, counted.Count(entry => entry == "eduplatform.gateway.consent.sources site=eduivme choice=ret source=facebook #0"));
+    }
+
+    [Fact]
     public async Task A_choice_is_counted_without_sign_in_and_answers_204()
     {
         var counted = new List<string>();
@@ -85,7 +99,7 @@ public sealed class ConsentChoiceTests
         Assert.Contains("eduplatform.gateway.consent.choices site=maxkoc choice=kabul device=telefon", counted);
         Assert.Contains("eduplatform.gateway.consent.sources site=maxkoc choice=kabul source=instagram", counted);
         Assert.Contains("eduplatform.gateway.consent.pages site=maxkoc choice=kabul page=anasayfa", counted);
-        Assert.DoesNotContain(counted, entry => entry.Contains("choice=ret"));
+        Assert.DoesNotContain(counted, entry => entry.Contains("choice=ret") && !entry.EndsWith(" #0", StringComparison.Ordinal));
     }
 
     private static async Task<HttpResponseMessage> Post(HttpClient client, string host, string body)
@@ -110,9 +124,10 @@ public sealed class ConsentChoiceTests
                     meterListener.EnableMeasurementEvents(instrument);
             }
         };
-        listener.SetMeasurementEventCallback<long>((instrument, _, tags, _) =>
+        listener.SetMeasurementEventCallback<long>((instrument, value, tags, _) =>
         {
-            lock (counted) counted.Add(instrument.Name + " " + string.Join(" ", tags.ToArray().Select(tag => $"{tag.Key}={tag.Value}")));
+            var entry = instrument.Name + " " + string.Join(" ", tags.ToArray().Select(tag => $"{tag.Key}={tag.Value}"));
+            lock (counted) counted.Add(value == 0 ? entry + " #0" : entry);
         });
         listener.Start();
         return listener;

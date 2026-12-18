@@ -21,6 +21,8 @@ public sealed partial class ConsentChoices : IDisposable
     public const string OtherPage = "diger";
     internal const int MaxBodyBytes = 1024;
     internal const int MaxPagesPerSite = 40;
+    internal static readonly string[] Devices = ["telefon", "tablet", "bilgisayar"];
+    internal static readonly string[] OtherSources = ["google", "yandex", "site-ici", "dogrudan", "diger"];
 
     private static readonly IReadOnlyDictionary<string, string> Sites = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     {
@@ -58,6 +60,24 @@ public sealed partial class ConsentChoices : IDisposable
             description: "First cookie-banner choices by the site the visitor came from.");
         _pages = _meter.CreateCounter<long>("eduplatform.gateway.consent.pages", unit: "{choice}",
             description: "First cookie-banner choices by the first path segment of the page.");
+        StartAtZero();
+    }
+
+    /// <summary>
+    /// Every site, choice, device and source starts at 0. Prometheus' increase() cannot see the first value of a new
+    /// series, so without this the first choice of each combination (and every choice after a restart) went uncounted.
+    /// </summary>
+    private void StartAtZero()
+    {
+        var sources = KnownSources.Select(known => known.Source).Concat(OtherSources).Distinct().ToArray();
+        foreach (var site in Sites.Values.Distinct())
+        foreach (var choice in new[] { Accepted, Refused })
+        {
+            var siteTag = new KeyValuePair<string, object?>("site", site);
+            var choiceTag = new KeyValuePair<string, object?>("choice", choice);
+            foreach (var device in Devices) _choices.Add(0, siteTag, choiceTag, new KeyValuePair<string, object?>("device", device));
+            foreach (var source in sources) _sources.Add(0, siteTag, choiceTag, new KeyValuePair<string, object?>("source", source));
+        }
     }
 
     /// <summary>Counts one choice; anything malformed, from another address or from a crawler is ignored.</summary>
