@@ -39,7 +39,7 @@ public abstract class RecipientNotificationDispatcher(INotificationService notif
             await channels!.TextAsync(eventMessageId, plan.Where(x => x.Value.Sms || x.Value.WhatsApp).ToDictionary(x => x.Key, x => x.Value),
                 title, message, type, cancellationToken);
         var push = plan?.Where(x => x.Value.Push).Select(x => x.Key).ToArray() ?? [];
-        if (push.Length > 0) await channels!.PushAsync(eventMessageId, push, type, relatedEntityId, cancellationToken);
+        if (push.Length > 0) await channels!.PushAsync(eventMessageId, push, type, message, relatedEntityId, cancellationToken);
     }
 
     public Guid RecipientMessageId(Guid eventMessageId, Guid recipientId) =>

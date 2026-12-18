@@ -63,6 +63,20 @@ public sealed class ChargeEngineTests
     }
 
     [Fact]
+    public void A_handover_day_shared_by_two_tenants_is_paid_once()
+    {
+        // Old records ended on the arrival day; the shared 15th must not make the unit pay 31 days of a 30-day month.
+        var leaving = new ChargeEngine.OccupancyInput(Guid.NewGuid(), OccupancyRole.Tenant, "Giden", new(2025, 1, 1), new(2026, 11, 15));
+        var arriving = new ChargeEngine.OccupancyInput(Guid.NewGuid(), OccupancyRole.Tenant, "Gelen", new(2026, 11, 15), null);
+        var shares = ChargeEngine.ResolveDebtors([Owner, leaving, arriving], ChargeAssignment.TenantFirst, 0, new(2026, 11, 1), new(2026, 11, 30),
+            MidMonthMoveRule.ProratedByDays, 3_000_00);
+        Assert.Equal(3_000_00, shares.Sum(s => s.AmountMinorUnits));
+        Assert.Equal(1_500_00, shares.Single(s => s.Name == "Giden").AmountMinorUnits);
+        Assert.Equal(1_500_00, shares.Single(s => s.Name == "Gelen").AmountMinorUnits);
+        Assert.DoesNotContain(shares, s => s.Role == OccupancyRole.Owner);
+    }
+
+    [Fact]
     public void Late_fee_examples_of_the_plan()
     {
         Assert.Equal(50_00, ChargeEngine.AccruedLateFee(1_500_00, new(2026, 11, 10), [], new(2026, 11, 30), FivePercent));

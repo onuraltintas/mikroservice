@@ -149,7 +149,7 @@
     "clients/speed-reading/angular.json": "aac9d2d711491d1df9c6b19bcb35c1c21953cc0e7eb4a80b8f5e978c1b640833",
     "clients/speed-reading/backend_logic_summary.txt": "cde89e255b43de6e6ad0571fd4c6d34e06fe05bb157aa6c9d7c3ce9215b2619a",
     "clients/speed-reading/generate-sitemap.js": "d987b8ebd30790f9aa991c74ae59f9a938ca3c65cf91ea6ffa3972342c6bd90a",
-    "clients/speed-reading/nginx-security-headers.conf": "42b572153abcf2cc898f3947444f68da299f1ed7a41c994eb92616d15ef593d7",
+    "clients/speed-reading/nginx-security-headers.conf": "60c78e379c3999b92b7a55e300c516cdc12d6a4dce7ec21c500fcdc25ec4fd72",
     "clients/speed-reading/nginx.conf": "a1ca7e49ae88be45576e243efac611bace554159c83d9dd2080f108433d59a3b",
     "clients/speed-reading/package-lock.json": "3e1fa21acbaf46e49d49f9536dcb449819351f6981ea007448de21bb82ca53fd",
     "clients/speed-reading/package.json": "028ab6cded32442e0399b18596098439d0ad7b4bf44c9c2b2335022737c8e9d8",
@@ -178,11 +178,11 @@
     "clients/speed-reading/public/sitemap.xml": "7f8be7e07923742250981ed5015c2cbcee3e89db9e2ce80b527a447b476aeadb",
     "clients/speed-reading/sitemap-README.md": "f04cc3a4d1561e237ea2b4f3f005de62887dadec82feb133004f6a4f2cbb455b",
     "clients/speed-reading/src/app/app.config.ts": "825cffd4c18c04f12a26a22d198d687efcc190f6655238a5ed7e521915979abc",
-    "clients/speed-reading/src/app/app.html": "e49ed22c5950dea51898393ce00c3caa9e0de07e9d179ff62b963e0977909a1c",
+    "clients/speed-reading/src/app/app.html": "f1154e3f3e2bb81167d87eca9ecd6ab85762a88d55abae6507963290180271d5",
     "clients/speed-reading/src/app/app.routes.ts": "ba0cd79237632904cbaba4f48a67b158b5db4ce0ac18ebc8dd5e694c8bb75d66",
     "clients/speed-reading/src/app/app.scss": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "clients/speed-reading/src/app/app.spec.ts": "2dbc171048a12fe20ba4fb68b1f6844ff789c777db087631d4e75fc1ae8d3e51",
-    "clients/speed-reading/src/app/app.ts": "a4f8ef7246d8cd06cbecdb7c227d42d1b4891883f0c07dc65914e29677a59196",
+    "clients/speed-reading/src/app/app.ts": "0854e4a723c88f2ea2e765b2e200db38f332e3161c5fd4d97aa16cbcdba9ae58",
     "clients/speed-reading/src/app/core/a11y/decorative-icons.spec.ts": "0210797da6a3851025ebbfec0e0f47533791235d0c4e98490372648c11dd31f5",
     "clients/speed-reading/src/app/core/a11y/decorative-icons.ts": "c85cb3a54fb221238489e67b7360487d7d9c45f92a20336a5da999c83f00454e",
     "clients/speed-reading/src/app/core/components/base.component.ts": "878c3195711dc8183822e51faa1c2fa6c7fffad10c9a208fa6b44a23bdfc36a0",
@@ -1898,7 +1898,10 @@
     "services/coaching-service/Coaching.Infrastructure/Data/Migrations/20261209100000_TargetCatalogToBackupSchema.Designer.cs": "947d0acf6615efe6912d24f905f12525be14e37757dec0e52bc0a4a0fd4c863b",
     "services/coaching-service/Coaching.Infrastructure/Data/Migrations/20261209100000_TargetCatalogToBackupSchema.cs": "bdbefd0b95f94ba5cf988840d081511c9158c126d7b7823bb0104096f04bc106",
     "services/coaching-service/Coaching.API/Controllers/CoachingCurriculumUsageController.cs": "dbc58a398cd2bf2364d5b698e4e36e78cdf0fa597c4acd6bf860ce932b4f87f7",
-    "services/coaching-service/Coaching.Infrastructure/StudyPlanning/CoachingCurriculumUsageReader.cs": "74b39fd9599ad6ec4cb1fe68f03f94863c9938f6d33773326f52bceff649502f"
+    "services/coaching-service/Coaching.Infrastructure/StudyPlanning/CoachingCurriculumUsageReader.cs": "74b39fd9599ad6ec4cb1fe68f03f94863c9938f6d33773326f52bceff649502f",
+    "clients/speed-reading/src/app/core/services/site-analytics.service.spec.ts": "affc49523cda372e7d00e4fa96b63a582baa3bf3d92a184d0d1c6783dbcd6dfa",
+    "clients/speed-reading/src/app/core/services/site-analytics.service.ts": "9eb3ade04864eafd745bcd2faf462c1bf68a981b242bf2ad8c4c4627c33aa5fb",
+    "clients/speed-reading/src/app/shared/components/cookie-consent/cookie-consent.component.ts": "cba3eb1f226972a43c727a79e4d4575ee61b4f6496e3e7ab487f52edb7f803a4"
   },
   "routes": {
     "identity-platform-legal-pages-admin-route": {
