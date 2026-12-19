@@ -386,6 +386,9 @@ class _AnnouncementsState extends ConsumerState<AnnouncementsScreen> {
                     Row(children: [Expanded(child: Text(a['title'] as String, style: Theme.of(context).textTheme.titleMedium)), if (a['isPinned'] == true) const Pill('Sabit')]),
                     Text(ago(a['createdAtUtc'] as String), style: TextStyle(color: context.c.text3, fontSize: 12)),
                     const SizedBox(height: 8), Text(a['content'] as String),
+                    if (a['generalMeetingId'] != null) Padding(padding: const EdgeInsets.only(top: 8), child: OutlinedButton.icon(
+                        icon: const Icon(Icons.account_balance_rounded, size: 18), label: const Text('Toplantı ayrıntıları'),
+                        onPressed: () => context.push('/genel-kurul-sakin/${a['generalMeetingId']}'))),
                   ]))).animate().fadeIn(delay: (i * 40).ms);
                 }),
       ),

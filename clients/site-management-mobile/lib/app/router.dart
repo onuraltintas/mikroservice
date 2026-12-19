@@ -9,6 +9,7 @@ import '../features/manage/admin_screens.dart';
 import '../features/manage/daily_screens.dart';
 import '../features/manage/manage_screens.dart';
 import '../features/manage/payables_screens.dart';
+import '../features/meetings/meeting_screens.dart';
 import '../features/me/me_screens.dart';
 import '../features/onboarding/onboarding_screens.dart';
 import '../features/public/pay_link_screen.dart';
@@ -52,6 +53,7 @@ String? redirectFor(SessionState s, Uri uri, {bool introSeen = true}) {
   const manager = ['/mesaj', '/uyeler', '/ayarlar'];
   if (manager.any(loc.startsWith) && !s.isManager) return '/';
   if (loc.startsWith('/raporlar') && !s.isOversight) return '/';
+  if (loc.startsWith('/genel-kurul/') || loc == '/genel-kurul') { if (!s.isOversight) return '/'; }
   const staffish = ['/ziyaretciler', '/kargolar', '/rezervasyonlar'];
   if (staffish.any(loc.startsWith) && !(s.isStaff || s.isBoard || s.isResident)) return '/';
   if (loc.startsWith('/bakim') && !(s.isStaff || s.isBoard)) return '/';
@@ -94,6 +96,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/daire/:id', builder: (_, st) => UnitScreen(id: st.pathParameters['id']!)),
       GoRoute(path: '/giderler', builder: (_, __) => const ExpensesScreen()),
       GoRoute(path: '/odenecekler', builder: (_, __) => const PayablesScreen()),
+      GoRoute(path: '/genel-kurul', builder: (_, __) => const MeetingsScreen()),
+      GoRoute(path: '/genel-kurul/:id', builder: (_, st) => MeetingScreen(id: st.pathParameters['id']!)),
+      GoRoute(path: '/genel-kurul-sakin/:id', builder: (_, st) => MeetingResidentScreen(id: st.pathParameters['id']!)),
       GoRoute(path: '/borclandirma', builder: (_, __) => const ChargeScreen()),
       GoRoute(path: '/daireler', builder: (_, __) => const UnitsScreen()),
       GoRoute(path: '/uyeler', builder: (_, __) => const MembersScreen()),
