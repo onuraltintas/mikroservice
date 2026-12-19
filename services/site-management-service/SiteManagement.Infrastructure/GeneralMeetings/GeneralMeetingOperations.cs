@@ -12,7 +12,7 @@ namespace SiteManagement.Infrastructure.GeneralMeetings;
 /// 19.12.2026: the general assembly (genel kurul). Every step after creating the meeting is optional: the documents print
 /// without a send, decisions save without attendance, the minutes print without votes.
 /// </summary>
-public sealed partial class GeneralMeetingOperations(SiteManagementDbContext db, NotificationOperations notifications, TimeProvider time, IConfiguration configuration)
+public sealed partial class GeneralMeetingOperations(SiteManagementDbContext db, NotificationOperations notifications, TimeProvider time)
 {
     private static readonly TimeZoneInfo Turkey = TimeZoneInfo.FindSystemTimeZoneById("Europe/Istanbul");
     private DateTimeOffset Now => time.GetUtcNow();
