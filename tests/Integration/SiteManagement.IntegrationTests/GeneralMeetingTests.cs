@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using SiteManagement.Infrastructure.GeneralMeetings;
 using SiteManagement.Domain;
 
 namespace SiteManagement.IntegrationTests;
@@ -207,5 +209,79 @@ public sealed class GeneralMeetingTests(SiteManagementHost host)
         var d = (await DecisionsAsync(site, id))[0];
         Assert.True(d.GetProperty("result").GetProperty("accepted").GetBoolean());
         Assert.Equal(1, d.GetProperty("result").GetProperty("abstain").GetInt32());
+    }
+
+    [Fact]
+    public async Task ItemsNeverVoted_ShowNoVoteEvenWithAttendance()
+    {
+        var site = await NewSiteAsync(2, new Person(0, "Ali Veli"), new Person(1, "Banu Er"));
+        var id = await CreateAsync(site, "Açılış", "İbra");
+        var rows = (await AttendanceAsync(site, id)).GetProperty("rows").EnumerateArray().Select(r => r.GetProperty("id").GetGuid()).ToArray();
+        await MarkAsync(site, id, (rows[0], 1, null), (rows[1], 1, null));
+        var ibra = (await Json(await site.Client.GetAsync(site.Url($"/general-meetings/{id}")))).GetProperty("agenda")[1].GetProperty("id").GetGuid();
+        await Json(await site.Client.PutAsJsonAsync(site.Url($"/general-meetings/{id}/decisions/{ibra}"), new { votes = Array.Empty<object>() }));
+        var d = await DecisionsAsync(site, id);
+        Assert.Equal((int)VoteMode.None, d[0].GetProperty("item").GetProperty("voteMode").GetInt32());
+        Assert.Equal((int)VoteMode.PerPerson, d[1].GetProperty("item").GetProperty("voteMode").GetInt32());
+        Assert.Equal(2, d[1].GetProperty("result").GetProperty("yes").GetInt32());
+    }
+
+    // ---- Task 5: documents ----
+
+    private async Task<T> WithOpsAsync<T>(Func<GeneralMeetingOperations, Task<T>> work)
+    {
+        using var scope = host.Factory.Services.CreateScope();
+        return await work(scope.ServiceProvider.GetRequiredService<GeneralMeetingOperations>());
+    }
+
+    [Fact]
+    public async Task Minutes_WithPartialAttendance_SignsOnlyPresent()
+    {
+        var site = await NewSiteAsync(3, new Person(0, "A Kişi"), new Person(1, "B Kişi"), new Person(2, "C Kişi"));
+        var id = await CreateAsync(site);
+        var rows = (await AttendanceAsync(site, id)).GetProperty("rows").EnumerateArray().Select(r => r.GetProperty("id").GetGuid()).ToArray();
+        await MarkAsync(site, id, (rows[0], 1, null), (rows[2], 2, "Vekil Kişi"));
+        var pack = await WithOpsAsync(o => o.MinutesPackAsync(site.Id, id, CancellationToken.None));
+        Assert.Equal(["A Kişi", "C Kişi"], pack!.Signers.Select(s => s.OwnerNames));
+        Assert.Equal("Vekil Kişi", pack.Signers[1].ProxyName);
+    }
+
+    [Fact]
+    public async Task Minutes_WithoutAttendance_SignsEveryOwner()
+    {
+        var site = await NewSiteAsync(3, new Person(0, "A Kişi"), new Person(1, "B Kişi"), new Person(2, "C Kişi"));
+        var id = await CreateAsync(site);
+        var pack = await WithOpsAsync(o => o.MinutesPackAsync(site.Id, id, CancellationToken.None));
+        Assert.Equal(3, pack!.Signers.Count);
+    }
+
+    [Fact]
+    public async Task Hazirun_NoLandShares_HasNoShareValues()
+    {
+        var site = await NewSiteAsync(2, new Person(0, "A Kişi"), new Person(1, "B Kişi"));
+        var id = await CreateAsync(site);
+        var pack = await WithOpsAsync(o => o.HazirunPackAsync(site.Id, id, CancellationToken.None));
+        Assert.False(pack!.ShowLandShare);
+        Assert.All(pack.Rows, r => Assert.Null(r.LandShare));
+        var shared = await NewSiteAsync(2, new Person(0, "A Kişi", Share: 40), new Person(1, "B Kişi", Share: 60));
+        var other = await CreateAsync(shared);
+        var withShares = await WithOpsAsync(o => o.HazirunPackAsync(shared.Id, other, CancellationToken.None));
+        Assert.True(withShares!.ShowLandShare);
+        Assert.Equal([40m, 60m], withShares.Rows.Select(r => r.LandShare!.Value));
+    }
+
+    [Fact]
+    public async Task AllPdfs_ReturnPdfBytes()
+    {
+        var site = await NewSiteAsync(2, new Person(0, "Ayşe Çağlar"), new Person(1, "İsmail Öztürk"));
+        var id = await CreateAsync(site);
+        foreach (var kind in new[] { "call", "delivery", "hazirun", "proxy", $"proxy?unitId={site.Units[0]}", "minutes" })
+        {
+            var response = await site.Client.GetAsync(site.Url($"/general-meetings/{id}/pdf/{kind}"));
+            Assert.True(response.IsSuccessStatusCode, $"{kind}: {(int)response.StatusCode}");
+            Assert.Equal("application/pdf", response.Content.Headers.ContentType?.MediaType);
+            var bytes = await response.Content.ReadAsByteArrayAsync();
+            Assert.Equal("%PDF", System.Text.Encoding.ASCII.GetString(bytes, 0, 4));
+        }
     }
 }

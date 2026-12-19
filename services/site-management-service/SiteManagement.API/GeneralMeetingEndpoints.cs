@@ -45,6 +45,8 @@ public static class GeneralMeetingEndpoints
             await ops.GetDecisionsAsync(propertyId, id, ct) is { } dto ? Results.Ok(dto) : Results.NotFound());
         managers.MapPut("/{id:guid}/decisions/{itemId:guid}", async (Guid propertyId, Guid id, Guid itemId, SaveDecisionRequest request, GeneralMeetingOperations ops, CancellationToken ct) =>
             await ops.SaveDecisionAsync(propertyId, id, itemId, request, ct) is { } dto ? Results.Ok(dto) : Results.NotFound());
+        readers.MapGet("/{id:guid}/pdf/{kind}", async (Guid propertyId, Guid id, string kind, Guid? unitId, GeneralMeetingOperations ops, CancellationToken ct) =>
+            await ops.PdfAsync(propertyId, id, kind, unitId, ct) is { } pdf ? Results.File(pdf.Bytes, "application/pdf", pdf.FileName) : Results.NotFound());
     }
 
     private static Guid UserId(ClaimsPrincipal user) => Guid.TryParse(user.FindFirstValue("sub"), out var id) ? id : Guid.Empty;

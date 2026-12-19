@@ -85,7 +85,8 @@ public sealed partial class GeneralMeetingOperations
     }
 
     /// <summary>
-    /// With attendance marked, each item is voted per person: every present unit is "yes" unless a vote says otherwise.
+    /// With attendance marked, each item that was voted is voted per person: every present unit is "yes" unless a vote says
+    /// otherwise; an item saved with no votes at all (opening, closing) shows no result.
     /// Without attendance the typed totals are used. The typed totals are kept, so clearing attendance brings them back.
     /// </summary>
     private async Task<IReadOnlyList<DecisionDto>> DecisionsAsync(GeneralMeeting m, CancellationToken ct)
@@ -104,6 +105,13 @@ public sealed partial class GeneralMeetingOperations
                 var mode = i.YesCount + i.NoCount + i.AbstainCount > 0 ? VoteMode.Totals : VoteMode.None;
                 result.Add(new DecisionDto(new AgendaItemDto(i.Id, i.Order, i.Title, i.DecisionText, mode, i.YesCount, i.NoCount, i.AbstainCount),
                     MeetingMath.Result(i.YesCount, i.NoCount, i.AbstainCount, null, null), [], [], new Dictionary<Guid, VoteChoice>()));
+                continue;
+            }
+            if (i.VoteMode == VoteMode.None)
+            {
+                // Not voted yet (opening, wishes, closing): no result is printed for it.
+                result.Add(new DecisionDto(new AgendaItemDto(i.Id, i.Order, i.Title, i.DecisionText, VoteMode.None, 0, 0, 0),
+                    MeetingMath.Result(0, 0, 0, null, null), [], [], new Dictionary<Guid, VoteChoice>()));
                 continue;
             }
             var choices = present.ToDictionary(a => a.Id, a => votes.FirstOrDefault(v => v.AgendaItemId == i.Id && v.AttendeeId == a.Id)?.Choice ?? VoteChoice.Yes);
@@ -130,7 +138,7 @@ public sealed partial class GeneralMeetingOperations
             (item.YesCount, item.NoCount, item.AbstainCount) = (request.Yes ?? 0, request.No ?? 0, request.Abstain ?? 0);
             item.VoteMode = VoteMode.Totals;
         }
-        if (request.Votes is { Count: > 0 } list)
+        if (request.Votes is { } list)
         {
             var attendeeIds = await db.MeetingAttendees.Where(a => a.MeetingId == id && a.Presence != Presence.Absent).Select(a => a.Id).ToListAsync(ct);
             var existing = await db.MeetingVotes.Where(v => v.AgendaItemId == itemId).ToListAsync(ct);
