@@ -59,6 +59,7 @@ builder.Services.AddHttpClient<SiteManagement.Infrastructure.Payments.IPaymentSe
 builder.Services.AddScoped<SiteManagement.Infrastructure.Payments.CardPaymentOperations>();
 builder.Services.AddScoped<SiteManagement.Infrastructure.Payments.PayLinkOperations>();
 builder.Services.AddScoped<SiteManagement.Infrastructure.Notifications.NotificationOperations>();
+builder.Services.AddScoped<SiteManagement.Infrastructure.GeneralMeetings.GeneralMeetingOperations>();
 builder.Services.AddHttpClient<SiteManagement.Infrastructure.Notifications.IInboxReadCounts, SiteManagement.Infrastructure.Notifications.NotificationInboxReadCounts>(c => c.Timeout = TimeSpan.FromSeconds(5));
 builder.Services.AddScoped<SiteManagement.Infrastructure.Reports.ReportOperations>();
 builder.Services.AddMemoryCache();
@@ -224,6 +225,7 @@ app.MapPhase5Endpoints();
 app.MapProfileAndRoleEndpoints();
 app.MapPhase6Endpoints();
 app.MapFileEndpoints();
+app.MapGeneralMeetingEndpoints();
 
 app.Run();
 

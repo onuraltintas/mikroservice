@@ -28,6 +28,12 @@ public sealed class SiteManagementDbContext(DbContextOptions<SiteManagementDbCon
     public DbSet<CmsPageContent> CmsPageContents => Set<CmsPageContent>();
     public DbSet<ContactInquiry> ContactInquiries => Set<ContactInquiry>();
     public DbSet<Announcement> Announcements => Set<Announcement>();
+    public DbSet<GeneralMeeting> GeneralMeetings => Set<GeneralMeeting>();
+    public DbSet<MeetingAgendaItem> MeetingAgendaItems => Set<MeetingAgendaItem>();
+    public DbSet<MeetingAttendee> MeetingAttendees => Set<MeetingAttendee>();
+    public DbSet<MeetingVote> MeetingVotes => Set<MeetingVote>();
+    public DbSet<MeetingDelivery> MeetingDeliveries => Set<MeetingDelivery>();
+    public DbSet<MeetingRecipient> MeetingRecipients => Set<MeetingRecipient>();
     public DbSet<MaintenanceTicket> MaintenanceTickets => Set<MaintenanceTicket>();
     public DbSet<PaymentWebhookLog> PaymentWebhookLogs => Set<PaymentWebhookLog>();
     public DbSet<ReminderDispatchLog> ReminderDispatchLogs => Set<ReminderDispatchLog>();
@@ -316,6 +322,71 @@ public sealed class SiteManagementDbContext(DbContextOptions<SiteManagementDbCon
             entity.Property(x => x.Title).HasMaxLength(180).IsRequired();
             entity.Property(x => x.Content).HasMaxLength(4000).IsRequired();
             entity.HasIndex(x => new { x.PropertyId, x.CreatedAtUtc });
+        });
+
+        modelBuilder.Entity<Announcement>().HasIndex(x => x.GeneralMeetingId);
+
+        modelBuilder.Entity<GeneralMeeting>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Title).HasMaxLength(200).IsRequired();
+            entity.Property(x => x.FirstPlace).HasMaxLength(200).IsRequired();
+            entity.Property(x => x.SecondPlace).HasMaxLength(200);
+            entity.Property(x => x.CallText).HasMaxLength(4000);
+            entity.Property(x => x.ChairName).HasMaxLength(300);
+            entity.Property(x => x.SecretaryNames).HasMaxLength(300);
+            entity.HasIndex(x => new { x.PropertyId, x.FirstAt });
+        });
+
+        modelBuilder.Entity<MeetingAgendaItem>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Title).HasMaxLength(300).IsRequired();
+            entity.Property(x => x.DecisionText).HasMaxLength(4000);
+            entity.HasIndex(x => new { x.MeetingId, x.Order });
+            entity.HasOne<GeneralMeeting>().WithMany().HasForeignKey(x => x.MeetingId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<MeetingAttendee>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.OccupancyIdsJson).HasMaxLength(2000).IsRequired();
+            entity.Property(x => x.PersonKeysJson).HasMaxLength(4000).IsRequired();
+            entity.Property(x => x.Block).HasMaxLength(120).IsRequired();
+            entity.Property(x => x.UnitNumber).HasMaxLength(60).IsRequired();
+            entity.Property(x => x.OwnerNames).HasMaxLength(300).IsRequired();
+            entity.Property(x => x.LandShare).HasPrecision(18, 6);
+            entity.Property(x => x.ProxyName).HasMaxLength(300);
+            entity.HasIndex(x => new { x.MeetingId, x.UnitId }).IsUnique();
+            entity.HasOne<GeneralMeeting>().WithMany().HasForeignKey(x => x.MeetingId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<MeetingVote>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.HasIndex(x => new { x.AgendaItemId, x.AttendeeId }).IsUnique();
+            entity.HasOne<GeneralMeeting>().WithMany().HasForeignKey(x => x.MeetingId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<MeetingDelivery>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Channel).HasMaxLength(20).IsRequired();
+            entity.Property(x => x.ReceivedBy).HasMaxLength(300);
+            entity.HasIndex(x => new { x.MeetingId, x.UnitId }).IsUnique();
+            entity.HasOne<GeneralMeeting>().WithMany().HasForeignKey(x => x.MeetingId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<MeetingRecipient>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Name).HasMaxLength(300).IsRequired();
+            entity.Property(x => x.Channels).HasMaxLength(40).IsRequired();
+            entity.Property(x => x.SkipReason).HasMaxLength(40);
+            entity.Property(x => x.TokenHash).HasMaxLength(64);
+            entity.HasIndex(x => x.TokenHash).IsUnique().HasFilter("\"TokenHash\" IS NOT NULL");
+            entity.HasIndex(x => new { x.MeetingId, x.OccupancyId });
+            entity.HasOne<GeneralMeeting>().WithMany().HasForeignKey(x => x.MeetingId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<MaintenanceTicket>(entity =>

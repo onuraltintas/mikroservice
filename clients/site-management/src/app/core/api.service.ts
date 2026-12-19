@@ -205,6 +205,36 @@ export class ApiService {
   scanPayable(file: File) { const f = new FormData(); f.append('file', file); return this.http.post<M.InvoiceScan>(this.p('/payables/scan'), f); }
   addPayableFile(id: string, file: File) { const f = new FormData(); f.append('file', file); return this.http.post<M.PayableFile>(this.p(`/payables/${id}/files`), f); }
   payableFileUrl(fileId: string) { return this.p(`/payables/files/${fileId}`); }
+
+  // ---- General assembly (19.12.2026) ----
+  meetings(): Observable<M.MeetingSummary[]> { return this.http.get<M.MeetingSummary[]>(this.p('/general-meetings')); }
+  meeting(id: string): Observable<M.Meeting> { return this.http.get<M.Meeting>(this.p(`/general-meetings/${id}`)); }
+  meetingAgendaDefaults(): Observable<string[]> { return this.http.get<string[]>(this.p('/general-meetings/agenda-defaults')); }
+  createMeeting(body: M.SaveMeeting): Observable<M.Meeting> { return this.http.post<M.Meeting>(this.p('/general-meetings'), body); }
+  updateMeeting(id: string, body: M.SaveMeeting): Observable<M.Meeting> { return this.http.put<M.Meeting>(this.p(`/general-meetings/${id}`), body); }
+  deleteMeeting(id: string): Observable<void> { return this.http.delete<void>(this.p(`/general-meetings/${id}`)); }
+  setMeetingHeld(id: string, body: { session: M.MeetingSession; chairName?: string | null; secretaryNames?: string | null }): Observable<M.Meeting> {
+    return this.http.post<M.Meeting>(this.p(`/general-meetings/${id}/held`), body);
+  }
+  sendMeetingCall(id: string, body: M.SendMeetingCall): Observable<M.SendMeetingCallResult> { return this.http.post<M.SendMeetingCallResult>(this.p(`/general-meetings/${id}/send`), body); }
+  meetingRecipients(id: string): Observable<M.MeetingRecipient[]> { return this.http.get<M.MeetingRecipient[]>(this.p(`/general-meetings/${id}/recipients`)); }
+  meetingDeliveryRows(id: string): Observable<M.MeetingDeliveryRow[]> { return this.http.get<M.MeetingDeliveryRow[]>(this.p(`/general-meetings/${id}/delivery-rows`)); }
+  meetingDeliveries(id: string): Observable<M.MeetingDelivery[]> { return this.http.get<M.MeetingDelivery[]>(this.p(`/general-meetings/${id}/deliveries`)); }
+  saveMeetingDelivery(id: string, body: M.MeetingDelivery): Observable<M.MeetingDelivery[]> { return this.http.put<M.MeetingDelivery[]>(this.p(`/general-meetings/${id}/deliveries`), body); }
+  meetingAttendance(id: string): Observable<M.MeetingAttendance> { return this.http.get<M.MeetingAttendance>(this.p(`/general-meetings/${id}/attendance`)); }
+  setMeetingAttendance(id: string, items: { attendeeId: string; presence: M.Presence; proxyName?: string | null }[]): Observable<M.MeetingAttendance> {
+    return this.http.put<M.MeetingAttendance>(this.p(`/general-meetings/${id}/attendance`), { items });
+  }
+  meetingDecisions(id: string): Observable<M.MeetingDecision[]> { return this.http.get<M.MeetingDecision[]>(this.p(`/general-meetings/${id}/decisions`)); }
+  saveMeetingDecision(id: string, itemId: string, body: M.SaveDecision): Observable<M.MeetingDecision[]> {
+    return this.http.put<M.MeetingDecision[]>(this.p(`/general-meetings/${id}/decisions/${itemId}`), body);
+  }
+  publishMeeting(id: string): Observable<M.Meeting> { return this.http.post<M.Meeting>(this.p(`/general-meetings/${id}/publish`), {}); }
+  meetingPdfUrl(id: string, kind: M.MeetingPdf, unitId?: string): string { return this.fileUrl(`/general-meetings/${id}/pdf/${kind}`, { unitId }); }
+  residentMeeting(id: string): Observable<M.ResidentMeeting> { return this.http.get<M.ResidentMeeting>(this.p(`/general-meetings/${id}/resident`)); }
+  residentMeetingPdfUrl(id: string, kind: 'call' | 'minutes'): string { return this.fileUrl(`/general-meetings/${id}/resident/pdf/${kind}`); }
+  publicMeetingCall(token: string): Observable<M.PublicMeetingCall> { return this.http.get<M.PublicMeetingCall>(`${BASE}/public/meeting-call/${encodeURIComponent(token)}`); }
+  publicMeetingCallPdfUrl(token: string): string { return `${BASE}/public/meeting-call/${encodeURIComponent(token)}/pdf`; }
   recurringPayables(): Observable<M.RecurringPayable[]> { return this.http.get<M.RecurringPayable[]>(this.p('/recurring-payables')); }
   saveRecurringPayable(id: string | null, body: M.UpsertRecurringPayable) {
     return id ? this.http.put<M.RecurringPayable>(this.p(`/recurring-payables/${id}`), body) : this.http.post<M.RecurringPayable>(this.p('/recurring-payables'), body);

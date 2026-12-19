@@ -31,6 +31,7 @@ import { TrDateTimePipe } from '../../ui/pipes';
               @if (a.isPinned) { <span class="chip chip-accent"><svg lucideIcon="star" class="size-3.5"></svg>Sabit</span> }
             </div>
             <p class="mt-3 text-2 whitespace-pre-line">{{ a.content }}</p>
+            @if (a.generalMeetingId) { <a class="btn btn-secondary btn-sm mt-3" [routerLink]="['/panel/genel-kurul', a.generalMeetingId]"><svg lucideIcon="gavel"></svg>Toplantı ayrıntıları</a> }
           </article>
         } @empty {
           @if (loaded()) { <div class="card"><app-empty title="Henüz duyuru yok" icon="megaphone" module="m-announce" /></div> }

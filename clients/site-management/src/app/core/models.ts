@@ -155,7 +155,7 @@ export interface Broadcast { id: string; target: BroadcastTarget; title: string;
 export interface DebtReminderResult { units: number; people: number; unreachable: number; smsAllowed: boolean; }
 
 // ---- Community ----
-export interface Announcement { id: string; title: string; content: string; isPinned: boolean; createdAtUtc: string; }
+export interface Announcement { id: string; title: string; content: string; isPinned: boolean; createdAtUtc: string; generalMeetingId?: string | null; }
 export interface Ticket { id: string; unitId?: string | null; category: string; title: string; description: string; hasPhotoAttachment: boolean; status: TicketStatus; managerNote?: string | null; createdAtUtc: string; updatedAtUtc: string; }
 export interface ExpenseFile { id: string; fileName: string; contentType: string; sizeBytes: number; uploadedAtUtc: string; }
 export interface SharedInvoice { id: string; category: string; title: string; vendorName?: string | null; amountMinorUnits: number; expenseDate: string; files: { id: string; fileName: string; contentType: string }[]; }
@@ -251,3 +251,32 @@ export interface RecurringPayable {
   id: string; payeeName: string; category: string; title: string; amountMinorUnits: number; dayOfMonth: number; startPeriod: string; lastPeriod?: string | null; isActive: boolean;
 }
 export interface UpsertRecurringPayable { payeeName: string; category: string; title: string; amountMinorUnits: number; dayOfMonth: number; startPeriod: string; isActive: boolean; }
+
+// ---- 19.12.2026: general assembly (genel kurul) ----
+export enum MeetingKind { Ordinary = 1, Extraordinary = 2 }
+export enum MeetingSession { First = 1, Second = 2 }
+export enum MeetingStatus { Draft = 1, Called = 2, Held = 3, Closed = 4 }
+export enum VoteMode { None = 0, PerPerson = 1, Totals = 2 }
+export enum Presence { Absent = 0, InPerson = 1, ByProxy = 2 }
+export enum VoteChoice { Yes = 1, No = 2, Abstain = 3 }
+export type MeetingPdf = 'call' | 'delivery' | 'hazirun' | 'proxy' | 'minutes';
+export interface SaveMeeting { kind: MeetingKind; title: string; firstAt: string; firstPlace: string; secondAt?: string | null; secondPlace?: string | null; callText?: string | null; agenda: string[]; }
+export interface MeetingSummary { id: string; kind: MeetingKind; title: string; firstAt: string; firstPlace: string; status: MeetingStatus; calledAtUtc?: string | null; }
+export interface AgendaItem { id: string; order: number; title: string; decisionText?: string | null; voteMode: VoteMode; yes: number; no: number; abstain: number; }
+export interface Meeting extends MeetingSummary {
+  secondAt?: string | null; secondPlace?: string | null; callText?: string | null; heldSession?: MeetingSession | null; chairName?: string | null;
+  secretaryNames?: string | null; agenda: AgendaItem[]; showLandShare: boolean; daysUntilFirst: number;
+}
+export interface MeetingQuorum { people: number; peopleTotal: number; share?: number | null; shareTotal?: number | null; peopleMet: boolean; shareMet?: boolean | null; unitsMissingShare: number; }
+export interface MeetingAttendee { id: string; unitId: string; block: string; unitNumber: string; ownerNames: string; landShare?: number | null; presence: Presence; proxyName?: string | null; }
+export interface MeetingAttendance { rows: MeetingAttendee[]; quorum: MeetingQuorum; showLandShare: boolean; marked: boolean; }
+export interface ItemResult { yes: number; no: number; abstain: number; accepted: boolean; yesSharePercent?: number | null; }
+export interface MeetingDecision { item: AgendaItem; result: ItemResult; noNames: string[]; abstainNames: string[]; votes: Record<string, VoteChoice>; }
+export interface SaveDecision { decisionText?: string | null; yes?: number | null; no?: number | null; abstain?: number | null; votes?: { attendeeId: string; choice: VoteChoice }[] | null; }
+export interface SendMeetingCall { includeTenants: boolean; push: boolean; email: boolean; sms: boolean; onlyNew: boolean; }
+export interface SendMeetingCallResult { app: number; email: number; sms: number; skipped: number; }
+export interface MeetingRecipient { unitId: string; block: string; unitNumber: string; name: string; role: string; channels: string; skipReason?: string | null; sentAtUtc: string; }
+export interface MeetingDelivery { unitId: string; deliveredOn?: string | null; receivedBy?: string | null; }
+export interface ResidentMeeting { id: string; kind: MeetingKind; title: string; firstAt: string; firstPlace: string; secondAt?: string | null; secondPlace?: string | null; agenda: string[]; decisionsPublished: boolean; }
+export interface PublicMeetingCall { siteName: string; kind: MeetingKind; firstAt: string; firstPlace: string; secondAt?: string | null; secondPlace?: string | null; agenda: string[]; }
+export interface MeetingDeliveryRow { no: number; unitId: string; block: string; unitNumber: string; ownerNames: string; platform: string; deliveredOn?: string | null; receivedBy?: string | null; }
