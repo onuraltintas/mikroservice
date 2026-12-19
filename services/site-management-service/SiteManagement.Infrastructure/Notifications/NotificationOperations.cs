@@ -54,7 +54,7 @@ public sealed record NotificationRequest(
     Guid? PropertyId, IReadOnlyCollection<Guid> UserIds, string Category, string Title, string Body, string? Link,
     bool Push = true, bool Email = false, bool Mandatory = false, Guid? BroadcastId = null,
     IReadOnlyCollection<string>? ExtraEmails = null, string? ActionText = null, string? SmsKind = null,
-    Guid? UnitId = null, IReadOnlyCollection<Guid>? Contacts = null);
+    Guid? UnitId = null, IReadOnlyCollection<Guid>? Contacts = null, IReadOnlyDictionary<Guid, string>? ContactLinks = null);
 
 /// <summary><paramref name="SmsOff"/> null on save keeps the stored SMS choices (older clients do not send them).</summary>
 public sealed record NotificationPreferencesDto(IReadOnlyList<string> PushOff, IReadOnlyList<string> EmailOff, bool QuietHours, IReadOnlyList<string> Categories,
@@ -272,12 +272,13 @@ public sealed class NotificationOperations(
             var email = person.Email is { Length: > 3 } e && e.Contains('@') ? e.Trim() : null;
             var phone = smsOn ? SmsPhone(person.PhoneNumber) : null;
             if (email is null && phone is null) continue;
-            var link = $"{WebBase}/o/{NewPaymentLink(propertyId, person.Id)}";
+            // 19.12.2026: a general assembly call carries its own personal link instead of the payment link.
+            var link = request.ContactLinks?.GetValueOrDefault(person.Id) is { } own ? WebBase + own : $"{WebBase}/o/{NewPaymentLink(propertyId, person.Id)}";
             if (email is not null && (request.Email || request.Push))
             {
                 await publish.Publish(new SiteManagementEmailRequestedV1(Guid.NewGuid(), propertyId, siteName, email, request.Title, request.Title,
                     request.Body.Split('\n', StringSplitOptions.RemoveEmptyEntries), link,
-                    request.Category == NotificationCategories.Announcement ? "Site hesabımı gör" : "Borcumu gör ve öde", link), ct);
+                    request.ContactLinks is not null ? "Çağrıyı gör" : request.Category == NotificationCategories.Announcement ? "Site hesabımı gör" : "Borcumu gör ve öde", link), ct);
                 Log(request, null, person.Id, person.UnitId, "email", MaskEmail(email));
             }
             if (phone is not null)

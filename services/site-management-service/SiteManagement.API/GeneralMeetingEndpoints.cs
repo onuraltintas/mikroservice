@@ -47,6 +47,23 @@ public static class GeneralMeetingEndpoints
             await ops.SaveDecisionAsync(propertyId, id, itemId, request, ct) is { } dto ? Results.Ok(dto) : Results.NotFound());
         readers.MapGet("/{id:guid}/pdf/{kind}", async (Guid propertyId, Guid id, string kind, Guid? unitId, GeneralMeetingOperations ops, CancellationToken ct) =>
             await ops.PdfAsync(propertyId, id, kind, unitId, ct) is { } pdf ? Results.File(pdf.Bytes, "application/pdf", pdf.FileName) : Results.NotFound());
+        managers.MapPost("/{id:guid}/send", async (Guid propertyId, Guid id, SendCallRequest request, GeneralMeetingOperations ops, CancellationToken ct) =>
+            await ops.SendCallAsync(propertyId, id, request, ct) is { } dto ? Results.Ok(dto) : Results.NotFound());
+        readers.MapGet("/{id:guid}/recipients", async (Guid propertyId, Guid id, GeneralMeetingOperations ops, CancellationToken ct) =>
+            await ops.RecipientsAsync(propertyId, id, ct) is { } dto ? Results.Ok(dto) : Results.NotFound());
+        readers.MapGet("/{id:guid}/deliveries", async (Guid propertyId, Guid id, GeneralMeetingOperations ops, CancellationToken ct) =>
+            await ops.DeliveriesAsync(propertyId, id, ct) is { } dto ? Results.Ok(dto) : Results.NotFound());
+        managers.MapPut("/{id:guid}/deliveries", async (Guid propertyId, Guid id, SaveDeliveryRequest request, GeneralMeetingOperations ops, CancellationToken ct) =>
+            await ops.SaveDeliveryAsync(propertyId, id, request, ct) is { } dto ? Results.Ok(dto) : Results.NotFound());
+
+        // The personal link in the e-mail and SMS of people without an account; no sign-in.
+        var pub = app.MapGroup("/api/site-management/v1/public/meeting-call").AllowAnonymous();
+        const string gone = "Bağlantı geçersiz ya da süresi dolmuş. Site yönetimine başvurabilirsiniz.";
+        pub.MapGet("/{token}", async (string token, GeneralMeetingOperations ops, CancellationToken ct) =>
+            await ops.PublicCallAsync(token, ct) is { } dto ? Results.Ok(dto) : Results.NotFound(new { code = "MeetingCall.NotFound", message = gone }));
+        pub.MapGet("/{token}/pdf", async (string token, GeneralMeetingOperations ops, CancellationToken ct) =>
+            await ops.PublicCallPdfAsync(token, ct) is { } pdf ? Results.File(pdf, "application/pdf", "genel-kurul-cagri.pdf")
+                : Results.NotFound(new { code = "MeetingCall.NotFound", message = gone }));
     }
 
     private static Guid UserId(ClaimsPrincipal user) => Guid.TryParse(user.FindFirstValue("sub"), out var id) ? id : Guid.Empty;

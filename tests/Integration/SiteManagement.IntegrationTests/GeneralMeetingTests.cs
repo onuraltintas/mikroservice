@@ -284,4 +284,150 @@ public sealed class GeneralMeetingTests(SiteManagementHost host)
             Assert.Equal("%PDF", System.Text.Encoding.ASCII.GetString(bytes, 0, 4));
         }
     }
+
+    // ---- Task 6: sending the call, hand deliveries, the public link ----
+
+    private static async Task<JsonElement> SendAsync(Site site, Guid id, bool tenants = false, bool onlyNew = false, bool push = true, bool email = true) =>
+        await Json(await site.Client.PostAsJsonAsync(site.Url($"/general-meetings/{id}/send"), new { includeTenants = tenants, push, email, sms = false, onlyNew }));
+
+    private static async Task<JsonElement[]> RecipientsAsync(Site site, Guid id) =>
+        (await Json(await site.Client.GetAsync(site.Url($"/general-meetings/{id}/recipients")))).EnumerateArray().ToArray();
+
+    private async Task<List<string>> OutboxAsync(string type)
+    {
+        await using var db = host.NewDb();
+        return await db.Set<MassTransit.EntityFrameworkCoreIntegration.OutboxMessage>().AsNoTracking()
+            .Where(m => m.MessageType.Contains(type)).Select(m => m.Body).ToListAsync();
+    }
+
+    /// <summary>The personal link's token, read from the e-mail that would have been sent to this address.</summary>
+    private async Task<string> TokenFromEmailAsync(string address)
+    {
+        var body = (await OutboxAsync("SiteManagementEmailRequestedV1")).Last(b => b.Contains(address));
+        var at = body.IndexOf("/gk/", StringComparison.Ordinal) + 4;
+        return new string(body.Skip(at).TakeWhile(char.IsLetterOrDigit).ToArray());
+    }
+
+    [Fact]
+    public async Task Send_OwnersOnlyByDefault_TenantsWhenAsked()
+    {
+        var site = await NewSiteAsync(2, new Person(0, "Malik Bir", Email: "malik1@example.com"), new Person(0, "Kiracı Bir", OccupancyRole.Tenant, Email: "kiraci1@example.com"));
+        var id = await CreateAsync(site);
+        await SendAsync(site, id);
+        var rows = await RecipientsAsync(site, id);
+        Assert.Equal(["Malik Bir"], rows.Select(r => r.GetProperty("name").GetString()));
+        Assert.Equal((int)MeetingStatus.Called, (await Json(await site.Client.GetAsync(site.Url($"/general-meetings/{id}")))).GetProperty("status").GetInt32());
+        await SendAsync(site, id, tenants: true, onlyNew: true);
+        rows = await RecipientsAsync(site, id);
+        Assert.Equal(2, rows.Length);
+        Assert.Contains(rows, r => r.GetProperty("name").GetString() == "Kiracı Bir" && r.GetProperty("role").GetString() == "Kiracı");
+    }
+
+    [Fact]
+    public async Task Send_IgnoresMutedAnnouncements()
+    {
+        var site = await NewSiteAsync(2);
+        var owner = Guid.NewGuid();
+        await using (var db = host.NewDb())
+        {
+            db.PropertyMemberships.Add(new PropertyMembership { Id = Guid.NewGuid(), PropertyId = site.Id, IdentityUserId = owner, Role = PropertyRole.ResidentOwner, IsActive = true, CreatedAtUtc = DateTimeOffset.UtcNow });
+            db.UnitOccupancies.Add(new UnitOccupancy { Id = Guid.NewGuid(), PropertyId = site.Id, UnitId = site.Units[0], IdentityUserId = owner, Role = OccupancyRole.Owner,
+                FullName = "Sessiz Malik", StartDate = new DateOnly(2020, 1, 1), IsActive = true, CreatedAtUtc = DateTimeOffset.UtcNow });
+            db.NotificationPreferences.Add(new NotificationPreference { Id = Guid.NewGuid(), UserId = owner, PushOffJson = "[\"duyuru\"]", EmailOffJson = "[\"duyuru\"]", UpdatedAtUtc = DateTimeOffset.UtcNow });
+            await db.SaveChangesAsync();
+        }
+        var id = await CreateAsync(site);
+        var result = await SendAsync(site, id);
+        Assert.Equal(1, result.GetProperty("app").GetInt32());
+        Assert.Contains(await OutboxAsync("PushNotificationRequestedV1"), b => b.Contains(owner.ToString()));
+    }
+
+    [Fact]
+    public async Task Send_NoContactOwner_IsSkippedAndShownOnList()
+    {
+        var site = await NewSiteAsync(2, new Person(0, "Aranmasın Kişi", Email: "yok@example.com", NoContact: true), new Person(1, "Adressiz Kişi"));
+        var id = await CreateAsync(site);
+        var result = await SendAsync(site, id);
+        Assert.Equal(2, result.GetProperty("skipped").GetInt32());
+        var rows = await RecipientsAsync(site, id);
+        Assert.Equal(["no-contact", "no-address"], rows.OrderBy(r => r.GetProperty("unitNumber").GetString(), SiteManagement.Application.NaturalComparer.Instance)
+            .Select(r => r.GetProperty("skipReason").GetString()));
+        var pack = await WithOpsAsync(o => o.DeliveryPackAsync(site.Id, id, CancellationToken.None));
+        Assert.All(pack!.Rows, r => Assert.Equal("Ulaşılamadı", r.Platform));
+    }
+
+    [Fact]
+    public async Task Resend_AfterOwnerChange_ReachesOnlyTheNewOwner()
+    {
+        var site = await NewSiteAsync(2, new Person(0, "Eski Malik", Email: "eski@example.com"), new Person(1, "Komşu Malik", Email: "komsu@example.com"));
+        var id = await CreateAsync(site);
+        await SendAsync(site, id);
+        await using (var db = host.NewDb())
+        {
+            var old = await db.UnitOccupancies.FirstAsync(o => o.UnitId == site.Units[0] && o.FullName == "Eski Malik");
+            old.IsActive = false;
+            old.EndDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-1));
+            db.UnitOccupancies.Add(new UnitOccupancy { Id = Guid.NewGuid(), PropertyId = site.Id, UnitId = site.Units[0], Role = OccupancyRole.Owner, FullName = "Yeni Malik",
+                Email = "yeni@example.com", StartDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-1)), IsActive = true, CreatedAtUtc = DateTimeOffset.UtcNow });
+            await db.SaveChangesAsync();
+        }
+        var result = await SendAsync(site, id, onlyNew: true);
+        Assert.Equal(1, result.GetProperty("email").GetInt32());
+        var rows = await RecipientsAsync(site, id);
+        Assert.Equal(3, rows.Length);
+        Assert.Single(rows, r => r.GetProperty("name").GetString() == "Yeni Malik");
+        Assert.Single(rows, r => r.GetProperty("name").GetString() == "Komşu Malik");
+    }
+
+    [Fact]
+    public async Task PublicCall_TokenOpensCall_NoContactData()
+    {
+        var site = await NewSiteAsync(1, new Person(0, "Bağlantılı Malik", Phone: "05321112233", Email: "baglanti@example.com"));
+        var id = await CreateAsync(site);
+        await SendAsync(site, id);
+        var token = await TokenFromEmailAsync("baglanti@example.com");
+        Assert.Equal(12, token.Length);
+        var anonymous = host.Client(null);
+        var response = await anonymous.GetAsync($"/api/site-management/v1/public/meeting-call/{token}");
+        var text = await response.Content.ReadAsStringAsync();
+        Assert.True(response.IsSuccessStatusCode, text);
+        Assert.Contains("H Blok toplantı salonu", text);
+        Assert.DoesNotContain("05321112233", text);
+        Assert.DoesNotContain("baglanti@example.com", text);
+        var pdf = await anonymous.GetByteArrayAsync($"/api/site-management/v1/public/meeting-call/{token}/pdf");
+        Assert.Equal("%PDF", System.Text.Encoding.ASCII.GetString(pdf, 0, 4));
+    }
+
+    [Fact]
+    public async Task PublicCall_ExpiredToken_IsNotFound()
+    {
+        var site = await NewSiteAsync(1, new Person(0, "Süresi Dolan", Email: "suresi@example.com"));
+        var id = await CreateAsync(site);
+        await SendAsync(site, id);
+        var token = await TokenFromEmailAsync("suresi@example.com");
+        await using (var db = host.NewDb())
+        {
+            var row = await db.MeetingRecipients.FirstAsync(r => r.MeetingId == id);
+            row.TokenExpiresAtUtc = DateTimeOffset.UtcNow.AddDays(-1);
+            await db.SaveChangesAsync();
+        }
+        var response = await host.Client(null).GetAsync($"/api/site-management/v1/public/meeting-call/{token}");
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Contains("MeetingCall.NotFound", await response.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.NotFound, (await host.Client(null).GetAsync("/api/site-management/v1/public/meeting-call/yanlisbelirtec")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Sending_IsOptional_DeliveryListStillPrints()
+    {
+        var site = await NewSiteAsync(2, new Person(0, "A Kişi"), new Person(1, "B Kişi"));
+        var id = await CreateAsync(site);
+        var pack = await WithOpsAsync(o => o.DeliveryPackAsync(site.Id, id, CancellationToken.None));
+        Assert.All(pack!.Rows, r => Assert.Equal("—", r.Platform));
+        await Json(await site.Client.PutAsJsonAsync(site.Url($"/general-meetings/{id}/deliveries"), new { unitId = site.Units[0], deliveredOn = "2026-12-20", receivedBy = "Eşi Ayşe" }));
+        pack = await WithOpsAsync(o => o.DeliveryPackAsync(site.Id, id, CancellationToken.None));
+        Assert.Equal("Eşi Ayşe", pack!.Rows[0].ReceivedBy);
+        Assert.Equal("20.12.2026", pack.Rows[0].DeliveredOn);
+        Assert.Equal(HttpStatusCode.OK, (await site.Client.GetAsync(site.Url($"/general-meetings/{id}/pdf/delivery"))).StatusCode);
+    }
 }
