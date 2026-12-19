@@ -29,6 +29,8 @@ class Api {
   Future<String?> Function()? onRefresh;
   void Function()? onSignedOut;
 
+  static bool _ours(String path) => path.startsWith('/api/site-management/') || path.startsWith('/api/notifications/push/') || path.startsWith('/api/notifications/inbox');
+
   static Future<Api> create() async {
     final dio = Dio(BaseOptions(baseUrl: AppConfig.apiBaseUrl, connectTimeout: const Duration(seconds: 10), receiveTimeout: const Duration(seconds: 20)));
     if (!kIsWeb) {
@@ -39,12 +41,13 @@ class Api {
     final api = Api._(dio);
     dio.interceptors.add(InterceptorsWrapper(
       onRequest: (o, h) {
-        if (api.token != null && o.path.startsWith('/api/site-management/')) o.headers['Authorization'] = 'Bearer ${api.token}';
+        // 19.12.2026: the phone's push registration (/api/notifications/push) needs the same token.
+        if (api.token != null && _ours(o.path)) o.headers['Authorization'] = 'Bearer ${api.token}';
         h.next(o);
       },
       onError: (e, h) async {
         final req = e.requestOptions;
-        if (e.response?.statusCode == 401 && req.path.startsWith('/api/site-management/') && req.extra['retried'] != true && api.onRefresh != null) {
+        if (e.response?.statusCode == 401 && _ours(req.path) && req.extra['retried'] != true && api.onRefresh != null) {
           final t = await api.onRefresh!();
           if (t != null) {
             req.extra['retried'] = true;
