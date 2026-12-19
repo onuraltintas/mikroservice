@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../app/theme.dart';
 import '../../core/api.dart';
@@ -70,7 +71,11 @@ class _JoinState extends ConsumerState<JoinScreen> {
     final s = ref.watch(sessionProvider);
     return Scaffold(
       appBar: AppBar(title: const Text('Sitenize katılın'), actions: [
-        IconButton(onPressed: () => ref.read(sessionProvider.notifier).loadSites(), icon: const Icon(Icons.refresh), tooltip: 'Yenile'),
+        IconButton(onPressed: () async {
+          // 19.12.2026: once a site is there (the request was approved), go to it instead of staying here.
+          await ref.read(sessionProvider.notifier).loadSites();
+          if (context.mounted && ref.read(sessionProvider).sites.isNotEmpty) context.go('/');
+        }, icon: const Icon(Icons.refresh), tooltip: 'Yenile'),
         IconButton(onPressed: () => ref.read(sessionProvider.notifier).logout(), icon: const Icon(Icons.logout), tooltip: 'Çıkış'),
       ]),
       body: ListView(padding: const EdgeInsets.all(20), children: [

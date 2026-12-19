@@ -97,8 +97,18 @@ class SessionController extends StateNotifier<SessionState> {
   Future<void> login(String email, String password) async {
     final r = await api.post('$_auth/login', {'email': email.trim(), 'password': password, 'rememberMe': true}) as Json;
     api.token = r['accessToken'] as String;
-    state = state.copyWith(token: api.token);
-    await loadAll();
+    // 19.12.2026: the token, profile and sites appear together. Signed in with no sites loaded yet, the router sent a
+    // manager to the join page and left them there once the sites arrived.
+    try {
+      final profile = await api.get('/api/site-management/v1/me/profile') as Json;
+      final sites = await _fetchSites();
+      final keep = sites.any((s) => s.id == state.siteId) ? state.siteId : sites.firstOrNull?.id;
+      api.propertyId = keep;
+      state = state.copyWith(token: api.token, profile: profile, sites: sites, siteId: keep);
+    } catch (_) {
+      api.token = null;
+      rethrow;
+    }
   }
 
   Future<bool> register({required String first, required String last, required String email, required String password, String? phone, String? invite}) async {
@@ -125,9 +135,13 @@ class SessionController extends StateNotifier<SessionState> {
     await loadSites();
   }
 
-  Future<void> loadSites() async {
+  Future<List<SiteRef>> _fetchSites() async {
     final list = (await api.get('/api/site-management/v1/properties') as List).cast<Json>();
-    final sites = list.map((p) => SiteRef(p['id'] as String, p['name'] as String, (p['userRoles'] as List).cast<int>(), p['unitCount'] as int? ?? 0)).toList();
+    return list.map((p) => SiteRef(p['id'] as String, p['name'] as String, (p['userRoles'] as List).cast<int>(), p['unitCount'] as int? ?? 0)).toList();
+  }
+
+  Future<void> loadSites() async {
+    final sites = await _fetchSites();
     final keep = sites.any((s) => s.id == state.siteId) ? state.siteId : sites.firstOrNull?.id;
     state = state.copyWith(sites: sites, siteId: keep);
     api.propertyId = keep;
