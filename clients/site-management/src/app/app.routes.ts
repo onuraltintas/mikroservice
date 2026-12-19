@@ -27,7 +27,8 @@ export const APP_ROUTES: Routes = [
       { path: 'sifre-yenile', loadComponent: () => import('./features/auth/reset.page').then(m => m.ResetPage), title: 'Yeni şifre' },
       { path: 'eposta-dogrula', loadComponent: () => import('./features/auth/confirm.page').then(m => m.ConfirmPage), title: 'E-posta doğrulama' },
       { path: 'davet/:token', loadComponent: () => import('./features/auth/invite.page').then(m => m.InvitePage), title: 'Davet' },
-      { path: 'o/:token', loadComponent: () => import('./features/public/pay.page').then(m => m.PayLinkPage), title: 'Ödeme — OnAl Site Takip' }
+      { path: 'o/:token', loadComponent: () => import('./features/public/pay.page').then(m => m.PayLinkPage), title: 'Ödeme — OnAl Site Takip' },
+      { path: 'gk/:token', loadComponent: () => import('./features/public/meeting-call.page').then(m => m.MeetingCallPage), title: 'Genel kurul çağrısı — OnAl Site Takip' }
     ]
   },
   {
@@ -46,6 +47,7 @@ export const APP_ROUTES: Routes = [
           { path: '', loadComponent: () => import('./features/dashboard/dashboard.page').then(m => m.DashboardPage), title: 'Panel — OnAl Site Takip' },
           { path: 'odemeler', loadComponent: () => import('./features/resident/payments.page').then(m => m.PaymentsPage), title: 'Ödemelerim' },
           { path: 'odeme-sonuc', loadComponent: () => import('./features/resident/payment-result.page').then(m => m.PaymentResultPage), title: 'Ödeme sonucu' },
+          { path: 'genel-kurul/:id', loadComponent: () => import('./features/meetings/meeting-resident.page').then(m => m.MeetingResidentPage), title: 'Genel kurul' },
           { path: 'duyurular', loadComponent: () => import('./features/community/announcements.page').then(m => m.AnnouncementsPage), title: 'Duyurular' },
           { path: 'talepler', loadComponent: () => import('./features/community/tickets.page').then(m => m.TicketsPage), title: 'Talepler' },
           // 15.12.2026 (Faz 5): the gate, parcels, bookings and maintenance.

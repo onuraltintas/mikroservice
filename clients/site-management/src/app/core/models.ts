@@ -155,7 +155,7 @@ export interface Broadcast { id: string; target: BroadcastTarget; title: string;
 export interface DebtReminderResult { units: number; people: number; unreachable: number; smsAllowed: boolean; }
 
 // ---- Community ----
-export interface Announcement { id: string; title: string; content: string; isPinned: boolean; createdAtUtc: string; }
+export interface Announcement { id: string; title: string; content: string; isPinned: boolean; createdAtUtc: string; generalMeetingId?: string | null; }
 export interface Ticket { id: string; unitId?: string | null; category: string; title: string; description: string; hasPhotoAttachment: boolean; status: TicketStatus; managerNote?: string | null; createdAtUtc: string; updatedAtUtc: string; }
 export interface ExpenseFile { id: string; fileName: string; contentType: string; sizeBytes: number; uploadedAtUtc: string; }
 export interface SharedInvoice { id: string; category: string; title: string; vendorName?: string | null; amountMinorUnits: number; expenseDate: string; files: { id: string; fileName: string; contentType: string }[]; }
