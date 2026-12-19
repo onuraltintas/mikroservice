@@ -54,7 +54,7 @@ public sealed partial class GeneralMeetingOperations
             var reached = mine.Where(s => s.SkipReason is null).OrderBy(s => s.SentAtUtc).FirstOrDefault();
             var platform = reached is not null ? "Gönderildi " + Local(reached.SentAtUtc).ToString("dd.MM") : mine.Count > 0 ? "Ulaşılamadı" : "—";
             var d = hand.FirstOrDefault(h => h.UnitId == r.UnitId);
-            return new DeliveryRow(n + 1, r.Block, r.UnitNumber, r.OwnerNames, platform, d?.DeliveredOn?.ToString("dd.MM.yyyy"), d?.ReceivedBy);
+            return new DeliveryRow(n + 1, r.UnitId, r.Block, r.UnitNumber, r.OwnerNames, platform, d?.DeliveredOn?.ToString("dd.MM.yyyy"), d?.ReceivedBy);
         }).ToList();
         return new DeliveryPack(x.SiteName, x.Dto, rows);
     }

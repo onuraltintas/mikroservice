@@ -9,7 +9,7 @@ namespace SiteManagement.Infrastructure.GeneralMeetings;
 
 public sealed record CallPack(string SiteName, string? Address, MeetingDto Meeting, string? ManagerName, DateOnly LetterDate);
 
-public sealed record DeliveryRow(int No, string Block, string UnitNumber, string OwnerNames, string Platform, string? DeliveredOn, string? ReceivedBy);
+public sealed record DeliveryRow(int No, Guid UnitId, string Block, string UnitNumber, string OwnerNames, string Platform, string? DeliveredOn, string? ReceivedBy);
 
 public sealed record DeliveryPack(string SiteName, MeetingDto Meeting, IReadOnlyList<DeliveryRow> Rows);
 

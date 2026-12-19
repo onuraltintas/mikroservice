@@ -143,7 +143,7 @@ export class PanelLayoutComponent {
     const auditorOnly = this.session.isAuditorOnly();
     return NAV.map(g => ({
       title: g.title,
-      items: g.items.filter(i => this.session.property() && (!i.roles || this.session.has(...i.roles)) && (!auditorOnly || i.link === '/panel' || i.link === '/panel/raporlar'))
+      items: g.items.filter(i => this.session.property() && (!i.roles || this.session.has(...i.roles)) && (!auditorOnly || i.link === '/panel' || i.link === '/panel/raporlar' || i.link === '/panel/yonetim/genel-kurul'))
     })).filter(g => g.items.length > 0);
   });
 

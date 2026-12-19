@@ -52,6 +52,8 @@ public static class GeneralMeetingEndpoints
             await ops.SendCallAsync(propertyId, id, request, ct) is { } dto ? Results.Ok(dto) : Results.NotFound());
         readers.MapGet("/{id:guid}/recipients", async (Guid propertyId, Guid id, GeneralMeetingOperations ops, CancellationToken ct) =>
             await ops.RecipientsAsync(propertyId, id, ct) is { } dto ? Results.Ok(dto) : Results.NotFound());
+        readers.MapGet("/{id:guid}/delivery-rows", async (Guid propertyId, Guid id, GeneralMeetingOperations ops, CancellationToken ct) =>
+            await ops.DeliveryPackAsync(propertyId, id, ct) is { } pack ? Results.Ok(pack.Rows) : Results.NotFound());
         readers.MapGet("/{id:guid}/deliveries", async (Guid propertyId, Guid id, GeneralMeetingOperations ops, CancellationToken ct) =>
             await ops.DeliveriesAsync(propertyId, id, ct) is { } dto ? Results.Ok(dto) : Results.NotFound());
         managers.MapPut("/{id:guid}/deliveries", async (Guid propertyId, Guid id, SaveDeliveryRequest request, GeneralMeetingOperations ops, CancellationToken ct) =>

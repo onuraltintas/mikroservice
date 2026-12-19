@@ -61,6 +61,8 @@ export const APP_ROUTES: Routes = [
               { path: 'tahsilat', canActivate: [roleGuard], data: { roles: MB }, loadComponent: () => import('./features/manage/collections.page').then(m => m.CollectionsPage), title: 'Tahsilat' },
               { path: 'odeme-bildirimleri', canActivate: [roleGuard], data: { roles: MB }, loadComponent: () => import('./features/manage/notices.page').then(m => m.NoticesPage), title: 'Ödeme bildirimleri' },
               { path: 'ekstre', canActivate: [roleGuard], data: { roles: M }, loadComponent: () => import('./features/manage/statements.page').then(m => m.StatementsPage), title: 'Banka ekstresi' },
+              { path: 'genel-kurul', canActivate: [roleGuard], data: { roles: OVERSIGHT }, loadComponent: () => import('./features/meetings/meetings.page').then(m => m.MeetingsPage), title: 'Genel kurul' },
+              { path: 'genel-kurul/:id', canActivate: [roleGuard], data: { roles: OVERSIGHT }, loadComponent: () => import('./features/meetings/meeting.page').then(m => m.MeetingPage), title: 'Genel kurul' },
               { path: 'giderler', canActivate: [roleGuard], data: { roles: MB }, loadComponent: () => import('./features/manage/expenses.page').then(m => m.ExpensesPage), title: 'Giderler' },
               // 16.12.2026
               { path: 'bakiyeler', canActivate: [roleGuard], data: { roles: MB }, loadComponent: () => import('./features/manage/balances.page').then(m => m.BalancesPage), title: 'Daire bakiyeleri' },

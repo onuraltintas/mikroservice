@@ -428,6 +428,9 @@ public sealed class GeneralMeetingTests(SiteManagementHost host)
         pack = await WithOpsAsync(o => o.DeliveryPackAsync(site.Id, id, CancellationToken.None));
         Assert.Equal("Eşi Ayşe", pack!.Rows[0].ReceivedBy);
         Assert.Equal("20.12.2026", pack.Rows[0].DeliveredOn);
+        var rows = await Json(await site.Client.GetAsync(site.Url($"/general-meetings/{id}/delivery-rows")));
+        Assert.Equal(site.Units[0], rows[0].GetProperty("unitId").GetGuid());
+        Assert.Equal("Eşi Ayşe", rows[0].GetProperty("receivedBy").GetString());
         Assert.Equal(HttpStatusCode.OK, (await site.Client.GetAsync(site.Url($"/general-meetings/{id}/pdf/delivery"))).StatusCode);
     }
 

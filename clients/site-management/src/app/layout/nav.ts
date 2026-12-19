@@ -36,6 +36,7 @@ export const NAV: NavGroup[] = [
       { label: 'Daireler ve sakinler', icon: 'building-complex', link: '/panel/yonetim/yapi', module: 'm-structure', roles: [...MB, R.Staff] },
       { label: 'Üyeler ve davetler', icon: 'users', link: '/panel/yonetim/uyeler', module: 'm-member', roles: [R.Manager] },
       { label: 'Duyurular', icon: 'megaphone', link: '/panel/duyurular', module: 'm-announce', roles: MB },
+      { label: 'Genel kurul', icon: 'gavel', link: '/panel/yonetim/genel-kurul', module: 'm-announce', roles: [R.Manager, R.Board, R.Auditor] },
       { label: 'Mesaj gönder', icon: 'send', link: '/panel/yonetim/mesajlar', module: 'm-announce', roles: [R.Manager] },
       { label: 'Talepler', icon: 'wrench', link: '/panel/talepler', module: 'm-ticket', roles: MB }
     ]

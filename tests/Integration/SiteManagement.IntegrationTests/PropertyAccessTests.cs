@@ -221,6 +221,7 @@ public sealed class PropertyAccessTests(SiteManagementHost host)
         ["POST /general-meetings/{id:guid}/send"] = M,
         ["GET /general-meetings/{id:guid}/recipients"] = O,
         ["GET /general-meetings/{id:guid}/deliveries"] = O,
+        ["GET /general-meetings/{id:guid}/delivery-rows"] = O,
         ["PUT /general-meetings/{id:guid}/deliveries"] = M,
         ["POST /general-meetings/{id:guid}/publish"] = M,
         ["GET /general-meetings/{id:guid}/resident"] = Any,
