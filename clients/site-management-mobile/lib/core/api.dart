@@ -29,7 +29,7 @@ class Api {
   Future<String?> Function()? onRefresh;
   void Function()? onSignedOut;
 
-  static bool _ours(String path) => path.startsWith('/api/site-management/') || path.startsWith('/api/notifications/push/');
+  static bool _ours(String path) => path.startsWith('/api/site-management/') || path.startsWith('/api/notifications/push/') || path.startsWith('/api/notifications/inbox');
 
   static Future<Api> create() async {
     final dio = Dio(BaseOptions(baseUrl: AppConfig.apiBaseUrl, connectTimeout: const Duration(seconds: 10), receiveTimeout: const Duration(seconds: 20)));
