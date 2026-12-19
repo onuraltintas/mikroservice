@@ -55,6 +55,7 @@ List<Json> openChargesByDueDate(Json account) {
 ({int totalOpenMinorUnits, int debtorCount, int overdueMinorUnits, int overdueCount, List<Json> topDebtors}) summarizeDebtors(
   List<Json> rows, {
   int limit = 5,
+  int? overdueTotalMinorUnits,
 }) {
   final open = rows.where((r) => ((r['balanceMinorUnits'] as num?)?.toInt() ?? 0) > 0).toList()
     ..sort((a, b) {
@@ -76,7 +77,8 @@ List<Json> openChargesByDueDate(Json account) {
   return (
     totalOpenMinorUnits: totalOpen,
     debtorCount: open.length,
-    overdueMinorUnits: overdueMinor,
+    // Per-row balances also hold not-yet-due charges; prefer the exact overdue total when known.
+    overdueMinorUnits: overdueTotalMinorUnits ?? overdueMinor,
     overdueCount: overdueCount,
     topDebtors: open.take(limit).toList(),
   );

@@ -29,7 +29,7 @@ class ManagerHome extends ConsumerWidget {
         final pending = (d[2] as List).length;
         return ListView(padding: const EdgeInsets.all(16), children: [
           // 15.12.2026: who owes comes first; one tap collects a flat's whole debt.
-          if (!s.isAuditorOnly) ...[DebtorsCard(rows: (d[1] as List).cast<Json>(), manager: s.isManager, onChanged: reload), const SizedBox(height: 14)],
+          if (!s.isAuditorOnly) ...[DebtorsCard(rows: (d[1] as List).cast<Json>(), overdueTotalMinorUnits: (f['totalOverdueMinorUnits'] as num?)?.toInt(), manager: s.isManager, onChanged: reload), const SizedBox(height: 14)],
           // 15.12.2026: the tiles grow with the phone's text size (a fixed aspect ratio cut them at 140 %).
           GridView(
             shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
@@ -79,14 +79,15 @@ class ManagerHome extends ConsumerWidget {
 
 /// 15.12.2026: the home screen's debtor card: totals, the five largest debts, collect in one tap, remind.
 class DebtorsCard extends ConsumerWidget {
-  const DebtorsCard({super.key, required this.rows, required this.manager, required this.onChanged});
+  const DebtorsCard({super.key, required this.rows, this.overdueTotalMinorUnits, required this.manager, required this.onChanged});
   final List<Json> rows;
+  final int? overdueTotalMinorUnits;
   final bool manager;
   final Future<void> Function() onChanged;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final sum = summarizeDebtors(rows);
+    final sum = summarizeDebtors(rows, overdueTotalMinorUnits: overdueTotalMinorUnits);
     final muted = TextStyle(color: context.c.text3, fontWeight: FontWeight.w600);
     return Card(child: Padding(padding: const EdgeInsets.fromLTRB(16, 14, 8, 6), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Padding(padding: const EdgeInsets.only(right: 8), child: Row(children: [

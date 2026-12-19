@@ -41,6 +41,11 @@ void main() {
     ]);
     expect((s.debtorCount, s.totalOpenMinorUnits, s.overdueCount, s.overdueMinorUnits), (2, 6000, 1, 5000));
     expect(s.topDebtors.first['unitId'], 'b');
+    // 19.12.2026: a flat with an overdue item also owes not-yet-due charges; the card shows the summary's overdue total.
+    final exact = summarizeDebtors([
+      {'unitId': 'b', 'balanceMinorUnits': 5000, 'maxOverdueDays': 20},
+    ], overdueTotalMinorUnits: 3500);
+    expect((exact.overdueCount, exact.overdueMinorUnits), (1, 3500));
     expect(debtReminderResultMessage({'people': 3, 'unreachable': 1, 'smsAllowed': false}, smsRequested: true),
         '3 kişiye gönderildi · 1 kişiye ulaşılamadı · SMS kapalı');
   });
