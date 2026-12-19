@@ -17,6 +17,8 @@ public sealed class Announcement
     public bool IsPinned { get; set; }
     public Guid CreatedByUserId { get; set; }
     public DateTimeOffset CreatedAtUtc { get; set; }
+    /// <summary>Set on the one announcement that publishes a general meeting's decisions.</summary>
+    public Guid? GeneralMeetingId { get; set; }
 }
 
 public sealed class MaintenanceTicket
