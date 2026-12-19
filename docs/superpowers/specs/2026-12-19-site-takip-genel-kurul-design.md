@@ -1,6 +1,6 @@
 # Site Takip — Genel kurul modülü (tasarım)
 
-Tarih: 19.12.2026 · Durum: inceleyici sorularından sonra güncellendi, kullanıcı onayı bekliyor · Ürün: Site Takip (`site-management-service`, `clients/site-management`, `clients/site-management-mobile`)
+Tarih: 19.12.2026 · Durum: kullanıcı onayladı (19.12.2026) · Ürün: Site Takip (`site-management-service`, `clients/site-management`, `clients/site-management-mobile`)
 
 ## 1. Amaç ve neden
 
@@ -55,7 +55,7 @@ Bu modülün ilk gerçek kullanımı Bulvar 1071 Sitesi G-H Blok'un 04.01.2027 o
 
 ## 6. Yaklaşımlar
 
-1. **Ayrı genel kurul modülü (seçildi).** Toplantı, gündem, katılım, vekâlet, oy ve elden teslim kendi tablolarında tutulur. PDF'ler sunucuda QuestPDF ile üretilir. Gönderim mevcut toplu mesajla, yayın mevcut duyuruyla yapılır.
+1. **Ayrı genel kurul modülü (seçildi).** Toplantı, gündem, katılım, vekâlet, oy ve elden teslim kendi tablolarında tutulur. PDF'ler sunucuda QuestPDF ile üretilir. Gönderim mevcut bildirim altyapısıyla (§7.4), yayın mevcut duyuruyla yapılır.
    - **Neden:** Web ve mobil aynı veriyi ve aynı belgeleri kullanır. Yeter sayı hesabı tek yerde ve test edilebilir. Geçmiş toplantılar arşivlenir.
 2. **Belge üretici + tek kayıt (JSON).** Yarı sürede biterdi. Ama katılım ve oy sorgulanamaz, mobilde toplantı yürütmek zorlaşır, sonradan 1'e geçmek yeniden yazmak demektir. Elendi.
 3. **PDF'i istemcide üretmek.** Web ve mobilde iki kopya yazmak ve görünüş farkları demek. Elendi.
