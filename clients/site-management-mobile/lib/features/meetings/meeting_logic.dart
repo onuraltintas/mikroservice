@@ -1,4 +1,4 @@
-/// 19.12.2026: general assembly rules shared by the screens (kept free of Flutter so they are easy to test).
+// 19.12.2026: general assembly rules shared by the screens (kept free of Flutter so they are easy to test).
 
 /// The quorum line as the web shows it; the land-share part only when shares were entered.
 String quorumLine(Map<String, dynamic> quorum) {

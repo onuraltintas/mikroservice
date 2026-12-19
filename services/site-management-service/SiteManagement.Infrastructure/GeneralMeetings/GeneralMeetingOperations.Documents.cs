@@ -19,7 +19,7 @@ public sealed partial class GeneralMeetingOperations
     private async Task<List<MeetingAttendee>> AttendeesOrRosterAsync(GeneralMeeting m, CancellationToken ct)
     {
         var rows = await db.MeetingAttendees.AsNoTracking().Where(a => a.MeetingId == m.Id).ToListAsync(ct);
-        if (rows.Count > 0) return Sort(rows);
+        if (rows.Any(a => a.Presence != Presence.Absent)) return Sort(rows); // frozen once attendance is marked
         return (await CurrentRosterAsync(m.PropertyId, ct)).Select(r => new MeetingAttendee
         {
             Id = Guid.Empty, MeetingId = m.Id, UnitId = r.UnitId, Block = r.Block, UnitNumber = r.UnitNumber, OwnerNames = r.OwnerNames, LandShare = r.LandShare,
@@ -50,9 +50,12 @@ public sealed partial class GeneralMeetingOperations
         var hand = await db.MeetingDeliveries.AsNoTracking().Where(d => d.MeetingId == id).ToListAsync(ct);
         var rows = roster.Select((r, n) =>
         {
-            var mine = sent.Where(s => r.OccupancyIds.Contains(s.OccupancyId) || s.UnitId == r.UnitId).ToList();
-            var reached = mine.Where(s => s.SkipReason is null).OrderBy(s => s.SentAtUtc).FirstOrDefault();
-            var platform = reached is not null ? "Gönderildi " + Local(reached.SentAtUtc).ToString("dd.MM") : mine.Count > 0 ? "Ulaşılamadı" : "—";
+            // Only today's owners count: a call that reached a former owner does not cover the new one.
+            var mine = sent.Where(s => r.OccupancyIds.Contains(s.OccupancyId)).ToList();
+            var reached = mine.Where(s => s.SkipReason is null).ToList();
+            var all = r.OccupancyIds.All(o => reached.Any(s => s.OccupancyId == o));
+            var platform = reached.Count == 0 ? (mine.Count > 0 ? "Ulaşılamadı" : "—")
+                : all ? "Gönderildi " + Local(reached.Min(s => s.SentAtUtc)).ToString("dd.MM") : "Kısmen";
             var d = hand.FirstOrDefault(h => h.UnitId == r.UnitId);
             return new DeliveryRow(n + 1, r.UnitId, r.Block, r.UnitNumber, r.OwnerNames, platform, d?.DeliveredOn?.ToString("dd.MM.yyyy"), d?.ReceivedBy);
         }).ToList();

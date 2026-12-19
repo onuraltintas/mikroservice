@@ -228,6 +228,10 @@ class _MeetingState extends ConsumerState<MeetingScreen> {
       TextField(controller: _texts[id], enabled: manager, maxLines: null, decoration: const InputDecoration(labelText: 'Karar metni')),
       CheckboxListTile(contentPadding: EdgeInsets.zero, value: _voted[id] ?? false, title: const Text('Bu madde oylandı'),
           onChanged: manager ? (v) => setState(() => _voted[id] = v ?? false) : null),
+      if (_voted[id] == true && marked && item['voteMode'] == 2)
+        Padding(padding: const EdgeInsets.only(bottom: 6), child: Text(
+            'Bu madde toplam sayıyla oylandı (${r['yes']} kabul, ${r['no']} ret, ${r['abstain']} çekimser). Kişi kişi kaydederseniz toplamların yerine geçer.',
+            style: TextStyle(color: context.c.text3, fontSize: 13))),
       if (_voted[id] == true && marked)
         for (final a in rows) Padding(padding: const EdgeInsets.only(bottom: 6), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('${a['block']} / ${a['unitNumber']} · ${a['ownerNames']}', style: const TextStyle(fontSize: 13)),

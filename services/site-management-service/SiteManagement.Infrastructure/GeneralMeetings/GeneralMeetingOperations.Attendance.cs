@@ -23,19 +23,44 @@ public sealed partial class GeneralMeetingOperations
         return MeetingMath.Roster(owners);
     }
 
-    /// <summary>The attendance rows; made from today's owners the first time, then kept as they were (a snapshot).</summary>
+    /// <summary>
+    /// The attendance rows, one per unit. Until someone is marked present they follow today's owners (a row keeps its id),
+    /// so opening the screen early does not freeze a list that a sale later changes; once attendance is marked they are a snapshot.
+    /// </summary>
     private async Task<List<MeetingAttendee>> AttendeesAsync(GeneralMeeting m, CancellationToken ct)
     {
         var rows = await db.MeetingAttendees.Where(a => a.MeetingId == m.Id).ToListAsync(ct);
-        if (rows.Count > 0) return Sort(rows);
-        foreach (var r in await CurrentRosterAsync(m.PropertyId, ct))
-            rows.Add(new MeetingAttendee
+        if (rows.Any(r => r.Presence != Presence.Absent)) return Sort(rows);
+        var roster = await CurrentRosterAsync(m.PropertyId, ct);
+        var byUnit = rows.ToDictionary(r => r.UnitId);
+        foreach (var r in roster)
+        {
+            if (!byUnit.TryGetValue(r.UnitId, out var a))
             {
-                Id = Guid.NewGuid(), MeetingId = m.Id, UnitId = r.UnitId, Block = r.Block, UnitNumber = r.UnitNumber, OwnerNames = r.OwnerNames,
-                LandShare = r.LandShare, OccupancyIdsJson = JsonSerializer.Serialize(r.OccupancyIds), PersonKeysJson = JsonSerializer.Serialize(r.PersonKeys)
-            });
-        db.MeetingAttendees.AddRange(rows);
-        await db.SaveChangesAsync(ct);
+                a = new MeetingAttendee { Id = Guid.NewGuid(), MeetingId = m.Id, UnitId = r.UnitId };
+                db.MeetingAttendees.Add(a);
+                rows.Add(a);
+            }
+            (a.Block, a.UnitNumber, a.OwnerNames, a.LandShare) = (r.Block, r.UnitNumber, r.OwnerNames, r.LandShare);
+            a.OccupancyIdsJson = JsonSerializer.Serialize(r.OccupancyIds);
+            a.PersonKeysJson = JsonSerializer.Serialize(r.PersonKeys);
+        }
+        var keep = roster.Select(r => r.UnitId).ToHashSet();
+        var gone = rows.Where(a => !keep.Contains(a.UnitId)).ToList();
+        if (gone.Count > 0)
+        {
+            var goneIds = gone.Select(a => a.Id).ToList();
+            var voted = await db.MeetingVotes.Where(v => goneIds.Contains(v.AttendeeId)).Select(v => v.AttendeeId).Distinct().ToListAsync(ct);
+            foreach (var a in gone.Where(a => !voted.Contains(a.Id))) { db.MeetingAttendees.Remove(a); rows.Remove(a); }
+        }
+        try { await db.SaveChangesAsync(ct); }
+        catch (DbUpdateException)
+        {
+            // Two screens opened the list at the same moment; the other one saved it first.
+            db.ChangeTracker.Clear();
+            db.Attach(m);
+            rows = await db.MeetingAttendees.Where(a => a.MeetingId == m.Id).ToListAsync(ct);
+        }
         return Sort(rows);
     }
 
@@ -107,6 +132,13 @@ public sealed partial class GeneralMeetingOperations
                     MeetingMath.Result(i.YesCount, i.NoCount, i.AbstainCount, null, null), [], [], new Dictionary<Guid, VoteChoice>()));
                 continue;
             }
+            if (i.VoteMode == VoteMode.Totals)
+            {
+                // Typed totals stay until a per-person vote is saved for the item.
+                result.Add(new DecisionDto(new AgendaItemDto(i.Id, i.Order, i.Title, i.DecisionText, VoteMode.Totals, i.YesCount, i.NoCount, i.AbstainCount),
+                    MeetingMath.Result(i.YesCount, i.NoCount, i.AbstainCount, null, null), [], [], new Dictionary<Guid, VoteChoice>()));
+                continue;
+            }
             if (i.VoteMode == VoteMode.None)
             {
                 // Not voted yet (opening, wishes, closing): no result is printed for it.
@@ -115,7 +147,11 @@ public sealed partial class GeneralMeetingOperations
                 continue;
             }
             var choices = present.ToDictionary(a => a.Id, a => votes.FirstOrDefault(v => v.AgendaItemId == i.Id && v.AttendeeId == a.Id)?.Choice ?? VoteChoice.Yes);
-            int Count(VoteChoice c) => choices.Count(x => x.Value == c);
+            // A person counts once (an owner of two flats votes once, each co-owner of one flat counts); their first flat's choice is used.
+            var byPerson = new Dictionary<string, VoteChoice>();
+            foreach (var a in present)
+                foreach (var key in FromJson<string>(a.PersonKeysJson)) byPerson.TryAdd(key, choices[a.Id]);
+            int Count(VoteChoice c) => byPerson.Count(x => x.Value == c);
             var yesShare = show ? present.Where(a => choices[a.Id] == VoteChoice.Yes).Sum(a => a.LandShare) : (decimal?)null;
             var names = (VoteChoice c) => present.Where(a => choices[a.Id] == c).Select(a => a.OwnerNames).ToList();
             var (yes, no, abstain) = (Count(VoteChoice.Yes), Count(VoteChoice.No), Count(VoteChoice.Abstain));

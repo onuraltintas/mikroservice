@@ -260,7 +260,7 @@ public sealed class NotificationOperations(
     {
         var ids = request.Contacts!.Distinct().ToList();
         var people = await db.UnitOccupancies.AsNoTracking()
-            .Where(o => o.PropertyId == propertyId && ids.Contains(o.Id) && o.IdentityUserId == null && !o.NoContact).ToListAsync(ct);
+            .Where(o => o.PropertyId == propertyId && ids.Contains(o.Id) && (o.IdentityUserId == null || o.IdentityUserId == Guid.Empty) && !o.NoContact).ToListAsync(ct);
         if (people.Count == 0) return;
         var property = await db.Properties.AsNoTracking().FirstAsync(p => p.Id == propertyId, ct);
         var smsKind = request.SmsKind;

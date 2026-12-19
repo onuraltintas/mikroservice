@@ -38,6 +38,12 @@ public sealed partial class GeneralMeetingOperations
         }
         var property = await db.Properties.AsNoTracking().FirstAsync(p => p.Id == propertyId, ct);
         var smsOn = request.Sms && NotificationOperations.SmsAllowed(property, SmsKinds.Broadcast);
+        // Only as many texts as the month's allowance leaves are recorded as sent; the rest show for hand delivery.
+        var smsLeft = smsOn ? property.SmsMonthlyLimit - await notifications.SmsUsedThisMonthAsync(propertyId, ct) : 0;
+        var userIds = people.Where(p => p.IdentityUserId is { } u && u != Guid.Empty).Select(p => p.IdentityUserId!.Value).ToList();
+        var userPhones = smsOn
+            ? await db.UserProfiles.AsNoTracking().Where(p => userIds.Contains(p.IdentityUserId)).ToDictionaryAsync(p => p.IdentityUserId, p => p.PhoneNumber, ct)
+            : [];
         var expires = (m.SecondAt ?? m.FirstAt).AddMonths(3);
         var users = new List<Guid>();
         var contacts = new List<Guid>();
@@ -57,13 +63,15 @@ public sealed partial class GeneralMeetingOperations
                 users.Add(user);
                 if (request.Push) channels.Add("app");
                 if (request.Email) channels.Add("email");
-                if (smsOn) channels.Add("sms");
+                if (smsOn && smsLeft > 0 && NotificationOperations.SmsPhone(userPhones.GetValueOrDefault(user)) is not null) { channels.Add("sms"); smsLeft--; }
             }
             else
             {
                 var hasEmail = (request.Email || request.Push) && o.Email is { Length: > 3 } e && e.Contains('@');
-                var hasPhone = smsOn && NotificationOperations.SmsPhone(o.PhoneNumber) is not null;
-                if (!hasEmail && !hasPhone) row.SkipReason = "no-address";
+                var phone = smsOn && NotificationOperations.SmsPhone(o.PhoneNumber) is not null;
+                var hasPhone = phone && smsLeft > 0;
+                if (hasPhone) smsLeft--;
+                if (!hasEmail && !hasPhone) row.SkipReason = phone ? "sms-limit" : "no-address";
                 else
                 {
                     var token = new string(System.Security.Cryptography.RandomNumberGenerator.GetItems<char>(TokenAlphabet, 12));

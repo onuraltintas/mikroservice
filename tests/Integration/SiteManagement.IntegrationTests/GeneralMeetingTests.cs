@@ -170,6 +170,12 @@ public sealed class GeneralMeetingTests(SiteManagementHost host)
         var rows = (await AttendanceAsync(site, id)).GetProperty("rows").EnumerateArray().Select(r => r.GetProperty("id").GetGuid()).ToArray();
         await MarkAsync(site, id, (rows[0], 1, null), (rows[1], 2, "Vekil Kişi"));
         d = (await DecisionsAsync(site, id))[0];
+        // 19.12.2026 review: typed totals are not replaced by "everyone yes" just because attendance was marked.
+        Assert.Equal((int)VoteMode.Totals, d.GetProperty("item").GetProperty("voteMode").GetInt32());
+        Assert.Equal(4, d.GetProperty("result").GetProperty("yes").GetInt32());
+        Assert.Equal(1, d.GetProperty("result").GetProperty("no").GetInt32());
+        await Json(await site.Client.PutAsJsonAsync(site.Url($"/general-meetings/{id}/decisions/{item}"), new { decisionText = "İbra edildi.", votes = Array.Empty<object>() }));
+        d = (await DecisionsAsync(site, id))[0];
         Assert.Equal((int)VoteMode.PerPerson, d.GetProperty("item").GetProperty("voteMode").GetInt32());
         Assert.Equal(2, d.GetProperty("result").GetProperty("yes").GetInt32());
         Assert.Equal(0, d.GetProperty("result").GetProperty("no").GetInt32());
@@ -371,6 +377,8 @@ public sealed class GeneralMeetingTests(SiteManagementHost host)
                 Email = "yeni@example.com", StartDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-1)), IsActive = true, CreatedAtUtc = DateTimeOffset.UtcNow });
             await db.SaveChangesAsync();
         }
+        var before = await WithOpsAsync(o => o.DeliveryPackAsync(site.Id, id, CancellationToken.None));
+        Assert.Equal("—", before!.Rows.Single(r => r.OwnerNames == "Yeni Malik").Platform);
         var result = await SendAsync(site, id, onlyNew: true);
         Assert.Equal(1, result.GetProperty("email").GetInt32());
         var rows = await RecipientsAsync(site, id);
@@ -509,5 +517,84 @@ public sealed class GeneralMeetingTests(SiteManagementHost host)
         Assert.DoesNotContain("0544", a.Content);
         Assert.DoesNotContain("@", a.Content);
         Assert.DoesNotContain("Banu Er", a.Content);
+    }
+
+    // ---- 19.12.2026: fixes from the whole-branch review ----
+
+    [Fact]
+    public async Task DeliveryList_CoOwnedWithNoContact_IsPartial()
+    {
+        var site = await NewSiteAsync(1, new Person(0, "Ulaşılan Ortak", Email: "ortak@example.com"), new Person(0, "Aranmasın Ortak", Email: "a@example.com", NoContact: true));
+        var id = await CreateAsync(site);
+        await SendAsync(site, id);
+        var pack = await WithOpsAsync(o => o.DeliveryPackAsync(site.Id, id, CancellationToken.None));
+        Assert.Equal("Kısmen", pack!.Rows.Single().Platform);
+    }
+
+    [Fact]
+    public async Task PerPerson_CountsEachPersonOnce()
+    {
+        var site = await NewSiteAsync(3, new Person(0, "Çok Daireli", Phone: "05321234567"), new Person(1, "Çok Daireli", Phone: "05321234567"),
+            new Person(2, "Ortak Bir"), new Person(2, "Ortak İki"));
+        var id = await CreateAsync(site, "Bütçe");
+        var item = await FirstItemAsync(site, id);
+        var rows = (await AttendanceAsync(site, id)).GetProperty("rows").EnumerateArray().Select(r => r.GetProperty("id").GetGuid()).ToArray();
+        await MarkAsync(site, id, (rows[0], 1, null), (rows[1], 1, null), (rows[2], 1, null));
+        await Json(await site.Client.PutAsJsonAsync(site.Url($"/general-meetings/{id}/decisions/{item}"),
+            new { decisionText = "Kabul.", votes = new[] { new { attendeeId = rows[2], choice = 2 } } }));
+        var r = (await DecisionsAsync(site, id))[0].GetProperty("result");
+        Assert.Equal(1, r.GetProperty("yes").GetInt32()); // the two-flat owner votes once
+        Assert.Equal(2, r.GetProperty("no").GetInt32());  // both co-owners count
+    }
+
+    [Fact]
+    public async Task Attendance_BeforeMarking_FollowsOwnerChange()
+    {
+        var site = await NewSiteAsync(1, new Person(0, "Eski Malik"));
+        var id = await CreateAsync(site);
+        var first = (await AttendanceAsync(site, id)).GetProperty("rows")[0];
+        await using (var db = host.NewDb())
+        {
+            var old = await db.UnitOccupancies.FirstAsync(o => o.UnitId == site.Units[0]);
+            old.IsActive = false;
+            db.UnitOccupancies.Add(new UnitOccupancy { Id = Guid.NewGuid(), PropertyId = site.Id, UnitId = site.Units[0], Role = OccupancyRole.Owner, FullName = "Yeni Malik",
+                StartDate = new DateOnly(2020, 1, 1), IsActive = true, CreatedAtUtc = DateTimeOffset.UtcNow });
+            await db.SaveChangesAsync();
+        }
+        var again = (await AttendanceAsync(site, id)).GetProperty("rows")[0];
+        Assert.Equal("Yeni Malik", again.GetProperty("ownerNames").GetString());
+        Assert.Equal(first.GetProperty("id").GetGuid(), again.GetProperty("id").GetGuid()); // the row keeps its id
+    }
+
+    [Fact]
+    public async Task Send_SmsBeyondMonthlyLimit_IsNotRecordedAsSent()
+    {
+        var site = await NewSiteAsync(2, new Person(0, "Bir Telefon", Phone: "05321110001"), new Person(1, "İki Telefon", Phone: "05321110002"));
+        await using (var db = host.NewDb())
+        {
+            var p = await db.Properties.FirstAsync(x => x.Id == site.Id);
+            p.SmsMonthlyLimit = 1; p.SmsBroadcast = true;
+            await db.SaveChangesAsync();
+        }
+        var id = await CreateAsync(site);
+        var result = await Json(await site.Client.PostAsJsonAsync(site.Url($"/general-meetings/{id}/send"), new { push = false, email = false, sms = true }));
+        Assert.Equal(1, result.GetProperty("sms").GetInt32());
+        var rows = await RecipientsAsync(site, id);
+        Assert.Single(rows, r => r.GetProperty("skipReason").GetString() == "sms-limit");
+    }
+
+    [Fact]
+    public async Task Send_EmptyUserId_IsTreatedAsContact()
+    {
+        var site = await NewSiteAsync(1);
+        await using (var db = host.NewDb())
+        {
+            db.UnitOccupancies.Add(new UnitOccupancy { Id = Guid.NewGuid(), PropertyId = site.Id, UnitId = site.Units[0], Role = OccupancyRole.Owner, FullName = "Boş Kimlik",
+                IdentityUserId = Guid.Empty, Email = "bos@example.com", StartDate = new DateOnly(2020, 1, 1), IsActive = true, CreatedAtUtc = DateTimeOffset.UtcNow });
+            await db.SaveChangesAsync();
+        }
+        var id = await CreateAsync(site);
+        await SendAsync(site, id);
+        Assert.Contains(await OutboxAsync("SiteManagementEmailRequestedV1"), b => b.Contains("bos@example.com"));
     }
 }

@@ -200,6 +200,9 @@ interface ItemForm { text: string; voted: boolean; yes: number; no: number; abst
                   <label class="row gap-2 items-center text-sm"><input type="checkbox" [(ngModel)]="forms[d.item.id].voted" [disabled]="!manager()" /> Bu madde oylandı</label>
                   @if (forms[d.item.id].voted) {
                     @if (att()?.marked) {
+                      @if (d.item.voteMode === VM.Totals) {
+                        <p class="text-sm muted">Bu madde toplam sayıyla oylandı ({{ d.result.yes }} kabul, {{ d.result.no }} ret, {{ d.result.abstain }} çekimser). Kişi kişi kaydederseniz toplamların yerine geçer.</p>
+                      }
                       <div class="stack gap-1">
                         @for (r of present(); track r.id) {
                           <div class="row flex-wrap gap-2 items-center">
@@ -326,9 +329,9 @@ export class MeetingPage {
   go(t: Tab): void {
     this.tab.set(t);
     if (t === 'call') this.loadCall();
-    // The attendance list is taken from today's owners the first time it is opened.
-    if (t === 'meeting' || t === 'decisions') this.api.meetingAttendance(this.id).subscribe({ next: a => this.att.set(a), error: this.fail });
-    if (t === 'decisions') this.loadDecisions();
+    // Decisions load after attendance: the per-person vote buttons are built from who is present.
+    if (t === 'meeting' || t === 'decisions')
+      this.api.meetingAttendance(this.id).subscribe({ next: a => { this.att.set(a); if (t === 'decisions') this.loadDecisions(); }, error: this.fail });
   }
 
   private loadCall(): void {
@@ -443,7 +446,7 @@ export class MeetingPage {
     this.api.publishMeeting(this.id).subscribe({ next: m => { this.saving.set(false); this.setMeeting(m); this.toast.success('Kararlar yayınlandı.'); }, error: this.fail });
   }
 
-  skipText(reason: string): string { return reason === 'no-contact' ? 'İletişim istemiyor · elden verin' : 'Adres yok · elden verin'; }
+  skipText(reason: string): string { return reason === 'no-contact' ? 'İletişim istemiyor · elden verin' : reason === 'sms-limit' ? 'SMS hakkı bitti · elden verin' : 'Adres yok · elden verin'; }
 
   channelText(channels: string): string {
     const map: Record<string, string> = { app: 'Uygulama', email: 'E-posta', sms: 'SMS' };
