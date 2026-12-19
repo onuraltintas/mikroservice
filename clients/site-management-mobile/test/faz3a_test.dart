@@ -23,8 +23,9 @@ void main() {
   test('the board sees debtors as a tab now that it is built', () {
     expect(visibleTabs(_s([Role.board])).map((t) => t.path), contains('/borclular'));
   });
-  test('late payers first, by amount', () {
-    expect(const DebtorFilter().apply(rows).map((r) => r['unitId']), ['A10', 'B3']);
+  test('every debtor by default, as the home card counts them; late payers on request', () {
+    expect(const DebtorFilter().apply(rows).map((r) => r['unitId']), ['A10', 'A2', 'B3']);
+    expect(const DebtorFilter(show: 'late').apply(rows).map((r) => r['unitId']), ['A10', 'B3']);
   });
   test('all debtors, a block, an age bucket, search and sort', () {
     expect(const DebtorFilter(show: 'debt').apply(rows).length, 3);

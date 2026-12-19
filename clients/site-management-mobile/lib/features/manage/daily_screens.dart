@@ -19,7 +19,8 @@ import 'resident_change.dart';
 
 /// How the debtor list can be narrowed; pure so it is tested.
 class DebtorFilter {
-  const DebtorFilter({this.show = 'late', this.block, this.bucket, this.query = '', this.sort = 'amount'});
+  // 19.12.2026: everyone who owes, as the home card counts them; it used to open on the late payers only.
+  const DebtorFilter({this.show = 'debt', this.block, this.bucket, this.query = '', this.sort = 'amount'});
   final String show; // late | debt | all
   final String? block;
   final String? bucket;
