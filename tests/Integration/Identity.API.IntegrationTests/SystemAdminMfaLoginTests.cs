@@ -652,6 +652,52 @@ public sealed partial class SystemAdminMfaLoginTests
     }
 
     [Fact]
+    public async Task SiteMemberRefresh_OnItsOwnProduct_ShouldIssueSession()
+    {
+        // 19.12.2026: Site Takip refreshes with its own product named; that is not a switch and needs no staff role.
+        var user = CreateUserWithRole("SiteMember", PlatformProduct.SiteManagement);
+        user.GrantProductAccess(PlatformProduct.SiteManagement, UserProductAccessSource.Admin, grantedByUserId: null, DateTimeOffset.UtcNow);
+        var refreshToken = RefreshToken.Create(
+            user.Id, "site-refresh", DateTime.UtcNow.AddDays(1), "127.0.0.1",
+            isPersistent: true, mfaVerifiedAt: null, product: PlatformProduct.SiteManagement);
+        user.AddRefreshToken(refreshToken);
+        var handler = new RefreshTokenCommandHandler(
+            new StubUserRepository(user),
+            new IssuingTokenService(),
+            new StubConfigurationService(),
+            NullLogger<RefreshTokenCommandHandler>.Instance);
+
+        var result = await handler.Handle(
+            new RefreshTokenCommand("site-refresh", PlatformProduct.SiteManagement), CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        refreshToken.IsActive.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task SiteMemberRefresh_IntoAnotherProduct_ShouldStillNeedStaffRole()
+    {
+        var user = CreateUserWithRole("SiteMember", PlatformProduct.SiteManagement);
+        user.GrantProductAccess(PlatformProduct.SiteManagement, UserProductAccessSource.Admin, grantedByUserId: null, DateTimeOffset.UtcNow);
+        user.GrantProductAccess(PlatformProduct.Coaching, UserProductAccessSource.Admin, grantedByUserId: null, DateTimeOffset.UtcNow);
+        var refreshToken = RefreshToken.Create(
+            user.Id, "site-refresh-switch", DateTime.UtcNow.AddDays(1), "127.0.0.1",
+            isPersistent: true, mfaVerifiedAt: null, product: PlatformProduct.SiteManagement);
+        user.AddRefreshToken(refreshToken);
+        var handler = new RefreshTokenCommandHandler(
+            new StubUserRepository(user),
+            new IssuingTokenService(),
+            new StubConfigurationService(),
+            NullLogger<RefreshTokenCommandHandler>.Instance);
+
+        var result = await handler.Handle(
+            new RefreshTokenCommand("site-refresh-switch", PlatformProduct.Coaching), CancellationToken.None);
+
+        result.IsFailure.Should().BeTrue();
+        result.Error.Code.Should().Be("Auth.ProductAccessDenied");
+    }
+
+    [Fact]
     public async Task RefreshToken_WhenSystemMfaPolicyIsDisabled_ShouldIssueNormalSession()
     {
         var user = CreateSystemAdministrator(mfaEnabled: true);

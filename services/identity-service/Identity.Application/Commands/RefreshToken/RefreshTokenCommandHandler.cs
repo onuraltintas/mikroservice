@@ -63,7 +63,9 @@ public class RefreshTokenCommandHandler : IRequestHandler<RefreshTokenCommand, R
                 "Oturum anahtarı artık geçerli değil; lütfen tekrar giriş yapın."));
         }
 
-        var requestedProduct = request.TargetProduct;
+        // 19.12.2026: naming the session's own product (Site Takip does) is a refresh, not a switch; a switch needs a
+        // staff role, so every Site Takip member was signed out on reload.
+        var requestedProduct = request.TargetProduct == existingRefreshToken.Product ? null : request.TargetProduct;
         var targetProduct = requestedProduct ?? existingRefreshToken.Product;
         var isProductSwitch = requestedProduct.HasValue;
         if (requestedProduct is { } productToSwitchTo
