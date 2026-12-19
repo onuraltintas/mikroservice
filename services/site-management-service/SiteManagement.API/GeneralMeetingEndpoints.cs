@@ -36,6 +36,15 @@ public static class GeneralMeetingEndpoints
             await ops.DeleteAsync(propertyId, id, ct) ? Results.NoContent() : Results.NotFound());
         managers.MapPost("/{id:guid}/held", async (Guid propertyId, Guid id, SetHeldRequest request, GeneralMeetingOperations ops, CancellationToken ct) =>
             await ops.SetHeldAsync(propertyId, id, request, ct) is { } dto ? Results.Ok(dto) : Results.NotFound());
+
+        readers.MapGet("/{id:guid}/attendance", async (Guid propertyId, Guid id, GeneralMeetingOperations ops, CancellationToken ct) =>
+            await ops.GetAttendanceAsync(propertyId, id, ct) is { } dto ? Results.Ok(dto) : Results.NotFound());
+        managers.MapPut("/{id:guid}/attendance", async (Guid propertyId, Guid id, SetPresenceRequest request, GeneralMeetingOperations ops, CancellationToken ct) =>
+            await ops.SetPresenceAsync(propertyId, id, request, ct) is { } dto ? Results.Ok(dto) : Results.NotFound());
+        readers.MapGet("/{id:guid}/decisions", async (Guid propertyId, Guid id, GeneralMeetingOperations ops, CancellationToken ct) =>
+            await ops.GetDecisionsAsync(propertyId, id, ct) is { } dto ? Results.Ok(dto) : Results.NotFound());
+        managers.MapPut("/{id:guid}/decisions/{itemId:guid}", async (Guid propertyId, Guid id, Guid itemId, SaveDecisionRequest request, GeneralMeetingOperations ops, CancellationToken ct) =>
+            await ops.SaveDecisionAsync(propertyId, id, itemId, request, ct) is { } dto ? Results.Ok(dto) : Results.NotFound());
     }
 
     private static Guid UserId(ClaimsPrincipal user) => Guid.TryParse(user.FindFirstValue("sub"), out var id) ? id : Guid.Empty;

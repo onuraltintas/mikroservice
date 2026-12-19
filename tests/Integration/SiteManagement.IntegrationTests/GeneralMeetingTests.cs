@@ -124,4 +124,88 @@ public sealed class GeneralMeetingTests(SiteManagementHost host)
         var draft = await CreateAsync(site);
         Assert.Equal(HttpStatusCode.NoContent, (await site.Client.DeleteAsync(site.Url($"/general-meetings/{draft}"))).StatusCode);
     }
+
+    // ---- Task 4: attendance, votes, decisions ----
+
+    private static async Task<JsonElement> AttendanceAsync(Site site, Guid id) =>
+        await Json(await site.Client.GetAsync(site.Url($"/general-meetings/{id}/attendance")));
+
+    private static async Task MarkAsync(Site site, Guid id, params (Guid Attendee, int Presence, string? Proxy)[] items) =>
+        await Json(await site.Client.PutAsJsonAsync(site.Url($"/general-meetings/{id}/attendance"),
+            new { items = items.Select(i => new { attendeeId = i.Attendee, presence = i.Presence, proxyName = i.Proxy }).ToArray() }));
+
+    private static async Task<JsonElement[]> DecisionsAsync(Site site, Guid id) =>
+        (await Json(await site.Client.GetAsync(site.Url($"/general-meetings/{id}/decisions")))).EnumerateArray().ToArray();
+
+    private static async Task<Guid> FirstItemAsync(Site site, Guid id) =>
+        (await Json(await site.Client.GetAsync(site.Url($"/general-meetings/{id}")))).GetProperty("agenda")[0].GetProperty("id").GetGuid();
+
+    [Fact]
+    public async Task Attendance_FirstOpen_SnapshotsOwnersWithoutCommonArea()
+    {
+        var site = await NewSiteAsync(3, new Person(0, "Görevli Dairesi", CommonArea: true), new Person(1, "Ali Veli"), new Person(2, "Banu Er"),
+            new Person(2, "Kiracı Kişi", OccupancyRole.Tenant));
+        var id = await CreateAsync(site);
+        var a = await AttendanceAsync(site, id);
+        var rows = a.GetProperty("rows").EnumerateArray().ToArray();
+        Assert.Equal(["Ali Veli", "Banu Er"], rows.Select(r => r.GetProperty("ownerNames").GetString()));
+        Assert.All(rows, r => Assert.Equal(0, r.GetProperty("presence").GetInt32()));
+        Assert.False(a.GetProperty("marked").GetBoolean());
+        Assert.Equal(2, a.GetProperty("quorum").GetProperty("peopleTotal").GetInt32());
+    }
+
+    [Fact]
+    public async Task VoteMode_FollowsAttendance()
+    {
+        var site = await NewSiteAsync(3, new Person(0, "A Kişi"), new Person(1, "B Kişi"), new Person(2, "C Kişi"));
+        var id = await CreateAsync(site, "İbra");
+        var item = await FirstItemAsync(site, id);
+        await Json(await site.Client.PutAsJsonAsync(site.Url($"/general-meetings/{id}/decisions/{item}"), new { decisionText = "İbra edildi.", yes = 4, no = 1, abstain = 0 }));
+        var d = (await DecisionsAsync(site, id))[0];
+        Assert.Equal((int)VoteMode.Totals, d.GetProperty("item").GetProperty("voteMode").GetInt32());
+        Assert.Equal(4, d.GetProperty("result").GetProperty("yes").GetInt32());
+
+        var rows = (await AttendanceAsync(site, id)).GetProperty("rows").EnumerateArray().Select(r => r.GetProperty("id").GetGuid()).ToArray();
+        await MarkAsync(site, id, (rows[0], 1, null), (rows[1], 2, "Vekil Kişi"));
+        d = (await DecisionsAsync(site, id))[0];
+        Assert.Equal((int)VoteMode.PerPerson, d.GetProperty("item").GetProperty("voteMode").GetInt32());
+        Assert.Equal(2, d.GetProperty("result").GetProperty("yes").GetInt32());
+        Assert.Equal(0, d.GetProperty("result").GetProperty("no").GetInt32());
+
+        await MarkAsync(site, id, (rows[0], 0, null), (rows[1], 0, null));
+        d = (await DecisionsAsync(site, id))[0];
+        Assert.Equal((int)VoteMode.Totals, d.GetProperty("item").GetProperty("voteMode").GetInt32());
+        Assert.Equal(4, d.GetProperty("result").GetProperty("yes").GetInt32());
+        Assert.Equal(1, d.GetProperty("result").GetProperty("no").GetInt32());
+        Assert.Equal("İbra edildi.", d.GetProperty("item").GetProperty("decisionText").GetString());
+    }
+
+    [Fact]
+    public async Task PerPerson_NoVote_IsNamed()
+    {
+        var site = await NewSiteAsync(2, new Person(0, "Ali Veli"), new Person(1, "Banu Er"));
+        var id = await CreateAsync(site, "Aidat artışı");
+        var item = await FirstItemAsync(site, id);
+        var rows = (await AttendanceAsync(site, id)).GetProperty("rows").EnumerateArray().Select(r => r.GetProperty("id").GetGuid()).ToArray();
+        await MarkAsync(site, id, (rows[0], 1, null), (rows[1], 1, null));
+        await Json(await site.Client.PutAsJsonAsync(site.Url($"/general-meetings/{id}/decisions/{item}"),
+            new { decisionText = "Aidat 1.750 TL oldu.", votes = new[] { new { attendeeId = rows[1], choice = 2 } } }));
+        var d = (await DecisionsAsync(site, id))[0];
+        Assert.Equal(1, d.GetProperty("result").GetProperty("yes").GetInt32());
+        Assert.Equal(1, d.GetProperty("result").GetProperty("no").GetInt32());
+        Assert.False(d.GetProperty("result").GetProperty("accepted").GetBoolean());
+        Assert.Equal(["Banu Er"], d.GetProperty("noNames").EnumerateArray().Select(n => n.GetString()));
+    }
+
+    [Fact]
+    public async Task Decisions_WorkWithoutAttendance()
+    {
+        var site = await NewSiteAsync(2, new Person(0, "Ali Veli"));
+        var id = await CreateAsync(site, "Bütçe");
+        var item = await FirstItemAsync(site, id);
+        await Json(await site.Client.PutAsJsonAsync(site.Url($"/general-meetings/{id}/decisions/{item}"), new { yes = 7, no = 2, abstain = 1 }));
+        var d = (await DecisionsAsync(site, id))[0];
+        Assert.True(d.GetProperty("result").GetProperty("accepted").GetBoolean());
+        Assert.Equal(1, d.GetProperty("result").GetProperty("abstain").GetInt32());
+    }
 }
