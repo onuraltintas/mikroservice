@@ -20,6 +20,7 @@ public static class GeneralMeetingEndpoints
             });
         var managers = api.MapGroup("").RequirePropertyRoles(PropertyRoleSets.Manager);
         var readers = api.MapGroup("").RequirePropertyRoles(PropertyRoleSets.Oversight);
+        var members = api.MapGroup("").RequirePropertyRoles(PropertyRoleSets.AnyMember);
 
         readers.MapGet("", async (Guid propertyId, GeneralMeetingOperations ops, CancellationToken ct) => Results.Ok(await ops.ListAsync(propertyId, ct)));
         readers.MapGet("/agenda-defaults", () => Results.Ok(MeetingTexts.DefaultAgenda));
@@ -55,6 +56,13 @@ public static class GeneralMeetingEndpoints
             await ops.DeliveriesAsync(propertyId, id, ct) is { } dto ? Results.Ok(dto) : Results.NotFound());
         managers.MapPut("/{id:guid}/deliveries", async (Guid propertyId, Guid id, SaveDeliveryRequest request, GeneralMeetingOperations ops, CancellationToken ct) =>
             await ops.SaveDeliveryAsync(propertyId, id, request, ct) is { } dto ? Results.Ok(dto) : Results.NotFound());
+
+        managers.MapPost("/{id:guid}/publish", async (Guid propertyId, Guid id, ClaimsPrincipal user, GeneralMeetingOperations ops, CancellationToken ct) =>
+            await ops.PublishAsync(propertyId, id, UserId(user), ct) is { } dto ? Results.Ok(dto) : Results.NotFound());
+        members.MapGet("/{id:guid}/resident", async (Guid propertyId, Guid id, GeneralMeetingOperations ops, CancellationToken ct) =>
+            await ops.ResidentAsync(propertyId, id, ct) is { } dto ? Results.Ok(dto) : Results.NotFound());
+        members.MapGet("/{id:guid}/resident/pdf/{kind}", async (Guid propertyId, Guid id, string kind, GeneralMeetingOperations ops, CancellationToken ct) =>
+            await ops.ResidentPdfAsync(propertyId, id, kind, ct) is { } pdf ? Results.File(pdf.Bytes, "application/pdf", pdf.FileName) : Results.NotFound());
 
         // The personal link in the e-mail and SMS of people without an account; no sign-in.
         var pub = app.MapGroup("/api/site-management/v1/public/meeting-call").AllowAnonymous();

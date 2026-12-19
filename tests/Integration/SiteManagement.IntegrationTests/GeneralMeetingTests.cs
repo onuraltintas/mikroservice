@@ -430,4 +430,81 @@ public sealed class GeneralMeetingTests(SiteManagementHost host)
         Assert.Equal("20.12.2026", pack.Rows[0].DeliveredOn);
         Assert.Equal(HttpStatusCode.OK, (await site.Client.GetAsync(site.Url($"/general-meetings/{id}/pdf/delivery"))).StatusCode);
     }
+
+    // ---- Task 7: publishing the decisions, the resident view ----
+
+    private static async Task PublishAsync(Site site, Guid id) =>
+        await Json(await site.Client.PostAsync(site.Url($"/general-meetings/{id}/publish"), null));
+
+    [Fact]
+    public async Task Publish_Twice_KeepsOneAnnouncement()
+    {
+        var site = await NewSiteAsync(1, new Person(0, "Ali Veli"));
+        var id = await CreateAsync(site, "İbra");
+        await PublishAsync(site, id);
+        await PublishAsync(site, id);
+        await using var db = host.NewDb();
+        Assert.Equal(1, await db.Announcements.CountAsync(a => a.GeneralMeetingId == id));
+        Assert.Equal(MeetingStatus.Closed, (await db.GeneralMeetings.FirstAsync(m => m.Id == id)).Status);
+    }
+
+    [Fact]
+    public async Task Announcement_CarriesMeetingId()
+    {
+        var site = await NewSiteAsync(1, new Person(0, "Ali Veli"));
+        var id = await CreateAsync(site, "İbra");
+        await PublishAsync(site, id);
+        var resident = await MemberAsync(site, PropertyRole.ResidentOwner, 0, "Sakin Malik");
+        var list = await Json(await resident.GetAsync(site.Url("/announcements")));
+        Assert.Contains(list.EnumerateArray(), a => a.TryGetProperty("generalMeetingId", out var m) && m.ValueKind == JsonValueKind.String && m.GetGuid() == id);
+    }
+
+    [Fact]
+    public async Task Resident_CannotSeeDraftMeeting()
+    {
+        var site = await NewSiteAsync(1, new Person(0, "Ali Veli", Email: "ali@example.com"));
+        var id = await CreateAsync(site);
+        var resident = await MemberAsync(site, PropertyRole.ResidentOwner, 0, "Sakin Malik");
+        Assert.Equal(HttpStatusCode.NotFound, (await resident.GetAsync(site.Url($"/general-meetings/{id}/resident"))).StatusCode);
+        await SendAsync(site, id);
+        var view = await Json(await resident.GetAsync(site.Url($"/general-meetings/{id}/resident")));
+        Assert.Equal("H Blok toplantı salonu", view.GetProperty("firstPlace").GetString());
+        Assert.False(view.GetProperty("decisionsPublished").GetBoolean());
+        var pdf = await resident.GetByteArrayAsync(site.Url($"/general-meetings/{id}/resident/pdf/call"));
+        Assert.Equal("%PDF", System.Text.Encoding.ASCII.GetString(pdf, 0, 4));
+    }
+
+    [Fact]
+    public async Task Resident_MinutesOnlyAfterPublish()
+    {
+        var site = await NewSiteAsync(1, new Person(0, "Ali Veli", Email: "ali2@example.com"));
+        var id = await CreateAsync(site);
+        await SendAsync(site, id);
+        var resident = await MemberAsync(site, PropertyRole.ResidentOwner, 0, "Sakin Malik");
+        Assert.Equal(HttpStatusCode.NotFound, (await resident.GetAsync(site.Url($"/general-meetings/{id}/resident/pdf/minutes"))).StatusCode);
+        await PublishAsync(site, id);
+        var pdf = await resident.GetByteArrayAsync(site.Url($"/general-meetings/{id}/resident/pdf/minutes"));
+        Assert.Equal("%PDF", System.Text.Encoding.ASCII.GetString(pdf, 0, 4));
+    }
+
+    [Fact]
+    public async Task PublishedText_HasNoPhoneNumbers()
+    {
+        var site = await NewSiteAsync(2, new Person(0, "Ali Veli", Phone: "05321112233", Email: "ali3@example.com"), new Person(1, "Banu Er", Phone: "05449998877"));
+        var id = await CreateAsync(site, "Aidat artışı");
+        var item = await FirstItemAsync(site, id);
+        var rows = (await AttendanceAsync(site, id)).GetProperty("rows").EnumerateArray().Select(r => r.GetProperty("id").GetGuid()).ToArray();
+        await MarkAsync(site, id, (rows[0], 1, null), (rows[1], 1, null));
+        await Json(await site.Client.PutAsJsonAsync(site.Url($"/general-meetings/{id}/decisions/{item}"),
+            new { decisionText = "Aidat 1.750 TL oldu.", votes = new[] { new { attendeeId = rows[1], choice = 2 } } }));
+        await PublishAsync(site, id);
+        await using var db = host.NewDb();
+        var a = await db.Announcements.FirstAsync(x => x.GeneralMeetingId == id);
+        Assert.Contains("Aidat 1.750 TL oldu.", a.Content);
+        Assert.Contains("1 kabul, 1 ret, 0 çekimser", a.Content);
+        Assert.DoesNotContain("0532", a.Content);
+        Assert.DoesNotContain("0544", a.Content);
+        Assert.DoesNotContain("@", a.Content);
+        Assert.DoesNotContain("Banu Er", a.Content);
+    }
 }

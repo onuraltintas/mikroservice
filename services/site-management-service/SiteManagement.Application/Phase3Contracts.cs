@@ -76,7 +76,8 @@ public sealed record AnnouncementDto(
     string Title,
     string Content,
     bool IsPinned,
-    DateTimeOffset CreatedAtUtc);
+    DateTimeOffset CreatedAtUtc,
+    Guid? GeneralMeetingId = null);
 
 public sealed record CreateAnnouncementRequest(string Title, string Content, bool IsPinned);
 

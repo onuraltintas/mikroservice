@@ -205,6 +205,26 @@ public sealed class PropertyAccessTests(SiteManagementHost host)
         ["GET /recurring-payables"] = O,
         ["POST /recurring-payables"] = M,
         ["PUT /recurring-payables/{id:guid}"] = M,
+        // 19.12.2026: general assembly
+        ["GET /general-meetings"] = O,
+        ["GET /general-meetings/agenda-defaults"] = O,
+        ["GET /general-meetings/{id:guid}"] = O,
+        ["GET /general-meetings/{id:guid}/attendance"] = O,
+        ["GET /general-meetings/{id:guid}/decisions"] = O,
+        ["POST /general-meetings"] = M,
+        ["PUT /general-meetings/{id:guid}"] = M,
+        ["DELETE /general-meetings/{id:guid}"] = M,
+        ["POST /general-meetings/{id:guid}/held"] = M,
+        ["PUT /general-meetings/{id:guid}/attendance"] = M,
+        ["PUT /general-meetings/{id:guid}/decisions/{itemId:guid}"] = M,
+        ["GET /general-meetings/{id:guid}/pdf/{kind}"] = O,
+        ["POST /general-meetings/{id:guid}/send"] = M,
+        ["GET /general-meetings/{id:guid}/recipients"] = O,
+        ["GET /general-meetings/{id:guid}/deliveries"] = O,
+        ["PUT /general-meetings/{id:guid}/deliveries"] = M,
+        ["POST /general-meetings/{id:guid}/publish"] = M,
+        ["GET /general-meetings/{id:guid}/resident"] = Any,
+        ["GET /general-meetings/{id:guid}/resident/pdf/{kind}"] = Any,
     };
 
     [Fact]

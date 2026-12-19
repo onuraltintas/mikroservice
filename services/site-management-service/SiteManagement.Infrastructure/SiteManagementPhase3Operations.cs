@@ -283,7 +283,7 @@ public sealed class SiteManagementPhase3Operations(SiteManagementDbContext db, T
             .OrderByDescending(x => x.IsPinned)
             .ThenByDescending(x => x.CreatedAtUtc)
             .Skip(skip).Take(take)
-            .Select(x => new AnnouncementDto(x.Id, x.Title, x.Content, x.IsPinned, x.CreatedAtUtc))
+            .Select(x => new AnnouncementDto(x.Id, x.Title, x.Content, x.IsPinned, x.CreatedAtUtc, x.GeneralMeetingId))
             .ToListAsync(ct);
     }
 
