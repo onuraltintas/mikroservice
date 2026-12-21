@@ -9,6 +9,12 @@ SessionState _s(List<int> roles) => SessionState(
 
 /// 19.12.2026: general assembly on the phone.
 void main() {
+  // 21.12.2026: KMK md. 31 proxy limit, reported under the quorum.
+  test('a proxy over the legal limit is reported', () {
+    expect(proxyWarningLines({'proxyWarnings': [{'name': 'Vekil Kişi', 'count': 3, 'limit': 2}]}),
+        ['Vekil Kişi 3 kat malikine vekâlet ediyor; bu sitede en fazla 2 kişiye vekâlet edilebilir (KMK md. 31).']);
+    expect(proxyWarningLines({}), isEmpty);
+  });
   test('quorum line hides land share when none is entered', () {
     expect(quorumLine({'people': 1, 'peopleTotal': 2, 'peopleMet': false, 'share': null, 'shareMet': null}), 'Toplantı yeter sayısı: kişi ✗');
   });

@@ -17,6 +17,12 @@ const voteNames = {1: 'Yes', 2: 'No', 3: 'Abstain'};
 const voteNumbers = {'Yes': 1, 'No': 2, 'Abstain': 3};
 const voteLabels = {'Yes': 'Kabul', 'No': 'Ret', 'Abstain': 'Çekimser'};
 
+/// 21.12.2026: proxies standing for more owners than KMK md. 31 allows (the server reports them, nothing is blocked).
+List<String> proxyWarningLines(Map attendance) => [
+      for (final w in ((attendance['proxyWarnings'] as List?) ?? const []).cast<Map>())
+        '${w['name']} ${w['count']} kat malikine vekâlet ediyor; bu sitede en fazla ${w['limit']} kişiye vekâlet edilebilir (KMK md. 31).',
+    ];
+
 String kindText(int kind) => kind == 2 ? 'Olağanüstü' : 'Olağan';
 
 String statusText(int status) => switch (status) { 2 => 'Çağrı gönderildi', 3 => 'Toplantı yapıldı', 4 => 'Kararlar yayımlandı', _ => 'Taslak' };

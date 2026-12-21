@@ -180,8 +180,11 @@ class _MeetingState extends ConsumerState<MeetingScreen> {
               ])),
               if (_att case final a?) ..._attendance(a, manager),
               if (_decisions.isNotEmpty) Section(title: 'Oylama', child: Column(children: [
-                if (_att?['marked'] != true) Padding(padding: const EdgeInsets.only(bottom: 8),
-                    child: Text('Katılım işaretlenmediği için oylar toplam sayı olarak girilir.', style: TextStyle(color: context.c.text3))),
+                Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(
+                    _att?['marked'] != true
+                        ? 'Katılım işaretlenmediği için oylar toplam sayı olarak girilir.'
+                        : 'Her dairenin bir oyu vardır; birden çok dairesi olan malikin oyu tüm oyların üçte birini geçemez (KMK md. 31).',
+                    style: TextStyle(color: context.c.text3))),
                 for (final d in _decisions) _decisionCard(d, manager),
               ])),
             ])),
@@ -197,6 +200,8 @@ class _MeetingState extends ConsumerState<MeetingScreen> {
           Text('${quorumLine(q)} (${q['people']}/${q['peopleTotal']})', style: const TextStyle(fontWeight: FontWeight.w700)),
           if (a['showLandShare'] != true) Text('Arsa payları girilmediği için yalnızca kişi sayısı hesaplanıyor.', style: TextStyle(color: context.c.text3, fontSize: 13)),
           if (_m?['heldSession'] == 2) Text('İkinci toplantıda yeter sayı aranmaz.', style: TextStyle(color: context.c.text3, fontSize: 13)),
+          for (final w in proxyWarningLines(a)) Padding(padding: const EdgeInsets.only(top: 4),
+              child: Text(w, style: TextStyle(color: Theme.of(context).colorScheme.error, fontSize: 13))),
         ]))),
         for (final r in rows) Card(child: Padding(padding: const EdgeInsets.fromLTRB(12, 8, 12, 10), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('${r['block']} / ${r['unitNumber']} · ${r['ownerNames']}', style: const TextStyle(fontWeight: FontWeight.w600)),

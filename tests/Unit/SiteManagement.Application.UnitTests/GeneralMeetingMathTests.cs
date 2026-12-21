@@ -82,4 +82,43 @@ public sealed class GeneralMeetingMathTests
         Assert.Equal(60m, MeetingMath.Result(3, 1, 0, 60, 100).YesSharePercent);
         Assert.Null(MeetingMath.Result(3, 1, 0, null, null).YesSharePercent);
     }
+
+    // 21.12.2026: KMK md. 31: one vote per unit, a co-owned unit votes once, one owner's votes are capped at a third of all
+    // votes (fractions dropped); a proxy may stand for at most two owners in a site of 40 units or fewer, else for 5 %.
+    private static VotingUnit V(VoteChoice c, params string[] keys) => new(keys, c);
+
+    [Fact]
+    public void Votes_OwnerOfTwoUnits_VotesForEachUnit()
+    {
+        var t = MeetingMath.CountVotes([V(VoteChoice.Yes, "a"), V(VoteChoice.Yes, "a"), V(VoteChoice.No, "b")], totalUnits: 9);
+        Assert.Equal((2, 1, 0, 0), (t.Yes, t.No, t.Abstain, t.Dropped));
+    }
+
+    [Fact]
+    public void Votes_CoOwnedUnit_VotesOnce()
+    {
+        var t = MeetingMath.CountVotes([V(VoteChoice.Yes, "a", "b"), V(VoteChoice.No, "c")], totalUnits: 9);
+        Assert.Equal((1, 1, 0), (t.Yes, t.No, t.Abstain));
+    }
+
+    [Fact]
+    public void Votes_OneOwner_IsCappedAtAThirdOfAllVotes()
+    {
+        var t = MeetingMath.CountVotes([V(VoteChoice.Yes, "a"), V(VoteChoice.Yes, "a"), V(VoteChoice.Yes, "a"), V(VoteChoice.No, "b"), V(VoteChoice.No, "c")], totalUnits: 6);
+        Assert.Equal((2, 2, 0, 1), (t.Yes, t.No, t.Abstain, t.Dropped));
+        // 7 units: a third is 2.33, the fraction is dropped.
+        Assert.Equal(2, MeetingMath.CountVotes([V(VoteChoice.Yes, "a"), V(VoteChoice.Yes, "a"), V(VoteChoice.Yes, "a")], totalUnits: 7).Yes);
+        // A tiny site still lets an owner vote once.
+        Assert.Equal(1, MeetingMath.CountVotes([V(VoteChoice.Yes, "a"), V(VoteChoice.Yes, "a")], totalUnits: 2).Yes);
+    }
+
+    [Fact]
+    public void Proxies_AtMostTwoInSmallSites_FivePercentInLargeOnes()
+    {
+        var w = Assert.Single(MeetingMath.ProxyWarnings(["Ali Veli", "ALİ VELİ ", "Ali Veli", "Ayşe Kaya", null, ""], totalUnits: 32));
+        Assert.Equal(("Ali Veli", 3, 2), (w.Name, w.Count, w.Limit));
+        Assert.Empty(MeetingMath.ProxyWarnings(["Ali", "Ali"], totalUnits: 40));
+        Assert.Empty(MeetingMath.ProxyWarnings(Enumerable.Repeat<string?>("Ali", 5).ToList(), totalUnits: 100));
+        Assert.Equal(5, Assert.Single(MeetingMath.ProxyWarnings(Enumerable.Repeat<string?>("Ali", 6).ToList(), totalUnits: 100)).Limit);
+    }
 }
