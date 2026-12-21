@@ -96,11 +96,23 @@ public sealed class PaymentChannelOperations(
 
     // ---------------- Payment info and reference codes ----------------
 
-    public async Task<ResidentPaymentInfoDto> GetResidentPaymentInfoAsync(Guid propertyId, Guid userId, bool cardEnabled, CancellationToken ct)
-    {
-        var accounts = await db.FinancialAccounts.AsNoTracking()
+    private Task<List<ResidentPaymentAccountDto>> ResidentAccountsAsync(Guid propertyId, CancellationToken ct) =>
+        db.FinancialAccounts.AsNoTracking()
             .Where(a => a.PropertyId == propertyId && a.IsActive && a.ShowToResidents && a.Iban != null)
             .Select(a => new ResidentPaymentAccountDto(a.Id, a.Name, a.BankName, a.Iban!, a.AccountHolderName)).ToListAsync(ct);
+
+    /// <summary>21.12.2026: what residents see, for one flat; null when the flat is not in this site.</summary>
+    public async Task<ResidentPaymentInfoDto?> GetUnitPaymentInfoAsync(Guid propertyId, Guid unitId, bool cardEnabled, CancellationToken ct)
+    {
+        var unit = await db.Units.Include(u => u.Block).FirstOrDefaultAsync(u => u.Id == unitId && u.PropertyId == propertyId, ct);
+        if (unit is null) return null;
+        return new ResidentPaymentInfoDto(await ResidentAccountsAsync(propertyId, ct),
+            [new ResidentUnitReferenceDto(unit.Id, unit.Block?.Name ?? "", unit.UnitNumber, await EnsureReferenceAsync(unit, ct))], cardEnabled);
+    }
+
+    public async Task<ResidentPaymentInfoDto> GetResidentPaymentInfoAsync(Guid propertyId, Guid userId, bool cardEnabled, CancellationToken ct)
+    {
+        var accounts = await ResidentAccountsAsync(propertyId, ct);
         var unitIds = await db.UnitOccupancies.AsNoTracking()
             .Where(o => o.PropertyId == propertyId && o.IdentityUserId == userId && o.IsActive).Select(o => o.UnitId).Distinct().ToListAsync(ct);
         var units = new List<ResidentUnitReferenceDto>();

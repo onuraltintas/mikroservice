@@ -3,6 +3,7 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/theme.dart';
@@ -12,6 +13,7 @@ import '../../core/reminders.dart';
 import '../../core/session.dart';
 import '../../ui/kit.dart';
 import '../../ui/widgets.dart';
+import '../payments/bank_share.dart';
 import 'ticket_screens.dart';
 
 bool _open(Json c) => c['status'] == 1 || c['status'] == 2;
@@ -205,15 +207,28 @@ class _TransferTabState extends ConsumerState<_TransferTab> {
     _unit ??= units.firstOrNull?['unitId'] as String?;
     _account ??= accounts.firstOrNull?['id'] as String?;
     return ListView(padding: const EdgeInsets.all(16), children: [
-      for (final a in accounts) Card(child: ListTile(
-        leading: IconTile(Icons.account_balance_rounded, Accent.payment(context)),
-        title: Text((a['bankName'] ?? a['name']) as String, style: const TextStyle(fontWeight: FontWeight.w700)),
-        subtitle: SelectableText('${a['iban']}\n${a['accountHolderName'] ?? ''}'),
-        isThreeLine: true)),
+      for (final a in accounts) Card(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        ListTile(
+          leading: IconTile(Icons.account_balance_rounded, Accent.payment(context)),
+          title: Text((a['bankName'] ?? a['name']) as String, style: const TextStyle(fontWeight: FontWeight.w700)),
+          subtitle: SelectableText('${groupIban(a['iban'] as String)}\n${a['accountHolderName'] ?? ''}'),
+          isThreeLine: true),
+        // 21.12.2026: one tap to copy the IBAN or send the details to whoever pays.
+        Padding(padding: const EdgeInsets.fromLTRB(8, 0, 8, 8), child: Wrap(spacing: 4, children: [
+          TextButton.icon(onPressed: () => copyText(context, (a['iban'] as String).replaceAll(' ', ''), 'IBAN kopyalandı.'),
+              icon: const Icon(Icons.copy_rounded, size: 18), label: const Text('IBAN\'ı kopyala')),
+          TextButton.icon(onPressed: () => Share.share(bankShareText(siteName: ref.read(sessionProvider).site?.name ?? 'Site', accounts: [a],
+                  unitLabel: units.length == 1 ? '${units.first['blockName']} / ${units.first['unitNumber']}' : null,
+                  reference: units.length == 1 ? units.first['paymentReference'] as String : null)),
+              icon: const Icon(Icons.share_rounded, size: 18), label: const Text('Paylaş')),
+        ])),
+      ])),
       if (accounts.isEmpty) Card(child: EmptyView(icon: Icons.account_balance_rounded, title: 'Hesap eklenmemiş', text: 'Site yönetimi henüz sakinlere açık bir hesap eklemedi.')),
       for (final u in units) Padding(padding: const EdgeInsets.only(top: 8), child: Card(color: context.c.brandTint, child: ListTile(
         title: Text('${u['blockName']} / ${u['unitNumber']} için açıklamaya yazın'),
-        subtitle: SelectableText(u['paymentReference'] as String, style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: context.c.brandStrong, letterSpacing: 1.5))))),
+        subtitle: SelectableText(u['paymentReference'] as String, style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: context.c.brandStrong, letterSpacing: 1.5)),
+        trailing: IconButton(tooltip: 'Kodu kopyala', icon: const Icon(Icons.copy_rounded),
+            onPressed: () => copyText(context, u['paymentReference'] as String, 'Kod kopyalandı.'))))),
       if (accounts.isNotEmpty) ...[
       Padding(padding: const EdgeInsets.symmetric(vertical: 10), child: Text('Kodu yazarsanız ödemeniz banka ekstresinden kendiliğinden eşleşir. Yazmadıysanız bildirim gönderin:',
           style: TextStyle(color: context.c.text3))),

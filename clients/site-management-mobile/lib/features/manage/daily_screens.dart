@@ -9,6 +9,7 @@ import '../../core/format.dart';
 import '../../core/session.dart';
 import '../../ui/kit.dart';
 import '../../ui/widgets.dart';
+import '../payments/bank_share.dart';
 import 'debtor_files.dart';
 import 'quick_collect.dart';
 import 'resident_change.dart';
@@ -293,6 +294,11 @@ class _UnitState extends ConsumerState<UnitScreen> {
                   const SizedBox(height: 8),
                   OutlinedButton.icon(onPressed: () => shareUnitDebt(context, ref, widget.id),
                       icon: const Icon(Icons.table_chart_rounded), label: const Text('Borç dosyası (Excel)')),
+                ],
+                if (s.isManager) ...[
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(onPressed: () => shareUnitBank(context, ref, widget.id, name, open),
+                      icon: const Icon(Icons.account_balance_rounded), label: const Text('Banka bilgisini paylaş')),
                 ],
               ]))),
               Section(title: 'Borçlar', child: charges.isEmpty

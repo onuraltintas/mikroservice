@@ -41,6 +41,11 @@ public static class PaymentChannelEndpoints
             Results.Ok(await ops.GetResidentPaymentInfoAsync(propertyId, PropertyAccessContext.Get(http).UserId,
                 await cards.IsEnabledAsync(propertyId, ct), ct)));
 
+        // 21.12.2026: a flat's bank details and reference code, for the manager to share with its residents.
+        managers.MapGet("/units/{unitId:guid}/payment-info", async (Guid propertyId, Guid unitId, CardPaymentOperations cards,
+            PaymentChannelOperations ops, CancellationToken ct) =>
+            await ops.GetUnitPaymentInfoAsync(propertyId, unitId, await cards.IsEnabledAsync(propertyId, ct), ct) is { } info ? Results.Ok(info) : Results.NotFound());
+
         // ---- Transfer notices ----
         members.MapPost("/payment-notices", async (Guid propertyId, CreatePaymentNoticeRequest request, HttpContext http, SiteManagementDbContext db,
             PaymentChannelOperations ops, CancellationToken ct) =>
