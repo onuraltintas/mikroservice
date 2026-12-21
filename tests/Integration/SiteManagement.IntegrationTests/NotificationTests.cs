@@ -85,6 +85,44 @@ public sealed class NotificationTests(SiteManagementHost host)
 
     private static IEnumerable<string> Titles(List<InboxItem> inbox) => inbox.Select(i => i.Title);
 
+    private static async Task PayAsync(Site site, long amount) =>
+        await Json(await site.Manager.PostAsJsonAsync(site.Url("/payments"), new
+        {
+            unitId = site.Units[0], financialAccountId = site.Account, paymentMethod = 1, amountMinorUnits = amount, paymentDate = $"{Today:yyyy-MM-dd}", description = "Avans"
+        }));
+
+    /// <summary>21.12.2026: an advance that covers the new charge is told to the debtor, and the manager sees what was deducted.</summary>
+    [Fact]
+    public async Task A_charge_covered_by_the_advance_says_so()
+    {
+        var site = await NewSiteAsync();
+        await PayAsync(site, 150_000);
+        var batch = await ChargeAsync(site, 100_000, Today.AddDays(20), "Ocak aidatı");
+        Assert.Equal(100_000, batch.GetProperty("creditAppliedMinorUnits").GetInt64());
+        Assert.Equal(1, batch.GetProperty("creditAppliedUnitCount").GetInt32());
+        await FlushAsync();
+
+        var item = (await InboxAsync(site.TenantId)).First(i => i.Title == "Yeni borç: Ocak aidatı");
+        Assert.Contains("avansınızdan karşılandı", item.Body);
+        Assert.Contains("Ödemeniz gereken bir tutar yok", item.Body);
+        Assert.Contains("Kalan avans: 500,00 TL", item.Body);
+        Assert.DoesNotContain("Son ödeme", item.Body);
+    }
+
+    [Fact]
+    public async Task A_charge_partly_covered_by_the_advance_shows_what_is_left()
+    {
+        var site = await NewSiteAsync();
+        await PayAsync(site, 40_000);
+        var batch = await ChargeAsync(site, 100_000, Today.AddDays(20), "Şubat aidatı");
+        Assert.Equal(40_000, batch.GetProperty("creditAppliedMinorUnits").GetInt64());
+        await FlushAsync();
+
+        var item = (await InboxAsync(site.TenantId)).First(i => i.Title == "Yeni borç: Şubat aidatı");
+        Assert.Contains("400,00 TL avansınızdan düşüldü, ödenecek 600,00 TL", item.Body);
+        Assert.Contains("Son ödeme", item.Body);
+    }
+
     [Fact]
     public async Task A_published_charge_and_its_payment_reach_the_debtor()
     {

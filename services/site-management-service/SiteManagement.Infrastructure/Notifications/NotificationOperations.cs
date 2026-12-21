@@ -371,6 +371,17 @@ public sealed class NotificationOperations(
         return items.Count;
     }
 
+    /// <summary>What is left unallocated of the payments recorded for one occupancy (its advance).</summary>
+    private async Task<long> AdvanceLeftAsync(Guid propertyId, Guid occupancyId, CancellationToken ct)
+    {
+        var payments = db.LedgerEntries.AsNoTracking().Where(e => e.PropertyId == propertyId && e.UnitOccupancyId == occupancyId
+            && e.EntryType == LedgerEntryType.PaymentCredit && !db.LedgerEntries.Any(r => r.ReversalOfEntryId == e.Id));
+        var paid = await payments.SumAsync(e => (long?)e.AmountMinorUnits, ct) ?? 0;
+        var used = await db.PaymentAllocations.AsNoTracking().Where(a => !a.IsReleased && payments.Select(p => p.Id).Contains(a.PaymentLedgerEntryId))
+            .SumAsync(a => (long?)a.AmountMinorUnits, ct) ?? 0;
+        return paid - used;
+    }
+
     private async Task SendOutboxAsync(NotificationOutboxItem item, CancellationToken ct)
     {
         switch (item.Kind)
@@ -382,14 +393,21 @@ public sealed class NotificationOperations(
                 var batch = await db.ChargeBatches.AsNoTracking().FirstOrDefaultAsync(b => b.Id == item.RefId, ct);
                 if (batch is null || batch.Status != ChargeBatchStatus.Published) return;
                 var lines = await db.Charges.AsNoTracking().Where(c => c.BatchId == batch.Id && c.UnitOccupancyId != null)
-                    .Select(c => new { c.UnitOccupancyId, c.UnitId, c.AmountMinorUnits, c.DueDate }).ToListAsync(ct);
+                    .Select(c => new { c.UnitOccupancyId, c.UnitId, c.AmountMinorUnits, c.PaidMinorUnits, c.DueDate }).ToListAsync(ct);
                 foreach (var group in lines.GroupBy(l => l.UnitOccupancyId!.Value))
                 {
                     var users = await DebtorUsersAsync([group.Key], ct);
                     var due = group.Min(g => g.DueDate);
+                    long total = group.Sum(g => g.AmountMinorUnits), covered = group.Sum(g => g.PaidMinorUnits);
+                    // 21.12.2026: the advance was applied at publish; say what it covered instead of asking for the full amount.
+                    var body = covered <= 0
+                        ? $"{Money(total)} tutarında borç eklendi. Son ödeme: {due:dd.MM.yyyy}."
+                        : covered >= total
+                            ? $"{Money(total)} tutarında borç eklendi ve avansınızdan karşılandı. Ödemeniz gereken bir tutar yok." + (await AdvanceLeftAsync(item.PropertyId, group.Key, ct) is > 0 and var left ? $" Kalan avans: {Money(left)}." : "")
+                            : $"{Money(total)} tutarında borç eklendi. {Money(covered)} avansınızdan düşüldü, ödenecek {Money(total - covered)}. Son ödeme: {due:dd.MM.yyyy}.";
                     await NotifyAsync(new NotificationRequest(item.PropertyId, users, NotificationCategories.Charge, $"Yeni borç: {batch.Description}",
-                        $"{Money(group.Sum(g => g.AmountMinorUnits))} tutarında borç eklendi. Son ödeme: {due:dd.MM.yyyy}.", "/panel/odemeler",
-                        Push: true, Email: true, Mandatory: true, ActionText: "Öde", UnitId: group.First().UnitId, Contacts: [group.Key]), ct);
+                        body, "/panel/odemeler",
+                        Push: true, Email: true, Mandatory: true, ActionText: covered >= total ? "Hesabı gör" : "Öde", UnitId: group.First().UnitId, Contacts: [group.Key]), ct);
                 }
                 return;
             }

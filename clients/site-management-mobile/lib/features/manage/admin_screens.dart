@@ -24,6 +24,14 @@ String chargeDescription(String typeName, String period) {
   return '$typeName ${months[int.parse(p[1]) - 1]} ${p[0]}';
 }
 
+/// 21.12.2026: what the advances covered when a batch was published, for the success message.
+String creditAppliedNote(Object? batch) {
+  final b = batch is Map ? batch : const {};
+  final amount = (b['creditAppliedMinorUnits'] as num?)?.toInt() ?? 0;
+  final units = (b['creditAppliedUnitCount'] as num?)?.toInt() ?? 0;
+  return amount > 0 ? ' $units dairede toplam ${money(amount)} avans düşüldü.' : '';
+}
+
 /// The request the server takes, from the form's choices.
 Map<String, dynamic> chargeRequest({required String typeId, required int method, required int amount, required String period, required DateTime due,
     required String description, required Set<String> blockIds, required Set<String> unitIds, required bool includeVacant, required bool publish}) => {
@@ -100,8 +108,8 @@ class _ChargeState extends ConsumerState<ChargeScreen> {
     ])));
     try {
       if (choice == 'publish') {
-        await api.post(api.p('/charge-batches/${b['id']}/publish'));
-        if (mounted) toast(context, 'Yayınlandı.');
+        final r = await api.post(api.p('/charge-batches/${b['id']}/publish'));
+        if (mounted) toast(context, 'Yayınlandı.${creditAppliedNote(r)}');
       } else if (choice == 'cancel') {
         if (!mounted) return;
         final reason = await askReason(context, 'Borçlandırma iptal edilsin mi?', confirm: 'İptal et', danger: true);
@@ -193,8 +201,8 @@ class _NewChargeState extends ConsumerState<NewChargeScreen> {
     setState(() => _busy = true);
     final api = ref.read(apiProvider);
     try {
-      await api.post(api.p('/charges'), body);
-      if (mounted) { toast(context, publish ? 'Borçlar yazıldı.' : 'Taslak kaydedildi.'); Navigator.of(context).pop(); }
+      final r = await api.post(api.p('/charges'), body);
+      if (mounted) { toast(context, publish ? 'Borçlar yazıldı.${creditAppliedNote(r)}' : 'Taslak kaydedildi.'); Navigator.of(context).pop(); }
     } on ApiError catch (e) {
       if (mounted) { toast(context, e.message, error: true); setState(() => _busy = false); }
     }
