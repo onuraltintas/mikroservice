@@ -531,11 +531,12 @@ public sealed class GeneralMeetingTests(SiteManagementHost host)
         Assert.Equal("Kısmen", pack!.Rows.Single().Platform);
     }
 
+    // 21.12.2026: KMK md. 31: one vote per unit (an owner of two flats votes twice, a co-owned flat once), capped at a third.
     [Fact]
-    public async Task PerPerson_CountsEachPersonOnce()
+    public async Task PerUnit_FollowsKmk31()
     {
-        var site = await NewSiteAsync(3, new Person(0, "Çok Daireli", Phone: "05321234567"), new Person(1, "Çok Daireli", Phone: "05321234567"),
-            new Person(2, "Ortak Bir"), new Person(2, "Ortak İki"));
+        var site = await NewSiteAsync(6, new Person(0, "Çok Daireli", Phone: "05321234567"), new Person(1, "Çok Daireli", Phone: "05321234567"),
+            new Person(2, "Ortak Bir"), new Person(2, "Ortak İki"), new Person(3, "Üç"), new Person(4, "Dört"), new Person(5, "Beş"));
         var id = await CreateAsync(site, "Bütçe");
         var item = await FirstItemAsync(site, id);
         var rows = (await AttendanceAsync(site, id)).GetProperty("rows").EnumerateArray().Select(r => r.GetProperty("id").GetGuid()).ToArray();
@@ -543,8 +544,19 @@ public sealed class GeneralMeetingTests(SiteManagementHost host)
         await Json(await site.Client.PutAsJsonAsync(site.Url($"/general-meetings/{id}/decisions/{item}"),
             new { decisionText = "Kabul.", votes = new[] { new { attendeeId = rows[2], choice = 2 } } }));
         var r = (await DecisionsAsync(site, id))[0].GetProperty("result");
-        Assert.Equal(1, r.GetProperty("yes").GetInt32()); // the two-flat owner votes once
-        Assert.Equal(2, r.GetProperty("no").GetInt32());  // both co-owners count
+        Assert.Equal(2, r.GetProperty("yes").GetInt32()); // the two-flat owner votes for each flat (cap: 6 / 3 = 2)
+        Assert.Equal(1, r.GetProperty("no").GetInt32());  // the co-owned flat votes once
+    }
+
+    [Fact]
+    public async Task Attendance_WarnsWhenAProxyStandsForMoreThanTwo()
+    {
+        var site = await NewSiteAsync(4, new Person(0, "A"), new Person(1, "B"), new Person(2, "C"), new Person(3, "D"));
+        var id = await CreateAsync(site);
+        var rows = (await AttendanceAsync(site, id)).GetProperty("rows").EnumerateArray().Select(r => r.GetProperty("id").GetGuid()).ToArray();
+        await MarkAsync(site, id, (rows[0], 2, "Vekil Kişi"), (rows[1], 2, "vekil kişi"), (rows[2], 2, "Vekil Kişi"), (rows[3], 1, null));
+        var w = (await AttendanceAsync(site, id)).GetProperty("proxyWarnings").EnumerateArray().Single();
+        Assert.Equal(("Vekil Kişi", 3, 2), (w.GetProperty("name").GetString(), w.GetProperty("count").GetInt32(), w.GetProperty("limit").GetInt32()));
     }
 
     [Fact]

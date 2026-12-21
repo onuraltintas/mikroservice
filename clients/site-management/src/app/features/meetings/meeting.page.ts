@@ -157,6 +157,9 @@ interface ItemForm { text: string; voted: boolean; yes: number; no: number; abst
                 @if (a.quorum.unitsMissingShare > 0 && a.showLandShare) { <p class="text-sm" style="color: var(--c-warning)">{{ a.quorum.unitsMissingShare }} dairenin arsa payı eksik</p> }
                 @if (mt.heldSession === Sess.Second) { <p class="text-sm muted">İkinci toplantıda yeter sayı aranmaz.</p> }
                 @if (!a.showLandShare) { <p class="text-sm muted">Arsa payları girilmediği için yalnızca kişi sayısı hesaplanıyor.</p> }
+                @for (w of a.proxyWarnings ?? []; track w.name) {
+                  <p class="text-sm" style="color: var(--c-warning)">{{ w.name }} {{ w.count }} kat malikine vekâlet ediyor; bu sitede en fazla {{ w.limit }} kişiye vekâlet edilebilir (KMK md. 31).</p>
+                }
               </div>
 
               <div class="table-wrap">
@@ -189,6 +192,7 @@ interface ItemForm { text: string; voted: boolean; yes: number; no: number; abst
           @case ('decisions') {
             @if (decisions(); as ds) {
               @if (!att()?.marked) { <p class="text-sm muted">Katılım işaretlenmediği için oylar toplam sayı olarak girilir. Katılımı işaretlerseniz kişi kişi oy verilir.</p> }
+              @else { <p class="text-sm muted">Her dairenin bir oyu vardır; birden çok dairesi olan malikin oyu tüm oyların üçte birini geçemez (KMK md. 31).</p> }
               @for (d of ds; track d.item.id) {
                 <div class="card card-pad stack">
                   <div class="row gap-2 items-center">

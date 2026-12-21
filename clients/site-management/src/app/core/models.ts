@@ -269,7 +269,9 @@ export interface Meeting extends MeetingSummary {
 }
 export interface MeetingQuorum { people: number; peopleTotal: number; share?: number | null; shareTotal?: number | null; peopleMet: boolean; shareMet?: boolean | null; unitsMissingShare: number; }
 export interface MeetingAttendee { id: string; unitId: string; block: string; unitNumber: string; ownerNames: string; landShare?: number | null; presence: Presence; proxyName?: string | null; }
-export interface MeetingAttendance { rows: MeetingAttendee[]; quorum: MeetingQuorum; showLandShare: boolean; marked: boolean; }
+/** 21.12.2026: proxyWarnings: a proxy standing for more owners than KMK md. 31 allows. */
+export interface ProxyWarning { name: string; count: number; limit: number }
+export interface MeetingAttendance { rows: MeetingAttendee[]; quorum: MeetingQuorum; showLandShare: boolean; marked: boolean; proxyWarnings?: ProxyWarning[] }
 export interface ItemResult { yes: number; no: number; abstain: number; accepted: boolean; yesSharePercent?: number | null; }
 export interface MeetingDecision { item: AgendaItem; result: ItemResult; noNames: string[]; abstainNames: string[]; votes: Record<string, VoteChoice>; }
 export interface SaveDecision { decisionText?: string | null; yes?: number | null; no?: number | null; abstain?: number | null; votes?: { attendeeId: string; choice: VoteChoice }[] | null; }

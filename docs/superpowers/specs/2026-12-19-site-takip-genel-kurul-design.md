@@ -50,7 +50,8 @@ Bu modülün ilk gerçek kullanımı Bulvar 1071 Sitesi G-H Blok'un 04.01.2027 o
 - **Hesabı olmayan malik için kişiye özel bağlantı** (kullanıcı onayı). E-posta ve SMS'teki bağlantı, giriş gerektirmeyen ve tahmin edilemeyen bir belirteçle çağrı PDF'ini açar. Ödeme bağlantısıyla aynı mantıkta çalışır, toplantı tarihinden 3 ay sonra geçersiz olur. Hesabı olanlar PDF'i uygulamada açar.
 - **Birden çok dairesi olan malik** (kullanıcı onayı, hukuki kontrol önerildi):
   - Listeler (teslim, hazirun, katılım) daire dairedir.
-  - Yeter sayı ve oyda kişi sayısı tekilleştirilir: aynı `IdentityUserId`, yoksa aynı ad + telefon tek kişi sayılır. Arsa payları toplanır.
+  - Yeter sayıda kişi sayısı tekilleştirilir: aynı `IdentityUserId`, yoksa aynı ad + telefon tek kişi sayılır. Arsa payları toplanır.
+  - **21.12.2026 değişikliği (KMK md. 31):** Oyda her dairenin bir oyu vardır; hisseli daire tek oy kullanır. Birden çok dairesi olan malikin oyu tüm oyların üçte birini geçemez (kesir atılır, en az 1). Bir vekil 40 ve daha az daireli sitede en fazla 2, daha büyük sitede oyların %5'i kadar malike vekâlet edebilir; aşılırsa katılım ekranında uyarı çıkar, işlem engellenmez.
   - Hisseli dairede birden çok aktif malik varsa daire tek satırdır ve adları " / " ile birleştirilir.
 
 ## 6. Yaklaşımlar

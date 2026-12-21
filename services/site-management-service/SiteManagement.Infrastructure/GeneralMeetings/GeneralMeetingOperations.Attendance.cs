@@ -77,7 +77,8 @@ public sealed partial class GeneralMeetingOperations
         var present = rows.Where(r => r.Presence != Presence.Absent).Select(r => r.UnitId).ToHashSet();
         return new AttendanceDto(
             rows.Select(r => new AttendeeDto(r.Id, r.UnitId, r.Block, r.UnitNumber, r.OwnerNames, show ? r.LandShare : null, r.Presence, r.ProxyName)).ToList(),
-            MeetingMath.Quorum(roster, present), show, present.Count > 0);
+            MeetingMath.Quorum(roster, present), show, present.Count > 0,
+            MeetingMath.ProxyWarnings(rows.Where(r => r.Presence == Presence.ByProxy).Select(r => r.ProxyName), rows.Count));
     }
 
     public async Task<AttendanceDto?> GetAttendanceAsync(Guid propertyId, Guid id, CancellationToken ct)
@@ -147,14 +148,11 @@ public sealed partial class GeneralMeetingOperations
                 continue;
             }
             var choices = present.ToDictionary(a => a.Id, a => votes.FirstOrDefault(v => v.AgendaItemId == i.Id && v.AttendeeId == a.Id)?.Choice ?? VoteChoice.Yes);
-            // A person counts once (an owner of two flats votes once, each co-owner of one flat counts); their first flat's choice is used.
-            var byPerson = new Dictionary<string, VoteChoice>();
-            foreach (var a in present)
-                foreach (var key in FromJson<string>(a.PersonKeysJson)) byPerson.TryAdd(key, choices[a.Id]);
-            int Count(VoteChoice c) => byPerson.Count(x => x.Value == c);
+            // 21.12.2026: KMK md. 31: one vote per flat, a co-owned flat once, one owner at most a third of all votes.
+            var tally = MeetingMath.CountVotes(present.Select(a => new VotingUnit(FromJson<string>(a.PersonKeysJson), choices[a.Id])).ToList(), attendees.Count);
             var yesShare = show ? present.Where(a => choices[a.Id] == VoteChoice.Yes).Sum(a => a.LandShare) : (decimal?)null;
             var names = (VoteChoice c) => present.Where(a => choices[a.Id] == c).Select(a => a.OwnerNames).ToList();
-            var (yes, no, abstain) = (Count(VoteChoice.Yes), Count(VoteChoice.No), Count(VoteChoice.Abstain));
+            var (yes, no, abstain) = (tally.Yes, tally.No, tally.Abstain);
             result.Add(new DecisionDto(new AgendaItemDto(i.Id, i.Order, i.Title, i.DecisionText, VoteMode.PerPerson, yes, no, abstain),
                 MeetingMath.Result(yes, no, abstain, yesShare, shareTotal), names(VoteChoice.No), names(VoteChoice.Abstain), choices));
         }

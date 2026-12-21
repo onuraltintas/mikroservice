@@ -18,7 +18,8 @@ public sealed record SetHeldRequest(MeetingSession Session, string? ChairName, s
 
 public sealed record AttendeeDto(Guid Id, Guid UnitId, string Block, string UnitNumber, string OwnerNames, decimal? LandShare, Presence Presence, string? ProxyName);
 
-public sealed record AttendanceDto(IReadOnlyList<AttendeeDto> Rows, Quorum Quorum, bool ShowLandShare, bool Marked);
+/// <summary>21.12.2026: ProxyWarnings: proxies standing for more owners than KMK md. 31 allows (reported, not blocked).</summary>
+public sealed record AttendanceDto(IReadOnlyList<AttendeeDto> Rows, Quorum Quorum, bool ShowLandShare, bool Marked, IReadOnlyList<ProxyWarning> ProxyWarnings);
 
 public sealed record PresenceItem(Guid AttendeeId, Presence Presence, string? ProxyName);
 
