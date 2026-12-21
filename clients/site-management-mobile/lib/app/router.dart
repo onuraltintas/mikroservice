@@ -17,6 +17,7 @@ import '../features/reports/report_screens.dart';
 import '../features/resident/resident_screens.dart';
 import '../features/staff/staff_screens.dart';
 import '../features/resident/ticket_screens.dart';
+import '../features/legislation/legislation_screen.dart';
 import 'shell.dart';
 import 'theme.dart';
 
@@ -119,6 +120,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(path: '/kargolar', builder: (_, __) => const ParcelsScreen()),
           GoRoute(path: '/bildirimler', builder: (_, __) => const InboxScreen()),
           GoRoute(path: '/duyurular', builder: (_, __) => const AnnouncementsScreen()),
+          GoRoute(path: '/mevzuat', builder: (_, st) => LegislationScreen(article: st.uri.queryParameters['madde'])),
           GoRoute(path: '/raporlar', builder: (_, __) => const ReportsScreen()),
           GoRoute(path: '/daha-fazla', builder: (_, __) => const MoreScreen()),
           GoRoute(path: '/hesap', builder: (_, __) => const ProfileScreen()),

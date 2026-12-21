@@ -49,6 +49,7 @@ export const APP_ROUTES: Routes = [
           { path: 'odeme-sonuc', loadComponent: () => import('./features/resident/payment-result.page').then(m => m.PaymentResultPage), title: 'Ödeme sonucu' },
           { path: 'genel-kurul/:id', loadComponent: () => import('./features/meetings/meeting-resident.page').then(m => m.MeetingResidentPage), title: 'Genel kurul' },
           { path: 'duyurular', loadComponent: () => import('./features/community/announcements.page').then(m => m.AnnouncementsPage), title: 'Duyurular' },
+          { path: 'mevzuat', loadComponent: () => import('./features/legislation/legislation.page').then(m => m.LegislationPage), title: 'Mevzuat' },
           { path: 'talepler', loadComponent: () => import('./features/community/tickets.page').then(m => m.TicketsPage), title: 'Talepler' },
           // 15.12.2026 (Faz 5): the gate, parcels, bookings and maintenance.
           { path: 'ziyaretciler', canActivate: [roleGuard], data: { roles: [...MB, R.Staff, R.Owner, R.Tenant] }, loadComponent: () => import('./features/community/life.pages').then(m => m.VisitorsPage), title: 'Ziyaretçiler' },

@@ -231,6 +231,9 @@ export class ApiService {
   }
   publishMeeting(id: string): Observable<M.Meeting> { return this.http.post<M.Meeting>(this.p(`/general-meetings/${id}/publish`), {}); }
   meetingPdfUrl(id: string, kind: M.MeetingPdf, unitId?: string): string { return this.fileUrl(`/general-meetings/${id}/pdf/${kind}`, { unitId }); }
+  // 21.12.2026: the legislation page.
+  legislationList(): Observable<M.LegislationSummary[]> { return this.http.get<M.LegislationSummary[]>(this.p('/legislation')); }
+  legislation(id: string): Observable<M.LegislationDocument> { return this.http.get<M.LegislationDocument>(this.p(`/legislation/${id}`)); }
   residentMeeting(id: string): Observable<M.ResidentMeeting> { return this.http.get<M.ResidentMeeting>(this.p(`/general-meetings/${id}/resident`)); }
   residentMeetingPdfUrl(id: string, kind: 'call' | 'minutes'): string { return this.fileUrl(`/general-meetings/${id}/resident/pdf/${kind}`); }
   publicMeetingCall(token: string): Observable<M.PublicMeetingCall> { return this.http.get<M.PublicMeetingCall>(`${BASE}/public/meeting-call/${encodeURIComponent(token)}`); }
