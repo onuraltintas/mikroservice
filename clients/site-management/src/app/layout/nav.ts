@@ -17,7 +17,8 @@ export const NAV: NavGroup[] = [
       { label: 'Panel', icon: 'layout-dashboard', link: '/panel', module: 'm-finance', exact: true },
       { label: 'Ödemelerim', short: 'Ödeme', icon: 'wallet', link: '/panel/odemeler', module: 'm-payment', roles: RES },
       { label: 'Duyurular', icon: 'megaphone', link: '/panel/duyurular', module: 'm-announce', roles: [...RES, R.Staff] },
-      { label: 'Talepler', icon: 'wrench', link: '/panel/talepler', module: 'm-ticket', roles: [...RES, R.Staff] }
+      { label: 'Talepler', icon: 'wrench', link: '/panel/talepler', module: 'm-ticket', roles: [...RES, R.Staff] },
+      { label: 'Mevzuat', icon: 'book-open', link: '/panel/mevzuat', module: 'm-report', roles: [...RES, R.Staff] }
     ]
   },
   {
@@ -53,6 +54,8 @@ export const NAV: NavGroup[] = [
   {
     title: 'Rapor ve ayarlar', items: [
       { label: 'Raporlar', short: 'Rapor', icon: 'chart-column', link: '/panel/raporlar', module: 'm-report', roles: [...MB, R.Auditor] },
+      // 21.12.2026: the condominium law, readable and searchable.
+      { label: 'Mevzuat', icon: 'book-open', link: '/panel/mevzuat', module: 'm-report', roles: [...MB, R.Auditor] },
       { label: 'Site ayarları', icon: 'settings', link: '/panel/yonetim/ayarlar', module: 'm-structure', roles: [R.Manager] }
     ]
   }

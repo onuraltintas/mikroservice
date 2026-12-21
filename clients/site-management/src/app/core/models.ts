@@ -280,3 +280,9 @@ export interface MeetingDelivery { unitId: string; deliveredOn?: string | null; 
 export interface ResidentMeeting { id: string; kind: MeetingKind; title: string; firstAt: string; firstPlace: string; secondAt?: string | null; secondPlace?: string | null; agenda: string[]; decisionsPublished: boolean; }
 export interface PublicMeetingCall { siteName: string; kind: MeetingKind; firstAt: string; firstPlace: string; secondAt?: string | null; secondPlace?: string | null; agenda: string[]; }
 export interface MeetingDeliveryRow { no: number; unitId: string; block: string; unitNumber: string; ownerNames: string; platform: string; deliveredOn?: string | null; receivedBy?: string | null; }
+
+/** 21.12.2026: a law text on the legislation (mevzuat) page. */
+export interface LegislationSummary { id: string; kind: string; title: string; number: string | null; retrievedAt: string; articleCount: number }
+export interface LegislationArticle { key: string; label: string; heading: string; paragraphs: string[]; notes?: string[] }
+export interface LegislationSection { title: string; notes?: string[]; articles: LegislationArticle[] }
+export interface LegislationDocument { id: string; kind: string; title: string; number?: string; officialGazette?: string; sourceUrl: string; retrievedAt: string; sections: LegislationSection[] }

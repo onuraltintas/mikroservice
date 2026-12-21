@@ -146,6 +146,9 @@ public sealed class PropertyAccessTests(SiteManagementHost host)
         ["GET /units/{unitId:guid}/residents"] = O,
         ["GET /units/{unitId:guid}/messages"] = O,
         ["POST /charges/amount-file"] = M,
+        // 21.12.2026: the legislation page.
+        ["GET /legislation"] = Any,
+        ["GET /legislation/{documentId}"] = Any,
         ["GET /me/charges"] = Any,
         ["GET /me/payments"] = Any,
         ["GET /me/payments/{entryId:guid}/receipt/pdf"] = Any,

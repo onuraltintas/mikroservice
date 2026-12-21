@@ -19,5 +19,7 @@
   <ItemGroup>
     <!-- The public site's built-in texts; the same file is in clients/site-management (a contract test keeps them equal). -->
     <EmbeddedResource Include="Content/public-content.defaults.json" LogicalName="public-content.defaults.json" />
+    <!-- 21.12.2026: law texts for the legislation page, taken from mevzuat.gov.tr. -->
+    <EmbeddedResource Include="Content/legislation/*.json" LogicalName="legislation.%(Filename).json" />
   </ItemGroup>
 </Project>

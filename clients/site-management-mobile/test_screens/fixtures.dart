@@ -1,6 +1,11 @@
 // Sample answers for the screen tests (fictional people and amounts).
+import 'dart:convert';
+import 'dart:io';
 
 const _now = '2026-12-14T09:30:00Z';
+
+// 21.12.2026: the real law text the server embeds.
+final _law = jsonDecode(File('../../services/site-management-service/SiteManagement.API/Content/legislation/kmk-634.json').readAsStringSync());
 
 Map<String, dynamic> _charge(String id, String desc, String period, String due, int amount, int paid, int status, {String color = '#0F766E', String debtor = 'Ayşe Yılmaz'}) => {
       'id': id, 'batchId': 'b1', 'unitId': 'u1', 'blockName': 'A Blok', 'unitNumber': '12', 'occupancyId': 'o1', 'debtorRole': 2, 'debtorName': debtor,
@@ -34,6 +39,8 @@ dynamic answer(String path, Map<String, dynamic> q) {
   if (!path.startsWith(base)) return null;
   final p = path.substring(base.length);
   return switch (p) {
+    '/legislation' => [{'id': 'kmk-634', 'kind': 'law', 'title': 'Kat Mülkiyeti Kanunu', 'number': '634', 'retrievedAt': '2026-12-21', 'articleCount': 89}],
+    '/legislation/kmk-634' => _law,
     '/me/charges' => [{'unitId': 'u1', 'charges': _charges, 'openMinorUnits': 232050, 'overdueMinorUnits': 82050, 'creditMinorUnits': 0}],
     '/announcements' => [
       {'id': 'a1', 'title': 'Su kesintisi', 'content': 'Perşembe 10:00-14:00 arası depo temizliği nedeniyle su kesilecek.', 'isPinned': true, 'createdAtUtc': _now},

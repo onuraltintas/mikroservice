@@ -226,6 +226,7 @@ app.MapProfileAndRoleEndpoints();
 app.MapPhase6Endpoints();
 app.MapFileEndpoints();
 app.MapGeneralMeetingEndpoints();
+app.MapLegislationEndpoints();
 
 app.Run();
 

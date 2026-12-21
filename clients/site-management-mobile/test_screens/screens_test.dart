@@ -99,6 +99,9 @@ void main() {
     ('33-mesaj', [Role.manager], '/mesaj'),
     ('34-hesap', [Role.manager], '/hesap'),
     ('35-raporlar', [Role.manager], '/raporlar'),
+    ('36-mevzuat', [Role.tenant], '/mevzuat'),
+    ('37-mevzuat-arama', [Role.tenant], '/mevzuat?madde=vekalet'),
+    ('38-mevzuat-madde', [Role.manager], '/mevzuat?madde=31'),
   ];
   // Large text (phone setting 140 %): nothing may overflow or be cut.
   for (final (name, roles, path) in const <(String, List<int>, String)>[('20-buyuk-yazi-sakin', [Role.tenant], '/'), ('21-buyuk-yazi-borclular', [Role.manager], '/borclular'),

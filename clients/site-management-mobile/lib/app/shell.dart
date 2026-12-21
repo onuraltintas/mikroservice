@@ -84,6 +84,8 @@ List<(String, List<MoreItem>)> moreFor(SessionState s) {
     ])),
     ('Genel', keep([
       const MoreItem('Duyurular', Icons.campaign_rounded, '/duyurular'),
+      // 21.12.2026: the condominium law, readable and searchable.
+      const MoreItem('Mevzuat', Icons.menu_book_rounded, '/mevzuat', hint: 'Kat Mülkiyeti Kanunu, aranabilir'),
       const MoreItem('Bildirimler', Icons.notifications_rounded, '/bildirimler'),
       const MoreItem('Hesabım', Icons.person_rounded, '/hesap'),
     ])),
@@ -96,7 +98,7 @@ List<(String, List<MoreItem>)> moreFor(SessionState s) {
 
 /// The routes that exist; a "Daha fazla" item whose screen comes in a later phase is hidden until then.
 const builtRoutes = {'/', '/odemeler', '/talepler', '/havaleler', '/tahsilat', '/bildirimler', '/hesap', '/duyurular', '/raporlar', '/mesaj', '/daha-fazla',
-  '/borclular', '/giderler', '/odenecekler', '/borclandirma', '/daireler', '/uyeler', '/ayarlar', '/ziyaretciler', '/kargolar', '/rezervasyonlar', '/bakim', '/genel-kurul'};
+  '/borclular', '/giderler', '/odenecekler', '/borclandirma', '/daireler', '/uyeler', '/ayarlar', '/ziyaretciler', '/kargolar', '/rezervasyonlar', '/bakim', '/genel-kurul', '/mevzuat'};
 
 List<NavTab> visibleTabs(SessionState s) => tabsFor(s).where((t) => builtRoutes.contains(t.path)).toList();
 
