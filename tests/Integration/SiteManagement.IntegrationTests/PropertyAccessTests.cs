@@ -166,6 +166,7 @@ public sealed class PropertyAccessTests(SiteManagementHost host)
         ["POST /accounts"] = M,
         ["PUT /accounts/{accountId:guid}"] = M,
         ["GET /payment-info"] = Any,
+        ["GET /units/{unitId:guid}/payment-info"] = M,
         ["POST /payment-notices"] = Any,
         ["POST /payment-notices/{noticeId:guid}/receipt"] = Any,
         ["GET /payment-notices"] = Any,

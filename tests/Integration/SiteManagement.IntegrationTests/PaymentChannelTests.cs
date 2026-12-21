@@ -82,6 +82,23 @@ public sealed class PaymentChannelTests(SiteManagementHost host)
         Assert.Contains("Account.Iban", await bad.Content.ReadAsStringAsync());
     }
 
+    // 21.12.2026: the manager shares a flat's bank details from the mobile flat screen.
+    [Fact]
+    public async Task A_manager_reads_a_flats_bank_details_with_the_same_reference_the_resident_sees()
+    {
+        var site = await NewSiteAsync();
+        var forManager = await Json(await site.Manager.GetAsync(site.Url($"/units/{site.Units[0]}/payment-info")));
+        Assert.Equal(2, forManager.GetProperty("accounts").GetArrayLength());
+        var unit = forManager.GetProperty("units").EnumerateArray().Single();
+        Assert.Equal(site.Units[0], unit.GetProperty("unitId").GetGuid());
+        var reference = unit.GetProperty("paymentReference").GetString();
+        Assert.Matches("^OST-[A-HJ-NP-Z2-9]{6}$", reference);
+        var forTenant = await Json(await site.Tenant.GetAsync(site.Url("/payment-info")));
+        Assert.Equal(reference, forTenant.GetProperty("units")[0].GetProperty("paymentReference").GetString());
+        Assert.Equal(HttpStatusCode.NotFound, (await site.Manager.GetAsync(site.Url($"/units/{Guid.NewGuid()}/payment-info"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await site.Tenant.GetAsync(site.Url($"/units/{site.Units[0]}/payment-info"))).StatusCode);
+    }
+
     [Fact]
     public async Task A_tenant_sends_a_transfer_notice_with_a_receipt_and_the_managers_approval_pays_the_charge()
     {
