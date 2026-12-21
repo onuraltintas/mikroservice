@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:site_management_mobile/app/router.dart';
 import 'package:site_management_mobile/app/shell.dart';
+import 'package:site_management_mobile/core/format.dart';
 import 'package:site_management_mobile/core/session.dart';
 import 'package:site_management_mobile/features/manage/admin_screens.dart';
 
@@ -15,6 +16,10 @@ void main() {
   test('a new charge is described by its type and month', () {
     expect(chargeDescription('Aidat', '2026-11'), 'Aidat Kasım 2026');
     expect(chargeDescription('Isınma', '2027-01'), 'Isınma Ocak 2027');
+    // 21.12.2026: the publish result tells the manager what the advances covered.
+    expect(creditAppliedNote({'creditAppliedMinorUnits': 0, 'creditAppliedUnitCount': 0}), '');
+    expect(creditAppliedNote(null), '');
+    expect(creditAppliedNote({'creditAppliedMinorUnits': 420000, 'creditAppliedUnitCount': 3}), ' 3 dairede toplam ${money(420000)} avans düşüldü.');
   });
   test('the request names the blocks only when some are chosen, and the due date as a date', () {
     final all = chargeRequest(typeId: 't', method: 2, amount: 100000, period: '2026-11', due: DateTime(2026, 11, 5), description: 'Aidat Kasım 2026',

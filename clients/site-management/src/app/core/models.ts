@@ -72,7 +72,7 @@ export interface Charge {
   debtorName: string; chargeTypeId: string; chargeTypeName: string; chargeTypeColor: string; period: string; description: string;
   amountMinorUnits: number; paidMinorUnits: number; remainingMinorUnits: number; dueDate: string; status: ChargeStatus; isLateFee: boolean;
 }
-export interface ChargeBatch { id: string; kind: ChargeBatchKind; status: ChargeBatchStatus; chargeTypeId: string; period: string; description: string; totalMinorUnits: number; lineCount: number; dueDate: string; createdAtUtc: string; publishedAtUtc?: string | null; }
+export interface ChargeBatch { id: string; kind: ChargeBatchKind; status: ChargeBatchStatus; chargeTypeId: string; period: string; description: string; totalMinorUnits: number; lineCount: number; dueDate: string; createdAtUtc: string; publishedAtUtc?: string | null; creditAppliedMinorUnits?: number; creditAppliedUnitCount?: number; }
 export interface ChargeScopeInput { blockIds?: string[] | null; unitIds?: string[] | null; unitTypes?: UnitType[] | null; includeVacant: boolean; excludedUnitIds?: string[] | null; }
 export interface ChargeRequest { chargeTypeId: string; method: DistributionMethod; amountMinorUnits: number; period: string; dueDate: string; description: string; scope?: ChargeScopeInput | null; customAmounts?: { unitId: string; amountMinorUnits: number; note?: string | null }[] | null; publish: boolean; }
 export interface ChargePreviewLine { unitId: string; blockName: string; unitNumber: string; occupancyId?: string | null; debtorRole?: OccupancyRole | null; debtorName: string; amountMinorUnits: number; note?: string | null; }

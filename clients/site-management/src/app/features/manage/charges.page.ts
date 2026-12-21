@@ -8,6 +8,11 @@ import {
   DISTRIBUTION_LABEL, RecurringPlan, Structure, AmountFileResult
 } from '../../core/models';
 import { daysUntil, money, parseMoney, period, thisPeriod, todayIso } from '../../core/format';
+
+/** 21.12.2026: what the advances covered when a batch was published. */
+export function creditNote(b: { creditAppliedMinorUnits?: number; creditAppliedUnitCount?: number }): string {
+  return b.creditAppliedMinorUnits ? ` ${b.creditAppliedUnitCount ?? 0} dairede toplam ${money(b.creditAppliedMinorUnits)} avans düşüldü.` : '';
+}
 import { SessionService, errorText } from '../../core/session.service';
 import { ToastService } from '../../core/toast.service';
 import { ConfirmService } from '../../ui/confirm.service';
@@ -460,7 +465,7 @@ export class ChargesPage {
     const r = this.build(publish); if (!r) return;
     this.busy.set(true);
     this.api.createCharges(r).subscribe({
-      next: b => { this.busy.set(false); this.wizard.set(false); this.toast.success(publish ? `${b.lineCount} daire borçlandırıldı; borçlulara bildirim gidiyor.` : 'Taslak kaydedildi.'); this.tab.set(publish ? 'borclar' : 'partiler'); this.loadAll(); },
+      next: b => { this.busy.set(false); this.wizard.set(false); this.toast.success(publish ? `${b.lineCount} daire borçlandırıldı; borçlulara bildirim gidiyor.${creditNote(b)}` : 'Taslak kaydedildi.'); this.tab.set(publish ? 'borclar' : 'partiler'); this.loadAll(); },
       error: e => { this.busy.set(false); this.toast.error(errorText(e)); }
     });
   }
@@ -469,7 +474,7 @@ export class ChargesPage {
   async publish(b: ChargeBatch): Promise<void> {
     const ok = await this.confirm.ask({ title: 'Borçlandırma yayınlansın mı?', text: `${b.lineCount} daireye toplam ${money(b.totalMinorUnits)} borç yazılacak ve bildirim gidecek.`, confirmText: 'Yayınla' });
     if (!ok.ok) return;
-    this.api.publishBatch(b.id).subscribe({ next: () => { this.toast.success('Yayınlandı.'); this.loadAll(); }, error: e => this.toast.error(errorText(e)) });
+    this.api.publishBatch(b.id).subscribe({ next: x => { this.toast.success(`Yayınlandı.${creditNote(x)}`); this.loadAll(); }, error: e => this.toast.error(errorText(e)) });
   }
 
   async cancelBatch(b: ChargeBatch): Promise<void> {

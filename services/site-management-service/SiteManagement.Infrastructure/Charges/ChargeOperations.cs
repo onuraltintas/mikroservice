@@ -226,7 +226,7 @@ public sealed partial class ChargeOperations(SiteManagementDbContext db, TimePro
         await db.SaveChangesAsync(ct);
 
         if (req.Publish)
-            await PublishAsync(propertyId, batch.Id, actor, ct);
+            return await PublishAsync(propertyId, batch.Id, actor, ct);
         return ToDto(batch);
     }
 
@@ -255,14 +255,19 @@ public sealed partial class ChargeOperations(SiteManagementDbContext db, TimePro
 
         batch.Status = ChargeBatchStatus.Published;
         batch.PublishedAtUtc = Now;
-        db.NotificationOutbox.Add(new NotificationOutboxItem { Id = Guid.NewGuid(), PropertyId = propertyId, Kind = NotificationEventKind.ChargesPublished, RefId = batch.Id, CreatedAtUtc = Now });
         Audit(propertyId, actor, "ChargeBatchPublished", nameof(ChargeBatch), batch.Id.ToString(), new { batch.TotalMinorUnits, batch.LineCount });
         await db.SaveChangesAsync(ct);
 
         // An advance payment (credit) of a unit closes the new charges at once (a refund charge picks its payments itself).
         foreach (var unitId in applyCredit ? charges.Select(c => c.UnitId).Distinct() : [])
             await ApplyCreditAsync(propertyId, unitId, actor, ct);
-        return ToDto(batch);
+
+        // 21.12.2026: queued after the advance is applied, so the message can say what it covered.
+        db.NotificationOutbox.Add(new NotificationOutboxItem { Id = Guid.NewGuid(), PropertyId = propertyId, Kind = NotificationEventKind.ChargesPublished, RefId = batch.Id, CreatedAtUtc = Now });
+        await db.SaveChangesAsync(ct);
+        var covered = await db.Charges.AsNoTracking().Where(c => c.BatchId == batchId && c.PaidMinorUnits > 0)
+            .Select(c => new { c.UnitId, c.PaidMinorUnits }).ToListAsync(ct);
+        return ToDto(batch) with { CreditAppliedMinorUnits = covered.Sum(c => c.PaidMinorUnits), CreditAppliedUnitCount = covered.Select(c => c.UnitId).Distinct().Count() };
     }
 
     public async Task<ChargeBatchDto> CancelBatchAsync(Guid propertyId, Guid batchId, string reason, Guid actor, CancellationToken ct)
