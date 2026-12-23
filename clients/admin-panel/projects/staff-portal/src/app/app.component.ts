@@ -52,6 +52,11 @@ export class AppComponent implements AfterViewInit {
   @HostListener('document:keydown.escape') closeTeacherMenuOnEscape(): void { if (this.menuOpen()) this.closeTeacherMenu(); }
   async chooseProductFromMenu(product: StaffProduct): Promise<void> { this.closeTeacherMenu(); await this.switchProduct(product); }
   readonly sections = inject(StaffSectionMenuService);
+  /** User decision 23.12.2026: the welcome card is on the workspace's first section only; the others start with their content. */
+  get showsWelcome(): boolean {
+    const section = this.staffLocation?.place()?.section;
+    return !this.hasPhoneMenu || !section || section === (this.isTeacherWorkspaceSelected ? 'tracking' : 'overview');
+  }
   async chooseSectionFromMenu(section: string): Promise<void> {
     if (this.menuOpen()) this.closeTeacherMenu();
     const menu = this.sections.menu(), before = menu?.active();

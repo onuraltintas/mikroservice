@@ -62,7 +62,8 @@
         </div>
       </header>
 
-      <div class="content-wrap" [class.coaching-content]="isTeacherWorkspaceSelected">
+      <div class="content-wrap" [class.coaching-content]="isTeacherWorkspaceSelected" [class.section-page]="!showsWelcome">
+        @if (showsWelcome) {
         <section class="welcome-block">
           <p class="eyebrow">{{ activeWorkspaceRole === 'institution' ? 'Kurum yönetimi' : 'Öğretmen çalışma alanı' }}</p>
           <h1>{{ isTeacherWorkspaceSelected ? 'Birlikte, adım adım ilerleyelim.' : activeWorkspaceRole === 'institution' ? 'Kurumunuz için tek çalışma alanı.' : 'Öğrencileriniz için tek çalışma alanı.' }}</h1>
@@ -71,6 +72,7 @@
             Diğer ürünler ayrı yetkiyle açılır. }
           </p>
         </section>
+        } @else { <h1 class="ds-visually-hidden">{{ currentProductLabel }}, {{ sections.activeLabel() ?? 'bölüm' }}</h1> }
 
         @if (canSwitchWorkspaceRole) {
           <div class="workspace-role-switch" role="group" [attr.aria-label]="currentProductLabel + ' çalışma alanı rolü'">
