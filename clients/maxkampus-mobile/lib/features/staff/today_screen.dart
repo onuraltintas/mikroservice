@@ -70,7 +70,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
             if (data.waiting.isNotEmpty) ...[
               Padding(padding: const EdgeInsets.fromLTRB(4, 16, 4, 8), child: Semantics(header: true,
                   child: Text('Önceki günlerden yoklama bekleyenler', style: Theme.of(context).textTheme.titleMedium))),
-              for (final w in data.waiting) _Card(title: w.courseName, subtitle: [?w.groupName, istanbulDateTime(w.startsAt)].join(' · '),
+              for (final w in data.waiting) StaffCard(title: w.courseName, subtitle: [?w.groupName, istanbulDateTime(w.startsAt)].join(' · '),
                   onTap: () => _open(w.id, w.startsAt)),
             ],
           ]))),
@@ -87,7 +87,7 @@ class _LessonCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final step = lesson.step(DateTime.now().toUtc());
     final time = lessonTime(lesson.startsAt, lesson.endsAt).split(', ').last;
-    return _Card(title: '$time  ${lesson.courseName}',
+    return StaffCard(title: '$time  ${lesson.courseName}',
         subtitle: [?lesson.groupName, ?lesson.roomName, '${lesson.students.length} öğrenci'].join(' · '),
         note: stepText(step), urgent: step == LessonStep.needsAttendance || step == LessonStep.needsCompletion || step == LessonStep.running, onTap: onTap);
   }
@@ -102,8 +102,9 @@ String? stepText(LessonStep step) => switch (step) {
       LessonStep.cancelled => 'İptal edildi',
     };
 
-class _Card extends StatelessWidget {
-  const _Card({required this.title, required this.subtitle, required this.onTap, this.note, this.urgent = false});
+/// One row of a staff list: a title, details and what is waiting.
+class StaffCard extends StatelessWidget {
+  const StaffCard({super.key, required this.title, required this.subtitle, required this.onTap, this.note, this.urgent = false});
   final String title, subtitle;
   final String? note;
   final bool urgent;

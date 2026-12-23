@@ -11,6 +11,8 @@ import 'package:maxkampus_mobile/core/view.dart';
 import 'package:maxkampus_mobile/features/guardian/guardian_api.dart';
 import 'package:maxkampus_mobile/core/session.dart';
 import 'package:maxkampus_mobile/features/preferences/preferences_screen.dart';
+import 'package:maxkampus_mobile/features/staff/homework_api.dart';
+import 'package:maxkampus_mobile/features/staff/homework_screen.dart';
 import 'package:maxkampus_mobile/features/staff/lesson_api.dart';
 import 'package:maxkampus_mobile/main.dart';
 
@@ -20,7 +22,7 @@ const _role = 'http://schemas.microsoft.com/ws/2008/06/identity/claims/role';
 const _teacher = {'id': 'w-1', 'name': 'Işık Kurs', 'type': 'Institution', 'role': 'Teacher', 'isReadOnly': false};
 const _owner = {'id': 'w-2', 'name': 'Umut Akademi', 'type': 'Institution', 'role': 'Owner', 'isReadOnly': true};
 
-Future<FakeAdapter> _open(WidgetTester tester, {Object role = 'CourseTeacher', Object? workspaces = const [_teacher], bool offline = false, List<Object>? lessons, List<Object> waiting = const [],
+Future<FakeAdapter> _open(WidgetTester tester, {Object role = 'CourseTeacher', Object? workspaces = const [_teacher], bool offline = false, List<Object>? lessons, List<Object> waiting = const [], List<Object> homework = const [], List<Object> groups = const [_group],
     Size size = const Size(412, 915), double textScale = 1}) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -41,6 +43,10 @@ Future<FakeAdapter> _open(WidgetTester tester, {Object role = 'CourseTeacher', O
   server
     ..respondJson('${LessonApi.base('w-1')}/lessons', lessons ?? <dynamic>[])
     ..respondJson('${LessonApi.base('w-1')}/overview', {'lessonsWaitingForAttendance': waiting});
+  server
+    ..respondJson(_homework, homework)
+    ..respondJson('${LessonApi.base('w-1')}/groups', groups)
+    ..respondJson('$_homework/h-1/completions', [_student(), _student(id: 's-2', name: 'Ece Su')]);
   offline ? server.failConnection(StaffController.path) : server.respondJson(StaffController.path, workspaces);
   await cookies.saveFromResponse(Uri.parse('$baseUrl${Api.refreshPath}'), [Cookie(Api.refreshCookie, 'r-1')..path = Api.authBase]);
   await tester.pumpWidget(ProviderScope(overrides: [
@@ -48,6 +54,20 @@ Future<FakeAdapter> _open(WidgetTester tester, {Object role = 'CourseTeacher', O
   ], child: const MaxkampusApp()));
   await tester.pumpAndSettle();
   return server;
+}
+
+final _homework = '${LessonApi.base('w-1')}/assignments';
+const _group = {'id': 'g-1', 'name': '8-A', 'courseId': 'c-1', 'courseName': 'Matematik', 'archivedAt': null, 'studentCount': 2};
+Map<String, dynamic> _work({String id = 'h-1', String title = 'Kesirler', int days = 1}) => {'id': id, 'title': title, 'instructions': 'Sayfa 40', 'courseName': 'Matematik',
+  'groupId': 'g-1', 'studentId': null, 'dueAt': dueMoment(dayOf(DateTime.now().toUtc()).add(Duration(days: days))).toIso8601String(), 'recipientCount': 2};
+Map<String, dynamic> _student({String id = 's-1', String name = 'Ali Can', String mark = 'NotMarked', String? note, num? score, String? feedback}) =>
+    {'studentId': id, 'studentName': name, 'completion': mark, 'note': note, 'score': score, 'feedback': feedback};
+
+Future<void> _openHomework(WidgetTester tester) async {
+  await tester.tap(_tab('Ödevler'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Kesirler'));
+  await tester.pumpAndSettle();
 }
 
 /// A lesson that began [start] from now; [marks] are the students' saved attendance.
@@ -252,6 +272,130 @@ void main() {
     expect(tester.takeException(), isNull);
     await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
     await expectLater(tester, meetsGuideline(textContrastGuideline));
+    handle.dispose();
+  });
+
+  testWidgets('homework is listed by its last day, newest of the past first, over every page', (tester) async {
+    final server = await _open(tester);
+    final many = [for (var i = 0; i < 200; i++) _work(id: 'old-$i', title: 'Eski $i', days: i - 300)];
+    server.on(_homework, (o) => FakeAdapter.jsonResponse(o.queryParameters['skip'] == 0 ? many : [_work(title: 'Dünkü', id: 'h-2', days: -1), _work()]));
+    await tester.tap(_tab('Ödevler'));
+    await tester.pumpAndSettle();
+    expect(find.text('Kesirler'), findsOneWidget);
+    expect(find.text('Matematik · 8-A · 2 öğrenci'), findsWidgets);
+    expect(find.text('Son gün: Yarın'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('Kesirler')).dy, lessThan(tester.getTopLeft(find.text('Dünkü')).dy));
+    expect(tester.getTopLeft(find.text('Dünkü')).dy, lessThan(tester.getTopLeft(find.text('Eski 199')).dy));
+  });
+
+  testWidgets('homework is marked for the class in one request and keeps the notes', (tester) async {
+    final server = await _open(tester, homework: [_work()]);
+    server.respondJson('$_homework/h-1/completions', [_student(mark: 'Done', note: 'Düzenli'), _student(id: 's-2', name: 'Ece Su')]);
+    await _openHomework(tester);
+    await tester.tap(find.text('Kalanların hepsi yaptı'));
+    await tester.pump();
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Eksik yaptı').first);
+    await tester.pump();
+    expect(find.text('Yaptı 1 · Eksik yaptı 1'), findsOneWidget);
+    server.failConnection('$_homework/h-1/completions', once: true);
+    await tester.tap(find.text('İşaretleri kaydet'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Kaydedilmedi.'), findsOneWidget);
+    server.respondJson('$_homework/h-1/completions', [_student(mark: 'Partial', note: 'Düzenli'), _student(id: 's-2', name: 'Ece Su', mark: 'Done')]);
+    await tester.tap(find.text('İşaretleri kaydet'));
+    await tester.pumpAndSettle();
+    expect(find.text('İşaretler kaydedildi.'), findsOneWidget);
+    final sent = server.requests.lastWhere((r) => r.method == 'PUT').data as Map;
+    expect(sent['items'], unorderedEquals([{'studentId': 's-1', 'completion': 2, 'note': 'Düzenli'}, {'studentId': 's-2', 'completion': 1, 'note': null}]));
+  });
+
+  testWidgets('a note and a score with a comma are saved, and a retry sends only what is left', (tester) async {
+    final server = await _open(tester, homework: [_work()]);
+    const grade = '/submissions/s-1/grade';
+    await _openHomework(tester);
+    await tester.tap(find.text('Not ve puan').first);
+    await tester.pumpAndSettle();
+    Finder field(String label) => find.widgetWithText(TextField, label);
+    Future<void> save() async {
+      await tester.ensureVisible(find.text('Kaydet'));
+      await tester.tap(find.text('Kaydet'));
+      await tester.pumpAndSettle();
+    }
+    await tester.enterText(field('Not'), '3. soru boş');
+    await save();
+    expect(find.textContaining('önce ödevin durumunu seçin'), findsOneWidget);
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Eksik yaptı'));
+    await tester.enterText(field('Puan (0–100)'), '100,5');
+    await save();
+    expect(find.textContaining('0 ile 100 arasında'), findsOneWidget);
+    await tester.enterText(field('Puan (0–100)'), '72,5');
+    server.failConnection('$_homework/h-1$grade', once: true);
+    await save();
+    expect(find.textContaining('Kaydedilmedi.'), findsOneWidget);
+    server
+      ..respondJson('$_homework/h-1$grade', {})
+      ..respondJson('$_homework/h-1/completions', [_student(mark: 'Partial', note: '3. soru boş', score: 72.5)]);
+    await save();
+    final puts = server.requests.where((r) => r.method == 'PUT').toList();
+    expect(puts.where((r) => r.path.endsWith('/completions')), hasLength(1));
+    expect(puts.last.data, {'score': 72.5, 'feedback': null});
+    expect(find.text('Puan 72,5 · Not: 3. soru boş'), findsOneWidget);
+  });
+
+  testWidgets('new homework goes to a group; sending again keeps its id', (tester) async {
+    final server = await _open(tester, groups: [_group, {..._group, 'id': 'g-2', 'name': 'Boş grup', 'studentCount': 0}, {..._group, 'id': 'g-3', 'name': 'Eski grup', 'archivedAt': '2026-01-01T00:00:00Z'}]);
+    await tester.tap(_tab('Ödevler'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ödev ver'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ChoiceChip), findsOneWidget);
+    await tester.enterText(find.byType(TextField).first, ' Üslü sayılar ');
+    await tester.tap(find.text('Ödevi ver'));
+    await tester.pumpAndSettle();
+    expect(find.text('Son günü seçin.'), findsOneWidget);
+    await tester.tap(find.text('Son günü seç'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tamam'));
+    await tester.pumpAndSettle();
+    server.failConnection(_homework, once: true);
+    await tester.tap(find.text('Ödevi ver'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Ödev verilmedi.'), findsOneWidget);
+    await tester.tap(find.text('Ödevi ver'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ödev verildi.'), findsOneWidget);
+    final sent = [for (final r in server.requests) if (r.method == 'POST' && r.path == _homework) r.data as Map];
+    expect(sent, hasLength(2));
+    expect(sent.first['id'], sent.last['id']);
+    expect(sent.last, containsPair('title', 'Üslü sayılar'));
+    expect(sent.last, containsPair('groupId', 'g-1'));
+    expect(sent.last['dueAt'], dueMoment(firstDueDay()).toIso8601String());
+  });
+
+  test('scores and last days', () {
+    expect(parseScore('72,50'), 72.5);
+    expect(parseScore('100'), 100);
+    for (final bad in ['100,01', '7,555', '-1', 'a', '1e2', '']) { expect(parseScore(bad), isNull, reason: bad); }
+    expect(firstDueDay(DateTime.utc(2026, 12, 23, 14, 59)), DateTime.utc(2026, 12, 23));
+    expect(firstDueDay(DateTime.utc(2026, 12, 23, 15)), DateTime.utc(2026, 12, 24));
+  });
+
+  testWidgets('the homework pages fit a small phone with large text and meet the guidelines', (tester) async {
+    await _open(tester, homework: [_work()], size: const Size(360, 640), textScale: 2);
+    final handle = tester.ensureSemantics();
+    Future<void> check() async {
+      expect(tester.takeException(), isNull);
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
+    }
+    await _openHomework(tester);
+    await check();
+    await tester.ensureVisible(find.text('Not ve puan').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Not ve puan').first);
+    await tester.pumpAndSettle();
+    expect(find.byType(EvaluationScreen), findsOneWidget);
+    await check();
     handle.dispose();
   });
 }

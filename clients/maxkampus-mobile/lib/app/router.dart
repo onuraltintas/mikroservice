@@ -17,6 +17,8 @@ import '../features/messages/messages_screen.dart';
 import '../features/messages/thread_screen.dart';
 import '../features/notices/notices_screen.dart';
 import '../features/preferences/preferences_screen.dart';
+import '../features/staff/homework_list_screen.dart';
+import '../features/staff/homework_screen.dart';
 import '../features/staff/lesson_screen.dart';
 import '../features/staff/today_screen.dart';
 import '../features/staff/workspace_screens.dart';
@@ -25,6 +27,7 @@ import 'shell.dart';
 
 const _guestPaths = {'/giris', '/sifremi-unuttum'};
 const _guardianSubPaths = ['/cocuklar/', '/mesajlar/'];
+const _staffSubPaths = ['/ders/', '/odev/'];
 
 Widget _tabScreen(NavTab tab) => switch (tab.path) {
       '/cocuklar' => const ChildrenScreen(),
@@ -32,7 +35,8 @@ Widget _tabScreen(NavTab tab) => switch (tab.path) {
       '/duyurular' => const AnnouncementsScreen(),
       '/ben' => const MeScreen(),
       '/bugun' => const TodayScreen(),
-      '/odevler' || '/ozet' || '/odemeler' || '/giderler' => ComingScreen(icon: tab.icon, title: tab.label),
+      '/odevler' => const HomeworkListScreen(),
+      '/ozet' || '/odemeler' || '/giderler' => ComingScreen(icon: tab.icon, title: tab.label),
       _ => throw ArgumentError(tab.path),
     };
 
@@ -53,7 +57,7 @@ String? redirectFor(SessionState session, ViewState view, String path, {bool upd
       final tabs = tabsOf(view.view);
       if (tabs.any((t) => t.path == path) || path == '/bildirim-tercihleri' || path == '/bildirimler') return null;
       if (view.isGuardian && _guardianSubPaths.any(path.startsWith)) return null;
-      if (!view.isGuardian && path.startsWith('/ders/')) return null;
+      if (!view.isGuardian && _staffSubPaths.any(path.startsWith)) return null;
       return tabs.first.path;
   }
 }
@@ -86,6 +90,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         GoRoute(path: '/mesajlar/:id', builder: (_, state) => ThreadScreen(id: state.pathParameters['id']!)),
         GoRoute(path: '/ders/:id', builder: (_, state) => LessonScreen(id: state.pathParameters['id']!,
             day: DateTime.tryParse('${state.uri.queryParameters['gun']}T00:00:00Z') ?? today())),
+        GoRoute(path: '/odev/:id', builder: (_, state) => HomeworkScreen(id: state.pathParameters['id']!)),
         GoRoute(path: '/bildirimler', builder: (_, _) => const NoticesScreen()),
         GoRoute(path: '/bildirim-tercihleri', builder: (_, _) => const PreferencesScreen()),
         ShellRoute(builder: (_, state, child) => AppShell(path: state.uri.path, child: child), routes: [
