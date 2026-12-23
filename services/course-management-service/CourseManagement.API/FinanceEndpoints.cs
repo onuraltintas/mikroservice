@@ -205,7 +205,8 @@ public static class FinanceEndpoints
             ClaimsPrincipal user, CourseManagementDbContext db, CancellationToken ct) =>
         {
             if (!await IsOwner(db, workspaceId, UserId(user), ct)) return Results.NotFound();
-            var today = DateOnly.FromDateTime(DateTime.UtcNow);
+            // 23.12.2026: Turkish days, so the summary adds up with the collections report and the payment list.
+            var today = CourseEmailCollector.TurkeyDate(DateTimeOffset.UtcNow);
             var start = from ?? new DateOnly(today.Year, today.Month, 1);
             var end = to ?? today;
             if (end < start) return Results.BadRequest(new { code = "Finance.InvalidDateRange" });
@@ -214,8 +215,8 @@ public static class FinanceEndpoints
                 .SumAsync(item => (decimal?)item.Amount, ct) ?? 0m;
             var totalPayments = await db.Payments.AsNoTracking().Where(item => item.WorkspaceId == workspaceId)
                 .SumAsync(item => (decimal?)item.Amount, ct) ?? 0m;
-            var paymentStart = new DateTimeOffset(start.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
-            var paymentEnd = new DateTimeOffset(end.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
+            var paymentStart = FinanceListEndpoints.Start(start);
+            var paymentEnd = FinanceListEndpoints.Start(end.AddDays(1));
             var periodCollections = await db.Payments.AsNoTracking().Where(item => item.WorkspaceId == workspaceId
                 && item.ReceivedAt >= paymentStart && item.ReceivedAt < paymentEnd).GroupBy(item => item.Method)
                 .Select(group => new { Method = group.Key, Amount = group.Sum(item => item.Amount) }).ToListAsync(ct);

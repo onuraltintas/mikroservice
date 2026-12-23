@@ -10,6 +10,9 @@ namespace CourseManagement.API;
 /// </summary>
 public static class FinanceListEndpoints
 {
+    /// <summary>The longest period of one collections report: three years.</summary>
+    public const int MaxReportDays = 1096;
+
     public static void MapFinanceListEndpoints(this RouteGroupBuilder api)
     {
         api.MapGet("/workspaces/{workspaceId:guid}/finance/installments", async (Guid workspaceId, string? status, Guid? courseId,
@@ -92,9 +95,51 @@ public static class FinanceListEndpoints
                     method = item.Method.ToString(), item.Note, item.IsReversal, item.Reversed })
             });
         }).WithMetadata(new ReadOnlyWorkspaceOperationMetadata());
+
+        // The detailed collections report of a period (23.12.2026): totals by month, method and course, and every payment.
+        // Payment notes are left out, as in the other reports.
+        api.MapGet("/workspaces/{workspaceId:guid}/finance/collections", async (Guid workspaceId, DateOnly? from, DateOnly? to,
+            ClaimsPrincipal user, CourseManagementDbContext db, CancellationToken ct) =>
+        {
+            if (!await IsOwner(db, workspaceId, user, ct)) return Results.NotFound();
+            var today = CourseEmailCollector.TurkeyDate(DateTimeOffset.UtcNow);
+            var first = from ?? new DateOnly(today.Year, today.Month, 1);
+            var last = to ?? today;
+            if (last < first || last == DateOnly.MaxValue || first.Year < 2000) return Results.BadRequest(new { code = "Finance.InvalidDateRange" });
+            if (last.DayNumber - first.DayNumber >= MaxReportDays) return Results.BadRequest(new { code = "Finance.RangeTooLong" });
+            var start = Start(first);
+            var end = Start(last.AddDays(1));
+
+            var inPeriod = db.Payments.AsNoTracking().Where(item => item.WorkspaceId == workspaceId
+                && item.ReceivedAt >= start && item.ReceivedAt < end);
+            var payments = await (from payment in inPeriod
+                join student in db.Students.AsNoTracking() on payment.StudentId equals student.Id
+                orderby payment.ReceivedAt, payment.Id
+                select new { payment.Id, payment.StudentId, StudentName = student.DisplayName, payment.ReceivedAt, payment.Method,
+                    payment.Amount, IsReversal = payment.ReversalOfPaymentId != null }).ToListAsync(ct);
+            var shares = await (from allocation in db.PaymentAllocations.AsNoTracking()
+                join payment in inPeriod on allocation.PaymentId equals payment.Id
+                join installment in db.Installments.AsNoTracking() on allocation.InstallmentId equals installment.Id
+                join agreement in db.FeeAgreements.AsNoTracking() on installment.FeeAgreementId equals agreement.Id
+                join course in db.Courses.AsNoTracking() on agreement.CourseId equals course.Id
+                where allocation.WorkspaceId == workspaceId
+                select new CollectionShare(allocation.PaymentId, course.Id, course.Name, allocation.Amount)).ToListAsync(ct);
+            var breakdown = CollectionReport.Build(
+                payments.Select(item => new CollectionPayment(item.Id, item.ReceivedAt, item.Method, item.Amount)).ToArray(), shares);
+            var courses = shares.ToLookup(item => item.PaymentId, item => item.CourseName);
+            return Results.Ok(new
+            {
+                from = first, to = last, breakdown.Total, breakdown.ByMonth, breakdown.ByMethod, breakdown.ByCourse,
+                payments = payments.Select(item => new
+                {
+                    item.Id, item.StudentId, item.StudentName, item.ReceivedAt, method = item.Method.ToString(), item.Amount, item.IsReversal,
+                    courseNames = courses[item.Id].Distinct().Order(StringComparer.Ordinal).ToArray()
+                })
+            });
+        }).WithMetadata(new ReadOnlyWorkspaceOperationMetadata());
     }
 
-    private static DateTimeOffset Start(DateOnly day)
+    internal static DateTimeOffset Start(DateOnly day)
     {
         var local = day.ToDateTime(TimeOnly.MinValue);
         return new DateTimeOffset(local, CourseManagementTime.Turkey.GetUtcOffset(local)).ToUniversalTime();

@@ -1,5 +1,5 @@
 import type {
-  CourseAssignment, CourseFinanceSummary, CourseFinanceWorkspaceReport, CourseLesson,
+  CourseAssignment, CourseCollectionTotal, CourseCollectionsReport, CourseReceivable, CourseFinanceSummary, CourseFinanceWorkspaceReport, CourseLesson,
   CourseReportCell, CourseReportTable, CourseStudent, CourseStudentAccount
 } from './course-management.service';
 import type { PanelPdfDocument } from './panel/panel-api.service';
@@ -354,6 +354,81 @@ export function buildCourseFinanceWorkspaceReport(report: CourseFinanceWorkspace
       ...installmentRows(report.overdueInstallments, 'Geciken taksit'),
       ...installmentRows(report.upcomingInstallments, 'Yaklaşan taksit'),
       ...packageRows
+    ]
+  };
+}
+
+/** First and last day of a report period; Turkish days (UTC+3). */
+export type CoursePeriodId = 'thisMonth' | 'lastMonth' | 'last3Months' | 'thisYear' | 'lastYear';
+export function courseReportPeriod(id: CoursePeriodId, now = new Date()): { from: string; to: string } {
+  const today = new Date(now.getTime() + 3 * 3_600_000);
+  const year = today.getUTCFullYear(), month = today.getUTCMonth();
+  const day = (y: number, m: number, d: number) => new Date(Date.UTC(y, m, d)).toISOString().slice(0, 10);
+  const end = today.toISOString().slice(0, 10);
+  switch (id) {
+    case 'lastMonth': return { from: day(year, month - 1, 1), to: day(year, month, 0) };
+    case 'last3Months': return { from: day(year, month - 2, 1), to: end };
+    case 'thisYear': return { from: day(year, 0, 1), to: end };
+    case 'lastYear': return { from: day(year - 1, 0, 1), to: day(year - 1, 11, 31) };
+    default: return { from: day(year, month, 1), to: end };
+  }
+}
+
+const monthName = (key: string) => new Intl.DateTimeFormat('tr-TR', { timeZone: 'UTC', month: 'long', year: 'numeric' })
+  .format(new Date(`${key}-01T00:00:00Z`));
+
+/** The detailed collections report as sections; Excel and PDF hold the same rows. */
+function collectionSections(report: CourseCollectionsReport): { heading: string; headers: string[]; rows: CourseReportCell[][] }[] {
+  const totals = (items: CourseCollectionTotal[], label: (item: CourseCollectionTotal) => string) =>
+    items.map(item => [label(item), money(item.collected), money(item.reversed), money(item.net)]);
+  const amounts = ['Tahsilat (TL)', 'Geri alınan (TL)', 'Net (TL)'];
+  return [
+    { heading: 'Aylara göre', headers: ['Ay', ...amounts], rows: totals(report.byMonth, item => monthName(item.key)) },
+    { heading: 'Kurslara göre', headers: ['Kurs', ...amounts], rows: totals(report.byCourse, item => item.key ? item.name : 'Taksite bağlanmamış') },
+    { heading: 'Yönteme göre', headers: ['Yöntem', ...amounts], rows: totals(report.byMethod, item => PAYMENT_METHODS[item.key] ?? item.key) },
+    {
+      heading: 'Ödemeler', headers: ['Tarih', 'Öğrenci', 'Kurs', 'İşlem', 'Yöntem', 'Tutar (TL)'],
+      rows: report.payments.map(item => [trDate(item.receivedAt), item.studentName, item.courseNames.join(', ') || null,
+        item.isReversal ? 'Geri alma' : 'Tahsilat', PAYMENT_METHODS[item.method] ?? item.method, money(item.amount)])
+    }
+  ];
+}
+const collectionsScope = (report: CourseCollectionsReport) => `${trDate(report.from)}–${trDate(report.to)}`;
+
+export function courseCollectionsRows(report: CourseCollectionsReport): string[][] {
+  const rows: CourseReportCell[][] = [
+    ['Tahsilat raporu', collectionsScope(report)], [],
+    ['Tahsilat (TL)', money(report.total.collected)], ['Geri alınan (TL)', money(report.total.reversed)], ['Net tahsilat (TL)', money(report.total.net)]
+  ];
+  for (const section of collectionSections(report))
+    rows.push([], [section.heading], section.headers, ...(section.rows.length ? section.rows : [['Kayıt yok']]));
+  return rows.map(row => row.map(cell => cell === null ? '' : String(cell)));
+}
+
+export function courseCollectionsPdf(report: CourseCollectionsReport): PanelPdfDocument {
+  return {
+    title: 'Tahsilat raporu',
+    scope: `Dönem: ${collectionsScope(report)}. Ödeme notları dosyaya yazılmaz.`,
+    sections: [
+      { summary: [
+        { label: 'Tahsilat', value: pdfMoney(report.total.collected) },
+        { label: 'Geri alınan', value: pdfMoney(report.total.reversed) },
+        { label: 'Net tahsilat', value: pdfMoney(report.total.net) }
+      ] },
+      ...collectionSections(report).map(section => ({ ...section, rows: section.rows.map(row => row.map(cell => cell === null ? '' : String(cell))) }))
+    ]
+  };
+}
+
+export function buildCourseReceivablesReport(items: CourseReceivable[]): CourseReportTable {
+  const total = items.reduce((sum, item) => sum + Math.round(item.remaining * 100), 0) / 100;
+  return {
+    title: 'Açık alacaklar',
+    scope: 'Son günü ne olursa olsun ödenmemiş bütün taksitler.',
+    headers: ['Öğrenci', 'Kurs', 'Açıklama', 'Son gün', 'Gecikme (gün)', 'Tutar (TL)', 'Kalan (TL)'],
+    rows: [
+      ...items.map(item => [item.studentName, item.courseName, item.label, trDate(item.dueOn), item.overdueDays || null, money(item.amount), money(item.remaining)]),
+      ...(items.length ? [['Toplam', null, null, null, null, null, money(total)]] : [])
     ]
   };
 }

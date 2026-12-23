@@ -285,6 +285,7 @@ test('course teacher creates a profile, independent workspace and targeted invit
     let studentPageRequests = 0;
     let lessonPageRequests = 0;
     let assignmentPageRequests = 0;
+    const collectionPeriods = [];
     let financeReportRequests = 0;
     let auditRequests = 0;
     const lessonId = 'cb599577-9f0a-4b73-b796-5e629f42b978';
@@ -420,6 +421,14 @@ test('course teacher creates a profile, independent workspace and targeted invit
       }
       if (path.endsWith('/makeup-credits') && request.method() === 'GET') return reply([makeupCredit]);
       if (path.endsWith('/finance/summary') && request.method() === 'GET') return reply(financeSummary());
+      if (path.endsWith('/finance/collections') && request.method() === 'GET') {
+        collectionPeriods.push(new URL(request.url()).search);
+        const total = { key: 'Cash', name: 'Cash', collected: 750, reversed: 0, net: 750 };
+        return reply({ from: '2026-01-01', to: '2026-01-31', total, byMethod: [total], byMonth: [{ ...total, key: '2026-01' }],
+          byCourse: [{ ...total, key: financeCourseId, name: 'Matematik' }], payments: [{ id: 'collection-1', studentId: financeStudentId,
+            studentName: financeStudent.displayName, receivedAt: '2026-01-10T10:00:00Z', method: 'Cash', amount: 750, isReversal: false,
+            courseNames: ['Matematik'] }] });
+      }
       if (path.endsWith('/finance/report') && request.method() === 'GET') {
         financeReportRequests++;
         return reply({ generatedOn: '2026-10-13', upcomingThrough: '2026-11-12',
@@ -649,6 +658,13 @@ test('course teacher creates a profile, independent workspace and targeted invit
     const summaryCsv = await reportCsv('Tahsilat özeti');
     assert.match(summaryCsv, /^Toplam borç$/m);
     assert.ok(financeReportRequests > 0, 'finance reports load from the owner-only finance API');
+    // 23.12.2026: the collections report covers the chosen days.
+    await page.getByLabel('Başlangıç').fill('2026-01-01');
+    await page.getByLabel('Bitiş').fill('2026-01-31');
+    const collectionsXlsx = await reportCsv('Tahsilat raporu');
+    assert.match(collectionsXlsx, /Kurslara göre/);
+    assert.match(collectionsXlsx, /Ocak 2026/);
+    assert.deepEqual(collectionPeriods, ['?from=2026-01-01&to=2026-01-31']);
 
     // The student's statement moved to the student card (Öğrenciler).
     await page.getByRole('link', { name: 'Öğrenciler' }).click();

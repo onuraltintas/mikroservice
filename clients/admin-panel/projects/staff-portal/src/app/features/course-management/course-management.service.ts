@@ -18,6 +18,10 @@ export {
   courseReportFileName,
   courseReportPdf,
   courseFinanceSummaryPdf,
+  buildCourseReceivablesReport,
+  courseCollectionsPdf,
+  courseCollectionsRows,
+  courseReportPeriod,
   courseStudentStatementPdf,
   courseStudentStatementRows,
   foldTurkishFileName
@@ -119,6 +123,16 @@ export interface CoursePackageMovement {
 export interface CourseFinanceSummary {
   from: string; to: string; totalCharges: number; totalPayments: number; balance: number;
   overdueAmount: number; dueInNext30Days: number; collectionsByMethod: { method: string; amount: number }[];
+}
+export interface CourseCollectionTotal { key: string; name: string; collected: number; reversed: number; net: number; }
+export interface CourseCollectionsReport {
+  from: string; to: string; total: CourseCollectionTotal;
+  byMonth: CourseCollectionTotal[]; byMethod: CourseCollectionTotal[]; byCourse: CourseCollectionTotal[];
+  payments: { id: string; studentId: string; studentName: string; receivedAt: string; method: string; amount: number;
+    isReversal: boolean; courseNames: string[] }[];
+}
+export interface CourseReceivable {
+  studentName: string; courseName: string; label: string; amount: number; remaining: number; dueOn: string; overdueDays: number;
 }
 export interface CourseFinanceWorkspaceReport {
   generatedOn: string; upcomingThrough: string;
@@ -391,8 +405,18 @@ export class CourseManagementService {
     return firstValueFrom(this.http.put<CourseAssignmentSubmission>(
       `${this.base}/workspaces/${workspaceId}/assignments/${assignmentId}/submissions/${studentId}/grade`, { score, feedback }));
   }
-  getFinanceSummary(workspaceId: string) {
-    return firstValueFrom(this.http.get<CourseFinanceSummary>(`${this.base}/workspaces/${workspaceId}/finance/summary`));
+  getFinanceSummary(workspaceId: string, period?: { from: string; to: string }) {
+    return firstValueFrom(this.http.get<CourseFinanceSummary>(`${this.base}/workspaces/${workspaceId}/finance/summary`,
+      { params: { ...period } }));
+  }
+  getCollectionsReport(workspaceId: string, period: { from: string; to: string }) {
+    return firstValueFrom(this.http.get<CourseCollectionsReport>(`${this.base}/workspaces/${workspaceId}/finance/collections`,
+      { params: { ...period } }));
+  }
+  /** Every unpaid installment, whatever its due date. */
+  getReceivablesForReport(workspaceId: string): Promise<CourseReceivable[]> {
+    return collectCourseReportPages(100, async (skip, take) => (await firstValueFrom(this.http.get<{ items: CourseReceivable[] }>(
+      `${this.base}/workspaces/${workspaceId}/finance/installments`, { params: { status: 'open', skip, take } }))).items);
   }
   getFinanceWorkspaceReport(workspaceId: string) {
     return firstValueFrom(this.http.get<CourseFinanceWorkspaceReport>(`${this.base}/workspaces/${workspaceId}/finance/report`));
