@@ -1,5 +1,5 @@
 import type {
-  CourseAssignment, CourseCollectionTotal, CourseCollectionsReport, CourseReceivable, CourseFinanceSummary, CourseFinanceWorkspaceReport, CourseLesson,
+  CourseAssignment, CourseCollectionTotal, CourseCollectionsReport, CourseProfitReport, CourseReceivable, CourseFinanceSummary, CourseFinanceWorkspaceReport, CourseLesson,
   CourseReportCell, CourseReportTable, CourseStudent, CourseStudentAccount
 } from './course-management.service';
 import type { PanelPdfDocument } from './panel/panel-api.service';
@@ -378,7 +378,7 @@ const monthName = (key: string) => new Intl.DateTimeFormat('tr-TR', { timeZone: 
   .format(new Date(`${key}-01T00:00:00Z`));
 
 /** The detailed collections report as sections; Excel and PDF hold the same rows. */
-function collectionSections(report: CourseCollectionsReport): { heading: string; headers: string[]; rows: CourseReportCell[][] }[] {
+function collectionSections(report: CourseCollectionsReport): ReportSection[] {
   const totals = (items: CourseCollectionTotal[], label: (item: CourseCollectionTotal) => string) =>
     items.map(item => [label(item), money(item.collected), money(item.reversed), money(item.net)]);
   const amounts = ['Tahsilat (TL)', 'Geri alınan (TL)', 'Net (TL)'];
@@ -395,14 +395,59 @@ function collectionSections(report: CourseCollectionsReport): { heading: string;
 }
 const collectionsScope = (report: CourseCollectionsReport) => `${trDate(report.from)}–${trDate(report.to)}`;
 
+type ReportSection = { heading: string; headers: string[]; rows: CourseReportCell[][] };
+const cellText = (cell: CourseReportCell) => cell === null ? '' : String(cell);
+function sectionRows(head: CourseReportCell[][], sections: ReportSection[]): string[][] {
+  const rows = [...head];
+  for (const section of sections) rows.push([], [section.heading], section.headers, ...(section.rows.length ? section.rows : [['Kayıt yok']]));
+  return rows.map(row => row.map(cellText));
+}
+
+/** `value` is the number the API takes, `key` the name it returns. */
+export const EXPENSE_CATEGORIES = [
+  { value: 1, key: 'Rent', label: 'Kira' }, { value: 2, key: 'Salary', label: 'Maaş ve öğretmen ödemesi' },
+  { value: 3, key: 'Utilities', label: 'Faturalar' }, { value: 4, key: 'Materials', label: 'Malzeme ve kitap' },
+  { value: 5, key: 'Marketing', label: 'Reklam' }, { value: 6, key: 'Tax', label: 'Vergi ve sigorta' },
+  { value: 7, key: 'Maintenance', label: 'Bakım ve onarım' }, { value: 8, key: 'Other', label: 'Diğer' }
+];
+export const expenseCategoryLabel = (key: string) => EXPENSE_CATEGORIES.find(item => item.key === key)?.label ?? key;
+
+/** Net income (23.12.2026): money collected less money spent in the period. */
+function profitSections(report: CourseProfitReport): ReportSection[] {
+  return [
+    { heading: 'Aylara göre', headers: ['Ay', 'Net tahsilat (TL)', 'Gider (TL)', 'Net kazanç (TL)'],
+      rows: report.byMonth.map(item => [monthName(item.month), money(item.income), money(item.expense), money(item.net)]) },
+    { heading: 'Kategoriye göre gider', headers: ['Kategori', 'Tutar (TL)'], rows: report.byCategory.map(item => [expenseCategoryLabel(item.category), money(item.amount)]) },
+    { heading: 'Giderler', headers: ['Tarih', 'Kategori', 'Açıklama', 'Tutar (TL)'],
+      rows: report.expenses.map(item => [trDate(item.spentOn), expenseCategoryLabel(item.category), item.description, money(item.amount)]) }
+  ];
+}
+const profitScope = (report: CourseProfitReport) => `${trDate(report.from)}–${trDate(report.to)}`;
+
+export function courseProfitRows(report: CourseProfitReport): string[][] {
+  return sectionRows([['Net kazanç raporu', profitScope(report)], [], ['Net tahsilat (TL)', money(report.income)],
+    ['Gider (TL)', money(report.expense)], ['Net kazanç (TL)', money(report.net)]], profitSections(report));
+}
+
+export function courseProfitPdf(report: CourseProfitReport): PanelPdfDocument {
+  return {
+    title: 'Net kazanç raporu',
+    scope: `Dönem: ${profitScope(report)}. Alınan ödemelerden giderler düşülür; ödenmemiş taksitler sayılmaz.`,
+    sections: [
+      { summary: [
+        { label: 'Net tahsilat', value: pdfMoney(report.income) }, { label: 'Gider', value: pdfMoney(report.expense) },
+        { label: 'Net kazanç', value: pdfMoney(report.net) }
+      ] },
+      ...profitSections(report).map(section => ({ ...section, rows: section.rows.map(row => row.map(cellText)) }))
+    ]
+  };
+}
+
 export function courseCollectionsRows(report: CourseCollectionsReport): string[][] {
-  const rows: CourseReportCell[][] = [
+  return sectionRows([
     ['Tahsilat raporu', collectionsScope(report)], [],
     ['Tahsilat (TL)', money(report.total.collected)], ['Geri alınan (TL)', money(report.total.reversed)], ['Net tahsilat (TL)', money(report.total.net)]
-  ];
-  for (const section of collectionSections(report))
-    rows.push([], [section.heading], section.headers, ...(section.rows.length ? section.rows : [['Kayıt yok']]));
-  return rows.map(row => row.map(cell => cell === null ? '' : String(cell)));
+  ], collectionSections(report));
 }
 
 export function courseCollectionsPdf(report: CourseCollectionsReport): PanelPdfDocument {
@@ -415,7 +460,7 @@ export function courseCollectionsPdf(report: CourseCollectionsReport): PanelPdfD
         { label: 'Geri alınan', value: pdfMoney(report.total.reversed) },
         { label: 'Net tahsilat', value: pdfMoney(report.total.net) }
       ] },
-      ...collectionSections(report).map(section => ({ ...section, rows: section.rows.map(row => row.map(cell => cell === null ? '' : String(cell))) }))
+      ...collectionSections(report).map(section => ({ ...section, rows: section.rows.map(row => row.map(cellText)) }))
     ]
   };
 }

@@ -17,6 +17,7 @@ public static class WorkspaceContentPurge
     /// </summary>
     public static readonly IReadOnlyList<string> TablesInDeleteOrder =
     [
+        "Expenses",
         "PaymentAllocations",
         "Payments",
         "PackageMovements",

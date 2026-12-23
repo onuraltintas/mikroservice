@@ -443,6 +443,29 @@ test('institution panel: switched-off student portal and files, teacher homework
     assert.equal((await call(`${ws}/finance/collections?from=2020-01-01&to=2026-01-01`, owner)).status, 400);
     assert.equal((await call(collectionsPath, teacher)).status, 404);
 
+    // Expenses and net income (23.12.2026): owner only; a monthly expense is one record a month; a deleted one leaves the report.
+    const expenses = `${ws}/finance/expenses`;
+    const rent = { id: randomUUID(), category: 1, amount: 40.5, spentOn: turkeyDay(0), description: 'TEST Kira', months: 3 };
+    assert.equal((await call(expenses, teacher, 'POST', rent)).status, 404);
+    assert.equal((await call(expenses, owner, 'POST', { ...rent, amount: 0 })).status, 400);
+    assert.equal((await call(expenses, owner, 'POST', rent)).status, 201);
+    assert.equal((await call(expenses, owner, 'POST', rent)).status, 200, 'a repeated request records nothing new');
+    assert.equal((await call(expenses, owner, 'POST', { ...rent, amount: 41 })).status, 409);
+    const listedExpenses = await (await call(`${expenses}?category=1`, owner)).json();
+    assert.deepEqual([listedExpenses.total, listedExpenses.sum, listedExpenses.items[0].isMonthly], [3, 121.5, true]);
+    assert.equal((await call(expenses, teacher)).status, 404);
+    const profitPath = collectionsPath.replace('/collections', '/profit');
+    const profit = await (await call(profitPath, owner)).json();
+    assert.deepEqual([profit.income, profit.expense, profit.net], [100, 40.5, 59.5]);
+    assert.deepEqual(profit.byCategory, [{ category: 'Rent', amount: 40.5 }]);
+    assert.equal((await call(profitPath, teacher)).status, 404);
+    assert.equal((await call(`${expenses}/${rent.id}`, owner, 'PUT', { category: 6, amount: 50, spentOn: turkeyDay(0), description: null })).status, 200);
+    assert.equal((await (await call(profitPath, owner)).json()).net, 50);
+    assert.equal((await (await call(`${expenses}/${rent.id}/cancel`, owner, 'POST', { withFollowing: true })).json()).cancelled, 3);
+    assert.equal((await call(`${expenses}/${rent.id}/cancel`, owner, 'POST', {})).status, 404);
+    assert.equal((await (await call(expenses, owner)).json()).total, 0);
+    assert.equal((await (await call(profitPath, owner)).json()).net, 100);
+
     // The student list: search, filters and pages; a teacher sees no contact details or money.
     const search = (query, bearer = owner) => call(`${ws}/students/search?${query}`, bearer).then(response => response.json());
     assert.equal((await search('q=mehmet')).total, 1);

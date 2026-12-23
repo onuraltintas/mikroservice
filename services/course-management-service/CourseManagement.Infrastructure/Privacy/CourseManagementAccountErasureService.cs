@@ -303,6 +303,8 @@ public sealed class CourseManagementAccountErasureService(
             message.SubjectUserId, anonymizedUserId, cancellationToken);
         referenceCount += await ReplaceReferencesAsync<FeeAgreement>(nameof(FeeAgreement.CreatedByUserId),
             message.SubjectUserId, anonymizedUserId, cancellationToken);
+        referenceCount += await ReplaceReferencesAsync<Expense>(nameof(Expense.RecordedByUserId),
+            message.SubjectUserId, anonymizedUserId, cancellationToken);
         referenceCount += await ReplaceReferencesAsync<Payment>(nameof(Payment.RecordedByUserId),
             message.SubjectUserId, anonymizedUserId, cancellationToken);
         if (referenceCount > 0 || teacherMaterials.Count > 0 || profile is not null || workspacesWithErasedSoleOwner.Count > 0)

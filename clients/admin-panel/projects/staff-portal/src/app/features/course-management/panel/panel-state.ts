@@ -8,7 +8,7 @@ import { PROBLEM_TEXTS } from './problem-codes';
 /** Where the panel runs: the maxkampüs site or the eduivme staff portal (kurum.eduivme.com). */
 export type PanelSite = 'maxkampus' | 'eduivme';
 
-export type PanelSection = 'setup' | 'overview' | 'students' | 'courses' | 'calendar' | 'attendance' | 'announcements' | 'messages' | 'finance' | 'teachers' | 'reports' | 'settings';
+export type PanelSection = 'setup' | 'overview' | 'students' | 'courses' | 'calendar' | 'attendance' | 'announcements' | 'messages' | 'finance' | 'expenses' | 'teachers' | 'reports' | 'settings';
 
 /** Side menu groups (20.11.2026 decision: by daily use, not by setup order). */
 export type SectionGroup = 'setup' | 'daily' | 'institution' | 'other';
@@ -27,6 +27,7 @@ export const SECTIONS: { id: PanelSection; label: string; slug: string; ownerOnl
   // Veli planı Aşama 5: shown only where messaging is switched on.
   { id: 'messages', label: 'Mesajlar', slug: 'mesajlar', ownerOnly: false, group: 'daily' },
   { id: 'finance', label: 'Tahsilat', slug: 'tahsilat', ownerOnly: true, group: 'daily' },
+  { id: 'expenses', label: 'Giderler', slug: 'giderler', ownerOnly: true, group: 'daily' },
   { id: 'students', label: 'Öğrenciler', slug: 'ogrenciler', ownerOnly: false, group: 'institution' },
   { id: 'courses', label: 'Kurslar ve gruplar', slug: 'kurslar', ownerOnly: true, group: 'institution' },
   { id: 'teachers', label: 'Öğretmenler', slug: 'ogretmenler', ownerOnly: true, group: 'institution' },

@@ -161,6 +161,8 @@ export const PROBLEM_TEXTS: Record<string, string> = {
   'PackageMovement.InvalidReversal': 'Bu hareket geri alınamaz.',
   'Finance.InvalidDateRange': 'Tarih aralığı hatalı; bitiş başlangıçtan sonra olmalı.',
   'Finance.RangeTooLong': 'Dönem çok uzun; en fazla üç yıl seçin.',
+  'Expense.InvalidInput': 'Gider bilgilerini kontrol edin; tutar en fazla iki ondalıklı olmalı.',
+  'Expense.IdempotencyConflict': 'Bu gider daha önce kaydedildi; sayfayı yenileyip listeyi kontrol edin.',
   'Finance.InvalidFilter': 'Filtreyi kontrol edin.',
   'Finance.PackageExpired': 'Ders paketinin süresi doldu.',
   'Finance.PackageInsufficient': 'Ders paketinde yeterli hak kalmadı.',

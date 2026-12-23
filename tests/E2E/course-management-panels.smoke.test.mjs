@@ -287,6 +287,7 @@ test('course teacher creates a profile, independent workspace and targeted invit
     let assignmentPageRequests = 0;
     const collectionPeriods = [];
     let financeReportRequests = 0;
+    const expenses = [];
     let auditRequests = 0;
     const lessonId = 'cb599577-9f0a-4b73-b796-5e629f42b978';
     const originalLessonStart = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000);
@@ -421,6 +422,11 @@ test('course teacher creates a profile, independent workspace and targeted invit
       }
       if (path.endsWith('/makeup-credits') && request.method() === 'GET') return reply([makeupCredit]);
       if (path.endsWith('/finance/summary') && request.method() === 'GET') return reply(financeSummary());
+      if (path.endsWith('/finance/expenses') && request.method() === 'POST') { expenses.push(request.postDataJSON()); return reply({ count: 12 }, 201); }
+      if (path.endsWith('/finance/expenses') && request.method() === 'GET') return reply({ total: expenses.length, sum: 900, skip: 0, take: 25,
+        items: expenses.map(item => ({ id: item.id, category: 'Rent', amount: item.amount, spentOn: item.spentOn, description: item.description, isMonthly: true })) });
+      if (path.endsWith('/finance/profit') && request.method() === 'GET') return reply({ from: '2026-01-01', to: '2026-01-31', income: 750, expense: 900, net: -150,
+        byMonth: [{ month: '2026-01', income: 750, expense: 900, net: -150 }], byCategory: [{ category: 'Rent', amount: 900 }], expenses: [] });
       if (path.endsWith('/finance/collections') && request.method() === 'GET') {
         collectionPeriods.push(new URL(request.url()).search);
         const total = { key: 'Cash', name: 'Cash', collected: 750, reversed: 0, net: 750 };
@@ -665,6 +671,18 @@ test('course teacher creates a profile, independent workspace and targeted invit
     assert.match(collectionsXlsx, /Kurslara göre/);
     assert.match(collectionsXlsx, /Ocak 2026/);
     assert.deepEqual(collectionPeriods, ['?from=2026-01-01&to=2026-01-31']);
+    assert.match(await reportCsv('Net kazanç raporu'), /Kategoriye göre gider/);
+
+    // Giderler: a monthly expense is recorded from the side menu.
+    await page.getByRole('link', { name: 'Giderler' }).click();
+    assert.match(await page.getByLabel('Bitiş').inputValue(), /-(28|29|30|31)$/, 'the list covers the current month');
+    await page.getByRole('button', { name: 'Gider ekle' }).click();
+    await page.getByLabel('Tutar (TL)').fill('900');
+    await page.getByLabel('Tekrar').selectOption({ label: 'Her ay' });
+    await page.getByRole('button', { name: 'Gideri kaydet' }).click();
+    await page.getByText('Gider 12 ay için kaydedildi.').waitFor();
+    await page.getByRole('rowheader', { name: 'Kira' }).waitFor();
+    assert.deepEqual([expenses.length, expenses[0].category, expenses[0].amount, expenses[0].months], [1, 1, 900, 12]);
 
     // The student's statement moved to the student card (Öğrenciler).
     await page.getByRole('link', { name: 'Öğrenciler' }).click();

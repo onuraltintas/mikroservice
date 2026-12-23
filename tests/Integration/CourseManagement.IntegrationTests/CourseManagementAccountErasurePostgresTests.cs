@@ -180,6 +180,8 @@ public sealed class CourseManagementAccountErasurePostgresTests
                 seed.FeeAgreements.Add(agreement);
                 seed.Installments.Add(installment);
                 seed.Payments.Add(payment);
+                seed.Expenses.AddRange(Expense.Create(Guid.NewGuid(), institution.Id, subjectId, ExpenseCategory.Rent, 50,
+                    new DateOnly(2026, 12, 1), null, 1, DateTimeOffset.UtcNow));
                 seed.Groups.Add(teacherGroup);
                 await seed.SaveChangesAsync();
             }
@@ -259,6 +261,7 @@ public sealed class CourseManagementAccountErasurePostgresTests
                 Assert.Equal(200, retainedPayment.Amount);
                 Assert.Null(retainedPayment.Note);
                 Assert.Equal(anonymizedOwnerId, retainedPayment.RecordedByUserId);
+                Assert.Equal(anonymizedOwnerId, (await verification.Expenses.SingleAsync()).RecordedByUserId);
 
                 Assert.True(retainedWorkspace.IsErasureReadOnly);
                 Assert.NotEqual(subjectId, retainedWorkspace.OwnerUserId);

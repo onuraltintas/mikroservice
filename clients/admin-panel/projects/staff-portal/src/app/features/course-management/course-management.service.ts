@@ -21,6 +21,10 @@ export {
   buildCourseReceivablesReport,
   courseCollectionsPdf,
   courseCollectionsRows,
+  EXPENSE_CATEGORIES,
+  courseProfitPdf,
+  courseProfitRows,
+  expenseCategoryLabel,
   courseReportPeriod,
   courseStudentStatementPdf,
   courseStudentStatementRows,
@@ -130,6 +134,12 @@ export interface CourseCollectionsReport {
   byMonth: CourseCollectionTotal[]; byMethod: CourseCollectionTotal[]; byCourse: CourseCollectionTotal[];
   payments: { id: string; studentId: string; studentName: string; receivedAt: string; method: string; amount: number;
     isReversal: boolean; courseNames: string[] }[];
+}
+export interface CourseExpense { id: string; category: string; amount: number; spentOn: string; description: string | null; isMonthly: boolean; }
+export interface CourseProfitReport {
+  from: string; to: string; income: number; expense: number; net: number;
+  byMonth: { month: string; income: number; expense: number; net: number }[];
+  byCategory: { category: string; amount: number }[]; expenses: CourseExpense[];
 }
 export interface CourseReceivable {
   studentName: string; courseName: string; label: string; amount: number; remaining: number; dueOn: string; overdueDays: number;
@@ -412,6 +422,24 @@ export class CourseManagementService {
   getCollectionsReport(workspaceId: string, period: { from: string; to: string }) {
     return firstValueFrom(this.http.get<CourseCollectionsReport>(`${this.base}/workspaces/${workspaceId}/finance/collections`,
       { params: { ...period } }));
+  }
+  getProfitReport(workspaceId: string, period: { from: string; to: string }) {
+    return firstValueFrom(this.http.get<CourseProfitReport>(`${this.base}/workspaces/${workspaceId}/finance/profit`,
+      { params: { ...period } }));
+  }
+  getExpenses(workspaceId: string, filter: { from: string; to: string; category: string; skip: number; take: number }) {
+    const params = Object.fromEntries(Object.entries(filter).filter(([, value]) => value !== ''));
+    return firstValueFrom(this.http.get<{ total: number; sum: number; skip: number; take: number; items: CourseExpense[] }>(
+      `${this.base}/workspaces/${workspaceId}/finance/expenses`, { params }));
+  }
+  createExpense(workspaceId: string, body: { id: string; category: number; amount: number; spentOn: string; description: string | null; months: number }) {
+    return firstValueFrom(this.http.post<{ count: number }>(`${this.base}/workspaces/${workspaceId}/finance/expenses`, body));
+  }
+  updateExpense(workspaceId: string, id: string, body: { category: number; amount: number; spentOn: string; description: string | null }) {
+    return firstValueFrom(this.http.put<CourseExpense>(`${this.base}/workspaces/${workspaceId}/finance/expenses/${id}`, body));
+  }
+  cancelExpense(workspaceId: string, id: string, withFollowing: boolean) {
+    return firstValueFrom(this.http.post<{ cancelled: number }>(`${this.base}/workspaces/${workspaceId}/finance/expenses/${id}/cancel`, { withFollowing }));
   }
   /** Every unpaid installment, whatever its due date. */
   getReceivablesForReport(workspaceId: string): Promise<CourseReceivable[]> {
