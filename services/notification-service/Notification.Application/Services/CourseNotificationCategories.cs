@@ -30,6 +30,7 @@ public static class CourseNotificationCategories
         new("CourseAbsence", "Devamsızlık", false, ["CourseManagement.GuardianAbsence"], Guardian),
         new("CourseAnnouncements", "Kurum duyuruları", false, ["CourseManagement.GuardianAnnouncement"], Guardian),
         new("CourseSubmissions", "Teslim edilen ödevler", false, ["CourseManagement.AssignmentSubmitted"], Staff),
+        new("CourseAttendance", "Alınmamış yoklamalar", false, ["CourseManagement.AttendanceReminder"], Staff),
         new("CoursePayments", "Ödemeler ve vadeler", false,
             ["CourseManagement.PaymentRecorded", "CourseManagement.InstallmentUpcomingReminder", "CourseManagement.InstallmentDueReminder"], Student),
     ];
@@ -61,6 +62,7 @@ public static class CoursePushTexts
         ["CourseManagement.GuardianAbsence"] = "Çocuğunuzla ilgili bir devamsızlık bildirimi var.",
         ["CourseManagement.GuardianAnnouncement"] = "Kurumdan yeni bir duyuru var.",
         ["CourseManagement.AssignmentSubmitted"] = "Bir ödev teslim edildi.",
+        ["CourseManagement.AttendanceReminder"] = "Yoklaması alınmamış dersiniz var.",
     };
 
     public static string? ForType(string? type) => type is not null && Texts.TryGetValue(type, out var text) ? text : null;

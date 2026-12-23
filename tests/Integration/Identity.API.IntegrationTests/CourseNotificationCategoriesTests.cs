@@ -20,6 +20,14 @@ public sealed class CourseNotificationCategoriesTests
     }
 
     [Fact]
+    public void Missing_attendance_is_a_staff_choice()
+    {
+        var category = CourseNotificationCategories.ForType("CourseManagement.AttendanceReminder")!;
+        category.Key.Should().Be("CourseAttendance");
+        category.Audience.Should().Be("Staff");
+    }
+
+    [Fact]
     public void Categories_are_unique_course_keys_and_types_belong_to_one_category()
     {
         var all = CourseNotificationCategories.All;
@@ -34,7 +42,8 @@ public sealed class CourseNotificationCategoriesTests
     public void Guardian_and_staff_kinds_have_a_phone_text()
     {
         foreach (var type in CourseNotificationCategories.All.SelectMany(item => item.Types)
-            .Where(type => CourseNotificationCategories.IsGuardianType(type) || type is "CourseManagement.MessageReceived" or "CourseManagement.AssignmentSubmitted"))
+            .Where(type => CourseNotificationCategories.IsGuardianType(type) || type is "CourseManagement.MessageReceived" or "CourseManagement.AssignmentSubmitted"
+                or "CourseManagement.AttendanceReminder"))
             CoursePushTexts.ForType(type).Should().NotBeNullOrWhiteSpace(type);
         CoursePushTexts.App.Should().Be("maxkampus");
     }

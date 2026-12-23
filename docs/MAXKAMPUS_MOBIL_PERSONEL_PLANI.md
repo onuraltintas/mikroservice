@@ -1,6 +1,6 @@
 # maxkampüs mobil uygulaması: öğretmen ve kurum sahibi
 
-Durum (23.12.2026): M1 (PR #480), M2 (PR #481) ve M3 kodlandı: öğretmenin Bugün ve Ödevler sekmeleri çalışır; diğer personel sekmeleri şimdilik "henüz eklenmedi" der. M2, kurs servisinin `PUT /workspaces/{id}/lessons/{dersId}/attendance` ucunu içeren sürümünü ister; uygulama ondan önce dağıtılmaz. Kapsamı ve "Kararlar" bölümündeki önerileri kullanıcı 23.12.2026'da kabul etti.
+Durum (23.12.2026): M1 (PR #480), M2 (PR #481), M3 (PR #482) ve M4 kodlandı: öğretmenin Bugün ve Ödevler sekmeleri, bütün personelin Mesajlar sekmesi ve bildirimleri çalışır; diğer personel sekmeleri şimdilik "henüz eklenmedi" der. M4'ün yoklama hatırlatması (`AttendanceMissing`) için önce bildirim servisi, sonra kurs servisi yayına alınır; eski bildirim servisi bu türü tanımaz. M2, kurs servisinin `PUT /workspaces/{id}/lessons/{dersId}/attendance` ucunu içeren sürümünü ister; uygulama ondan önce dağıtılmaz. Kapsamı ve "Kararlar" bölümündeki önerileri kullanıcı 23.12.2026'da kabul etti.
 
 ## Amaç
 

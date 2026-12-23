@@ -13,8 +13,22 @@ public sealed class CourseManagementReminderWorker(IServiceScopeFactory scopeFac
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var pollingSeconds = Math.Clamp(configuration.GetValue("CourseManagement:ReminderPollingSeconds", 15), 1, 300);
+        var nextCollection = DateTimeOffset.MinValue;
         while (!stoppingToken.IsCancellationRequested)
         {
+            if (DateTimeOffset.UtcNow >= nextCollection)
+            {
+                nextCollection = DateTimeOffset.UtcNow.AddMinutes(1);
+                try
+                {
+                    await using var scope = scopeFactory.CreateAsyncScope();
+                    await CourseAttendanceReminders.CollectAsync(scope.ServiceProvider.GetRequiredService<CourseManagementDbContext>(),
+                        scope.ServiceProvider.GetService<WorkspaceBillingPlans>(), DateTimeOffset.UtcNow, stoppingToken);
+                }
+                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { return; }
+                catch (Exception exception) { logger.LogError(exception, "Course management attendance reminder collection failed."); }
+            }
+
             try { await QueueDueRemindersAsync(stoppingToken); }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { return; }
             catch (Exception exception)
@@ -53,7 +67,9 @@ public sealed class CourseManagementReminderWorker(IServiceScopeFactory scopeFac
 
             if (!reminder.MarkQueued(now)) continue;
             await publishEndpoint.Publish(new CourseManagementReminderDueV1(reminder.Id, reminder.WorkspaceId,
-                reminder.RecipientUserId, reminder.Type.ToString(), reminder.TargetAt),
+                reminder.RecipientUserId, reminder.Type.ToString(), reminder.TargetAt,
+                reminder.Type == CourseManagementReminderType.AttendanceMissing
+                    ? CourseAttendanceReminders.Target(reminder.WorkspaceId, reminder.RelatedEntityId, reminder.TargetAt) : null),
                 publishContext => publishContext.MessageId = reminder.Id, cancellationToken);
         }
 

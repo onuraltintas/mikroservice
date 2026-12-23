@@ -8,7 +8,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app/router.dart';
 import '../app/shell.dart';
+import '../features/messages/message_api.dart';
 import '../features/messages/unread.dart';
+import '../features/staff/homework_api.dart';
 import 'api.dart';
 import 'config.dart';
 import 'session.dart';
@@ -16,20 +18,37 @@ import 'view.dart';
 
 final _uuid = RegExp(r'^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$');
 
-const messageType = 'CourseManagement.MessageReceived';
+const messageType = 'CourseManagement.MessageReceived', attendanceType = 'CourseManagement.AttendanceReminder', submittedType = 'CourseManagement.AssignmentSubmitted';
+
+/// The lesson an attendance reminder is about; its id is "institution/lesson/day".
+({String workspace, String lesson, String day})? attendanceNotice(String? id) {
+  final parts = (id ?? '').split('/');
+  if (parts.length != 3 || !_uuid.hasMatch(parts[0]) || !_uuid.hasMatch(parts[1]) || !RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(parts[2])) return null;
+  return (workspace: parts[0], lesson: parts[1], day: parts[2]);
+}
 
 /// Where a notice leads; null for one this app has no page for. An id that is not one is never put in a path.
 /// A child's notice carries the lesson or homework id, not the child's, so it opens the children list.
 String? noticeTarget(AppView? view, String type, String? id) {
-  if (view != AppView.guardian) return null;
-  if (type == messageType) return id != null && _uuid.hasMatch(id) ? '/mesajlar/$id' : '/mesajlar';
+  if (view == null) return null;
+  final valid = id != null && _uuid.hasMatch(id);
+  if (type == messageType) return valid ? '/mesajlar/$id' : '/mesajlar';
+  if (view != AppView.guardian) {
+    if (type == submittedType) return valid ? '/odev/$id' : null;
+    final lesson = type == attendanceType ? attendanceNotice(id) : null;
+    return lesson == null ? null : '/ders/${lesson.lesson}?gun=${lesson.day}';
+  }
   if (type == 'CourseManagement.GuardianAnnouncement') return '/duyurular';
   return type.startsWith('CourseManagement.Guardian') ? '/cocuklar' : null;
 }
 
-/// The pages a notice belongs to: a notice about a child is the guardian's, whichever view is open.
-AppView? viewForNotice(ViewState state, String type) =>
-    state.canBeGuardian && type.startsWith('CourseManagement.Guardian') ? AppView.guardian : state.view;
+/// The pages a notice belongs to, whichever view is open: one about a child is the guardian's, one about a lesson or
+/// handed-in homework the staff's.
+AppView? viewForNotice(ViewState state, String type) {
+  if (state.canBeGuardian && type.startsWith('CourseManagement.Guardian')) return AppView.guardian;
+  if (state.isGuardian && (type == attendanceType || type == submittedType)) return state.workspaces.firstOrNull?.view ?? state.view;
+  return state.view;
+}
 
 /// What the app needs from the phone's push service; replaced in tests.
 abstract class PushPort {
@@ -102,6 +121,8 @@ class PushController {
       ..add(_port.arrived.listen(_arrived))
       ..add(_port.newTokens.listen((t) { if (_user != null) _send(t); }));
     _ref.listen(sessionProvider, (_, s) => _session(s), fireImmediately: true);
+    _ref.listen(viewProvider, (_, _) => _openWaiting());
+    _ref.listen(staffProvider, (_, _) => _openWaiting());
     try {
       if (await _port.launchedWith() case final data?) open(data);
     } catch (e) {
@@ -120,12 +141,7 @@ class PushController {
         _registered = null;
         register();
       }
-      if (_waiting case final data?) {
-        _waiting = null;
-        // The router leaves the start screen in this frame; the page goes on top of the first tab.
-        WidgetsBinding.instance.addPostFrameCallback((_) => _go(data));
-        WidgetsBinding.instance.scheduleFrame();
-      }
+      _openWaiting();
     } else if (s.status == SessionStatus.signedOut) {
       _user = _registered = null;
       _waiting = null;
@@ -189,19 +205,71 @@ class PushController {
     return matches.isEmpty ? '' : matches.last.matchedLocation;
   }
 
-  /// Opens the page now, or after the session is ready when the notice started the app.
-  void open(Json data) {
-    if (_ref.read(sessionProvider).status == SessionStatus.signedIn) { _go(data); } else { _waiting = data; }
+  /// The institutions are read after the sign-in; before that it is not known where a notice belongs.
+  bool get _ready {
+    final session = _ref.read(sessionProvider), staff = _ref.read(staffProvider);
+    if (session.status != SessionStatus.signedIn || _ref.read(viewProvider).status != ViewStatus.ready) return false;
+    return session.account?.isStaff != true || staff.userId == session.account?.id && (staff.workspaces != null || staff.error != null);
   }
 
-  void _go(Json data) {
+  /// Opens the page now, or when the app is ready if the notice started it.
+  void open(Json data) {
+    if (_ready) { unawaited(_go(data)); } else { _waiting = data; }
+  }
+
+  void _openWaiting() {
+    final data = _waiting;
+    if (data == null || !_ready) return;
+    _waiting = null;
+    // The router leaves the start screen in this frame; the page goes on top of the first tab.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _go(data));
+    WidgetsBinding.instance.scheduleFrame();
+  }
+
+  Future<void> _go(Json data) async {
+    final user = _user;
+    if (_target(data) == null) return;
+    final home = await _home('${data['type'] ?? ''}', data['id'] is String ? data['id'] as String : null);
+    if (_user != user || !_ready) return;
+    final staff = _ref.read(staffProvider.notifier);
+    if (home != null && home != _current) unawaited(staff.choose(home));
     final target = _target(data);
-    if (target == null) return;
-    // A notice about a child opens the guardian pages also while an institution is on the screen.
-    if (!_ref.read(viewProvider).isGuardian) _ref.read(staffProvider.notifier).choose(guardianChoice);
-    if (target == _location) return;
+    if (target == null || target == _location) return;
     final router = _ref.read(routerProvider);
     // A page goes on top, so Back returns to where the user was; a tab takes its own place.
-    guardianTabs.any((t) => t.path == target) ? router.go(target) : unawaited(router.push(target));
+    tabsOf(_ref.read(viewProvider).view).any((t) => t.path == target) ? router.go(target) : unawaited(router.push(target));
+  }
+
+  /// The choice on the screen: an institution's id or [guardianChoice].
+  String? get _current {
+    final view = _ref.read(viewProvider);
+    return view.isGuardian ? guardianChoice : view.workspace?.id;
+  }
+
+  /// Whose pages the notice opens: [guardianChoice], an institution's id, or null to stay. A message or homework carries only its
+  /// own id, so someone with several places is asked for in each, the one on the screen first.
+  Future<String?> _home(String type, String? id) async {
+    final view = _ref.read(viewProvider);
+    if (type.startsWith('CourseManagement.Guardian')) return view.canBeGuardian ? guardianChoice : null;
+    if (type == attendanceType) {
+      final workspace = attendanceNotice(id)?.workspace;
+      return view.workspaces.any((w) => w.id == workspace) ? workspace : null;
+    }
+    if (type != messageType && type != submittedType || id == null || !_uuid.hasMatch(id)) return null;
+    final places = [for (final w in view.workspaces) w.id, if (view.canBeGuardian && type == messageType) guardianChoice];
+    if (places.length < 2) return places.firstOrNull;
+    if (places.remove(_current)) places.insert(0, _current!);
+    for (final place in places) {
+      try {
+        if (type == messageType) {
+          final list = await MessageApi(_api, workspaceId: place == guardianChoice ? null : place).conversations();
+          if (list.any((c) => c.id == id && !c.reviewOnly)) return place;
+        } else {
+          await HomeworkApi(_api).students(place, id);
+          return place;
+        }
+      } on ApiError catch (_) {}
+    }
+    return null;
   }
 }

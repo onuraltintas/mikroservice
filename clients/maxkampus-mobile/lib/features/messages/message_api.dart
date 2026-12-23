@@ -6,12 +6,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api.dart';
 import '../../core/json.dart';
 import '../../core/session.dart';
+import '../../core/view.dart';
 
 const maxMessageLength = 4000;
 const maxFileBytes = 10 * 1024 * 1024;
 const fileExtensions = ['pdf', 'jpg', 'jpeg', 'png'];
 
 const _problems = {
+  'Message.GuardianNoAccount': 'Bu velinin maxkampüs hesabı yok; önce panelden davet edilmesi gerekir.',
+  'Message.CannotWrite': 'Bu öğrenciye artık ders vermediğiniz için bu yazışmaya yazamazsınız.',
   'Message.InvalidBody': 'Mesaj boş olamaz ve en fazla 4000 karakter olabilir.',
   'Message.RateLimited': 'Bir saatte en fazla 60 mesaj gönderebilirsiniz; biraz sonra yeniden deneyin.',
   'Message.RequestConflict': 'Mesaj iki kez gönderilmeye çalışıldı; yazışmayı yenileyin.',
@@ -20,7 +23,7 @@ const _problems = {
   'AssignmentAttachment.InvalidFile': 'Dosya bozuk ya da uzantısıyla uyuşmuyor.',
 };
 
-/// The sentence for a failed message call, in the guardian's words.
+/// The sentence for a failed message call.
 String messageProblem(ApiError e) => switch (e.status) {
       413 => 'Dosya en fazla 10 MB olabilir.',
       503 => 'Dosya şu an gönderilemiyor; biraz sonra yeniden deneyin.',
@@ -58,39 +61,42 @@ String newId() {
 
 @immutable
 class Conversation {
-  Conversation(Json j)
+  Conversation(Json j, {this.staff = false})
       : id = '${j['id']}', institution = j['kind'] == 'InstitutionGuardian', workspaceName = '${j['workspaceName'] ?? ''}',
         studentName = '${j['studentName'] ?? ''}', teacherName = asText(j['teacherName']), lastMessageAt = asTime(j['lastMessageAt']),
-        unread = j['unread'] == true;
-  final String id, workspaceName, studentName;
-  final bool institution, unread;
+        guardianName = asText(j['guardianName']) ?? 'Veli', reviewOnly = j['reviewOnly'] == true, unread = j['unread'] == true;
+  final String id, workspaceName, studentName, guardianName;
+
+  /// [staff]: read from the institution's side. [reviewOnly]: a teacher's, which the owner opens in the web panel with a reason.
+  final bool institution, unread, staff, reviewOnly;
   final String? teacherName;
   final DateTime? lastMessageAt;
 
-  /// Who the guardian writes with: the institution, or a named teacher.
-  String get counterpart => institution ? workspaceName : '${teacherName ?? 'Öğretmen'} (öğretmen)';
+  /// The other side: the guardian for staff; the institution or a named teacher for a guardian.
+  String get counterpart => staff ? guardianName : institution ? workspaceName : '${teacherName ?? 'Öğretmen'} (öğretmen)';
 }
 
 @immutable
 class Message {
-  Message(Json j)
-      : id = '${j['id']}', senderName = '${j['senderName'] ?? ''}', mine = j['mine'] == true, body = '${j['body'] ?? ''}',
+  /// [staff]: in the institution's shared inbox a colleague's message is also on this side.
+  Message(Json j, {bool staff = false})
+      : id = '${j['id']}', senderName = '${j['senderName'] ?? ''}', mine = j['mine'] == true, ours = j['mine'] == true || staff && j['side'] == 'Staff', body = '${j['body'] ?? ''}',
         sentAt = asTime(j['sentAt']), file = switch (asMap(j['attachment'])) {
           final a? => (id: '${a['id']}', name: '${a['fileName'] ?? 'dosya'}', type: '${a['contentType'] ?? 'application/octet-stream'}',
               size: asInt(a['sizeBytes']) ?? 0),
           null => null,
         };
   final String id, senderName, body;
-  final bool mine;
+  final bool mine, ours;
   final DateTime? sentAt;
   final ({String id, String name, String type, int size})? file;
 }
 
 @immutable
 class Thread {
-  Thread(Json j)
-      : conversation = Conversation(asMap(j['conversation']) ?? const {}),
-        messages = [for (final m in asMaps(j['messages'])) Message(m)],
+  Thread(Json j, {bool staff = false})
+      : conversation = Conversation(asMap(j['conversation']) ?? const {}, staff: staff),
+        messages = [for (final m in asMaps(j['messages'])) Message(m, staff: staff)],
         reviews = [for (final r in asMaps(j['reviews'])) (viewer: '${r['viewerName'] ?? ''}', at: asTime(r['accessedAt']))],
         otherSideReadAt = asTime(j['otherSideReadAt']), canWrite = j['canWrite'] != false;
   final Conversation conversation;
@@ -99,10 +105,10 @@ class Thread {
   final DateTime? otherSideReadAt;
   final bool canWrite;
 
-  /// Read receipt under the guardian's last message; null when there is none.
+  /// Read receipt under this side's last message; null when there is none.
   String? get receipt {
-    final last = messages.lastWhere((m) => m.mine, orElse: () => Message(const {}));
-    if (!last.mine || last.sentAt == null) return null;
+    final last = messages.lastWhere((m) => m.ours, orElse: () => Message(const {}));
+    if (!last.ours || last.sentAt == null) return null;
     final read = otherSideReadAt;
     return read != null && !read.isBefore(last.sentAt!) ? 'Okundu' : 'Henüz okunmadı';
   }
@@ -117,29 +123,71 @@ class Target {
   String get label => institution ? '$name (kurum)' : '$name (öğretmen)';
 }
 
-/// Conversations with the institution or a teacher about one child (veli planı Aşama 5–6).
+/// A guardian the staff member may write to.
+@immutable
+class StaffTarget {
+  StaffTarget(Json j)
+      : guardianId = '${j['guardianId']}', name = '${j['name'] ?? 'Veli'}', relationship = asText(j['relationship']), hasAccount = j['hasAccount'] == true,
+        asTeacher = j['asTeacher'] == true, asInstitution = j['asInstitution'] == true;
+  final String guardianId, name;
+  final String? relationship;
+  final bool hasAccount, asTeacher, asInstitution;
+  String get label => switch (relationship) {
+        'Mother' => '$name (annesi)', 'Father' => '$name (babası)', 'LegalGuardian' => '$name (yasal vasisi)', _ => name };
+}
+
+@immutable
+class Student {
+  Student(Json j) : id = '${j['id']}', name = '${j['displayName'] ?? ''}', active = j['isActive'] != false;
+  final String id, name;
+  final bool active;
+}
+
+/// Conversations about one student, from the guardian's side or, with a [workspaceId], from the institution's
+/// (veli planı Aşama 5–6, mobil personel planı M4).
 class MessageApi {
-  const MessageApi(this.api);
+  const MessageApi(this.api, {this.workspaceId});
   final Api api;
-  static const base = '/api/course-management/v1/me/guardian';
+  final String? workspaceId;
+  static const _root = '/api/course-management/v1';
+  bool get staff => workspaceId != null;
+  String get base => staff ? '$_root/workspaces/$workspaceId' : '$_root/me/guardian';
+  Thread _thread(dynamic raw) => Thread(asMap(raw) ?? const {}, staff: staff);
   static String _id(String id) => Uri.encodeComponent(id);
 
-  Future<List<Conversation>> conversations() async => [for (final c in asMaps(await api.get('$base/conversations'))) Conversation(c)];
+  Future<List<Conversation>> conversations() async => [for (final c in asMaps(await api.get('$base/conversations'))) Conversation(c, staff: staff)];
   Future<int> unread() async => (await conversations()).where((c) => c.unread).length;
-  Future<Thread> thread(String id) async => Thread(asMap(await api.get('$base/conversations/${_id(id)}')) ?? const {});
+  Future<Thread> thread(String id) async => _thread(await api.get('$base/conversations/${_id(id)}'));
   Future<List<Target>> targets(String child) async => [for (final t in asMaps(await api.get('$base/children/${_id(child)}/message-targets'))) Target(t)];
 
   Future<Thread> start({required String id, required String messageId, required String child, required Target target, required String body}) async =>
-      Thread(asMap(await api.post('$base/conversations', {'id': id, 'messageId': messageId, 'studentId': child,
-        'kind': target.institution ? 2 : 1, 'teacherUserId': target.teacherUserId, 'body': body})) ?? const {});
+      _thread(await api.post('$base/conversations', {'id': id, 'messageId': messageId, 'studentId': child,
+        'kind': target.institution ? 2 : 1, 'teacherUserId': target.teacherUserId, 'body': body}));
+
+  /// The students the staff member may write about: a teacher's own, or everyone for the owner.
+  Future<List<Student>> students() async {
+    const page = 200;
+    final found = <String, Student>{};
+    for (var skip = 0; ; skip += page) {
+      final rows = asMaps(await api.get('$base/students', query: {'skip': skip, 'take': page}));
+      for (final j in rows) { final s = Student(j); if (s.active) found[s.id] = s; }
+      if (rows.length < page) return found.values.toList();
+    }
+  }
+
+  Future<List<StaffTarget>> staffTargets(String student) async => [for (final t in asMaps(await api.get('$base/students/${_id(student)}/message-targets'))) StaffTarget(t)];
+
+  /// An existing conversation with the same guardian is continued.
+  Future<Thread> startAsStaff({required String id, required String messageId, required String student, required String guardian, required bool asInstitution, required String body}) async =>
+      _thread(await api.post('$base/conversations', {'id': id, 'messageId': messageId, 'studentId': student, 'guardianId': guardian, 'kind': asInstitution ? 2 : 1, 'body': body}));
 
   Future<Thread> send(String conversation, {required String id, required String body}) async =>
-      Thread(asMap(await api.post('$base/conversations/${_id(conversation)}/messages', {'id': id, 'body': body})) ?? const {});
+      _thread(await api.post('$base/conversations/${_id(conversation)}/messages', {'id': id, 'body': body}));
 
   /// A PDF or picture as its own message; 404 while files in messages are switched off.
   Future<Thread> sendFile(String conversation, {required String id, required String name, required Uint8List bytes, void Function(double)? onProgress}) async =>
-      Thread(asMap(await api.postBytes('$base/conversations/${_id(conversation)}/files', bytes, contentType: uploadContentType(name),
-          query: {'id': id, 'fileName': name}, onProgress: onProgress)) ?? const {});
+      _thread(await api.postBytes('$base/conversations/${_id(conversation)}/files', bytes, contentType: uploadContentType(name),
+          query: {'id': id, 'fileName': name}, onProgress: onProgress));
 
   Future<Uint8List> file(String conversation, String attachment) => api.getBytes('$base/conversations/${_id(conversation)}/files/${_id(attachment)}');
 
@@ -154,4 +202,5 @@ class MessageApi {
   }
 }
 
-final messageApiProvider = Provider<MessageApi>((ref) => MessageApi(ref.read(apiProvider)));
+/// The conversations of the pages on the screen. A page keeps the one it was opened with.
+final messageApiProvider = Provider<MessageApi>((ref) => MessageApi(ref.read(apiProvider), workspaceId: ref.watch(viewProvider.select((v) => v.workspace?.id))));

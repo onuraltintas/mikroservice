@@ -5,7 +5,9 @@ public enum CourseManagementReminderType
     Lesson = 1,
     Assignment = 2,
     InstallmentUpcoming = 3,
-    InstallmentDue = 4
+    InstallmentDue = 4,
+    /// <summary>To the teacher after the lesson; the target is the lesson's end.</summary>
+    AttendanceMissing = 5
 }
 
 public enum CourseManagementReminderStatus
@@ -36,8 +38,9 @@ public sealed class CourseManagementReminder
         if (id == Guid.Empty || workspaceId == Guid.Empty || relatedEntityId == Guid.Empty || recipientUserId == Guid.Empty)
             throw new ArgumentException("Reminder identifiers are required.");
         if (!Enum.IsDefined(type)) throw new ArgumentOutOfRangeException(nameof(type));
-        if (targetAt == default || notifyAt == default || createdAt == default || notifyAt > targetAt
-            || notifyAt == targetAt && type != CourseManagementReminderType.InstallmentDue)
+        if (targetAt == default || notifyAt == default || createdAt == default
+            || (type == CourseManagementReminderType.AttendanceMissing ? notifyAt <= targetAt
+                : notifyAt > targetAt || notifyAt == targetAt && type != CourseManagementReminderType.InstallmentDue))
             throw new ArgumentException("Reminder target and notification times are invalid.");
 
         return new CourseManagementReminder
@@ -76,6 +79,16 @@ public static class CourseManagementReminderSchedule
 {
     private static readonly TimeZoneInfo IstanbulTimeZone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Istanbul");
 
+    /// <summary>How long after the end of a lesson its teacher is asked for the missing attendance.</summary>
+    public static readonly TimeSpan AttendanceDelay = TimeSpan.FromMinutes(30);
+
+    /// <summary>After this the reminder would come too late to be useful, e.g. after an outage.</summary>
+    public static readonly TimeSpan AttendanceWindow = TimeSpan.FromHours(6);
+
+    public static DateTimeOffset AttendanceNotificationTime(DateTimeOffset endsAt) => endsAt.ToUniversalTime() + AttendanceDelay;
+
+    public static DateOnly IstanbulDay(DateTimeOffset moment) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(moment, IstanbulTimeZone).Date);
+
     public static DateTimeOffset LessonNotificationTime(DateTimeOffset startsAt) => startsAt.ToUniversalTime().AddHours(-24);
 
     public static DateTimeOffset AssignmentNotificationTime(DateTimeOffset dueAt) => dueAt.ToUniversalTime().AddHours(-24);
@@ -90,6 +103,8 @@ public static class CourseManagementReminderSchedule
 
     public static bool IsDeliverable(CourseManagementReminderType type, DateTimeOffset targetAt, DateTimeOffset now)
     {
+        if (type == CourseManagementReminderType.AttendanceMissing)
+            return now >= targetAt + AttendanceDelay && now < targetAt + AttendanceWindow;
         if (type != CourseManagementReminderType.InstallmentDue) return targetAt > now;
 
         var targetDay = TimeZoneInfo.ConvertTime(targetAt, IstanbulTimeZone).Date;

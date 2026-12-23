@@ -58,6 +58,8 @@ public sealed class CourseManagementNotificationConsumerTests
             await harness.Bus.Publish(new CourseManagementPaymentRecordedV1(Guid.NewGuid(), Guid.NewGuid(), secondStudent));
             await harness.Bus.Publish(new CourseManagementReminderDueV1(Guid.NewGuid(), Guid.NewGuid(), secondStudent,
                 "InstallmentDue", new DateTimeOffset(2026, 11, 18, 9, 0, 0, TimeSpan.FromHours(3))));
+            await harness.Bus.Publish(new CourseManagementReminderDueV1(Guid.NewGuid(), Guid.NewGuid(), teacher,
+                "AttendanceMissing", new DateTimeOffset(2026, 12, 23, 15, 0, 0, TimeSpan.FromHours(3)), "kurum/ders/2026-12-23"));
 
             (await harness.Consumed.Any<CourseManagementLessonScheduledV1>()).Should().BeTrue();
             (await harness.Consumed.Any<CourseManagementLessonRescheduledV1>()).Should().BeTrue();
@@ -68,9 +70,9 @@ public sealed class CourseManagementNotificationConsumerTests
             (await harness.Consumed.Any<CourseManagementPaymentRecordedV1>()).Should().BeTrue();
             (await harness.Consumed.Any<CourseManagementReminderDueV1>()).Should().BeTrue();
 
-            await TestHarnessTimeouts.UntilAsync(() => dispatcher.Calls.Count >= 8);
+            await TestHarnessTimeouts.UntilAsync(() => dispatcher.Calls.Count >= 9);
 
-            dispatcher.Calls.Should().HaveCount(8);
+            dispatcher.Calls.Should().HaveCount(9);
             dispatcher.Calls.Single(call => call.Type == "CourseManagement.LessonScheduled").RecipientIds
                 .Should().BeEquivalentTo([firstStudent, secondStudent]);
             dispatcher.Calls.Single(call => call.Type == "CourseManagement.LessonRescheduled").RecipientIds
@@ -90,6 +92,9 @@ public sealed class CourseManagementNotificationConsumerTests
             var dueReminder = dispatcher.Calls.Single(call => call.Type == "CourseManagement.InstallmentDueReminder");
             dueReminder.RecipientIds.Should().Equal(secondStudent);
             dueReminder.RelatedEntityId.Should().BeNull();
+            var attendance = dispatcher.Calls.Single(call => call.Type == "CourseManagement.AttendanceReminder");
+            attendance.RecipientIds.Should().Equal(teacher);
+            attendance.RelatedEntityId.Should().Be("kurum/ders/2026-12-23");
             dueReminder.Message.Should().Contain("bugün").And.NotContain("TRY").And.NotContain("₺")
                 .And.NotContain("taksit").And.NotContain("ödeme kaydı");
         }

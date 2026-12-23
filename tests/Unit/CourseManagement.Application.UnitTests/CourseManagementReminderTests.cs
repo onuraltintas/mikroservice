@@ -88,6 +88,25 @@ public sealed class CourseManagementReminderTests
             dueAt, dueAt.AddDays(1)));
     }
 
+    // Mobil personel planı M4: half an hour after the lesson, and not hours late after an outage.
+    [Fact]
+    public void AttendanceReminderComesHalfAnHourAfterTheLessonAndNotTooLate()
+    {
+        var endsAt = new DateTimeOffset(2026, 12, 23, 21, 30, 0, TimeSpan.Zero);
+        const CourseManagementReminderType type = CourseManagementReminderType.AttendanceMissing;
+
+        Assert.Equal(endsAt.AddMinutes(30), CourseManagementReminderSchedule.AttendanceNotificationTime(endsAt));
+        Assert.False(CourseManagementReminderSchedule.IsDeliverable(type, endsAt, endsAt.AddMinutes(29)));
+        Assert.True(CourseManagementReminderSchedule.IsDeliverable(type, endsAt, endsAt.AddMinutes(30)));
+        Assert.False(CourseManagementReminderSchedule.IsDeliverable(type, endsAt, endsAt.AddHours(6)));
+        Assert.Equal(new DateOnly(2026, 12, 24), CourseManagementReminderSchedule.IstanbulDay(endsAt));
+
+        CourseManagementReminder Create(DateTimeOffset notifyAt) => CourseManagementReminder.Create(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
+            Guid.NewGuid(), type, endsAt, notifyAt, endsAt.AddMinutes(31));
+        Assert.Equal(endsAt.AddMinutes(30), Create(endsAt.AddMinutes(30)).NotifyAt);
+        Assert.Throws<ArgumentException>(() => Create(endsAt));
+    }
+
     private static CourseManagementReminder CreateReminder() => CourseManagementReminder.Create(
         Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), CourseManagementReminderType.Lesson,
         DateTimeOffset.UtcNow.AddDays(1), DateTimeOffset.UtcNow, DateTimeOffset.UtcNow);

@@ -31,7 +31,8 @@ class _HomeworkScreenState extends ConsumerState<HomeworkScreen> {
   bool _saving = false, _savedOnce = false;
   String? _error;
 
-  String get _workspace => ref.read(viewProvider).workspace!.id;
+  /// The institution the page was opened in, also under a page of another one.
+  late final String _workspace = ref.read(viewProvider).workspace!.id;
 
   Future<_Page> _load() async {
     final api = ref.read(homeworkApiProvider), before = _fresh;
@@ -136,10 +137,17 @@ class _EvaluationScreenState extends ConsumerState<EvaluationScreen> {
   /// What the server has; the mark and the review are saved one after the other, and a retry sends only what is left.
   late (String?, String) _savedMark = (widget.student.mark, widget.student.note ?? '');
   late (double?, String) _savedReview = (widget.student.score, widget.student.feedback ?? '');
+  late final String _workspace = ref.read(viewProvider).workspace!.id;
   bool _busy = false, _close = false;
   String? _error;
 
   static String _scoreText(double? v) => v == null ? '' : decimal(v);
+
+  @override
+  void initState() {
+    super.initState();
+    _workspace;
+  }
 
   @override
   void dispose() {
@@ -158,7 +166,7 @@ class _EvaluationScreenState extends ConsumerState<EvaluationScreen> {
     if (reviewChanged && score == null && feedback.isEmpty) return setState(() => _error = 'Puanı ve geri bildirimi birlikte silemezsiniz; en az biri dolu kalmalı.');
     FocusScope.of(context).unfocus();
     setState(() { _busy = true; _error = null; });
-    final api = ref.read(homeworkApiProvider), workspace = ref.read(viewProvider).workspace!.id;
+    final api = ref.read(homeworkApiProvider), workspace = _workspace;
     try {
       if (_mark case final mark? when (_mark, note) != _savedMark) {
         await api.mark(workspace, widget.homeworkId, [(student: widget.student.id, mark: mark, note: note.isEmpty ? null : note)]);
