@@ -1,0 +1,3 @@
+# /etc/cron.d/eduivme-image-prune (23.12.2026): nightly removal of old production images.
+# Keeps images in use, the versions .env names and the two versions before them; see prune-release-images.sh.
+31 0 * * * root /opt/eduivme/infrastructure/scripts/prune-release-images.sh >> /var/log/eduivme-image-prune.log 2>&1
