@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
+import 'package:go_router/go_router.dart';
 
 import '../app/theme.dart';
 import '../core/api.dart';
@@ -104,25 +105,87 @@ class Pill extends StatelessWidget {
 
 /// Loads [load] and shows a spinner, an error with retry, or [builder]; pull to refresh.
 class Loader<T> extends StatefulWidget {
-  const Loader({super.key, required this.load, required this.builder});
+  const Loader({super.key, required this.load, required this.builder, this.refreshOnReturn = false});
   final Future<T> Function() load;
+  /// 23.12.2026: for the home page. Loads again when a page opened over it closes and when the app comes back to the
+  /// front (at most once a minute); the old figures stay on screen meanwhile, and also when that load fails.
+  final bool refreshOnReturn;
   final Widget Function(BuildContext, T, Future<void> Function() reload) builder;
   @override
   State<Loader<T>> createState() => _LoaderState<T>();
 }
 
-class _LoaderState<T> extends State<Loader<T>> {
-  late Future<T> _f = widget.load();
+/// The clock behind the once-a-minute limit; replaced in tests.
+@visibleForTesting
+DateTime Function() loaderNow = DateTime.now;
+
+class _LoaderState<T> extends State<Loader<T>> with WidgetsBindingObserver {
+  late Future<T> _f = _start();
+  late DateTime _startedAt;
+  int _run = 0;
+  GoRouterDelegate? _routes;
+  String? _location;
+  bool _covered = false;
+
+  Future<T> _start() {
+    _run++;
+    _startedAt = loaderNow();
+    return widget.load();
+  }
+
   Future<void> reload() async {
-    final f = widget.load();
+    final f = _start();
     setState(() { _f = f; });
     await f;
   }
+
+  Future<void> _refreshQuietly() async {
+    final f = _start();
+    final run = _run;
+    try {
+      await f;
+      if (mounted && run == _run) setState(() { _f = f; });
+    } catch (_) {/* the old figures stay; pulling down shows the error */}
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.refreshOnReturn) WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!widget.refreshOnReturn || _routes != null) return;
+    _location = GoRouterState.of(context).matchedLocation;
+    _routes = GoRouter.of(context).routerDelegate..addListener(_onRoute);
+  }
+
+  void _onRoute() {
+    final onTop = _routes!.currentConfiguration.lastOrNull?.matchedLocation == _location;
+    if (onTop && _covered) _refreshQuietly();
+    _covered = !onTop;
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && !_covered && loaderNow().difference(_startedAt) >= const Duration(minutes: 1)) _refreshQuietly();
+  }
+
+  @override
+  void dispose() {
+    _routes?.removeListener(_onRoute);
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) => FutureBuilder<T>(
         future: _f,
         builder: (context, s) {
-          if (s.connectionState != ConnectionState.done) return const Center(child: Padding(padding: EdgeInsets.all(40), child: CircularProgressIndicator()));
+          final keepOld = widget.refreshOnReturn && s.hasData;
+          if (s.connectionState != ConnectionState.done && !keepOld) return const Center(child: Padding(padding: EdgeInsets.all(40), child: CircularProgressIndicator()));
           if (s.hasError) {
             return ListView(children: [
               EmptyView(icon: Icons.cloud_off_rounded, title: 'Yüklenemedi', text: s.error is ApiError ? s.error.toString() : 'Bağlantınızı kontrol edin.', accent: Accent.ticket(context)),

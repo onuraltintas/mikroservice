@@ -19,6 +19,7 @@ class ManagerHome extends ConsumerWidget {
     final api = ref.read(apiProvider);
     final s = ref.watch(sessionProvider);
     return Loader<List<dynamic>>(
+      refreshOnReturn: true,
       load: () => Future.wait([
         api.get(api.p('/finance/summary')),
         s.isAuditorOnly ? Future.value(<dynamic>[]) : api.get(api.p('/reports/unit-balances')),

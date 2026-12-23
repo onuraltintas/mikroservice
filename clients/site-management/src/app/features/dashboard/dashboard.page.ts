@@ -1,6 +1,6 @@
-import { Component, computed, effect, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { OperatorFunction, catchError, forkJoin, of } from 'rxjs';
+import { EMPTY, OperatorFunction, catchError, forkJoin, of } from 'rxjs';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { ApiService } from '../../core/api.service';
 import { LiveService } from '../../core/live.service';
@@ -12,6 +12,7 @@ import { MoneyPipe, TrDatePipe, AgoPipe } from '../../ui/pipes';
 import { CollectDialogComponent, CollectTarget } from '../manage/collect-dialog.component';
 
 function orElse<S, T>(v: T): OperatorFunction<S, S | T> { return catchError(() => of(v)); }
+function orKeep<S>(): OperatorFunction<S, S> { return catchError(() => EMPTY); }
 
 @Component({
   selector: 'app-dashboard',
@@ -263,6 +264,7 @@ export class DashboardPage {
   readonly finAccounts = signal<Account[] | null>(null);
   readonly cardEnabled = signal<boolean | null>(null);
   readonly memberCount = signal<number | null>(null);
+  private loadedAt = 0;
 
   readonly myCharges = computed(() => this.accounts().flatMap(a => a.charges).filter(c => c.status === ChargeStatus.Open || c.status === ChargeStatus.PartiallyPaid)
     .sort((a, b) => a.dueDate.localeCompare(b.dueDate)));
@@ -284,9 +286,29 @@ export class DashboardPage {
 
   constructor() {
     effect(() => { if (this.session.propertyId()) this.load(); });
+    if (typeof window !== 'undefined') {
+      const back = () => { if (document.visibilityState === 'visible' && Date.now() - this.loadedAt >= 60_000) this.refreshFigures(); };
+      document.addEventListener('visibilitychange', back);
+      window.addEventListener('focus', back);
+      inject(DestroyRef).onDestroy(() => { document.removeEventListener('visibilitychange', back); window.removeEventListener('focus', back); });
+    }
+  }
+
+  /** 23.12.2026: coming back to the tab or window loads only what a payment or an expense changes, at most once a minute.
+      No timer. If a request fails, the old figures stay. */
+  private refreshFigures(): void {
+    if (!this.session.propertyId()) return;
+    this.loadedAt = Date.now();
+    if (this.session.isResident()) this.api.myCharges().pipe(orKeep()).subscribe(a => this.accounts.set(a));
+    if (this.session.isOversight()) {
+      this.api.financeSummary().pipe(orKeep()).subscribe(s => this.summary.set(s));
+      this.api.aging().pipe(orKeep()).subscribe(a => this.aging.set(a));
+      if (!this.session.isAuditorOnly()) this.api.payablesSummary().pipe(orKeep()).subscribe(p => this.payables.set(p));
+    }
   }
 
   load(): void {
+    this.loadedAt = Date.now();
     if (this.session.isResident()) {
       this.api.myCharges().pipe(orElse([] as UnitAccount[])).subscribe(a => this.accounts.set(a));
     }
