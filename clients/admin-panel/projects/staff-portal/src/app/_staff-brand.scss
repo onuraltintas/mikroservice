@@ -54,3 +54,5 @@ html[data-brand='eduivme'] .portal-shell .sidebar { overflow-y: auto; > * { flex
 @media (max-width: 850px) {
   html[data-brand='eduivme'] .portal-shell.staff-phone-menu .sidebar { background: linear-gradient(var(--ds-nav), var(--ds-nav)), var(--ds-bg); }
 }
+// A section without the welcome card starts right under the top bar (the workspace has its own 30px above it).
+html[data-brand='eduivme'] .portal-shell .content-wrap.section-page { padding-top: 8px; }

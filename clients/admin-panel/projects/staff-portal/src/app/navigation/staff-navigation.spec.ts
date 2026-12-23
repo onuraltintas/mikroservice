@@ -164,6 +164,12 @@ describe('O2 portal shell', () => {
     expect(component.hasPhoneMenu).toBe(true);
   });
 
+  it('shows the welcome card only on the first section of a Koçluk workspace', () => {
+    for (const path of ['/', '/coaching/teacher', '/coaching/teacher/tracking', '/coaching/institution', '/coaching/institution/overview']) expect(app(path).component.showsWelcome, path).toBe(true);
+    for (const path of ['/coaching/teacher/finance', '/coaching/teacher/students', '/coaching/institution/expenses', '/coaching/institution/students']) expect(app(path).component.showsWelcome, path).toBe(false);
+    expect(app('/speed-reading/teacher', ['Teacher'], ['speed-reading']).component.showsWelcome).toBe(true);
+  });
+
   it('closes the phone menu and changes the section of the open workspace', async () => {
     const { component } = app('/coaching/teacher');
     const workspace = TestBed.runInInjectionContext(() => new CoachingTeacherWorkspaceComponent());
