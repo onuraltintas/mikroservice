@@ -1,5 +1,5 @@
 import { DOCUMENT } from '@angular/common';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { Router } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 import { accountSites, currentSite } from '../../core/auth/auth.guard';
@@ -14,6 +14,7 @@ import { EDUIVME_SITE_LABELS, EDUIVME_SITE_URLS, EduivmeSite, siteStartUrl } fro
   selector: 'app-other-site',
   standalone: true,
   imports: [AuthShellComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <app-auth-shell>
       <section class="ds-auth__form" data-testid="other-site">

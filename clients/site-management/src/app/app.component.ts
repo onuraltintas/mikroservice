@@ -1,4 +1,4 @@
-import { Component, ElementRef, PLATFORM_ID, effect, inject, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, PLATFORM_ID, effect, inject, signal, viewChild, ChangeDetectionStrategy } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterOutlet } from '@angular/router';
@@ -12,6 +12,7 @@ import { CookieConsentComponent, SiteAnalyticsService } from './core/analytics/s
 @Component({
   selector: 'app-root',
   imports: [RouterOutlet, LucideDynamicIcon, ModalComponent, FormsModule, CookieConsentComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <router-outlet />
     <app-cookie-consent />

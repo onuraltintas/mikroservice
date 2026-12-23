@@ -1,6 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { IdentityService, PlatformLegalPageDto } from '../../core/services/identity.service';
@@ -36,6 +36,7 @@ import { SiteSeoService } from '../../core/services/site-seo.service';
       }
     </main>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`:host { display: block; min-height: 100%; background: var(--ui-page, var(--ui-surface)); }`]
 })
 export class PlatformLegalPageComponent implements OnInit {

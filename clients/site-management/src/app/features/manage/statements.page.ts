@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { ApiService } from '../../core/api.service';
@@ -16,6 +16,7 @@ const EXPENSE_CATEGORIES = ['Elektrik', 'Su', 'Doğalgaz', 'Temizlik', 'Güvenli
 @Component({
   selector: 'app-statements',
   imports: [FormsModule, LucideDynamicIcon, PageHeaderComponent, MoneyPipe, TrDatePipe],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="page">
       <app-page-header title="Banka ekstresi" subtitle="Bankanızdan indirdiğiniz Excel dosyasını yükleyin (bankanız yalnız CSV ya da MT940 veriyorsa onlar da olur); gelen ödemeler dairelerle, giden ödemeler gider kategorileriyle eşleşir" icon="file-spreadsheet" module="m-payment" />

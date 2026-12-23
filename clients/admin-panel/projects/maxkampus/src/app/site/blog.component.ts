@@ -1,4 +1,4 @@
-import { Component, OnInit, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, OnInit, effect, inject, input, signal, untracked, ChangeDetectionStrategy } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { MaxkampusApi, SiteEntry } from '../core/api';
 import { Seo, isMissing } from '../core/seo';
@@ -51,6 +51,7 @@ const PAGE = 12;
       </section>
     </div></section>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: `
     h1 { margin: 0 0 12px; font-size: clamp(30px, 4vw, 40px); }
     .plain { list-style: none; margin: 0; padding: 0; }
@@ -132,6 +133,7 @@ export class BlogComponent {
       }
     </div></article>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: `
     h1 { margin: 0 0 12px; font-size: clamp(30px, 4.4vw, 42px); }
     .back { margin: 0 0 12px; } .cover { margin: 8px 0 28px; border-radius: 14px; }

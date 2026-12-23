@@ -1,4 +1,4 @@
-import { Component, ElementRef, effect, inject, input, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, effect, inject, input, signal, viewChild, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { problem } from '../session';
@@ -59,6 +59,7 @@ interface Line { who: 'me' | 'helper'; text: string; blocked?: boolean; streamin
       </div>
       <p class="muted">Yapay zekâ yanılabilir. Konuşmalar en fazla 90 gün saklanır. <button type="button" class="ghost" (click)="withdraw()">Onayımı geri al</button></p>
     }`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`.notice{display:grid;gap:8px;max-width:760px}.notice ul{margin:0;padding-left:20px;display:grid;gap:6px}
     .check{display:flex;gap:10px;align-items:flex-start;font-weight:500}.check input{width:auto;min-height:0;margin-top:4px}
     .chat{display:grid;gap:12px;max-width:820px}.lines{list-style:none;margin:0;padding:0;display:grid;gap:10px;max-height:55vh;overflow:auto}

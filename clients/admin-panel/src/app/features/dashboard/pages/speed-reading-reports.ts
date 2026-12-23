@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { Observable, finalize } from 'rxjs';
@@ -36,6 +36,7 @@ type ReportTab = 'templates' | 'schedules' | 'snapshots';
       @if (selectedTab() === 'snapshots') {<section class="space-y-4"><div class="flex items-end justify-between gap-3"><div><h2 class="text-lg font-semibold text-(--ui-text)">Rapor anlık görüntüleri</h2><p class="muted">Şablondan manuel rapor görünümü üretin, dışa aktarın ve saklanan kayıtları yönetin.</p></div><div class="actions">@if (canManageReports()) {<select [(ngModel)]="snapshotTemplateId" name="snapshotTemplate"><option value="">Şablon seçin</option>@for (template of templates(); track template.id) {<option [value]="template.id">{{ template.name }}</option>} </select><button type="button" (click)="createSnapshot()" class="primary" [disabled]="!snapshotTemplateId || saving()">Snapshot üret</button>}</div></div><div class="data-card"><div class="overflow-x-auto"><table class="data-table"><thead><tr><th>Şablon</th><th>Üretim</th><th>Aralık</th><th>Görüntüleme</th><th></th></tr></thead><tbody>@for (snapshot of snapshots(); track snapshot.id) {<tr><td>{{ snapshot.reportTemplateName }}</td><td>{{ snapshot.generatedAt | date:'dd.MM.yyyy HH:mm' }}</td><td>{{ snapshot.reportStartDate | date:'dd.MM.yyyy' }} – {{ snapshot.reportEndDate | date:'dd.MM.yyyy' }}</td><td>{{ snapshot.isViewed ? 'Görüldü' : 'Yeni' }}</td><td class="actions"><button type="button" (click)="exportSnapshot(snapshot, 'pdf')" [disabled]="saving()">PDF</button><button type="button" (click)="exportSnapshot(snapshot, 'excel')" [disabled]="saving()">Excel</button>@if (canManageReports()) {<button type="button" (click)="deleteSnapshot(snapshot)" class="danger">Sil</button>}</td></tr>} @empty {<tr><td colspan="5" class="empty">Snapshot bulunamadı.</td></tr>}</tbody></table></div></div></section>}
     </main>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
     :host { display: block; }
     .muted { color: var(--ui-text-muted); font-size: .85rem; }

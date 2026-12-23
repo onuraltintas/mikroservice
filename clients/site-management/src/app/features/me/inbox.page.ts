@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { ApiService } from '../../core/api.service';
@@ -23,6 +23,7 @@ export const CATEGORY: Record<string, { label: string; icon: string; module: str
 @Component({
   selector: 'app-inbox',
   imports: [LucideDynamicIcon, PageHeaderComponent, EmptyStateComponent, AgoPipe, RouterLink],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="page max-w-3xl">
       <app-page-header title="Bildirimler" subtitle="Borçlar, ödemeler, hatırlatmalar ve duyurular" icon="bell" module="m-notice">

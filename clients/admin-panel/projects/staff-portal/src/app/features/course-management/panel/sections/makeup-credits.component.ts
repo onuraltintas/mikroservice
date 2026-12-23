@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CourseMakeupCredit, CourseManagementService } from '../../course-management.service';
 import { CoursePanelState, formatDate, formatDateTime, problemText } from '../panel-state';
@@ -57,6 +57,7 @@ const STATUS: Record<string, { label: string; tone: string }> = {
         Öğrencinin erken iptali öğretmen onayından sonra kullanılabilir.</p>
     </section>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: `
     .credits { list-style: none; margin: 0; padding: 0; }
     .credits li { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px; padding: 12px 20px; border-top: 1px solid var(--ds-line); }

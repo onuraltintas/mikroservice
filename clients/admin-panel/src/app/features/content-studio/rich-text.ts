@@ -1,5 +1,5 @@
 import { askText } from './studio-ui';
-import { Component, ElementRef, OnDestroy, ViewEncapsulation, afterNextRender, effect, input, output, signal, untracked, viewChild } from '@angular/core';
+import { Component, ElementRef, OnDestroy, ViewEncapsulation, afterNextRender, effect, input, output, signal, untracked, viewChild, ChangeDetectionStrategy } from '@angular/core';
 import { Editor, Node, mergeAttributes } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import Subscript from '@tiptap/extension-subscript';
@@ -108,6 +108,7 @@ export function richTextExtensions(resolve: AssetResolver) {
     </div>
     <div #host class="rt-body" [attr.aria-label]="label()"></div>
   </div>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`.rt{border:1px solid var(--ui-brand-soft);border-radius:.5rem;background:var(--ui-surface,#fff)}
     .rt-bar{display:flex;flex-wrap:wrap;gap:.15rem;padding:.25rem;border-bottom:1px solid var(--ui-brand-soft)}
     .rt-bar button{min-width:36px;min-height:36px;border:0;background:transparent;border-radius:.3rem;cursor:pointer;font:inherit}

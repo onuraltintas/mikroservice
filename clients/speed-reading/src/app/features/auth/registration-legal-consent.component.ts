@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, EventEmitter, Input, OnInit, Output, inject, signal } from '@angular/core';
+import { Component, EventEmitter, Input, OnInit, Output, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { forkJoin, of } from 'rxjs';
 import { catchError, map } from 'rxjs/operators';
@@ -29,6 +29,7 @@ import { RegistrationLegalAcceptance } from '../../core/models/user.model';
       }
     </section>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
     .consents-wrapper { display: flex; flex-direction: column; gap: 10px; }
     .legal-title { margin: 0; color: var(--ds-text); font-size: 15px; font-weight: 600; }

@@ -1,4 +1,4 @@
-import { Component, DestroyRef, ElementRef, OnInit, computed, inject, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, ElementRef, OnInit, computed, inject, signal, viewChild, ChangeDetectionStrategy } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -135,7 +135,7 @@ type Tab = 'question' | 'classification' | 'details' | 'history' | 'stats';
                   <p class="muted">Kitapçık kaydedilmiş sürümden basılır; önce kaydedin.</p>
                   <div class="row"><a class="button" [routerLink]="['/dashboard/icerik', it.id, 'yazdir']">Kitapçığı yazdır / PDF</a>
                     <a class="button" [routerLink]="['/dashboard/icerik', it.id, 'yazdir']" [queryParams]="{ anahtar: 1 }">Cevap anahtarıyla</a></div>
-                } @else if (it.type === 'Stimulus') { <app-rich-view [doc]="$any(body())?.['content']" [resolve]="resolver" [class.numbered]="!!$any(body())?.['lineNumbers']" /> }
+                } @else if (it.type === 'Stimulus') { <app-rich-view [doc]="$safeNavigationMigration($any(body())?.['content'])" [resolve]="resolver" [class.numbered]="!!$any(body())?.['lineNumbers']" /> }
                 @else {
                   @if (stimulusDoc(); as sd) { <div class="stimulus"><app-rich-view [doc]="sd" [resolve]="resolver" /></div> }
                   <app-question-preview [value]="body()" [answers]="previewAnswers()" [resolve]="resolver" />
@@ -218,6 +218,7 @@ type Tab = 'question' | 'classification' | 'details' | 'history' | 'stats';
     } @else if (error()) { <p role="alert">{{ error() }}</p> } @else { <p role="status">Yükleniyor…</p> }
     <input #file type="file" hidden accept="image/png,image/jpeg,image/gif,image/webp" (change)="picked($event)">
   </section>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [STUDIO_STYLES + `
     .tabs{display:flex;gap:.25rem;border-bottom:1px solid var(--ui-brand-soft);overflow-x:auto}
     .tabs button{border:0;border-bottom:3px solid transparent;border-radius:0}.tabs button.on{border-bottom-color:var(--ui-brand);font-weight:600}

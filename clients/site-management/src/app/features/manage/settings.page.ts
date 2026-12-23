@@ -1,5 +1,5 @@
 import { ExemptionsPanel } from './exemptions.panel';
-import { Component, effect, inject, input, signal } from '@angular/core';
+import { Component, effect, inject, input, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { LucideDynamicIcon } from '@lucide/angular';
@@ -19,6 +19,7 @@ type Tab = 'finans' | 'hesaplar' | 'muafiyet' | 'kart' | 'bildirim' | 'donem' | 
 @Component({
   selector: 'app-settings',
   imports: [FormsModule, RouterLink, LucideDynamicIcon, PageHeaderComponent, ModalComponent, MoneyPipe, TrDatePipe, TrDateTimePipe, ExemptionsPanel],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="page">
       <app-page-header title="Site ayarları" subtitle="Gecikme tazminatı, hesaplar, muafiyetler, kartla ödeme, hatırlatmalar ve abonelik" icon="settings" module="m-structure" />

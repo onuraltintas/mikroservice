@@ -1,4 +1,4 @@
-import { Component, computed, input } from '@angular/core';
+import { Component, computed, input, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
 /** Field names shown to the admin (the content files use English keys). */
@@ -35,6 +35,7 @@ type Json = string | number | boolean | null | Json[] | { [k: string]: Json };
   selector: 'app-content-field',
   standalone: true,
   imports: [FormsModule],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     @let v = holder()[name()];
     @let t = template();

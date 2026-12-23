@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, Validators, ReactiveFormsModule } from '@angular/forms';
 import { PublicCmsService } from '../../../core/services/public-cms.service';
@@ -22,6 +22,7 @@ import { forkJoin } from 'rxjs';
         MatIconModule,
     ],
     templateUrl: './newsletter-widget.component.html',
+    changeDetection: ChangeDetectionStrategy.Eager,
     styleUrls: ['./newsletter-widget.component.scss']
 })
 export class NewsletterWidgetComponent {

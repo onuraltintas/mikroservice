@@ -1,6 +1,6 @@
 import { coachingFeedback, coachingToaster } from '../coaching-feedback';
 import {CommonModule} from '@angular/common';
-import {Component,DestroyRef,EventEmitter,Input,OnInit,Output,computed,inject,signal} from '@angular/core';
+import {Component, DestroyRef, EventEmitter, Input, OnInit, Output, computed, inject, signal, ChangeDetectionStrategy} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {Router,RouterLink} from '@angular/router';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
@@ -9,7 +9,8 @@ import {CoachingWeeklyOutcomePlanService,WeeklyOutcomeOptions,WeeklyOutcomePrevi
 import {CoachingWeeklyDraftService} from '../../../core/services/coaching-weekly-draft.service';
 import {clock} from './weekly-calendar';
 
-@Component({selector:'app-student-weekly-outcome-plan',standalone:true,imports:[CommonModule,FormsModule,RouterLink],templateUrl:'./student-weekly-outcome-plan.component.html',styleUrl:'./student-weekly-outcome-plan.component.scss'})
+@Component({selector:'app-student-weekly-outcome-plan',standalone:true,imports:[CommonModule,FormsModule,RouterLink],templateUrl:'./student-weekly-outcome-plan.component.html',changeDetection: ChangeDetectionStrategy.Eager,
+styleUrl:'./student-weekly-outcome-plan.component.scss'})
 export class StudentWeeklyOutcomePlanComponent implements OnInit {
   @Input() studentId?:string;
   /** E6 #29: Plan önizlemesi (Çalışma tercihlerim) shows the preview as soon as the saved week is loaded. */

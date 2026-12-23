@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { Router } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { MeasuredProgressService } from '../../../../core/services/measured-progress.service';
@@ -29,6 +29,7 @@ interface PerformanceData {
     CommonModule
   ],
   templateUrl: './performance-analysis-widget.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./performance-analysis-widget.component.scss']
 })
 export class PerformanceAnalysisWidgetComponent implements OnInit {

@@ -1,7 +1,7 @@
 import { saveCsvAsXlsx } from '../../../../../../src/app/shared/spreadsheet';
 import { CommonModule } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Component, EventEmitter, Injectable, OnInit, Output, inject, signal } from '@angular/core';
+import { Component, EventEmitter, Injectable, OnInit, Output, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Observable, firstValueFrom, map } from 'rxjs';
 import { environment } from '../../../environments/environment';
@@ -77,6 +77,7 @@ const sharedStyles = `
     article{border:1px solid var(--staff-border,#e2e8f0);border-radius:.7rem;padding:.7rem}
     article.current{border-color:var(--staff-accent,#0f766e);box-shadow:inset 0 0 0 1px var(--staff-accent,#0f766e)}
     article strong{display:block;margin-bottom:.3rem}`],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     @if (branches().length > 1) {
       <section aria-labelledby="branches-title" data-testid="institution-branches">
@@ -129,6 +130,7 @@ export class CoachingInstitutionBranchesComponent implements OnInit {
     .load-chart{display:block;margin:.4rem 0 .2rem}
     @keyframes staff-rise{from{opacity:0;transform:translateY(10px)}}
     @media (prefers-reduced-motion:reduce){.summary>span{animation:none}}`],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <section aria-labelledby="workload-title" data-testid="institution-workload">
       <h3 id="workload-title">Öğretmen iş yükü</h3>
@@ -200,6 +202,7 @@ const ACTION_LABELS: Record<string, string> = {
     fieldset{border:0;padding:0;margin:.5rem 0 0;display:flex;flex-wrap:wrap;gap:.4rem 1rem}
     label{display:inline-flex;gap:.35rem;align-items:center;font-size:.86rem}
     tr.error td{color:#b91c1c}`],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <h3>Toplu yükleme</h3>
     <p class="muted">Excel dosyası yükleyin (şablonu aşağıdan indirebilirsiniz); en çok 300 satır. Önce her satırın ne olacağını görürsünüz, hatasız dosya onayınızla uygulanır.</p>

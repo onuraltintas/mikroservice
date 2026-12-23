@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { ApiService } from '../../core/api.service';
@@ -16,6 +16,7 @@ import { DebtorFilesComponent } from './debtor-files.component';
 @Component({
   selector: 'app-collections',
   imports: [FormsModule, LucideDynamicIcon, PageHeaderComponent, ModalComponent, MoneyPipe, TrDatePipe, CollectDialogComponent, DebtorFilesComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="page">
       <app-page-header title="Tahsilat" subtitle="Elden ya da havaleyle gelen ödemeyi girin; borçlara sırayla mahsup edilir ve makbuz kesilir" icon="hand-coins" module="m-payment">

@@ -1,11 +1,11 @@
 import { TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ReviewService } from './review.service';
 
 describe('ReviewService', () => {
   it('submits the completed session identifier rather than a client-provided score', () => {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideHttpClient(withXhr()), provideHttpClientTesting()] });
     const service = TestBed.inject(ReviewService);
     const http = TestBed.inject(HttpTestingController);
 
@@ -19,7 +19,7 @@ describe('ReviewService', () => {
   });
 
   it('loads all review items so completed reviews remain available in history', () => {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideHttpClient(withXhr()), provideHttpClientTesting()] });
     const service = TestBed.inject(ReviewService);
     const http = TestBed.inject(HttpTestingController);
 

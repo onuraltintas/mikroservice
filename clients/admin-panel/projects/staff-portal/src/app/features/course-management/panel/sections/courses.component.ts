@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CourseGroup, CourseManagementService } from '../../course-management.service';
 import { CoursePanelState, problemText } from '../panel-state';
@@ -91,6 +91,7 @@ import { fieldExamples } from '../institution-kinds';
       }
     </div>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: `
     .course { padding: 14px 20px; border-top: 1px solid var(--ds-line); }
     .course ul { margin: 8px 0 0; padding-left: 18px; line-height: 1.8; }

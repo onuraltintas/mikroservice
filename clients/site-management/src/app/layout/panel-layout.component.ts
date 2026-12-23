@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { filter, map } from 'rxjs';
@@ -26,6 +26,7 @@ import { NAV, NavItem } from './nav';
     .bottom a svg { width:1.4rem; height:1.4rem; }
     .bell-dot { position:absolute; top:2px; right:calc(50% - 1.1rem); min-width:1.05rem; height:1.05rem; border-radius:999px; background:var(--c-danger); color:#fff; font-size:.62rem; font-weight:800; display:grid; place-items:center; padding:0 .25rem; }
   `],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="min-h-dvh lg:grid lg:grid-cols-[17.5rem_1fr]">
       <!-- Sidebar (desktop) / drawer (mobile) -->

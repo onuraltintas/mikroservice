@@ -2,7 +2,7 @@ import { coachingFeedback, coachingToaster } from '../coaching-feedback';
 import { trMoney } from '../../../../../../shared/utils/tr-number';
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, Input, OnChanges, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, Input, OnChanges, OnDestroy, OnInit, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { Observable, Subscription, finalize } from 'rxjs';
@@ -13,7 +13,8 @@ type FinanceInput = CoachingFeeCreateInput | CoachingFeePaymentInput | CoachingF
 
 @Component({
   selector: 'app-coaching-finance', standalone: true, imports: [CommonModule, FormsModule],
-  templateUrl: './coaching-finance.component.html', styleUrl: './coaching-finance.component.scss'
+  templateUrl: './coaching-finance.component.html', changeDetection: ChangeDetectionStrategy.Eager,
+ styleUrl: './coaching-finance.component.scss'
 })
 export class CoachingFinanceComponent implements OnChanges, OnInit, OnDestroy {
   private readonly toaster = coachingToaster();

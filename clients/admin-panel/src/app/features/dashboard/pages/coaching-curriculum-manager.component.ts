@@ -1,6 +1,6 @@
 import { saveCsvAsXlsx } from '../../../shared/spreadsheet';
 import { CommonModule } from '@angular/common';
-import { ChangeDetectorRef, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectorRef, Component, DestroyRef, OnInit, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -44,7 +44,8 @@ const KIND_WORDS: Record<string, string> = { exams: 'sınav türü', lessons: 'd
 @Component({ selector: 'app-coaching-curriculum-manager', standalone: true,
   imports: [CommonModule, FormsModule, RouterLink, CoachingExamSessionsEditorComponent, CoachingYksScopeEditorComponent, CoachingOutcomeSourceEditorComponent,
     CoachingCurriculumComponent],
-  templateUrl: './coaching-curriculum-manager.component.html', styleUrl: './coaching-curriculum-manager.component.scss' })
+  templateUrl: './coaching-curriculum-manager.component.html', changeDetection: ChangeDetectionStrategy.Eager,
+ styleUrl: './coaching-curriculum-manager.component.scss' })
 export class CoachingCurriculumManagerComponent implements OnInit {
   private readonly http = inject(HttpClient); private readonly destroy = inject(DestroyRef);
   private readonly api = inject(CoachingCurriculumManagerService);

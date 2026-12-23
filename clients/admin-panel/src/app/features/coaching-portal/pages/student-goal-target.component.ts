@@ -2,7 +2,7 @@ import { LearningContext } from '../../../core/services/coaching-learning-setup.
 import { contextExamCodes } from './student-goal-context';
 import { coachingFeedback } from '../coaching-feedback';
 import { CommonModule } from '@angular/common';
-import { Component, DestroyRef, EventEmitter, Input, OnChanges, Output, inject, signal } from '@angular/core';
+import { Component, DestroyRef, EventEmitter, Input, OnChanges, Output, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Subject, finalize, takeUntil } from 'rxjs';
@@ -15,6 +15,7 @@ const NET = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 2 });
 @Component({
   selector: 'app-student-goal-target', standalone: true, imports: [CoachingLabelPipe, CommonModule, FormsModule, TargetAdmissionSearchComponent],
   templateUrl: './student-goal-target.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
     :host-context(staff-coaching-teacher-goals) { display: block; margin-top: 1rem; }
     :host-context(staff-coaching-teacher-goals) button { padding: .55rem .8rem; border: 1px solid var(--ui-border); border-radius: .5rem; background: var(--ui-brand-soft); color: var(--ui-text-muted); font: inherit; cursor: pointer; }

@@ -1,4 +1,4 @@
-import { Component, OnInit, signal, inject } from '@angular/core';
+import { Component, OnInit, signal, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { exerciseDisplayName, exerciseTypeLabel } from '../../../../shared/utils/exercise-type-label';
 import { difficultyLabel } from '../../../../shared/utils/difficulty-label';
@@ -41,6 +41,7 @@ interface TodaysPlan {
   standalone: true,
   imports: [CommonModule],
   templateUrl: './daily-plan-widget.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './daily-plan-widget.component.scss'
 })
 export class DailyPlanWidgetComponent implements OnInit {

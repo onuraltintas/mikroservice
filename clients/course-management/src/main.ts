@@ -1,5 +1,5 @@
 import { bootstrapApplication } from '@angular/platform-browser';
 import { AppComponent } from './app/app.component';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withXhr } from '@angular/common/http';
 
-bootstrapApplication(AppComponent, { providers: [provideHttpClient()] }).catch(error => console.error(error));
+bootstrapApplication(AppComponent, { providers: [provideHttpClient(withXhr())] }).catch(error => console.error(error));

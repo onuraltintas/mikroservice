@@ -1,5 +1,5 @@
 import { CommonModule, isPlatformBrowser } from '@angular/common';
-import { Component, inject, OnInit, PLATFORM_ID, signal } from '@angular/core';
+import { Component, inject, OnInit, PLATFORM_ID, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterModule } from '@angular/router';
 import { finalize, Observable } from 'rxjs';
@@ -21,6 +21,7 @@ type OperationalPage = { items: unknown[]; totalCount: number; totalPages: numbe
   selector: 'app-coaching-operational',
   standalone: true,
   imports: [CoachingLabelPipe, CommonModule, FormsModule, RouterModule],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <section class="space-y-6">
       <div class="flex flex-wrap items-start justify-between gap-3">

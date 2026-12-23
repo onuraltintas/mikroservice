@@ -1,6 +1,6 @@
 import { coachingFeedback } from '../coaching-feedback';
 import { CommonModule } from '@angular/common';
-import { Component, DestroyRef, EventEmitter, Input, OnInit, Output, inject, signal } from '@angular/core';
+import { Component, DestroyRef, EventEmitter, Input, OnInit, Output, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { Subscription, catchError, finalize, forkJoin, of, throwError } from 'rxjs';
@@ -17,7 +17,8 @@ import { WeeklySlot, clock, weekDays } from './weekly-calendar';
 @Component({
   selector: 'app-student-plan-preview', standalone: true,
   imports: [CommonModule, RouterLink, StudentWeeklyOutcomePlanComponent],
-  templateUrl: './student-plan-preview.component.html', styleUrl: './student-study-plan-assistant.component.scss'
+  templateUrl: './student-plan-preview.component.html', changeDetection: ChangeDetectionStrategy.Eager,
+ styleUrl: './student-study-plan-assistant.component.scss'
 })
 export class StudentPlanPreviewComponent implements OnInit {
   /** The chosen courses (Derslerim); the weekly lessons are made for these only. A change remakes the proposal. */

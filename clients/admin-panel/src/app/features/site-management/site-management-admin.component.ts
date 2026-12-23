@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { finalize } from 'rxjs';
 import { ToasterService } from '../../core/services/toaster.service';
@@ -31,6 +31,7 @@ const COMPANY_FIELDS: { key: keyof SiteCompanyProfile; label: string; type?: str
   selector: 'app-site-management-admin',
   standalone: true,
   imports: [CommonModule, FormsModule, SiteContentEditorComponent, SiteLegacyImportComponent, SiteFilesComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <section class="ui-page space-y-6" aria-labelledby="site-admin-title">
       <header class="ui-page-header">

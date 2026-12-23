@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, effect, inject, input, signal } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, input, signal, ChangeDetectionStrategy } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { LearningApi, TestSession } from '../learning-api';
 import { QuestionPlayerComponent, Responses } from '../question-player';
@@ -41,6 +41,7 @@ import { problem } from '../session';
         </section>
       }
     } @else if (error()) { <p class="alert" role="alert">{{ error() }}</p> } @else { <p class="muted" role="status">Test yükleniyor…</p> }`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`.head h1{margin:0}.dots{display:flex;flex-wrap:wrap;gap:6px;margin:16px 0}
     .dots button{min-width:44px;padding:8px;justify-content:center}.dots .done{background:var(--ds-soft);border-color:var(--ds-primary)}
     .dots .current{outline:3px solid var(--ds-primary);outline-offset:1px}.dots .flag{box-shadow:inset 0 -4px 0 var(--ds-accent)}

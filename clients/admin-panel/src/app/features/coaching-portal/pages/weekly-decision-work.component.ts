@@ -1,13 +1,14 @@
 import { coachingFeedback, coachingToaster } from '../coaching-feedback';
 import { CommonModule } from '@angular/common';
-import { Component, DestroyRef, EventEmitter, Input, Output, inject, signal } from '@angular/core';
+import { Component, DestroyRef, EventEmitter, Input, Output, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Observable, Subscription, finalize } from 'rxjs';
 import { CoachingWeeklyReviewService, DecisionStudyPreview, DecisionStudyProposal, DecisionWorkOptions, WeeklyDecision } from '../../../core/services/coaching-weekly-review.service';
 
 @Component({selector:'app-weekly-decision-work',standalone:true,imports:[CommonModule,FormsModule],
-  templateUrl:'./weekly-decision-work.component.html',styleUrl:'./weekly-review.component.scss'})
+  templateUrl:'./weekly-decision-work.component.html',changeDetection: ChangeDetectionStrategy.Eager,
+styleUrl:'./weekly-review.component.scss'})
 export class WeeklyDecisionWorkComponent {
   private readonly toaster = coachingToaster();
   @Input({required:true}) studentId!:string;

@@ -1,4 +1,4 @@
-import { Component, effect, inject, signal } from '@angular/core';
+import { Component, effect, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { LucideDynamicIcon } from '@lucide/angular';
@@ -15,6 +15,7 @@ import { TrDateTimePipe } from '../../ui/pipes';
 @Component({
   selector: 'app-announcements',
   imports: [FormsModule, RouterLink, LucideDynamicIcon, PageHeaderComponent, EmptyStateComponent, ModalComponent, TrDateTimePipe],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="page max-w-4xl">
       <app-page-header title="Duyurular" subtitle="Yönetimin site sakinlerine duyuruları" icon="megaphone" module="m-announce">

@@ -1,6 +1,6 @@
 import { saveCsvAsXlsx, spreadsheetAsCsvFile } from '../../../shared/spreadsheet';
 import { CommonModule, isPlatformBrowser } from '@angular/common';
-import { Component, PLATFORM_ID, computed, inject, signal } from '@angular/core';
+import { Component, PLATFORM_ID, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { finalize } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
@@ -77,6 +77,7 @@ const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
       }
     </section>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
     .data-card, .result-card { border: 1px solid var(--ui-border); border-radius: .75rem; background: var(--ui-surface); padding: 1rem; }
     .result-card { background: var(--ui-surface-muted); }

@@ -1,7 +1,7 @@
 import { speedReadingReportLabel } from '../../../../../../shared/utils/speed-reading-report-labels';
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { A11yModule } from '@angular/cdk/a11y';
-import { Component, HostListener, OnDestroy, OnInit, PLATFORM_ID, computed, inject, signal } from '@angular/core';
+import { Component, HostListener, OnDestroy, OnInit, PLATFORM_ID, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatAutocompleteModule, MatAutocompleteSelectedEvent } from '@angular/material/autocomplete';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -267,6 +267,7 @@ export function measurementStatusLabel(status: string): string {
       @if (loading()) {<div class="text-center text-sm text-(--ui-text-muted)" role="status">Yükleniyor…</div>}
     </main>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
     .metric-card, .data-card { border: 1px solid var(--ui-border); border-radius: .75rem; background: var(--ui-surface); padding: 1rem; }
     /* Lively design (21.11.2026): counts in soft tones that cycle, numbers in the tone's strong colour, rising once in order. */

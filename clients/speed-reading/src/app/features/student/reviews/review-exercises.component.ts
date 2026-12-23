@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
 import { ReviewService } from '../../../services/review.service';
@@ -12,6 +12,7 @@ import { ReviewExerciseDto, ReviewHistoryDto } from '../../../models/student-pan
     CommonModule
   ],
   templateUrl: './review-exercises.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./review-exercises.component.scss']
 })
 export class ReviewExercisesComponent implements OnInit {

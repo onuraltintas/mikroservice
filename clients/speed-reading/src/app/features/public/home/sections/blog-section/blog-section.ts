@@ -1,4 +1,4 @@
-import { Component, Input, OnInit, inject } from '@angular/core';
+import { Component, Input, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
 import { RouterModule } from '@angular/router';
 import { PublicCmsService, BlogPostDto } from '../../../../../core/services/public-cms.service';
 import { calculateReadTime, getCategory } from '../../../../../core/models/blog.model';
@@ -9,6 +9,7 @@ import { DEFAULT_HOME_PAGE_CONTENT, HomeSectionHeading } from '../../home-page-c
   standalone: true,
   imports: [RouterModule],
   templateUrl: './blog-section.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './blog-section.scss'
 })
 export class BlogSectionComponent implements OnInit {

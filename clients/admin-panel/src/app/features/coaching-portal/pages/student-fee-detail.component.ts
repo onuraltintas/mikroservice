@@ -1,6 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { trMoney } from '../../../../../../shared/utils/tr-number';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { CoachingFee, CoachingFinanceService, CoachingPaymentPage } from '../../../core/services/coaching-finance.service';
@@ -11,6 +11,7 @@ import { CoachingDatePipe } from '../coaching-labels';
   selector: 'app-student-fee-detail',
   standalone: true,
   imports: [CommonModule, RouterLink, CoachingDatePipe],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <section class="space-y-4" aria-labelledby="fee-detail-title">
       <a routerLink="/coaching-portal/account/payments" fragment="ucretler" class="cs-back">Ödemeler</a>

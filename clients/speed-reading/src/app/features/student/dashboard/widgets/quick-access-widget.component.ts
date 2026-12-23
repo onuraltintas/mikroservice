@@ -1,4 +1,4 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
 
@@ -22,6 +22,7 @@ interface Quote {
     CommonModule
   ],
   templateUrl: './quick-access-widget.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./quick-access-widget.component.scss']
 })
 export class QuickAccessWidgetComponent implements OnInit {

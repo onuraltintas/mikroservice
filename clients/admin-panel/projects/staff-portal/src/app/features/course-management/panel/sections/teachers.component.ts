@@ -1,4 +1,4 @@
-import { Component, effect, inject, signal, untracked } from '@angular/core';
+import { Component, effect, inject, signal, untracked, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CourseInvitation, CourseManagementService, TeacherAvailabilityWindow, TeacherTimeOff } from '../../course-management.service';
 import { CoursePanelApi, PanelTeacherInvitation } from '../panel-api.service';
@@ -106,6 +106,7 @@ const WEEKDAYS = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cuma
       }
     </div>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: `
     .plain { list-style: none; margin: 0; padding: 0; }
     .plain li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 20px; border-top: 1px solid var(--ds-line); }

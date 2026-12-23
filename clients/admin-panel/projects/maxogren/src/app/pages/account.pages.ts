@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, input, signal } from '@angular/core';
+import { Component, OnInit, inject, input, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { AuthLayoutComponent } from '../account/auth-layout';
@@ -19,6 +19,7 @@ type Step = 0 | 1 | 2 | 3;
  */
 @Component({
   selector: 'mo-register', standalone: true, imports: [FormsModule, RouterLink, AuthLayoutComponent, GoogleButtonComponent, LegalConsentComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `<mo-auth-layout headline="Dört adımda hesabın hazır." sub="Sınavını seçersen ana sayfan ona göre açılır; ilk konun seni bekler.">
     @if (done(); as outcome) {
       <div class="ds-auth__heading"><h1 class="ds-auth__title">{{ outcome === 'sent' ? 'E-postanı doğrula' : 'Hesabın hazır' }}</h1></div>
@@ -194,6 +195,7 @@ export class RegisterPage {
 /** /kayit/google: after Google, a new account accepts the texts; Identity creates nothing before this step. */
 @Component({
   selector: 'mo-google-finish', standalone: true, imports: [FormsModule, RouterLink, AuthLayoutComponent, LegalConsentComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `<mo-auth-layout headline="Neredeyse hazır." sub="Adın ve e-postan Google'dan gelir; metinleri onaylaman yeter.">
     <div class="ds-auth__heading"><h1 class="ds-auth__title">Kaydını tamamla</h1>
       <p class="ds-auth__lead">Google hesabınla devam ediyorsun.</p></div>
@@ -236,6 +238,7 @@ export class GoogleFinishPage implements OnInit {
 /** /eposta-dogrula?userId=&token=: the link of the verification e-mail; then on to sign in, or a new link. */
 @Component({
   selector: 'mo-verify', standalone: true, imports: [FormsModule, RouterLink, AuthLayoutComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `<mo-auth-layout headline="Bir adım kaldı." sub="E-postanı doğruladıktan sonra çalışmaya başlarsın.">
     <div class="ds-auth__heading"><h1 class="ds-auth__title">E-posta doğrulama</h1></div>
     @if (state() === 'working') { <p role="status">Doğrulanıyor…</p> }
@@ -296,6 +299,7 @@ export class VerifyEmailPage implements OnInit {
 /** /sifremi-unuttum: a reset link to the address (the answer is the same whether the account exists or not). */
 @Component({
   selector: 'mo-forgot', standalone: true, imports: [FormsModule, RouterLink, AuthLayoutComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `<mo-auth-layout headline="Şifreni yenileyelim." sub="E-postana bir bağlantı gönderiyoruz; yeni şifreni oradan belirlersin.">
     <div class="ds-auth__heading"><h1 class="ds-auth__title">Şifremi unuttum</h1>
       <p class="ds-auth__lead">Hesabının e-posta adresini yaz; şifre yenileme bağlantısı gönderelim.</p></div>
@@ -329,6 +333,7 @@ export class ForgotPasswordPage {
 /** /sifre-yenile?token=&email=: the link of the reset e-mail. */
 @Component({
   selector: 'mo-reset', standalone: true, imports: [FormsModule, RouterLink, AuthLayoutComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `<mo-auth-layout headline="Yeni şifren, yeni başlangıç." sub="Şifreni belirledikten sonra hemen giriş yapabilirsin.">
     <div class="ds-auth__heading"><h1 class="ds-auth__title">Yeni şifre belirle</h1>
       @if (email()) { <p class="ds-auth__lead">{{ email() }} hesabı için.</p> }</div>
@@ -382,6 +387,7 @@ export class ResetPasswordPage {
     } @else if (error()) { <h1 id="legal-title">Metin bulunamadı</h1><p class="alert" role="alert">{{ error() }}</p> }
     @else { <p role="status">Yükleniyor…</p> }
   </article></main>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`.account{max-width:760px;margin:4vh auto}.text{white-space:pre-line;line-height:1.65}`]
 })
 export class LegalPageView implements OnInit {

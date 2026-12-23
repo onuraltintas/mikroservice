@@ -1,6 +1,6 @@
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { EDUCATION_STAGES, EducationStage, educationLabel, educationRequest, gradesFor, isStudentStage, stageOf } from '../../coaching-portal/coaching-education';
-import { Component, inject, OnInit, PLATFORM_ID, signal } from '@angular/core';
+import { Component, inject, OnInit, PLATFORM_ID, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CoachingAdminStudyComponent } from './coaching-admin-study';
 import { CoachingFinanceComponent } from '../../coaching-portal/pages/coaching-finance.component';
@@ -23,6 +23,7 @@ import { CoachingLabelPipe } from '../../coaching-portal/coaching-labels';
   selector: 'app-coaching-people',
   standalone: true,
   imports: [CoachingLabelPipe, CommonModule, FormsModule, CoachingAdminStudyComponent, CoachingFinanceComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <section class="space-y-5">
       <div>

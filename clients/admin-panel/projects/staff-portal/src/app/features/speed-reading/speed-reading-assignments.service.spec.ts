@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { firstValueFrom } from 'rxjs';
 import { SpeedReadingAssignmentsService } from './speed-reading-assignments.service';
@@ -10,7 +10,7 @@ describe('SpeedReadingAssignmentsService', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      providers: [SpeedReadingAssignmentsService, provideHttpClient(), provideHttpClientTesting()],
+      providers: [SpeedReadingAssignmentsService, provideHttpClient(withXhr()), provideHttpClientTesting()],
     });
     http = TestBed.inject(HttpTestingController);
     service = TestBed.inject(SpeedReadingAssignmentsService);

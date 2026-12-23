@@ -1,6 +1,6 @@
 import { coachingFeedback } from '../../../../../../src/app/features/coaching-portal/coaching-feedback';
 import { CommonModule } from '@angular/common';
-import { Component, EventEmitter, Input, OnInit, Output, ViewChild, inject, signal } from '@angular/core';
+import { Component, EventEmitter, Input, OnInit, Output, ViewChild, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { finalize } from 'rxjs';
 import { StaffAuthService } from '../../auth/staff-auth.service';
@@ -21,6 +21,7 @@ type AssignmentFormMode = { kind: 'new' } | { kind: 'edit'; id: string };
   standalone: true,
   imports: [CommonModule, FormsModule, CoachingTeacherAssignmentFormComponent, CoachingTeacherAssignmentDetailComponent,CoachingTeacherAssignmentFollowUpComponent],
   templateUrl: './coaching-teacher-assignments.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './coaching-teacher-assignments.component.scss'
 })
 export class CoachingTeacherAssignmentsComponent implements OnInit {

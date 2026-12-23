@@ -1,5 +1,5 @@
 import { EXCEL_ACCEPT, blobBytes, csvToRows, isXlsx, saveXlsx, xlsxToRows } from '../../../../../../../../src/app/shared/spreadsheet';
-import { Component, EventEmitter, Output, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, EventEmitter, Output, computed, effect, inject, signal, untracked, ChangeDetectionStrategy } from '@angular/core';
 import { CoursePanelApi, PanelTeacherInvitation } from '../panel-api.service';
 import { CoursePanelState, problemText } from '../panel-state';
 
@@ -147,6 +147,7 @@ function decodeCsvBytes(bytes: Uint8Array): string {
     .bulk-preview { max-height: 260px; overflow: auto; border: 1px solid var(--ds-line); border-radius: 8px; }
     .bulk-preview th, .bulk-preview td { padding: 8px 10px; font-size: 13px; }
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <section class="card card-pad stack" style="gap: 14px" aria-labelledby="bulk-invite-title">
       <h2 id="bulk-invite-title">Toplu davet (Excel)</h2>

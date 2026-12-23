@@ -1,4 +1,4 @@
-import { Component, OnInit, signal, effect, inject } from '@angular/core';
+import { Component, OnInit, signal, effect, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { takeUntil, finalize } from 'rxjs/operators';
@@ -37,6 +37,7 @@ import { AssignmentsWidgetComponent } from './widgets/assignments-widget.compone
     AssignmentsWidgetComponent
   ],
   templateUrl: './dashboard-new.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './dashboard-new.component.scss'
 })
 export class DashboardNewComponent extends BaseComponent implements OnInit {

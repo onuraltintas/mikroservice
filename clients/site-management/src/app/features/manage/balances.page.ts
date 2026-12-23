@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { LucideDynamicIcon } from '@lucide/angular';
@@ -27,6 +27,7 @@ interface SplitLine { charge: Charge; mine: number; max: number; amount: string;
 @Component({
   selector: 'app-balances',
   imports: [FormsModule, RouterLink, LucideDynamicIcon, PageHeaderComponent, EmptyStateComponent, ModalComponent, StatCardComponent, MoneyPipe, TrDatePipe, DebtorFilesComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="page">
       <app-page-header title="Daire bakiyeleri" subtitle="Her dairenin açık borcu, gecikmişi ve avansı (fazla ödemesi) tek listede" icon="scale" module="m-payment">

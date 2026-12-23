@@ -1,6 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { RevealDirective } from '../../../shared/public-site/reveal.directive';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { SiteSeoService } from '../../../core/services/site-seo.service';
 import { RouterLink } from '@angular/router';
 import { CoachingCmsEntry, CoachingManagementPage, CoachingManagementService } from '../../../core/services/coaching-management.service';
@@ -41,6 +41,7 @@ import { CoachingCmsEntry, CoachingManagementPage, CoachingManagementService } f
       }
     </div>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './coaching-public-subpage.scss'
 })
 export class CoachingPublicBlogComponent implements OnInit {

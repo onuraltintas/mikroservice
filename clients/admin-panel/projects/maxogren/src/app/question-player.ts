@@ -1,4 +1,4 @@
-import { Component, computed, input, output } from '@angular/core';
+import { Component, computed, input, output, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AssetResolver, RichViewComponent } from '../../../../src/app/features/content-studio/rich-view';
 
@@ -71,6 +71,7 @@ export function withAnswer(responses: Responses, partId: string, value: unknown)
         </fieldset>
       }
     </div>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`.part{border:0;padding:0;margin:16px 0 0}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
     .choices{display:grid;gap:8px}.choices.row{display:flex;flex-wrap:wrap}
     .choice{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border:1px solid var(--ds-line);border-radius:var(--ds-radius-control);cursor:pointer;font-weight:400;min-height:44px}

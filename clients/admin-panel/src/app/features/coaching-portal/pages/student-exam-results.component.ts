@@ -2,7 +2,7 @@ import { CoachingLearningSetupService, LearningContext } from '../../../core/ser
 import { contextExamCodes } from './student-goal-context';
 import { coachingFeedback, coachingToaster } from '../coaching-feedback';
 import { CommonModule } from '@angular/common';
-import { Component, DestroyRef, computed, inject, input, output, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, input, output, signal, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { catchError, finalize, forkJoin, of } from 'rxjs';
@@ -15,7 +15,8 @@ import { StudentInstitutionExamsComponent } from './student-institution-exams.co
 
 import { CoachingDatePipe, CoachingLabelPipe } from '../coaching-labels';
 @Component({ selector: 'app-student-exam-results', standalone: true, imports: [CoachingDatePipe, CoachingLabelPipe, CommonModule, FormsModule, PracticeExamEditorComponent, StudentInstitutionExamsComponent, StudentScoreEstimateComponent],
-  templateUrl: './student-exam-results.component.html', styleUrl: './student-study-plans.component.scss' })
+  templateUrl: './student-exam-results.component.html', changeDetection: ChangeDetectionStrategy.Eager,
+ styleUrl: './student-study-plans.component.scss' })
 export class StudentExamResultsComponent {
   /** T6: inside the Denemeler sheet only the entry form is shown; `editId` opens one of the student's own results. */
   readonly formOnly = input(false);

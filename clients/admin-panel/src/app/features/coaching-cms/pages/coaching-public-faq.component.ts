@@ -1,6 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { RevealDirective } from '../../../shared/public-site/reveal.directive';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { SiteSeoService } from '../../../core/services/site-seo.service';
 import { CoachingCmsEntry, CoachingManagementService } from '../../../core/services/coaching-management.service';
 import { parseCoachingCmsContent } from '../coaching-cms-content';
@@ -38,6 +38,7 @@ import { parseCoachingCmsContent } from '../coaching-cms-content';
       } @else if (!loading() && !error()) { <p class="empty">Henüz yayınlanmış bir soru yok.</p> }
     </div>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './coaching-public-subpage.scss'
 })
 export class CoachingPublicFaqComponent implements OnInit {

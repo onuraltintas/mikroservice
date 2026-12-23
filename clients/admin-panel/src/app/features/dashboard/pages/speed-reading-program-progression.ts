@@ -1,5 +1,5 @@
 import { CommonModule, isPlatformBrowser } from '@angular/common';
-import { Component, OnInit, PLATFORM_ID, inject, signal } from '@angular/core';
+import { Component, OnInit, PLATFORM_ID, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { finalize } from 'rxjs';
 import { SpeedReadingAdminService } from '../../../core/services/speed-reading-admin.service';
@@ -7,6 +7,7 @@ import { getAdminErrorMessage } from '../../../core/auth/admin-error-message';
 
 @Component({
   selector: 'app-speed-reading-program-progression', standalone: true, imports: [CommonModule, FormsModule],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <main class="mx-auto max-w-3xl space-y-6 p-6" aria-labelledby="progression-title">
       <header>

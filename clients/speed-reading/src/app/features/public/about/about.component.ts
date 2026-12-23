@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, SecurityContext } from '@angular/core';
+import { Component, OnInit, inject, SecurityContext, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { PublicCmsService, LandingContentVm } from '../../../core/services/public-cms.service';
 import { NavbarComponent } from '../../../shared/components/navbar/navbar';
@@ -19,6 +19,7 @@ export interface Testimonial {
     standalone: true,
     imports: [CommonModule, NavbarComponent, FooterComponent],
     templateUrl: './about.component.html',
+    changeDetection: ChangeDetectionStrategy.Eager,
     styleUrl: './about.component.scss'
 })
 export class AboutComponent implements OnInit {

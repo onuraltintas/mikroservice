@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { ApiService } from '../../core/api.service';
@@ -16,6 +16,7 @@ import { MoneyPipe } from '../../ui/pipes';
 @Component({
   selector: 'app-debtor-files',
   imports: [FormsModule, LucideDynamicIcon, ModalComponent, MoneyPipe],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <app-modal [open]="open()" title="Borç dosyaları (Excel)" [subtitle]="unitId() ? 'Bu dairede birden fazla borçlu var' : 'Her kişi için ayrı dosya: açık borçları, toplamı ve varsa avansı'" (closed)="open.set(false)">
       @if (loading()) {

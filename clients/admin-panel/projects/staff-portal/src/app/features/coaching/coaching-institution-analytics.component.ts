@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, DestroyRef, EventEmitter, Input, OnChanges, Output, inject, signal } from '@angular/core';
+import { Component, DestroyRef, EventEmitter, Input, OnChanges, Output, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Subject, finalize, forkJoin, takeUntil } from 'rxjs';
@@ -46,6 +46,7 @@ import { StaffMeterComponent } from '../../shared/staff-charts';
           <button type="button" (click)="load(report.pageNumber + 1)" [disabled]="loading() || report.pageNumber >= report.totalPages">Sonraki</button></div>
       }
     </section>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
     :host { display: block; } section { padding: 1.25rem; border: 1px solid var(--ui-border); border-radius: 1rem; background: var(--ui-surface); box-shadow: var(--ds-shadow); }
     h3 { margin: 0; font-size: 1.25rem; } h4 { margin: 1.4rem 0 .6rem; font-size: 1rem; }

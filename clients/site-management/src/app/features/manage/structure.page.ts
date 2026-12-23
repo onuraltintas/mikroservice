@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { LucideDynamicIcon } from '@lucide/angular';
@@ -20,6 +20,7 @@ import { MoneyPipe, TrDatePipe, TrDateTimePipe } from '../../ui/pipes';
     .unit:hover { border-color: var(--c-m-structure); transform: translateY(-1px); }
     .unit.debt { border-left: 4px solid var(--c-danger); }
   `],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="page">
       <app-page-header title="Daireler ve sakinler" [subtitle]="summary()" icon="building-complex" module="m-structure">

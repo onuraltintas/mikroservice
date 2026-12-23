@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ToasterService } from '../../../core/services/toaster.service';
 import { NotificationChannelsService, TextMessagingSettings, TextMessagingStats } from '../../../core/services/notification-channels.service';
@@ -9,6 +9,7 @@ import { NotificationChannelsService, TextMessagingSettings, TextMessagingStats 
   selector: 'app-text-messaging',
   standalone: true,
   imports: [CommonModule, FormsModule],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <section class="space-y-6">
       <header>

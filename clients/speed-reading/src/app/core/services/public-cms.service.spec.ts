@@ -1,4 +1,4 @@
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { LanguageService } from './language.service';
@@ -13,7 +13,7 @@ describe('PublicCmsService newsletter', () => {
       providers: [
         PublicCmsService,
         { provide: LanguageService, useValue: { currentLanguage: () => 'tr' } },
-        provideHttpClient(),
+        provideHttpClient(withXhr()),
         provideHttpClientTesting()
       ]
     });

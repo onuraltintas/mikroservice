@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
@@ -41,6 +41,7 @@ import { problem } from '../session';
         }
       </div>
     }`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`.join{margin-bottom:8px}.code{max-width:220px}.code input{text-transform:uppercase;letter-spacing:2px}.section{margin-top:24px}
     .item{display:grid;gap:6px}`]
 })

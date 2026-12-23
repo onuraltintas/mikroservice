@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit, inject } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { RouterModule } from '@angular/router';
@@ -16,6 +16,7 @@ import { LegalPageSeo } from '../legal-page-seo';
   standalone: true,
   imports: [CommonModule, RouterModule, MatCardModule, MatButtonModule, MatIconModule, NavbarComponent, FooterComponent],
   templateUrl: './privacy.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./privacy.component.scss']
 })
 export class PrivacyComponent implements OnInit, OnDestroy {

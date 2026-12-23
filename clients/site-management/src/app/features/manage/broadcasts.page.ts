@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { LucideDynamicIcon } from '@lucide/angular';
@@ -13,6 +13,7 @@ import { TrDateTimePipe } from '../../ui/pipes';
 @Component({
   selector: 'app-broadcasts',
   imports: [FormsModule, RouterLink, LucideDynamicIcon, PageHeaderComponent, TrDateTimePipe],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="page">
       <app-page-header title="Mesaj gönder" subtitle="Telefon bildirimi, e-posta ve SMS ile; isterseniz duyuru olarak da kalır" icon="send" module="m-announce">

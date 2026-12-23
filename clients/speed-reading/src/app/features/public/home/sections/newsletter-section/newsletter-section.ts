@@ -1,4 +1,4 @@
-import { Component, Input, inject } from '@angular/core';
+import { Component, Input, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -22,6 +22,7 @@ type NewsletterContent = HomeSectionHeading & { benefits: string[] };
         MatInputModule,
     ],
     templateUrl: './newsletter-section.html',
+    changeDetection: ChangeDetectionStrategy.Eager,
     styleUrl: './newsletter-section.scss'
 })
 export class NewsletterSectionComponent {

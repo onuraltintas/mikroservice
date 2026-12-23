@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { StudentProgramInfo, StudentProgramService } from './student-program.service';
 import { ReportsService, fillDailyActivity } from './reports.service';
@@ -8,7 +8,7 @@ import { speedReadingReportLabel } from '../../../../../shared/utils/speed-readi
 // H22 (report audit 30.10.2026).
 describe('Report display fixes', () => {
   it('shows this week\'s completed days out of seven as weekly progress', () => {
-    TestBed.configureTestingModule({ providers: [StudentProgramService, provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [StudentProgramService, provideHttpClient(withXhr()), provideHttpClientTesting()] });
     const service = TestBed.inject(StudentProgramService);
     const program = (week: number, done: number) => ({ currentWeek: week, currentDay: 1, totalDaysCompleted: done }) as StudentProgramInfo;
 
@@ -34,7 +34,7 @@ describe('Report display fixes', () => {
   });
 
   it('builds the dashboard activity trend for every Istanbul day of the range', () => {
-    TestBed.configureTestingModule({ providers: [ReportsService, provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [ReportsService, provideHttpClient(withXhr()), provideHttpClientTesting()] });
     const http = TestBed.inject(HttpTestingController);
     let report: any;
     TestBed.inject(ReportsService).getStudentDashboardReport('self', new Date('2026-10-01T00:00:00Z'), new Date('2026-10-03T00:00:00Z'))

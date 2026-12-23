@@ -1,7 +1,7 @@
 import { coachingFeedback } from '../coaching-feedback';
 import { practiceExamName } from '../../../core/models/practice-exam';
 import { CommonModule } from '@angular/common';
-import { Component, DestroyRef, ElementRef, EventEmitter, Input, OnChanges, Output, SimpleChanges, ViewChild, inject, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, EventEmitter, Input, OnChanges, Output, SimpleChanges, ViewChild, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Subscription, finalize } from 'rxjs';
@@ -25,7 +25,8 @@ type DevelopmentTab = 'goals' | 'exams' | 'analysis' | 'work' | 'plan';
   button { cursor:pointer; } button:disabled { opacity:.5; cursor:default; } article { padding:1rem 0; border-top:1px solid var(--ui-border); }
   .points > div { padding:.6rem; border:1px solid var(--ui-border); border-radius:.5rem; } .points small { display:block; }
   .summary { padding:.8rem; background:var(--ui-brand-soft); color:var(--ui-text); border-radius:.5rem; } .error { color:var(--ui-danger); } .table { overflow-x:auto; } td,th { text-align:left; padding:.5rem; border-bottom:1px solid var(--ui-border); }
-`], templateUrl: './practice-progress.component.html' })
+`], changeDetection: ChangeDetectionStrategy.Eager,
+ templateUrl: './practice-progress.component.html' })
 export class PracticeProgressComponent implements OnChanges {
   @Input() tabbed = false;
   @Input() showPlanTab = false;

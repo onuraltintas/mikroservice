@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { StudentProgramInfo, StudentProgramService } from '../../../core/services/student-program.service';
@@ -22,6 +22,7 @@ import {
   standalone: true,
   imports: [CommonModule, RouterModule, ReactiveFormsModule, StudentDashboardReportComponent],
   templateUrl: './student-reports.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./student-reports.component.scss']
 })
 export class StudentReportsComponent extends BaseComponent implements OnInit {

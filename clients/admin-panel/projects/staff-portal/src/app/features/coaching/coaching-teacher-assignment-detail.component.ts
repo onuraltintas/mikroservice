@@ -1,6 +1,6 @@
 import { coachingFeedback, coachingToaster } from '../../../../../../src/app/features/coaching-portal/coaching-feedback';
 import { CommonModule } from '@angular/common';
-import { Component, EventEmitter, Input, OnInit, Output, computed, inject, signal } from '@angular/core';
+import { Component, EventEmitter, Input, OnInit, Output, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { finalize } from 'rxjs';
 import {
@@ -20,6 +20,7 @@ interface GradeDraft {
   standalone: true,
   imports: [CommonModule, FormsModule],
   templateUrl: './coaching-teacher-assignment-detail.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './coaching-teacher-assignment-detail.component.scss'
 })
 export class CoachingTeacherAssignmentDetailComponent implements OnInit {

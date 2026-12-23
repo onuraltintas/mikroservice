@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { firstValueFrom } from 'rxjs';
 import { StaffAccountService } from './staff-account.service';
@@ -10,7 +10,7 @@ describe('StaffAccountService', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      providers: [StaffAccountService, provideHttpClient(), provideHttpClientTesting()],
+      providers: [StaffAccountService, provideHttpClient(withXhr()), provideHttpClientTesting()],
     });
     http = TestBed.inject(HttpTestingController);
     service = TestBed.inject(StaffAccountService);

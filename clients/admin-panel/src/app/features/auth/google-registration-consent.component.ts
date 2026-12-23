@@ -1,4 +1,4 @@
-import { Component, EventEmitter, Input, Output } from '@angular/core';
+import { Component, EventEmitter, Input, Output, ChangeDetectionStrategy } from '@angular/core';
 import { RegistrationLegalConsentComponent, RegistrationProduct } from './registration-legal-consent.component';
 import { RegistrationLegalAcceptance } from '../../core/services/identity.service';
 import { injectAuthCopy } from './auth-voice';
@@ -26,6 +26,7 @@ import { injectAuthCopy } from './auth-voice';
       <p class="ds-field__hint">{{ copy.googleConsentTimeLimit }}</p>
     </section>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
     .consent { display: flex; flex-direction: column; gap: 18px; }
     .consent__actions { display: flex; flex-wrap: wrap; gap: 12px; }

@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CoachingInstitutionExamRanksService, StudentInstitutionExamRank } from '../../../core/services/coaching-institution-exam-ranks.service';
 import { CoachingDatePipe } from '../coaching-labels';
 
@@ -8,6 +8,7 @@ import { CoachingDatePipe } from '../coaching-labels';
   selector: 'app-student-institution-exams',
   standalone: true,
   imports: [CommonModule, CoachingDatePipe],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     @if (ranks().length) {
       <section class="panel" aria-labelledby="institution-exams-heading">

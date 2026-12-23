@@ -1,4 +1,4 @@
-import { Component, OnInit, OnDestroy, inject, signal, computed, effect, untracked } from '@angular/core';
+import { Component, OnInit, OnDestroy, inject, signal, computed, effect, untracked, ChangeDetectionStrategy } from '@angular/core';
 import { exerciseTitleLabel, exerciseTypeLabel } from '../../../shared/utils/exercise-type-label';
 import { difficultyLabel } from '../../../shared/utils/difficulty-label';
 import { CommonModule } from '@angular/common';
@@ -28,6 +28,7 @@ interface AssessmentExercise {
     FormsModule
   ],
   templateUrl: './assessment.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './assessment.component.scss'
 })
 export class AssessmentComponent implements OnInit, OnDestroy {

@@ -1,6 +1,6 @@
 import { coachingFeedback } from '../../../../../../src/app/features/coaching-portal/coaching-feedback';
 import { CommonModule } from '@angular/common';
-import { Component, EventEmitter, Input, OnInit, Output, inject, signal } from '@angular/core';
+import { Component, EventEmitter, Input, OnInit, Output, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { finalize } from 'rxjs';
 import { StaffAuthService } from '../../auth/staff-auth.service';
@@ -37,6 +37,7 @@ const MaxSeriesSessions = 26;
   standalone: true,
   imports: [CommonModule, FormsModule],
   templateUrl: './coaching-teacher-session-form.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './coaching-teacher-session-form.component.scss'
 })
 export class CoachingTeacherSessionFormComponent implements OnInit {

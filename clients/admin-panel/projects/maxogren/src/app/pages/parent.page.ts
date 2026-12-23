@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { AccountApi, ParentLink, ParentLinkCode, visibleTo } from '../account-api';
 import { problem } from '../session';
 import { environment } from '../../environments/environment';
@@ -68,6 +68,7 @@ const DAY_MS = 86_400_000;
         }
       </ul>
     </section>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`section.card{margin-bottom:16px;display:grid;gap:8px;justify-items:start}.sees{margin:0;padding-left:20px}
     .code{display:grid;gap:4px;padding:14px 16px;border-radius:var(--ds-radius-control);background:var(--ds-soft);width:100%}
     .value{font-size:26px;letter-spacing:2px}.share{overflow-wrap:anywhere;margin:0}

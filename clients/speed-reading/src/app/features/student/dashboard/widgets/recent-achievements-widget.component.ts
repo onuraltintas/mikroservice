@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { GamificationService } from '../../../../core/services/gamification.service';
 
@@ -17,6 +17,7 @@ interface Achievement {
     CommonModule
   ],
   templateUrl: './recent-achievements-widget.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./recent-achievements-widget.component.scss']
 })
 export class RecentAchievementsWidgetComponent implements OnInit {

@@ -1,4 +1,4 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule, ActivatedRoute, Router } from '@angular/router';
 import { PublicCmsService, PageDto } from '../../../../core/services/public-cms.service';
@@ -22,6 +22,7 @@ import { canonicalPageUrl } from '../../../../core/utils/public-site-url';
         SafeHtmlPipe
     ],
     templateUrl: './dynamic-page.component.html',
+    changeDetection: ChangeDetectionStrategy.Eager,
     styleUrls: ['./dynamic-page.component.scss']
 })
 export class DynamicPageComponent implements OnInit {

@@ -1,4 +1,4 @@
-import { Component, computed, input, output } from '@angular/core';
+import { Component, computed, input, output, ChangeDetectionStrategy } from '@angular/core';
 
 /** A page of a list as the services return it. */
 export interface Paged<T> { items: T[]; total: number; page: number; pageSize: number }
@@ -13,6 +13,7 @@ export interface Paged<T> { items: T[]; total: number; page: number; pageSize: n
       @if (pages() > 1) { <button type="button" [disabled]="page() >= pages()" (click)="go.emit(page() + 1)">Sonraki</button> }
     </nav>
   }`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`.pg{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:flex-end;margin-top:8px;color:var(--ds-muted)}
     button{font:inherit;min-height:44px;padding:8px 14px;border:1px solid var(--ds-field);border-radius:8px;background:var(--ds-surface);color:var(--ds-text);cursor:pointer}
     button:disabled{opacity:.5;cursor:default}`]

@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, OnInit, computed, input, output, signal } from '@angular/core';
+import { Component, OnInit, computed, input, output, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { lastValueFrom } from 'rxjs';
 import { coachingToaster } from '../src/app/features/coaching-portal/coaching-feedback';
@@ -56,6 +56,7 @@ const collator = new Intl.Collator('tr-TR', { numeric: true });
         </div>
       }
     </section>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`:host{display:block}.bulk{display:grid;gap:12px;max-width:760px;padding:16px;border:1px solid var(--ui-border);border-radius:var(--coaching-radius-card,16px);background:var(--ui-surface);color:var(--ui-text)}
     h2,p{margin:0}h2{font-size:18px}.muted,small{color:var(--ui-text-muted)}.error{color:var(--ui-danger)}
     fieldset{display:grid;gap:8px;min-width:0;margin:0;padding:12px;border:1px solid var(--ui-border);border-radius:var(--coaching-radius-control,10px)}legend{padding:0 4px;font-weight:700}

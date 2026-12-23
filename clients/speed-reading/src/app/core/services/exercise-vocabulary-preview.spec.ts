@@ -1,11 +1,11 @@
 import { TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ExerciseService } from './exercise.service';
 
 describe('Vocabulary preview catalogue', () => {
   it('loads only scenes linked to the selected exercise and their authorized preview details', () => {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideHttpClient(withXhr()), provideHttpClientTesting()] });
     const http = TestBed.inject(HttpTestingController);
     let answer = '';
     TestBed.inject(ExerciseService).getPreviewVisualizationScenes('exercise').subscribe(scenes => answer = scenes[0].questions[0].correctAnswer);
@@ -15,7 +15,7 @@ describe('Vocabulary preview catalogue', () => {
     http.verify();
   });
   it('loads every page at the configured difficulty without starting a persistent session', () => {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideHttpClient(withXhr()), provideHttpClientTesting()] });
     const http = TestBed.inject(HttpTestingController);
     const service = TestBed.inject(ExerciseService);
     let ids: string[] = [];

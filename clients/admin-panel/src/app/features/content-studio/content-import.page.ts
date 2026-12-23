@@ -1,4 +1,4 @@
-import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -57,6 +57,7 @@ import { STUDIO_STYLES, downloadBlob, problemText } from './studio-ui';
     @if (skipped().length) { <div class="card" role="status"><h3>Alınamayanlar</h3><ul>@for (k of skipped(); track $index) { <li><strong>{{ k.title }}</strong>: {{ k.problem }}</li> }</ul></div> }
     @if (created(); as c) { <p role="status" class="ok">{{ c }} soru taslak olarak eklendi. <a routerLink="/dashboard/icerik" [queryParams]="{ status: 'Draft' }">Taslakları görün</a></p> }
   </section>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [STUDIO_STYLES + `.scroll{overflow-x:auto}tr.bad td{background:color-mix(in srgb,var(--ui-danger) 6%,transparent)}`]
 })
 export class ContentImportPage implements OnInit {

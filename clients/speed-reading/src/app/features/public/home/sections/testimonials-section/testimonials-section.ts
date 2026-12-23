@@ -1,4 +1,4 @@
-import { Component, Input } from '@angular/core';
+import { Component, Input, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { DEFAULT_HOME_PAGE_CONTENT, HomeApproachContent, HomePageContent, HomeSectionHeading } from '../../home-page-content';
 
@@ -9,6 +9,7 @@ type ApproachContent = HomeSectionHeading & { items: HomeApproachContent[] };
   standalone: true,
   imports: [CommonModule],
   templateUrl: './testimonials-section.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './testimonials-section.scss'
 })
 export class TestimonialsSectionComponent {

@@ -1,4 +1,4 @@
-import { Component, signal } from '@angular/core';
+import { Component, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule, ReactiveFormsModule, FormBuilder, Validators, FormGroup } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -27,6 +27,7 @@ import { injectSiteBrand } from '../../../core/brand/site-brand';
         AuthShellComponent
     ],
     templateUrl: './support.component.html',
+    changeDetection: ChangeDetectionStrategy.Eager,
     styleUrl: './support.component.scss'
 })
 export class SupportComponent {

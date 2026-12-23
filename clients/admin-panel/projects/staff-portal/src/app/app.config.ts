@@ -2,7 +2,7 @@ import { ApplicationConfig, LOCALE_ID, inject, provideAppInitializer } from '@an
 import { registerLocaleData } from '@angular/common';
 import localeTr from '@angular/common/locales/tr';
 import { provideHttpClient, withFetch, withInterceptors } from '@angular/common/http';
-import { provideRouter } from '@angular/router';
+import { provideRouter, withRouterConfig } from '@angular/router';
 import { StaffAuthService } from './auth/staff-auth.service';
 import { staffAuthInterceptor } from './auth/staff-auth.interceptor';
 import { staffAuthRecaptchaInterceptor } from './auth/staff-auth-recaptcha.interceptor';
@@ -18,7 +18,8 @@ export const appConfig: ApplicationConfig = {
     { provide: LOCALE_ID, useValue: 'tr' },
     // Canlı test B3 (18.11.2026): the portal keeps its own address (StaffLocationService). A router without routes
     // could not match a reloaded address (NG04002) and reset it to /staff/; this route accepts every address.
-    provideRouter([{ path: '**', children: [] }]),
+    // Angular 22 defaults to 'always'; keep the pre-22 parameter inheritance.
+    provideRouter([{ path: '**', children: [] }], withRouterConfig({ paramsInheritanceStrategy: 'emptyOnly' })),
     // Roadmap O2: product, workspace and section are kept in the address.
     StaffLocationService,
     provideHttpClient(withFetch(), withInterceptors([staffAuthInterceptor, staffAuthRecaptchaInterceptor, coachingInstitutionInterceptor])),

@@ -1,4 +1,4 @@
-import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -65,6 +65,7 @@ type Draft = TemplateRequest & { id: string | null };
       </form>
     }
   </section>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [STUDIO_STYLES + `.grow{flex:1;min-width:14rem}td input,td select{width:100%}`]
 })
 export class ContentTemplatesPage implements OnInit {

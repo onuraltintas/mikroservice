@@ -1,4 +1,4 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { MaxkampusSession } from './core/session.service';
 import { DarkModeService } from '../../../../src/app/core/services/dark-mode.service';
@@ -9,6 +9,7 @@ import { CookieConsentComponent } from '../../../../src/app/shared/components/co
   selector: 'mk-root',
   standalone: true,
   imports: [RouterOutlet, CookieConsentComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `<router-outlet /><app-cookie-consent />`
 })
 export class AppComponent implements OnInit {

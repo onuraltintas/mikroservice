@@ -1,4 +1,4 @@
-import { Component, computed, input, output } from '@angular/core';
+import { Component, computed, input, output, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AssetResolver, RichTextComponent, RichViewComponent } from './rich-text';
 import { MathInputComponent } from './math-input';
@@ -387,6 +387,7 @@ export function newInteraction(type: string): Interaction {
       </fieldset>
     }
   </div>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`.ie fieldset{border:1px solid var(--ui-brand-soft);border-radius:.5rem;padding:.75rem;display:grid;gap:.5rem}
     .wide{grid-column:1/-1}.ie .grid{grid-template-columns:repeat(auto-fit,minmax(10rem,1fr))}.choice{display:grid;grid-template-columns:auto 1fr auto;gap:.5rem;align-items:start}
     label{display:grid;gap:.25rem}.radio,.check{display:flex;align-items:center;gap:.35rem;min-height:44px}

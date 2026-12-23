@@ -1,4 +1,4 @@
-import { Component, EventEmitter, Input, OnInit, Output, computed, inject, signal } from '@angular/core';
+import { Component, EventEmitter, Input, OnInit, Output, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
@@ -137,6 +137,7 @@ export function messageTime(value: string): string {
       </ul>
     }
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: `
     .box { padding: 16px 18px; border: 1px solid var(--ds-line); border-radius: 14px; background: var(--ds-surface); }
     .stack { display: flex; flex-direction: column; gap: 12px; }

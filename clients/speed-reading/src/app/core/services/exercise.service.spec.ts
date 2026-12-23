@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ExerciseService } from './exercise.service';
 
@@ -9,7 +9,7 @@ describe('ExerciseService', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      providers: [ExerciseService, provideHttpClient(), provideHttpClientTesting()]
+      providers: [ExerciseService, provideHttpClient(withXhr()), provideHttpClientTesting()]
     });
     service = TestBed.inject(ExerciseService);
     http = TestBed.inject(HttpTestingController);

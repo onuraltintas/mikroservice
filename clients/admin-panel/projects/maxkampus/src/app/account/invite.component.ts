@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, input, signal } from '@angular/core';
+import { Component, OnInit, inject, input, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { MaxkampusApi, TeacherInvitationInfo } from '../core/api';
@@ -14,6 +14,7 @@ import { GoogleSignup } from './google-signup';
   selector: 'mk-invite',
   standalone: true,
   imports: [FormsModule, RouterLink, AuthLayoutComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <mk-auth-layout [headline]="info() ? info()!.workspaceName + ' sizi davet etti' : 'Öğretmen daveti'">
       @if (loading()) { <p role="status"><span class="ds-spinner" aria-hidden="true"></span> Davet açılıyor</p> }

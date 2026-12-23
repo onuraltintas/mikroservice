@@ -1,12 +1,12 @@
 import { TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Router, provideRouter } from '@angular/router';
 import { TrainingProgramsComponent } from './training-programs.component';
 
 describe('Staff training programs', () => {
   it('sorts by age and level and filters without mixing young adults with adults', () => {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])] });
+    TestBed.configureTestingModule({ providers: [provideHttpClient(withXhr()), provideHttpClientTesting(), provideRouter([])] });
     const fixture = TestBed.createComponent(TrainingProgramsComponent);
     fixture.detectChanges();
     const http = TestBed.inject(HttpTestingController);
@@ -29,7 +29,7 @@ describe('Staff training programs', () => {
     http.verify();
   });
   it('stacks the title and description despite shared header flex styles', () => {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])] });
+    TestBed.configureTestingModule({ providers: [provideHttpClient(withXhr()), provideHttpClientTesting(), provideRouter([])] });
     const fixture = TestBed.createComponent(TrainingProgramsComponent);
     fixture.detectChanges();
     const http = TestBed.inject(HttpTestingController);
@@ -53,7 +53,7 @@ describe('Staff training programs', () => {
     http.verify();
   });
   it('explains locked enrollment and clearly distinguishes the active program', () => {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])] });
+    TestBed.configureTestingModule({ providers: [provideHttpClient(withXhr()), provideHttpClientTesting(), provideRouter([])] });
     const fixture = TestBed.createComponent(TrainingProgramsComponent);
     fixture.detectChanges();
     const http = TestBed.inject(HttpTestingController);
@@ -72,7 +72,7 @@ describe('Staff training programs', () => {
   });
   it('lists training programs and enrolls explicitly before opening daily training', () => {
     const router = { navigate: jasmine.createSpy('navigate') };
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(),
+    TestBed.configureTestingModule({ providers: [provideHttpClient(withXhr()), provideHttpClientTesting(),
       { provide: Router, useValue: router }] });
     const fixture = TestBed.createComponent(TrainingProgramsComponent);
     fixture.detectChanges();

@@ -1,4 +1,4 @@
-import { Component, DestroyRef, Input, OnChanges, inject, signal } from '@angular/core';
+import { Component, DestroyRef, Input, OnChanges, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subscription, finalize } from 'rxjs';
 import { CoachingPlanningPermissionService, PlanningPermission } from '../../../../../../src/app/core/services/coaching-planning-permission.service';
@@ -10,6 +10,7 @@ import { CoachingPlanningPermissionService, PlanningPermission } from '../../../
 @Component({
   selector: 'staff-coaching-planning-permission', standalone: true,
   styles: [':host{display:block}label{display:inline-flex;align-items:center;gap:.5rem;font-weight:600}p{margin:.25rem 0 0}'],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     @if (planning(); as permission) {
       <div data-testid="plan-page-planning-permission">

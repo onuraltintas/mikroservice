@@ -1,6 +1,6 @@
 import { coachingFeedback } from '../../../../../src/app/features/coaching-portal/coaching-feedback';
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { finalize } from 'rxjs/operators';
 import { StaffAccountProfile, StaffAccountService } from './staff-account.service';
@@ -17,6 +17,7 @@ import { PasswordRequirementsComponent } from '../../../../../src/app/shared/com
   standalone: true,
   imports: [CommonModule, FormsModule, NotificationPreferencesComponent, PasswordRequirementsComponent],
   templateUrl: './staff-account-settings.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './staff-account-settings.component.scss',
 })
 export class StaffAccountSettingsComponent implements OnInit {

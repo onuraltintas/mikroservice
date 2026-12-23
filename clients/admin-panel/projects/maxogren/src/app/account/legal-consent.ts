@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, output, signal } from '@angular/core';
+import { Component, OnInit, inject, output, signal, ChangeDetectionStrategy } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { LEARNING_LEGAL_SLUGS, LegalAcceptance, LegalPage, SignUpApi } from '../signup-api';
 
@@ -23,6 +23,7 @@ export function consentText(title: string, accept: boolean): string {
       <p class="ds-field__hint">Metinler yeni sekmede açılır.</p>
     }
   </fieldset>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: `.mo-legal { padding-bottom: 12px; display: flex; flex-direction: column; gap: 4px; }
     .mo-legal__item { align-items: flex-start; font-size: 15px; line-height: 1.5; } .mo-legal__item input { flex: none; margin-top: 2px; }`
 })

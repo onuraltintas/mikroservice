@@ -1,4 +1,4 @@
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { AuthService } from '../../core/services/auth.service';
@@ -7,7 +7,7 @@ import { MySubscriptionComponent } from './my-subscription.component';
 describe('MySubscriptionComponent (shared billing page)', () => {
   it('asks the billing service about this product with the signed-in user and shows that no subscription is needed', async () => {
     TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideHttpClientTesting(),
+      providers: [provideHttpClient(withXhr()), provideHttpClientTesting(),
         { provide: AuthService, useValue: { currentUserValue: { firstName: 'Deneme', lastName: 'Okur', roles: ['Student'] } } }]
     });
     const fixture = TestBed.createComponent(MySubscriptionComponent);

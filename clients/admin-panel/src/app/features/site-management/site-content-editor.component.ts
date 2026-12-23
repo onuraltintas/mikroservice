@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { finalize } from 'rxjs';
 import { ToasterService } from '../../core/services/toaster.service';
 import { ContentFieldComponent } from './content-field.component';
@@ -23,6 +23,7 @@ function pageOf(key: string): string {
   selector: 'app-site-content-editor',
   standalone: true,
   imports: [ContentFieldComponent, DatePipe],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="grid grid-cols-1 lg:grid-cols-[18rem_1fr] gap-6 items-start">
       <nav class="ui-card p-3 space-y-3" aria-label="Site içeriği bölümleri">

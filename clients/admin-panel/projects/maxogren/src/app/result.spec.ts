@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
 import { ResultPage } from './pages/result.page';
@@ -9,7 +9,7 @@ const tick = () => new Promise(resolve => setTimeout(resolve, 20));
 // 11.12.2026 live test: the result page showed only the images' alternative text.
 describe('Test sonucu', () => {
   it('shows the question images with the links that come with the result', async () => {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])] });
+    TestBed.configureTestingModule({ providers: [provideHttpClient(withXhr()), provideHttpClientTesting(), provideRouter([])] });
     const fixture = TestBed.createComponent(ResultPage);
     fixture.componentRef.setInput('id', 's1');
     fixture.detectChanges();

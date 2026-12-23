@@ -1,4 +1,4 @@
-import { Component, computed, effect, input, output, signal } from '@angular/core';
+import { Component, computed, effect, input, output, signal, ChangeDetectionStrategy } from '@angular/core';
 import { AssetResolver } from './rich-text';
 
 export type Region = { id: string; shape: 'rect' | 'circle' | 'polygon'; coords: number[] };
@@ -29,6 +29,7 @@ export type Target = { id: string; x: number; y: number } & Record<string, unkno
       <p class="hint">{{ mode() === 'regions' ? 'Bölge çizmek için görselin üzerinde sürükleyin.' : 'Etiket kutusu koymak için görselin üzerine tıklayın.' }}</p>
     } @else { <p class="hint">Önce görsel seçin.</p> }
   </div>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`.stage{position:relative;display:inline-block;max-width:100%;touch-action:none;cursor:crosshair;user-select:none}
     .stage img{display:block;max-width:100%}.stage svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
     rect,ellipse,polygon{fill:color-mix(in srgb,var(--ui-brand) 15%,transparent);stroke:var(--ui-brand);stroke-width:.004;vector-effect:non-scaling-stroke}

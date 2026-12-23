@@ -1,5 +1,5 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Component, DestroyRef, Input, OnInit, afterNextRender, computed, inject, input, output, signal } from '@angular/core';
+import { Component, DestroyRef, Input, OnInit, afterNextRender, computed, inject, input, output, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { concatMap, from, lastValueFrom, toArray } from 'rxjs';
 import { coachingFeedback } from '../src/app/features/coaching-portal/coaching-feedback';
@@ -45,6 +45,7 @@ export function coachingMessageEntries(messages: CoachingMessage[]): CoachingMes
     .file small{color:var(--ui-text-muted);font-weight:400}
     .empty{color:var(--ui-text-muted);font-size:14px;padding:8px}
     @media (max-width:720px){.msg-list{max-height:none}}`],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <ol class="msg-list" aria-label="Mesajlar">
       @for (entry of entries(); track entry.key) {
@@ -79,6 +80,7 @@ export class CoachingMessageListComponent {
 @Component({
   selector: 'edu-coaching-messages', standalone: true, imports: [FormsModule, CoachingMessageListComponent, CoachingBulkMessageComponent],
   styleUrl: './coaching-messages.component.scss',
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     @if (bulk()) { <edu-coaching-bulk-message [api]="api" (closed)="closeBulk($event)" /> } @else {
     <section class="messages" [class.has-thread]="!!thread()" aria-labelledby="coaching-messages-title">

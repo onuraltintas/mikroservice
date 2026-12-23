@@ -1,6 +1,6 @@
 import { ToasterService } from '../../../../../../src/app/core/services/toaster.service';
 import { CoachingPracticeAdaptationService } from '../../../../../../src/app/core/services/coaching-practice-adaptation.service';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { DeferBlockBehavior, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
@@ -86,7 +86,7 @@ describe('CoachingTeacherStudentDetailComponent', () => {
     await TestBed.configureTestingModule({
       deferBlockBehavior: DeferBlockBehavior.Manual,
       imports: [CoachingTeacherStudentDetailComponent],
-      providers: [{provide:CoachingPracticeAdaptationService,useValue:{get:()=>of({exams:[],advice:[]})}},provideHttpClient(), provideHttpClientTesting(), {provide:CoachingPracticeProgressService,useValue:{get:()=>of({trends:[],goals:[],recovery:[]})}}]
+      providers: [{provide:CoachingPracticeAdaptationService,useValue:{get:()=>of({exams:[],advice:[]})}},provideHttpClient(withXhr()), provideHttpClientTesting(), {provide:CoachingPracticeProgressService,useValue:{get:()=>of({trends:[],goals:[],recovery:[]})}}]
     }).compileComponents();
     http = TestBed.inject(HttpTestingController);
   });

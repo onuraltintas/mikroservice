@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { finalize } from 'rxjs/operators';
 import {
@@ -13,6 +13,7 @@ import {
   standalone: true,
   imports: [CommonModule, FormsModule],
   templateUrl: './speed-reading-institution-settings.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './speed-reading-institution-settings.component.scss',
 })
 export class SpeedReadingInstitutionSettingsComponent implements OnInit {

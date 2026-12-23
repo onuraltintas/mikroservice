@@ -150,7 +150,7 @@
                     <span class="sidebar-user-name">{{ user()?.lastName }}</span>
                 </div>
                 <p class="sidebar-user-role">
-                    {{ user()?.role | adminRoleLabel:'Rol' }}
+                    {{ $safeNavigationMigration(user()?.role) | adminRoleLabel:'Rol' }}
                 </p>
             </div>
 

@@ -1,4 +1,4 @@
-import { HttpBackend, HttpClient, HttpEvent, HttpRequest, HttpResponse, provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpBackend, HttpClient, HttpEvent, HttpRequest, HttpResponse, provideHttpClient, withInterceptors, withXhr } from '@angular/common/http';
 import { fakeAsync, flushMicrotasks, TestBed, tick } from '@angular/core/testing';
 import { Observable, of } from 'rxjs';
 import { apiResponseInterceptor } from './api-response.interceptor';
@@ -12,7 +12,7 @@ describe('authentication CAPTCHA error flow', () => {
     try {
       browserWindow.grecaptcha = { ready: (callback: () => void) => callback(), execute: () => new Promise(() => {}) };
       TestBed.configureTestingModule({ providers: [
-        provideHttpClient(withInterceptors([apiResponseInterceptor, authRecaptchaInterceptor])),
+        provideHttpClient(withXhr(), withInterceptors([apiResponseInterceptor, authRecaptchaInterceptor])),
         { provide: HttpBackend, useValue: backend }
       ] });
       let error: any;

@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
@@ -14,6 +14,7 @@ import { debounceTime, distinctUntilChanged } from 'rxjs';
         ReactiveFormsModule
     ],
     templateUrl: './student-assignments-page.component.html',
+    changeDetection: ChangeDetectionStrategy.Eager,
     styleUrls: ['./student-assignments-page.component.scss']
 })
 export class StudentAssignmentsPageComponent implements OnInit {

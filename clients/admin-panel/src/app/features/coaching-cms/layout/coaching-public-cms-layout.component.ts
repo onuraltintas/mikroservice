@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { CoachingCmsEntry, CoachingCmsNavigationItem, CoachingManagementService } from '../../../core/services/coaching-management.service';
 import { SiteAnalyticsService } from '../../../core/services/site-analytics.service';
@@ -29,7 +29,7 @@ import { coachingPublicHref } from '../coaching-public-paths';
           <div class="site__actions">
             <app-theme-toggle />
             <a href="/auth/login?returnUrl=%2Fcoaching-portal" class="ds-btn ds-btn--quiet">Giriş yap</a>
-            <a [href]="href(branding()?.linkUrl) || '/auth/register/student'" class="ds-btn ds-btn--primary">{{ branding()?.linkLabel || 'Ücretsiz başla' }}</a>
+            <a [href]="href($safeNavigationMigration(branding()?.linkUrl)) || '/auth/register/student'" class="ds-btn ds-btn--primary">{{ branding()?.linkLabel || 'Ücretsiz başla' }}</a>
           </div>
         </div>
       </header>
@@ -55,6 +55,7 @@ import { coachingPublicHref } from '../coaching-public-paths';
       </footer>
     </div>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
     :host { display: block; }
     .site { min-height: 100vh; display: flex; flex-direction: column; background: var(--ds-bg); }

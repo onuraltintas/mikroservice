@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { CountUpDirective } from '../../../../shared/directives/count-up.directive';
 import { GamificationService } from '../../../../core/services/gamification.service';
@@ -9,6 +9,7 @@ import { UserGameification } from '../../../../core/models/gamification.model';
   standalone: true,
   imports: [CommonModule, CountUpDirective],
   templateUrl: './streak-widget.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./streak-widget.component.scss']
 })
 export class StreakWidgetComponent implements OnInit {

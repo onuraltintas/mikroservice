@@ -71,7 +71,7 @@
           </mat-form-field>
         </div>
         <!-- Password rules: shown before typing, ticked live (same rule as the server) -->
-        <app-password-requirements [password]="registerForm.get('password')?.value" describedById="password-rules" />
+        <app-password-requirements [password]="$safeNavigationMigration(registerForm.get('password')?.value)" describedById="password-rules" />
 
         <p class="consent-hint">Aşağıdaki belge onayı e-posta ve parola ile kayıt içindir. Google ile kayıt bu adıma bağlı değildir.</p>
         <app-registration-legal-consent product="speed-reading"

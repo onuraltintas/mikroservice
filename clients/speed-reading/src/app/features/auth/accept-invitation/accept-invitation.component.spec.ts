@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router } from '@angular/router';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { AcceptInvitationComponent } from './accept-invitation.component';
 
@@ -13,7 +13,7 @@ describe('AcceptInvitationComponent', () => {
     TestBed.configureTestingModule({
       imports: [AcceptInvitationComponent],
       providers: [
-        provideHttpClient(),
+        provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         { provide: Router, useValue: router },
         {

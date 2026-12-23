@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { LucideDynamicIcon } from '@lucide/angular';
@@ -20,6 +20,7 @@ interface BlockRow { name: string; floorCount: number; unitsPerFloor: number; un
     .type { border:2px solid var(--c-border); border-radius:var(--r-lg); padding:1rem; cursor:pointer; text-align:left; background:var(--c-surface); display:flex; gap:.75rem; align-items:center; transition: border-color var(--d-fast) ease; font: inherit; color: inherit; }
     .type.sel { border-color: var(--c-brand); background: var(--c-brand-tint); }
   `],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="max-w-3xl mx-auto page">
       <div>

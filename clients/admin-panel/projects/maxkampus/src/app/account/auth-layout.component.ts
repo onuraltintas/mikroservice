@@ -1,5 +1,5 @@
 import { Location } from '@angular/common';
-import { Component, inject, input } from '@angular/core';
+import { Component, inject, input, ChangeDetectionStrategy } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { BrandMarkComponent } from '../site/brand-mark.component';
 import { ThemeMenuComponent } from '../core/theme-menu.component';
@@ -10,6 +10,7 @@ import { ThemeMenuComponent } from '../core/theme-menu.component';
   standalone: true,
   imports: [RouterLink, BrandMarkComponent, ThemeMenuComponent],
   styles: `.mk-back { border: 0; background: none; padding: 0; cursor: pointer; font: inherit; }`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="ds-auth mk-auth">
       <aside class="ds-auth__visual" aria-label="maxkampüs">

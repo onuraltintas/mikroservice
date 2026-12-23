@@ -1,6 +1,6 @@
 import { coachingFeedback } from '../../../../../../src/app/features/coaching-portal/coaching-feedback';
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, QueryList, ViewChildren, inject, signal } from '@angular/core';
+import { Component, OnInit, QueryList, ViewChildren, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { StudentGoalTargetComponent } from '../../../../../../src/app/features/coaching-portal/pages/student-goal-target.component';
 import { GoalTarget } from '../../../../../../src/app/core/services/coaching-study-planning.service';
@@ -32,6 +32,7 @@ interface GoalForm {
   standalone: true,
   imports: [CommonModule, FormsModule, StudentGoalTargetComponent],
   templateUrl: './coaching-teacher-goals.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './coaching-teacher-goals.component.scss'
 })
 export class CoachingTeacherGoalsComponent implements OnInit {

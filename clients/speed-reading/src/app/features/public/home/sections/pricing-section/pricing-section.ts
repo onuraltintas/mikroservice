@@ -1,4 +1,4 @@
-import { Component, Input, OnInit, inject } from '@angular/core';
+import { Component, Input, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
 import { RouterModule } from '@angular/router';
 import { InstitutionPackages, SubscriptionService, SubscriptionPlan } from '../../../../../core/services/subscription.service';
 import { DEFAULT_HOME_PAGE_CONTENT, HomeSectionHeading } from '../../home-page-content';
@@ -8,6 +8,7 @@ import { DEFAULT_HOME_PAGE_CONTENT, HomeSectionHeading } from '../../home-page-c
   standalone: true,
   imports: [RouterModule],
   templateUrl: './pricing-section.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './pricing-section.scss'
 })
 export class PricingSectionComponent implements OnInit {

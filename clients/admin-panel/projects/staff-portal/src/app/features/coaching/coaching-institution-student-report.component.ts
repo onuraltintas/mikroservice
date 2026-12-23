@@ -3,7 +3,7 @@ import { StudentResourcesComponent } from '../../../../../../src/app/shared/coac
 import { educationLabel } from '../../../../../../src/app/features/coaching-portal/coaching-education';
 import { CommonModule } from '@angular/common';
 import { moveTabFocus } from '../../navigation/staff-tablist';
-import { Component, DestroyRef, EventEmitter, Input, OnInit, Output, ViewChild, inject, signal } from '@angular/core';
+import { Component, DestroyRef, EventEmitter, Input, OnInit, Output, ViewChild, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CoachingStaffStudyComponent } from './coaching-staff-study.component';
@@ -24,6 +24,7 @@ import {
   standalone: true,
   imports: [CoachingLabelPipe, CommonModule, FormsModule, CoachingStaffStudyComponent, CoachingFinanceComponent, StudentScoreEstimateComponent, StudentResourcesComponent, StaffBarsComponent, StaffMeterComponent],
   templateUrl: './coaching-institution-student-report.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './coaching-institution-student-report.component.scss'
 })
 export class CoachingInstitutionStudentReportComponent implements OnInit {

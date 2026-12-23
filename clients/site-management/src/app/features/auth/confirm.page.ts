@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, input, signal } from '@angular/core';
+import { Component, OnInit, inject, input, signal, ChangeDetectionStrategy } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { SessionService, errorText } from '../../core/session.service';
@@ -6,6 +6,7 @@ import { SessionService, errorText } from '../../core/session.service';
 @Component({
   selector: 'app-confirm',
   imports: [RouterLink, LucideDynamicIcon],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="text-center stack items-center">
       @switch (state()) {

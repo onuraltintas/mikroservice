@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { ApiService } from '../../core/api.service';
 import { Pager } from '../../core/pager';
@@ -15,6 +15,7 @@ import { AgoPipe, MoneyPipe, TrDatePipe } from '../../ui/pipes';
 @Component({
   selector: 'app-notices',
   imports: [LucideDynamicIcon, PageHeaderComponent, EmptyStateComponent, MoneyPipe, TrDatePipe, AgoPipe],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="page">
       <app-page-header title="Ödeme bildirimleri" subtitle="Sakinlerin havale bildirimleri. Onaylayınca tahsilat kaydı ve makbuz oluşur." icon="bell-ring" module="m-notice" />

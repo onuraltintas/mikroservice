@@ -1,4 +1,4 @@
-import { Component, computed, input, output, signal } from '@angular/core';
+import { Component, computed, input, output, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { JsonDoc } from './content-studio.service';
 import { AssetResolver, RichTextComponent } from './rich-text';
@@ -110,6 +110,7 @@ export function wordGrid(words: string[], size: number, seed = 1) {
       }
     </div>
   </div>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`.ge{display:grid;gap:.75rem}.card{padding:1rem;border:1px solid var(--ui-brand-soft);border-radius:.75rem;display:grid;gap:.5rem}h3{margin:0}
     .row{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}.grow{flex:1}.spacer{flex:1}label{display:grid;gap:.25rem}
     input,select,textarea,button{font:inherit;border:1px solid var(--ui-brand);border-radius:.4rem;padding:.4rem .6rem;min-height:40px;background:transparent;color:inherit;box-sizing:border-box}

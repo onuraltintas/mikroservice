@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ReadingTextsService } from './reading-texts.service';
 
@@ -9,7 +9,7 @@ describe('ReadingTextsService', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      providers: [ReadingTextsService, provideHttpClient(), provideHttpClientTesting()]
+      providers: [ReadingTextsService, provideHttpClient(withXhr()), provideHttpClientTesting()]
     });
     service = TestBed.inject(ReadingTextsService);
     http = TestBed.inject(HttpTestingController);

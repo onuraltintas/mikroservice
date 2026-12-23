@@ -1,12 +1,12 @@
 import { ToasterService } from '../../../../../../src/app/core/services/toaster.service';
 import { TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
 import { CoachingTeacherTrackingService } from './coaching-teacher-tracking.service';
 
 describe('CoachingTeacherTrackingService', () => {
   it('uses only GET with encoded filters and server paging', () => {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideHttpClient(withXhr()), provideHttpClientTesting()] });
     const http = TestBed.inject(HttpTestingController);
     TestBed.inject(CoachingTeacherTrackingService).get({ fromDate: '2026-10-01', toDate: '2026-10-20', mode: 'review', search: '  Öğrenci & ödev  ' }, 3).subscribe();
     const request = http.expectOne(r => r.url.endsWith('/coaching/teachers/me/tracking'));

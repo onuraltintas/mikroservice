@@ -1,6 +1,6 @@
 import { coachingFeedback } from '../../../../../../src/app/features/coaching-portal/coaching-feedback';
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { finalize, forkJoin } from 'rxjs';
 import { StaffAuthService } from '../../auth/staff-auth.service';
@@ -54,6 +54,7 @@ function addDays(dateKey: string, days: number): string {
   standalone: true,
   imports: [CommonModule, CoachingTeacherSessionFormComponent, CoachingCalendarSubscriptionComponent],
   templateUrl: './coaching-teacher-sessions.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './coaching-teacher-sessions.component.scss'
 })
 export class CoachingTeacherSessionsComponent implements OnInit {

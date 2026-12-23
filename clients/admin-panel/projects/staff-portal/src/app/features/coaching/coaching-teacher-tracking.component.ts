@@ -1,6 +1,6 @@
 import { coachingFeedback } from '../../../../../../src/app/features/coaching-portal/coaching-feedback';
 import { CommonModule } from '@angular/common';
-import { Component, DestroyRef, Input, OnChanges, ViewChild, inject, signal } from '@angular/core';
+import { Component, DestroyRef, Input, OnChanges, ViewChild, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subscription, finalize } from 'rxjs';
@@ -15,7 +15,8 @@ import type { WeeklyDestination } from '../../../../../../shared/coaching-notifi
 @Component({
   selector: 'staff-coaching-teacher-tracking', standalone: true,
   imports: [CommonModule, FormsModule, StudentStudyPlansComponent, CoachingTeacherAssignmentDetailComponent, WeeklyReviewComponent],
-  templateUrl: './coaching-teacher-tracking.component.html', styleUrl: './coaching-teacher-tracking.component.scss'
+  templateUrl: './coaching-teacher-tracking.component.html', changeDetection: ChangeDetectionStrategy.Eager,
+ styleUrl: './coaching-teacher-tracking.component.scss'
 })
 export class CoachingTeacherTrackingComponent implements OnChanges {
   @Input() initialWeeklyTarget: WeeklyDestination | null = null;

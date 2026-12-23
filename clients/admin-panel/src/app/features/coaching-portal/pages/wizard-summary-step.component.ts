@@ -1,6 +1,6 @@
 import { CoachingResourcesService, StudentResource } from '../../../core/services/coaching-resources.service';
 import { CommonModule } from '@angular/common';
-import { Component, DestroyRef, ElementRef, EventEmitter, Injector, Input, OnInit, Output, ViewChild, afterNextRender, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, EventEmitter, Injector, Input, OnInit, Output, ViewChild, afterNextRender, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
@@ -53,7 +53,8 @@ export class SummaryChoices {
  */
 @Component({
   selector: 'app-wizard-summary-step', standalone: true, imports: [CommonModule, FormsModule, RouterLink],
-  templateUrl: './wizard-summary-step.component.html', styleUrl: './student-study-plan-assistant.component.scss'
+  templateUrl: './wizard-summary-step.component.html', changeDetection: ChangeDetectionStrategy.Eager,
+ styleUrl: './student-study-plan-assistant.component.scss'
 })
 export class WizardSummaryStepComponent implements OnInit {
   @Input() staffStudentId: string | null = null;

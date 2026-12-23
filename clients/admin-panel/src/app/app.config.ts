@@ -1,7 +1,7 @@
 import { ApplicationConfig, LOCALE_ID, provideBrowserGlobalErrorListeners } from '@angular/core';
 import { registerLocaleData } from '@angular/common';
 import localeTr from '@angular/common/locales/tr';
-import { provideRouter, withNavigationErrorHandler } from '@angular/router';
+import { provideRouter, withNavigationErrorHandler, withRouterConfig } from '@angular/router';
 import { provideHttpClient, withFetch, withInterceptors } from '@angular/common/http';
 import { provideOAuthClient } from 'angular-oauth2-oidc';
 import { authInterceptor } from './core/auth/auth.interceptor';
@@ -9,7 +9,7 @@ import { authRecaptchaInterceptor } from './core/auth/auth-recaptcha.interceptor
 import { coachingSubscriptionRequiredInterceptor } from './core/auth/coaching-subscription-required.interceptor';
 
 import { routes } from './app.routes';
-import { provideClientHydration, withEventReplay } from '@angular/platform-browser';
+import { provideClientHydration, withEventReplay, withNoIncrementalHydration } from '@angular/platform-browser';
 import { SOCIAL_AUTH_CONFIG, SocialAuthServiceConfig, GoogleLoginProvider } from '@abacritt/angularx-social-login';
 import { environment } from '../environments/environment';
 import { recoverMissingRouteChunk } from './core/auth/route-chunk-recovery';
@@ -21,8 +21,9 @@ export const appConfig: ApplicationConfig = {
   providers: [
     { provide: LOCALE_ID, useValue: 'tr' },
     provideBrowserGlobalErrorListeners(),
-    provideRouter(routes, withNavigationErrorHandler(recoverMissingRouteChunk)),
-    provideClientHydration(withEventReplay()),
+    // Angular 22 defaults to 'always'; keep the pre-22 parameter inheritance.
+    provideRouter(routes, withNavigationErrorHandler(recoverMissingRouteChunk), withRouterConfig({ paramsInheritanceStrategy: 'emptyOnly' })),
+    provideClientHydration(withEventReplay(), withNoIncrementalHydration()),
     provideHttpClient(
       withInterceptors([authInterceptor, authRecaptchaInterceptor, coachingSubscriptionRequiredInterceptor]),
       withFetch()

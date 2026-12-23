@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Observable, catchError, finalize, forkJoin, of } from 'rxjs';
@@ -133,6 +133,7 @@ const STATUS_NAMES: Record<string, string> = { Draft: 'Taslak', Published: 'YayÄ
       </form>
     }
   </section>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './ai.scss'
 })
 export class AiUsesPage implements OnInit {

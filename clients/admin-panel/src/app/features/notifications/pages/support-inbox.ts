@@ -1,5 +1,5 @@
 import { CommonModule, isPlatformBrowser } from '@angular/common';
-import { Component, inject, PLATFORM_ID, signal } from '@angular/core';
+import { Component, inject, PLATFORM_ID, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { computed } from '@angular/core';
 import { finalize } from 'rxjs';
@@ -12,6 +12,7 @@ import { ToasterService } from '../../../core/services/toaster.service';
   selector: 'app-support-inbox',
   standalone: true,
   imports: [CommonModule, FormsModule],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <section class="space-y-6">
       <header><h1 class="text-2xl font-bold text-(--ui-text)">Destek gelen kutusu</h1><p class="text-sm text-(--ui-text-muted)">Kullanıcı taleplerini filtreleyin, notlandırın ve güvenli e-posta kuyruğundan yanıtlayın. Yanıtlanan talepler 6 ay, yanıtlanmayanlar 3 ay sonra otomatik silinir.</p></header>

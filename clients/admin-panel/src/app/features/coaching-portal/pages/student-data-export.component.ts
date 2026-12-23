@@ -1,4 +1,4 @@
-import { Component, inject, input, signal } from '@angular/core';
+import { Component, inject, input, signal, ChangeDetectionStrategy } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { CoachingDataExportService, saveCoachingExport } from '../../../core/services/coaching-data-export.service';
 
@@ -6,6 +6,7 @@ import { CoachingDataExportService, saveCoachingExport } from '../../../core/ser
 @Component({
   selector: 'app-student-data-export',
   standalone: true,
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <section class="rounded-2xl border border-(--ui-border) bg-(--ui-surface) p-5" aria-labelledby="data-export-heading">
       <h2 id="data-export-heading" class="font-semibold">Kişisel verilerim</h2>

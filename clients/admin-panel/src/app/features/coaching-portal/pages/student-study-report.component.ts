@@ -1,7 +1,7 @@
 import { coachingFeedback } from '../coaching-feedback';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { CommonModule } from '@angular/common';
-import { Component, DestroyRef, Input, OnChanges, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, Input, OnChanges, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { finalize, forkJoin, of, Subscription } from 'rxjs';
@@ -38,6 +38,7 @@ import { CoachingPlanningPermissionService } from '../../../core/services/coachi
     :host-context(staff-coaching-study) table { width: 100%; border-collapse: collapse; text-align: left; }
     :host-context(staff-coaching-study) th, :host-context(staff-coaching-study) td { padding: .6rem; border-bottom: 1px solid var(--ui-border); }
   `],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <section class="rounded-2xl border border-(--ui-border) bg-(--ui-surface) p-5" aria-labelledby="study-report-title">
       <h2 id="study-report-title" class="text-lg font-semibold">{{ adminStudentId || staffStudentId ? 'Öğrencinin çalışma planı raporu' : 'Çalışma planı raporum' }}</h2>

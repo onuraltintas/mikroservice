@@ -1,5 +1,5 @@
 import { CommonModule, isPlatformBrowser } from '@angular/common';
-import { Component, inject, OnInit, PLATFORM_ID, signal } from '@angular/core';
+import { Component, inject, OnInit, PLATFORM_ID, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterModule } from '@angular/router';
 import { finalize, firstValueFrom } from 'rxjs';
@@ -13,6 +13,7 @@ import { IdentityService, UserDto } from '../../../core/services/identity.servic
   selector: 'app-coaching-assignment-create',
   standalone: true,
   imports: [CommonModule, FormsModule, RouterModule],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <section class="mx-auto max-w-5xl space-y-6">
       <div class="flex items-center justify-between gap-3">

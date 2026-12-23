@@ -1,4 +1,4 @@
-import { Component, effect, inject, input, signal } from '@angular/core';
+import { Component, effect, inject, input, signal, ChangeDetectionStrategy } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { LearningApi, MyAssignment, MyAssignmentItem, percentText } from '../learning-api';
 import { problem } from '../session';
@@ -42,6 +42,7 @@ import { problem } from '../session';
         </div>
       }
     } @else if (error()) { <p class="alert" role="alert">{{ error() }}</p> } @else { <p class="muted" role="status">Ödev yükleniyor…</p> }`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`.instructions h2{font-size:17px}.items{list-style:none;padding:0;margin:16px 0}.items .name{flex:1;min-width:12rem}.submit{margin-top:8px}`]
 })
 export class AssignmentPage {

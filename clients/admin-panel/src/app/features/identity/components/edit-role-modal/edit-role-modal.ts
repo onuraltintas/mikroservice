@@ -1,4 +1,4 @@
-import { Component, EventEmitter, inject, Input, OnInit, Output, signal } from '@angular/core';
+import { Component, EventEmitter, inject, Input, OnInit, Output, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { IdentityService, RoleDto } from '../../../../core/services/identity.service';
@@ -8,6 +8,7 @@ import { ToasterService } from '../../../../core/services/toaster.service';
     selector: 'app-edit-role-modal',
     standalone: true,
     imports: [CommonModule, ReactiveFormsModule],
+    changeDetection: ChangeDetectionStrategy.Eager,
     templateUrl: './edit-role-modal.html'
 })
 export class EditRoleModalComponent implements OnInit {

@@ -1,5 +1,5 @@
 import { DecimalPipe } from '@angular/common';
-import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -79,6 +79,7 @@ export function newQuestionBody(type: string) {
         <button type="submit" class="primary" [disabled]="busy() || !libraryId || !title.trim() || !classification().lessonId">{{ busy() ? 'Oluşturuluyor…' : 'Oluştur ve yazmaya başla' }}</button></div>
     </form>
   </section>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [STUDIO_STYLES + `.basics{display:grid;gap:.75rem}.basics h3{margin:0}
     .actions{position:sticky;bottom:.75rem;z-index:2;display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;box-shadow:var(--ds-shadow-hover,var(--ui-shadow-md))}
     .ready{display:flex;flex-wrap:wrap;gap:.4rem;list-style:none;margin:0;padding:0;font-size:.85rem}

@@ -1,6 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, inject, input, signal } from '@angular/core';
+import { Component, computed, inject, input, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import { ToasterService } from '../../core/services/toaster.service';
@@ -28,6 +28,7 @@ interface PackageFile { units: { id: number; block: string; number: number; floo
 @Component({
   selector: 'app-site-legacy-import',
   imports: [CommonModule, FormsModule],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="ui-card p-5 space-y-4">
       <h2 class="ui-card-title">Eski programdan aktar</h2>

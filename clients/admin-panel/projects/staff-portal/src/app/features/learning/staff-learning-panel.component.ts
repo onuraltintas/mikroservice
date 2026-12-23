@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -181,6 +181,7 @@ export function learningProblem(error: unknown, fallback = 'İşlem tamamlanamad
     }
   }
   </section>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [LEARNING_PANEL_STYLES]
 })
 export class StaffLearningPanelComponent {

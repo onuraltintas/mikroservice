@@ -1,5 +1,5 @@
 import { HttpClient } from '@angular/common/http';
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../environments/environment';
 import { LearningSession, problem } from '../session';
@@ -48,6 +48,7 @@ interface Me { email: string; firstName: string; lastName: string; hasPassword?:
         }
       </form>
     } @else if (!error()) { <p class="muted" role="status">Profilin yükleniyor…</p> }`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`form.card{margin-bottom:16px;max-width:520px}`]
 })
 export class ProfilePage {

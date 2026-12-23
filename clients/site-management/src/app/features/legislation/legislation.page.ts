@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -18,6 +18,7 @@ import { Hit, articleKeyFromQuery, highlight, search, searchTerms } from './legi
 @Component({
   selector: 'app-legislation',
   imports: [NgTemplateOutlet, FormsModule, LucideDynamicIcon, PageHeaderComponent, EmptyStateComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="page">
       <app-page-header title="Mevzuat" [subtitle]="subtitle()" icon="book-open" module="m-report" />

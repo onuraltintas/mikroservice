@@ -28,7 +28,7 @@
           aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="result()?.averageScore"
           [style.--score]="(result()?.averageScore || 0) + '%'">
           <div class="score-ring__inner">
-            <strong>%{{ result()?.averageScore | number:'1.0-0' }}</strong>
+            <strong>%{{ $safeNavigationMigration(result()?.averageScore) | number:'1.0-0' }}</strong>
             <span>genel başarı</span>
           </div>
         </div>
@@ -44,7 +44,7 @@
           <div class="metric-icon"><span class="material-icons" aria-hidden="true">speed</span></div>
           <div>
             <span>Okuma hızın</span>
-            <strong>{{ result()?.averageWPM | number:'1.0-0' }}</strong>
+            <strong>{{ $safeNavigationMigration(result()?.averageWPM) | number:'1.0-0' }}</strong>
             <small>kelime / dakika</small>
           </div>
           @if (result()?.targetWPM) {
@@ -55,11 +55,11 @@
           <div class="metric-icon"><span class="material-icons" aria-hidden="true">psychology_alt</span></div>
           <div>
             <span>Kavrama oranın</span>
-            <strong>%{{ result()?.averageComprehension | number:'1.0-0' }}</strong>
+            <strong>%{{ $safeNavigationMigration(result()?.averageComprehension) | number:'1.0-0' }}</strong>
             <small>okuduğunu anlama</small>
           </div>
           @if (result()?.targetComprehension) {
-          <span class="target-pill">Hedef %{{ result()?.targetComprehension | number:'1.0-0' }}</span>
+          <span class="target-pill">Hedef %{{ $safeNavigationMigration(result()?.targetComprehension) | number:'1.0-0' }}</span>
           }
         </article>
       </div>

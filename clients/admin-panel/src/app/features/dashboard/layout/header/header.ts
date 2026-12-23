@@ -1,5 +1,5 @@
 import { AdminRoleLabelPipe } from '../../../../shared/components/admin-role-label';
-import { Component, signal, OnInit, inject, PLATFORM_ID, HostListener } from '@angular/core';
+import { Component, signal, OnInit, inject, PLATFORM_ID, HostListener, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { AuthService } from '../../../../core/auth/auth.service';
@@ -17,6 +17,7 @@ import { catchError, of, forkJoin } from 'rxjs';
   standalone: true,
   imports: [AdminRoleLabelPipe, CommonModule, RouterModule],
   templateUrl: './header.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./header.scss']
 })
 export class HeaderComponent implements OnInit {

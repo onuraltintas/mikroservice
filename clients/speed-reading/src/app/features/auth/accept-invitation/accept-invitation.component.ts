@@ -1,4 +1,4 @@
-import { Component, inject, OnInit } from '@angular/core';
+import { Component, inject, OnInit, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
@@ -39,6 +39,7 @@ import { RegistrationShellComponent } from '../registration-shell.component';
       </section>
     </app-registration-shell>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
     .actions { display: flex; flex-wrap: wrap; gap: 12px; }
     .actions .ds-btn--primary { flex: 1 1 200px; }

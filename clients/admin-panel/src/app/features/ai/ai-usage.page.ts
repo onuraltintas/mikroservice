@@ -1,5 +1,5 @@
 import { DecimalPipe } from '@angular/common';
-import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { catchError, finalize, forkJoin, of } from 'rxjs';
@@ -62,6 +62,7 @@ import { AI_HOSTING_NAMES, AiAdminService, AiSettings, AiUsage, aiError } from '
       }
     }
   </section>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './ai.scss'
 })
 export class AiUsagePage implements OnInit {
