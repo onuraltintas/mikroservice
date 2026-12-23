@@ -5,7 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:maxkampus_mobile/app/router.dart';
 import 'package:maxkampus_mobile/core/api.dart';
+import 'package:maxkampus_mobile/core/dates.dart';
 import 'package:maxkampus_mobile/core/update.dart';
 import 'package:maxkampus_mobile/core/view.dart';
 import 'package:maxkampus_mobile/features/guardian/guardian_api.dart';
@@ -17,6 +19,7 @@ import 'package:maxkampus_mobile/features/messages/thread_screen.dart';
 import 'package:maxkampus_mobile/features/staff/homework_api.dart';
 import 'package:maxkampus_mobile/features/staff/homework_screen.dart';
 import 'package:maxkampus_mobile/features/staff/lesson_api.dart';
+import 'package:maxkampus_mobile/features/staff/pay_screen.dart';
 import 'package:maxkampus_mobile/main.dart';
 
 import 'helpers.dart';
@@ -522,5 +525,60 @@ void main() {
     expect(find.text('Ayşe Can (annesi)'), findsOneWidget);
     await check();
     handle.dispose();
+  });
+
+  testWidgets('a teacher sees their own pay only where the institution shows it', (tester) async {
+    await _open(tester);
+    await tester.tap(_tab('Ben'));
+    await tester.pumpAndSettle();
+    expect(find.text('Hakedişim'), findsNothing);
+    ProviderScope.containerOf(tester.element(find.byType(MaxkampusApp))).read(routerProvider).go('/hakedis');
+    await tester.pumpAndSettle();
+    expect(find.byType(PayScreen), findsNothing);
+    // The setting is the teacher's page, not the owner's.
+    expect(Workspace.list([{..._owner, 'teachersSeePay': true}]).single.seesPay, isFalse);
+  });
+
+  testWidgets('the pay page shows the month, how it was worked out, and fits large text', (tester) async {
+    final server = await _open(tester, workspaces: [{..._teacher, 'teachersSeePay': true}], size: const Size(360, 640), textScale: 2);
+    final path = '${LessonApi.base('w-1')}/me/pay';
+    var shown = true;
+    dynamic month;
+    server.on(path, (o) { month = o.queryParameters['month']; return !shown ? FakeAdapter.jsonResponse(<String, dynamic>{}, status: 404) : FakeAdapter.jsonResponse({'month': o.queryParameters['month'], 'statement': {
+      'earned': 3200, 'paid': 1000, 'remaining': 2200, 'lines': [{'kind': 'PerLesson', 'rate': 400, 'quantity': 8, 'amount': 3200}],
+      'lessons': [{'startsAt': '2026-12-22T10:00:00Z', 'minutes': 60, 'courseName': 'Matematik', 'groupName': '8-A'}],
+      'payments': [{'id': 'p-1', 'amount': 1000, 'paidOn': '2026-12-15'}]}}); });
+    final handle = tester.ensureSemantics();
+    await tester.tap(_tab('Ben'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Hakedişim'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Hakedişim'));
+    await tester.pumpAndSettle();
+    expect(find.text('2.200,00 ₺'), findsOneWidget);
+    expect(month, dateOnly(today()).substring(0, 7));
+    expect(tester.widget<IconButton>(find.ancestor(of: find.byIcon(Icons.chevron_right_rounded).last, matching: find.byType(IconButton)).last).onPressed, isNull);
+    expect(tester.takeException(), isNull);
+    await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+    await expectLater(tester, meetsGuideline(textContrastGuideline));
+    await tester.scrollUntilVisible(find.text('8 ders × 400,00 ₺'), 100, scrollable: find.byType(Scrollable).last);
+    await tester.scrollUntilVisible(find.textContaining('15 Aralık 2026'), 100, scrollable: find.byType(Scrollable).last);
+    await tester.scrollUntilVisible(find.textContaining('Matematik, 8-A'), 100, scrollable: find.byType(Scrollable).last);
+    // Switched off meanwhile: the page says so instead of an empty month.
+    shown = false;
+    await tester.tap(find.byTooltip('Önceki ay'));
+    await tester.pumpAndSettle();
+    final now = today();
+    expect(month, dateOnly(DateTime.utc(now.year, now.month - 1)).substring(0, 7));
+    expect(find.textContaining('öğretmenlere göstermiyor'), findsOneWidget);
+    handle.dispose();
+  });
+
+  test('pay lines say how the amount was worked out', () {
+    String line(String kind, num rate, num quantity) => PayLine({'kind': kind, 'rate': rate, 'quantity': quantity, 'amount': 0}).text(DateTime.utc(2026, 12));
+    expect(line('PerHour', 500, 7.5), '7,5 saat × 500,00 ₺');
+    expect(line('Percent', 40, 1000), 'Alınan 1.000,00 ₺ × %40');
+    expect(line('Monthly', 20000, 31), 'Sabit aylık 20.000,00 ₺');
+    expect(line('Monthly', 20000, 10), 'Sabit aylık 20.000,00 ₺, 31 günün 10 günü');
   });
 }

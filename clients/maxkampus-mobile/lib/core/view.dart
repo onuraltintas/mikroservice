@@ -14,9 +14,11 @@ enum AppView { guardian, teacher, owner }
 /// An institution (or an independent teacher's own workspace) the account works in.
 @immutable
 class Workspace {
-  const Workspace({required this.id, required this.name, required this.isOwner, this.independent = false, this.readOnly = false});
+  const Workspace({required this.id, required this.name, required this.isOwner, this.independent = false, this.readOnly = false, this.seesPay = false});
   final String id, name;
-  final bool isOwner, independent, readOnly;
+
+  /// [seesPay]: a teacher whose institution shows them their own pay.
+  final bool isOwner, independent, readOnly, seesPay;
   AppView get view => isOwner ? AppView.owner : AppView.teacher;
   String get roleLabel => independent ? 'Bağımsız öğretmen' : isOwner ? 'Kurum sahibi' : 'Öğretmen';
 
@@ -24,7 +26,8 @@ class Workspace {
   static List<Workspace> list(dynamic raw) => [
         for (final j in asMaps(raw))
           if (asText(j['id']) case final id? when j['role'] == 'Owner' || j['role'] == 'Teacher')
-            Workspace(id: id, name: asText(j['name']) ?? 'Kurum', isOwner: j['role'] == 'Owner', independent: j['type'] == 'IndependentTeacher', readOnly: j['isReadOnly'] == true),
+            Workspace(id: id, name: asText(j['name']) ?? 'Kurum', isOwner: j['role'] == 'Owner', independent: j['type'] == 'IndependentTeacher', readOnly: j['isReadOnly'] == true,
+                seesPay: j['role'] == 'Teacher' && j['teachersSeePay'] == true),
       ];
 }
 

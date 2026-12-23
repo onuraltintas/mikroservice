@@ -33,6 +33,8 @@ String clock(int minute) {
 
 String dayMonth(DateTime d) => '${d.day} ${_months[d.month - 1]}';
 
+String monthYear(DateTime d) => '${_months[d.month - 1]} ${d.year}';
+
 String shortWeekday(int weekday) => _shortDays[(weekday - 1).clamp(0, 6)];
 
 DateTime weekStartOf(DateTime d) {

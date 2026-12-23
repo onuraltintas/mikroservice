@@ -20,6 +20,7 @@ import '../features/preferences/preferences_screen.dart';
 import '../features/staff/homework_list_screen.dart';
 import '../features/staff/homework_screen.dart';
 import '../features/staff/lesson_screen.dart';
+import '../features/staff/pay_screen.dart';
 import '../features/staff/today_screen.dart';
 import '../features/staff/workspace_screens.dart';
 import '../ui/widgets.dart';
@@ -57,6 +58,7 @@ String? redirectFor(SessionState session, ViewState view, String path, {bool upd
       final tabs = tabsOf(view.view);
       if (tabs.any((t) => t.path == path) || path == '/bildirim-tercihleri' || path == '/bildirimler') return null;
       if (view.isGuardian && _guardianSubPaths.any(path.startsWith)) return null;
+      if (path == '/hakedis' && view.workspace?.seesPay == true) return null;
       if (!view.isGuardian && _staffSubPaths.any(path.startsWith)) return null;
       return tabs.first.path;
   }
@@ -91,6 +93,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         GoRoute(path: '/ders/:id', builder: (_, state) => LessonScreen(id: state.pathParameters['id']!,
             day: DateTime.tryParse('${state.uri.queryParameters['gun']}T00:00:00Z') ?? today())),
         GoRoute(path: '/odev/:id', builder: (_, state) => HomeworkScreen(id: state.pathParameters['id']!)),
+        GoRoute(path: '/hakedis', builder: (_, _) => const PayScreen()),
         GoRoute(path: '/bildirimler', builder: (_, _) => const NoticesScreen()),
         GoRoute(path: '/bildirim-tercihleri', builder: (_, _) => const PreferencesScreen()),
         ShellRoute(builder: (_, state, child) => AppShell(path: state.uri.path, child: child), routes: [

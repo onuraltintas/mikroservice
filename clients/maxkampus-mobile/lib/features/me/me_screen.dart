@@ -55,6 +55,7 @@ class MeScreen extends ConsumerWidget {
       const SizedBox(height: 16),
       Panel(padding: EdgeInsets.zero, child: Column(children: [
         for (final (path, label, icon) in [
+          if (view.workspace?.seesPay == true) const ('/hakedis', 'Hakedişim', Icons.payments_outlined),
           const ('/bildirimler', 'Bildirimler', Icons.notifications_outlined),
           const ('/bildirim-tercihleri', 'Bildirim tercihleri', Icons.tune_rounded),
         ])
