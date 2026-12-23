@@ -99,7 +99,7 @@ test('the AI service runs from its own overlays: development always, production 
   assert.match(production, /ai-migrations:[\s\S]*?command: \["--migrate-only"\]/);
   for (const key of ['AI_CONNECTION_STRING', 'AI_KEY_ENCRYPTION_KEY', 'INTERNAL_SERVICE_API_KEY', 'RABBITMQ_DEFAULT_USER'])
     assert.match(production, new RegExp(`${key}: \\$\\{${key}:\\?`), `${key} is required in production.`);
-  assert.match(production, /image: \$\{PRODUCTION_IMAGE_REPOSITORY:\?[^}]*\}\/ai-service:\$\{RELEASE_TAG:\?/);
+  assert.match(production, /image: \$\{PRODUCTION_IMAGE_REPOSITORY:\?[^}]*\}\/ai-service:\$\{AI_SERVICE_TAG:-\$\{RELEASE_TAG:\?/);
   assert.match(production, /Ai__Enabled: "true"/);
   assert.doesNotMatch(production, /ports:/, 'Not published on the host.');
   assert.doesNotMatch(production, /content-service:|learning-service:/, 'Callers get the address from their own overlays (AI_SERVICE_URL).');

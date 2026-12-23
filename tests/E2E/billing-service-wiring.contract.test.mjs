@@ -62,7 +62,7 @@ test('billing runs only through its own compose overlays', () => {
   }
   const production = read('docker-compose.billing.production.yml');
   assert.match(production, /BILLING_CONNECTION_STRING:\s*\$\{BILLING_CONNECTION_STRING:\?/);
-  assert.match(production, /\/billing-service:\$\{RELEASE_TAG:\?/);
+  assert.match(production, /\/billing-service:\$\{BILLING_SERVICE_TAG:-\$\{RELEASE_TAG:\?/);
   assert.doesNotMatch(production, /ports:/, 'The production service is reachable only through the gateway.');
 });
 

@@ -3,8 +3,11 @@
 # longer compiles images). Usage: infrastructure/scripts/pull-release-images.sh <7-character commit id>
 # Needs a one-time `docker login ghcr.io` with a read:packages token and PRODUCTION_IMAGE_REPOSITORY in .env pointing
 # to ghcr.io/<owner>/eduivme. Prints each image id and the commit it was made from; changes no running container.
+# Decision 23.12.2026: each image has its own tag variable (identity-service -> IDENTITY_SERVICE_TAG, falling back to
+# RELEASE_TAG). Name services after the commit id to pull only those: pull-release-images.sh <commit> maxkampus staff-portal
 set -eu
-tag=${1:?Usage: pull-release-images.sh <7-character commit id>}
+tag=${1:?Usage: pull-release-images.sh <7-character commit id> [service ...]}
+shift
 case "$tag" in *[!0-9a-f]*) echo "Tag must be a lowercase hexadecimal commit id" >&2; exit 2 ;; esac
 [ "${#tag}" -eq 7 ] || { echo "Tag must be the 7-character commit id" >&2; exit 2; }
 # Rehearsal 15.11.2026: a copy of the stack lives in another folder under another project name. EDUIVME_DIR and
@@ -57,12 +60,25 @@ if grep -q '^AI_CONNECTION_STRING=' .env; then
   services="$services ai-service"
   overlays="$overlays -f docker-compose.ai.production.yml"
 fi
+# Only the named services, each of which must be part of this stack. Third-party images (extra) go with a full pull.
+if [ "$#" -gt 0 ]; then
+  for want in "$@"; do
+    case " $services " in *" $want "*) ;; *) echo "Not an image of this stack: $want" >&2; exit 2 ;; esac
+  done
+  services="$*"
+  extra=""
+fi
+# The per-image tag variables in .env would win over RELEASE_TAG, so each pulled image's variable is set to the tag.
+tags="RELEASE_TAG=$tag"
+for name in $services; do
+  tags="$tags $(printf '%s' "$name" | tr 'a-z-' 'A-Z_')_TAG=$tag"
+done
 # shellcheck disable=SC2086
-RELEASE_TAG="$tag" docker compose --env-file .env -p "${EDUIVME_PROJECT:-eduivme-production}" $overlays pull --quiet $services
+env $tags docker compose --env-file .env -p "${EDUIVME_PROJECT:-eduivme-production}" $overlays pull --quiet $services
 # Images that do not come from this repository (no commit label to check), pulled with the release.
 if [ -n "${extra:-}" ]; then
   # shellcheck disable=SC2086
-  RELEASE_TAG="$tag" docker compose --env-file .env -p "${EDUIVME_PROJECT:-eduivme-production}" $overlays pull --quiet $extra
+  env $tags docker compose --env-file .env -p "${EDUIVME_PROJECT:-eduivme-production}" $overlays pull --quiet $extra
   echo "OK $extra (pulled; not built here)"
 fi
 status=0

@@ -6,7 +6,7 @@
 # a sandbox host name (e.g. sandbox.eduivme.com) routed to the gateway, and the keys below.
 services:
   content-migrations:
-    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/content-service:${RELEASE_TAG:?RELEASE_TAG must be set for production}
+    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/content-service:${CONTENT_SERVICE_TAG:-${RELEASE_TAG:?RELEASE_TAG must be set for production}}
     build:
       context: .
       dockerfile: services/content-service/Dockerfile
@@ -36,7 +36,7 @@ services:
       - edu-network
 
   content-service: &content
-    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/content-service:${RELEASE_TAG:?RELEASE_TAG must be set for production}
+    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/content-service:${CONTENT_SERVICE_TAG:-${RELEASE_TAG:?RELEASE_TAG must be set for production}}
     build:
       context: .
       dockerfile: services/content-service/Dockerfile
@@ -90,7 +90,7 @@ services:
   # ADR-002 F3: the worker (video to HLS with ffmpeg), the content image built with --target worker.
   content-worker:
     <<: *content
-    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/content-worker:${RELEASE_TAG:?RELEASE_TAG must be set for production}
+    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/content-worker:${CONTENT_WORKER_TAG:-${RELEASE_TAG:?RELEASE_TAG must be set for production}}
     build:
       context: .
       dockerfile: services/content-service/Dockerfile

@@ -16,7 +16,7 @@ services:
       CourseManagement__Enabled: "true"
 
   course-management-migrations:
-    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/course-management-service:${RELEASE_TAG:?RELEASE_TAG must be set for production}
+    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/course-management-service:${COURSE_MANAGEMENT_SERVICE_TAG:-${RELEASE_TAG:?RELEASE_TAG must be set for production}}
     build:
       context: .
       dockerfile: services/course-management-service/Dockerfile
@@ -32,7 +32,7 @@ services:
       - edu-network
 
   course-management-service:
-    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/course-management-service:${RELEASE_TAG:?RELEASE_TAG must be set for production}
+    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/course-management-service:${COURSE_MANAGEMENT_SERVICE_TAG:-${RELEASE_TAG:?RELEASE_TAG must be set for production}}
     build:
       context: .
       dockerfile: services/course-management-service/Dockerfile

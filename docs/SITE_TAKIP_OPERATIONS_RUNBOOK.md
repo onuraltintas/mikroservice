@@ -56,8 +56,9 @@ LiteSpeed'de `onalsitetakip.com` ve `www.onalsitetakip.com` için TLS'i sonland�
 files="-f docker-compose.yml -f docker-compose.production.yml -f docker-compose.production.litespeed.yml -f docker-compose.billing.production.yml -f docker-compose.payment.production.yml -f docker-compose.site-management.production.yml"
 infrastructure/scripts/pull-release-images.sh <7 haneli commit>
 RELEASE_TAG=<commit> docker compose --env-file .env -p eduivme-production $files config --quiet
-RELEASE_TAG=<commit> docker compose --env-file .env -p eduivme-production $files run --rm site-management-migrations
-RELEASE_TAG=<commit> docker compose --env-file .env -p eduivme-production $files up -d site-management-service site-management-web identity-service notification-service api-gateway production-edge
+SITE_MANAGEMENT_SERVICE_TAG=<commit> docker compose --env-file .env -p eduivme-production $files run --rm site-management-migrations
+SITE_MANAGEMENT_SERVICE_TAG=<commit> SITE_MANAGEMENT_WEB_TAG=<commit> IDENTITY_SERVICE_TAG=<commit> NOTIFICATION_SERVICE_TAG=<commit> API_GATEWAY_TAG=<commit> docker compose --env-file .env -p eduivme-production $files up -d site-management-service site-management-web identity-service notification-service api-gateway production-edge
+# Sonra .env'deki aynı *_TAG değişkenlerini <commit> yapın; yoksa yeniden oluşturulan konteyner eski imaja döner (docs/CI_CD_AND_PRODUCTION_MONITORING.md, "Servis başına sürüm etiketi").
 ```
 
 Migration başarısız olursa servisi başlatmayın. Billing kullanılmıyorsa `docker-compose.billing.production.yml`'ı çıkarın

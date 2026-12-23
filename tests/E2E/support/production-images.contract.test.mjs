@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 
 // Decision 30.10.2026: production images are built by GitHub Actions and pushed to GHCR; the server only pulls them.
 // The image workflow must build exactly the images the production stack runs, from the same Dockerfiles.
@@ -72,4 +72,22 @@ test('the server pull script fetches the same images, never builds and refuses a
   assert.match(pullScript, /docker compose[^\n]*pull/);
   assert.doesNotMatch(pullScript, /\bbuild\b/);
   assert.match(pullScript, /set -eu/);
+});
+
+// Decision 23.12.2026: the server runs images from different commits, so each image has its own tag variable
+// (identity-service -> IDENTITY_SERVICE_TAG) that falls back to RELEASE_TAG. The pull script sets those variables to
+// the pulled commit, otherwise a tag left in .env would win and the old image would be pulled again.
+test('every production image has its own tag variable that falls back to RELEASE_TAG', () => {
+  const files = readdirSync(new URL('.', root)).filter(name => /^docker-compose\..*production.*\.yml$/.test(name));
+  let count = 0;
+  for (const file of files) {
+    for (const [, name, value] of read(file).matchAll(/image:\s*\$\{PRODUCTION_IMAGE_REPOSITORY[^}]*\}\/([a-z0-9-]+):([^\r\n]+)/g)) {
+      const variable = `${name.toUpperCase().replace(/-/g, '_')}_TAG`;
+      assert.equal(value, `\${${variable}:-\${RELEASE_TAG:?RELEASE_TAG must be set for production}}`, `${file}: ${name}`);
+      count++;
+    }
+  }
+  assert.ok(count >= 30, `found ${count} production images`);
+  assert.match(pullScript, /tr 'a-z-' 'A-Z_'\)_TAG=\$tag/, 'the pull script overrides each pulled image\'s variable');
+  assert.match(pullScript, /env \$tags docker compose[^\n]*\$overlays pull --quiet \$services/);
 });

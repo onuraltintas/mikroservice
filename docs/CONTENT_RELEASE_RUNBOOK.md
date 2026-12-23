@@ -36,8 +36,9 @@ Anahtarlar yoksa hiçbir şey değişmez.
    `OK content-minio` görünmeli). Sonra aynı overlay listesiyle:
    ```bash
    RELEASE_TAG=<commit> docker compose --env-file .env -p eduivme-production <overlay listesi> up -d content-minio
-   RELEASE_TAG=<commit> docker compose --env-file .env -p eduivme-production <overlay listesi> run --rm content-migrations
-   RELEASE_TAG=<commit> docker compose --env-file .env -p eduivme-production <overlay listesi> up -d content-service content-worker
+   CONTENT_SERVICE_TAG=<commit> docker compose --env-file .env -p eduivme-production <overlay listesi> run --rm content-migrations
+   CONTENT_SERVICE_TAG=<commit> CONTENT_WORKER_TAG=<commit> docker compose --env-file .env -p eduivme-production <overlay listesi> up -d content-service content-worker
+   # Sonra .env'deki aynı *_TAG değişkenlerini <commit> yapın; yoksa yeniden oluşturulan konteyner eski imaja döner (docs/CI_CD_AND_PRODUCTION_MONITORING.md, "Servis başına sürüm etiketi").
    ```
    `content-assets` kovasını servis ilk dosya yüklemesinde kendisi oluşturur; medya diskinin sahipliği `docker logs content-minio` ile denetlenir.
 3. Gateway'i `Content__Enabled` ile yeniden başlat; panelde İçerik Stüdyosu görünür.
