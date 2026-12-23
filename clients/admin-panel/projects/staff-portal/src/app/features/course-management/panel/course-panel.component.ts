@@ -11,6 +11,7 @@ import { StudentsSectionComponent } from './sections/students.component';
 import { CoursesSectionComponent } from './sections/courses.component';
 import { CalendarSectionComponent } from './sections/calendar.component';
 import { AttendanceSectionComponent } from './sections/attendance.component';
+import { ExpensesSectionComponent } from './sections/expenses.component';
 import { FinanceSectionComponent } from './sections/finance.component';
 import { TeachersSectionComponent } from './sections/teachers.component';
 import { ReportsSectionComponent } from './sections/reports.component';
@@ -27,7 +28,7 @@ import { MessagesSectionComponent } from './sections/messages.component';
   selector: 'staff-course-panel',
   standalone: true,
   imports: [FormsModule, OverviewSectionComponent, StudentsSectionComponent, CoursesSectionComponent, CalendarSectionComponent,
-    AttendanceSectionComponent, FinanceSectionComponent, TeachersSectionComponent, ReportsSectionComponent, SettingsSectionComponent, PanelConfirmDialogComponent, SetupWizardComponent,
+    AttendanceSectionComponent, FinanceSectionComponent, ExpensesSectionComponent, TeachersSectionComponent, ReportsSectionComponent, SettingsSectionComponent, PanelConfirmDialogComponent, SetupWizardComponent,
     AnnouncementsSectionComponent, MessagesSectionComponent],
   providers: [CoursePanelState],
   styleUrl: './panel.scss',
@@ -86,6 +87,7 @@ import { MessagesSectionComponent } from './sections/messages.component';
             @case ('announcements') { <course-announcements-section (navigate)="go($event)" /> }
             @case ('messages') { <course-messages-section /> }
             @case ('finance') { <course-finance-section /> }
+            @case ('expenses') { <course-expenses-section /> }
             @case ('teachers') { <course-teachers-section /> }
             @case ('reports') { <course-reports-section /> }
             @case ('settings') { <course-settings-section (navigate)="go($event)" /> }

@@ -248,6 +248,7 @@ app.MapSupportChangeEndpoints();
 api.MapOverviewEndpoints();
 api.MapStudentSearchEndpoints();
 api.MapFinanceListEndpoints();
+api.MapExpenseEndpoints();
 app.Run();
 
 public sealed record UpdateProfileRequest(string DisplayName);

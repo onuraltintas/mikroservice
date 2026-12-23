@@ -6,13 +6,14 @@ import {
   CourseManagementService, CourseReportTable, buildCourseAssignmentProgressReport, buildCourseFinanceSummaryCsv,
   buildCourseFinanceWorkspaceReport, buildCourseLessonAttendanceReport, buildCourseReportCsv,
   buildCourseReceivablesReport, buildCourseStudentRosterReport, courseCollectionsPdf, courseCollectionsRows, courseFinanceSummaryPdf,
+  courseProfitPdf, courseProfitRows,
   courseReportFileName, courseReportPdf, courseReportPeriod
 } from '../../course-management.service';
 import { CoursePanelApi, saveBlob } from '../panel-api.service';
 import { CoursePanelState, problemText, problemTextAsync } from '../panel-state';
 
-type ReportId = 'students' | 'attendance' | 'homework' | 'collections' | 'finance' | 'receivables' | 'debts';
-/** `period`: the report covers the days chosen in "Tahsilat dönemi". */
+type ReportId = 'students' | 'attendance' | 'homework' | 'collections' | 'profit' | 'finance' | 'receivables' | 'debts';
+/** `period`: the report covers the days chosen in "Rapor dönemi". */
 const REPORTS: { id: ReportId; title: string; text: string; ownerOnly: boolean; period?: boolean }[] = [
   { id: 'students', title: 'Öğrenci listesi', text: 'Etkin ve arşivdeki öğrenciler. E-posta ve telefon dosyaya yazılmaz.', ownerOnly: false },
   { id: 'attendance', title: 'Ders ve yoklama', text: 'Son 7 gün ile önümüzdeki 30 gündeki dersler ve her öğrencinin yoklaması.', ownerOnly: false },
@@ -20,6 +21,7 @@ const REPORTS: { id: ReportId; title: string; text: string; ownerOnly: boolean; 
   { id: 'receivables', title: 'Açık alacaklar', text: 'Son günü ne olursa olsun ödenmemiş bütün taksitler ve toplamı.', ownerOnly: true },
   { id: 'debts', title: 'Borç ve paket durumu', text: 'Geciken ve önümüzdeki 30 gündeki taksitler, kalan paket hakları.', ownerOnly: true },
   { id: 'collections', title: 'Tahsilat raporu', text: 'Aylara, kurslara ve yönteme göre tahsilat, ödemelerin tek tek listesi.', ownerOnly: true, period: true },
+  { id: 'profit', title: 'Net kazanç raporu', text: 'Alınan ödemeler eksi giderler; aylara ve gider kategorilerine göre.', ownerOnly: true, period: true },
   { id: 'finance', title: 'Tahsilat özeti', text: 'Toplam borç, tahsilat, bakiye ve yönteme göre tahsilat.', ownerOnly: true, period: true }
 ];
 const PERIODS = [
@@ -42,7 +44,7 @@ const PERIODS = [
     </div>
     @if (state.isOwner()) {
       <section class="card" aria-labelledby="period-title" style="margin: 20px 0">
-        <div class="card-head"><h2 id="period-title">Tahsilat dönemi</h2><span class="muted">Aşağıdaki iki rapor bu tarihleri kapsar.</span></div>
+        <div class="card-head"><h2 id="period-title">Rapor dönemi</h2><span class="muted">Aşağıdaki raporlar bu tarihleri kapsar.</span></div>
         <div class="filters">
           <label class="field">Dönem<select [ngModel]="preset" (ngModelChange)="choose($event)">
             @for (item of periods; track item.id) { <option [value]="item.id">{{ item.label }}</option> }
@@ -110,6 +112,8 @@ export class ReportsSectionComponent {
       if (id === 'finance') this.download(buildCourseFinanceSummaryCsv(await this.service.getFinanceSummary(this.state.id(), this.period())), courseReportFileName('Tahsilat özeti'));
       else if (id === 'collections')
         saveXlsx(courseCollectionsRows(await this.service.getCollectionsReport(this.state.id(), this.period())), `${courseReportFileName('Tahsilat raporu')}.xlsx`, 'Tahsilat');
+      else if (id === 'profit')
+        saveXlsx(courseProfitRows(await this.service.getProfitReport(this.state.id(), this.period())), `${courseReportFileName('Net kazanç raporu')}.xlsx`, 'Net kazanç');
       else {
         const table = await this.table(id);
         this.download(buildCourseReportCsv(name, table), courseReportFileName(table.title));
@@ -124,7 +128,8 @@ export class ReportsSectionComponent {
       const doc = id === 'finance'
         ? courseFinanceSummaryPdf(await this.service.getFinanceSummary(this.state.id(), this.period()))
         : id === 'collections' ? courseCollectionsPdf(await this.service.getCollectionsReport(this.state.id(), this.period()))
-          : courseReportPdf(await this.table(id));
+          : id === 'profit' ? courseProfitPdf(await this.service.getProfitReport(this.state.id(), this.period()))
+            : courseReportPdf(await this.table(id));
       const fileName = `${courseReportFileName(doc.title)}.pdf`;
       const blob = await this.api.downloadPdf(this.state.id(), { ...doc, fileName });
       saveBlob(blob, fileName);

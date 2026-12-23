@@ -102,11 +102,8 @@ public static class FinanceListEndpoints
             ClaimsPrincipal user, CourseManagementDbContext db, CancellationToken ct) =>
         {
             if (!await IsOwner(db, workspaceId, user, ct)) return Results.NotFound();
-            var today = CourseEmailCollector.TurkeyDate(DateTimeOffset.UtcNow);
-            var first = from ?? new DateOnly(today.Year, today.Month, 1);
-            var last = to ?? today;
-            if (last < first || last == DateOnly.MaxValue || first.Year < 2000) return Results.BadRequest(new { code = "Finance.InvalidDateRange" });
-            if (last.DayNumber - first.DayNumber >= MaxReportDays) return Results.BadRequest(new { code = "Finance.RangeTooLong" });
+            var (first, last, problem) = ReportPeriod(from, to);
+            if (problem is not null) return Results.BadRequest(new { code = problem });
             var start = Start(first);
             var end = Start(last.AddDays(1));
 
@@ -137,6 +134,16 @@ public static class FinanceListEndpoints
                 })
             });
         }).WithMetadata(new ReadOnlyWorkspaceOperationMetadata());
+    }
+
+    /// <summary>The days of a money report: this month until today unless given; the problem code when they cannot be used.</summary>
+    internal static (DateOnly First, DateOnly Last, string? Problem) ReportPeriod(DateOnly? from, DateOnly? to)
+    {
+        var today = CourseEmailCollector.TurkeyDate(DateTimeOffset.UtcNow);
+        var first = from ?? new DateOnly(today.Year, today.Month, 1);
+        var last = to ?? today;
+        return (first, last, last < first || last == DateOnly.MaxValue || first.Year < 2000 ? "Finance.InvalidDateRange"
+            : last.DayNumber - first.DayNumber >= MaxReportDays ? "Finance.RangeTooLong" : null);
     }
 
     internal static DateTimeOffset Start(DateOnly day)

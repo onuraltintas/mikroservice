@@ -51,6 +51,7 @@ public sealed class CourseManagementDbContext(DbContextOptions<CourseManagementD
     public DbSet<Installment> Installments => Set<Installment>();
     public DbSet<Payment> Payments => Set<Payment>();
     public DbSet<PaymentAllocation> PaymentAllocations => Set<PaymentAllocation>();
+    public DbSet<Expense> Expenses => Set<Expense>();
     public DbSet<PackageMovement> PackageMovements => Set<PackageMovement>();
     public DbSet<CourseManagementReminder> Reminders => Set<CourseManagementReminder>();
     public DbSet<CourseManagementErasureAssessment> ErasureAssessments => Set<CourseManagementErasureAssessment>();
@@ -475,6 +476,15 @@ public sealed class CourseManagementDbContext(DbContextOptions<CourseManagementD
             entity.HasOne<Workspace>().WithMany().HasForeignKey(payment => payment.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<StudentRecord>().WithMany().HasForeignKey(payment => payment.StudentId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<Payment>().WithMany().HasForeignKey(payment => payment.ReversalOfPaymentId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<Expense>(entity =>
+        {
+            entity.ToTable("Expenses");
+            entity.HasKey(expense => expense.Id);
+            entity.Property(expense => expense.Amount).HasPrecision(12, 2);
+            entity.Property(expense => expense.Description).HasMaxLength(Expense.MaxDescriptionLength);
+            entity.HasIndex(expense => new { expense.WorkspaceId, expense.SpentOn });
+            entity.HasOne<Workspace>().WithMany().HasForeignKey(expense => expense.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
         });
         modelBuilder.Entity<PaymentAllocation>(entity =>
         {
