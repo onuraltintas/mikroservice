@@ -1,4 +1,4 @@
-import { Component, computed, input } from '@angular/core';
+import { Component, computed, input, ChangeDetectionStrategy } from '@angular/core';
 import { AssetResolver, RichViewComponent } from './rich-view';
 
 type Part = { id: string; points?: number; interaction: Record<string, unknown> & { type: string } };
@@ -63,6 +63,7 @@ type Body = { stem?: unknown; parts?: Part[]; solution?: unknown; hint?: unknown
     @if (answers() && hasDoc(b.hint)) { <section class="extra"><h4>İpucu</h4><app-rich-view [doc]="b.hint" [resolve]="resolve()" /></section> }
     @if (answers() && hasDoc(b.solution)) { <section class="extra"><h4>Çözüm</h4><app-rich-view [doc]="b.solution" [resolve]="resolve()" /></section> }
   </article>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`.qp{display:grid;gap:.75rem;line-height:1.55}.choices{list-style:none;padding:0;display:grid;gap:.35rem}
     .choices li{display:grid;grid-template-columns:auto 1fr auto;gap:.5rem;align-items:start;padding:.3rem .5rem;border-radius:.4rem;border:1px solid transparent}
     .choices li.correct{border-color:var(--ui-success,#15803d)}.letter{font-weight:600}.mark{font-size:.85rem;color:var(--ui-success,#15803d);font-weight:600}

@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { finalize, forkJoin } from 'rxjs';
 import { BillingAdminService, BillingAdminSubscription, BillingPlan, BillingProduct, BillingSeatPool, billingErrorMessage } from '../../core/services/billing-admin.service';
@@ -140,6 +140,7 @@ import { BILLING_PAGE_STYLES } from './billing-page.styles';
       </div>
     </main>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [BILLING_PAGE_STYLES, `
     .seat-row > td { background: color-mix(in srgb, var(--ui-brand) 6%, transparent); }
     .warn { color: var(--ds-warning); }

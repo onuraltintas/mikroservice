@@ -1,4 +1,4 @@
-import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { finalize, forkJoin } from 'rxjs';
@@ -30,7 +30,8 @@ import { CoachingLabelPipe } from '../../coaching-portal/coaching-labels';
     <p>Yayın için işlem gerekçesini doldurun. Ders, ünite ve konuların aktifliğini ve konu sürelerini ortak katalogdan kontrol edin.</p>
     @for (version of versions(); track version.id) { <article><strong>{{ version.name }}, {{ version.versionLabel }}</strong><p>{{ version.validFromYear }}–{{ version.validToYear }} eğitim yılı başlangıçları, {{ version.source | coachingLabel }}, {{ version.isPublished ? 'Yayında' : 'Taslak / yayında değil' }}</p>
       <button type="button" [disabled]="saving() || loading() || reason.trim().length < 5" (click)="publish(version)">{{ version.isPublished ? 'Yayından kaldır' : 'Yayınla' }}</button></article> }
-  </section>`, styles: [`.curriculum{padding:1rem;border: 1px solid var(--ui-brand-soft);border-radius:.75rem}fieldset{border:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:.75rem;padding:0}label{display:grid;gap:.3rem}.lessons{grid-column:1/-1}.check{display:flex;align-items:center}input,textarea,button{font:inherit;border: 1px solid var(--ui-brand);border-radius:.4rem;padding:.5rem;max-width:100%;box-sizing:border-box}button{cursor:pointer;margin:.3rem}button:disabled{opacity:.5}article{border-top: 1px solid var(--ui-brand-soft);padding-top:1rem;margin-top:1rem}[role=alert]{color: var(--ui-danger)}`]
+  </section>`, changeDetection: ChangeDetectionStrategy.Eager,
+ styles: [`.curriculum{padding:1rem;border: 1px solid var(--ui-brand-soft);border-radius:.75rem}fieldset{border:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:.75rem;padding:0}label{display:grid;gap:.3rem}.lessons{grid-column:1/-1}.check{display:flex;align-items:center}input,textarea,button{font:inherit;border: 1px solid var(--ui-brand);border-radius:.4rem;padding:.5rem;max-width:100%;box-sizing:border-box}button{cursor:pointer;margin:.3rem}button:disabled{opacity:.5}article{border-top: 1px solid var(--ui-brand-soft);padding-top:1rem;margin-top:1rem}[role=alert]{color: var(--ui-danger)}`]
 })
 /** "Müfredat ve program sürümleri": the curriculum service's versions (ADR-003 A4b; Koçluk keeps no copy). */
 export class CoachingCurriculumComponent implements OnInit {

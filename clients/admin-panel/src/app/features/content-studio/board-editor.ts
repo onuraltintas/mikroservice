@@ -1,4 +1,4 @@
-import { Component, ElementRef, OnDestroy, afterNextRender, computed, effect, input, output, signal, untracked, viewChild } from '@angular/core';
+import { Component, ElementRef, OnDestroy, afterNextRender, computed, effect, input, output, signal, untracked, viewChild, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
 export type Board = { xMin: number; xMax: number; yMin: number; yMax: number; grid?: boolean; axes?: boolean };
@@ -52,6 +52,7 @@ type JXGLib = { JSXGraph: { initBoard: (el: HTMLElement | string, attrs: object)
       } @empty { <li class="hint">Öğrencinin çizmesi beklenen nesne yok.</li> }
     </ol>
   </div>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`.be{display:grid;gap:.5rem}.win{display:grid;grid-template-columns:repeat(auto-fit,minmax(7rem,1fr));gap:.5rem;align-items:end}
     label{display:grid;gap:.2rem}.check{display:flex;align-items:center;gap:.3rem}.tools{display:flex;flex-wrap:wrap;gap:.25rem}
     input,button{font:inherit;border:1px solid var(--ui-brand);border-radius:.4rem;padding:.35rem .5rem;min-height:40px;background:transparent}

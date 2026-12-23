@@ -2,7 +2,7 @@ import { registerLocaleData } from '@angular/common';
 import { provideHttpClient, withFetch, withInterceptors } from '@angular/common/http';
 import localeTr from '@angular/common/locales/tr';
 import { ApplicationConfig, LOCALE_ID, provideZonelessChangeDetection } from '@angular/core';
-import { provideRouter, withComponentInputBinding, withInMemoryScrolling } from '@angular/router';
+import { provideRouter, withComponentInputBinding, withInMemoryScrolling, withRouterConfig } from '@angular/router';
 import { GoogleLoginProvider, SOCIAL_AUTH_CONFIG, SocialAuthServiceConfig } from '@abacritt/angularx-social-login';
 import { StaffAuthService } from '../../../staff-portal/src/app/auth/staff-auth.service';
 import { environment } from '../environments/environment';
@@ -19,7 +19,9 @@ export const appConfig: ApplicationConfig = {
     provideZonelessChangeDetection(),
     { provide: SITE_ANALYTICS_CONFIG, useValue: MAXKAMPUS_ANALYTICS_CONFIG },
     { provide: LOCALE_ID, useValue: 'tr' },
-    provideRouter(routes, withComponentInputBinding(), withInMemoryScrolling({ scrollPositionRestoration: 'enabled', anchorScrolling: 'enabled' })),
+    // Angular 22 defaults to 'always'; keep the pre-22 parameter inheritance.
+    provideRouter(routes, withComponentInputBinding(), withInMemoryScrolling({ scrollPositionRestoration: 'enabled', anchorScrolling: 'enabled' }),
+      withRouterConfig({ paramsInheritanceStrategy: 'emptyOnly' })),
     provideHttpClient(withFetch(), withInterceptors([maxkampusRecaptchaInterceptor, maxkampusAuthInterceptor])),
     // The institution panel (shared with the staff portal) asks the staff auth service who is signed in.
     MaxkampusStaffAuthAdapter,

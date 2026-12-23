@@ -1,4 +1,4 @@
-import { Component, inject, OnInit, OnDestroy, PLATFORM_ID } from '@angular/core';
+import { Component, inject, OnInit, OnDestroy, PLATFORM_ID, ChangeDetectionStrategy } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { SidebarComponent } from '../sidebar/sidebar';
 import { HeaderComponent } from '../header/header';
@@ -12,6 +12,7 @@ import { catchError, of, forkJoin } from 'rxjs';
   standalone: true,
   imports: [RouterOutlet, SidebarComponent, HeaderComponent, CommonModule],
   templateUrl: './dashboard-layout.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./dashboard-layout.scss']
 })
 export class DashboardLayoutComponent implements OnInit, OnDestroy {

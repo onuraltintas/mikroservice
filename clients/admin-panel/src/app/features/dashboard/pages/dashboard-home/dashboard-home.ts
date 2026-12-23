@@ -1,4 +1,4 @@
-import { Component, OnInit, PLATFORM_ID, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, PLATFORM_ID, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -24,6 +24,7 @@ interface WaitingItem { label: string; value: number | null; tone: AdminTone; ro
   standalone: true,
   imports: [RouterModule, AdminStatComponent, AdminBarsComponent, AdminTrendComponent, AdminRingComponent, AdminMeterComponent],
   templateUrl: './dashboard-home.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './dashboard-home.scss',
 })
 export class DashboardHomeComponent implements OnInit {

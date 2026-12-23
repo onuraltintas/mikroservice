@@ -1,4 +1,4 @@
-import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpClient, provideHttpClient, withInterceptors, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { firstValueFrom } from 'rxjs';
@@ -17,7 +17,7 @@ describe('Roadmap O13 institution reports', () => {
   let http: HttpTestingController;
   beforeEach(() => {
     try { localStorage.removeItem('staff.coaching.institution'); } catch { /* ignore */ }
-    TestBed.configureTestingModule({ providers: [provideHttpClient(withInterceptors([coachingInstitutionInterceptor])), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideHttpClient(withXhr(), withInterceptors([coachingInstitutionInterceptor])), provideHttpClientTesting()] });
     http = TestBed.inject(HttpTestingController);
   });
   afterEach(() => { http.verify(); try { localStorage.removeItem('staff.coaching.institution'); } catch { /* ignore */ } });

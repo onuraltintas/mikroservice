@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { finalize } from 'rxjs';
 import { CourseManagementInstitutionsComponent } from './course-management-institutions.component';
@@ -149,6 +149,7 @@ import {
       <p class="privacy-note">Yönetim görünümü kurumun adını, türünü, sayıları ve plan bilgisini içerir. Öğrenci, yoklama, ödev ve tahsilat kayıtları yalnız kurum sahibinin onayladığı süreli destek erişimiyle, salt okunur açılır.</p>
     </section>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: `
     :host { display: block; }
     .course-admin { padding: 28px; color: var(--ui-text); }

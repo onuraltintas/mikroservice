@@ -1,4 +1,4 @@
-import { Component, ElementRef, afterNextRender, effect, input, output, signal, untracked, viewChild } from '@angular/core';
+import { Component, ElementRef, afterNextRender, effect, input, output, signal, untracked, viewChild, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { KetcherEditorComponent } from './ketcher-editor';
 
@@ -15,6 +15,7 @@ import { KetcherEditorComponent } from './ketcher-editor';
     <svg #svg class="drawing" role="img" [attr.aria-label]="error() ? 'Yapı çizilemedi' : 'Molekül yapısı: ' + value()"></svg>
     @if (error()) { <p role="alert">{{ error() }}</p> }
   </div>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`.mol{display:grid;gap:.35rem}label{display:grid;gap:.2rem}input{font:inherit;font-family:ui-monospace,monospace;border:1px solid var(--ui-brand);border-radius:.4rem;padding:.4rem;min-height:40px}
     .row button{font:inherit;border:1px solid var(--ui-brand);border-radius:.4rem;padding:.35rem .6rem;min-height:40px;background:transparent;cursor:pointer}
     .drawing{width:100%;max-width:22rem;height:14rem;border:1px solid var(--ui-brand-soft);border-radius:.4rem;background:#fff}[role=alert]{color:var(--ui-danger)}`]

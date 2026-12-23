@@ -1,6 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { CurrencyNamePipe } from './currency-name.pipe';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Observable, finalize, forkJoin } from 'rxjs';
 import {
@@ -130,6 +130,7 @@ type ReviewKind = 'approve' | 'reject' | 'reverse' | 'invoice' | 'removeInvoice'
       </div>
     </main>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [BILLING_PAGE_STYLES, `
     .filter { display: flex; flex-direction: column; gap: .25rem; font-size: .8rem; color: var(--ui-text); }
     .amount, .code { white-space: nowrap; }

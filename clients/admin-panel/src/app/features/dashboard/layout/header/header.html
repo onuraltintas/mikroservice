@@ -189,7 +189,7 @@
                         <span class="header-user-name">{{ user()?.lastName }}</span>
                     </div>
                     <p class="header-user-role">
-                        {{ user()?.role | adminRoleLabel }}
+                        {{ $safeNavigationMigration(user()?.role) | adminRoleLabel }}
                     </p>
                 </div>
                 <!-- Chevron -->

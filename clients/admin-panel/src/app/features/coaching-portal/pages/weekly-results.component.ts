@@ -1,5 +1,5 @@
 import {CommonModule} from '@angular/common';
-import {Component,Input,Output,EventEmitter} from '@angular/core';
+import {Component, Input, Output, EventEmitter, ChangeDetectionStrategy} from '@angular/core';
 import {WeeklyResultSnapshot} from '../../../core/services/coaching-weekly-review.service';
 
 @Component({selector:'app-weekly-results',standalone:true,imports:[CommonModule],template:`
@@ -19,7 +19,8 @@ import {WeeklyResultSnapshot} from '../../../core/services/coaching-weekly-revie
   <details><summary>Haftanın çalışma sonuçları ({{snapshot.studies.length}} kayıt)</summary>
     @for(work of snapshot.studies;track work.taskId){<p>Plan tarihi: {{work.plannedDate | date:'dd.MM.yyyy'}}, {{work.title}}, {{work.isCompleted ? 'Tamamlandı' : work.actualMinutes != null ? 'Kısmi çalışma' : 'Bekliyor'}}, {{work.actualMinutes ?? 'Belirtilmedi'}} / {{work.plannedMinutes}} dk, {{work.actualQuestions ?? 'Belirtilmedi'}} soru</p>@for(day of work.workDays ?? [];track day.workedOn){<p>Çalışma günü: {{day.workedOn | date:'dd.MM.yyyy'}}, {{day.minutes}} dk @if(day.isLegacyDate){, Eski plan tarihine dayalı kayıt }</p>}}
   </details>
-`,styles:[`:host{display:block}article{padding:12px 0;border-bottom:1px solid var(--ui-border)}small{color:var(--ui-text-muted)}p{white-space:pre-wrap;overflow-wrap:anywhere}`]})
+`,changeDetection: ChangeDetectionStrategy.Eager,
+styles:[`:host{display:block}article{padding:12px 0;border-bottom:1px solid var(--ui-border)}small{color:var(--ui-text-muted)}p{white-space:pre-wrap;overflow-wrap:anywhere}`]})
 export class WeeklyResultsComponent {
   @Input() canFollowUp=false;
   @Output() followUp=new EventEmitter<string>();

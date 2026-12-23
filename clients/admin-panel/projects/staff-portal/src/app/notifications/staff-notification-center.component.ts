@@ -1,6 +1,6 @@
 import { coachingFeedback } from '../../../../../src/app/features/coaching-portal/coaching-feedback';
 import { CommonModule } from '@angular/common';
-import { Component, EventEmitter, Input, OnChanges, OnInit, Output, inject, signal } from '@angular/core';
+import { Component, EventEmitter, Input, OnChanges, OnInit, Output, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { finalize } from 'rxjs';
 import { StaffProduct } from '../auth/staff-auth.models';
@@ -14,6 +14,7 @@ type NotificationFilter = 'all' | 'unread' | 'read';
   standalone: true,
   imports: [CommonModule, FormsModule],
   templateUrl: './staff-notification-center.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './staff-notification-center.component.scss'
 })
 export class StaffNotificationCenterComponent implements OnChanges, OnInit {

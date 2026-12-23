@@ -1,5 +1,5 @@
 import { HttpClient } from '@angular/common/http';
-import { Component, Input, OnInit, computed, signal } from '@angular/core';
+import { Component, Input, OnInit, computed, signal, ChangeDetectionStrategy } from '@angular/core';
 import { Observable, finalize, map } from 'rxjs';
 
 export interface NotificationPreference {
@@ -69,6 +69,7 @@ export class NotificationPreferencesApi {
     button{min-height:2.2rem;border:1px solid var(--ui-border,#cbd5e1);border-radius:.5rem;background:transparent;color:inherit;padding:.3rem .75rem;font:inherit;font-size:.82rem;font-weight:600;cursor:pointer}
     button:disabled{opacity:.55;cursor:not-allowed}
   `],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <h2>Bildirim tercihleri</h2>
     <p class="muted">{{ formal

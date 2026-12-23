@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { Observable } from 'rxjs';
@@ -45,6 +45,7 @@ function utcDateInput(daysAgo: number): string {
   standalone: true,
   imports: [CommonModule, FormsModule, SpeedReadingStudentReportComponent, StaffPendingInvitationsComponent, SpeedReadingAssignmentManagementComponent, SpeedReadingInstitutionSettingsComponent, SpeedReadingInstitutionSeatsComponent, StaffBarsComponent, StaffSplitComponent, StaffSeriesChartsPipe],
   templateUrl: './speed-reading-institution-workspace.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './speed-reading-institution-workspace.component.scss',
 })
 export class SpeedReadingInstitutionWorkspaceComponent implements OnInit {

@@ -138,7 +138,7 @@
                             <label class="block text-sm font-medium text-(--ui-text) mb-1">Yeni şifre</label>
                             <input type="password" formControlName="newPassword" autocomplete="new-password" maxlength="128" aria-describedby="profile-password-rules"
                                 class="block w-full rounded-lg border-(--ui-border) bg-(--ui-surface) text-(--ui-text) shadow-sm focus:border-(--ui-brand) focus:ring-(--ui-brand) sm:text-sm px-4 py-2.5 transition-all duration-200">
-                            <app-password-requirements [password]="passwordForm.get('newPassword')?.value" describedById="profile-password-rules" />
+                            <app-password-requirements [password]="$safeNavigationMigration(passwordForm.get('newPassword')?.value)" describedById="profile-password-rules" />
                             @if (passwordForm.get('newPassword')?.touched &&
                             passwordForm.get('newPassword')?.hasError('passwordStrength')) {
                             <p class="mt-1 text-xs text-(--ui-danger)">Şifre yukarıdaki kuralların hepsine uymalıdır.</p>

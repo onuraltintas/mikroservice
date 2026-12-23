@@ -1,5 +1,5 @@
 import { CommonModule, isPlatformBrowser } from '@angular/common';
-import { Component, inject, OnInit, PLATFORM_ID, signal } from '@angular/core';
+import { Component, inject, OnInit, PLATFORM_ID, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterModule } from '@angular/router';
 import { finalize, firstValueFrom, Observable } from 'rxjs';
@@ -21,6 +21,7 @@ type Resource = 'session' | 'exam';
   selector: 'app-coaching-resource-detail',
   standalone: true,
   imports: [CoachingLabelPipe, CommonModule, FormsModule, RouterModule],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <section class="mx-auto max-w-5xl space-y-6">
       <div>

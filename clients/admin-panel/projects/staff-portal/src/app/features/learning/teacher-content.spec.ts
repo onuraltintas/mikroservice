@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TeacherContentComponent, essayBody, lessonBody, questionBody, readBody } from './teacher-content.component';
 
@@ -37,7 +37,7 @@ describe('İçeriklerim', () => {
   });
 
   it('writes a lesson page of several parts, reorders them and needs no outcome', () => {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideHttpClient(withXhr()), provideHttpClientTesting()] });
     const c = TestBed.createComponent(TeacherContentComponent).componentInstance;
     c.form.kind = 'lesson'; c.title = 'Kesir özeti'; c.topicId.set('t1');
     expect(c.ready()).toBe(false);
@@ -56,7 +56,7 @@ describe('İçeriklerim', () => {
   });
 
   it('searches the list by title, type and status a page at a time', async () => {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideHttpClient(withXhr()), provideHttpClientTesting()] });
     const http = TestBed.inject(HttpTestingController);
     const fixture = TestBed.createComponent(TeacherContentComponent);
     const c = fixture.componentInstance;
@@ -88,7 +88,7 @@ describe('İçeriklerim', () => {
   });
 
   it('edits a published question: a new draft, the body, the title and the place, then publishes', async () => {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideHttpClient(withXhr()), provideHttpClientTesting()] });
     const http = TestBed.inject(HttpTestingController);
     const fixture = TestBed.createComponent(TeacherContentComponent);
     const row = { id: 'i1', title: 'Kesir 1', type: 'Question', latestStatus: 'Published', isRetired: false, publishedVersionNo: 1, revision: 4 };
@@ -131,7 +131,7 @@ describe('İçeriklerim', () => {
   });
 
   it('writes a question on a topic and outcome and publishes it', async () => {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideHttpClient(withXhr()), provideHttpClientTesting()] });
     const http = TestBed.inject(HttpTestingController);
     const fixture = TestBed.createComponent(TeacherContentComponent);
     http.expectOne(`${base}/library`).flush({ library: { id: 'l1', closedAt: null }, items: 0, maxItems: 500, bytes: 0, maxBytes: 314572800 });

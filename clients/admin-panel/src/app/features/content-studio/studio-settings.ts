@@ -1,4 +1,4 @@
-import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ContentStudioService, StudioSettings } from './content-studio.service';
 
@@ -23,6 +23,7 @@ import { ContentStudioService, StudioSettings } from './content-studio.service';
     }
     @if (error()) { <p role="alert" class="ss-error">{{ error() }}</p> }
   </details>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
     .ss { border: 1px solid var(--ds-line); border-radius: var(--ds-radius-card); padding: .6rem .9rem; background: var(--ds-surface); }
     .ss summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; gap: .35rem; }

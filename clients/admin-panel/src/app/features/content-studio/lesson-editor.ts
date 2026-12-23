@@ -1,4 +1,4 @@
-import { Component, DestroyRef, inject, input, output, signal } from '@angular/core';
+import { Component, DestroyRef, inject, input, output, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ContentItemRow, ContentStudioService, JsonDoc } from './content-studio.service';
@@ -39,6 +39,7 @@ export const TYPE_NAMES: Record<string, string> = { Question: 'Soru', Stimulus: 
     }
     @if (error()) { <p role="alert">{{ error() }}</p> }
   </div>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`.le{display:grid;gap:.75rem}.card{padding:1rem;border:1px solid var(--ui-brand-soft);border-radius:.75rem;display:grid;gap:.5rem}h3{margin:0}
     .row{display:flex;flex-wrap:wrap;gap:.5rem;align-items:end}.grow{flex:1;min-width:12rem}.spacer{flex:1}label{display:grid;gap:.25rem}
     input,select,button{font:inherit;border:1px solid var(--ui-brand);border-radius:.4rem;padding:.4rem .6rem;min-height:40px;background:transparent;color:inherit}

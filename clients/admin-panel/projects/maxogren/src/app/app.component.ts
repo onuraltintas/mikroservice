@@ -1,4 +1,4 @@
-import { Component, DestroyRef, HostListener, computed, effect, inject, signal } from '@angular/core';
+import { Component, DestroyRef, HostListener, computed, effect, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter } from 'rxjs';
@@ -35,6 +35,7 @@ export const ICONS: Record<string, string> = {
  */
 @Component({
   selector: 'mo-root', standalone: true, imports: [RouterOutlet, RouterLink, RouterLinkActive, CookieConsentComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `<a class="skip" href="#main">İçeriğe geç</a>
     @if (session.signedIn()) {
       <div class="shell">

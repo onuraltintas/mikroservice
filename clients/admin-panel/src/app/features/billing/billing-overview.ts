@@ -1,6 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { currencyName } from './currency-name.pipe';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
@@ -87,6 +87,7 @@ import { AdminBarsComponent, AdminPoint } from '../../shared/components/admin-ch
       }
     </main>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [BILLING_PAGE_STYLES, `
     .tiles { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); }
     /* Lively design (21.11.2026): each count wears the soft tone of what it means; links lift on hover. */

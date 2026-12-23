@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { StaffAuthService } from '../../auth/staff-auth.service';
 import { CourseManagementLegacyImportService } from './course-management-legacy-import.service';
@@ -12,7 +12,7 @@ describe('CourseManagementLegacyImportService', () => {
   beforeEach(() => {
     getProductAccessToken.mockReset().mockResolvedValue('temporary-source-token');
     TestBed.configureTestingModule({
-      providers: [CourseManagementLegacyImportService, provideHttpClient(), provideHttpClientTesting(),
+      providers: [CourseManagementLegacyImportService, provideHttpClient(withXhr()), provideHttpClientTesting(),
         { provide: StaffAuthService, useValue: { getProductAccessToken } }]
     });
     http = TestBed.inject(HttpTestingController);

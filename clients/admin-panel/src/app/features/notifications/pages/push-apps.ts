@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ToasterService } from '../../../core/services/toaster.service';
 import { NotificationChannelsService, PushApp } from '../../../core/services/notification-channels.service';
@@ -11,6 +11,7 @@ const SUGGESTED = [{ key: 'site-takip', name: 'OnAl Site Takip' }, { key: 'maxko
   selector: 'app-push-apps',
   standalone: true,
   imports: [CommonModule, FormsModule],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <section class="space-y-6">
       <header class="flex flex-wrap items-start justify-between gap-4">

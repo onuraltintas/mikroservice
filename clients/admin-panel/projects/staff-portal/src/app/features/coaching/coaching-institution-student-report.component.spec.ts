@@ -2,7 +2,7 @@ import { CoachingPlanningPermissionService } from '../../../../../../src/app/cor
 import { of as planSpanOf } from 'rxjs';
 import { ToasterService } from '../../../../../../src/app/core/services/toaster.service';
 import { TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { of, throwError } from 'rxjs';
 import { vi } from 'vitest';
@@ -19,7 +19,7 @@ import { CoachingScoreEstimateService } from '../../../../../../src/app/core/ser
 
 describe('CoachingInstitutionStudentReportComponent', () => {
   it('opens the same scoped session briefing read-only with a refreshed institution summary', async () => {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideHttpClient(withXhr()), provideHttpClientTesting()] });
     const service = reportService(); const fixture = createFixture(service); fixture.detectChanges();
     (await fixture.componentInstance.openSessionBrief()); fixture.detectChanges();
     // The brief opens on the weekly work tab, whose weekly review is a lazily loaded `@defer` block: wait for it so the

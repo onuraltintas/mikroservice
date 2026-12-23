@@ -1,5 +1,5 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Observable, firstValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
@@ -233,6 +233,7 @@ export function readBody(type: string, body: unknown): ContentForm | null {
 
     <staff-teacher-answers />
   </section>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [LEARNING_PANEL_STYLES, `.tc{display:grid;gap:12px;margin-top:16px}.tc-form{display:grid;gap:10px}.tc-form label{display:grid;gap:4px}
     .tc-row{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));align-items:end}
     .tc-choice{display:grid;grid-template-columns:auto auto 1fr;gap:8px;align-items:center;margin-bottom:6px}

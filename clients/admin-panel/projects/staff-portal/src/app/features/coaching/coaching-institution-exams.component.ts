@@ -1,6 +1,6 @@
 import { saveCsvAsXlsx } from '../../../../../../src/app/shared/spreadsheet';
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import { coachingFeedback } from '../../../../../../src/app/features/coaching-portal/coaching-feedback';
@@ -17,6 +17,7 @@ const scopes = institutionExamScopes;
   standalone: true,
   imports: [CommonModule, FormsModule],
   templateUrl: './coaching-institution-exams.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './coaching-institution-exams.component.scss'
 })
 export class CoachingInstitutionExamsComponent implements OnInit {

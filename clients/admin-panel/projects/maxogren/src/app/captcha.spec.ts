@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { LearningSession } from './session';
 import { SignUpApi } from './signup-api';
@@ -13,7 +13,7 @@ describe('maxöğren reCAPTCHA', () => {
   let http: HttpTestingController;
   beforeEach(() => {
     win.grecaptcha = { ready: (run: () => void) => run(), execute: async (key: string, { action }: { action: string }) => `${key}:${action}` };
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideHttpClient(withXhr()), provideHttpClientTesting()] });
     http = TestBed.inject(HttpTestingController);
   });
   afterEach(() => { delete win.grecaptcha; http.verify(); });

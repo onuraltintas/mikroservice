@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, DestroyRef, HostListener, Input, OnChanges, inject, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, HostListener, Input, OnChanges, inject, signal, viewChild, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subscription, finalize, forkJoin } from 'rxjs';
 import { CoachingInstitutionService, CoachingInstitutionStudent, CoachingInstitutionSubscription } from './coaching-institution.service';
@@ -47,6 +47,7 @@ import { StaffMySubscriptionComponent } from '../../shared/billing/my-subscripti
         }
       } @else if (!error()) { <p>Kurumunuzun etkin bir planı olduğunda öğrenci kontenjanı burada görünür.</p> }
     </section>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
     .institution-plan { padding:1rem; border: 1px solid var(--ui-border); border-radius:.8rem; background: var(--ui-surface); color: var(--ui-text); }
     header, li, nav, .departed { display:flex; gap:.75rem; justify-content:space-between; align-items:center; flex-wrap:wrap; }

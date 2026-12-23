@@ -1,4 +1,4 @@
-import { Component, Input, OnInit, inject, signal } from '@angular/core';
+import { Component, Input, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { trNumber } from '../../../../../../shared/utils/tr-number';
 import { FormsModule } from '@angular/forms';
 import { GoalCardComponent } from '../growth/goal-card.component';
@@ -15,6 +15,7 @@ const DIPLOMA_KEY = 'coaching.diplomaGrade';
  */
 @Component({
   selector: 'app-student-score-estimate', standalone: true, imports: [FormsModule, GoalCardComponent, OfficialLinksComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <section class="panel" aria-labelledby="score-estimate-heading" data-testid="score-estimate">
       <h2 id="score-estimate-heading">Puan ve sıralama tahmini</h2>

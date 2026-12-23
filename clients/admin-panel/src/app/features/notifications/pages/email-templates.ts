@@ -1,5 +1,5 @@
 import { CommonModule, isPlatformBrowser } from '@angular/common';
-import { Component, inject, PLATFORM_ID, signal } from '@angular/core';
+import { Component, inject, PLATFORM_ID, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { finalize } from 'rxjs';
 import { EmailTemplateDto, EmailTemplateService } from '../../../core/services/email-template.service';
@@ -180,6 +180,7 @@ type BodyTarget = 'create' | 'edit';
       </div>
     </section>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
     .template-layout { display: grid; gap: 1rem; grid-template-columns: minmax(15rem, .7fr) minmax(0, 1.5fr); align-items: start; }
     .template-list { display: grid; gap: .65rem; }

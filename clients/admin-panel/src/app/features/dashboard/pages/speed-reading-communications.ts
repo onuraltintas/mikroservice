@@ -1,6 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { A11yModule } from '@angular/cdk/a11y';
-import { Component, HostListener, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, HostListener, OnInit, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Observable, finalize } from 'rxjs';
@@ -270,6 +270,7 @@ const evidenceMetricIcons = ['insights', 'groups', 'quiz', 'speed', 'trending_up
       @if (loading()) { <div role="status" class="text-center text-sm text-(--ui-text-muted)">Yükleniyor…</div> }
     </main>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
     :host { display: block; }
     .muted { color: var(--ui-text-muted); font-size: .85rem; }

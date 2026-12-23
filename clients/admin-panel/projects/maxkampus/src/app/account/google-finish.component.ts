@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, input, signal } from '@angular/core';
+import { Component, OnInit, inject, input, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { LegalAcceptance, MaxkampusApi } from '../core/api';
@@ -45,6 +45,7 @@ import { RegistrationKind, isInvitedKind, phoneLooksValid } from './register.com
       }
     </mk-auth-layout>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: `.kinds { padding-bottom: 8px; }`
 })
 export class GoogleFinishComponent implements OnInit {

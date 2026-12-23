@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withXhr } from '@angular/common/http';
 import { Subject, of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { CoachingTeacherTrackingComponent } from './coaching-teacher-tracking.component';
@@ -14,7 +14,7 @@ const sample: TrackingPage = { items: [], totalCount: 30, pageNumber: 2, pageSiz
 describe('Teacher tracking context', () => {
   async function setup() {
     const api = { get: vi.fn(() => of(sample)) };
-    TestBed.configureTestingModule({ imports: [CoachingTeacherTrackingComponent], providers: [provideHttpClient(),
+    TestBed.configureTestingModule({ imports: [CoachingTeacherTrackingComponent], providers: [provideHttpClient(withXhr()),
       CoachingTeacherTrackingContext, { provide: CoachingTeacherTrackingService, useValue: api },
       { provide: ToasterService, useValue: { error: vi.fn(), success: vi.fn() } }] });
     await TestBed.compileComponents(); return { api, create() { const f = TestBed.createComponent(CoachingTeacherTrackingComponent); f.detectChanges(); return f; } };
@@ -48,7 +48,7 @@ describe('Teacher tracking context', () => {
   });
   it('keeps context across actual workspace section destruction but clears it in a new workspace', async () => {
     const api = { get: vi.fn(() => of({ ...sample, pageNumber: 1 })) };
-    TestBed.configureTestingModule({ imports: [CoachingTeacherWorkspaceComponent], providers: [provideHttpClient(),
+    TestBed.configureTestingModule({ imports: [CoachingTeacherWorkspaceComponent], providers: [provideHttpClient(withXhr()),
       { provide: CoachingTeacherTrackingService, useValue: api },
       { provide: ToasterService, useValue: { error: vi.fn(), success: vi.fn() } }] });
     TestBed.overrideComponent(CoachingTeacherWorkspaceComponent, { set: {

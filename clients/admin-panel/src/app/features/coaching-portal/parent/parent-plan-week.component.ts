@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, input, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CoachingParentService } from './coaching-parent.service';
 import { ParentPlanWeek, parentPlanDays, planClock, parentTaskState, shiftWeek, shortDate } from './parent-model';
 
@@ -49,6 +49,7 @@ import { ParentPlanWeek, parentPlanDays, planClock, parentTaskState, shiftWeek, 
         }
       } @else { <div class="cp-skeleton" role="status" aria-label="Plan yükleniyor"></div> }
     </section>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
     .head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--coaching-space-3)}
     .nav{display:inline-flex;align-items:center;gap:var(--coaching-space-2);font-size:var(--coaching-text-sm);font-weight:650;color:var(--ui-text)}

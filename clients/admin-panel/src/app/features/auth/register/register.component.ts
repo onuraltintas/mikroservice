@@ -1,4 +1,4 @@
-import { Component, OnInit, signal, inject, PLATFORM_ID } from '@angular/core';
+import { Component, OnInit, signal, inject, PLATFORM_ID, ChangeDetectionStrategy } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { ConfigurationService } from '../../../core/services/settings/configuration.service';
@@ -11,6 +11,7 @@ import { AuthShellComponent } from '../auth-shell/auth-shell.component';
     standalone: true,
     imports: [CommonModule, RouterLink, AuthShellComponent],
     templateUrl: './register.component.html',
+    changeDetection: ChangeDetectionStrategy.Eager,
     styleUrl: './register.component.scss'
 })
 export class RegisterComponent implements OnInit {

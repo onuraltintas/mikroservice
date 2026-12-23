@@ -1,4 +1,4 @@
-import { Component, inject, signal, OnInit, PLATFORM_ID } from '@angular/core';
+import { Component, inject, signal, OnInit, PLATFORM_ID, ChangeDetectionStrategy } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { ToasterService } from '../../../../core/services/toaster.service';
@@ -32,6 +32,7 @@ import { RegistrationSuccessCopy, grantedNewProductAccess, readVerificationEmail
         MatInputModule, MatIconModule, MatSelectModule,
         RegistrationLegalConsentComponent, PasswordRequirementsComponent, RegistrationSuccessComponent, AuthShellComponent
     ],
+    changeDetection: ChangeDetectionStrategy.Eager,
     templateUrl: './teacher-register.component.html'
 })
 export class TeacherRegisterComponent implements OnInit {

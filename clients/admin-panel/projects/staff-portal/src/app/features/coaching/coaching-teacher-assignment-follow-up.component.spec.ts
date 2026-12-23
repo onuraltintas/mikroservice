@@ -1,10 +1,10 @@
 import { ToasterService } from '../../../../../../src/app/core/services/toaster.service';
 import {TestBed} from '@angular/core/testing';
-import {provideHttpClient} from '@angular/common/http';
+import {provideHttpClient, withXhr} from '@angular/common/http';
 import {provideHttpClientTesting,HttpTestingController} from '@angular/common/http/testing';
 import {CoachingTeacherAssignmentFollowUpComponent} from './coaching-teacher-assignment-follow-up.component';
 describe('teacher assignment follow up',()=>{
- function setup(){TestBed.configureTestingModule({imports:[CoachingTeacherAssignmentFollowUpComponent],providers:[provideHttpClient(),provideHttpClientTesting()]});const f=TestBed.createComponent(CoachingTeacherAssignmentFollowUpComponent);f.detectChanges();return {f,c:f.componentInstance,http:TestBed.inject(HttpTestingController)};}
+ function setup(){TestBed.configureTestingModule({imports:[CoachingTeacherAssignmentFollowUpComponent],providers:[provideHttpClient(withXhr()),provideHttpClientTesting()]});const f=TestBed.createComponent(CoachingTeacherAssignmentFollowUpComponent);f.detectChanges();return {f,c:f.componentInstance,http:TestBed.inject(HttpTestingController)};}
  const page={items:[{assignmentId:'a',studentId:'s',studentName:'Ayşe Test',title:'Matematik tekrar',subject:'Matematik',dueDate:'2027-01-04T12:00:00Z',status:'Assigned',isOverdue:true,overdueMinutes:1440}],totalCount:26,pageNumber:1,pageSize:25,pendingCount:30,overdueCount:26};
  it('shows server totals and waiting rows, filters from page one and opens the selected assignment',()=>{
   const {f,c,http}=setup();http.expectOne(r=>r.url.endsWith('/assignment-follow-up')&&r.params.get('mode')==='overdue').flush(page);f.detectChanges();expect(f.nativeElement.textContent).toContain('Ayşe Test');expect(f.nativeElement.textContent).toContain('Matematik tekrar');expect(f.nativeElement.textContent).toContain('30');

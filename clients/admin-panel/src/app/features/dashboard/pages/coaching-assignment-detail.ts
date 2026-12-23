@@ -1,5 +1,5 @@
 import { CommonModule, isPlatformBrowser } from '@angular/common';
-import { Component, inject, OnInit, PLATFORM_ID, signal } from '@angular/core';
+import { Component, inject, OnInit, PLATFORM_ID, signal, ChangeDetectionStrategy } from '@angular/core';
 import { ActivatedRoute, RouterModule } from '@angular/router';
 import { Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -17,6 +17,7 @@ import { CoachingLabelPipe } from '../../coaching-portal/coaching-labels';
   selector: 'app-coaching-assignment-detail',
   standalone: true,
   imports: [CoachingLabelPipe, CommonModule, FormsModule, RouterModule],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <section class="space-y-6">
       <a routerLink="/dashboard/coaching/assignments" class="inline-flex text-sm font-medium text-(--ui-brand-text) hover:underline">← Ödev listesine dön</a>

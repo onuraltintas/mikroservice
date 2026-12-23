@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
 import { Catalog, LearningApi, Report, lessonLabel, lessonTone } from '../learning-api';
@@ -33,6 +33,7 @@ import { catchError, of } from 'rxjs';
         } @empty { <div class="card empty">Paketindeki derslerin içerikleri hazırlanıyor. Yakında burada olacak.</div> }
       }
     } @else if (!error()) { <p class="muted" role="status">Dersler yükleniyor…</p> }`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`.group{margin-bottom:24px}.group h2{font-size:18px;color:var(--ds-muted)}
     .lesson{display:grid;gap:12px}.lesson-top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}.lesson-top .small{white-space:nowrap;padding-top:3px}.small{font-size:14px}
     .tag{padding:3px 10px;border-radius:6px;font-size:15px;font-weight:700}

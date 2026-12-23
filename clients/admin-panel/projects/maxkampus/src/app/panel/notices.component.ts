@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, input, signal } from '@angular/core';
+import { Component, OnInit, inject, input, signal, ChangeDetectionStrategy } from '@angular/core';
 import { MaxkampusApi, SiteEntry } from '../core/api';
 import { SiteLinkComponent } from '../site/site-link.component';
 
@@ -23,6 +23,7 @@ const DISMISSED = 'maxkampus.notices.closed';
       </section>
     }
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: `
     .notices { display: flex; flex-direction: column; gap: 10px; padding: 16px 20px 0; max-width: 1240px; margin: 0 auto; }
     .notice { display: flex; gap: 12px; justify-content: space-between; align-items: flex-start; padding: 14px 16px; border: 1px solid var(--ds-line); border-left: 4px solid var(--ds-accent); border-radius: var(--ds-radius-control); background: var(--ds-surface); }

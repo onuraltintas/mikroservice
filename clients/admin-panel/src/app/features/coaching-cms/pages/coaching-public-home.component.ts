@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { RevealDirective } from '../../../shared/public-site/reveal.directive';
 import { RouterLink } from '@angular/router';
 import { CoachingCmsEntry, CoachingManagementPage, CoachingManagementService, CoachingSubscriptionPlan } from '../../../core/services/coaching-management.service';
@@ -31,8 +31,8 @@ import { coachingPublicHref } from '../coaching-public-paths';
             </div>
           }
           <div class="hero__actions">
-            <a [href]="href(hero()?.linkUrl) || '/auth/register/student'" class="ds-btn ds-btn--primary ds-btn--large">{{ hero()?.linkLabel || 'Ücretsiz hesap aç' }}</a>
-            <a [href]="href(hero()?.secondaryLinkUrl) || '#nasil'" class="ds-btn ds-btn--secondary ds-btn--large">{{ hero()?.secondaryLinkLabel || 'Nasıl çalışır?' }}</a>
+            <a [href]="href($safeNavigationMigration(hero()?.linkUrl)) || '/auth/register/student'" class="ds-btn ds-btn--primary ds-btn--large">{{ hero()?.linkLabel || 'Ücretsiz hesap aç' }}</a>
+            <a [href]="href($safeNavigationMigration(hero()?.secondaryLinkUrl)) || '#nasil'" class="ds-btn ds-btn--secondary ds-btn--large">{{ hero()?.secondaryLinkLabel || 'Nasıl çalışır?' }}</a>
           </div>
           <p class="hero__note">LGS ve YKS öğrencileri için. Veli ve öğretmen aynı planı kendi ekranından izler.</p>
         </div>
@@ -93,7 +93,7 @@ import { coachingPublicHref } from '../coaching-public-paths';
             <h2 id="coaching-areas-title">{{ areaHeading()?.title || 'Herkes aynı planı kendi yerinden görür' }}</h2>
             @if (areaHeading()?.summary) { <p>{{ areaHeading()?.summary }}</p> }
           </div>
-          @if (areaHeading()?.linkUrl) { <a [href]="href(areaHeading()?.linkUrl)" class="ds-link">{{ areaHeading()?.linkLabel || 'Ayrıntılar' }}</a> }
+          @if (areaHeading()?.linkUrl) { <a [href]="href($safeNavigationMigration(areaHeading()?.linkUrl))" class="ds-link">{{ areaHeading()?.linkLabel || 'Ayrıntılar' }}</a> }
         </div>
         @if (blocks().length) {
           <div class="cards cards--people" aria-label="Koçluk ana sayfa içerikleri">
@@ -234,7 +234,7 @@ import { coachingPublicHref } from '../coaching-public-paths';
         <section class="section" aria-labelledby="public-blog-title">
           <div class="section-head section-head--row" publicReveal>
             <div><h2 id="public-blog-title">{{ blogHeading()?.title || 'Daha iyi bir çalışma rutini için' }}</h2>@if (blogHeading()?.summary) { <p>{{ blogHeading()?.summary }}</p> }</div>
-            <a [href]="href(blogHeading()?.linkUrl) || '/blog'" class="ds-link">{{ blogHeading()?.linkLabel || 'Tüm yazılar' }}</a>
+            <a [href]="href($safeNavigationMigration(blogHeading()?.linkUrl)) || '/blog'" class="ds-link">{{ blogHeading()?.linkLabel || 'Tüm yazılar' }}</a>
           </div>
           <div class="cards">
             @for (post of blog().items; track post.id; let index = $index) {
@@ -291,10 +291,11 @@ import { coachingPublicHref } from '../coaching-public-paths';
           <h2 id="coaching-cta-title">{{ closingCta()?.title || 'Bu haftanın planını bugün kur.' }}</h2>
           <p>{{ closingCta()?.summary || 'Hesap açmak ücretsiz. Boş saatlerini gir, ilk haftan hazır olsun.' }}</p>
         </div>
-        <a [href]="href(closingCta()?.linkUrl) || '/auth/register/student'" class="ds-btn ds-btn--large closing__cta">{{ closingCta()?.linkLabel || 'Ücretsiz hesap aç' }}</a>
+        <a [href]="href($safeNavigationMigration(closingCta()?.linkUrl)) || '/auth/register/student'" class="ds-btn ds-btn--large closing__cta">{{ closingCta()?.linkLabel || 'Ücretsiz hesap aç' }}</a>
       </section>
     </div>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./coaching-public-home-hero.scss', './coaching-public-home.component.scss', './coaching-public-home-plans.scss']
 })
 export class CoachingPublicHomeComponent implements OnInit {

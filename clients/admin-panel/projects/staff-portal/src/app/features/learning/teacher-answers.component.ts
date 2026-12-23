@@ -1,5 +1,5 @@
 import { HttpClient } from '@angular/common/http';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
 import { Debounce, Paged, PagerComponent } from './pager.component';
@@ -86,6 +86,7 @@ const STATUSES: { value: AnswerStatus; name: string }[] = [
       <staff-pager [page]="page()" [pageSize]="pageSize" [total]="total()" label="Cevap" (go)="goTo($event)" />
     }
   </section>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [LEARNING_PANEL_STYLES, `.ta{display:grid;gap:10px}h4{margin:8px 0 0}.ta-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
     .ta-card{display:grid;gap:6px}.ta-card p{margin:0}.ta-card label,.ta-filters label{display:grid;gap:4px}.ta-note{flex:1;min-width:200px}
     .ta-filters{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));align-items:end}

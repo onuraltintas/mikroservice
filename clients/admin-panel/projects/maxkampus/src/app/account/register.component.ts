@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, input, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { StaffAuthRecaptchaService } from '../../../../staff-portal/src/app/auth/staff-auth-recaptcha.service';
@@ -122,6 +122,7 @@ export function passwordLooksValid(value: string): boolean {
       }
     </mk-auth-layout>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: `
     .kinds { display: grid; gap: 12px; }
     .kind { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; min-height: 72px; padding: 16px 18px; border: 1.5px solid var(--ds-line); border-radius: 14px; background: var(--ds-surface); color: var(--ds-text); font: inherit; text-align: left; cursor: pointer;

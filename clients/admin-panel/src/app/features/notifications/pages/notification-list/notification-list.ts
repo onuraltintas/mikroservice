@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, Inject, ChangeDetectorRef, signal, computed, PLATFORM_ID } from '@angular/core';
+import { Component, OnInit, inject, Inject, ChangeDetectorRef, signal, computed, PLATFORM_ID, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
@@ -44,6 +44,7 @@ interface CategoryInfo {
         FormsModule
     ],
     templateUrl: './notification-list.html',
+    changeDetection: ChangeDetectionStrategy.Eager,
     styleUrl: './notification-list.scss'
 })
 export class NotificationListComponent implements OnInit {
@@ -241,6 +242,7 @@ export class NotificationListComponent implements OnInit {
     selector: 'app-notification-detail-dialog',
     standalone: true,
     imports: [CommonModule, MatIconModule, MatButtonModule, MatDialogModule, MatFormFieldModule, MatInputModule, ReactiveFormsModule],
+    changeDetection: ChangeDetectionStrategy.Eager,
     template: `
     <div class="p-6">
       <div class="flex items-center justify-between mb-6">

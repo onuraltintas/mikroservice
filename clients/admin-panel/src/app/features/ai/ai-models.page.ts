@@ -1,5 +1,5 @@
 import { DecimalPipe } from '@angular/common';
-import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { catchError, finalize, forkJoin, of } from 'rxjs';
@@ -106,6 +106,7 @@ const DEFAULT_ADDRESS: Record<AiProviderKind, string> = {
         @if (worker.detail) { <span class="muted">{{ worker.detail }}</span> }</li>
     }</ul>
   </section>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './ai.scss'
 })
 export class AiModelsPage implements OnInit {

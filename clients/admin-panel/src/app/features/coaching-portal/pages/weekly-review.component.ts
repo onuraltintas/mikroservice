@@ -1,6 +1,6 @@
 import { coachingFeedback, coachingToaster } from '../coaching-feedback';
 import { CommonModule } from '@angular/common';
-import { Component, DestroyRef, ElementRef, Injector, Input, OnChanges, ViewChild, afterNextRender, inject, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, Injector, Input, OnChanges, ViewChild, afterNextRender, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -14,7 +14,8 @@ export function shiftWeek(day: string, days: number) { const date = calendarDate
 export function mondayOf(day: string) { const date = calendarDate(day); return shiftWeek(day, -((date.getDay() + 6) % 7)); }
 
 @Component({ selector: 'app-weekly-review', standalone: true, imports: [CommonModule, FormsModule, RouterLink, WeeklyDecisionWorkComponent, WeeklyResultsComponent],
-  templateUrl: './weekly-review.component.html', styleUrl: './weekly-review.component.scss' })
+  templateUrl: './weekly-review.component.html', changeDetection: ChangeDetectionStrategy.Eager,
+ styleUrl: './weekly-review.component.scss' })
 export class WeeklyReviewComponent implements OnChanges {
   private readonly toaster = coachingToaster();
   @Input() staffStudentId: string | null = null;

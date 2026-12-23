@@ -2,7 +2,7 @@ import { coachingFeedback, coachingToaster } from '../src/app/features/coaching-
 import { InvitationEnds, invitationEndsText } from './invitation-ends';
 import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
-import { Component, DestroyRef, ElementRef, Input, OnInit, computed, inject, signal, output } from '@angular/core';
+import { Component, DestroyRef, ElementRef, Input, OnInit, computed, inject, signal, output, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -191,6 +191,7 @@ const decimal = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 2 });
         </article>
       }
     </section> }`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`:host{display:block;color:inherit}.profile-card{padding:1.5rem;margin-bottom:1rem;border:1px solid #d6deea;border-radius:1rem;background:var(--surface,#fff);color:#16243c}h2{margin-top:0}fieldset{border:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:1rem}label{display:grid;gap:.4rem}input,textarea,select,button{font:inherit;padding:.6rem;border:1px solid #bcc8da;border-radius:.5rem;max-width:100%;box-sizing:border-box}button{cursor:pointer;background:#edf3fb;margin:.4rem .4rem .4rem 0}button:disabled{opacity:.55;cursor:default}.check{display:flex;align-items:center}.place{display:grid;gap:.4rem}.error{color:#a21825}article{border-top:1px solid #d6deea;padding-top:1rem}input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible{outline:3px solid #3972c6;outline-offset:2px}.notice{padding:.6rem .8rem;border-radius:.5rem;background:#fff6e0}.field-error{color:#a21825}.choice{grid-column:1/-1;display:block;border:0;margin:0;padding:0}.choice legend{padding:0;margin-bottom:.4rem}.chips{display:flex;flex-wrap:wrap;gap:.5rem}.chip{display:inline-flex;align-items:center;gap:.4rem;padding:.45rem .8rem;border:1px solid #bcc8da;border-radius:999px;cursor:pointer}.chip.is-selected{border-color:#3972c6;background:#edf3fb;font-weight:600}.chip input{margin:0;padding:0}input[aria-invalid=true],select[aria-invalid=true]{border-color:#a21825}:host ::ng-deep .ob-combo{position:relative}:host ::ng-deep .ob-combo input{width:100%}:host ::ng-deep .ob-combo-list{list-style:none;margin:.35rem 0 0;padding:.25rem;max-height:16rem;overflow:auto;border:1px solid #bcc8da;border-radius:.5rem;background:var(--surface,#fff)}:host ::ng-deep .ob-combo-list li{display:grid;padding:.45rem .6rem;border-radius:.4rem;cursor:pointer}:host ::ng-deep .ob-combo-list li.is-active,:host ::ng-deep .ob-combo-list li:hover{background:#edf3fb}:host ::ng-deep .ob-combo-list small,:host ::ng-deep .ob-combo-empty{color:#5a6a82}:host ::ng-deep .ob-combo-more button{border:0;background:none;text-decoration:underline}`]
 })
 export class CoachingProfileComponent implements OnInit {

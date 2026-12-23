@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { MatSnackBarModule } from '@angular/material/snack-bar';
 import { DarkModeService } from './core/services/dark-mode.service';
@@ -8,6 +8,7 @@ import { CookieConsentComponent } from './shared/components/cookie-consent.compo
   selector: 'app-root',
   imports: [RouterOutlet, MatSnackBarModule, CookieConsentComponent],
   templateUrl: './app.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './app.scss'
 })
 export class App {

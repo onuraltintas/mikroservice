@@ -1,4 +1,4 @@
-import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -77,6 +77,7 @@ interface DraftItem extends PackageItemRequest { title: string; type: string; ve
       </form>
     }
   </section>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [STUDIO_STYLES + `.grow{flex:1;min-width:14rem}.warn{color:var(--ui-danger,#b42318)}.plain{list-style:none;padding:0;display:grid;gap:.35rem}
     tr[aria-current]{outline:2px solid var(--ui-brand,#4f46e5)}td input[type=number]{width:5rem}`]
 })

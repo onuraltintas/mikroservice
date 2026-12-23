@@ -1,4 +1,4 @@
-import { Component, inject, output } from '@angular/core';
+import { Component, inject, output, ChangeDetectionStrategy } from '@angular/core';
 import { GoogleSigninButtonModule, SocialAuthService } from '@abacritt/angularx-social-login';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
@@ -11,6 +11,7 @@ const used = new Set<string>();
   standalone: true,
   imports: [GoogleSigninButtonModule],
   template: `<div class="google"><asl-google-signin-button type="standard" size="large" text="continue_with" shape="rectangular" logo_alignment="center" [width]="320" /></div>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: `.google { display: flex; justify-content: center; min-height: 44px; }`
 })
 export class GoogleButtonComponent {

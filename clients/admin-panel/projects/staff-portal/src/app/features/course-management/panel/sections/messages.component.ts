@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
@@ -163,6 +163,7 @@ export function readReceipt(detail: Pick<PanelConversationDetail, 'messages' | '
       </section>
     </div>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
     .conversations { list-style: none; margin: 0; padding: 0 12px 12px; }
     .conversation { display: flex; flex-wrap: wrap; gap: 4px 8px; width: 100%; text-align: left; background: none; border: 0;

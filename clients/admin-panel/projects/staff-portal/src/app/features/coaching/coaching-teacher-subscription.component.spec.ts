@@ -1,4 +1,4 @@
-import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { of, throwError } from 'rxjs';
@@ -18,7 +18,7 @@ function setup(seats: CoachingTeacherSeatSummary | null, overrides: Record<strin
     getMySeatSummary: vi.fn(() => of(seats)), assignStudent: vi.fn(() => of(undefined)), removeStudent: vi.fn(() => of(undefined)), ...overrides
   };
   const students = { getMyStudents: vi.fn(() => of({ items: [student('u1', 'Ada Öğrenci'), student('u2', 'Bora Öğrenci')], totalCount: 2, pageSize: 25 })) };
-  TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(),
+  TestBed.configureTestingModule({ providers: [provideHttpClient(withXhr()), provideHttpClientTesting(),
     { provide: CoachingTeacherSubscriptionService, useValue: subscriptions }, { provide: CoachingTeacherStudentsService, useValue: students }] });
   const fixture = TestBed.createComponent(CoachingTeacherSubscriptionComponent);
   fixture.detectChanges();

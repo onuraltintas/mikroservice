@@ -2,7 +2,7 @@ import { coachingFeedback, coachingToaster } from '../../../../../../src/app/fea
 import { educationLabel } from '../../../../../../src/app/features/coaching-portal/coaching-education';
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, OnInit, ViewChild, inject, signal } from '@angular/core';
+import { Component, OnInit, ViewChild, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import { CoachingTeacherStudent, CoachingTeacherStudentsService } from './coaching-teacher-students.service';
@@ -14,6 +14,7 @@ import { StaffPendingInvitationsComponent } from '../staff-pending-invitations.c
   standalone: true,
   imports: [CommonModule, FormsModule, CoachingTeacherStudentDetailComponent, StaffPendingInvitationsComponent],
   templateUrl: './coaching-teacher-students.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './coaching-teacher-students.component.scss'
 })
 export class CoachingTeacherStudentsComponent implements OnInit {

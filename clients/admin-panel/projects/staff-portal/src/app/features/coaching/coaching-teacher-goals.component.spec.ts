@@ -1,6 +1,6 @@
 import { ToasterService } from '../../../../../../src/app/core/services/toaster.service';
 import { TestBed } from '@angular/core/testing';
-import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient, withXhr } from '@angular/common/http';
 import { By } from '@angular/platform-browser';
 import { StudentGoalTargetComponent } from '../../../../../../src/app/features/coaching-portal/pages/student-goal-target.component';
 import { of, throwError } from 'rxjs';
@@ -139,7 +139,7 @@ function createFixture(goals = goalsService([]), students = studentService(), te
   TestBed.configureTestingModule({
     imports: [CoachingTeacherGoalsComponent],
     providers: [
-      provideHttpClient(),
+      provideHttpClient(withXhr()),
       { provide: StaffAuthService, useValue: { getCurrentUserId: () => teacherId } },
       { provide: CoachingTeacherGoalsService, useValue: goals },
       { provide: CoachingTeacherStudentsService, useValue: students }

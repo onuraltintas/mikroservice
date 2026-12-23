@@ -1,4 +1,4 @@
-import { AfterViewInit, ChangeDetectorRef, Component, DestroyRef, ElementRef, HostListener, ViewChild, effect, inject, signal } from '@angular/core';
+import { AfterViewInit, ChangeDetectorRef, Component, DestroyRef, ElementRef, HostListener, ViewChild, effect, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { StaffLocationService, StaffPlace, labelTableCells } from './navigation/staff-location.service';
 import { CdkTrapFocus } from '@angular/cdk/a11y';
@@ -30,6 +30,7 @@ type StaffWorkspaceRole = 'teacher' | 'institution';
   standalone: true,
   imports: [FormsModule, CdkTrapFocus, StaffLearningPanelComponent, CoachingIconComponent, CoachingTeacherWorkspaceComponent, CoachingInstitutionWorkspaceComponent, SpeedReadingTeacherWorkspaceComponent, SpeedReadingInstitutionWorkspaceComponent, StaffAccountSettingsComponent, StaffNotificationCenterComponent, CoursePanelComponent, CourseManagementEnrollmentComponent],
   templateUrl: './app.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './app.component.scss'
 })
 export class AppComponent implements AfterViewInit {

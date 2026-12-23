@@ -1,4 +1,4 @@
-import { Component, computed, effect, input, signal } from '@angular/core';
+import { Component, computed, effect, input, signal, ChangeDetectionStrategy } from '@angular/core';
 
 // Yönetim paneli için bağımlılıksız, canlı ve okunur grafikler (21.11.2026). Renkler yalnız değişkenlerden gelir; her grafik
 // değerlerini erişilebilir adında söyler; çubuklar sıfırdan başlar; hareket azaltmada hiçbir şey kımıldamaz.
@@ -32,6 +32,7 @@ const TONES = `
       <strong class="value">{{ shown() }}</strong>
       @if (hint()) { <span class="hint">{{ hint() }}</span> }
     </div>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [TONES + `
     :host { display: block; min-width: 0; }
     .stat { display: grid; gap: 4px; height: 100%; padding: 16px 18px; border-radius: 16px; background: var(--tone-soft); color: var(--ds-text);
@@ -86,6 +87,7 @@ export class AdminStatComponent {
         } @empty { <p class="none">Henüz veri yok.</p> }
       </div>
     </figure>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [TONES + `
     :host { display: block; min-width: 0; }
     .bars { margin: 0; }
@@ -140,6 +142,7 @@ export class AdminBarsComponent {
         <div class="axis" aria-hidden="true"><span>{{ s.first }}</span><span>{{ s.lastLabel }}</span></div>
       } @else { <p class="none">Henüz veri yok.</p> }
     </figure>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [TONES + `
     :host { display: block; min-width: 0; }
     .trend { position: relative; margin: 0; }
@@ -197,6 +200,7 @@ export class AdminTrendComponent {
         </ul>
       </div>
     </figure>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [TONES + `
     :host { display: block; min-width: 0; }
     .donut { margin: 0; }
@@ -237,6 +241,7 @@ export class AdminRingComponent {
 @Component({
   selector: 'admin-meter', standalone: true,
   template: `<span [class]="'meter tone-' + tone()" role="img" [attr.aria-label]="label() || (value() + ' / ' + max())"><i [style.width.%]="share()"></i></span>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [TONES + `
     :host { display: block; min-width: 3rem; }
     .meter { display: block; height: 8px; border-radius: 999px; background: var(--tone-soft); overflow: hidden; }

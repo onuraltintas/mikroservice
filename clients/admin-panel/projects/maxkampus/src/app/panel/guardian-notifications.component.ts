@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, output, signal } from '@angular/core';
+import { Component, OnInit, inject, output, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CourseNotice, CourseNotificationPreference, MaxkampusApi } from '../core/api';
 import { problemText } from '../core/problem';
 
@@ -70,6 +70,7 @@ export function noticeTime(value: string | undefined): string {
       }
     </section>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: `
     .box { margin-bottom: 20px; padding: 16px 18px; border: 1px solid var(--ds-line); border-radius: 14px; background: var(--ds-surface); }
     .bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }

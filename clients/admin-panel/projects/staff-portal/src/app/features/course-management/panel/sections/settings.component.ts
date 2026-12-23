@@ -1,4 +1,4 @@
-import { Component, EventEmitter, Output, effect, inject, signal, untracked } from '@angular/core';
+import { Component, EventEmitter, Output, effect, inject, signal, untracked, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CourseAuditEntry, CourseManagementService, CourseWorkspaceSubscription } from '../../course-management.service';
 import { auditLabel } from '../audit-labels';
@@ -228,6 +228,7 @@ const KINDS: Record<string, { title: string; when: string }> = {
       }
     }
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: `
     .rule { display: grid; grid-template-columns: minmax(0, 1fr) 200px auto; gap: 12px 16px; align-items: center; padding: 14px 20px; border-top: 1px solid var(--ds-line); }
     .rule-text { display: flex; flex-direction: column; gap: 2px; } .rule-text .muted { font-size: 14px; }

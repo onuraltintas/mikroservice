@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { CoursePanelComponent } from '../../../../staff-portal/src/app/features/course-management/panel/course-panel.component';
 import { GoogleSignup } from '../account/google-signup';
@@ -23,6 +23,7 @@ export function needsPlan(billing: MyBilling | null): boolean {
   selector: 'mk-panel-gate',
   standalone: true,
   imports: [PanelFrameComponent, NoticesComponent, CoursePanelComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <mk-panel-frame>
       @if (ready()) {
@@ -85,6 +86,7 @@ export class PanelGateComponent implements OnInit {
       </div>
     </mk-panel-frame>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: `
     .page { padding-top: 28px; padding-bottom: 48px; max-width: 1040px; }
     .head { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; margin-bottom: 24px; }

@@ -1,5 +1,5 @@
 import { HttpClient } from '@angular/common/http';
-import { Component, OnInit, WritableSignal, computed, inject, input, signal } from '@angular/core';
+import { Component, OnInit, WritableSignal, computed, inject, input, signal, ChangeDetectionStrategy } from '@angular/core';
 import { Observable } from 'rxjs';
 import { RouterLink } from '@angular/router';
 import { CoachingSession, StudentAssignment } from '../../../core/services/coaching-portal.service';
@@ -30,6 +30,7 @@ const emptyList = <T>(): PagedList<T> => ({ items: [], total: null, page: 0, loa
   standalone: true,
   imports: [RouterLink, ParentPlanWeekComponent, CoachingDatePipe, CoachingLabelPipe, CoachingMotivationComponent, CsCardComponent, CsProgressRingComponent, CsStatusChipComponent,
     ParentWeekBarsComponent, StudentExamOverviewComponent, StudentGoalSummaryComponent, ParentPaymentsComponent, StudentResourcesComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="cp-top">
       <cs-card tone="raised" class="cp-week" data-testid="parent-week">

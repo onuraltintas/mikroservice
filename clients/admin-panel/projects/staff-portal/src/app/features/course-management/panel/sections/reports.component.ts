@@ -1,5 +1,5 @@
 import { saveCsvAsXlsx } from '../../../../../../../../src/app/shared/spreadsheet';
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import {
   CourseManagementService, CourseReportTable, buildCourseAssignmentProgressReport, buildCourseFinanceSummaryCsv,
   buildCourseFinanceWorkspaceReport, buildCourseLessonAttendanceReport, buildCourseReportCsv,
@@ -22,6 +22,7 @@ const REPORTS: { id: ReportId; title: string; text: string; ownerOnly: boolean }
   selector: 'course-reports-section',
   standalone: true,
   styleUrl: '../panel.scss',
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <header class="page-head"><div><h1>Raporlar</h1><p>Raporları Excel ya da PDF olarak indirin.</p></div></header>
     @if (error()) { <p class="alert" role="alert">{{ error() }}</p> }

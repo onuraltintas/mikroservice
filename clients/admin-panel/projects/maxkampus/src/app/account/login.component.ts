@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, input, signal } from '@angular/core';
+import { Component, OnInit, inject, input, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { GooglePending, MaxkampusApi } from '../core/api';
@@ -16,6 +16,7 @@ type Stage = 'form' | 'verify' | 'setup' | 'recovery-codes';
   selector: 'mk-login',
   standalone: true,
   imports: [FormsModule, RouterLink, AuthLayoutComponent, GoogleButtonComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <mk-auth-layout>
       @switch (stage()) {

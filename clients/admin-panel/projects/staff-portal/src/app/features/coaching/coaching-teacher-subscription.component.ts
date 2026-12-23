@@ -2,7 +2,7 @@ import { coachingFeedback } from '../../../../../../src/app/features/coaching-po
 import { educationLabel } from '../../../../../../src/app/features/coaching-portal/coaching-education';
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { StaffMySubscriptionComponent } from '../../shared/billing/my-subscription.component';
 import { CoachingTeacherStudentsService, CoachingTeacherStudent } from './coaching-teacher-students.service';
@@ -65,6 +65,7 @@ import { CoachingTeacherSeatSummary, CoachingTeacherSubscriptionService } from '
       </section>
     </section>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
     .teacher-plan { display: grid; gap: 1rem; margin-top: 1rem; color: var(--ui-text); }
     .plan-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }

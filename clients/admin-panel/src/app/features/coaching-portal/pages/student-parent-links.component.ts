@@ -1,5 +1,5 @@
 import { CommonModule, DOCUMENT } from '@angular/common';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { ToasterService } from '../../../core/services/toaster.service';
 import { CoachingDatePipe } from '../coaching-labels';
@@ -14,6 +14,7 @@ import { siteHref } from '../../../../../shared/eduivme-sites';
   selector: 'app-student-parent-links',
   standalone: true,
   imports: [CommonModule, CoachingDatePipe],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <section class="rounded-2xl border border-(--ui-border) bg-(--ui-surface) p-5" aria-labelledby="parent-links-heading">
       <h2 id="parent-links-heading" class="font-semibold">Veli bağlantısı</h2>

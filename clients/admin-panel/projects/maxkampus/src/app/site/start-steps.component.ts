@@ -1,4 +1,4 @@
-import { Component, input } from '@angular/core';
+import { Component, input, ChangeDetectionStrategy } from '@angular/core';
 
 /** The way from sign-up to a working panel (20.11.2026): Hesap → Plan → Ödeme → Onay → Kurulum. */
 export const START_STEPS = ['Hesap', 'Plan', 'Ödeme', 'Onay', 'Kurulum'] as const;
@@ -23,6 +23,7 @@ export const START_STEPS = ['Hesap', 'Plan', 'Ödeme', 'Onay', 'Kurulum'] as con
       }
     </ol>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: `
     .steps { list-style: none; margin: 0 0 20px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 4px; align-items: center; }
     li { display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--ds-muted); }

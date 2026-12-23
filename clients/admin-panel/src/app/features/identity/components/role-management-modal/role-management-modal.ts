@@ -1,4 +1,4 @@
-import { Component, EventEmitter, Input, Output, inject, signal, computed, OnInit } from '@angular/core';
+import { Component, EventEmitter, Input, Output, inject, signal, computed, OnInit, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { IdentityService, UserDto, UserProductRoleDto } from '../../../../core/services/identity.service';
@@ -14,6 +14,7 @@ export const LAST_PRODUCT_ROLE_CONFIRMATION =
     selector: 'app-role-management-modal',
     standalone: true,
     imports: [CommonModule, FormsModule],
+    changeDetection: ChangeDetectionStrategy.Eager,
     template: `
     <div class="fixed inset-0 z-50 overflow-y-auto" aria-labelledby="modal-title" role="dialog" aria-modal="true">
       <!-- Backdrop -->

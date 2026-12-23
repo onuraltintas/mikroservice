@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { SiteContactDetailsComponent } from '../../../../../src/app/shared/site-forms/site-contact-details.component';
 import { SiteContactFormComponent } from '../../../../../src/app/shared/site-forms/site-contact-form.component';
 import { MaxkampusApi, SiteEntry } from '../core/api';
@@ -22,6 +22,7 @@ import { Seo } from '../core/seo';
       </div>
     </div></section>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: `
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 40px; align-items: start; }
     h1 { margin: 0 0 12px; font-size: clamp(30px, 4vw, 40px); }

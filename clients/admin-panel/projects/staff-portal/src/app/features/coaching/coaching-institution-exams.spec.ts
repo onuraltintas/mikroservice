@@ -1,4 +1,4 @@
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
@@ -81,14 +81,14 @@ describe('O4 institution exams', () => {
     await component.applyImport();
     expect(service.apply).toHaveBeenCalledWith('exam-1', null, 'fp', 'UEsDBA==');
     TestBed.resetTestingModule();
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideHttpClient(withXhr()), provideHttpClientTesting()] });
     const api = TestBed.inject(CoachingInstitutionExamsService); const http = TestBed.inject(HttpTestingController);
     api.preview('exam-1', null, 'UEsDBA==').subscribe();
     expect(http.expectOne(r => r.url.endsWith('/import/preview')).request.body).toEqual({ xlsxBase64: 'UEsDBA==' });
   });
 
   it('calls the institution exam API', () => {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideHttpClient(withXhr()), provideHttpClientTesting()] });
     const api = TestBed.inject(CoachingInstitutionExamsService); const http = TestBed.inject(HttpTestingController);
     api.list(2).subscribe(); expect(http.expectOne(r => r.url.endsWith('/coaching/institution/exams')).request.params.get('pageNumber')).toBe('2');
     api.report('exam-1', '8-A').subscribe(); expect(http.expectOne(r => r.url.endsWith('/coaching/institution/exams/exam-1')).request.params.get('branch')).toBe('8-A');
@@ -105,7 +105,7 @@ describe('O4 institution exams', () => {
   });
 
   it('sends the grade when a teacher creates an exam', () => {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideHttpClient(withXhr()), provideHttpClientTesting()] });
     TestBed.inject(CoachingTeacherExamsService).createExam({ teacherId: 't', title: '9. sınıf denemesi', type: 1, examDate: '2026-11-01T00:00:00Z', maxScore: 100,
       description: null, targetGradeLevel: 9 }, 'key-1234567890abcdef').subscribe();
     expect(TestBed.inject(HttpTestingController).expectOne(r => r.method === 'POST' && r.url.endsWith('/exams')).request.body.targetGradeLevel).toBe(9);

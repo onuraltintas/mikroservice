@@ -1,4 +1,4 @@
-import { Component, EventEmitter, Input, Output, inject, signal, computed, OnInit, PLATFORM_ID } from '@angular/core';
+import { Component, EventEmitter, Input, Output, inject, signal, computed, OnInit, PLATFORM_ID, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { IdentityService, RoleDto, PermissionDto } from '../../../../core/services/identity.service';
@@ -18,6 +18,7 @@ interface PermissionGroup {
     selector: 'app-role-permissions-modal',
     standalone: true,
     imports: [CommonModule, FormsModule],
+    changeDetection: ChangeDetectionStrategy.Eager,
     templateUrl: './role-permissions-modal.html'
 })
 export class RolePermissionsModalComponent implements OnInit {

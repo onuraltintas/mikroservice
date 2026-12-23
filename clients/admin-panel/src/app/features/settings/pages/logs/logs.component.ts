@@ -1,4 +1,4 @@
-import { Component, inject, signal, OnInit, PLATFORM_ID } from '@angular/core';
+import { Component, inject, signal, OnInit, PLATFORM_ID, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { SystemLogService, LogEntry, LogFilterRequest } from '../../../../core/services/settings/system-log.service';
@@ -194,6 +194,7 @@ import { debounceTime, distinctUntilChanged, Subject } from 'rxjs';
         </div>
     </div>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: []
 })
 export class SystemLogsComponent implements OnInit {

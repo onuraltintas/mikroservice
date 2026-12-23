@@ -1,5 +1,5 @@
 import { CommonModule, isPlatformBrowser } from '@angular/common';
-import { Component, inject, OnInit, PLATFORM_ID, signal } from '@angular/core';
+import { Component, inject, OnInit, PLATFORM_ID, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { finalize, forkJoin } from 'rxjs';
@@ -225,6 +225,7 @@ import { AdminMeterComponent, AdminStatComponent, AdminTone } from '../../../sha
       }
     </section>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
     .rates { display: grid; gap: 12px; padding: 18px 20px; border-radius: 18px; background: var(--ds-surface); box-shadow: var(--ds-shadow-raised, var(--ds-shadow)); }
     .rate { display: grid; grid-template-columns: 10rem minmax(0, 1fr) 3.2rem; align-items: center; gap: 12px; font-size: .9rem; }

@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { catchError, forkJoin, of } from 'rxjs';
 import {
@@ -112,6 +112,7 @@ export interface LessonCard { id: string; name: string; label: string; tone: str
         </section>
       }
     } @else if (!error()) { <p class="muted" role="status">Yükleniyor…</p> }`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
     .hello{margin-bottom:18px}.hello .lead{margin:4px 0 0}
     .next{display:flex;flex-wrap:wrap;align-items:center;gap:20px 28px;padding:24px;border-radius:20px;background:var(--mo-hero);color:var(--mo-on-hero);margin-bottom:20px}

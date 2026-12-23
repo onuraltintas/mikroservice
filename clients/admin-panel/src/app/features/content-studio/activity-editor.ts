@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, input, output, signal, untracked, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -40,6 +40,7 @@ type PackageInfo = { kind: 'Html5' | 'H5P'; entryFile: string; fileCount: number
     </div>
     <div class="card"><h3>Açıklama</h3><app-rich-text label="Açıklama" [compact]="true" [value]="b.description" [resolve]="resolve()" (changed)="patch({ description: $event })" /></div>
   </div>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`.ae{display:grid;gap:.75rem}.card{padding:1rem;border:1px solid var(--ui-brand-soft);border-radius:.75rem;display:grid;gap:.5rem}h3{margin:0}
     .row{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}.spacer{flex:1}label{display:grid;gap:.25rem}
     select,button{font:inherit;border:1px solid var(--ui-brand);border-radius:.4rem;padding:.4rem .6rem;min-height:40px;background:transparent;color:inherit;cursor:pointer}

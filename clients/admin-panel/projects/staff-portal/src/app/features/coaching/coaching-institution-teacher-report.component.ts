@@ -1,7 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { educationLabel } from '../../../../../../src/app/features/coaching-portal/coaching-education';
 import { FormsModule } from '@angular/forms';
-import { Component, DestroyRef, EventEmitter, Input, OnInit, Output, inject, signal, computed } from '@angular/core';
+import { Component, DestroyRef, EventEmitter, Input, OnInit, Output, inject, signal, computed, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { finalize } from 'rxjs';
 import {
@@ -18,6 +18,7 @@ import { StaffBarsComponent, StaffChartPoint, StaffMeterComponent, StaffSplitCom
   standalone: true,
   imports: [CommonModule, FormsModule, StaffBarsComponent, StaffMeterComponent, StaffSplitComponent],
   templateUrl: './coaching-institution-teacher-report.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './coaching-institution-teacher-report.component.scss'
 })
 export class CoachingInstitutionTeacherReportComponent implements OnInit {

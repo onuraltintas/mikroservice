@@ -1,4 +1,4 @@
-import { Component, Input, OnChanges, inject, signal } from '@angular/core';
+import { Component, Input, OnChanges, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CourseAssignment, CourseAssignmentAttachment, CourseAssignmentSubmission, CourseManagementService } from '../../course-management.service';
 import { CoursePanelState, formatDate, formatDateTime, problemText } from '../panel-state';
@@ -64,6 +64,7 @@ const MAX_BYTES = 10 * 1024 * 1024;
       <p class="muted" style="margin: 0; font-size: 14px">Eklenen ve teslim edilen dosyalar, son teslim tarihinden 180 gün sonra ({{ date(purgeOn()) }}) silinir.</p>
     </div>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: `
     .files h3 { margin: 0 0 6px; font-size: 15px; }
     .plain { list-style: none; margin: 0; padding: 0; }

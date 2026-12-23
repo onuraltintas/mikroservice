@@ -1,6 +1,6 @@
 import { coachingFeedback, coachingToaster } from '../coaching-feedback';
 import {CommonModule} from '@angular/common';
-import {Component,DestroyRef,ElementRef,HostListener,OnInit,ViewChild,computed,inject,signal} from '@angular/core';
+import {Component, DestroyRef, ElementRef, HostListener, OnInit, ViewChild, computed, inject, signal, ChangeDetectionStrategy} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {RouterLink} from '@angular/router';
 import {CdkTrapFocus} from '@angular/cdk/a11y';
@@ -12,7 +12,8 @@ import {AvailabilityWindow,cardsOutsideAvailability} from './weekly-availability
 
 interface Gesture {id:number;slot:WeeklySlot;mode:'move'|'top'|'bottom';startX:number;startY:number;offset:number;moved:boolean}
 @Component({selector:'app-student-weekly-calendar',standalone:true,imports:[CommonModule,FormsModule,RouterLink,CdkTrapFocus],
-  templateUrl:'./student-weekly-calendar.component.html',styleUrl:'./student-weekly-calendar.component.scss'})
+  templateUrl:'./student-weekly-calendar.component.html',changeDetection: ChangeDetectionStrategy.Eager,
+styleUrl:'./student-weekly-calendar.component.scss'})
 export class StudentWeeklyCalendarComponent implements OnInit {
   private readonly toaster = coachingToaster();
   private readonly service=inject(CoachingWeeklyDraftService);private readonly destroy=inject(DestroyRef);

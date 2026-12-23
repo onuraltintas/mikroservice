@@ -1,7 +1,7 @@
 import { ToasterService } from '../../../../../../src/app/core/services/toaster.service';
 import { TestBed } from '@angular/core/testing';
 import { Observable, of, throwError } from 'rxjs';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { vi } from 'vitest';
 import { StaffAuthService } from '../../auth/staff-auth.service';
@@ -225,7 +225,7 @@ function createFixture(
   TestBed.configureTestingModule({
     imports: [CoachingTeacherSessionsComponent],
     providers: [
-      provideHttpClient(),
+      provideHttpClient(withXhr()),
       provideHttpClientTesting(),
       { provide: StaffAuthService, useValue: { getCurrentUserId: () => teacherId } },
       { provide: CoachingTeacherSessionsService, useValue: sessions },

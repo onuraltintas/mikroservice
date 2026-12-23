@@ -1,6 +1,6 @@
 import { saveCsvAsXlsx, spreadsheetAsCsvText } from '../../../shared/spreadsheet';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Component, ElementRef, OnInit, inject, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, OnInit, inject, signal, viewChild, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../../environments/environment';
@@ -27,6 +27,7 @@ export interface ScoreModelHistoryItem {
  */
 @Component({
   selector: 'app-coaching-score-models', standalone: true, imports: [FormsModule],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <section aria-labelledby="score-models-title">
     <h1 id="score-models-title" class="mb-2 text-2xl font-bold">Puan tahmini verileri</h1>

@@ -1,4 +1,4 @@
-import { Component, computed, input } from '@angular/core';
+import { Component, computed, input, ChangeDetectionStrategy } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { isInternalLink } from '../core/text';
@@ -17,6 +17,7 @@ import { isInternalLink } from '../core/text';
       <a [href]="href()" [class]="cls()" rel="noopener"><ng-container [ngTemplateOutlet]="label" /></a>
     }
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: `:host { display: contents; }`
 })
 export class SiteLinkComponent {

@@ -1,6 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { coachingFeedback } from '../../../../../../src/app/features/coaching-portal/coaching-feedback';
-import { Component, DestroyRef, Input, OnChanges, ViewChild, inject, signal } from '@angular/core';
+import { Component, DestroyRef, Input, OnChanges, ViewChild, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subscription, finalize } from 'rxjs';
 import { CoachingStudyPlanningService, StudyAvailability } from '../../../../../../src/app/core/services/coaching-study-planning.service';
@@ -14,6 +14,7 @@ import { CoachingPlanningPermissionService, PlanningPermission } from '../../../
   selector: 'staff-coaching-study', standalone: true,
   imports: [CommonModule, StudentStudyPlanAssistantComponent, StudentStudyPlansComponent, StudentStudyReportComponent, PracticeProgressComponent],
   styles: [':host { display: block; min-width: 0; } section { min-width: 0; }'],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <section aria-label="Öğrencinin haftalık koçluk planı" class="space-y-5">
       @if (briefOnly) { <h3>Seans hazırlık özeti</h3> }

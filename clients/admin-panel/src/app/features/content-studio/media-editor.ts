@@ -1,4 +1,4 @@
-import { Component, DestroyRef, ElementRef, OnDestroy, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
+import { Component, DestroyRef, ElementRef, OnDestroy, computed, effect, inject, input, output, signal, untracked, viewChild, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { firstValueFrom } from 'rxjs';
@@ -82,6 +82,7 @@ export function clock(seconds: number) {
         <app-rich-text label="Döküm" [value]="b.transcript" [resolve]="resolve()" (changed)="patch({ transcript: $event })" /></div>
     }
   </div>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`.me{display:grid;gap:.75rem}.card{padding:1rem;border:1px solid var(--ui-brand-soft);border-radius:.75rem;display:grid;gap:.5rem}
     .row{display:flex;flex-wrap:wrap;gap:.5rem;align-items:end}.grow{flex:1;min-width:12rem}.spacer{flex:1}label{display:grid;gap:.25rem}h3{margin:0}
     input,button{font:inherit;border:1px solid var(--ui-brand);border-radius:.4rem;padding:.4rem .6rem;min-height:40px;box-sizing:border-box;background:transparent;color:inherit}

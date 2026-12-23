@@ -1,6 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { CurrencyNamePipe } from './currency-name.pipe';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { finalize } from 'rxjs';
 import { BillingAdminService, BillingWithdrawal, WITHDRAWAL_STATUS_LABELS, WithdrawalStatus, billingErrorMessage } from '../../core/services/billing-admin.service';
@@ -75,6 +75,7 @@ import { BILLING_PAGE_STYLES } from './billing-page.styles';
       </div>
     </main>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [BILLING_PAGE_STYLES, `
     .nowrap { white-space: nowrap; }
     .note { max-width: 18rem; white-space: pre-line; }

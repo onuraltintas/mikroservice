@@ -1,4 +1,4 @@
-import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { MaxkampusApi, MyBilling } from '../core/api';
 import { MaxkampusSession } from '../core/session.service';
@@ -42,6 +42,7 @@ import { ThemeMenuComponent } from '../core/theme-menu.component';
     }
     <ng-content />
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: `
     :host { display: block; min-height: 100dvh; background: var(--ds-bg); }
     .bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 20px; background: var(--ds-surface); border-bottom: 1px solid var(--ds-line); }

@@ -1,5 +1,5 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { lastValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
@@ -48,6 +48,7 @@ import { coachingMessageTime } from '../../../../../../shared/coaching-messages.
         </div>
       }
     </section>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`.announcements{display:grid;gap:.75rem}h4,p{margin:0}.error{color:var(--ui-danger)}.success{color:var(--ui-text);font-weight:600}.muted,small{color:var(--ui-text-muted)}
     form{display:grid;gap:.5rem;max-width:44rem}label{font-weight:600}input,textarea{font:inherit;width:100%;box-sizing:border-box;min-height:44px;padding:.5rem;border:1px solid var(--ui-border-strong);border-radius:.5rem;background:var(--ui-surface);color:var(--ui-text)}
     .actions{display:flex;gap:.75rem;flex-wrap:wrap;align-items:center}.actions button{min-height:44px}.primary{background:var(--ui-brand);color:var(--ui-brand-contrast);border:0;border-radius:.5rem;padding:.45rem 1rem;font-weight:600}.primary:disabled{opacity:.55}

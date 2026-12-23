@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, input, signal } from '@angular/core';
+import { Component, OnInit, inject, input, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { MaxkampusApi } from '../core/api';
@@ -13,6 +13,7 @@ import { PASSWORD_RULE, passwordLooksValid } from './register.component';
   selector: 'mk-forgot',
   standalone: true,
   imports: [FormsModule, RouterLink, AuthLayoutComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <mk-auth-layout headline="Şifrenizi yenileyin">
       <a class="ds-back-link ds-link" routerLink="/giris">Girişe dön</a>
@@ -52,6 +53,7 @@ export class ForgotComponent implements OnInit {
   selector: 'mk-reset',
   standalone: true,
   imports: [FormsModule, RouterLink, AuthLayoutComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <mk-auth-layout headline="Şifrenizi yenileyin">
       <div class="ds-auth__heading"><h1 class="ds-auth__title">Yeni şifre belirleyin</h1>
@@ -104,6 +106,7 @@ export class ResetComponent implements OnInit {
   selector: 'mk-verify',
   standalone: true,
   imports: [RouterLink, AuthLayoutComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <mk-auth-layout headline="E-posta adresinizi doğrulayın">
       <div class="ds-auth__heading"><h1 class="ds-auth__title">E-posta doğrulama</h1></div>

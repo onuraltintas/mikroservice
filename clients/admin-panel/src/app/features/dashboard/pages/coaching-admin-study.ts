@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, DestroyRef, Input, OnChanges, inject, signal } from '@angular/core';
+import { Component, DestroyRef, Input, OnChanges, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -14,7 +14,8 @@ import { CoachingStudyCorrectionsComponent } from './coaching-study-corrections'
 interface RevisionSummary extends StudyPlanSummary { planId: string; revisionNumber: number; createdAt: string; automaticAvailabilityVersion: number | null; }
 interface RevisionPage { items: RevisionSummary[]; totalCount: number; pageNumber: number; pageSize: number; }
 
-@Component({ selector: 'app-coaching-admin-study', standalone: true, imports: [CommonModule, FormsModule, StudentStudyReportComponent, CoachingStudyCorrectionsComponent], template: `
+@Component({ selector: 'app-coaching-admin-study', standalone: true, imports: [CommonModule, FormsModule, StudentStudyReportComponent, CoachingStudyCorrectionsComponent], changeDetection: ChangeDetectionStrategy.Eager,
+ template: `
   @if(permitted()) {
     <section class="space-y-4 rounded-xl border p-4" aria-labelledby="admin-study-title">
       <h3 id="admin-study-title" class="text-lg font-semibold">Kişisel çalışma planı ve hedef incelemesi</h3>

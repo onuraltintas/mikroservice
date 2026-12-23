@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, EventEmitter, Input, Output } from '@angular/core';
+import { Component, EventEmitter, Input, Output, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { PracticeExamInput, PracticeExamProfile, PracticeSection, examTypeForProfile, practiceNet, practiceTotals } from '../../../core/models/practice-exam';
 
@@ -19,7 +19,8 @@ import { PracticeExamInput, PracticeExamProfile, PracticeSection, examTypeForPro
       th[scope=row] { grid-column:1 / -1; border:0; padding:0; } td { border:0; padding:0; font-size:.85rem; } td::before { content:attr(data-label); display:block; font-size:.7rem; opacity:.7; }
       td input { width:100%; min-width:0; } tr.invalid td.net { grid-column:1 / -1; }
     }
-  `], template: `
+  `], changeDetection: ChangeDetectionStrategy.Eager,
+ template: `
     <label>Deneme kapsamı<select [ngModel]="value?.examCode || ''" (ngModelChange)="choose($event)" [disabled]="disabled || locked">
       <option value="">Deneme kapsamını seç / diğer sınav</option>
       @for (profile of availableProfiles(); track profile.code) { <option [value]="profile.code">{{profile.name}}</option> }

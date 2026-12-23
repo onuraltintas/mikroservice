@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal, PLATFORM_ID } from '@angular/core';
+import { Component, OnInit, inject, signal, PLATFORM_ID, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { FormsModule } from '@angular/forms';
@@ -17,6 +17,7 @@ import { PasswordRequirementsComponent } from '../../../../shared/components/pas
     standalone: true,
     imports: [CommonModule, FormsModule, ReactiveFormsModule, RouterModule, PasswordRequirementsComponent],
     templateUrl: './profile-settings.html',
+    changeDetection: ChangeDetectionStrategy.Eager,
     styleUrl: './profile-settings.scss'
 })
 export class ProfileSettingsComponent implements OnInit {

@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthLayoutComponent } from '../account/auth-layout';
@@ -14,6 +14,7 @@ type Stage = 'form' | 'verify' | 'setup' | 'recovery-codes';
  */
 @Component({
   selector: 'mo-login', standalone: true, imports: [FormsModule, RouterLink, AuthLayoutComponent, GoogleButtonComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `<mo-auth-layout>
     @switch (stage()) {
       @case ('form') {

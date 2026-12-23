@@ -1,7 +1,7 @@
 import { coachingFeedback, coachingToaster } from '../coaching-feedback';
 import { CoachingPlanningPermissionService } from '../../../core/services/coaching-planning-permission.service';
 import { CommonModule } from '@angular/common';
-import { Component, DestroyRef, ElementRef, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, OnInit, ViewChild, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -30,7 +30,8 @@ const LESSON_GROUPS: Record<string, { order: number; label: string }> = {
 @Component({
   selector: 'app-student-learning-setup', standalone: true,
   imports: [CommonModule, FormsModule, RouterLink, StudentStudyAvailabilityComponent, StudentPlanPreviewComponent, ScoreTypeFinderComponent],
-  templateUrl: './student-learning-setup.component.html', styleUrl: './student-study-plans.component.scss'
+  templateUrl: './student-learning-setup.component.html', changeDetection: ChangeDetectionStrategy.Eager,
+ styleUrl: './student-study-plans.component.scss'
 })
 export class StudentLearningSetupComponent implements OnInit {
   private readonly toaster = coachingToaster();

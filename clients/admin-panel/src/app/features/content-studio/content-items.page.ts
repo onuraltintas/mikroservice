@@ -1,4 +1,4 @@
-import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -90,6 +90,7 @@ const TYPE_LABELS: Record<string, string> = { Question: 'Soru', Stimulus: 'Ortak
       </div>
     }
   </section>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [STUDIO_STYLES + `
     .top{display:flex;flex-wrap:wrap;gap:.75rem 1rem;align-items:flex-start}.lead{margin:.25rem 0 0}.acts{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
     .types{display:flex;gap:.35rem;overflow-x:auto;padding:.3rem;border-radius:12px;background:var(--ds-soft);width:max-content;max-width:100%}

@@ -1,4 +1,4 @@
-import { Component, inject, signal, OnInit, PLATFORM_ID, computed } from '@angular/core';
+import { Component, inject, signal, OnInit, PLATFORM_ID, computed, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { SystemLogService, RetentionPolicy, CreateRetentionPolicyRequest } from '../../../../core/services/settings/system-log.service';
@@ -9,6 +9,7 @@ import { AuthService, hasRequiredRole } from '../../../../core/auth/auth.service
     selector: 'app-log-retention',
     standalone: true,
     imports: [CommonModule, FormsModule],
+    changeDetection: ChangeDetectionStrategy.Eager,
     template: `
     <div class="p-4 md:p-6 min-h-full">
         <!-- Header -->

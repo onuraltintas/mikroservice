@@ -1,7 +1,7 @@
 import { CoachingLabelPipe } from '../coaching-labels';
 import { coachingFeedback } from '../coaching-feedback';
 import { CommonModule } from '@angular/common';
-import { Component, DestroyRef, inject, input, OnInit, signal, ViewChild, computed } from '@angular/core';
+import { Component, DestroyRef, inject, input, OnInit, signal, ViewChild, computed, ChangeDetectionStrategy } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { validCoachingId, validWeeklyDate, WeeklyDestination } from '../../../../../shared/coaching-notification-target';
@@ -17,6 +17,7 @@ import { PracticeProgressComponent } from './practice-progress.component';
   standalone: true,
   imports: [CoachingLabelPipe, CommonModule, ReactiveFormsModule, StudentStudyReportComponent, PracticeProgressComponent],
   templateUrl: './coaching-portal-progress.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './coaching-portal-progress.component.scss'
 })
 export class CoachingPortalProgressComponent implements OnInit {
