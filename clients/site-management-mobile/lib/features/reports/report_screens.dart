@@ -22,6 +22,8 @@ class ReportKind {
 
 const reportKinds = [
   ReportKind('gelir-gider', 'Gelir-gider', 'Tahakkuk, tahsilat, gider ve kasa', Icons.account_balance_wallet_rounded, excel: 'gelir-gider'),
+  // 23.12.2026: for the board and the general assembly.
+  ReportKind('kurul', 'Kurul raporu', 'Türe göre gelir, ay ay gider, kasa; imza alanlı PDF', Icons.groups_rounded, excel: 'kurul'),
   ReportKind('mizan', 'Daire mizanı', 'Her dairenin devreden, borç, alacak, bakiye', Icons.table_rows_rounded, excel: 'mizan'),
   ReportKind('yaslandirma', 'Borç yaşlandırma', 'Kim ne zamandır borçlu', Icons.hourglass_bottom_rounded, excel: 'yaslandirma', noPeriod: true),
   ReportKind('butce', 'Bütçe ve gerçekleşen', 'Yıllık plan ile yapılanlar', Icons.savings_rounded, excel: 'butce', yearOnly: true),
@@ -99,7 +101,9 @@ class _ReportState extends ConsumerState<ReportScreen> {
 
   Future<void> _pdf() {
     final api = ref.read(apiProvider);
-    return shareFile(context, () => api.bytes(api.p('/reports/audit/pdf'), query: {'from': _period.fromIso, 'to': _period.toIso}), 'denetim-raporu-${_period.fromIso}.pdf');
+    final board = _k.id == 'kurul';
+    return shareFile(context, () => api.bytes(api.p(board ? '/reports/board/pdf' : '/reports/audit/pdf'), query: {'from': _period.fromIso, 'to': _period.toIso}),
+        '${board ? 'gelir-gider-raporu' : 'denetim-raporu'}-${_period.fromIso}.pdf');
   }
 
   @override
@@ -109,7 +113,7 @@ class _ReportState extends ConsumerState<ReportScreen> {
     return Scaffold(
       appBar: AppBar(title: Text(_k.title), actions: [
         if (canExcel) IconButton(tooltip: 'Excel olarak paylaş', icon: const Icon(Icons.grid_on_rounded), onPressed: _excel),
-        if (_k.id == 'gelir-gider' || _k.id == 'denetim') IconButton(tooltip: 'PDF olarak paylaş', icon: const Icon(Icons.picture_as_pdf_rounded), onPressed: _pdf),
+        if (_k.id == 'gelir-gider' || _k.id == 'denetim' || _k.id == 'kurul') IconButton(tooltip: 'PDF olarak paylaş', icon: const Icon(Icons.picture_as_pdf_rounded), onPressed: _pdf),
       ]),
       body: Column(children: [
         if (!_k.noPeriod) FilterBar(
@@ -131,7 +135,15 @@ class _ReportState extends ConsumerState<ReportScreen> {
                 onTap: () async { final v = await pickOne(context, 'Tür', {for (final e in _entryTypes.entries) '${e.key}': e.value}, _entryType?.toString()); if (v != null) setState(() => _entryType = v.isEmpty ? null : int.parse(v)); },
                 onClear: () => setState(() => _entryType = null)),
           ]),
-        Expanded(child: _k.id == 'denetim'
+        Expanded(child: _k.id == 'kurul'
+            ? ListView(padding: const EdgeInsets.all(16), children: [
+                Card(child: EmptyView(icon: Icons.groups_rounded, title: 'Kurul raporu', text: '${_period.label} için borç türüne göre gelir (tahakkuk ve tahsilat), kategoriye ve aya göre gider, kasa ve banka; imza alanlı.', accent: Accent.report(context))),
+                const SizedBox(height: 12),
+                FilledButton.icon(onPressed: _pdf, icon: const Icon(Icons.picture_as_pdf_rounded), label: const Text('PDF’i hazırla ve paylaş')),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(onPressed: _excel, icon: const Icon(Icons.grid_on_rounded), label: const Text('Excel olarak paylaş')),
+              ])
+            : _k.id == 'denetim'
             ? ListView(padding: const EdgeInsets.all(16), children: [
                 Card(child: EmptyView(icon: Icons.picture_as_pdf_rounded, title: 'Denetim raporu', text: '${_period.label} için gelir-gider, mizan, giderler ve iptaller tek PDF’te.', accent: Accent.report(context))),
                 const SizedBox(height: 12),
