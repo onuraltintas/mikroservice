@@ -3,14 +3,17 @@ import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
 import { of, Subject, throwError } from 'rxjs';
 import { CoachingFinanceComponent } from './coaching-finance.component';
+import { cashRows, coachRows, receivableRows } from '../coaching-finance-export';
 import { CoachingFee, CoachingFeeAccount, CoachingFinanceService } from '../../../core/services/coaching-finance.service';
 
 const fee: CoachingFee = { id: 'fee', studentId: 'student', institutionId: 'institution', coachId: null, version: 7, title: 'Aylık koçluk', currency: 'TRY', totalAmount: 1000, paidAmount: 0, balance: 1000, overdueAmount: 500, isCancelled: false, cancellationReason: null, cancelledAt: null, installments: [{ id: 'part', sequence: 1, dueOn: '2026-10-01', amount: 1000, balance: 1000, isOverdue: true }] };
 const account = (manage = true, create = true): CoachingFeeAccount => ({ totalAmount: 1000, paidAmount: 0, balance: 1000, overdueAmount: 500, canManage: manage, canCreate: create, totalCount: 1, pageNumber: 1, pageSize: 25, agreements: [fee] });
+const summary = { collected: [{ year: 2026, month: 11, cashTotal: 100, bankTransferTotal: 50, total: 150 }, { year: 2026, month: 12, cashTotal: 0, bankTransferTotal: 300, total: 300 }], collectedTotal: 450,
+  expected: [{ year: 2026, month: 12, amount: 200, installmentCount: 2 }], expectedLater: 75, overdueAmount: 40 };
 describe('CoachingFinanceComponent', () => {
-  let api: { account: ReturnType<typeof vi.fn>; payments: ReturnType<typeof vi.fn>; create: ReturnType<typeof vi.fn>; pay: ReturnType<typeof vi.fn>; reverse: ReturnType<typeof vi.fn>; cancel: ReturnType<typeof vi.fn>; cash: ReturnType<typeof vi.fn>; receivables: ReturnType<typeof vi.fn> };
+  let api: { account: ReturnType<typeof vi.fn>; payments: ReturnType<typeof vi.fn>; create: ReturnType<typeof vi.fn>; pay: ReturnType<typeof vi.fn>; reverse: ReturnType<typeof vi.fn>; cancel: ReturnType<typeof vi.fn>; cash: ReturnType<typeof vi.fn>; receivables: ReturnType<typeof vi.fn>; summary: ReturnType<typeof vi.fn>; students: ReturnType<typeof vi.fn>; coaches: ReturnType<typeof vi.fn> };
   beforeEach(() => {
-    api = { account: vi.fn(() => of(account())), payments: vi.fn(() => of({ items: [], totalCount: 0, pageNumber: 1, pageSize: 25 })), create: vi.fn(() => of(fee)), pay: vi.fn(() => of({ ...fee, version: 8 })), reverse: vi.fn(() => of(fee)), cancel: vi.fn(() => of(fee)), cash: vi.fn(() => of({ items: [], totalCount: 0, pageNumber: 1, pageSize: 25, cashTotal: 0, bankTransferTotal: 0 })), receivables: vi.fn(() => of({ items: [], totalCount: 0, pageNumber: 1, pageSize: 25, balance: 0, overdueAmount: 0 })) };
+    api = { account: vi.fn(() => of(account())), payments: vi.fn(() => of({ items: [], totalCount: 0, pageNumber: 1, pageSize: 25 })), create: vi.fn(() => of(fee)), pay: vi.fn(() => of({ ...fee, version: 8 })), reverse: vi.fn(() => of(fee)), cancel: vi.fn(() => of(fee)), cash: vi.fn(() => of({ items: [], totalCount: 0, pageNumber: 1, pageSize: 25, cashTotal: 0, bankTransferTotal: 0 })), receivables: vi.fn(() => of({ items: [], totalCount: 0, pageNumber: 1, pageSize: 25, balance: 0, overdueAmount: 0 })), summary: vi.fn(() => of(summary)), students: vi.fn(() => of([])), coaches: vi.fn(() => of([])) };
     TestBed.configureTestingModule({ imports: [CoachingFinanceComponent], providers: [{ provide: CoachingFinanceService, useValue: api }] });
   });
   async function setup(mode: 'staff' | 'student' | 'admin' = 'staff') {
@@ -118,6 +121,59 @@ describe('CoachingFinanceComponent', () => {
     else { receivables.error(new HttpErrorResponse({ status: 403 })); cash.next({ items: [], totalCount: 0, pageNumber: 1, pageSize: 25, cashTotal: 500, bankTransferTotal: 0 }); }
     expect(component.cash()).toBeNull(); expect(component.receivables()).toBeNull(); expect(component.account()).toBeNull();
     expect(component.loading()).toBe(false); expect(component.receivablesLoading()).toBe(false); expect(component.pending()).toBe(false);
+  });
+  async function cashView(coachView = false) {
+    const fixture = TestBed.createComponent(CoachingFinanceComponent); fixture.componentRef.setInput('coachView', coachView); fixture.componentRef.setInput('mode', 'staff'); fixture.componentRef.setInput('cashView', true); fixture.detectChanges(); await fixture.whenStable(); fixture.detectChanges();
+    return fixture;
+  }
+  it('names the student in both lists and in the opened account', async () => {
+    api.receivables.mockReturnValue(of({ items: [{ ...fee, studentName: 'Ali Kaya' }], totalCount: 1, pageNumber: 1, pageSize: 25, balance: 1000, overdueAmount: 500 }));
+    const fixture = await cashView(), text = () => fixture.nativeElement.textContent as string;
+    expect(text()).toContain('Ali Kaya'); (fixture.nativeElement.querySelector('[data-open-receivable="fee"]') as HTMLButtonElement).click();
+    await vi.waitFor(() => expect(fixture.componentInstance.account()).not.toBeNull()); fixture.detectChanges();
+    expect(text()).toContain('Ali Kaya, ücret hesabı');
+  });
+  it('shows the months newest first with the coming installments, and keeps the lists when the summary fails', async () => {
+    const fixture = await cashView();
+    const rows = [...fixture.nativeElement.querySelectorAll('[data-testid="collected-months"] tbody tr')].map(row => (row as HTMLElement).textContent);
+    expect(rows[0]).toContain('Aralık 2026'); expect(rows[1]).toContain('Kasım 2026');
+    expect(fixture.nativeElement.querySelector('[data-testid="expected-months"]').textContent).toContain('200,00 TL');
+    api.summary.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 503 })));
+    fixture.componentInstance.loadSummary(); fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Ödeme özeti yüklenemedi.'); expect(fixture.componentInstance.cash()).not.toBeNull();
+  });
+  it('exports every page, and gives no file when a page is missing', async () => {
+    const receipt = (id: string) => ({ id, agreementId: fee.id, studentId: 'student', recordedByUserId: 'm', reversalOfPaymentId: null, method: 'Cash' as const, amount: 100, receivedOn: '2026-10-01', reference: null, createdAt: '', studentName: 'Ali Kaya' });
+    const component = (await cashView()).componentInstance; const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:x'); vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    api.cash.mockImplementation((_mode: string, _from: string, _to: string, page: number) => of({ items: [receipt(`r${page}`)], totalCount: 2, pageNumber: page, pageSize: 100, cashTotal: 200, bankTransferTotal: 0 }));
+    await component.exportExcel('cash'); expect(create).toHaveBeenCalledOnce(); expect(api.cash).toHaveBeenLastCalledWith('staff', component.fromDate, component.toDate, 2, 100, '', '');
+    api.cash.mockReturnValue(of({ items: [], totalCount: 2, pageNumber: 1, pageSize: 100, cashTotal: 200, bankTransferTotal: 0 }));
+    await component.exportExcel('cash'); expect(create).toHaveBeenCalledOnce(); expect(component.error()).toContain('Excel'); expect(component.exporting()).toBeNull();
+    vi.restoreAllMocks();
+  });
+  it('filters each list by student and method, in the file too', async () => {
+    api.students.mockReturnValue(of([{ studentId: 's1', name: 'Ali Kaya' }, { studentId: 's2', name: null }]));
+    const fixture = await cashView(), component = fixture.componentInstance;
+    const choose = async (testId: string, value: string) => { const select = fixture.nativeElement.querySelector(`[data-testid="${testId}"]`) as HTMLSelectElement; select.value = value; select.dispatchEvent(new Event('change')); await fixture.whenStable(); fixture.detectChanges(); };
+    await choose('receivable-student', 's1'); expect(api.receivables).toHaveBeenLastCalledWith('staff', 1, 25, 's1');
+    await choose('cash-student', 's2'); await choose('cash-method', 'Cash'); expect(api.cash).toHaveBeenLastCalledWith('staff', component.fromDate, component.toDate, 1, 25, 's2', 'Cash');
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:x'); vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    await component.exportExcel('cash'); expect(api.cash).toHaveBeenLastCalledWith('staff', component.fromDate, component.toDate, 1, 100, 's2', 'Cash'); vi.restoreAllMocks();
+  });
+  it('asks for the coach breakdown only for an institution and names the shared rows', async () => {
+    await cashView(); expect(api.coaches).not.toHaveBeenCalled();
+    const rows = [{ kind: 'Coach' as const, coachId: 'c', coachName: 'Ahmet Keke', studentCount: 2, collected: 100, balance: 50, overdueAmount: 0 }, { kind: 'SeveralCoaches' as const, coachId: null, coachName: null, studentCount: 1, collected: 20.5, balance: 0, overdueAmount: 0 }];
+    api.coaches.mockReturnValue(of(rows)); const fixture = await cashView(true);
+    const text = fixture.nativeElement.querySelector('[data-testid="coach-rows"]').textContent; expect(text).toContain('Ahmet Keke'); expect(text).toContain('Birden fazla koçu olan öğrenciler');
+    fixture.componentInstance.fromDate = '2026-10-01'; fixture.componentInstance.toDate = '2026-10-31'; fixture.componentInstance.showMovements(); expect(api.coaches).toHaveBeenLastCalledWith('2026-10-01', '2026-10-31');
+    expect(coachRows(rows)[2]).toEqual(['Birden fazla koçu olan öğrenciler', '1', '20.50', '0.00', '0.00']);
+  });
+  it('writes corrections as negative amounts and only unpaid installments, earliest due first', () => {
+    const cash = cashRows([{ id: 'a', agreementId: 'f', studentId: 's', recordedByUserId: 'm', reversalOfPaymentId: 'b', method: 'BankTransfer', amount: -80.5, receivedOn: '2026-10-02', reference: 'Hatalı', createdAt: '' }]);
+    expect(cash[1]).toEqual(['02.10.2026', 'Adı okunamadı', '-80.50', 'Banka havalesi', 'Düzeltme', 'Hatalı']);
+    const part = (sequence: number, dueOn: string, balance: number, isOverdue = false) => ({ id: dueOn, sequence, dueOn, amount: 500, balance, isOverdue });
+    const open = receivableRows([{ ...fee, studentName: 'Ali Kaya', installments: [part(1, '2026-09-01', 0), part(2, '2026-12-01', 500)] }, { ...fee, studentName: 'Ece Su', installments: [part(1, '2026-10-01', 250, true)] }]);
+    expect(open.slice(1).map(row => [row[0], row[1], row[5], row[6]])).toEqual([['01.10.2026', 'Ece Su', '250.00', 'Vadesi geçti'], ['01.12.2026', 'Ali Kaya', '500.00', 'Bekliyor']]);
   });
   it('cancels only an unpaid fee with an explicit reason and confirmation', async () => {
     const component = (await setup()).componentInstance; await component.openCancel({ ...fee, paidAmount: 10 }); expect(component.form()).toBeNull();

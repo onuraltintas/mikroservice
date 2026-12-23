@@ -10,28 +10,72 @@
   }
   @if (loading()) { <p role="status">Kayıtlar yükleniyor…</p> }
   @if (cashView && mode !== 'student') {
-    <section class="history"><header><h3>Açık ücretler</h3><button type="button" [disabled]="pending() || receivablesLoading()" (click)="loadReceivables()">Açık ücretleri yenile</button></header>
+    <section class="history" aria-label="Ödeme özeti">
+      <header><h3>Ödeme özeti</h3></header>
+      @if (summaryLoading()) { <p role="status">Özet yükleniyor…</p> }
+      @if (summaryFailed()) { <p role="alert" class="error">Ödeme özeti yüklenemedi.</p><button type="button" [disabled]="summaryLoading()" (click)="loadSummary()">Özeti yeniden yükle</button> }
+      @if (summary(); as report) {
+        <div class="months">
+          <table data-testid="collected-months">
+            <caption>Son 12 ayda alınan: {{ currency(report.collectedTotal) }}</caption>
+            <thead><tr><th scope="col">Ay</th><th scope="col" class="num">Nakit</th><th scope="col" class="num">Havale</th><th scope="col" class="num">Toplam</th></tr></thead>
+            <tbody>@for (item of report.collected.slice().reverse(); track item.year * 100 + item.month) {
+              <tr><th scope="row">{{ monthName(item) }}<span class="meter" aria-hidden="true"><i [style.width.%]="share(item.total, collectedMax())"></i></span></th><td class="num" data-label="Nakit">{{ currency(item.cashTotal) }}</td><td class="num" data-label="Havale">{{ currency(item.bankTransferTotal) }}</td><td class="num total" data-label="Toplam">{{ currency(item.total) }}</td></tr>
+            }</tbody>
+          </table>
+          <table data-testid="expected-months">
+            <caption>Önümüzdeki 6 ayda beklenen</caption>
+            <thead><tr><th scope="col">Ay</th><th scope="col" class="num">Taksit</th><th scope="col" class="num">Beklenen</th></tr></thead>
+            <tbody>@for (item of report.expected; track item.year * 100 + item.month) {
+              <tr><th scope="row">{{ monthName(item) }}<span class="meter expected" aria-hidden="true"><i [style.width.%]="share(item.amount, expectedMax())"></i></span></th><td class="num" data-label="Taksit">{{ item.installmentCount }}</td><td class="num total" data-label="Beklenen">{{ currency(item.amount) }}</td></tr>
+            }</tbody>
+          </table>
+        </div>
+        <p class="hint">Beklenen tutar, vadesi bugün veya sonra olan ödenmemiş taksitlerdir. Vadesi geçen {{ currency(report.overdueAmount) }} bu tabloya dâhil değildir.@if (report.expectedLater > 0) { Daha sonraki aylarda {{ currency(report.expectedLater) }} daha bekleniyor.}</p>
+      }
+    </section>
+    <section class="history"><header><h3>Açık ücretler</h3><button type="button" [disabled]="pending() || receivablesLoading()" (click)="loadReceivables()">Açık ücretleri yenile</button>
+      @if (receivables()?.totalCount) { <button type="button" data-export-receivables [disabled]="!!exporting()" (click)="exportExcel('receivables')">{{ exporting() === 'receivables' ? 'Hazırlanıyor…' : 'Açık taksitleri Excel olarak indir' }}</button> }</header>
+      @if (students().length > 1) { <label>Öğrenci<select name="receivableStudent" data-testid="receivable-student" [(ngModel)]="receivableStudent" (ngModelChange)="loadReceivables()" [disabled]="pending()"><option value="">Bütün öğrenciler</option>@for (item of students(); track item.studentId) { <option [value]="item.studentId">{{ item.name || 'Adı okunamadı' }}</option> }</select></label> }
       @if (receivablesLoading()) { <p role="status">Açık ücretler yükleniyor…</p> }
       @if (receivablesError()) { <p role="alert" class="error">{{ receivablesError() }}</p> }
       @if (receivables(); as openFees) {
         <div class="totals"><p>Açık borç toplamı<strong>{{ currency(openFees.balance) }}</strong></p><p class="overdue">Vadesi geçen<strong>{{ currency(openFees.overdueAmount) }}</strong></p></div>
         <p class="hint">Geçmiş öğrenci ilişkilerine ait açık ücretler de dâhildir.</p>
-        @for (fee of openFees.items; track fee.id) { <article class="row"><div><h3>{{ fee.title }}</h3><p>Kalan: {{ currency(fee.balance) }}, Vadesi geçen: {{ currency(fee.overdueAmount) }}</p></div><button type="button" [attr.data-open-receivable]="fee.id" [disabled]="pending() || loading()" (click)="openAccount(fee.studentId)">Ücret hesabını aç</button></article> }
+        @for (fee of openFees.items; track fee.id) { <article class="row"><div><h3>{{ fee.studentName || 'Öğrenci adı okunamadı' }}</h3><p>{{ fee.title }}</p><p>Kalan: {{ currency(fee.balance) }}, Vadesi geçen: {{ currency(fee.overdueAmount) }}</p></div><button type="button" [attr.data-open-receivable]="fee.id" [disabled]="pending() || loading()" (click)="openAccount(fee.studentId, fee.studentName)">Ücret hesabını aç</button></article> }
         @empty { <p>Açık ücret bulunmuyor.</p> }
         <nav class="row" aria-label="Açık ücret sayfaları"><span>{{ openFees.totalCount }} ücret, {{ openFees.pageNumber }}. sayfa</span><button type="button" [disabled]="openFees.pageNumber <= 1 || receivablesLoading() || pending()" (click)="loadReceivables(openFees.pageNumber - 1)">Önceki</button><button type="button" [disabled]="openFees.pageNumber * openFees.pageSize >= openFees.totalCount || receivablesLoading() || pending()" (click)="loadReceivables(openFees.pageNumber + 1)">Sonraki</button></nav>
       }
     </section>
-    <form class="row" (ngSubmit)="loadCash()">
+    <form class="row" (ngSubmit)="showMovements()">
       <label>Başlangıç<input type="date" name="cashFrom" [(ngModel)]="fromDate" [disabled]="pending() || loading()"></label>
       <label>Bitiş<input type="date" name="cashTo" [(ngModel)]="toDate" [disabled]="pending() || loading()"></label>
+      @if (students().length > 1) { <label>Öğrenci<select name="cashStudent" data-testid="cash-student" [(ngModel)]="cashStudent" (ngModelChange)="loadCash()" [disabled]="pending()"><option value="">Bütün öğrenciler</option>@for (item of students(); track item.studentId) { <option [value]="item.studentId">{{ item.name || 'Adı okunamadı' }}</option> }</select></label> }
+      <label>Yöntem<select name="cashMethod" data-testid="cash-method" [(ngModel)]="cashMethod" (ngModelChange)="loadCash()" [disabled]="pending()"><option value="">Nakit ve havale</option><option value="Cash">Nakit</option><option value="BankTransfer">Banka havalesi</option></select></label>
       <button type="submit" [disabled]="pending() || loading()">Hareketleri göster</button>
+      <button type="button" data-export-cash [disabled]="!!exporting() || !cash()?.totalCount" (click)="exportExcel('cash')">{{ exporting() === 'cash' ? 'Hazırlanıyor…' : 'Hareketleri Excel olarak indir' }}</button>
     </form>
+    @if (coachesFailed()) { <p role="alert" class="error">Koçlara göre döküm yüklenemedi.</p><button type="button" (click)="loadCoaches()">Dökümü yeniden yükle</button> }
+    @if (coaches(); as report) {
+      <section class="history" aria-label="Koçlara göre döküm">
+        <header><h3>Koçlara göre döküm</h3>@if (report.rows.length) { <button type="button" data-export-coaches (click)="exportCoaches()">Dökümü Excel olarak indir</button> }</header>
+        <p class="hint">Bütün ödemeler öğrencinin şu anki koçuna yazılır. Alınan tutar {{ report.from | date:'dd.MM.yyyy' }} ile {{ report.to | date:'dd.MM.yyyy' }} arasındadır; borçlar bugünkü durumdur.</p>
+        @if (report.rows.length) {
+          <div class="table-wrap"><table data-testid="coach-rows">
+            <thead><tr><th scope="col">Koç</th><th scope="col" class="num">Ücretli öğrenci</th><th scope="col" class="num">Alınan</th><th scope="col" class="num">Kalan borç</th><th scope="col" class="num">Vadesi geçen</th></tr></thead>
+            <tbody>@for (row of report.rows; track row.coachId ?? row.kind) {
+              <tr><th scope="row">{{ coachRowName(row) }}</th><td class="num" data-label="Ücretli öğrenci">{{ row.studentCount }}</td><td class="num total" data-label="Alınan">{{ currency(row.collected) }}</td><td class="num" data-label="Kalan borç">{{ currency(row.balance) }}</td><td class="num" [class.overdue]="row.overdueAmount > 0" data-label="Vadesi geçen">{{ currency(row.overdueAmount) }}</td></tr>
+            }</tbody>
+          </table></div>
+        } @else { <p>Kurumda ücret kaydı bulunmuyor.</p> }
+      </section>
+    }
     @if (cash(); as statement) {
       <div class="totals"><p>Nakit net tahsilat<strong>{{ currency(statement.cashTotal) }}</strong></p><p>Havale net tahsilat<strong>{{ currency(statement.bankTransferTotal) }}</strong></p></div>
       <p class="hint">Düzeltme kayıtları negatif tutarla toplamdan düşülür. Bu ekran banka bakiyesi göstermez.</p>
       <div class="records">
         @for (payment of statement.items; track payment.id) {
-          <article class="row"><div><strong>{{ currency(payment.amount) }}</strong><p>{{ payment.receivedOn | date:'dd.MM.yyyy' }}, {{ paymentMethod(payment.method) }}, {{ payment.reversalOfPaymentId ? 'Tahsilat düzeltmesi' : 'Tahsilat' }}</p><p class="wrap">{{ payment.reference }}</p></div>
+          <article class="row"><div><h3>{{ payment.studentName || 'Öğrenci adı okunamadı' }}</h3><strong>{{ currency(payment.amount) }}</strong><p>{{ payment.receivedOn | date:'dd.MM.yyyy' }}, {{ paymentMethod(payment.method) }}, {{ payment.reversalOfPaymentId ? 'Tahsilat düzeltmesi' : 'Tahsilat' }}</p><p class="wrap">{{ payment.reference }}</p></div>
             <button type="button" [disabled]="pending() || loading()" (click)="openCashAccount(payment)">Ücret hesabını aç</button>
           </article>
         } @empty { <p>Bu tarih aralığında tahsilat yok.</p> }
@@ -40,6 +84,7 @@
     }
   }
   @if (account(); as summary) {
+    @if (accountName()) { <h3>{{ accountName() }}, ücret hesabı</h3> }
     <div class="totals"><p>Toplam ücret<strong>{{ currency(summary.totalAmount) }}</strong></p><p>Net tahsilat<strong>{{ currency(summary.paidAmount) }}</strong></p><p>Kalan borç<strong>{{ currency(summary.balance) }}</strong></p><p class="overdue">Vadesi geçen<strong>{{ currency(summary.overdueAmount) }}</strong></p></div>
     @if (canCreate()) { <button data-create-fee type="button" [disabled]="pending() || loading()" (click)="openCreate()">Ücret ve taksit oluştur</button> }
     @if (canManage() && !canCreate()) { <p class="hint">Geçmiş ücretler için tahsilat ve düzeltme yapabilirsin. Yeni ücret için aktif öğrenci ilişkisi gerekir.</p> }

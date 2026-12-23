@@ -21,6 +21,10 @@ describe('CoachingFinanceService', () => {
     http.expectOne('/api/coaching-admin/finance/students/student/fees/fee/payments?pageNumber=1&pageSize=25').flush({ success: true, data: {} });
     service.cash('admin', '2026-10-01', '2026-10-13', 2).subscribe();
     http.expectOne('/api/coaching-admin/finance/cash?fromDate=2026-10-01&toDate=2026-10-13&pageNumber=2&pageSize=25').flush({ success: true, data: {} });
+    service.summary('staff').subscribe();
+    http.expectOne('/api/coaching/finance/summary').flush({ success: true, data: {} });
+    service.receivables('staff', 1, 100).subscribe();
+    http.expectOne('/api/coaching/finance/receivables?pageNumber=1&pageSize=100').flush({ success: true, data: {} });
   });
   it('lists scoped open fees without requiring the current student roster', () => {
     const service = TestBed.inject(CoachingFinanceService), http = TestBed.inject(HttpTestingController);
