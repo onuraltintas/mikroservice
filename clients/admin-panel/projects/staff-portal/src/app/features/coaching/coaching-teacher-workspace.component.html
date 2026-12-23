@@ -41,6 +41,8 @@
     <edu-coaching-profile [apiUrl]="apiUrl" [role]="'Teacher'" [showInvitations]="showInvitations()" />
   } @else if (activeSection() === 'finance') {
     <app-coaching-finance mode="staff" [cashView]="true" />
+  } @else if (activeSection() === 'expenses') {
+    <app-coaching-expenses />
   } @else {
     <staff-coaching-teacher-subscription />
   }

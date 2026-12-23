@@ -1,0 +1,95 @@
+<section class="finance" aria-label="Giderler ve net kazanç">
+  <header><div><h2>Giderler ve net kazanç</h2>
+    <p>Koçluk işiniz için yaptığınız harcamaları kaydedin; alınan paradan düşülünce kalan net kazancı görün. Tutarlar Türk lirasıdır.</p></div>
+    @if (form() !== 'create') { <button type="button" class="primary" data-testid="new-expense" [disabled]="pending()" (click)="openCreate()">Gider ekle</button> }
+  </header>
+  @if (notice()) { <p role="status" class="success">{{ notice() }}</p> }
+  @if (error() && !form()) { <p role="alert" class="error">{{ error() }}</p> }
+
+  @if (form() === 'create') {
+    <form class="entry" (ngSubmit)="save()" aria-label="Yeni gider">
+      <h3>Yeni gider</h3>
+      <fieldset [disabled]="pending() || !!retry()">
+        <div class="fields">
+          <label>Gider türü<select name="expenseCategory" [(ngModel)]="category" required><option value="" disabled>Seçin</option>@for (item of categories; track item.value) { <option [value]="item.value">{{ item.label }}</option> }</select></label>
+          <label>Tutar (₺)<input name="expenseAmount" type="number" inputmode="decimal" [(ngModel)]="amount" min="0.01" max="999999999.99" step="0.01" required></label>
+          <label>Tarih<input name="expenseDate" type="date" [(ngModel)]="spentOn" required></label>
+          <label>Tekrar<select name="expenseMonths" [(ngModel)]="months">@for (count of monthChoices; track count) { <option [ngValue]="count">{{ count === 1 ? 'Tek sefer' : count + ' ay, her ay' }}</option> }</select></label>
+        </div>
+        <label>Açıklama{{ category === 'Other' ? '' : ' (isteğe bağlı)' }}<input name="expenseDescription" [(ngModel)]="description" maxlength="200" [required]="category === 'Other'"></label>
+      </fieldset>
+      @if (months > 1 && spentOn) { <p class="hint" data-testid="series-hint">Her ay için ayrı bir kayıt oluşur; sonuncusu {{ lastDate() | date:'dd.MM.yyyy' }} tarihlidir. Tutarı değişen ayı tek başına iptal edip yeniden girebilirsiniz.</p> }
+      @if (error()) { <p role="alert" class="error">{{ error() }}</p> }
+      <div class="row actions"><button type="submit" class="primary" [disabled]="pending()">{{ pending() ? 'Kaydediliyor…' : retry() ? 'Aynı işlemi yeniden dene' : 'Gideri kaydet' }}</button><button type="button" [disabled]="pending()" (click)="leaveForm()">Vazgeç</button></div>
+    </form>
+  }
+
+  <section class="history" aria-label="Net kazanç">
+    <header><h3>Net kazanç</h3>@if (net()) { <button type="button" data-export-net (click)="exportNet()">Net kazancı Excel olarak indir</button> }</header>
+    @if (netLoading() && !net()) { <p role="status">Net kazanç yükleniyor…</p> }
+    @if (netFailed()) { <p role="alert" class="error">Net kazanç yüklenemedi.</p><button type="button" (click)="loadNet()">Net kazancı yeniden yükle</button> }
+    @if (net(); as report) {
+      <div class="totals">
+        <p>Bu ay net kazanç<strong [class.overdue]="report.months[report.months.length - 1].net < 0">{{ currency(report.months[report.months.length - 1].net) }}</strong></p>
+        <p>Son 12 ayda alınan<strong>{{ currency(report.collected) }}</strong></p>
+        <p>Son 12 ayda gider<strong>{{ currency(report.spent) }}</strong></p>
+        <p>Son 12 ayda net kazanç<strong [class.overdue]="report.net < 0">{{ currency(report.net) }}</strong></p>
+      </div>
+      <div class="months">
+        <table data-testid="net-months">
+          <caption>Aylara göre</caption>
+          <thead><tr><th scope="col">Ay</th><th scope="col" class="num">Alınan</th><th scope="col" class="num">Gider</th><th scope="col" class="num">Net kazanç</th></tr></thead>
+          <tbody>@for (item of report.months.slice().reverse(); track item.year * 100 + item.month) {
+            <tr><th scope="row">{{ monthName(item.year, item.month) }}<span class="meter" aria-hidden="true"><i [style.width.%]="share(item.collected)"></i></span><span class="meter spent" aria-hidden="true"><i [style.width.%]="share(item.spent)"></i></span></th><td class="num" data-label="Alınan">{{ currency(item.collected) }}</td><td class="num" data-label="Gider">{{ currency(item.spent) }}</td><td class="num total" [class.overdue]="item.net < 0" data-label="Net">{{ currency(item.net) }}</td></tr>
+          }</tbody>
+        </table>
+      </div>
+      <p class="hint">Üstteki yeşil çubuk alınan parayı, alttaki turuncu çubuk gideri gösterir. Alınan para, tahsilat hareketlerindeki nakit ve havale toplamıdır.</p>
+      @if (report.plannedCount > 0) { <div class="row"><p>Bugünden sonrası için {{ report.plannedCount }} kayıtta {{ currency(report.planned) }} gider planlandı. Tarihi gelene kadar net kazançtan düşülmez.</p><button type="button" data-testid="show-planned" [disabled]="listLoading()" (click)="showPlanned()">Planlananları göster</button></div> }
+    }
+  </section>
+
+  <section class="history" aria-label="Gider kayıtları">
+    <header><h3>Gider kayıtları</h3>@if (list()?.totalCount) { <button type="button" data-export-expenses [disabled]="exporting()" (click)="exportExpenses()">{{ exporting() ? 'Hazırlanıyor…' : 'Giderleri Excel olarak indir' }}</button> }</header>
+    <form class="row filters" (ngSubmit)="loadList()">
+      <label>Başlangıç<input type="date" name="expenseFrom" [(ngModel)]="fromDate" required></label>
+      <label>Bitiş<input type="date" name="expenseTo" [(ngModel)]="toDate" required></label>
+      <label>Tür<select name="expenseFilter" [(ngModel)]="filter" (ngModelChange)="loadList()"><option value="">Bütün türler</option>@for (item of categories; track item.value) { <option [value]="item.value">{{ item.label }}</option> }</select></label>
+      <button type="submit" [disabled]="listLoading()">Giderleri göster</button>
+    </form>
+    @if (listLoading()) { <p role="status">Giderler yükleniyor…</p> }
+    @if (listError()) { <p role="alert" class="error">{{ listError() }}</p> }
+    @if (list(); as page) {
+      @if (page.totalCount) {
+        <div class="totals"><p>Seçilen aralıkta toplam<strong>{{ currency(page.total) }}</strong></p>@if (page.categories.length > 1) { @for (item of page.categories; track item.category) { <p>{{ categoryName(item.category) }}<strong>{{ currency(item.amount) }}</strong></p> } }</div>
+      }
+      <div class="records">
+        @for (item of page.items; track item.id) {
+          <article class="row expense" [attr.data-expense-id]="item.id">
+            <div><h4>{{ categoryName(item.category) }}</h4>
+              <p>{{ item.spentOn | date:'dd.MM.yyyy' }}@if (item.seriesCount > 1) {, {{ item.seriesCount }} ayın {{ item.sequence }}. kaydı}@if (planned(item)) {, planlandı}@if (item.isCancelled) {, iptal edildi}</p>
+              @if (item.description) { <p class="wrap">{{ item.description }}</p> }
+              @if (item.isCancelled) { <p class="wrap hint">İptal gerekçesi: {{ item.cancellationReason }}</p> }
+            </div>
+            <strong class="num" [class.void]="item.isCancelled">{{ currency(item.amount) }}</strong>
+            @if (!item.isCancelled && cancelling()?.id !== item.id) { <button type="button" data-cancel-expense [attr.aria-label]="categoryName(item.category) + ', ' + currency(item.amount) + ', gideri iptal et'" [disabled]="pending() || listLoading()" (click)="openCancel(item)">İptal et</button> }
+          </article>
+          @if (form() === 'cancel' && cancelling()?.id === item.id) {
+            <form class="entry" (ngSubmit)="confirmCancel()" aria-label="Gider iptali">
+              <p class="hint">Kayıt silinmez; gerekçesiyle listede kalır ve toplamdan düşülür. Doğrusunu yeni gider olarak girebilirsiniz.</p>
+              <fieldset [disabled]="pending()">
+                <label>İptal gerekçesi<textarea name="expenseReason" [(ngModel)]="reason" maxlength="300" rows="2" required></textarea></label>
+                @if (item.sequence < item.seriesCount) { <label class="check"><input type="checkbox" name="expenseAndLater" [(ngModel)]="andLater">Sonraki ayların kayıtlarını da iptal et</label> }
+              </fieldset>
+              @if (error()) { <p role="alert" class="error">{{ error() }}</p> }
+              <div class="row actions"><button type="submit" class="primary" [disabled]="pending()">{{ pending() ? 'İptal ediliyor…' : 'Gideri iptal et' }}</button><button type="button" [disabled]="pending()" (click)="leaveForm()">Vazgeç</button></div>
+            </form>
+          }
+        } @empty { <p>Bu tarihlerde gider kaydı yok. İlk harcamanızı “Gider ekle” ile kaydedebilirsiniz.</p> }
+      </div>
+      @if (page.totalCount > page.pageSize) {
+        <nav class="row" aria-label="Gider sayfaları"><span>{{ page.totalCount }} kayıt, {{ page.pageNumber }}. sayfa</span><button type="button" [disabled]="page.pageNumber <= 1 || listLoading() || pending()" (click)="loadList(page.pageNumber - 1)">Önceki</button><button type="button" [disabled]="page.pageNumber * page.pageSize >= page.totalCount || listLoading() || pending()" (click)="loadList(page.pageNumber + 1)">Sonraki</button></nav>
+      }
+    }
+  </section>
+</section>

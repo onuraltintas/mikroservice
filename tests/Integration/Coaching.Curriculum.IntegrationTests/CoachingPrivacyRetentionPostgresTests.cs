@@ -26,16 +26,19 @@ public sealed class CoachingPrivacyRetentionPostgresTests
         var planId = SeedPlan(pg.Db);
         var mine = SeedFinance(pg.Db, planId, subject, "Ayşe Yılmaz", "ayse@example.test");
         var theirs = SeedFinance(pg.Db, planId, other, "Başka Kişi", "baska@example.test");
+        var expenses = CoachingExpense.CreateSeries(Guid.NewGuid(), null, subject, subject, CoachingExpenseCategory.Rent, "Ayşe'nin ofisi", 100m, new(2026, 1, 1), 2, Start);
+        expenses[1].Cancel(subject, "Ayşe taşındı", Start); pg.Db.AddRange(expenses);
+        pg.Db.AddRange(CoachingExpense.CreateSeries(Guid.NewGuid(), null, other, other, CoachingExpenseCategory.Rent, "Başka ofis", 100m, new(2026, 1, 1), 1, Start));
         await pg.Db.SaveChangesAsync(); pg.Db.ChangeTracker.Clear();
 
         var requestId = Guid.NewGuid();
         var assessment = await new CoachingErasureAssessmentService(pg.Db, clock)
             .AssessAsync(new(Guid.NewGuid(), requestId, subject, Start, DryRun: true), default);
-        Assert.Equal(4, assessment.RetainedFinancialRecordCount);
+        Assert.Equal(6, assessment.RetainedFinancialRecordCount);
         pg.Db.ChangeTracker.Clear();
         var execution = await new CoachingErasureExecutionService(pg.Db, files.Storage, clock)
             .ExecuteAsync(new(Guid.NewGuid(), requestId, subject, Start, PersonalDataScope.Account), default);
-        Assert.Equal(4, execution.RetainedFinancialRecordCount);
+        Assert.Equal(6, execution.RetainedFinancialRecordCount);
         Assert.Equal<DateTime?>(Start.AddYears(10), execution.FinancialRetentionUntil);
 
         // During the retention period everything stays as it was; only the institution seat is released.
@@ -69,6 +72,10 @@ public sealed class CoachingPrivacyRetentionPostgresTests
             (payment.UserName, payment.UserEmail, payment.Amount, payment.Reference));
         Assert.Equal(subscription.UserId, transfer.UserId);
         Assert.NotEqual(execution.Id, transfer.UserId);
+        var spent = await pg.Db.CoachingExpenses.Where(x => x.CoachId == transfer.UserId).OrderBy(x => x.Sequence).ToListAsync();
+        Assert.Equal([100m, 100m], spent.Select(x => x.Amount)); Assert.All(spent, x => { Assert.Null(x.Description); Assert.Equal(transfer.UserId, x.CreatedByUserId); });
+        Assert.Equal((transfer.UserId, "-"), (spent[1].CancelledByUserId, spent[1].CancellationReason));
+        Assert.Equal("Başka ofis", (await pg.Db.CoachingExpenses.SingleAsync(x => x.CoachId == other)).Description);
 
         var untouched = await pg.Db.CoachingBankTransferRequests.SingleAsync(x => x.Id == theirs.Transfer);
         Assert.Equal<(Guid, string, string?)>((other, "baska@example.test", "Başka Kişi (veli)"), (untouched.UserId, untouched.UserEmail, untouched.PayerName));
@@ -179,11 +186,14 @@ public sealed class CoachingPrivacyRetentionPostgresTests
         var subject = Guid.NewGuid(); var planId = SeedPlan(pg.Db);
         var mine = SeedFinance(pg.Db, planId, subject, "Ayşe Yılmaz", "ayse@example.test");
         SeedFinance(pg.Db, planId, Guid.NewGuid(), "Başka Kişi", "baska@example.test");
+        pg.Db.AddRange(CoachingExpense.CreateSeries(Guid.NewGuid(), null, subject, subject, CoachingExpenseCategory.Bills, "İnternet", 90m, new(2026, 1, 1), 1, Start));
+        pg.Db.AddRange(CoachingExpense.CreateSeries(Guid.NewGuid(), null, Guid.NewGuid(), subject, CoachingExpenseCategory.Bills, null, 91m, new(2026, 1, 1), 1, Start));
         await pg.Db.SaveChangesAsync(); pg.Db.ChangeTracker.Clear();
 
         var export = await new CoachingDataExportRepository(pg.Db).ExportStudentDataAsync(subject, Start, default);
 
-        Assert.Equal("1.14", export.SchemaVersion);
+        Assert.Equal("1.15", export.SchemaVersion);
+        Assert.Equal(("Bills", "İnternet", 90m), Assert.Single(export.Expenses!) is var own ? (own.Category, own.Description, own.Amount) : default);
         var subscription = Assert.Single(export.Subscriptions!);
         Assert.Equal<(Guid, string?)>((mine.Subscription, "Bireysel aylık"), (subscription.Id, subscription.PlanName));
         Assert.Equal(mine.Seat, Assert.Single(export.SubscriptionSeats!).Id);

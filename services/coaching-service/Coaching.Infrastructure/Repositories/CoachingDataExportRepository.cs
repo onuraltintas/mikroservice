@@ -188,7 +188,7 @@ public sealed class CoachingDataExportRepository(CoachingDbContext context, ICur
         var primaryGoal = await context.Set<Coaching.Domain.Entities.StudentPrimaryGoal>().AsNoTracking()
             .Where(x => x.StudentId == studentId).Select(x => (Guid?)x.GoalId).SingleOrDefaultAsync(cancellationToken);
         return new CoachingDataExportDto(
-            "1.14", studentId, exportedAt, assignments, exams, goals, sessions, agreements, plans, availability, reminders, fees, profile, profileAssignments,
+            "1.15", studentId, exportedAt, assignments, exams, goals, sessions, agreements, plans, availability, reminders, fees, profile, profileAssignments,
             await context.StudentLearningContexts.AsNoTracking().Include(x => x.CoursePreferences).Include(x => x.TopicStates)
                 .SingleOrDefaultAsync(x => x.StudentUserId == studentId, cancellationToken),
             weeklyDraft is null ? null : Coaching.Infrastructure.StudyPlanning.CoachingWeeklyStudyDraftService.View(weeklyDraft),
@@ -199,7 +199,10 @@ public sealed class CoachingDataExportRepository(CoachingDbContext context, ICur
             routineView, routine is not null && routineView is null ? routine.AnswersJson : null,
             await context.Set<Coaching.Domain.Entities.StudyPlanPreferences>().AnyAsync(x => x.StudentId == studentId, cancellationToken)
                 ? await Coaching.Infrastructure.StudyPlanning.CoachingStudyPlanPreferencesService.ReadAsync(context, studentId, cancellationToken) : null,
-            await StudyResourcesAsync(context, curriculum, studentId, taskRows, cancellationToken));
+            await StudyResourcesAsync(context, curriculum, studentId, taskRows, cancellationToken),
+            await context.CoachingExpenses.AsNoTracking().Where(x => x.CoachId == studentId).OrderBy(x => x.SpentOn).ThenBy(x => x.Id)
+                .Select(x => new CoachingDataExpenseDto(x.Id, x.Category.ToString(), x.Description, x.Amount, "TRY", x.SpentOn, x.IsCancelled,
+                    x.CancellationReason, x.CancelledAt, x.CreatedAt)).ToArrayAsync(cancellationToken));
     }
 
     /// <summary>Schema 1.14 (KocApp uyumu, 22.11.2026): the student's resources, archived ones too, with the progress the plan shows.</summary>
