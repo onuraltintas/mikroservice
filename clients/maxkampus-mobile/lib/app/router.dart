@@ -9,6 +9,9 @@ import '../core/session.dart';
 import '../core/update.dart';
 import '../core/view.dart';
 import '../features/auth/auth_screens.dart';
+import '../features/finance/expenses_screen.dart';
+import '../features/finance/payments_screen.dart';
+import '../features/finance/summary_screen.dart';
 import '../features/guardian/announcements_screen.dart';
 import '../features/guardian/child_screen.dart';
 import '../features/guardian/children_screen.dart';
@@ -37,7 +40,9 @@ Widget _tabScreen(NavTab tab) => switch (tab.path) {
       '/ben' => const MeScreen(),
       '/bugun' => const TodayScreen(),
       '/odevler' => const HomeworkListScreen(),
-      '/ozet' || '/odemeler' || '/giderler' => ComingScreen(icon: tab.icon, title: tab.label),
+      '/ozet' => const SummaryScreen(),
+      '/odemeler' => const PaymentsScreen(),
+      '/giderler' => const ExpensesScreen(),
       _ => throw ArgumentError(tab.path),
     };
 

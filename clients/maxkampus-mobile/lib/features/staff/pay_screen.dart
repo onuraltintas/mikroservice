@@ -74,15 +74,9 @@ class _PayScreenState extends ConsumerState<PayScreen> {
     }
   }
 
-  void _move(int months) => setState(() => _month = DateTime.utc(_month.year, _month.month + months));
-
   @override
   Widget build(BuildContext context) => SubPage(title: 'Hakedişim', child: Column(children: [
-        Padding(padding: const EdgeInsets.fromLTRB(8, 4, 8, 0), child: Row(children: [
-          IconButton(onPressed: () => _move(-1), icon: const Icon(Icons.chevron_left_rounded), tooltip: 'Önceki ay'),
-          Expanded(child: Semantics(liveRegion: true, child: Text(monthYear(_month), textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleMedium))),
-          IconButton(onPressed: _month.isBefore(_thisMonth) ? () => _move(1) : null, icon: const Icon(Icons.chevron_right_rounded), tooltip: 'Sonraki ay'),
-        ])),
+        MonthBar(month: _month, last: _thisMonth, onChanged: (m) => setState(() => _month = m)),
         Expanded(child: Loader<PayStatement>(key: ValueKey(_month), load: _load, builder: _statement)),
       ]));
 
