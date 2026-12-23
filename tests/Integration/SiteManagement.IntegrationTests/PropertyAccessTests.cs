@@ -72,6 +72,8 @@ public sealed class PropertyAccessTests(SiteManagementHost host)
         ["POST /reminders/run-due-check"] = M,
         ["GET /notification-settings"] = M,
         ["GET /reports/income-expense"] = O,
+        ["GET /reports/board"] = O,
+        ["GET /reports/board/pdf"] = O,
         ["GET /plan"] = O,
         ["GET /reports/trial-balance"] = O,
         ["GET /reports/budget-actual"] = O,

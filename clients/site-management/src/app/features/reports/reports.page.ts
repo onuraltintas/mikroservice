@@ -21,6 +21,8 @@ type Tab = 'ozet' | 'mizan' | 'butce' | 'yaslandirma' | 'giderler';
   template: `
     <div class="page">
       <app-page-header title="Raporlar" subtitle="Değiştirilemez defterden; denetim kuruluna ve genel kurula hazır" icon="chart-column" module="m-report">
+        <button class="btn btn-secondary" (click)="board('pdf')" [disabled]="busy()" title="Türe göre gelir, ay ay gider, kasa ve imza alanı"><svg lucideIcon="file-down"></svg>Kurul raporu (PDF)</button>
+        <button class="btn btn-secondary" (click)="board('xlsx')" [disabled]="busy()"><svg lucideIcon="file-spreadsheet"></svg>Kurul raporu (Excel)</button>
         <button class="btn btn-primary" (click)="pdf()" [disabled]="busy()"><svg lucideIcon="file-down"></svg>Denetim raporu (PDF)</button>
       </app-page-header>
 
@@ -228,6 +230,15 @@ export class ReportsPage {
   excel(): void {
     const kind = { ozet: 'gelir-gider', mizan: 'mizan', butce: 'butce', yaslandirma: 'yaslandirma', giderler: 'giderler' }[this.tab()];
     this.api.download(this.api.fileUrl(`/reports/${kind}/xlsx`, { from: this.from, to: this.to })).subscribe({ next: b => saveBlob(b, `${kind}-${this.from}-${this.to}.xlsx`), error: e => this.toast.error(errorText(e)) });
+  }
+
+  /** 23.12.2026: income by charge type and expenses month by month, for the board and the general assembly. */
+  board(format: 'pdf' | 'xlsx'): void {
+    this.busy.set(true);
+    const url = format === 'pdf' ? '/reports/board/pdf' : '/reports/kurul/xlsx';
+    this.api.download(this.api.fileUrl(url, { from: this.from, to: this.to })).subscribe({
+      next: b => { this.busy.set(false); saveBlob(b, `gelir-gider-raporu-${this.from}-${this.to}.${format}`); }, error: e => { this.busy.set(false); this.toast.error(errorText(e)); }
+    });
   }
 
   pdf(): void {

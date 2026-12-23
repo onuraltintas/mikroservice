@@ -53,6 +53,18 @@ public static class ReportEndpoints
             var (bytes, name) = await ops.ExcelAsync(propertyId, kind, f, t, ct);
             return Results.File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", name);
         });
+        // 23.12.2026: the income and expense report for the board and the general assembly.
+        readers.MapGet("/reports/board", async (Guid propertyId, DateOnly? from, DateOnly? to, TimeProvider time, ReportOperations ops, CancellationToken ct) =>
+        {
+            var (f, t) = Range(from, to, time);
+            return Results.Ok(await ops.BoardReportAsync(propertyId, f, t, ct));
+        });
+        readers.MapGet("/reports/board/pdf", async (Guid propertyId, DateOnly? from, DateOnly? to, TimeProvider time, ReportOperations ops, CancellationToken ct) =>
+        {
+            var (f, t) = Range(from, to, time);
+            var bytes = BoardReportPdf.Build(await ops.BoardReportAsync(propertyId, f, t, ct));
+            return Results.File(bytes, "application/pdf", $"gelir-gider-raporu-{f:yyyyMMdd}-{t:yyyyMMdd}.pdf");
+        });
         readers.MapGet("/reports/audit/pdf", async (Guid propertyId, DateOnly? from, DateOnly? to, TimeProvider time, ReportOperations ops, CancellationToken ct) =>
         {
             var (f, t) = Range(from, to, time);

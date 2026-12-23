@@ -124,6 +124,47 @@ public sealed class ReportTests(SiteManagementHost host)
         Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
     }
 
+    // 23.12.2026: the income and expense report for the board / general assembly.
+    [Fact]
+    public async Task The_board_report_shows_income_by_type_and_expenses_month_by_month()
+    {
+        var (site, _) = await SeedAsync();
+        var r = await Json(await site.Auditor.GetAsync(site.Url("/reports/board?from=2026-01-01&to=2026-03-31")));
+        Assert.Equal(["2026-01", "2026-02", "2026-03"], r.GetProperty("months").EnumerateArray().Select(m => m.GetString()));
+
+        var income = r.GetProperty("income").EnumerateArray().ToDictionary(l => l.GetProperty("key").GetString()!);
+        Assert.Equal((200_000, 160_000), (income["AIDAT"].GetProperty("accruedMinorUnits").GetInt64(), income["AIDAT"].GetProperty("collectedMinorUnits").GetInt64()));
+        Assert.Equal((50_000, 0), (income["DEMIRBAS"].GetProperty("accruedMinorUnits").GetInt64(), income["DEMIRBAS"].GetProperty("collectedMinorUnits").GetInt64()));
+        Assert.Equal(0, r.GetProperty("unallocatedMinorUnits").GetInt64());
+        Assert.Equal(250_000, r.GetProperty("totalAccruedMinorUnits").GetInt64());
+        Assert.Equal(160_000, r.GetProperty("totalCollectedMinorUnits").GetInt64());
+
+        var expenses = r.GetProperty("expenses").EnumerateArray().ToDictionary(l => l.GetProperty("category").GetString()!);
+        Assert.Equal([30_000, 0, 0], expenses["Temizlik"].GetProperty("months").EnumerateArray().Select(m => m.GetInt64()));
+        Assert.Equal([0, 20_000, 0], expenses["Elektrik"].GetProperty("months").EnumerateArray().Select(m => m.GetInt64()));
+        Assert.Equal([30_000, 20_000, 0], r.GetProperty("expenseMonthTotals").EnumerateArray().Select(m => m.GetInt64()));
+        Assert.Equal(50_000, r.GetProperty("totalExpenseMinorUnits").GetInt64());
+        Assert.Equal(110_000, r.GetProperty("netCashMinorUnits").GetInt64());
+
+        // Money paid in advance, not yet owed, is shown apart.
+        await Json(await site.Manager.PostAsJsonAsync(site.Url("/payments"), new
+        {
+            unitId = site.Units[0], financialAccountId = site.Account, paymentMethod = 1, amountMinorUnits = 25_000, paymentDate = "2026-03-02", description = "Avans"
+        }));
+        var after = await Json(await site.Auditor.GetAsync(site.Url("/reports/board?from=2026-01-01&to=2026-03-31")));
+        Assert.Equal(25_000, after.GetProperty("unallocatedMinorUnits").GetInt64());
+        Assert.Equal(185_000, after.GetProperty("totalCollectedMinorUnits").GetInt64());
+
+        var pdf = await site.Auditor.GetAsync(site.Url("/reports/board/pdf?from=2026-01-01&to=2026-03-31"));
+        Assert.Equal(HttpStatusCode.OK, pdf.StatusCode);
+        Assert.Equal("%PDF", System.Text.Encoding.ASCII.GetString(await pdf.Content.ReadAsByteArrayAsync(), 0, 4));
+        var excel = await site.Auditor.GetAsync(site.Url("/reports/kurul/xlsx?from=2026-01-01&to=2026-03-31"));
+        Assert.Equal(HttpStatusCode.OK, excel.StatusCode);
+        using var stream = new MemoryStream(await excel.Content.ReadAsByteArrayAsync());
+        using var doc = SpreadsheetDocument.Open(stream, false);
+        Assert.Equal(["Gelir", "Gider (aylık)", "Hesaplar"], doc.WorkbookPart!.Workbook.Descendants<Sheet>().Select(s => s.Name!.Value));
+    }
+
     [Fact]
     public async Task The_budget_is_compared_with_actuals()
     {

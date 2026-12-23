@@ -42,6 +42,22 @@ public sealed record ReversalItemDto(DateOnly Date, string Kind, string Descript
 /// Plan section 6: the reports a manager and the auditors (denetim kurulu) use. Everything is computed from the
 /// immutable ledger and the charges, so a report for a closed period never changes.
 /// </summary>
+/// <summary>23.12.2026: a charge type's income: what was charged in the period and what was collected for it.</summary>
+public sealed record IncomeTypeLine(string Key, string Label, long AccruedMinorUnits, long CollectedMinorUnits);
+
+/// <summary>An expense category month by month; Months line up with <see cref="BoardReportDto.Months"/>.</summary>
+public sealed record ExpenseMonthLine(string Category, IReadOnlyList<long> Months, long TotalMinorUnits);
+
+/// <summary>
+/// 23.12.2026: the income and expense report for the board and the general assembly. Collected money is split by the
+/// charge type it paid (payments dated in the period); what is not yet tied to a charge (advance) is UnallocatedMinorUnits.
+/// </summary>
+public sealed record BoardReportDto(
+    string SiteName, string? Address, DateOnly From, DateOnly To, IReadOnlyList<string> Months,
+    IReadOnlyList<IncomeTypeLine> Income, long UnallocatedMinorUnits, long TotalAccruedMinorUnits, long TotalCollectedMinorUnits,
+    IReadOnlyList<ExpenseMonthLine> Expenses, IReadOnlyList<long> ExpenseMonthTotals, long TotalExpenseMinorUnits,
+    long NetCashMinorUnits, IReadOnlyList<AccountMovementDto> Accounts, DateTimeOffset CreatedAtUtc);
+
 public sealed class ReportOperations(SiteManagementDbContext db, ISiteManagementPhase3Operations phase3, TimeProvider timeProvider)
 {
     public static readonly Dictionary<PaymentMethod, string> MethodNames = new()
@@ -112,6 +128,50 @@ public sealed class ReportOperations(SiteManagementDbContext db, ISiteManagement
         var totalExpense = expenses.Sum(l => l.AmountMinorUnits);
         return new IncomeExpenseReportDto(from, to, accrued, accrued.Sum(l => l.AmountMinorUnits), collected, totalCollected, expenses, totalExpense,
             totalCollected - totalExpense, await AccountsAsync(propertyId, flows, from, ct));
+    }
+
+    public async Task<BoardReportDto> BoardReportAsync(Guid propertyId, DateOnly from, DateOnly to, CancellationToken ct)
+    {
+        Validate(from, to);
+        var ie = await IncomeExpenseAsync(propertyId, from, to, ct);
+        var property = await db.Properties.AsNoTracking().FirstAsync(p => p.Id == propertyId, ct);
+        var address = string.Join(", ", new[] { property.Address, property.District, property.City }.Where(s => !string.IsNullOrWhiteSpace(s)));
+
+        // Collected per charge type: live allocations of the period's payments (a reversed payment's allocations are released).
+        var typeNames = await db.ChargeTypes.AsNoTracking().Where(t => t.PropertyId == propertyId).ToDictionaryAsync(t => t.Id, t => (t.Code, t.Name), ct);
+        var (start, end) = (from, to); // "from" is a query keyword below
+        var paid = await (from a in db.PaymentAllocations.AsNoTracking()
+                          join e in db.LedgerEntries.AsNoTracking() on a.PaymentLedgerEntryId equals e.Id
+                          join c in db.Charges.AsNoTracking() on a.ChargeId equals c.Id
+                          where a.PropertyId == propertyId && !a.IsReleased && e.EntryDate >= start && e.EntryDate <= end
+                          group a by c.ChargeTypeId into g
+                          select new { g.Key, Sum = g.Sum(x => x.AmountMinorUnits) }).ToListAsync(ct);
+        var byKey = ie.Accrued.ToDictionary(l => l.Key, l => (l.Label, Accrued: l.AmountMinorUnits, Collected: 0L));
+        foreach (var p in paid)
+        {
+            var (code, name) = typeNames.GetValueOrDefault(p.Key, ("?", "Diğer"));
+            var cur = byKey.TryGetValue(code, out var known) ? known : (Label: name, Accrued: 0L, Collected: 0L);
+            byKey[code] = (cur.Label, cur.Accrued, cur.Collected + p.Sum);
+        }
+        var income = byKey.Select(kv => new IncomeTypeLine(kv.Key, kv.Value.Label, kv.Value.Accrued, kv.Value.Collected))
+            .OrderByDescending(l => l.AccruedMinorUnits).ThenByDescending(l => l.CollectedMinorUnits).ToList();
+        var unallocated = Math.Max(0, ie.TotalCollectedMinorUnits - income.Sum(l => l.CollectedMinorUnits));
+
+        var months = new List<string>();
+        for (var m = new DateOnly(from.Year, from.Month, 1); m <= to; m = m.AddMonths(1)) months.Add($"{m:yyyy-MM}");
+        var categories = await ExpenseCategoriesAsync(propertyId, ct);
+        var flows = (await FlowsAsync(propertyId, to, ct)).Where(f => f.Date >= from && IsExpense(f)).ToList();
+        var expenses = flows.GroupBy(f => categories.GetValueOrDefault(f.ReversalOf ?? f.Id) ?? "Diğer")
+            .Select(g =>
+            {
+                var perMonth = months.Select(m => g.Where(f => $"{f.Date:yyyy-MM}" == m).Sum(f => f.Amount)).ToList();
+                return new ExpenseMonthLine(g.Key, perMonth, perMonth.Sum());
+            }).OrderByDescending(l => l.TotalMinorUnits).ToList();
+        var monthTotals = months.Select((_, i) => expenses.Sum(e => e.Months[i])).ToList();
+
+        return new BoardReportDto(property.Name, address.Length == 0 ? null : address, from, to, months, income, unallocated,
+            ie.TotalAccruedMinorUnits, ie.TotalCollectedMinorUnits, expenses, monthTotals, ie.TotalExpenseMinorUnits, ie.NetCashMinorUnits,
+            ie.Accounts, timeProvider.GetUtcNow());
     }
 
     private async Task<Dictionary<Guid, string>> ExpenseCategoriesAsync(Guid propertyId, CancellationToken ct) =>
@@ -297,6 +357,25 @@ public sealed class ReportOperations(SiteManagementDbContext db, ISiteManagement
                 sheets = [new("Yaşlandırma", $"{site} — Borç yaşlandırma ({today:dd.MM.yyyy})", ["Blok", "Daire", "Sakin", "Tahakkuk", "Ödenen", "Bakiye", "Gecikme (gün)", "Grup"],
                     r.Select(x => (IReadOnlyList<object?>)[x.BlockName, x.UnitNumber, x.PrimaryResidentName, x.TotalAssessedMinorUnits, x.TotalPaidMinorUnits, x.BalanceMinorUnits, x.MaxOverdueDays, x.AgingBucket]).ToList(),
                     ["Toplam", null, null, r.Sum(x => x.TotalAssessedMinorUnits), r.Sum(x => x.TotalPaidMinorUnits), r.Sum(x => x.BalanceMinorUnits), null, null])];
+                break;
+            }
+            case "kurul":
+            {
+                var r = await BoardReportAsync(propertyId, from, to, ct);
+                var monthNames = r.Months.Select(BoardReportPdf.MonthLabel).ToList();
+                sheets =
+                [
+                    new("Gelir", $"{site} — Gelir, borç türüne göre ({span})", ["Borç türü", "Tahakkuk", "Tahsil edilen"],
+                        [.. r.Income.Select(l => (IReadOnlyList<object?>)[l.Label, l.AccruedMinorUnits, l.CollectedMinorUnits]),
+                         .. r.UnallocatedMinorUnits > 0 ? [(IReadOnlyList<object?>)["Avans (henüz borca dağıtılmamış)", null, r.UnallocatedMinorUnits]] : Array.Empty<IReadOnlyList<object?>>()],
+                        ["Toplam", r.TotalAccruedMinorUnits, r.TotalCollectedMinorUnits]),
+                    new("Gider (aylık)", $"{site} — Gider, kategoriye ve aya göre ({span})", ["Kategori", .. monthNames, "Toplam"],
+                        r.Expenses.Select(l => (IReadOnlyList<object?>)[l.Category, .. l.Months.Cast<object?>(), l.TotalMinorUnits]).ToList(),
+                        ["Toplam", .. r.ExpenseMonthTotals.Cast<object?>(), r.TotalExpenseMinorUnits]),
+                    new("Hesaplar", $"{site} — Kasa ve banka ({span})", ["Hesap", "IBAN", "Dönem başı", "Giriş", "Çıkış", "Dönem sonu"],
+                        r.Accounts.Select(a => (IReadOnlyList<object?>)[a.Name, a.Iban, a.OpeningMinorUnits, a.InMinorUnits, a.OutMinorUnits, a.ClosingMinorUnits]).ToList(),
+                        ["Toplam", null, r.Accounts.Sum(a => a.OpeningMinorUnits), r.Accounts.Sum(a => a.InMinorUnits), r.Accounts.Sum(a => a.OutMinorUnits), r.Accounts.Sum(a => a.ClosingMinorUnits)])
+                ];
                 break;
             }
             case "giderler":
