@@ -75,7 +75,7 @@ Kaynak: `angular/angular`, `angular/angular-cli`, `angular/components` CHANGELOG
 | `safe-optional-chaining` | Şablonlardaki `?.` ifadelerini `$safeNavigationMigration()` ile sarar (eski null/undefined anlamını korur) | Şablon diff'i olur; gözden geçirilmeli |
 | `can-match-snapshot-required` | `canMatch` çağrılarına üçüncü argümanı ekler | admin-panel ve maxogren'de fonksiyonel `canMatch` guard'ları var; büyük olasılıkla değişiklik yok, sınıf uygulaması varsa eklenir |
 | `incremental-hydration` | `provideClientHydration()`'a `withNoIncrementalHydration()` ekler | admin-panel `app.config.ts` (`withEventReplay()` ile) etkilenir |
-| `http-xhr-backend` | `HttpXhrBackend` kullanılıyorsa `withXhr` ekler | Kullanılmıyor (`withFetch`) → yok |
+| `http-xhr-backend` | v22'de `provideHttpClient()` varsayılanı fetch oldu; eski XHR davranışını korumak için `withXhr()` ekler | **Uygulamada görüldü:** course-management, site-management, speed-reading uygulamaları ve admin-panel/speed-reading spec'lerine `withXhr()` eklendi. admin-panel uygulamaları zaten `withFetch()` kullanıyor |
 | `model-output` | Çakışan çift output'ları düzeltir | Derleme hatası olursa ortaya çıkar |
 | `trust-proxy-headers` (CLI) | `AngularNodeAppEngine`'e `trustProxyHeaders` ekler | admin-panel `server.ts` zaten veriyor → yok |
 | `update-workspace-config` (CLI) | `angular.json` güncellemesi | Diff gözden geçirilir |
@@ -279,7 +279,17 @@ npm run build -- --project maxogren --configuration production
 
 **Geri alma:** Her proje ayrı commit; sorunlu proje `git revert` ile 21'e döner. Domutils istisnası yalnız tüm projeler 22'de iken silindiği için geri alma sırasında istisna commit'i de geri alınır.
 
-## 6. Kapsam dışı (ayrı işler)
+## 6. Uygulama notları (23.12.2026)
+
+- **Sonuçlar:** 1265 speed-reading testi, 2580 admin-panel Vitest testi (dört proje), 186 koçluk regresyon testi, 65 speed-reading sözleşme testi ve dört Playwright smoke testi (15 senaryo) geçti. Dört projenin hepsi derlendi. admin-panel SSR'de bilinen Host'lar 200, bilinmeyen Host 400 dönüyor.
+- **Denetim:** Dört projede `npm-audit.mjs` "0 accepted" ile geçiyor. domutils 4.1.2, beasties 0.5.5, vite 8.3.8; `undici`/`tar` ağaçta yok. Bu yüzden `overrides` tamamen kaldırıldı.
+- **Test düzeltmesi:** `student-study-plans.component.spec.ts`, gerçek `HttpClient` ile istek atan `CoachingResourcesService`'e bağlıydı. v22'nin varsayılan fetch backend'i jsdom'da hemen hata verdiği için test kırıldı; servis artık taklit ediliyor.
+- **Şablon:** speed-reading `exercise-player` şablonunda, zaten null/undefined korumalı iki ifadedeki `$safeNavigationMigration` geri alındı (davranış aynı, sözleşme testleri bu metni arıyor).
+- **Yerel ortam tuzakları:** Git Bash, `--base-href /staff/` değerini Windows yoluna çeviriyor; staff-portal'ı PowerShell'den veya `MSYS_NO_PATHCONV=1` ile derle. speed-reading'deki design-tokens sözleşme testi Windows'ta `python3` olmadığı için kırılıyor (Angular'la ilgisiz, Linux CI'da çalışır).
+- **Domutils istisnası:** Uygulama anında istisna `origin/main`'de yoktu, bu dalda silinecek bir şey olmadı. İstisna PR'ı önce birleşirse bu dal güncellenirken o satırlar silinmeli (Görev 6).
+- **picomatch:** Dört projede picomatch 4.0.7 hâlâ var, ama `npm audit` artık GHSA-fc5q-39xc-vjpf'yi raporlamıyor. picomatch istisnasının kaldırılması ayrıca değerlendirilmeli.
+
+## 7. Kapsam dışı (ayrı işler)
 
 - speed-reading'in Karma → Vitest geçişi (`migrate-karma-to-vitest`, isteğe bağlı migration).
 - Bileşenleri bilinçli olarak OnPush'a taşıma ve `Eager` satırlarını azaltma.
