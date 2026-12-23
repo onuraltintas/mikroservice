@@ -1,5 +1,5 @@
 import { HttpClient } from '@angular/common/http';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { LucideDynamicIcon } from '@lucide/angular';
@@ -13,6 +13,7 @@ interface DirectoryItem { id: string; name: string; city?: string | null; distri
 @Component({
   selector: 'app-join',
   imports: [FormsModule, LucideDynamicIcon, RouterLink, TrDatePipe],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="max-w-2xl mx-auto page">
       <div><h1>Sitenize katılın</h1><p class="muted mt-1">Yöneticinizin verdiği katılım kodunu yazın ya da sitenizi adıyla bulun. Yönetici onayladığında borçlarınızı ve duyuruları görürsünüz.</p></div>

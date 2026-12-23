@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { ApiService } from '../../core/api.service';
@@ -16,6 +16,7 @@ const CATEGORIES = ['Arıza', 'Temizlik', 'Güvenlik', 'Asansör', 'Bahçe', 'Ot
 @Component({
   selector: 'app-tickets',
   imports: [FormsModule, LucideDynamicIcon, PageHeaderComponent, EmptyStateComponent, ModalComponent, AgoPipe],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="page max-w-5xl">
       <app-page-header title="Talepler" [subtitle]="canManage() ? 'Sakinlerin arıza ve istekleri' : 'Arıza bildirin, isteklerinizi iletin'" icon="wrench" module="m-ticket">

@@ -1,5 +1,5 @@
 import { HttpClient } from '@angular/common/http';
-import { Component, OnInit, inject, input, signal } from '@angular/core';
+import { Component, OnInit, inject, input, signal, ChangeDetectionStrategy } from '@angular/core';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { PublicMeetingCall } from '../../core/models';
 import { kindText, meetingWhen } from '../meetings/meeting-format';
@@ -11,6 +11,7 @@ import { kindText, meetingWhen } from '../meetings/meeting-format';
 @Component({
   selector: 'app-meeting-call',
   imports: [LucideDynamicIcon],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     @if (state() === 'loading') {
       <div class="stack"><div class="skeleton h-8 w-2/3"></div><div class="skeleton h-32"></div></div>

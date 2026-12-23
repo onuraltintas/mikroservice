@@ -1,5 +1,5 @@
 import { HttpClient } from '@angular/common/http';
-import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, input, signal, ChangeDetectionStrategy } from '@angular/core';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { PayLink } from '../../core/models';
 import { errorText } from '../../core/session.service';
@@ -16,6 +16,7 @@ interface CardStatus { intentId: string; status: number; totalMinorUnits: number
 @Component({
   selector: 'app-pay-link',
   imports: [LucideDynamicIcon, MoneyPipe, TrDatePipe],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     @if (state() === 'loading') {
       <div class="stack"><div class="skeleton h-8 w-2/3"></div><div class="skeleton h-32"></div></div>

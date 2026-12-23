@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { LucideDynamicIcon } from '@lucide/angular';
@@ -18,6 +18,7 @@ import { fromLocalInput, kindText, meetingWhen, statusChip, statusText } from '.
 @Component({
   selector: 'app-meetings',
   imports: [FormsModule, RouterLink, LucideDynamicIcon, PageHeaderComponent, EmptyStateComponent, ModalComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="page">
       <app-page-header title="Genel kurul" subtitle="Toplantı çağrısı, teslim listesi, hazirun cetveli, oylama ve tutanak" icon="gavel" module="m-announce">

@@ -1,4 +1,4 @@
-import { Component, effect, inject } from '@angular/core';
+import { Component, effect, inject, ChangeDetectionStrategy } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { ContentService } from '../../core/content.service';
@@ -18,6 +18,7 @@ import { SessionService } from '../../core/session.service';
     @keyframes float { 50% { transform: translateY(-8px); } }
     .feature { display:flex; flex-direction:column; gap:.75rem; }
   `],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     @let hero = c()['home.hero'];
     @let feat = c()['home.features'];

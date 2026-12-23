@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, output, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { ApiService } from '../../core/api.service';
@@ -37,6 +37,7 @@ export function defaultPaymentAccount(accounts: Account[]): Account | undefined 
     details[open] .chev { transform: rotate(90deg); }
     .chev { transition: transform var(--d-fast) ease; }
   `],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <app-modal [open]="open()" [title]="result() ? 'Tahsilat kaydedildi' : 'Tahsilat'" [subtitle]="target()?.label ?? null" (closed)="close()">
       @if (result(); as r) {

@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { ApiService } from '../../core/api.service';
@@ -29,6 +29,7 @@ const CARRIERS = ['Yurtiçi', 'Aras', 'MNG', 'PTT', 'Trendyol Express', 'HepsiJe
 @Component({
   selector: 'app-visitors',
   imports: [FormsModule, LucideDynamicIcon, PageHeaderComponent, EmptyStateComponent, ModalComponent, TrDateTimePipe],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="page max-w-4xl">
       <app-page-header title="Ziyaretçiler" [subtitle]="gate() ? 'Bugün ve yarın beklenen misafirler' : 'Misafirleriniz için giriş daveti'" icon="user-plus" module="m-member">
@@ -99,6 +100,7 @@ export class VisitorsPage {
 @Component({
   selector: 'app-parcels',
   imports: [FormsModule, LucideDynamicIcon, PageHeaderComponent, EmptyStateComponent, ModalComponent, TrDateTimePipe],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="page max-w-4xl">
       <app-page-header title="Kargolar" [subtitle]="gate() ? 'Güvenlikte bekleyen kargolar' : 'Size gelen kargolar'" icon="package" module="m-notice">
@@ -153,6 +155,7 @@ export class ParcelsPage {
 @Component({
   selector: 'app-reservations',
   imports: [FormsModule, LucideDynamicIcon, PageHeaderComponent, EmptyStateComponent, ModalComponent, TrDateTimePipe],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="page max-w-4xl">
       <app-page-header title="Rezervasyonlar" subtitle="Ortak alanların önümüzdeki iki haftası" icon="calendar" module="m-structure">
@@ -221,6 +224,7 @@ export class ReservationsPage {
 @Component({
   selector: 'app-maintenance',
   imports: [FormsModule, LucideDynamicIcon, PageHeaderComponent, EmptyStateComponent, ModalComponent, TrDatePipe],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="page max-w-4xl">
       <app-page-header title="Bakım planı" subtitle="Asansör, jeneratör, hidrofor gibi düzenli bakımlar" icon="wrench" module="m-structure">

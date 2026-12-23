@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { ApiService } from '../../core/api.service';
@@ -17,6 +17,7 @@ const CATEGORIES = ['Elektrik', 'Su', 'Doğalgaz', 'Temizlik', 'Güvenlik', 'Asa
 @Component({
   selector: 'app-expenses',
   imports: [FormsModule, LucideDynamicIcon, PageHeaderComponent, EmptyStateComponent, ModalComponent, MoneyPipe, TrDatePipe],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="page">
       <app-page-header title="Giderler" subtitle="Faturalar, maaşlar ve bakım; belgesiz giderler denetim raporunda ayrıca listelenir" icon="banknote" module="m-announce">
@@ -153,7 +154,7 @@ const CATEGORIES = ['Elektrik', 'Su', 'Doğalgaz', 'Temizlik', 'Güvenlik', 'Asa
           <label class="btn btn-secondary self-start"><svg lucideIcon="upload"></svg>Fiş / fatura yükle (PDF ya da fotoğraf)
             <input type="file" accept="application/pdf,image/jpeg,image/png" class="sr-only" (change)="uploadDoc($event)" /></label>
           @if (docs().length) {
-            <label class="switch"><input type="checkbox" [checked]="docsOf()?.sharedWithResidents" (change)="share($any($event.target).checked)" />
+            <label class="switch"><input type="checkbox" [checked]="$safeNavigationMigration(docsOf()?.sharedWithResidents)" (change)="share($any($event.target).checked)" />
               <span>Sakinler görsün <span class="muted font-normal">(yakıt, elektrik, su gibi faturalar)</span></span></label>
           }
         }

@@ -1,4 +1,4 @@
-import { Component, input } from '@angular/core';
+import { Component, input, ChangeDetectionStrategy } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { LucideDynamicIcon } from '@lucide/angular';
 
@@ -12,6 +12,7 @@ import { LucideDynamicIcon } from '@lucide/angular';
     /* A narrow card gives its width to the amount: the icon goes. */
     @container (max-width: 330px) { .icon-tile { display: none; } }
   `],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     @if (link()) {
       <a [routerLink]="link()" class="card card-pad card-hover card-accent flex items-start gap-4 no-underline h-full" [class]="module()" style="text-decoration:none;color:inherit">

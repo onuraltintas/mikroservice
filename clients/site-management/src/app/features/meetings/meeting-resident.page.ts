@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { ApiService } from '../../core/api.service';
@@ -14,6 +14,7 @@ import { kindText, meetingWhen } from './meeting-format';
 @Component({
   selector: 'app-meeting-resident',
   imports: [LucideDynamicIcon, PageHeaderComponent, EmptyStateComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="page">
       @if (m(); as mt) {

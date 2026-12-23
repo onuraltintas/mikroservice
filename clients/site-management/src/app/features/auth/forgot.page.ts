@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { LucideDynamicIcon } from '@lucide/angular';
@@ -7,6 +7,7 @@ import { SessionService } from '../../core/session.service';
 @Component({
   selector: 'app-forgot',
   imports: [FormsModule, RouterLink, LucideDynamicIcon],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     @if (sent()) {
       <div class="text-center stack items-center">

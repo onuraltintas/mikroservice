@@ -1,4 +1,4 @@
-import { Component, inject, input, signal } from '@angular/core';
+import { Component, inject, input, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { LucideDynamicIcon } from '@lucide/angular';
@@ -8,6 +8,7 @@ import { ToastService } from '../../core/toast.service';
 @Component({
   selector: 'app-login',
   imports: [FormsModule, RouterLink, LucideDynamicIcon],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <h1>Tekrar hoş geldiniz</h1>
     <p class="muted mt-2">Site Takip hesabınızla giriş yapın.</p>

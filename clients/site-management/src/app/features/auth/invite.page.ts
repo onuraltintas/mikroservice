@@ -1,5 +1,5 @@
 import { HttpClient } from '@angular/common/http';
-import { Component, OnInit, inject, input, signal } from '@angular/core';
+import { Component, OnInit, inject, input, signal, ChangeDetectionStrategy } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { ROLE_LABEL } from '../../core/models';
@@ -12,6 +12,7 @@ interface Preview { isValid: boolean; error?: string | null; propertyName?: stri
 @Component({
   selector: 'app-invite',
   imports: [RouterLink, LucideDynamicIcon, TrDatePipe],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     @if (!preview()) {
       <div class="stack"><div class="skeleton h-8 w-2/3"></div><div class="skeleton h-24"></div></div>

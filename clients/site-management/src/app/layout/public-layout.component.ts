@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { CompanyService } from '../core/company.service';
@@ -16,6 +16,7 @@ import { BrandComponent } from './brand.component';
     .top-link:hover, .top-link.active { color:var(--c-brand); background:var(--c-brand-tint); text-decoration:none; }
     footer a { color: var(--c-text-2); }
   `],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     @let band = content.content().announcement;
     @if (band.enabled && band.text.trim()) {
