@@ -50,12 +50,20 @@ export class AppComponent implements AfterViewInit {
   @ViewChild('teacherMenuToggle') private teacherMenuToggle?: ElementRef<HTMLButtonElement>;
   closeTeacherMenu(): void { this.menuOpen.set(false); this.teacherMenuToggle?.nativeElement.focus(); }
   @HostListener('document:keydown.escape') closeTeacherMenuOnEscape(): void { if (this.menuOpen()) this.closeTeacherMenu(); }
-  async chooseProductFromMenu(product: StaffProduct): Promise<void> { this.closeTeacherMenu(); await this.switchProduct(product); }
+  async chooseProductFromMenu(product: StaffProduct): Promise<void> {
+    this.closeTeacherMenu();
+    if (product !== this.auth.activeProduct()) {
+      await this.switchProduct(product);
+      if (product !== this.auth.activeProduct()) return;
+      this.closeTopPanels();
+    }
+    this.closeLearning();
+  }
   readonly sections = inject(StaffSectionMenuService);
   /** User decision 23.12.2026: the welcome card is on the workspace's first section only; the others start with their content. */
   get showsWelcome(): boolean {
     const section = this.staffLocation?.place()?.section;
-    return !this.hasPhoneMenu || !section || section === (this.isTeacherWorkspaceSelected ? 'tracking' : 'overview');
+    return !this.learningOpen && (!this.hasPhoneMenu || !section || section === (this.isTeacherWorkspaceSelected ? 'tracking' : 'overview'));
   }
   async chooseSectionFromMenu(section: string): Promise<void> {
     if (this.menuOpen()) this.closeTeacherMenu();
@@ -109,23 +117,46 @@ export class AppComponent implements AfterViewInit {
   isSubmitting = false;
   accountSettingsVisible = false;
   notificationsVisible = false;
-  /** ADR-004 L2.3: maxöğren classes and assignments, for staff who may teach in maxöğren. */
-  learningVisible = false;
   /**
-   * maxöğren is offered only where its service answers: teachers hold the permission before the product is released in an
-   * environment, and a button that opens a failing panel helps no one. Asked once, the first time a permitted user is seen.
+   * User decision 24.12.2026: maxöğren is a product of its own beside Koçluk and Hızlı Okuma, shown only to staff with a
+   * valid maxöğren package. Until its sales open (or where the service is not released) nobody has one, so nobody sees it.
    */
-  private readonly learningAvailable = signal(false);
+  readonly learningAccess = signal<'asking' | 'yes' | 'no'>('asking');
   private learningAsked = false;
   private readonly http = inject(HttpClient, { optional: true });
-  canTeachLearning(): boolean {
-    if (!tokenCanTeachLearning(this.auth.getAccessToken?.() ?? '')) return false;
-    if (!this.learningAsked) {
-      this.learningAsked = true;
-      this.http?.get(`${environment.apiUrl}/learning/v1/teacher/classes`).subscribe({ next: () => this.learningAvailable.set(true), error: () => undefined });
-    }
-    return this.learningAvailable();
+  private readonly learningCheck = effect(() => {
+    if (!this.auth.isAuthenticated?.()) { this.learningAsked = false; return; }
+    if (!tokenCanTeachLearning(this.auth.getAccessToken?.() ?? '')) { this.refuseLearning(); return; }
+    if (this.learningAsked) return;
+    this.learningAsked = true;
+    this.http?.get<{ required: boolean; planName: string | null }>(`${environment.apiUrl}/learning/v1/teacher/seats`).subscribe({
+      next: seats => { if (seats.required && seats.planName) this.learningAccess.set('yes'); else this.refuseLearning(); },
+      error: () => this.refuseLearning() });
+  });
+  private refuseLearning(): void { this.learningAccess.set('no'); this.closeLearning(true); }
+
+  get learningOpen(): boolean { return this.staffLocation?.learning() ?? false; }
+
+  async openLearning(): Promise<void> {
+    this.closeTeacherMenu();
+    if (this.learningOpen || !await this.canLeaveCoachingWorkspace()) return;
+    this.closeTopPanels();
+    this.staffLocation?.goLearning();
   }
+
+  private closeLearning(replace = false): void {
+    if (!this.learningOpen) return;
+    if (this.auth.activeProduct?.() === 'coaching') this.rememberWorkspace(replace, true); else this.staffLocation?.goRoot();
+  }
+
+  private closeTopPanels(): void { this.notificationsVisible = false; this.accountSettingsVisible = false; }
+  /** Notifications and account settings lie above the section; they close when the user goes on to another one. */
+  private lastSection: string | null = null;
+  private readonly sectionChange = effect(() => {
+    const section = this.sections.menu()?.active() ?? null;
+    if (section && this.lastSection && section !== this.lastSection) this.closeTopPanels();
+    this.lastSection = section;
+  });
   async openCoachingAssignment(id: string): Promise<void> {
     if (this.isTeacherWorkspaceSelected && await this.coachingTeacherWorkspace?.openAssignmentFromNotification(id)) {
       this.notificationsVisible = false;
@@ -152,11 +183,11 @@ export class AppComponent implements AfterViewInit {
   });
 
   constructor() {
-    this.staffLocation?.pops.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(place => void this.followAddress(place));
+    this.staffLocation?.pops.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(place => void this.followHistory(place));
   }
 
   /** The teacher and institution workspaces both get the phone menu. */
-  get hasPhoneMenu(): boolean { return this.isTeacherWorkspaceSelected || this.isInstitutionWorkspaceSelected; }
+  get hasPhoneMenu(): boolean { return this.learningOpen || this.isTeacherWorkspaceSelected || this.isInstitutionWorkspaceSelected; }
 
   ngAfterViewInit(): void {
     // Roadmap O2: table cells carry their column name so rows can be shown as cards on the phone.
@@ -171,15 +202,29 @@ export class AppComponent implements AfterViewInit {
     this.destroyRef.onDestroy(() => observer.disconnect());
   }
 
-  private rememberWorkspace(replace = false): void {
+  private rememberWorkspace(replace = false, leaveLearning = false): void {
     const product = this.auth.activeProduct?.();
-    if (!this.staffLocation || !product) return;
+    if (!this.staffLocation || !product || this.staffLocation.learning() && !leaveLearning) return;
     const current = this.staffLocation.place();
     // Only the Coaching workspaces keep their place in the address; other products stay on the portal root.
     if (product !== 'coaching') { if (current) this.staffLocation.goRoot(); return; }
     const role = this.activeWorkspaceRole;
     if (current?.product === product && current.role === role) return;
     this.staffLocation.go({ product, role, section: null, id: null, week: null }, replace);
+  }
+
+  private async followHistory(place: StaffPlace | null): Promise<void> {
+    if (!this.staffLocation) return;
+    if (this.staffLocation.poppedLearning) {
+      if (this.learningOpen) return;
+      if (this.learningAccess() !== 'no' && await this.canLeaveCoachingWorkspace()) { this.closeTopPanels(); this.staffLocation.learning.set(true); return; }
+      // Unsaved work (or no package) keeps the user on the open section; its address comes back.
+      const menu = this.sections.menu();
+      if (menu) this.staffLocation.go({ product: 'coaching', role: menu.role, section: menu.active(), id: null, week: null }, true); else this.staffLocation.goRoot();
+      return;
+    }
+    this.staffLocation.learning.set(false);
+    await this.followAddress(place);
   }
 
   private async followAddress(place: StaffPlace | null): Promise<void> {
@@ -239,19 +284,19 @@ export class AppComponent implements AfterViewInit {
   }
 
   get isTeacherWorkspaceSelected(): boolean {
-    return this.auth.activeProduct() === 'coaching' && this.activeWorkspaceRole === 'teacher';
+    return !this.learningOpen && this.auth.activeProduct() === 'coaching' && this.activeWorkspaceRole === 'teacher';
   }
 
   get isInstitutionWorkspaceSelected(): boolean {
-    return this.auth.activeProduct() === 'coaching' && this.activeWorkspaceRole === 'institution';
+    return !this.learningOpen && this.auth.activeProduct() === 'coaching' && this.activeWorkspaceRole === 'institution';
   }
 
   get isSpeedReadingTeacherWorkspaceSelected(): boolean {
-    return this.auth.activeProduct() === 'speed-reading' && this.activeWorkspaceRole === 'teacher';
+    return !this.learningOpen && this.auth.activeProduct() === 'speed-reading' && this.activeWorkspaceRole === 'teacher';
   }
 
   get isSpeedReadingInstitutionWorkspaceSelected(): boolean {
-    return this.auth.activeProduct() === 'speed-reading' && this.activeWorkspaceRole === 'institution';
+    return !this.learningOpen && this.auth.activeProduct() === 'speed-reading' && this.activeWorkspaceRole === 'institution';
   }
 
   async selectWorkspaceRole(role: StaffWorkspaceRole): Promise<void> {
@@ -264,7 +309,7 @@ export class AppComponent implements AfterViewInit {
   }
 
   get currentProductLabel(): string {
-    return this.productLabel(this.auth.activeProduct());
+    return this.learningOpen ? 'maxöğren' : this.productLabel(this.auth.activeProduct());
   }
 
   productLabel(product: StaffProduct | null): string {
@@ -399,8 +444,8 @@ export class AppComponent implements AfterViewInit {
   async logout(): Promise<void> {
     if (!await this.canLeaveCoachingWorkspace()) return;
     await this.auth.logout();
-    this.accountSettingsVisible = false;
-    this.notificationsVisible = false;
+    this.learningAccess.set('asking');
+    this.closeTopPanels();
     this.email = '';
     this.password = '';
     this.rememberMe = false;

@@ -18,19 +18,31 @@
       <div class="sidebar-caption">Çalışma alanı</div>
       <nav class="product-list" aria-label="Yetkili ürünler">
         @for (access of auth.products(); track access.product) {
-          <button
-            class="product-choice"
-            [class.active]="auth.activeProduct() === access.product"
-            [attr.aria-current]="auth.activeProduct() !== access.product ? null : hasPhoneMenu && sections.menu() ? 'true' : 'page'"
-            type="button"
-            (click)="chooseProductFromMenu(access.product)">
-            <img class="product-logo" [src]="access.product === 'coaching' ? 'brand/maxkoc.svg' : access.product === 'speed-reading' ? 'brand/master-hizli-okuma.svg' : 'brand/eduivme.svg'" alt="" width="32" height="32">
-            <span class="product-copy">
-              <strong>{{ productLabel(access.product) }}</strong>
-              <small>{{ roleLabel(access.roles) }}</small>
-            </span>
-          </button>
-          @if (access.product === 'coaching' && hasPhoneMenu) { <staff-section-menu (chosen)="chooseSectionFromMenu($event)" /> }
+          @let active = !learningOpen && auth.activeProduct() === access.product;
+          @let withSections = active && access.product === 'coaching' && hasPhoneMenu;
+          <div class="product-block" [class.with-sections]="withSections && sections.menu()">
+            <button
+              class="product-choice"
+              [class.active]="active"
+              [attr.aria-current]="!active ? null : hasPhoneMenu && sections.menu() ? 'true' : 'page'"
+              type="button"
+              (click)="chooseProductFromMenu(access.product)">
+              <img class="product-logo" [src]="access.product === 'coaching' ? 'brand/maxkoc.svg' : access.product === 'speed-reading' ? 'brand/master-hizli-okuma.svg' : 'brand/eduivme.svg'" alt="" width="32" height="32">
+              <span class="product-copy">
+                <strong>{{ productLabel(access.product) }}</strong>
+                <small>{{ roleLabel(access.roles) }}</small>
+              </span>
+            </button>
+            @if (withSections) { <staff-section-menu (chosen)="chooseSectionFromMenu($event)" /> }
+          </div>
+        }
+        @if (learningAccess() === 'yes') {
+          <div class="product-block">
+            <button class="product-choice" type="button" data-testid="product-learning" [class.active]="learningOpen" [attr.aria-current]="learningOpen ? 'page' : null" (click)="openLearning()">
+              <img class="product-logo" src="brand/maxogren.svg" alt="" width="32" height="32">
+              <span class="product-copy"><strong>maxöğren</strong><small>{{ roleLabel(activeAccess?.roles ?? []) }}</small></span>
+            </button>
+          </div>
         }
       </nav>
 
@@ -53,16 +65,13 @@
         <div class="topbar-actions">
           <!-- Live test 22.11.2026: the light/dark switch is in every workspace (it was only in the Koçluk teacher one). -->
           <button class="teacher-theme-toggle" type="button" [attr.aria-label]="theme.isDarkMode() ? 'Açık temaya geç' : 'Koyu temaya geç'" [attr.title]="theme.isDarkMode() ? 'Açık temaya geç' : 'Koyu temaya geç'" (click)="theme.toggle()"><app-coaching-icon [name]="theme.isDarkMode() ? 'sun' : 'moon'" /></button>
-          @if (canTeachLearning()) {
-            <button class="account-button" type="button" data-testid="toggle-learning" [attr.aria-expanded]="learningVisible" (click)="learningVisible = !learningVisible">{{ learningVisible ? 'maxöğren ödevlerini gizle' : 'maxöğren ödevleri' }}</button>
-          }
           <button class="account-button" type="button" data-testid="toggle-notifications" [attr.aria-expanded]="notificationsVisible" (click)="notificationsVisible = !notificationsVisible">{{ notificationsVisible ? 'Bildirimleri gizle' : 'Bildirimler' }}</button>
           <button class="account-button" type="button" data-testid="toggle-account-settings" [attr.aria-expanded]="accountSettingsVisible" (click)="accountSettingsVisible = !accountSettingsVisible">{{ accountSettingsVisible ? 'Hesap ayarlarını gizle' : 'Hesap ayarları' }}</button>
           <button class="logout-button" type="button" (click)="logout()"><span aria-hidden="true">↪</span> Güvenli çıkış</button>
         </div>
       </header>
 
-      <div class="content-wrap" [class.coaching-content]="isTeacherWorkspaceSelected" [class.section-page]="!showsWelcome">
+      <div class="content-wrap" [class.coaching-content]="isTeacherWorkspaceSelected" [class.section-page]="!showsWelcome && !learningOpen">
         @if (showsWelcome) {
         <section class="welcome-block">
           <p class="eyebrow">{{ activeWorkspaceRole === 'institution' ? 'Kurum yönetimi' : 'Öğretmen çalışma alanı' }}</p>
@@ -72,9 +81,9 @@
             Diğer ürünler ayrı yetkiyle açılır. }
           </p>
         </section>
-        } @else { <h1 class="ds-visually-hidden">{{ currentProductLabel }}, {{ sections.activeLabel() ?? 'bölüm' }}</h1> }
+        } @else { <h1 class="ds-visually-hidden">{{ currentProductLabel }}{{ learningOpen ? '' : ', ' + (sections.activeLabel() ?? 'bölüm') }}</h1> }
 
-        @if (canSwitchWorkspaceRole) {
+        @if (canSwitchWorkspaceRole && !learningOpen) {
           <div class="workspace-role-switch" role="group" [attr.aria-label]="currentProductLabel + ' çalışma alanı rolü'">
             <span>Görünüm</span>
             <button type="button" [class.selected]="activeWorkspaceRole === 'teacher'" [attr.aria-pressed]="activeWorkspaceRole === 'teacher'" (click)="selectWorkspaceRole('teacher')">Öğretmen</button>
@@ -95,9 +104,6 @@
         @if (accountSettingsVisible && auth.activeProduct() !== 'course-management') {
           @defer (on immediate) { <staff-account-settings /> } @placeholder { <p role="status">Hesap ayarları hazırlanıyor…</p> }
         }
-        @if (learningVisible && canTeachLearning()) {
-          @defer (on immediate) { <staff-learning-panel /> } @placeholder { <p role="status">maxöğren ödevleri hazırlanıyor…</p> }
-        }
         @if (notificationsVisible) {
           @defer (on immediate) {
             <staff-notification-center [product]="auth.activeProduct() === 'speed-reading' ? 'speed-reading' : auth.activeProduct() === 'course-management' ? 'course-management' : 'coaching'"
@@ -105,8 +111,14 @@
           } @placeholder { <p role="status">Bildirimler hazırlanıyor…</p> }
         }
 
+        @if (learningOpen) {
+          @if (learningAccess() === 'yes') {
+            @defer (on immediate) { <staff-learning-panel /> } @placeholder { <p role="status">maxöğren hazırlanıyor…</p> }
+          } @else { <p role="status">maxöğren hazırlanıyor…</p> }
+        }
+
         @defer (when auth.activeProduct() === 'course-management' && activeWorkspaceRole) {
-          @if (auth.activeProduct() === 'course-management' && activeWorkspaceRole; as courseRole) {
+          @if (!learningOpen && auth.activeProduct() === 'course-management' && activeWorkspaceRole; as courseRole) {
             <!-- maxkampüs (19.11.2026): Kurs Yönetimi has its own address; this panel stays for the move. -->
             <p class="migration-note moved-note" role="status">Kurs Yönetimi artık <strong>maxkampüs</strong> adıyla
               <a href="https://maxkampus.com/panel">maxkampus.com</a> adresinde. Aynı e-posta ve şifreyle giriş yapabilirsiniz.</p>

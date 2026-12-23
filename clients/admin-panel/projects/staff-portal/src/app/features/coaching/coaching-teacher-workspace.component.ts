@@ -94,17 +94,17 @@ export class CoachingTeacherWorkspaceComponent {
   // Roadmap O2: the teacher starts on the tracking centre; sections are grouped and kept in the address.
   readonly activeSection = signal<CoachingTeacherSection>('tracking');
   readonly sectionGroups: StaffSectionGroup[] = [
-    { label: 'Günlük takip', items: [
+    { label: 'Günlük takip', icon: 'calendar', items: [
       { value: 'tracking', label: 'Takip merkezi', testId: 'tracking-tab' },
       { value: 'study', label: 'Çalışma takibi', testId: 'study-tab' },
       { value: 'messages', label: 'Mesajlar', testId: 'messages-tab' },
       { value: 'assignments', label: 'Ödevler', testId: 'assignments-tab' },
       { value: 'sessions', label: 'Seanslar', testId: 'sessions-tab' }] },
-    { label: 'Öğrenciler', items: [
+    { label: 'Öğrenciler', icon: 'user', items: [
       { value: 'students', label: 'Öğrenciler ve raporlar', testId: 'students-tab' },
       { value: 'goals', label: 'Hedefler', testId: 'goals-tab' },
       { value: 'exams', label: 'Sınavlar', testId: 'exams-tab' }] },
-    { label: 'Hesabım', items: [
+    { label: 'Hesabım', icon: 'wallet', items: [
       { value: 'profile', label: 'Koçluk profilim ve davetlerim', testId: 'teacher-profile-tab' },
       { value: 'finance', label: 'Tahsilat hareketleri', testId: 'teacher-finance-tab' },
       { value: 'expenses', label: 'Giderler ve net kazanç', testId: 'teacher-expenses-tab' },

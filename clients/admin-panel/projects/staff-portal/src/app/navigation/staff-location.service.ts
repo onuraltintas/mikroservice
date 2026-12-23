@@ -54,32 +54,47 @@ export function formatStaffPath(place: StaffPlace): string {
   return '/' + parts.map(encodeURIComponent).join('/');
 }
 
+/** maxöğren is its own product without a staff role of its own, so it is a page of the portal and not a StaffProduct. */
+export const LEARNING_PATH = '/maxogren';
+
 @Injectable()
 export class StaffLocationService {
   private readonly location = inject(Location);
   private readonly popped = new Subject<StaffPlace | null>();
   /** Where the portal is now. */
   readonly place = signal<StaffPlace | null>(parseStaffPath(this.location.path()));
+  /** The maxöğren page is open. */
+  readonly learning = signal(this.atLearning());
+  /** The last back or forward step led to the maxöğren page; the portal opens it once nothing unsaved is left behind. */
+  poppedLearning = false;
   /** Back and forward buttons. */
   readonly pops = this.popped.asObservable();
 
   constructor() {
     this.location.subscribe(event => {
-      const place = parseStaffPath(event.url ?? this.location.path());
+      const path = event.url ?? this.location.path(), place = parseStaffPath(path);
+      this.poppedLearning = this.atLearning(path);
       this.place.set(place);
       this.popped.next(place);
     });
   }
 
+  private atLearning(path = this.location.path()): boolean { return path.split(/[?#]/)[0] === LEARNING_PATH; }
+
+  goLearning(): void {
+    this.place.set(null); this.learning.set(true);
+    if (!this.atLearning()) this.location.go(LEARNING_PATH);
+  }
+
   /** Back to the portal root without adding a history entry. */
   goRoot(): void {
-    this.place.set(null);
+    this.place.set(null); this.learning.set(false);
     if (this.location.path().split(/[?#]/)[0] !== '') this.location.replaceState('/');
   }
 
   go(place: StaffPlace, replace = false): void {
     const url = formatStaffPath(place);
-    this.place.set(parseStaffPath(url));
+    this.place.set(parseStaffPath(url)); this.learning.set(false);
     if (this.location.path().split(/[?#]/)[0] === url) return;
     if (replace) this.location.replaceState(url); else this.location.go(url);
   }

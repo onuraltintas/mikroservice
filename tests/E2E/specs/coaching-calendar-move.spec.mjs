@@ -1,9 +1,10 @@
+import {openStaffSectionByName} from '../support/staff-menu.mjs';
 import {test,expect} from '@playwright/test';
 import {studentShell} from '../support/coaching-student-shell.mjs';
 // On phones the tables stack: each cell's accessible name starts with its column label, so match the value at the end.
 const cell=(scope,value)=>scope.getByRole('cell',{name:new RegExp('(^|\\s)'+value.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'$')});
 // The teacher sections are links in the side menu; on phones the menu button opens it.
-async function openSection(page,name){if(test.info().project.name==='mobile')await page.getByRole('button',{name:'Personel menüsünü aç',exact:true}).click();await page.getByRole('navigation',{name:'Öğretmen bölümleri',exact:true}).getByRole('link',{name,exact:true}).click();}
+async function openSection(page,name){if(test.info().project.name==='mobile')await page.getByRole('button',{name:'Personel menüsünü aç',exact:true}).click();await openStaffSectionByName(page,name);}
 const token=role=>{const e=x=>Buffer.from(JSON.stringify(x)).toString('base64url');return`${e({alg:'HS256'})}.${e({sub:role==='Teacher'?'teacher':'student',role,platform_product:'coaching',exp:Math.floor(Date.now()/1000)+3600})}.fixture`;};
 // T1 doubled the plan calendar scale: one minute is two pixels.
 const pixelsPerMinute=2;

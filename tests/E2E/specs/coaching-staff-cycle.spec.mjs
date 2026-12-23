@@ -1,3 +1,4 @@
+import { openStaffSection } from '../support/staff-menu.mjs';
 import { test, expect } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { planningToken, planningStudent, planningTeacher, planningManager, planningInstitution } from '../support/coaching-planning-session.mjs';
@@ -33,7 +34,7 @@ test('session conflicts preserve teacher and admin forms and allow an adjacent m
     } });
     expect(adminConflict.status(), await adminConflict.text()).toBe(409); expect((await adminConflict.json()).code).toBe('Session.Conflict');
     const page = await context.newPage(); await staffSession(page, planningTeacher, 'Teacher');
-    await page.getByTestId('sessions-tab').click(); await page.getByTestId('create-session').click();
+    await openStaffSection(page, 'sessions-tab'); await page.getByTestId('create-session').click();
     const form = page.locator('staff-coaching-teacher-session-form');
     await form.getByLabel('Başlangıç', { exact: true }).fill('2030-04-04T13:00');
     await form.getByLabel('Ders / konu', { exact: true }).fill(title);
@@ -131,7 +132,7 @@ test('teacher publishes a weekly plan, student completes work, teacher and insti
   const institutionContext = await browser.newContext();
   const institutionPage = await institutionContext.newPage();
   await staffSession(institutionPage, planningManager, 'InstitutionAdmin');
-  await institutionPage.getByTestId('institution-students-tab').click();
+  await openStaffSection(institutionPage, 'institution-students-tab');
   await institutionPage.getByTestId(`student-report-${planningStudent}`).click();
   await institutionPage.getByRole('button', { name: 'Haftalık plan ve çalışma raporu', exact: true }).click();
   const institutionEditor = institutionPage.locator('app-student-study-plans');
@@ -162,7 +163,7 @@ test('teacher publishes a weekly plan, student completes work, teacher and insti
 test('teacher score targets survive title editing and stay read-only for student and institution', async ({ browser, request }) => {
   const context = await browser.newContext(); const page = await context.newPage();
   await staffSession(page, planningTeacher, 'Teacher');
-  await page.getByTestId('goals-tab').click();
+  await openStaffSection(page, 'goals-tab');
   const goals = page.locator('staff-coaching-teacher-goals');
   const title = `Puan hedefi ${randomUUID()}`;
   await goals.getByRole('combobox', { name: /^Öğrenci/ }).selectOption(planningStudent);
@@ -219,7 +220,7 @@ test('real staff endpoints reject foreign students, student role and institution
 test('institution reads real comparison and warnings then opens the scoped student report', async ({ browser, request }) => {
   const context = await browser.newContext(); const page = await context.newPage();
   await staffSession(page, planningManager, 'InstitutionAdmin');
-  await page.getByTestId('institution-analytics-tab').click();
+  await openStaffSection(page, 'institution-analytics-tab');
   const analytics = page.locator('staff-coaching-institution-analytics');
   await expect(page.getByRole('heading', { name: 'Kurum öğretmenleri', exact: true })).toHaveCount(0);
   await analytics.getByLabel('Başlangıç tarihi').fill('2026-10-01');
@@ -273,7 +274,7 @@ test('institution edits and removes members through scoped Identity contracts wi
     teachers = teachers.filter(teacher => teacher.userId !== replacementTeacher);
     await route.fulfill({ status: 204 });
   });
-  await page.getByTestId('institution-students-tab').click();
+  await openStaffSection(page, 'institution-students-tab');
   await page.getByTestId(`edit-student-${planningStudent}`).click();
   const editor = page.locator('.member-editor');
   await editor.getByLabel('Öğrencinin sınıfı', { exact: true }).fill('9');
@@ -294,11 +295,11 @@ test('institution edits and removes members through scoped Identity contracts wi
   page.once('dialog', dialog => dialog.accept());
   await page.getByTestId(`remove-student-${planningStudent}`).click();
   await expect(row).toHaveCount(0); expect(removalCount).toBe(1);
-  await page.getByTestId('institution-teachers-tab').click();
+  await openStaffSection(page, 'institution-teachers-tab');
   page.once('dialog', dialog => dialog.accept());
   await page.getByTestId(`remove-teacher-${replacementTeacher}`).click();
   await expect(page.getByTestId(`remove-teacher-${replacementTeacher}`)).toHaveCount(0);
-  await page.getByTestId('institution-students-tab').click();
+  await openStaffSection(page, 'institution-students-tab');
   await expect(page.getByTestId('institution-student-invite-teacher').locator(`option[value="${replacementTeacher}"]`)).toHaveCount(0);
   await context.close();
 });
@@ -320,7 +321,7 @@ test('institution assigns and suspends a real subscription seat and student acce
   const context = await browser.newContext(); const page = await context.newPage();
   try {
     await staffSession(page, planningManager, 'InstitutionAdmin');
-    await page.getByTestId('institution-subscription-tab').click();
+    await openStaffSection(page, 'institution-subscription-tab');
     const panel = page.locator('staff-coaching-institution-subscription');
     await expect(panel.getByText('E2E kurum kontenjanı', { exact: true })).toBeVisible();
     await panel.getByTestId(`institution-seat-${planningStudent}`).click();

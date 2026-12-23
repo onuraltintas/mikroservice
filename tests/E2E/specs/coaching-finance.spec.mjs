@@ -1,3 +1,4 @@
+import { openStaffSection } from '../support/staff-menu.mjs';
 import { test, expect } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { planningToken, planningStudent, planningTeacher, planningManager, planningInstitution, planningIndependentTeacher, planningIndependentStudent, planningFinanceReminderStudent } from '../support/coaching-planning-session.mjs';
@@ -39,7 +40,7 @@ test('institution fee installments, safe retry, learner/admin read, scoped cash 
   let feeId;
   try {
     const page = await context.newPage(); await login(page, planningManager, 'InstitutionAdmin', true);
-    await page.getByTestId('institution-students-tab').click(); await page.getByTestId(`student-report-${planningStudent}`).click();
+    await openStaffSection(page, 'institution-students-tab'); await page.getByTestId(`student-report-${planningStudent}`).click();
     await page.getByRole('button', { name: 'Ücret ve tahsilat', exact: true }).click();
     const panel = page.locator('app-coaching-finance'); await panel.getByRole('button', { name: 'Ücret ve taksit oluştur' }).click();
     const title = `Ücret denemesi ${randomUUID()} ${'uzun başlık '.repeat(10)}`;
@@ -90,7 +91,7 @@ test('institution fee installments, safe retry, learner/admin read, scoped cash 
     await payment.getByRole('button', { name: 'Tahsilatı düzelt' }).click(); await entry.getByLabel('Gerekçe').fill('Yanlış tahsilat kaydı'); await entry.getByRole('checkbox').check();
     await entry.getByRole('button', { name: 'Kaydet', exact: true }).click(); await expect(entry).toHaveCount(0); await expect(panel.locator('.receipt')).toHaveCount(2);
     await expect(panel.locator(`[data-payment-id="${paymentId}"]`)).toBeVisible(); await expect(panel.locator('.history')).toContainText('-₺250');
-    await page.getByTestId('institution-finance-tab').click(); await expect(page.locator('app-coaching-finance').locator(`[data-open-receivable="${feeId}"]`)).toBeVisible();
+    await openStaffSection(page, 'institution-finance-tab'); await expect(page.locator('app-coaching-finance').locator(`[data-open-receivable="${feeId}"]`)).toBeVisible();
     for (const visible of [page, learnerPage, notificationPage]) expect(await visible.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: '../../artifacts/coaching-completion-20261013/finance-institution-mobile.png', fullPage: true });
   } finally { if (feeId) await cancelOwn(request, manager, planningStudent, feeId); await Promise.all([context.close(), learnerContext.close(), adminContext.close()]); }

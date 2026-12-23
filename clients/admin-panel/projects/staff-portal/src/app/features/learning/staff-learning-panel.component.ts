@@ -41,9 +41,9 @@ export function learningProblem(error: unknown, fallback = 'İşlem tamamlanamad
       <div class="lp-card" data-testid="ai-setting">
         <h3>Yapay zekâ: öğrenci metni ayarı</h3>
         <p><strong>{{ a.name }}:</strong> {{ a.studentTextToCloud ? 'Gizlenerek bulut' : 'Yalnız kendi sunucumuz' }}</p>
-        <p class="lp-muted">{{ a.studentTextToCloud
-          ? 'Öğrencilerinizin yazdığı metinler, ad ve iletişim bilgileri gizlenerek yurt dışındaki yapay zekâ sağlayıcılarına gönderilebilir.'
-          : 'Öğrencilerinizin yazdığı metinler yalnız Türkiye\'deki kendi sunucumuzda çalışan modelle işlenir.' }}
+        <p class="lp-muted">
+          @if (a.studentTextToCloud) { Öğrencilerinizin yazdığı metinler, ad ve iletişim bilgileri gizlenerek yurt dışındaki yapay zekâ sağlayıcılarına gönderilebilir. }
+          @else { Öğrencilerinizin yazdığı metinler yalnız Türkiye'deki kendi sunucumuzda çalışan modelle işlenir. }
           Bu ayarı yalnız platform yöneticisi değiştirir; değişiklik için bizimle iletişime geçin.</p>
       </div>
     }
