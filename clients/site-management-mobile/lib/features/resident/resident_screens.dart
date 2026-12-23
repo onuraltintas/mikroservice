@@ -25,6 +25,7 @@ class ResidentHome extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final api = ref.read(apiProvider);
     return Loader<List<dynamic>>(
+      refreshOnReturn: true,
       load: () => Future.wait([api.get(api.p('/me/charges')), api.get(api.p('/announcements')),
         api.get(api.p('/shared-invoices')).catchError((_) => <dynamic>[])]),
       builder: (context, data, reload) {
