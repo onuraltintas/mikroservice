@@ -22,7 +22,7 @@ for (const site of sites) {
       if (/add_header (?!Content-Type)/.test(block)) assert.ok(block.includes(include), `a location with its own headers includes the snippet:\n${block.slice(0, 80)}`);
     }
     const snippet = read(site.snippet);
-    assert.match(snippet, /add_header Content-Security-Policy "default-src 'self';[^"]*script-src 'self' 'unsafe-hashes' 'sha256-MhtPZXr7\+LpJUY5qtMutB\+qWfQtMaPccfe7QXtCcEYc='/);
+    assert.match(snippet, /add_header Content-Security-Policy "default-src 'self';[^"]*script-src 'self' 'unsafe-hashes' 'sha256-LMY6wYoFV9I4wWzxaq1N\/dTpl4iurQktw706UCHK3vM='/);
     assert.match(snippet, /https:\/\/www\.google\.com\/recaptcha\//, 'reCAPTCHA can load');
     assert.match(read(site.dockerfile), new RegExp(`COPY ${site.snippet.replace(/^clients\//, '').replace(/[.]/g, '\\.')} /etc/nginx/snippets/security-headers\\.conf`));
   });
