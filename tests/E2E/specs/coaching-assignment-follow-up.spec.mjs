@@ -1,8 +1,9 @@
+import {openStaffSectionByName} from '../support/staff-menu.mjs';
 import {test,expect} from '@playwright/test';
 // On phones the tables stack: each cell's accessible name starts with its column label, so match the value at the end.
 const cell=(scope,value)=>scope.getByRole('cell',{name:new RegExp('(^|\\s)'+value.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'$')});
 // The teacher sections are links in the side menu; on phones the menu button opens it.
-async function openSection(page,name){if(test.info().project.name==='mobile')await page.getByRole('button',{name:'Personel menüsünü aç',exact:true}).click();await page.getByRole('navigation',{name:'Öğretmen bölümleri',exact:true}).getByRole('link',{name,exact:true}).click();}
+async function openSection(page,name){if(test.info().project.name==='mobile')await page.getByRole('button',{name:'Personel menüsünü aç',exact:true}).click();await openStaffSectionByName(page,name);}
 const token=()=>{const e=x=>Buffer.from(JSON.stringify(x)).toString('base64url');return `${e({alg:'HS256'})}.${e({sub:'teacher',role:'Teacher',platform_product:'coaching',exp:Math.floor(Date.now()/1000)+3600})}.fixture`;};
 test('teacher follows all waiting submissions, opens an assignment, and returns to follow-up',async({page,context})=>{
  const queries=[],writes=[];const item={assignmentId:'a',studentId:'s',studentName:'Ayşe Test',title:'Matematik tekrar',subject:'Matematik',dueDate:'2027-01-04T12:00:00Z',status:'Assigned',isOverdue:true,overdueMinutes:1440};

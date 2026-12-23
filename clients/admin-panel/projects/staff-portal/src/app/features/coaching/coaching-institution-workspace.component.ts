@@ -229,17 +229,17 @@ export class CoachingInstitutionWorkspaceComponent implements OnInit {
   readonly activeSection = signal<InstitutionSection>('overview');
   // Roadmap O2: grouped sections, a phone menu and the section kept in the address.
   readonly sectionGroups: StaffSectionGroup[] = [
-    { label: 'Kurum', items: [
+    { label: 'Kurum', icon: 'home', items: [
       { value: 'overview', label: 'Genel bakış', testId: 'institution-overview-tab' },
       { value: 'analytics', label: 'Analiz ve uyarılar', testId: 'institution-analytics-tab' },
       { value: 'exams', label: 'Denemeler', testId: 'institution-exams-tab' }] },
-    { label: 'Kişiler', items: [
+    { label: 'Kişiler', icon: 'user', items: [
       { value: 'students', label: 'Öğrenciler', testId: 'institution-students-tab' },
       { value: 'teachers', label: 'Öğretmenler', testId: 'institution-teachers-tab' },
       { value: 'parent-messages', label: 'Veli mesajları', testId: 'institution-parent-messages-tab' },
       { value: 'announcements', label: 'Duyurular', testId: 'institution-announcements-tab' },
       { value: 'messages', label: 'Yazışmalar', testId: 'institution-messages-tab' }] },
-    { label: 'Ödeme', items: [
+    { label: 'Ödeme', icon: 'wallet', items: [
       { value: 'subscription', label: 'Abonelik ve kontenjan', testId: 'institution-subscription-tab' },
       { value: 'finance', label: 'Tahsilat hareketleri', testId: 'institution-finance-tab' },
       { value: 'expenses', label: 'Giderler ve net kazanç', testId: 'institution-expenses-tab' }] }

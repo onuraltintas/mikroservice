@@ -63,7 +63,7 @@ maxöğren yayımlanmış içeriği okur. Bu yüzden içerik servisinin (docs/CO
 5. Doğrulama:
    - Yönetim panelinde "Konu paketleri" ekranında bir konunun paketi yayımlanır.
    - Bir deneme öğrencisi `https://<alan adı>/giris` adresinden girer ve konuyu açar, testi çözer.
-   - Öğretmen portalında "maxöğren ödevleri" açılır. Sınıf, koltuk ve ödev denenir.
+   - Öğretmen portalının sol menüsünde "maxöğren" görünür (yalnız geçerli maxöğren paketi olan öğretmen ve kurumda) ve açılır. Sınıf, koltuk ve ödev denenir.
    - Veli panelinde "maxöğren" sekmesi görünür.
    - Hesap silme zinciri Identity'de "Learning" yanıtını bekler.
 

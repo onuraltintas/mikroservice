@@ -87,10 +87,12 @@ describe('maxöğren panel refresh', () => {
     const klass = (count: number) => [{ id: 'c1', name: '8-A', code: 'ABCD2345', memberCount: count, createdAt: '2026-12-01T00:00:00Z', archivedAt: null }];
     http.expectOne(`${base}/classes`).flush(klass(0));
     http.expectOne(`${base}/seats`).flush({ required: false, owner: null, planName: null, endsAt: null, capacity: 0, used: 0, waiting: 0, students: [] });
-    http.expectOne(`${base}/ai-setting`).flush({ enabled: false, institutions: [] });
+    http.expectOne(`${base}/ai-setting`).flush({ enabled: true, institutions: [{ institutionId: 'i1', name: 'Örnek Kurum', studentTextToCloud: false }] });
     http.expectOne(`${base}/classes/c1/members`).flush([]);
     http.expectOne(r => r.url === `${base}/assignments`).flush({ items: [], total: 0, page: 1, pageSize: 20 });
     fixture.detectChanges();
+    const page = (fixture.nativeElement as HTMLElement).textContent!;
+    expect(page).toContain("yalnız Türkiye'deki kendi sunucumuzda"); expect(page).not.toContain('{{'); expect(page).not.toContain('yurt dışındaki');
 
     document.dispatchEvent(new Event('visibilitychange'));
     http.expectOne(`${base}/classes`).flush(klass(1));

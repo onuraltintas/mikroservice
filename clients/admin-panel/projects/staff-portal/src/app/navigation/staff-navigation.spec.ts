@@ -1,6 +1,8 @@
 import { Location } from '@angular/common';
 import { provideLocationMocks, SpyLocation } from '@angular/common/testing';
 import { ChangeDetectorRef, DestroyRef, EnvironmentInjector, createEnvironmentInjector, signal } from '@angular/core';
+import { provideHttpClient, withXhr } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
 import { ToasterService } from '../../../../../src/app/core/services/toaster.service';
@@ -96,8 +98,8 @@ describe('section menu in the side menu', () => {
     const owner = createEnvironmentInjector([], TestBed.inject(EnvironmentInjector));
     const select = vi.fn(async (value: string) => active.set(value));
     service.register({ role: 'institution', label: 'Kurum bölümleri', active, select, ready, groups: [
-      { label: 'Kişiler', items: [{ value: 'students', label: 'Öğrenciler', testId: 'students-tab' }, { value: 'teachers', label: 'Öğretmenler' }] },
-      { label: 'Ödeme', items: [{ value: 'finance', label: 'Tahsilat hareketleri' }] }] }, owner.get(DestroyRef));
+      { label: 'Kişiler', icon: 'user', items: [{ value: 'students', label: 'Öğrenciler', testId: 'students-tab' }, { value: 'teachers', label: 'Öğretmenler' }] },
+      { label: 'Ödeme', icon: 'wallet', items: [{ value: 'finance', label: 'Tahsilat hareketleri' }] }] }, owner.get(DestroyRef));
     const fixture = TestBed.createComponent(StaffSectionMenuComponent); fixture.detectChanges();
     const picked: string[] = []; fixture.componentInstance.chosen.subscribe(value => picked.push(value));
     return { service, active, owner, fixture, picked, page: fixture.nativeElement as HTMLElement };
@@ -106,13 +108,27 @@ describe('section menu in the side menu', () => {
   it('shows labelled groups of links with their own address and marks the open section', () => {
     const { page, fixture, active, service } = setup();
     expect(page.querySelector('nav')?.getAttribute('aria-label')).toBe('Kurum bölümleri');
-    expect([...page.querySelectorAll('ul')].map(list => page.querySelector('#' + list.getAttribute('aria-labelledby'))?.textContent)).toEqual(['Kişiler', 'Ödeme']);
+    expect([...page.querySelectorAll('ul')].map(list => list.getAttribute('aria-label'))).toEqual(['Kişiler', 'Ödeme']);
     const links = [...page.querySelectorAll('a')];
     expect(links.map(link => link.getAttribute('href'))).toEqual(['/coaching/institution/students', '/coaching/institution/teachers', '/coaching/institution/finance']);
     expect(page.querySelector('[data-testid=students-tab]')).toBe(links[0]);
     active.set('finance'); fixture.detectChanges();
     expect(links.map(link => link.getAttribute('aria-current'))).toEqual([null, null, 'page']);
     expect(service.activeLabel()).toBe('Tahsilat hareketleri');
+  });
+
+  it('opens one group at a time, starting with the open section, and names it while its group is closed', () => {
+    const { page, fixture, active } = setup();
+    const toggles = [...page.querySelectorAll<HTMLButtonElement>('button')], panels = toggles.map(button => page.querySelector('#' + button.getAttribute('aria-controls'))!);
+    const state = () => [toggles.map(button => button.getAttribute('aria-expanded')), panels.map(panel => panel.hasAttribute('inert'))];
+    expect(state()).toEqual([['true', 'false'], [false, true]]);
+    toggles[1].click(); fixture.detectChanges();
+    expect(state()).toEqual([['false', 'true'], [true, false]]);
+    expect(toggles[0].textContent).toContain('Öğrenciler');
+    toggles[1].click(); fixture.detectChanges();
+    expect(state()).toEqual([['false', 'false'], [true, true]]);
+    active.set('finance'); fixture.detectChanges();
+    expect(state()).toEqual([['false', 'true'], [true, false]]);
   });
 
   it('asks for the section on a plain click and leaves a new tab to the browser', () => {
@@ -179,6 +195,79 @@ describe('O2 portal shell', () => {
     workspace.financePanel = { canLeavePage: async () => false };
     await component.chooseSectionFromMenu('exams');
     expect(workspace.activeSection()).toBe('goals');
+  });
+});
+
+describe('maxöğren page of the portal', () => {
+  const token = (permission: string[]) => `x.${btoa(JSON.stringify({ permission }))}.x`;
+  const owned = { required: true, planName: 'maxöğren Kurum' };
+  function app(path: string, answer: object | null, permission = ['Permissions.Learning.Teach']) {
+    TestBed.resetTestingModule();
+    const products: StaffProductAccess[] = [{ product: 'coaching', roles: ['InstitutionAdmin'] }, { product: 'speed-reading', roles: ['Teacher'] }];
+    const activeProduct = signal(products[0].product);
+    TestBed.configureTestingModule({ providers: [provideHttpClient(withXhr()), provideHttpClientTesting(), provideLocationMocks(), StaffLocationService,
+      { provide: StaffAuthService, useValue: { products: signal(products), activeProduct, isAuthenticated: () => true, getAccessToken: () => token(permission),
+        switchProduct: async (product: StaffProductAccess['product']) => activeProduct.set(product) } },
+      { provide: ChangeDetectorRef, useValue: { markForCheck: vi.fn() } }] });
+    const location = TestBed.inject(Location) as SpyLocation; location.replaceState(path);
+    const component = TestBed.runInInjectionContext(() => new AppComponent()), http = TestBed.inject(HttpTestingController);
+    TestBed.tick();
+    const asked = http.match('/api/learning/v1/teacher/seats');
+    if (answer) asked[0].flush(answer); else asked[0]?.flush(null, { status: 404, statusText: 'Not Found' });
+    TestBed.tick();
+    return { component, location, asked };
+  }
+
+  it('is offered only to staff with a valid maxöğren package', () => {
+    expect(app('/', owned).component.learningAccess()).toBe('yes');
+    expect(app('/', { required: true, planName: null }).component.learningAccess()).toBe('no');
+    expect(app('/', { required: false, planName: null }).component.learningAccess()).toBe('no');
+    expect(app('/', null).component.learningAccess()).toBe('no');
+    const other = app('/', null, ['Permissions.Coaching.View']);
+    expect(other.component.learningAccess()).toBe('no'); expect(other.asked).toHaveLength(0);
+  });
+
+  it('opens at its own address, replaces the workspace and gives it back', async () => {
+    const { component, location } = app('/coaching/institution/students', owned);
+    component.notificationsVisible = true;
+    await component.openLearning();
+    expect(location.path()).toBe('/maxogren'); expect(component.learningOpen).toBe(true); expect(component.notificationsVisible).toBe(false);
+    expect(component.isInstitutionWorkspaceSelected).toBe(false); expect(component.hasPhoneMenu).toBe(true); expect(component.showsWelcome).toBe(false);
+    TestBed.tick(); expect(location.path()).toBe('/maxogren');
+    await component.chooseProductFromMenu('coaching');
+    expect(location.path()).toBe('/coaching/institution'); expect(component.isInstitutionWorkspaceSelected).toBe(true);
+    await component.openLearning(); await component.chooseProductFromMenu('speed-reading');
+    expect(component.learningOpen).toBe(false); expect(component.isSpeedReadingTeacherWorkspaceSelected).toBe(true); expect(location.path()).not.toBe('/maxogren');
+  });
+
+  it('stays open after a refresh, and leads to the workspace without a package', () => {
+    const kept = app('/maxogren', owned); expect(kept.component.learningOpen).toBe(true); expect(kept.location.path()).toBe('/maxogren');
+    const refused = app('/maxogren', { required: true, planName: null });
+    expect(refused.component.learningOpen).toBe(false); expect(refused.location.path()).toBe('/coaching/institution');
+  });
+
+  it('follows the back and forward buttons and never drops unsaved work', async () => {
+    const { component, location } = app('/coaching/institution/students', owned);
+    await component.openLearning();
+    location.simulateUrlPop('/coaching/institution/students'); await vi.waitFor(() => expect(component.learningOpen).toBe(false));
+    location.simulateUrlPop('/maxogren'); await vi.waitFor(() => expect(component.learningOpen).toBe(true));
+    location.simulateUrlPop('/coaching/institution/students'); await vi.waitFor(() => expect(component.learningOpen).toBe(false));
+    component.coachingInstitutionWorkspace = { canLeavePage: async () => false, openMessageFromNotification: async () => false };
+    await component.openLearning(); expect(component.learningOpen).toBe(false);
+    const owner = createEnvironmentInjector([], TestBed.inject(EnvironmentInjector));
+    TestBed.inject(StaffSectionMenuService).register({ role: 'institution', label: '', groups: [], active: () => 'students', select: async () => undefined }, owner.get(DestroyRef));
+    location.simulateUrlPop('/maxogren'); await vi.waitFor(() => expect(location.path()).toBe('/coaching/institution/students'));
+    expect(component.learningOpen).toBe(false);
+  });
+
+  it('closes notifications and account settings when the section changes', () => {
+    const { component } = app('/coaching/institution', owned), active = signal('overview');
+    const owner = createEnvironmentInjector([], TestBed.inject(EnvironmentInjector));
+    TestBed.inject(StaffSectionMenuService).register({ role: 'institution', label: '', groups: [], active, select: async () => undefined }, owner.get(DestroyRef));
+    TestBed.tick(); component.notificationsVisible = component.accountSettingsVisible = true;
+    TestBed.tick(); expect(component.notificationsVisible).toBe(true);
+    active.set('students'); TestBed.tick();
+    expect([component.notificationsVisible, component.accountSettingsVisible]).toEqual([false, false]);
   });
 });
 
