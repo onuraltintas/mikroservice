@@ -55,9 +55,10 @@ maxöğren yayımlanmış içeriği okur. Bu yüzden içerik servisinin (docs/CO
 3. `learning-rehearsal.sh <commit>` çalıştırılır. Sonuç `PASS` olmalıdır.
 4. Aynı overlay listesiyle şu komutlar çalıştırılır:
    ```bash
-   RELEASE_TAG=<commit> docker compose --env-file .env -p eduivme-production <overlay listesi> run --rm learning-migrations
-   RELEASE_TAG=<commit> docker compose --env-file .env -p eduivme-production <overlay listesi> up -d learning-service maxogren
-   RELEASE_TAG=<commit> docker compose --env-file .env -p eduivme-production <overlay listesi> up -d identity-service api-gateway production-edge
+   LEARNING_SERVICE_TAG=<commit> docker compose --env-file .env -p eduivme-production <overlay listesi> run --rm learning-migrations
+   LEARNING_SERVICE_TAG=<commit> MAXOGREN_TAG=<commit> docker compose --env-file .env -p eduivme-production <overlay listesi> up -d learning-service maxogren
+   IDENTITY_SERVICE_TAG=<commit> API_GATEWAY_TAG=<commit> docker compose --env-file .env -p eduivme-production <overlay listesi> up -d identity-service api-gateway production-edge
+   # Sonra .env'deki aynı *_TAG değişkenlerini <commit> yapın; yoksa yeniden oluşturulan konteyner eski imaja döner (docs/CI_CD_AND_PRODUCTION_MONITORING.md, "Servis başına sürüm etiketi").
    ```
 5. Doğrulama:
    - Yönetim panelinde "Konu paketleri" ekranında bir konunun paketi yayımlanır.

@@ -6,7 +6,7 @@
 # Only /api/payments/callbacks/* is public (through the gateway); products call the rest with the internal service key.
 services:
   payment-migrations:
-    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/payment-service:${RELEASE_TAG:?RELEASE_TAG must be set for production}
+    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/payment-service:${PAYMENT_SERVICE_TAG:-${RELEASE_TAG:?RELEASE_TAG must be set for production}}
     build:
       context: .
       dockerfile: services/payment-service/Dockerfile
@@ -22,7 +22,7 @@ services:
       - edu-network
 
   payment-service:
-    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/payment-service:${RELEASE_TAG:?RELEASE_TAG must be set for production}
+    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/payment-service:${PAYMENT_SERVICE_TAG:-${RELEASE_TAG:?RELEASE_TAG must be set for production}}
     build:
       context: .
       dockerfile: services/payment-service/Dockerfile

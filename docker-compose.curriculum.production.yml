@@ -6,7 +6,7 @@
 # their backup schema are gone, so a new environment starts from this service's own data (docs/CURRICULUM_CUTOVER_RUNBOOK.md).
 services:
   curriculum-migrations:
-    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/curriculum-service:${RELEASE_TAG:?RELEASE_TAG must be set for production}
+    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/curriculum-service:${CURRICULUM_SERVICE_TAG:-${RELEASE_TAG:?RELEASE_TAG must be set for production}}
     build:
       context: .
       dockerfile: services/curriculum-service/Dockerfile
@@ -22,7 +22,7 @@ services:
       - edu-network
 
   curriculum-service:
-    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/curriculum-service:${RELEASE_TAG:?RELEASE_TAG must be set for production}
+    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/curriculum-service:${CURRICULUM_SERVICE_TAG:-${RELEASE_TAG:?RELEASE_TAG must be set for production}}
     build:
       context: .
       dockerfile: services/curriculum-service/Dockerfile

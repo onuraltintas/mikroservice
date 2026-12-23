@@ -25,7 +25,7 @@ services:
       TextMessaging__MaxAgeHours: ${TEXT_MESSAGING_MAX_AGE_HOURS:-24}
 
   site-management-migrations:
-    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/site-management-service:${RELEASE_TAG:?RELEASE_TAG must be set for production}
+    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/site-management-service:${SITE_MANAGEMENT_SERVICE_TAG:-${RELEASE_TAG:?RELEASE_TAG must be set for production}}
     build:
       context: .
       dockerfile: services/site-management-service/Dockerfile
@@ -41,7 +41,7 @@ services:
       - edu-network
 
   site-management-service:
-    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/site-management-service:${RELEASE_TAG:?RELEASE_TAG must be set for production}
+    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/site-management-service:${SITE_MANAGEMENT_SERVICE_TAG:-${RELEASE_TAG:?RELEASE_TAG must be set for production}}
     build:
       context: .
       dockerfile: services/site-management-service/Dockerfile
@@ -111,7 +111,7 @@ services:
 
   # The onalsitetakip.com web app (public pages, sign-in and /panel). Caddy sends /api to the gateway.
   site-management-web:
-    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/site-management-web:${RELEASE_TAG:?RELEASE_TAG must be set for production}
+    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/site-management-web:${SITE_MANAGEMENT_WEB_TAG:-${RELEASE_TAG:?RELEASE_TAG must be set for production}}
     build:
       context: ./clients
       dockerfile: site-management/Dockerfile

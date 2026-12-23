@@ -46,7 +46,7 @@ services:
   # can read them; when it cannot, the deployment stops here and the current services keep
   # serving. Fix on the host with e.g. `chgrp 1654 <file> && chmod 0640 <file>`.
   runtime-secrets-preflight:
-    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/identity-service:${RELEASE_TAG:?RELEASE_TAG must be set for production}
+    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/identity-service:${IDENTITY_SERVICE_TAG:-${RELEASE_TAG:?RELEASE_TAG must be set for production}}
     user: "1654:1654"
     entrypoint:
       - bash
@@ -63,7 +63,7 @@ services:
     restart: "no"
 
   identity-service:
-    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/identity-service:${RELEASE_TAG:?RELEASE_TAG must be set for production}
+    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/identity-service:${IDENTITY_SERVICE_TAG:-${RELEASE_TAG:?RELEASE_TAG must be set for production}}
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       AuthRecaptcha__Enabled: ${AUTH_RECAPTCHA_ENABLED:?AUTH_RECAPTCHA_ENABLED must be explicitly set to true or false}
@@ -108,7 +108,7 @@ services:
     restart: unless-stopped
 
   identity-migrations:
-    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/identity-service:${RELEASE_TAG:?RELEASE_TAG must be set for production}
+    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/identity-service:${IDENTITY_SERVICE_TAG:-${RELEASE_TAG:?RELEASE_TAG must be set for production}}
     build:
       context: .
       dockerfile: services/identity-service/Dockerfile
@@ -124,7 +124,7 @@ services:
       - edu-network
 
   coaching-service:
-    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/coaching-service:${RELEASE_TAG:?RELEASE_TAG must be set for production}
+    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/coaching-service:${COACHING_SERVICE_TAG:-${RELEASE_TAG:?RELEASE_TAG must be set for production}}
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       COACHING_NEWSLETTER_RECAPTCHA_ENABLED: ${COACHING_NEWSLETTER_RECAPTCHA_ENABLED:-false}
@@ -162,7 +162,7 @@ services:
   # Apply the Coaching schema once before web replicas start. The command
   # exits after EF migrations and never starts RabbitMQ consumers or HTTP.
   coaching-migrations:
-    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/coaching-service:${RELEASE_TAG:?RELEASE_TAG must be set for production}
+    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/coaching-service:${COACHING_SERVICE_TAG:-${RELEASE_TAG:?RELEASE_TAG must be set for production}}
     build:
       context: .
       dockerfile: services/coaching-service/Dockerfile
@@ -183,7 +183,7 @@ services:
 
   speed-reading-service:
     profiles: !reset []
-    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/speed-reading-service:${RELEASE_TAG:?RELEASE_TAG must be set for production}
+    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/speed-reading-service:${SPEED_READING_SERVICE_TAG:-${RELEASE_TAG:?RELEASE_TAG must be set for production}}
     # Replace the base service environment completely. The web runtime must
     # never receive the legacy source connection after the owned cutover.
     environment: !override
@@ -243,7 +243,7 @@ services:
 
   speed-reading-migrations:
     profiles: !reset []
-    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/speed-reading-service:${RELEASE_TAG:?RELEASE_TAG must be set for production}
+    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/speed-reading-service:${SPEED_READING_SERVICE_TAG:-${RELEASE_TAG:?RELEASE_TAG must be set for production}}
     build:
       context: .
       dockerfile: services/speed-reading-service/Dockerfile
@@ -260,7 +260,7 @@ services:
 
   speed-reading-frontend:
     profiles: !reset []
-    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/speed-reading-frontend:${RELEASE_TAG:?RELEASE_TAG must be set for production}
+    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/speed-reading-frontend:${SPEED_READING_FRONTEND_TAG:-${RELEASE_TAG:?RELEASE_TAG must be set for production}}
     build:
       context: ./clients
       dockerfile: speed-reading/Dockerfile
@@ -276,7 +276,7 @@ services:
       - edu-network
 
   notification-service:
-    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/notification-service:${RELEASE_TAG:?RELEASE_TAG must be set for production}
+    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/notification-service:${NOTIFICATION_SERVICE_TAG:-${RELEASE_TAG:?RELEASE_TAG must be set for production}}
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       # Notification links (alan adı planı 18.11.2026): Coaching students use PUBLIC_APP_BASE_URL (maxkoc.com),
@@ -319,7 +319,7 @@ services:
     restart: unless-stopped
 
   notification-migrations:
-    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/notification-service:${RELEASE_TAG:?RELEASE_TAG must be set for production}
+    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/notification-service:${NOTIFICATION_SERVICE_TAG:-${RELEASE_TAG:?RELEASE_TAG must be set for production}}
     build:
       context: .
       dockerfile: services/notification-service/Dockerfile
@@ -336,12 +336,12 @@ services:
 
   # eduivme.com content; the database lives on the same PostgreSQL server (POSTGRES_DB_SITE, default eduivme_site).
   site-migrations:
-    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/site-service:${RELEASE_TAG:?RELEASE_TAG must be set for production}
+    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/site-service:${SITE_SERVICE_TAG:-${RELEASE_TAG:?RELEASE_TAG must be set for production}}
     environment:
       ASPNETCORE_ENVIRONMENT: Production
 
   site-service:
-    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/site-service:${RELEASE_TAG:?RELEASE_TAG must be set for production}
+    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/site-service:${SITE_SERVICE_TAG:-${RELEASE_TAG:?RELEASE_TAG must be set for production}}
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       OTEL_SERVICE_NAME: EduPlatform.Site
@@ -353,7 +353,7 @@ services:
     restart: unless-stopped
 
   api-gateway:
-    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/api-gateway:${RELEASE_TAG:?RELEASE_TAG must be set for production}
+    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/api-gateway:${API_GATEWAY_TAG:-${RELEASE_TAG:?RELEASE_TAG must be set for production}}
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       DataProtection__CertificatePath: /run/secrets/eduplatform-dataprotection.pfx
@@ -371,7 +371,7 @@ services:
   # The Angular SSR application remains private; the dedicated LiteSpeed
   # overlay publishes it through production-edge on loopback only.
   admin-panel:
-    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/admin-panel:${RELEASE_TAG:?RELEASE_TAG must be set for production}
+    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/admin-panel:${ADMIN_PANEL_TAG:-${RELEASE_TAG:?RELEASE_TAG must be set for production}}
     build:
       context: ./clients
       dockerfile: admin-panel/Dockerfile
@@ -398,7 +398,7 @@ services:
   # maxkampus.com (19.11.2026): maxkampüs' site, accounts and institution panel in one SPA image; Caddy serves it on
   # maxkampus.com and sends /api to the gateway.
   maxkampus:
-    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/maxkampus:${RELEASE_TAG:?RELEASE_TAG must be set for production}
+    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/maxkampus:${MAXKAMPUS_TAG:-${RELEASE_TAG:?RELEASE_TAG must be set for production}}
     build:
       context: ./clients
       dockerfile: admin-panel/Dockerfile.maxkampus
@@ -419,7 +419,7 @@ services:
   # Staff portal is a separate SPA image. Caddy publishes it only below
   # /staff on ogretmen.eduivme.com and kurum.eduivme.com (alan adı planı 18.11.2026).
   staff-portal:
-    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/staff-portal:${RELEASE_TAG:?RELEASE_TAG must be set for production}
+    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/staff-portal:${STAFF_PORTAL_TAG:-${RELEASE_TAG:?RELEASE_TAG must be set for production}}
     build:
       context: ./clients
       dockerfile: admin-panel/Dockerfile.staff-portal

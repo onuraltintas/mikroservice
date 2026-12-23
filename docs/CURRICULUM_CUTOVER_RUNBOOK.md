@@ -63,7 +63,8 @@ servisi ve aktarımlar **Koçluk'tan önce**, eski Koçluk çalışırken yapıl
    `curriculum-service` imajını ve `docker-compose.curriculum.production.yml` overlay'ini her zaman ekler.
 4. **Yalnız müfredat servisi** (eski Koçluk çalışmaya devam eder):
    ```sh
-   RELEASE_TAG=<etiket> docker compose --env-file .env -p eduivme-production <overlay'ler> up -d curriculum-migrations curriculum-service
+   CURRICULUM_SERVICE_TAG=<etiket> docker compose --env-file .env -p eduivme-production <overlay'ler> up -d curriculum-migrations curriculum-service
+   # Sonra .env'deki aynı *_TAG değişkenlerini <etiket> yapın; yoksa yeniden oluşturulan konteyner eski imaja döner (docs/CI_CD_AND_PRODUCTION_MONITORING.md, "Servis başına sürüm etiketi").
    ```
    `curriculum-migrations` başarıyla biter; `curriculum-service` sağlıklı (`/health/ready` 200) olur. Şema `curriculum`,
    sınavlar ve sınav biçimleri tohum olarak gelir.

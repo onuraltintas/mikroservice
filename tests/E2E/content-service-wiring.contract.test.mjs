@@ -107,7 +107,7 @@ test('the production overlay is ready for the single release: own database, medi
   assert.match(overlay, /\$\{CONTENT_MEDIA_PATH:\?[^}]*\}:\/data/);
   assert.match(overlay, /Content__Sandbox__Host: \$\{CONTENT_SANDBOX_HOST:\?/);
   assert.match(overlay, /Content__Sandbox__SigningKey: \$\{CONTENT_SANDBOX_KEY:\?/);
-  assert.match(overlay, /content-worker:[\s\S]*?\/content-worker:\$\{RELEASE_TAG/);
+  assert.match(overlay, /content-worker:[\s\S]*?\/content-worker:\$\{CONTENT_WORKER_TAG:-\$\{RELEASE_TAG/);
   assert.doesNotMatch(overlay, /ports:/, 'Nothing is published on the host; the gateway reaches the service on the network.');
 });
 

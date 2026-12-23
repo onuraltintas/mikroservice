@@ -271,3 +271,31 @@ Her release'te:
 - Rabbit backlog, Redis memory ve DB connection pool normal olmalı.
 - Eşik aşılırsa yeni rollout durdurulmalı veya önceki immutable image SHA'sına
   dönülmelidir.
+
+## Servis başına sürüm etiketi (23.12.2026)
+
+Production'da servisler farklı commit'lerden gelen imajlarla çalışır; tek bir `RELEASE_TAG` bu durumu
+anlatamaz. Bu yüzden her imajın `.env`'de kendi etiket değişkeni vardır: imaj adı büyük harfe çevrilir,
+tireler alt çizgi olur ve sonuna `_TAG` eklenir (`identity-service` → `IDENTITY_SERVICE_TAG`,
+`site-management-web` → `SITE_MANAGEMENT_WEB_TAG`). Değişken boşsa `RELEASE_TAG` kullanılır.
+
+- `.env`'deki değer, o imajın **canlıda çalışan** sürümüdür. Bir konteyner yeniden oluşturulursa
+  (elle `up`, ayar değişikliği) aynı imajla geri gelir; eski ya da yayınlanmamış bir sürüme atlamaz.
+- Bir servisi ve migrator'ünü aynı imaj çalıştırır, bu yüzden ikisi aynı etiketi paylaşır.
+- Sunucu yeniden başladığında etiketler kullanılmaz: systemd yalnızca var olan konteynerleri başlatır
+  (`stop` / `up --no-recreate`).
+
+Bir servisi yayınlamak:
+
+```bash
+cd /opt/eduivme
+infrastructure/scripts/pull-release-images.sh <commit> maxkampus staff-portal   # yalnız bu imajlar
+# yedek: /root/backups/release-<commit>/ (.env ve çalışan imaj listesi)
+sed -i 's/^MAXKAMPUS_TAG=.*/MAXKAMPUS_TAG=<commit>/' .env
+docker compose --env-file .env -p eduivme-production <tüm overlay'ler> up -d --no-deps --no-build --pull never maxkampus
+```
+
+`pull-release-images.sh` çektiği her imajın değişkenini komut satırında `<commit>`'e eşitler; `.env`'de
+kalan eski bir etiket çekilecek sürümü değiştirmez. Servis adı verilmezse yığının bütün imajlarını çeker.
+Geri almak için `.env`'deki değişkeni önceki sürüme yazıp aynı `up -d --no-deps` komutunu çalıştırın.
+`--remove-orphans` kullanmayın: başka overlay'lerden başlatılan servisleri siler.

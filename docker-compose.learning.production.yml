@@ -5,7 +5,7 @@
 # docker-compose.content.production.yml: maxöğren reads the published content and the curriculum.
 services:
   learning-migrations:
-    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/learning-service:${RELEASE_TAG:?RELEASE_TAG must be set for production}
+    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/learning-service:${LEARNING_SERVICE_TAG:-${RELEASE_TAG:?RELEASE_TAG must be set for production}}
     build:
       context: .
       dockerfile: services/learning-service/Dockerfile
@@ -21,7 +21,7 @@ services:
       - edu-network
 
   learning-service:
-    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/learning-service:${RELEASE_TAG:?RELEASE_TAG must be set for production}
+    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/learning-service:${LEARNING_SERVICE_TAG:-${RELEASE_TAG:?RELEASE_TAG must be set for production}}
     build:
       context: .
       dockerfile: services/learning-service/Dockerfile
@@ -72,7 +72,7 @@ services:
   # The student app (unprivileged nginx on 8080). Its host (MAXOGREN_HOST, default maxogren.com) reaches it through the
   # production edge (Caddyfile.production.litespeed); /api goes to the gateway on the same host.
   maxogren:
-    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/maxogren:${RELEASE_TAG:?RELEASE_TAG must be set for production}
+    image: ${PRODUCTION_IMAGE_REPOSITORY:?PRODUCTION_IMAGE_REPOSITORY must be set for production}/maxogren:${MAXOGREN_TAG:-${RELEASE_TAG:?RELEASE_TAG must be set for production}}
     build:
       context: ./clients
       dockerfile: admin-panel/Dockerfile.maxogren

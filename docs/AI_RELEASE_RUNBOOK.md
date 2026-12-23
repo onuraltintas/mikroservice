@@ -31,8 +31,9 @@ dönüştürme ve seslendirme kapalı kalır. GPU sunucusu sonradan eklenir (`do
    overlay listesine `-f docker-compose.ai.production.yml` ekler).
 3. Aynı overlay listesiyle:
    ```bash
-   RELEASE_TAG=<commit> docker compose --env-file .env -p eduivme-production <overlay listesi> run --rm ai-migrations
-   RELEASE_TAG=<commit> docker compose --env-file .env -p eduivme-production <overlay listesi> up -d ai-service
+   AI_SERVICE_TAG=<commit> docker compose --env-file .env -p eduivme-production <overlay listesi> run --rm ai-migrations
+   AI_SERVICE_TAG=<commit> docker compose --env-file .env -p eduivme-production <overlay listesi> up -d ai-service
+   # Sonra .env'deki aynı *_TAG değişkenlerini <commit> yapın; yoksa yeniden oluşturulan konteyner eski imaja döner (docs/CI_CD_AND_PRODUCTION_MONITORING.md, "Servis başına sürüm etiketi").
    ```
    `ai-migrations` şemayı kurar (dört migration: `InitialAi`, `JobsEvalsSettings`, `PromptVariants`, `Conversations`) ve ilk kullanım
    alanlarını ekler (`content.question-draft`, `ai.verify.blind-solve`, `ai.verify.grounding`, `ai.moderation`, `learning.tutor`). İkinci çalıştırma hiçbir
