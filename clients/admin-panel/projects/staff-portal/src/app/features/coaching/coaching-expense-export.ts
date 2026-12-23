@@ -1,6 +1,6 @@
-import { CoachingExpense, CoachingExpenseCategory, CoachingNetIncome } from '../../core/services/coaching-expense.service';
-import { Rows } from '../../shared/spreadsheet';
-import { monthName } from './coaching-finance-export';
+import { CoachingExpense, CoachingExpenseCategory, CoachingNetIncome } from './coaching-expense.service';
+import { Rows } from '../../../../../../src/app/shared/spreadsheet';
+import { monthName } from '../../../../../../src/app/features/coaching-portal/coaching-finance-export';
 
 export const EXPENSE_CATEGORIES: readonly { value: CoachingExpenseCategory; label: string }[] = [
   { value: 'Rent', label: 'Kira' }, { value: 'Bills', label: 'Faturalar' }, { value: 'Materials', label: 'Kaynak ve kırtasiye' },

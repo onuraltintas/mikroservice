@@ -19,7 +19,7 @@ import { CoachingInstitutionSubscriptionComponent } from './coaching-institution
 import { CoachingInstitutionTeacherReportComponent } from './coaching-institution-teacher-report.component';
 import { StaffPendingInvitationsComponent } from '../staff-pending-invitations.component';
 import { CoachingFinanceComponent } from '../../../../../../src/app/features/coaching-portal/pages/coaching-finance.component';
-import { CoachingExpensesComponent } from '../../../../../../src/app/features/coaching-portal/pages/coaching-expenses.component';
+import { CoachingExpensesComponent } from './coaching-expenses.component';
 
 import { CoachingLabelPipe } from '../../../../../../src/app/features/coaching-portal/coaching-labels';
 import { StaffLocationService, StaffPlace } from '../../navigation/staff-location.service';

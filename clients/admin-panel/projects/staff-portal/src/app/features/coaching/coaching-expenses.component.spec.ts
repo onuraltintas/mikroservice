@@ -1,9 +1,9 @@
 import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Subject, of, throwError } from 'rxjs';
-import { ToasterService } from '../../../core/services/toaster.service';
-import { CoachingExpense, CoachingExpenseService } from '../../../core/services/coaching-expense.service';
-import { expenseRows, netRows } from '../coaching-expense-export';
+import { ToasterService } from '../../../../../../src/app/core/services/toaster.service';
+import { CoachingExpense, CoachingExpenseService } from './coaching-expense.service';
+import { expenseRows, netRows } from './coaching-expense-export';
 import { CoachingExpensesComponent } from './coaching-expenses.component';
 
 const rent: CoachingExpense = { id: 'rent', version: 3, category: 'Rent', description: 'Ofis', amount: 1000, spentOn: '2026-12-01', sequence: 1, seriesCount: 3, isCancelled: false, cancellationReason: null, cancelledAt: null, createdAt: '' };

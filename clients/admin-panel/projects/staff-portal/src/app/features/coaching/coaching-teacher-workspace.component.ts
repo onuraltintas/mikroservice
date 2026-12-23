@@ -9,7 +9,7 @@ import { CoachingTeacherStudentsComponent } from './coaching-teacher-students.co
 import { CoachingTeacherExamsComponent } from './coaching-teacher-exams.component';
 import { CoachingTeacherSubscriptionComponent } from './coaching-teacher-subscription.component';
 import { CoachingFinanceComponent } from '../../../../../../src/app/features/coaching-portal/pages/coaching-finance.component';
-import { CoachingExpensesComponent } from '../../../../../../src/app/features/coaching-portal/pages/coaching-expenses.component';
+import { CoachingExpensesComponent } from './coaching-expenses.component';
 import { CoachingProfileComponent } from '../../../../../../shared/coaching-profile.component';
 import { CoachingMessagesComponent } from '../../../../../../shared/coaching-messages.component';
 import { environment } from '../../../environments/environment';

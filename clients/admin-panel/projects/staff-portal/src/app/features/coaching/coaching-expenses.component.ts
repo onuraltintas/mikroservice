@@ -3,19 +3,19 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Subscription, finalize } from 'rxjs';
-import { CoachingExpense, CoachingExpenseCategory, CoachingExpenseInput, CoachingExpenseList, CoachingExpenseService, CoachingNetIncome } from '../../../core/services/coaching-expense.service';
-import { saveXlsx } from '../../../shared/spreadsheet';
-import { trMoney } from '../../../../../../shared/utils/tr-number';
-import { EXPENSE_CATEGORIES, expenseCategoryName, expenseRows, netRows } from '../coaching-expense-export';
-import { coachingFeedback, coachingToaster } from '../coaching-feedback';
-import { monthName } from '../coaching-finance-export';
-import { collectCoachingReportPages } from '../coaching-history-export';
+import { CoachingExpense, CoachingExpenseCategory, CoachingExpenseInput, CoachingExpenseList, CoachingExpenseService, CoachingNetIncome } from './coaching-expense.service';
+import { saveXlsx } from '../../../../../../src/app/shared/spreadsheet';
+import { trMoney } from '../../../../../../../shared/utils/tr-number';
+import { EXPENSE_CATEGORIES, expenseCategoryName, expenseRows, netRows } from './coaching-expense-export';
+import { coachingFeedback, coachingToaster } from '../../../../../../src/app/features/coaching-portal/coaching-feedback';
+import { monthName } from '../../../../../../src/app/features/coaching-portal/coaching-finance-export';
+import { collectCoachingReportPages } from '../../../../../../src/app/features/coaching-portal/coaching-history-export';
 
 /** Expenses and net income of the signed-in teacher or of the manager's institution. */
 @Component({
   selector: 'app-coaching-expenses', standalone: true, imports: [CommonModule, FormsModule],
   templateUrl: './coaching-expenses.component.html', changeDetection: ChangeDetectionStrategy.Eager,
-  styleUrls: ['./coaching-finance.component.scss', './coaching-expenses.component.scss']
+  styleUrls: ['../../../../../../src/app/features/coaching-portal/pages/coaching-finance.component.scss', './coaching-expenses.component.scss']
 })
 export class CoachingExpensesComponent implements OnInit, OnDestroy {
   private readonly api = inject(CoachingExpenseService);
