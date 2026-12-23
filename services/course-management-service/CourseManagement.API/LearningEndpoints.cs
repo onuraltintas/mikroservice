@@ -1695,6 +1695,60 @@ public static class LearningEndpoints
             }
         });
 
+        // The whole class in one request (mobile app, 24.12.2026): all of it is saved, or none of it.
+        api.MapPut("/workspaces/{workspaceId:guid}/lessons/{lessonId:guid}/attendance",
+            async (Guid workspaceId, Guid lessonId, UpdateLessonAttendancesRequest request,
+                ClaimsPrincipal user, CourseManagementDbContext db, CancellationToken ct) =>
+        {
+            var userId = UserId(user);
+            if (!request.IsValid()) return Results.BadRequest(new { code = "Attendance.InvalidInput" });
+            var items = request.Items!;
+
+            try
+            {
+                await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+                var lesson = await db.LessonSessions.SingleOrDefaultAsync(item => item.Id == lessonId && item.WorkspaceId == workspaceId, ct);
+                if (lesson is null) return Results.NotFound();
+                if (!await IsOwner(db, workspaceId, userId, ct)
+                    && (lesson.TeacherUserId != userId || !await IsActiveTeacher(db, workspaceId, userId, ct)))
+                    return Results.NotFound();
+                if (lesson.Status != LessonSessionStatus.Scheduled)
+                    return Results.Conflict(new { code = "Attendance.LessonClosed" });
+                var now = DateTimeOffset.UtcNow;
+                if (lesson.StartsAt > now) return Results.Conflict(new { code = "Attendance.LessonNotStarted" });
+                var participants = await db.LessonParticipants.Where(participant => participant.WorkspaceId == workspaceId
+                    && participant.LessonSessionId == lessonId && participant.IsActive).Select(participant => participant.StudentId).ToListAsync(ct);
+                if (items.Any(item => !participants.Contains(item.StudentId)))
+                    return Results.Conflict(new { code = "Attendance.ParticipantsChanged" });
+
+                var records = await db.AttendanceRecords.Where(item => item.WorkspaceId == workspaceId && item.LessonSessionId == lessonId)
+                    .ToDictionaryAsync(item => item.StudentId, ct);
+                foreach (var item in items)
+                {
+                    var status = (LessonAttendanceStatus)item.Status;
+                    if (!records.TryGetValue(item.StudentId, out var record))
+                    {
+                        record = AttendanceRecord.Create(Guid.NewGuid(), workspaceId, lessonId, item.StudentId, status, userId, now);
+                        db.AttendanceRecords.Add(record);
+                        AddAudit(db, workspaceId, userId, record.Id, "Attendance.Marked");
+                    }
+                    else if (record.Status != status)
+                    {
+                        record.UpdateStatus(status, userId, now);
+                        AddAudit(db, workspaceId, userId, record.Id, "Attendance.Updated");
+                    }
+                }
+
+                await db.SaveChangesAsync(ct);
+                await transaction.CommitAsync(ct);
+                return Results.NoContent();
+            }
+            catch (Exception exception) when (IsSerializationFailure(exception))
+            {
+                return Results.Conflict(new { code = "Attendance.ConcurrentUpdate" });
+            }
+        });
+
         api.MapPost("/workspaces/{workspaceId:guid}/lessons/{lessonId:guid}/complete",
             async (Guid workspaceId, Guid lessonId, ClaimsPrincipal user, CourseManagementDbContext db, CancellationToken ct) =>
         {
@@ -2285,6 +2339,13 @@ public sealed record CreateTeacherTimeOffRequest(Guid Id, Guid TeacherUserId, Da
 public sealed record CreateTeacherAvailabilityWindowRequest(Guid Id, Guid TeacherUserId, int Weekday,
     string StartTime, string EndTime, string? TimeZoneId = null);
 public sealed record UpdateLessonAttendanceRequest(int Status);
+public sealed record LessonAttendanceItem(Guid StudentId, int Status);
+public sealed record UpdateLessonAttendancesRequest(LessonAttendanceItem[]? Items)
+{
+    public bool IsValid() => Items is { Length: > 0 and <= 500 }
+        && Items.All(item => item is not null && item.StudentId != Guid.Empty && Enum.IsDefined((LessonAttendanceStatus)item.Status))
+        && Items.Select(item => item.StudentId).Distinct().Count() == Items.Length;
+}
 public sealed record LessonStudentView(Guid StudentId, string DisplayName, string? AttendanceStatus, bool IsActive);
 public sealed record StudentLessonCancellationResponse(Guid LessonId, bool EligibleForCredit, Guid? CreditId, string? CreditStatus);
 public sealed record StudentAttendanceView(Guid Id, Guid LessonId, string WorkspaceName, string CourseName,
