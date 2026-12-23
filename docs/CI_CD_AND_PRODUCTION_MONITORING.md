@@ -299,3 +299,26 @@ docker compose --env-file .env -p eduivme-production <tüm overlay'ler> up -d --
 kalan eski bir etiket çekilecek sürümü değiştirmez. Servis adı verilmezse yığının bütün imajlarını çeker.
 Geri almak için `.env`'deki değişkeni önceki sürüme yazıp aynı `up -d --no-deps` komutunu çalıştırın.
 `--remove-orphans` kullanmayın: başka overlay'lerden başlatılan servisleri siler.
+
+## Otomatik imaj temizliği (23.12.2026)
+
+Her yayın sunucuya yeni imajlar çeker; eskiler silinmezse disk dolar (23.12.2026'da 772 imaj, 43 GB).
+13.11.2026'da kapatılan `docker image prune -af` gece işi geri alma imajlarını da siliyordu. Yerine
+`infrastructure/scripts/prune-release-images.sh` her gece 00:31'de çalışır ve her eduivme imajı için şunları tutar:
+
+- çalışan ya da durmuş her konteynerin kullandığı imajı;
+- `.env`'deki `<SERVİS>_TAG` sürümünü (konteyner henüz ona geçmemiş olsa bile);
+- çalışan sürüm ile `.env` sürümünün eskisinden sonra derlenmiş bütün sürümleri (çekilmiş ama yayınlanmamış);
+- ondan önceki en yeni iki sürümü (geri alma için, `KEEP_PREVIOUS`).
+
+Gerisini zorlamadan `docker rmi` ile siler; başka depoların imajlarına (postgres, redis ...) dokunmaz.
+Silinen bir sürüm GHCR'da durur: `pull-release-images.sh <commit> <servis>` ile geri çekilir.
+
+```bash
+# kurulum (bir kez)
+install -m 0644 /opt/eduivme/infrastructure/scripts/eduivme-image-prune.cron /etc/cron.d/eduivme-image-prune
+# ne sileceğini görmek için
+/opt/eduivme/infrastructure/scripts/prune-release-images.sh --dry-run
+```
+
+Kayıt: `/var/log/eduivme-image-prune.log`.
