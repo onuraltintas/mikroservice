@@ -1,6 +1,6 @@
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { RouterLink } from '@angular/router';
-import { Component, inject, PLATFORM_ID, signal } from '@angular/core';
+import { Component, inject, PLATFORM_ID, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { computed } from '@angular/core';
 import { AuthService } from '../../../core/auth/auth.service';
@@ -13,6 +13,7 @@ import { DistrictOption, LocationService, ProvinceOption } from '../../../core/s
   selector: 'app-institution-list',
   standalone: true,
   imports: [CommonModule, FormsModule, RouterLink],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <section class="space-y-6">
       <header class="flex flex-wrap items-center justify-between gap-3">

@@ -50,7 +50,7 @@
                         <mat-error *ngIf="form.get('password')?.hasError('required')">Şifre zorunludur</mat-error>
                         <mat-error *ngIf="form.get('password')?.hasError('passwordStrength')">Şifre aşağıdaki kuralların hepsine uymalı.</mat-error>
                     </mat-form-field>
-                    <app-password-requirements class="ds-field__rules" [password]="form.get('password')?.value" describedById="password-rules" />
+                    <app-password-requirements class="ds-field__rules" [password]="$safeNavigationMigration(form.get('password')?.value)" describedById="password-rules" />
 
                     <mat-form-field appearance="outline" class="w-full">
                         <mat-label>Şifreyi onayla</mat-label>

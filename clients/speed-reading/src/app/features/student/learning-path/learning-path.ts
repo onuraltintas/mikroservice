@@ -1,4 +1,4 @@
-import { Component, OnInit, OnDestroy } from '@angular/core';
+import { Component, OnInit, OnDestroy, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { MatDialogModule } from '@angular/material/dialog';
 import { Subject, takeUntil } from 'rxjs';
@@ -14,6 +14,7 @@ import { Router } from '@angular/router';
     MatDialogModule
   ],
   templateUrl: './learning-path.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './learning-path.scss'
 })
 export class LearningPath implements OnInit, OnDestroy {

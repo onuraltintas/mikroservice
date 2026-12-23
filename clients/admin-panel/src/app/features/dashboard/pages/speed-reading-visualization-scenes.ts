@@ -1,7 +1,7 @@
 import { spreadsheetAsCsvFile } from '../../../shared/spreadsheet';
 import { CommonModule } from '@angular/common';
 import { A11yModule } from '@angular/cdk/a11y';
-import { Component, HostListener, OnInit, inject, signal } from '@angular/core';
+import { Component, HostListener, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
 import { Observable, finalize } from 'rxjs';
@@ -45,6 +45,7 @@ import { ToasterService } from '../../../core/services/toaster.service';
       <section class="data-card space-y-4"><form (ngSubmit)="loadScenes()" class="inline-filter"><input [(ngModel)]="searchTerm" name="sceneSearch" placeholder="Açıklamada ara" maxlength="100" /><select [(ngModel)]="difficultyLevel" name="sceneDifficultyFilter"><option [ngValue]="undefined">Tüm seviyeler</option><option [ngValue]="1">Seviye 1</option><option [ngValue]="2">Seviye 2</option><option [ngValue]="3">Seviye 3</option><option [ngValue]="4">Seviye 4</option><option [ngValue]="5">Seviye 5</option></select><button type="submit" class="secondary">Filtrele</button></form><div class="overflow-x-auto"><table class="data-table"><thead><tr><th>Açıklama</th><th>Egzersiz</th><th>Seviye</th><th>Süre</th><th>Mod</th><th>Soru</th><th></th></tr></thead><tbody>@for (scene of scenes().items; track scene.id) {<tr><td>{{ scene.description | slice:0:100 }}{{ scene.description.length > 100 ? '…' : '' }}</td><td>{{ exerciseTitle(scene.exerciseId) }}</td><td>{{ scene.difficultyLevel }}</td><td>{{ scene.duration }} sn</td><td>{{ scene.mode === 'practice' ? 'Alıştırma' : 'Ölçme' }}</td><td>{{ scene.questions.length }}</td><td class="actions"><button type="button" (click)="startSceneEdit(scene)">Düzenle</button><button type="button" (click)="deleteScene(scene)" class="danger">Sil</button></td></tr>} @empty {<tr><td colspan="7" class="empty">Sahne bulunamadı.</td></tr>}</tbody></table></div><div class="pager"><span>Toplam {{ scenes().totalCount }}</span><button type="button" (click)="changePage(pageNumber - 1)" [disabled]="pageNumber <= 1 || loading()">Önceki</button><button type="button" (click)="changePage(pageNumber + 1)" [disabled]="pageNumber >= totalPages() || loading()">Sonraki</button></div></section>
     </main>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
     :host { display: block; }
     .muted { color: var(--ui-text-muted); font-size: .85rem; }

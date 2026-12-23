@@ -1,4 +1,4 @@
-import { Component, DestroyRef, Input, Output, EventEmitter, OnChanges, inject, signal } from '@angular/core';
+import { Component, DestroyRef, Input, Output, EventEmitter, OnChanges, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -11,7 +11,8 @@ import { environment } from '../../../../environments/environment';
 import { CoachingLabelPipe, CoachingDatePipe } from '../../coaching-portal/coaching-labels';
 interface Goal { id:string;version:number;title:string;description:string|null;targetDate:string|null;targetScore:number|null;currentProgress:number; }
 interface Audit { id:string;occurredAt:string;actorUserId:string;resourceType:string;changedFieldsJson:string; }
-@Component({selector:'app-coaching-study-corrections',standalone:true,imports:[CoachingLabelPipe, CoachingDatePipe, FormsModule],template:`
+@Component({selector:'app-coaching-study-corrections',standalone:true,imports:[CoachingLabelPipe, CoachingDatePipe, FormsModule],changeDetection: ChangeDetectionStrategy.Eager,
+template:`
   @if(permitted()) {
     <section class="space-y-3 rounded-xl border p-4" aria-labelledby="correction-heading">
       <h4 id="correction-heading" class="font-semibold">Gerekçeli düzeltme ve işlem geçmişi</h4>

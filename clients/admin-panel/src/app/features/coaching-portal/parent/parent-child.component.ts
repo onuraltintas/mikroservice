@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { CoachingDatePipe } from '../coaching-labels';
 import { CsSegmentedTabsComponent, CsTabOption } from '../ui';
@@ -17,6 +17,7 @@ import { ParentLearningTabComponent } from './parent-learning-tab.component';
   selector: 'app-parent-child',
   standalone: true,
   imports: [RouterLink, CoachingDatePipe, CsSegmentedTabsComponent, ParentCoachingTabComponent, ParentSpeedReadingTabComponent, ParentLearningTabComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="cp-page" aria-labelledby="parent-child-title">
       <div class="cp-toolbar no-print">

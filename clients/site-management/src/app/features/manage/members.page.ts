@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { ApiService } from '../../core/api.service';
@@ -12,6 +12,7 @@ import { AgoPipe, TrDatePipe } from '../../ui/pipes';
 @Component({
   selector: 'app-members',
   imports: [FormsModule, LucideDynamicIcon, PageHeaderComponent, TrDatePipe, AgoPipe],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="page">
       <app-page-header title="Üyeler ve davetler" subtitle="Yönetim kurulu, denetçiler, personel ve sakinler" icon="users" module="m-member" />

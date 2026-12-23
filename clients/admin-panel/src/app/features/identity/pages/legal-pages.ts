@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import {
   IdentityService,
@@ -108,6 +108,7 @@ const CORE_LEGAL_DOCUMENTS: { slug: string; title: string; description: string }
       </section>
     </main>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`:host { display: block; }`]
 })
 export class LegalPagesComponent implements OnInit {

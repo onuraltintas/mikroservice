@@ -1,4 +1,4 @@
-import { Component, ElementRef, inject, viewChild } from '@angular/core';
+import { Component, ElementRef, inject, viewChild, ChangeDetectionStrategy } from '@angular/core';
 import { DarkModeService, ThemeMode } from '../../../../../src/app/core/services/dark-mode.service';
 
 /** Görünüm: light, dark or the device setting. A small menu in the site and panel headers; the choice is kept in this browser. */
@@ -21,6 +21,7 @@ import { DarkModeService, ThemeMode } from '../../../../../src/app/core/services
         }
       </div>
     </details>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: `
     :host { position: relative; display: inline-flex; }
     .theme summary { display: grid; width: 44px; height: 44px; place-items: center; border: 1px solid var(--ds-line); border-radius: 10px;

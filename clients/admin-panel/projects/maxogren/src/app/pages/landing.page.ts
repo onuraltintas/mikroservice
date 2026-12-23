@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { Meta, Title } from '@angular/platform-browser';
 import { Router, RouterLink } from '@angular/router';
 import { ThemeService } from '../theme';
@@ -131,6 +131,7 @@ import { SITE_ICONS, SiteApi, SiteEntry, SiteHome, siteLink } from '../site-api'
       <p class="lp-wrap lp-copy">© {{ year }} eduivme</p>
     </footer>
   </div>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
     :host{display:block}
     main{max-width:none;padding:0;margin:0}

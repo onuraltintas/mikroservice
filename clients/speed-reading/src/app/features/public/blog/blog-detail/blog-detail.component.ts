@@ -1,4 +1,4 @@
-import { Component, ElementRef, OnInit, inject } from '@angular/core';
+import { Component, ElementRef, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, RouterModule, Router } from '@angular/router';
 import { MatCardModule } from '@angular/material/card';
@@ -28,6 +28,7 @@ import { canonicalPageUrl } from '../../../../core/utils/public-site-url';
         SafeHtmlPipe
     ],
     templateUrl: './blog-detail.component.html',
+    changeDetection: ChangeDetectionStrategy.Eager,
     styleUrl: './blog-detail.component.scss'
 })
 export class BlogDetailComponent implements OnInit {

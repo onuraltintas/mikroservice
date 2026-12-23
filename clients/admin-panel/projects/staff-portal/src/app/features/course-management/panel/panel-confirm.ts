@@ -1,4 +1,4 @@
-import { Component, ElementRef, Injectable, effect, inject, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, Injectable, effect, inject, signal, viewChild, ChangeDetectionStrategy } from '@angular/core';
 
 export interface PanelConfirmOptions {
   title?: string;
@@ -46,6 +46,7 @@ export class PanelConfirm {
   standalone: true,
   styleUrl: './panel.scss',
   styles: `.btn.btn-danger { background: var(--ds-danger); } .btn.btn-danger:hover:not(:disabled) { background: var(--ds-danger); filter: brightness(.92); }`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     @if (confirm.request(); as question) {
       <div class="dialog-backdrop" (click)="confirm.answer(false)">

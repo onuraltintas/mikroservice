@@ -1,4 +1,4 @@
-import { Component, inject, signal, computed, PLATFORM_ID, HostListener } from '@angular/core';
+import { Component, inject, signal, computed, PLATFORM_ID, HostListener, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { IdentityService, RoleDto } from '../../../../core/services/identity.service';
 import { ToasterService } from '../../../../core/services/toaster.service';
@@ -14,6 +14,7 @@ import { ADMIN_PERMISSIONS } from '../../../../core/auth/permissions';
     standalone: true,
     imports: [CommonModule, FormsModule, CreateRoleModalComponent, EditRoleModalComponent, RolePermissionsModalComponent],
     templateUrl: './role-list.html',
+    changeDetection: ChangeDetectionStrategy.Eager,
     styleUrls: ['./role-list.scss']
 })
 export class RoleListComponent {

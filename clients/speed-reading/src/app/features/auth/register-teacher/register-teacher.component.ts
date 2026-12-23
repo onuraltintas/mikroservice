@@ -1,4 +1,4 @@
-import { AfterViewInit, Component, inject, OnDestroy, PLATFORM_ID } from '@angular/core';
+import { AfterViewInit, Component, inject, OnDestroy, PLATFORM_ID, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -47,6 +47,7 @@ import { RegistrationVerifiedComponent } from '../registration-verified.componen
     RegistrationLegalConsentComponent
   ],
   templateUrl: './register-teacher.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './register-teacher.component.scss'
 })
 export class RegisterTeacherComponent implements AfterViewInit, OnDestroy {

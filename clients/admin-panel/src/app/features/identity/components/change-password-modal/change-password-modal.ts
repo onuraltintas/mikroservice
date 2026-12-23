@@ -1,4 +1,4 @@
-import { Component, EventEmitter, Input, Output, inject, signal } from '@angular/core';
+import { Component, EventEmitter, Input, Output, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { IdentityService, UserDto } from '../../../../core/services/identity.service';
@@ -11,6 +11,7 @@ import { PasswordRequirementsComponent } from '../../../../shared/components/pas
     selector: 'app-change-password-modal',
     standalone: true,
     imports: [CommonModule, ReactiveFormsModule, PasswordRequirementsComponent],
+    changeDetection: ChangeDetectionStrategy.Eager,
     template: `
     <div class="fixed inset-0 z-50 overflow-y-auto" aria-labelledby="modal-title" role="dialog" aria-modal="true">
       <!-- Backdrop (Modern Glass Effect) -->
@@ -38,7 +39,7 @@ import { PasswordRequirementsComponent } from '../../../../shared/components/pas
             <form [formGroup]="form" class="space-y-4">
               <div class="relative">
                 <label class="block text-sm font-medium text-(--ui-text)">Yeni şifre</label>
-                <app-password-requirements [password]="p?.value" describedById="admin-password-rules" />
+                <app-password-requirements [password]="$safeNavigationMigration(p?.value)" describedById="admin-password-rules" />
                 <div class="mt-1 relative rounded-md shadow-sm">
                     <input [type]="showPassword() ? 'text' : 'password'" formControlName="password" autocomplete="new-password" aria-describedby="admin-password-rules" maxlength="128" 
                         class="block w-full rounded-md border-(--ui-border) focus:border-(--ui-brand) focus:ring-(--ui-brand) sm:text-sm p-2 bg-(--ui-surface-muted) pr-10">

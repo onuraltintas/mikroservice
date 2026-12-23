@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -64,6 +64,7 @@ interface ReadingStart {
       }
     </main>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
     .reading-page { max-width: 850px; margin: 0 auto; padding: 32px 20px 72px; color: var(--sp-text-1); }
     .back { border: 0; background: none; color: var(--sp-primary); cursor: pointer; margin-bottom: 28px; font: inherit; }

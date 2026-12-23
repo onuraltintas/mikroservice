@@ -1,4 +1,4 @@
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { ChangeDetectorRef } from '@angular/core';
@@ -7,7 +7,7 @@ import { ExistingProductJoinComponent } from './existing-product-join.component'
 describe('ExistingProductJoinComponent', () => {
   beforeEach(() => TestBed.configureTestingModule({ providers: [{ provide: ChangeDetectorRef, useValue: { markForCheck: () => {} } }] }));
   it('renders the required institution choices after a delayed HTTP response', async () => {
-    TestBed.configureTestingModule({ imports: [ExistingProductJoinComponent], providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ imports: [ExistingProductJoinComponent], providers: [provideHttpClient(withXhr()), provideHttpClientTesting()] });
     TestBed.overrideComponent(ExistingProductJoinComponent, { set: { template: '<button (click)="submit()" [disabled]="loading">Katıl</button><p role="alert">{{error}}</p>@for (institution of institutions; track institution.id) {<option>{{institution.name}}</option>}' } });
     await TestBed.compileComponents();
     const fixture = TestBed.createComponent(ExistingProductJoinComponent);
@@ -27,7 +27,7 @@ describe('ExistingProductJoinComponent', () => {
     TestBed.inject(HttpTestingController).verify();
   });
   function create(account: 'student' | 'teacher' | 'institution' = 'student') {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideHttpClient(withXhr()), provideHttpClientTesting()] });
     const c = TestBed.runInInjectionContext(() => new ExistingProductJoinComponent());
     c.account = account;
     c.form.setValue({ email: 'existing@example.test', password: 'legacy-password', mfaCode: '' });

@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
@@ -17,6 +17,7 @@ import { CoachingMessagesUnreadService } from '../../../core/services/coaching-m
       @if (role === 'Parent') { <p class="intro"><a routerLink="/coaching-portal/parent/announcements" data-testid="announcements-link">Kurum duyurularını gör</a></p> }
       <edu-coaching-messages [apiUrl]="apiUrl" [viewerRole]="role" [selectedId]="selectedId()" (selectedIdChange)="go($event)" (unreadChange)="unreadChanged()" />
     </div>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`.cs-messages-page{max-width:1100px}.cs-page-h1{margin:0 0 var(--coaching-space-1);font-size:var(--coaching-text-xl, 1.5rem);font-weight:800;color:var(--ui-text)}.intro a{display:inline-flex;align-items:center;min-height:44px;color:var(--ui-brand-text);font-weight:650}.intro{margin:0 0 var(--coaching-space-4);color:var(--ui-text-muted);font-size:var(--coaching-text-sm)}`]
 })
 export class CoachingMessagesPageComponent {

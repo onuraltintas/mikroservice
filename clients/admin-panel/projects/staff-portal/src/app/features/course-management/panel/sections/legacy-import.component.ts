@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, EventEmitter, Output, computed, inject, signal } from '@angular/core';
+import { Component, EventEmitter, Output, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { StaffAuthService } from '../../../../auth/staff-auth.service';
 import {
@@ -124,6 +124,7 @@ export function legacySources(products: { product: string; roles: string[] }[]):
       </div>
     </section>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: `
     .pick { list-style: none; margin: 0; padding: 0; max-height: 320px; overflow: auto; border: 1px solid var(--ds-line); border-radius: 8px; }
     .pick li { padding: 0 12px; border-top: 1px solid var(--ds-line); } .pick li:first-child { border-top: 0; }

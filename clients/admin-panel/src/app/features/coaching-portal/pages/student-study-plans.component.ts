@@ -2,7 +2,7 @@ import { coachingFeedback, coachingToaster } from '../coaching-feedback';
 import { CoachingPlanningPermissionService } from '../../../core/services/coaching-planning-permission.service';
 import { weeklyPlanKindLabel } from '../../../core/services/coaching-weekly-outcome-plan.service';
 import { CommonModule } from '@angular/common';
-import { Component, ChangeDetectorRef, DestroyRef, ElementRef, Injector, Input, OnChanges, OnInit, ViewChild, afterNextRender, inject, signal } from '@angular/core';
+import { Component, ChangeDetectorRef, DestroyRef, ElementRef, Injector, Input, OnChanges, OnInit, ViewChild, afterNextRender, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -31,6 +31,7 @@ import { PlanExtendComponent } from './plan-extend.component';
   standalone: true,
   imports: [CommonModule, FormsModule, StudyPlanCalendarComponent, PlanTaskRowComponent, CsBottomSheetComponent, CsSegmentedTabsComponent, PlanExtendComponent],
   templateUrl: './student-study-plans.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './student-study-plans.component.scss'
 })
 export class StudentStudyPlansComponent implements OnInit, OnChanges {

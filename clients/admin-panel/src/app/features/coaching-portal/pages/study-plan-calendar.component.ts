@@ -1,5 +1,5 @@
 import {CommonModule} from '@angular/common';
-import {Component,ElementRef,EventEmitter,HostListener,Injector,Input,OnChanges,Output,SimpleChanges,ViewChild,afterNextRender,computed,inject,signal} from '@angular/core';
+import {Component, ElementRef, EventEmitter, HostListener, Injector, Input, OnChanges, Output, SimpleChanges, ViewChild, afterNextRender, computed, inject, signal, ChangeDetectionStrategy} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {lessonColors} from './study-plan-colors';
 import {StudyPlan} from '../../../core/services/coaching-study-planning.service';
@@ -11,7 +11,8 @@ import { CoachingDatePipe } from '../coaching-labels';
 /** Paket H5: 'split' divides one task of the card into two halves (the page asks first). */
 export interface CalendarAction {kind:'add'|'edit'|'delete'|'complete'|'split';taskIds:string[];date:string;startMinute:number}
 
-@Component({selector:'app-study-plan-calendar',standalone:true,imports:[CoachingDatePipe, CommonModule,FormsModule,CsStatusChipComponent],templateUrl:'./study-plan-calendar.component.html',styleUrl:'./study-plan-calendar.component.scss'})
+@Component({selector:'app-study-plan-calendar',standalone:true,imports:[CoachingDatePipe, CommonModule,FormsModule,CsStatusChipComponent],templateUrl:'./study-plan-calendar.component.html',changeDetection: ChangeDetectionStrategy.Eager,
+styleUrl:'./study-plan-calendar.component.scss'})
 export class StudyPlanCalendarComponent implements OnChanges {
   @Input({required:true}) plan!:StudyPlan;
   @Input() disabled=false;

@@ -1,6 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { CurrencyNamePipe } from './currency-name.pipe';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { finalize, forkJoin } from 'rxjs';
 import {
@@ -175,6 +175,7 @@ interface PlanDraft {
       </div>
     </main>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [BILLING_PAGE_STYLES]
 })
 export class BillingPlansComponent implements OnInit {

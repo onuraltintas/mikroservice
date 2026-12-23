@@ -1,5 +1,5 @@
 import { AdminRoleLabelPipe } from '../../../../shared/components/admin-role-label';
-import { Component, inject, computed, signal } from '@angular/core';
+import { Component, inject, computed, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { DomSanitizer } from '@angular/platform-browser';
@@ -42,6 +42,7 @@ export function groupMenu<T extends { label: string }>(items: T[]): (T & { headi
   standalone: true,
   imports: [AdminRoleLabelPipe, CommonModule, RouterModule],
   templateUrl: './sidebar.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./sidebar.scss']
 })
 export class SidebarComponent {

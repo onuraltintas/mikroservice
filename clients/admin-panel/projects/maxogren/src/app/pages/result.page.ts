@@ -1,4 +1,4 @@
-import { Component, effect, inject, input, signal } from '@angular/core';
+import { Component, effect, inject, input, signal, ChangeDetectionStrategy } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { QuestionPreviewComponent } from '../../../../../src/app/features/content-studio/question-preview';
 import { AnswerOutcome, LearningApi, ResultQuestion, TestResult, percentText } from '../learning-api';
@@ -33,6 +33,7 @@ import { problem } from '../session';
         }
       </div>
     } @else if (error()) { <p class="alert" role="alert">{{ error() }}</p> } @else { <p class="muted" role="status">Sonuç yükleniyor…</p> }`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`.summary{grid-template-columns:repeat(auto-fill,minmax(140px,1fr));margin:16px 0}.summary .card{display:grid;gap:4px}
     .summary strong{font-size:28px;color:var(--ds-primary)}details{margin-top:12px}summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}`]
 })

@@ -1,5 +1,5 @@
 import { ToasterService } from '../../../../../../src/app/core/services/toaster.service';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { CoachingTeacherGoalsService } from './coaching-teacher-goals.service';
@@ -9,7 +9,7 @@ describe('CoachingTeacherGoalsService', () => {
   let service: CoachingTeacherGoalsService;
 
   beforeEach(() => {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideHttpClient(withXhr()), provideHttpClientTesting()] });
     http = TestBed.inject(HttpTestingController);
     service = TestBed.inject(CoachingTeacherGoalsService);
   });

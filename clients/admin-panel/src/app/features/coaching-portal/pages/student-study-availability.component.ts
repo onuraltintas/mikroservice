@@ -1,6 +1,6 @@
 import { coachingFeedback, coachingToaster } from '../coaching-feedback';
 import { CommonModule } from '@angular/common';
-import { Component, DestroyRef, ElementRef, Input, OnInit, PendingTasks, ViewChild, inject, signal, output } from '@angular/core';
+import { Component, DestroyRef, ElementRef, Input, OnInit, PendingTasks, ViewChild, inject, signal, output, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -16,6 +16,7 @@ interface AvailabilityRow { day: StudyDay; start: string; end: string; endOfDay:
   standalone: true,
   imports: [CommonModule, FormsModule, RouterLink],
   templateUrl: './student-study-availability.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './student-study-plans.component.scss'
 })
 export class StudentStudyAvailabilityComponent implements OnInit {

@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { LucideDynamicIcon } from '@lucide/angular';
@@ -30,6 +30,7 @@ interface ItemForm { text: string; voted: boolean; yes: number; no: number; abst
     .vote.on-abs { background: var(--c-warning); color: #111; border-color: var(--c-warning); }
     .presence button.active { font-weight: 700; }
   `],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="page">
       <a routerLink="/panel/yonetim/genel-kurul" class="text-sm muted row gap-1 items-center w-fit"><svg lucideIcon="arrow-left" class="size-4"></svg>Genel kurullar</a>

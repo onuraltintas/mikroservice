@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, input, signal, ChangeDetectionStrategy } from '@angular/core';
 import { Observable, catchError, forkJoin, of } from 'rxjs';
 import { CoachingSubscriptionAccess } from '../../../core/services/coaching-management.service';
 import { CoachingDatePipe } from '../coaching-labels';
@@ -17,6 +17,7 @@ const money = new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 2, maximum
   selector: 'app-parent-payments',
   standalone: true,
   imports: [CoachingDatePipe, CsStatusChipComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <section class="cp-section" aria-labelledby="cp-payments-title" data-testid="parent-subscription">
       <h2 id="cp-payments-title">Ödemeler</h2>

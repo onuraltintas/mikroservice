@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { ApiService } from '../../core/api.service';
@@ -26,6 +26,7 @@ type Tab = 'borclar' | 'partiler' | 'planlar' | 'turler' | 'katsayilar';
 @Component({
   selector: 'app-charges',
   imports: [FormsModule, LucideDynamicIcon, PageHeaderComponent, EmptyStateComponent, ModalComponent, MoneyPipe, TrDatePipe, PeriodPipe],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="page">
       <app-page-header title="Borçlandırma" subtitle="Aidat ve diğer borçlar; kiracı varsa kiracıya, yoksa malike" icon="receipt-text" module="m-finance">

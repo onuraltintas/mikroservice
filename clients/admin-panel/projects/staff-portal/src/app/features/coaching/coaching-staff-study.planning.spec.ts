@@ -1,12 +1,13 @@
 import { TestBed } from '@angular/core/testing';
-import { Component } from '@angular/core';
+import { Component, ChangeDetectionStrategy } from '@angular/core';
 import { of, throwError } from 'rxjs';
 import { CoachingStaffStudyComponent } from './coaching-staff-study.component';
 import { CoachingPlanningPermissionService, PlanningPermission } from '../../../../../../src/app/core/services/coaching-planning-permission.service';
 import { CoachingStudyPlanningService } from '../../../../../../src/app/core/services/coaching-study-planning.service';
 
 // User decision 15.11.2026: the teacher decides whether the student makes her own plan; off by default.
-@Component({ selector: 'staff-coaching-study', standalone: true, template: `
+@Component({ selector: 'staff-coaching-study', standalone: true, changeDetection: ChangeDetectionStrategy.Eager,
+ template: `
   @if (planning(); as permission) {
     <div data-testid="planning-permission">
       @if (permission.hasTeacher) {

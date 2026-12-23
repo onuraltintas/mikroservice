@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { ApiService } from '../../core/api.service';
@@ -14,6 +14,7 @@ const MANDATORY = ['borc', 'hatirlatma', 'odeme'];
 @Component({
   selector: 'app-profile',
   imports: [FormsModule, LucideDynamicIcon, PageHeaderComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="page max-w-3xl">
       <app-page-header title="Profilim" [subtitle]="session.profile()?.email ?? null" icon="user-round" module="m-member" />

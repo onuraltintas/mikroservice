@@ -1,4 +1,4 @@
-import { Component, Input } from '@angular/core';
+import { Component, Input, ChangeDetectionStrategy } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { DEFAULT_HOME_PAGE_CONTENT, HomePageContent } from '../../home-page-content';
 
@@ -7,6 +7,7 @@ import { DEFAULT_HOME_PAGE_CONTENT, HomePageContent } from '../../home-page-cont
   standalone: true,
   imports: [RouterLink],
   templateUrl: './faq-section.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './faq-section.scss'
 })
 export class FaqSectionComponent {

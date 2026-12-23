@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal, computed } from '@angular/core';
+import { Component, OnInit, inject, signal, computed, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ReportsService } from '../../../core/services/reports.service';
 import { AuthService } from '../../../core/services/auth.service';
@@ -19,6 +19,7 @@ import { NumberCardComponent } from '../../../shared/components/charts/number-ca
     NumberCardComponent
   ],
   templateUrl: './student-reading-speed-report.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./student-reading-speed-report.component.scss']
 })
 export class StudentReadingSpeedReportComponent implements OnInit {

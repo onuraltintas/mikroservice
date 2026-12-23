@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, input, signal } from '@angular/core';
+import { Component, OnInit, inject, input, signal, ChangeDetectionStrategy } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { GuardianInvitationInfo, MaxkampusApi } from '../core/api';
 import { problemCode, problemText } from '../core/problem';
@@ -26,6 +26,7 @@ export function guardianAcceptProblem(error: unknown): string {
   selector: 'mk-guardian-invite',
   standalone: true,
   imports: [RouterLink, AuthLayoutComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <mk-auth-layout [headline]="info() ? info()!.workspaceName + ' sizi davet etti' : 'Veli daveti'">
       @if (loading()) { <p role="status"><span class="ds-spinner" aria-hidden="true"></span> Davet açılıyor</p> }

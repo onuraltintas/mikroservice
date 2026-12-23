@@ -38,7 +38,7 @@
                 <div class="exercise-icon-large">
                     <span class="material-icons">{{ getExerciseIcon() }}</span>
                 </div>
-                <h1>{{ displayTitle(exercise?.title) }}</h1>
+                <h1>{{ displayTitle($safeNavigationMigration(exercise?.title)) }}</h1>
                 <span class="exercise-subtitle">{{ getEngineDisplayName() }}</span>
             </div>
 
@@ -1751,8 +1751,8 @@
                             <small *ngIf="result?.details?.benchmarks">Uygulama referansı: {{ formatTime(result?.details?.benchmarks?.intermediate || 0) }} — bilimsel norm değildir.</small>
                         </div>
                         <div class="schulte-summary__stat-grid">
-                            <div><strong>{{ num(result?.score) }}</strong><span>Skor</span></div>
-                            <div><strong>%{{ result?.accuracy | number:'1.0-0' }}</strong><span>Doğruluk</span></div>
+                            <div><strong>{{ num($safeNavigationMigration(result?.score)) }}</strong><span>Skor</span></div>
+                            <div><strong>%{{ $safeNavigationMigration(result?.accuracy) | number:'1.0-0' }}</strong><span>Doğruluk</span></div>
                             <div><strong>{{ result?.errors }}</strong><span>Hata</span></div>
                         </div>
                         <div class="schulte-summary__rewards" *ngIf="sessionResult?.xpGained || sessionResult?.leveledUp">
@@ -1837,11 +1837,11 @@
             <!-- Main Stats Row - Hide for exam_simulation and reading exercises -->
             <div class="stats-row" *ngIf="!result?.details?.wpm && result?.details?.measurementStatus !== 'NotMeasured' && engine?.engineType !== 'exam_simulation' && engine?.engineType !== 'grid_interaction' && engine?.engineType !== 'reading_comprehension'">
                 <div class="stat-card primary">
-                    <div class="stat-value">{{ num(result?.score) }}</div>
+                    <div class="stat-value">{{ num($safeNavigationMigration(result?.score)) }}</div>
                     <div class="stat-label">Skor</div>
                 </div>
                 <div class="stat-card">
-                    <div class="stat-value">%{{ result?.accuracy | number:'1.0-0' }}</div>
+                    <div class="stat-value">%{{ $safeNavigationMigration(result?.accuracy) | number:'1.0-0' }}</div>
                     <div class="stat-label">Doğruluk</div>
                 </div>
                 <div class="stat-card">
@@ -1856,15 +1856,15 @@
 
             <div class="stats-row" *ngIf="result?.details?.displayPaceWpm">
                 <div class="stat-card" *ngIf="result?.details?.wordCount != null">
-                    <div class="stat-value">{{ result?.details?.wordCount | number:'1.0-0' }}</div>
+                    <div class="stat-value">{{ $safeNavigationMigration(result?.details?.wordCount) | number:'1.0-0' }}</div>
                     <div class="stat-label">Metindeki kelime sayısı</div>
                 </div>
                 <div class="stat-card" *ngIf="result?.details?.mode === 'chunking' && result?.details?.chunkCount != null">
-                    <div class="stat-value">{{ result?.details?.chunkCount | number:'1.0-0' }}</div>
+                    <div class="stat-value">{{ $safeNavigationMigration(result?.details?.chunkCount) | number:'1.0-0' }}</div>
                     <div class="stat-label">Metindeki grup sayısı</div>
                 </div>
                 <div class="stat-card" *ngIf="result?.details?.completionPercent != null">
-                    <div class="stat-value">%{{ result?.details?.completionPercent | number:'1.0-0' }}</div>
+                    <div class="stat-value">%{{ $safeNavigationMigration(result?.details?.completionPercent) | number:'1.0-0' }}</div>
                     <div class="stat-label">Tamamlanan gösterim</div>
                 </div>
                 <div class="stat-card" *ngIf="result?.details?.rsvpPresentedWords != null">
@@ -1872,7 +1872,7 @@
                     <div class="stat-label">Tahmini gösterilen kelime</div>
                 </div>
                 <div class="stat-card">
-                    <div class="stat-value">{{ result?.details?.displayPaceWpm | number:'1.0-0' }}</div>
+                    <div class="stat-value">{{ $safeNavigationMigration(result?.details?.displayPaceWpm) | number:'1.0-0' }}</div>
                     <div class="stat-label">Gösterim temposu (kelime/dk)</div>
                 </div>
                 <div class="stat-card" *ngIf="result?.details?.comprehensionScore != null">
@@ -1914,7 +1914,7 @@
                 Kayıtlı cevap süresine ağ gecikmesi etki edebilir; duraklama süresi hariç tutulur.
             </div>
             <div class="stats-row" *ngIf="engine?.engineType === 'visual_expansion'">
-                <div class="stat-card"><div class="stat-value">%{{ getExpansionDistancePercent(result?.details?.maxDegreesReached) | number:'1.0-1' }}</div><div class="stat-label">En büyük göreli uzaklık</div></div>
+                <div class="stat-card"><div class="stat-value">%{{ getExpansionDistancePercent($safeNavigationMigration(result?.details?.maxDegreesReached)) | number:'1.0-1' }}</div><div class="stat-label">En büyük göreli uzaklık</div></div>
                 <div class="stat-card"><div class="stat-value">{{ (result?.details?.averageResponseTimeMs || 0) / 1000 | number:'1.2-2' }} sn</div><div class="stat-label">Ortalama cevap süresi</div></div>
                 <div class="stat-card"><div class="stat-value">{{ result?.details?.roundResults?.length }} / {{ result?.totalSteps }}</div><div class="stat-label">Tamamlanan / planlanan tur</div></div>
             </div>
@@ -1976,7 +1976,7 @@
             <!-- XP and Level Row -->
             <div class="measurement-not-available" *ngIf="engine?.engineType === 'skimming'">
                 Ana fikir başarısı sorularla ölçülür; metne göz gezdirme süresi normal okuma hızı (kelime/dk) değildir.
-                <div *ngIf="result?.details?.inspectionTimeMs != null">İnceleme süresi: {{ formatTime(result?.details?.inspectionTimeMs) }}</div>
+                <div *ngIf="result?.details?.inspectionTimeMs != null">İnceleme süresi: {{ formatTime($safeNavigationMigration(result?.details?.inspectionTimeMs)) }}</div>
                 <div *ngIf="result?.details?.comprehensionScore != null">Ana fikir başarısı: %{{ result?.details?.comprehensionScore }}</div>
             </div>
             <div class="measurement-not-available" *ngIf="engine?.engineType === 'scan_find' && result?.details?.measurementStatus === 'Measured'">
@@ -2023,7 +2023,7 @@
                 <!-- Total Time -->
                 <div class="result-box time-box">
                     <span class="material-icons">schedule</span>
-                    <div class="result-value">{{ formatTimeFromSeconds(result?.details?.totalTimeSpent) }}</div>
+                    <div class="result-value">{{ formatTimeFromSeconds($safeNavigationMigration(result?.details?.totalTimeSpent)) }}</div>
                     <div class="result-label">Toplam süre</div>
                 </div>
 
@@ -2041,7 +2041,7 @@
             <div class="speed-reading-results" *ngIf="engine?.engineType === 'free_reading' && result?.details?.wpm !== null && result?.details?.wpm !== undefined">
                 <div class="result-box wpm-box">
                     <span class="material-icons">speed</span>
-                    <div class="result-value">{{ result?.details?.wpm | number:'1.0-0' }} kelime/dk</div>
+                    <div class="result-value">{{ $safeNavigationMigration(result?.details?.wpm) | number:'1.0-0' }} kelime/dk</div>
                     <div class="result-label">Okuma temposu (kelime/dk)</div>
                     <p *ngIf="result?.details?.comprehensionScore == null">Anlama ölçülmedi; tempo, okumayı bitirdiğin beyanına dayanır.</p>
                 </div>
@@ -2075,12 +2075,12 @@
             <div class="speed-reading-results" *ngIf="engine?.engineType === 'adaptive_fluency' && result?.details">
                 <div class="result-box wpm-box">
                     <span class="material-icons">flag</span>
-                    <div class="result-value">{{ result?.details?.baselineWpm | number:'1.0-0' }} kelime/dk</div>
+                    <div class="result-value">{{ $safeNavigationMigration(result?.details?.baselineWpm) | number:'1.0-0' }} kelime/dk</div>
                     <div class="result-label">Başlangıç</div>
                 </div>
                 <div class="result-box wpm-box">
                     <span class="material-icons">speed</span>
-                    <div class="result-value">{{ result?.details?.wpm | number:'1.0-0' }} kelime/dk</div>
+                    <div class="result-value">{{ $safeNavigationMigration(result?.details?.wpm) | number:'1.0-0' }} kelime/dk</div>
                     <div class="result-label">Yeni metin</div>
                 </div>
                 <div class="result-box comprehension-box">
@@ -2090,7 +2090,7 @@
                 </div>
                 <div class="result-box questions-box">
                     <span class="material-icons">trending_up</span>
-                    <div class="result-value">{{ result?.details?.transferGainPercent == null ? 'Geçersiz' : ((result?.details?.transferGainPercent | number:'1.0-2') + '%') }}</div>
+                    <div class="result-value">{{ result?.details?.transferGainPercent == null ? 'Geçersiz' : (($safeNavigationMigration(result?.details?.transferGainPercent) | number:'1.0-2') + '%') }}</div>
                     <div class="result-label">Anlam korunarak kazanım</div>
                 </div>
             </div>
@@ -2098,13 +2098,13 @@
                 <!-- WPM Box -->
                 <div class="result-box wpm-box" *ngIf="result?.details?.wpm">
                     <span class="material-icons">speed</span>
-                    <div class="result-value">{{ result?.details?.wpm | number:'1.0-0' }}</div>
+                    <div class="result-value">{{ $safeNavigationMigration(result?.details?.wpm) | number:'1.0-0' }}</div>
                     <div class="result-label">Okuma hızı (kelime/dk)</div>
                 </div>
 
                 <!-- Word Count Box (New for RSVP) -->
                 <div class="result-box word-count-box"
-                    *ngIf="result?.details?.readWordCount !== undefined">
+                    *ngIf="$safeNavigationMigration(result?.details?.readWordCount) !== undefined">
                     <span class="material-icons">text_snippet</span>
                     <div class="result-value">{{ result?.details?.readWordCount }}{{ result?.details?.totalWordCount ?
                         '/' + result?.details?.totalWordCount : '' }}</div>
@@ -2127,9 +2127,9 @@
                 </div>
 
                 <!-- Total Time (Exam Simulation) -->
-                <div class="result-box time-box" *ngIf="result?.details?.totalTimeSpent !== undefined">
+                <div class="result-box time-box" *ngIf="$safeNavigationMigration(result?.details?.totalTimeSpent) !== undefined">
                     <span class="material-icons">schedule</span>
-                    <div class="result-value">{{ result?.details?.totalTimeSpent | number:'1.0-1' }} sn</div>
+                    <div class="result-value">{{ $safeNavigationMigration(result?.details?.totalTimeSpent) | number:'1.0-1' }} sn</div>
                     <div class="result-label">{{ engine?.engineType === 'reading_comprehension' ? 'Soruları yanıtlama süresi' : 'Toplam süre' }}</div>
                 </div>
 

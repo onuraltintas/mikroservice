@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, DestroyRef, ElementRef, EventEmitter, Injector, Input, OnInit, Output, ViewChild, afterNextRender, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, EventEmitter, Injector, Input, OnInit, Output, ViewChild, afterNextRender, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { finalize } from 'rxjs';
@@ -21,7 +21,8 @@ type HoursMode = 'summary' | 'availability' | 'questions' | 'staff-questions';
  */
 @Component({
   selector: 'app-wizard-hours-step', standalone: true, imports: [CommonModule, FormsModule],
-  templateUrl: './wizard-hours-step.component.html', styleUrl: './student-study-plan-assistant.component.scss'
+  templateUrl: './wizard-hours-step.component.html', changeDetection: ChangeDetectionStrategy.Eager,
+ styleUrl: './student-study-plan-assistant.component.scss'
 })
 export class WizardHoursStepComponent implements OnInit {
   @Input() staffStudentId: string | null = null;

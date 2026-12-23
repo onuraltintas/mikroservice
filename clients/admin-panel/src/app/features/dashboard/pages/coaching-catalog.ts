@@ -1,5 +1,5 @@
 import { isPlatformBrowser, DecimalPipe } from '@angular/common';
-import { ChangeDetectorRef, Component, DestroyRef, OnInit, PLATFORM_ID, inject, signal } from '@angular/core';
+import { ChangeDetectorRef, Component, DestroyRef, OnInit, PLATFORM_ID, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Subscription } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
@@ -23,6 +23,7 @@ type CatalogTab = 'schools' | 'programs';
   selector: 'app-coaching-catalog',
   standalone: true,
   imports: [FormsModule, RouterLink, DecimalPipe, CoachingCatalogEditorComponent, CoachingTargetProgramsComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="space-y-6" role="region" aria-labelledby="coaching-catalog-title">
       <header>

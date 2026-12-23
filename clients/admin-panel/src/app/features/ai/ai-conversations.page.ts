@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Observable, catchError, finalize, forkJoin, of } from 'rxjs';
@@ -127,6 +127,7 @@ const ACTION_NAMES: Record<string, string> = {
       }
     }
   </section>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './ai.scss'
 })
 export class AiConversationsPage implements OnInit {

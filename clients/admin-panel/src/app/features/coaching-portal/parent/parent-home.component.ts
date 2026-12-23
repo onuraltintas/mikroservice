@@ -1,4 +1,4 @@
-import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -17,6 +17,7 @@ type Status = { text: string; failed?: boolean };
   selector: 'app-parent-home',
   standalone: true,
   imports: [FormsModule, RouterLink, CoachingDatePipe],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="cp-page" aria-labelledby="parent-home-title">
       <header class="cp-header">

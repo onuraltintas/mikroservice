@@ -1,5 +1,5 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import { AdminBarsComponent, AdminPoint, AdminStatComponent } from '../../../shared/components/admin-charts';
@@ -14,6 +14,7 @@ export interface RegistrationSourceSummary { from: string; to: string; totalRegi
  */
 @Component({
   selector: 'app-registration-sources', standalone: true, imports: [FormsModule, AdminStatComponent, AdminBarsComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <header class="mb-5">
       <h1 class="text-2xl font-bold">Kayıt kaynakları</h1>

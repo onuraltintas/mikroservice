@@ -1,4 +1,4 @@
-import { Component, EventEmitter, Input, Output, OnInit, inject, signal } from '@angular/core';
+import { Component, EventEmitter, Input, Output, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { roleName } from '../../../../core/services/user-product-roles';
 import { CommonModule } from '@angular/common';
 import { IdentityService, UserProfileDto, UserSessionDto } from '../../../../core/services/identity.service';
@@ -11,6 +11,7 @@ import { getAdminErrorMessage } from '../../../../core/auth/admin-error-message'
   selector: 'app-user-details-modal',
   standalone: true,
   imports: [CommonModule],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="fixed inset-0 z-50 overflow-y-auto" aria-labelledby="modal-title" role="dialog" aria-modal="true">
       <!-- Backdrop (Modern Glass Effect) -->
@@ -42,7 +43,7 @@ import { getAdminErrorMessage } from '../../../../core/auth/admin-error-message'
                   <div class="relative">
                     <div class="h-24 w-24 rounded-full bg-(--ui-brand-soft) flex items-center justify-center text-(--ui-brand-text) text-3xl font-bold border-4 border-white shadow-md">
                       @if (user()?.avatarUrl) {
-                        <img [src]="user()?.avatarUrl" [alt]="user()?.fullName || 'Kullanıcı avatarı'" class="h-full w-full rounded-full object-cover">
+                        <img [src]="$safeNavigationMigration(user()?.avatarUrl)" [alt]="user()?.fullName || 'Kullanıcı avatarı'" class="h-full w-full rounded-full object-cover">
                       } @else {
                         {{ user()?.firstName?.charAt(0) }}{{ user()?.lastName?.charAt(0) }}
                       }
@@ -80,7 +81,7 @@ import { getAdminErrorMessage } from '../../../../core/auth/admin-error-message'
                   </div>
                   <div class="p-4 rounded-xl bg-(--ui-surface-muted) border border-(--ui-border)">
                     <p class="text-sm font-semibold text-(--ui-text-muted) mb-1">Son giriş</p>
-                    <p class="text-(--ui-text) font-medium">{{ user()?.lastLoginAt ? (user()?.lastLoginAt | date:'dd.MM.yyyy HH:mm') : 'Henüz giriş yapmadı' }}</p>
+                    <p class="text-(--ui-text) font-medium">{{ user()?.lastLoginAt ? ($safeNavigationMigration(user()?.lastLoginAt) | date:'dd.MM.yyyy HH:mm') : 'Henüz giriş yapmadı' }}</p>
                   </div>
                   <div class="p-4 rounded-xl bg-(--ui-surface-muted) border border-(--ui-border)">
                     <p class="text-sm font-semibold text-(--ui-text-muted) mb-1">Kimlik numarası</p>
@@ -245,7 +246,7 @@ import { getAdminErrorMessage } from '../../../../core/auth/admin-error-message'
                       </div>
                       <div>
                         <p class="text-xs font-semibold text-(--ui-text-muted)">Doğum tarihi</p>
-                        <p class="text-(--ui-text)">{{ user()?.studentDetails?.birthDate | date:'dd.MM.yyyy' }}</p>
+                        <p class="text-(--ui-text)">{{ $safeNavigationMigration(user()?.studentDetails?.birthDate) | date:'dd.MM.yyyy' }}</p>
                       </div>
                       <div>
                         <p class="text-xs font-semibold text-(--ui-text-muted)">Kurum</p>

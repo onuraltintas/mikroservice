@@ -1,4 +1,4 @@
-import { Component, EventEmitter, OnInit, Output, computed, inject, signal } from '@angular/core';
+import { Component, EventEmitter, OnInit, Output, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { CourseManagementService, StudentCsvImportCommit } from '../../course-management.service';
@@ -91,6 +91,7 @@ interface SchedulePlan { days: boolean[]; time: string; duration: number; roomId
       .steps button { white-space: nowrap; width: auto; } .steps button:not([aria-current]) .name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } }
     @media (prefers-reduced-motion: no-preference) { .progress span { transition: width .3s ease; } }
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <header class="page-head">
       <div><h1>Kurulum</h1><p>{{ progress().done }} / 8 adım tamam. Her adım hemen kaydedilir; istediğiniz adımı atlayıp sonra yapabilirsiniz.</p></div>

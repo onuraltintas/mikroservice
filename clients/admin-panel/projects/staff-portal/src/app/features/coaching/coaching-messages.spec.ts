@@ -1,4 +1,4 @@
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
@@ -18,7 +18,7 @@ import { CoachingTeacherWorkspaceComponent } from './coaching-teacher-workspace.
 describe('O3 staff messages', () => {
   it('gives teachers a Messages section that a notification opens', async () => {
     expect(COACHING_TEACHER_SECTIONS).toContain('messages');
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideHttpClient(withXhr()), provideHttpClientTesting()] });
     const workspace = TestBed.runInInjectionContext(() => new CoachingTeacherWorkspaceComponent());
     expect(workspace.sectionGroups.flatMap(group => group.items).some(item => item.value === 'messages' && item.label === 'Mesajlar')).toBe(true);
     expect(await workspace.openMessageFromNotification('c1')).toBe(true);
@@ -43,7 +43,7 @@ describe('O3 staff messages', () => {
 
   // User decision 17.12.2026: the institution's inbox with the parents, and announcements to all of them.
   it('opens a parent\'s message from its notice in the institution workspace', async () => {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(),
+    TestBed.configureTestingModule({ providers: [provideHttpClient(withXhr()), provideHttpClientTesting(),
       { provide: CoachingInstitutionService, useValue: { getMessageBranch: () => throwError(() => new Error('offline')) } }] });
     const workspace = TestBed.runInInjectionContext(() => new CoachingInstitutionWorkspaceComponent());
     const labels = workspace.sectionGroups.flatMap(group => group.items).map(item => item.label);
@@ -62,7 +62,7 @@ describe('O3 staff messages', () => {
   });
 
   it('writes for the institution in its own inbox and names each admin', async () => {
-    TestBed.configureTestingModule({ imports: [CoachingMessagesComponent], providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ imports: [CoachingMessagesComponent], providers: [provideHttpClient(withXhr()), provideHttpClientTesting()] });
     const fixture = TestBed.createComponent(CoachingMessagesComponent); const http = TestBed.inject(HttpTestingController);
     fixture.componentRef.setInput('apiUrl', '/api'); fixture.componentRef.setInput('viewerRole', 'Institution'); fixture.componentRef.setInput('pollMs', 0);
     fixture.detectChanges();
@@ -78,7 +78,7 @@ describe('O3 staff messages', () => {
   });
 
   it('writes to several parents chosen by grade and one by one', async () => {
-    TestBed.configureTestingModule({ imports: [CoachingMessagesComponent], providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ imports: [CoachingMessagesComponent], providers: [provideHttpClient(withXhr()), provideHttpClientTesting()] });
     const fixture = TestBed.createComponent(CoachingMessagesComponent); const http = TestBed.inject(HttpTestingController); const root = fixture.nativeElement as HTMLElement;
     fixture.componentRef.setInput('apiUrl', '/api'); fixture.componentRef.setInput('viewerRole', 'Teacher'); fixture.componentRef.setInput('pollMs', 0);
     fixture.detectChanges();
@@ -111,7 +111,7 @@ describe('O3 staff messages', () => {
   });
 
   it('sends an announcement once, also when the answer was lost', async () => {
-    TestBed.configureTestingModule({ imports: [CoachingInstitutionAnnouncementsComponent], providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ imports: [CoachingInstitutionAnnouncementsComponent], providers: [provideHttpClient(withXhr()), provideHttpClientTesting()] });
     const fixture = TestBed.createComponent(CoachingInstitutionAnnouncementsComponent); const http = TestBed.inject(HttpTestingController);
     const component = fixture.componentInstance; const confirm = vi.fn(async () => true);
     (component as unknown as { toaster: { confirm: typeof confirm } }).toaster = { confirm };
@@ -142,7 +142,7 @@ describe('O3 staff messages', () => {
   });
 
   it('lists conversations without their text and reads one only with a reason', async () => {
-    TestBed.configureTestingModule({ imports: [CoachingInstitutionMessagesComponent], providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ imports: [CoachingInstitutionMessagesComponent], providers: [provideHttpClient(withXhr()), provideHttpClientTesting()] });
     const fixture = TestBed.createComponent(CoachingInstitutionMessagesComponent); const http = TestBed.inject(HttpTestingController);
     fixture.detectChanges();
     const item = { id: 'c1', kind: 'TeacherParent', teacherId: 't1', teacherName: 'Can Öğretmen', studentId: 's1', studentName: 'Ada Yılmaz',

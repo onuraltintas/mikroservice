@@ -1,4 +1,4 @@
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
@@ -16,7 +16,7 @@ const pool = (seats: string[], capacity = 2): InstitutionSeatPool => ({
 
 function setup(first: object) {
   const institutions = { getMembers: vi.fn(() => of({ items: [student('u1', 'Ada'), student('u2', 'Bora')], totalCount: 2, pageNumber: 1, pageSize: 100 })) };
-  TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), { provide: SpeedReadingInstitutionService, useValue: institutions }] });
+  TestBed.configureTestingModule({ providers: [provideHttpClient(withXhr()), provideHttpClientTesting(), { provide: SpeedReadingInstitutionService, useValue: institutions }] });
   const fixture = TestBed.createComponent(SpeedReadingInstitutionSeatsComponent);
   fixture.componentRef.setInput('institutionId', institution);
   fixture.detectChanges();

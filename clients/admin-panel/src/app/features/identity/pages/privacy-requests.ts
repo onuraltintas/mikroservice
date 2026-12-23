@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { finalize } from 'rxjs';
 import { getAdminErrorMessage } from '../../../core/auth/admin-error-message';
 import {
@@ -14,6 +14,7 @@ import {
   selector: 'app-privacy-requests',
   standalone: true,
   imports: [CommonModule],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <section class="space-y-6" aria-labelledby="privacy-title">
       <header><h1 id="privacy-title" class="text-2xl font-semibold">KVKK ilgili kişi talepleri</h1>

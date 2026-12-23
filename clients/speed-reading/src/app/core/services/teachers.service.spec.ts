@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { of } from 'rxjs';
 import { TeachersService } from './teachers.service';
@@ -19,7 +19,7 @@ describe('TeachersService', () => {
     TestBed.configureTestingModule({
       providers: [
         TeachersService,
-        provideHttpClient(),
+        provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         { provide: AuthService, useValue: auth },
         { provide: UsersService, useValue: users }

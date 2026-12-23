@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { StaffLearningPanelComponent } from './staff-learning-panel.component';
 import { canTeachLearning } from './staff-learning.service';
@@ -25,7 +25,7 @@ describe('maxöğren seats in the staff portal', () => {
     students: [{ studentId: 's1', name: 'Ece Kaya', hasSeat, covered: hasSeat, holdsPlaceUntil: null }] });
 
   it('shows the package and gives a student a seat', () => {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideHttpClient(withXhr()), provideHttpClientTesting()] });
     const http = TestBed.inject(HttpTestingController);
     const fixture = TestBed.createComponent(StaffLearningPanelComponent);
     http.expectOne(`${base}/classes`).flush([{ id: 'c1', name: '8-A', code: 'ABCD2345', memberCount: 1, createdAt: '2026-12-01T00:00:00Z', archivedAt: null }]);
@@ -49,7 +49,7 @@ describe('maxöğren seats in the staff portal', () => {
     http.verify();
   });
   it('lists a class\u2019s assignments a page at a time and narrows them by status and title', async () => {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideHttpClient(withXhr()), provideHttpClientTesting()] });
     const http = TestBed.inject(HttpTestingController);
     const fixture = TestBed.createComponent(StaffLearningPanelComponent);
     const c = fixture.componentInstance;
@@ -81,7 +81,7 @@ describe('maxöğren seats in the staff portal', () => {
 describe('maxöğren panel refresh', () => {
   it('reads the classes, students and assignments again when the teacher comes back to the page', () => {
     const base = '/api/learning/v1/teacher';
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideHttpClient(withXhr()), provideHttpClientTesting()] });
     const http = TestBed.inject(HttpTestingController);
     const fixture = TestBed.createComponent(StaffLearningPanelComponent);
     const klass = (count: number) => [{ id: 'c1', name: '8-A', code: 'ABCD2345', memberCount: count, createdAt: '2026-12-01T00:00:00Z', archivedAt: null }];

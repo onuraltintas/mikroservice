@@ -10,6 +10,7 @@ import {
   SimpleChanges,
   inject,
   signal,
+  ChangeDetectionStrategy
 } from '@angular/core';
 import { Subscription } from 'rxjs';
 import {
@@ -27,6 +28,7 @@ import { speedReadingReportLabel } from '../../../../../../../shared/utils/speed
   standalone: true,
   imports: [CommonModule, ProgramRecommendationPanelComponent, StaffBarsComponent],
   templateUrl: './speed-reading-institution-student-report.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './speed-reading-institution-student-report.component.scss',
 })
 export class SpeedReadingStudentReportComponent implements OnChanges, OnDestroy {

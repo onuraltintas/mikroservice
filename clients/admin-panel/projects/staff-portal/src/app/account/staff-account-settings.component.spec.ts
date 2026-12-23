@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { vi } from 'vitest';
 import { StaffAuthService } from '../auth/staff-auth.service';
@@ -11,7 +11,7 @@ describe('StaffAccountSettingsComponent', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
       imports: [StaffAccountSettingsComponent],
-      providers: [provideHttpClient(), provideHttpClientTesting()],
+      providers: [provideHttpClient(withXhr()), provideHttpClientTesting()],
     });
     http = TestBed.inject(HttpTestingController);
   });

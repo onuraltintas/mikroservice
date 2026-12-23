@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { LucideDynamicIcon } from '@lucide/angular';
@@ -28,6 +28,7 @@ type Tab = 'open' | 'paid' | 'cancelled' | 'all';
     .input-warn { border-color: var(--c-warning); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c-warning) 22%, transparent); }
     .warn-tag { margin-left: .35rem; font-size: .7rem; font-weight: 700; color: var(--c-warning); text-transform: none; }
   `],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="page relative" (dragover)="dragOver($event)" (dragleave)="dragging.set(false)" (drop)="drop($event)">
       @if (dragging()) {

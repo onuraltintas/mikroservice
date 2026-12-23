@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { SiteAnalyticsService } from '../../../core/services/site-analytics.service';
 
@@ -19,6 +19,7 @@ import { SiteAnalyticsService } from '../../../core/services/site-analytics.serv
         </div>
       </section>
     }`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
     .consent { position: fixed; z-index: 1000; left: 1rem; right: 1rem; bottom: 1rem; max-width: 46rem; margin: 0 auto; display: flex; gap: 1rem;
       align-items: flex-end; justify-content: space-between; flex-wrap: wrap; padding: 1rem 1.1rem; border: 1px solid var(--ui-brand-soft, #d8dde6); border-radius: 1rem;

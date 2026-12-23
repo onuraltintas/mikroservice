@@ -1,5 +1,5 @@
 import { ApplicationConfig, ErrorHandler, inject, provideAppInitializer, provideBrowserGlobalErrorListeners, provideZoneChangeDetection, LOCALE_ID } from '@angular/core';
-import { provideRouter } from '@angular/router';
+import { provideRouter, withRouterConfig } from '@angular/router';
 import { provideHttpClient, withInterceptors, withFetch } from '@angular/common/http';
 import { provideAnimationsAsync } from '@angular/platform-browser/animations/async';
 import { provideCharts, withDefaultRegisterables } from 'ng2-charts';
@@ -24,7 +24,8 @@ export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
     provideZoneChangeDetection({ eventCoalescing: true }),
-    provideRouter(routes),
+    // Angular 22 defaults to 'always'; keep the pre-22 parameter inheritance.
+    provideRouter(routes, withRouterConfig({ paramsInheritanceStrategy: 'emptyOnly' })),
     provideAppInitializer(() => inject(AuthService).initializeSession()),
     provideHttpClient(
       withInterceptors([apiResponseInterceptor, authInterceptor, errorInterceptor, authRecaptchaInterceptor]),

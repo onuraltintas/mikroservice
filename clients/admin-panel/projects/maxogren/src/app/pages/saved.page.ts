@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
 import { Favorite, FlaggedQuestion, LearningApi, Note } from '../learning-api';
@@ -31,6 +31,7 @@ import { problem } from '../session';
         } @empty { <li class="muted">İçeriklerde aldığın notlar burada görünür.</li> }</ul>
       </section>
     </div>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`.plain{list-style:none;padding:0;margin:0;display:grid;gap:8px}.plain li{display:flex;flex-wrap:wrap;gap:8px;align-items:center}`]
 })
 export class SavedPage {

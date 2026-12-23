@@ -1,4 +1,4 @@
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { CoachingWeeklyReviewService, WeeklyDecision } from './coaching-weekly-review.service';
@@ -6,7 +6,7 @@ import { CoachingWeeklyReviewService, WeeklyDecision } from './coaching-weekly-r
 describe('CoachingWeeklyReviewService', () => {
   let service: CoachingWeeklyReviewService; let http: HttpTestingController;
   beforeEach(() => {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideHttpClient(withXhr()), provideHttpClientTesting()] });
     service = TestBed.inject(CoachingWeeklyReviewService); http = TestBed.inject(HttpTestingController);
   });
   afterEach(() => http.verify());

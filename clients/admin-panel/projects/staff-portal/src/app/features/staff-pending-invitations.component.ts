@@ -1,6 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, Input, OnChanges, OnInit, SimpleChanges, inject, signal } from '@angular/core';
+import { Component, Input, OnChanges, OnInit, SimpleChanges, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { StaffInvitationProduct, StaffInvitationsService, StaffPendingInvitation } from './staff-invitations.service';
 
 @Component({
@@ -8,6 +8,7 @@ import { StaffInvitationProduct, StaffInvitationsService, StaffPendingInvitation
   standalone: true,
   imports: [CommonModule],
   templateUrl: './staff-pending-invitations.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './staff-pending-invitations.component.scss',
 })
 export class StaffPendingInvitationsComponent implements OnInit, OnChanges {

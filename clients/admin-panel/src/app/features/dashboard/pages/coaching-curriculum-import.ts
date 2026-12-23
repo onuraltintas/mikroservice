@@ -1,4 +1,4 @@
-import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { Component, DestroyRef, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { finalize } from 'rxjs';
@@ -59,6 +59,7 @@ function readText(file: Blob): Promise<string> {
       <p role="status" class="done">Aktarıldı: değişiklik paketi #{{ r.changeSet }}. Yeni kayıtlar pasif; "Dersler, konular ve kazanımlar" sayfasından kontrol edip aktif edin.</p>
     }
   </section>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`.import{padding:1rem;border:1px solid var(--ui-brand-soft);border-radius:.75rem}label{display:grid;gap:.3rem;margin:.5rem 0}
     input,textarea,button{font:inherit;border:1px solid var(--ui-brand);border-radius:.4rem;padding:.5rem;min-height:44px;max-width:100%;box-sizing:border-box}
     textarea{min-height:5rem;width:100%}button{cursor:pointer}button:disabled{opacity:.5}.link{border:0;background:none;text-decoration:underline;padding:0;min-height:auto;color:var(--ui-brand)}

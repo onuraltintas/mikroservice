@@ -1,4 +1,4 @@
-import { Component, EventEmitter, Input, Output } from '@angular/core';
+import { Component, EventEmitter, Input, Output, ChangeDetectionStrategy } from '@angular/core';
 import { RegistrationLegalConsentComponent } from './registration-legal-consent.component';
 import { RegistrationLegalAcceptance } from '../../core/models/user.model';
 
@@ -25,6 +25,7 @@ import { RegistrationLegalAcceptance } from '../../core/models/user.model';
       <p class="ds-field__hint">Bu işlem 5 dakika içinde tamamlanmalı. Vazgeçersen hesap oluşturulmaz.</p>
     </section>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
     .consent { display: flex; flex-direction: column; gap: 18px; }
     .consent__actions { display: flex; flex-wrap: wrap; gap: 12px; }

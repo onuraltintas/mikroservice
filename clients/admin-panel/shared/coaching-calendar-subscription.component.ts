@@ -1,6 +1,6 @@
 import { DatePipe, DOCUMENT } from '@angular/common';
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { Component, Input, OnInit, inject, signal } from '@angular/core';
+import { Component, Input, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { Observable, finalize } from 'rxjs';
 
 export type CoachingCalendarRole = 'teacher' | 'student';
@@ -64,6 +64,7 @@ export function coachingCalendarLinks(path: string, origin: string): CoachingCal
     input{width:100%;min-width:0;border:1px solid var(--ui-border,#cbd5e1);border-radius:.45rem;padding:.45rem .55rem;font:inherit;font-size:.8rem;background:transparent;color:inherit}
     .link{display:grid;gap:.4rem;margin-top:.6rem}
   `],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <h2>Takvim aboneliği</h2>
     <p class="muted">{{ formal

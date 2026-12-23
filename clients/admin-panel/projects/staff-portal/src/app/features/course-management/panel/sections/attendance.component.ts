@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, signal, untracked, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CourseAssignment, CourseLesson, CourseManagementService } from '../../course-management.service';
 import { CompletionMark, CoursePanelApi, PanelCompletion } from '../panel-api.service';
@@ -180,6 +180,7 @@ const HOMEWORK: { value: CompletionMark; key: PanelCompletion['completion']; lab
     } @else if (!error()) { <p class="empty">Son yedi günde ve bugün ders yok. Takvimden ders planlayabilirsiniz.</p> }
     <div style="margin-top: 18px"><course-makeup-credits /></div>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: `
     .people { list-style: none; margin: 0; padding: 0; }
     .people li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 20px; border-top: 1px solid var(--ds-line); }

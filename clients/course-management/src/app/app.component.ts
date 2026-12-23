@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
 import { CourseStudentService, StudentInvitation, StudentWorkspace, StudentCourse, StudentLesson, StudentMakeupCredit, StudentAssignment, StudentAttendance, StudentFinanceSummary, StudentAssignmentAttachment, StudentNotification } from './course-student.service';
@@ -7,6 +7,7 @@ import { CourseStudentService, StudentInvitation, StudentWorkspace, StudentCours
   selector: 'course-student-root',
   standalone: true,
   imports: [FormsModule],
+  changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './app.component.html'
 })
 export class AppComponent implements OnInit {

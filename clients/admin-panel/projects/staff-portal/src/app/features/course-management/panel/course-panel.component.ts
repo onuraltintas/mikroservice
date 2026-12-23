@@ -1,4 +1,4 @@
-import { Component, DestroyRef, Input, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, Input, OnInit, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { StaffAuthService } from '../../../auth/staff-auth.service';
@@ -47,6 +47,7 @@ import { MessagesSectionComponent } from './sections/messages.component';
     @media (max-width: 720px) { nav.side { max-width: none; flex-basis: 100%; flex-direction: row; overflow-x: auto; padding: 8px; }
       .brand, nav.side select, .menu-group { display: none; } nav.side a { white-space: nowrap; } main { padding: 20px 16px 32px; } }
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     @if (loading()) {
       <p class="empty" role="status">maxkampüs açılıyor…</p>

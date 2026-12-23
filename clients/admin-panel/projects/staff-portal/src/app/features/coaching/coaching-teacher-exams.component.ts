@@ -1,6 +1,6 @@
 import { coachingFeedback, coachingToaster } from '../../../../../../src/app/features/coaching-portal/coaching-feedback';
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { finalize, forkJoin, map } from 'rxjs';
 import { StaffAuthService } from '../../auth/staff-auth.service';
@@ -46,6 +46,7 @@ interface ExamResultForm {
   standalone: true,
   imports: [CommonModule, FormsModule, PracticeExamEditorComponent],
   templateUrl: './coaching-teacher-exams.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './coaching-teacher-exams.component.scss'
 })
 export class CoachingTeacherExamsComponent implements OnInit {

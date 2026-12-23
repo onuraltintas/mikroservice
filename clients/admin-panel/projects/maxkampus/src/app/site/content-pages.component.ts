@@ -1,4 +1,4 @@
-import { Component, OnInit, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, OnInit, effect, inject, input, signal, untracked, ChangeDetectionStrategy } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { MaxkampusApi, SiteEntry } from '../core/api';
 import { Seo, isMissing } from '../core/seo';
@@ -10,6 +10,7 @@ import { PlanCardsComponent } from './plan-cards.component';
 @Component({
   selector: 'mk-prose',
   standalone: true,
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="mk-prose">
       @for (block of blocks(); track $index) {
@@ -43,6 +44,7 @@ export class ProseComponent {
       <p class="after">Daha fazla öğrenciniz mi var? <a routerLink="/iletisim">Bize yazın</a>, kurumunuza uygun planı birlikte belirleyelim.</p>
     </div></section>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: `
     .pricing { position: relative; overflow: hidden; isolation: isolate; }
     .pricing::before { content: ''; position: absolute; z-index: -1; left: 50%; top: -260px; width: 760px; height: 520px; translate: -50% 0; border-radius: 50%;
@@ -86,6 +88,7 @@ export class PricingComponent implements OnInit {
       }
     </div></article>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: `h1 { margin: 0 0 12px; font-size: clamp(30px, 4vw, 40px); } .cover { margin: 0 0 24px; border-radius: 14px; }`
 })
 export class ContentPageComponent implements OnInit {
@@ -123,6 +126,7 @@ export class ContentPageComponent implements OnInit {
       }
     </div></article>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: `h1 { margin: 0 0 8px; font-size: clamp(28px, 4vw, 36px); }`
 })
 export class LegalPageComponent {
@@ -171,6 +175,7 @@ export class LegalPageComponent {
   selector: 'mk-not-found',
   standalone: true,
   imports: [RouterLink],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `<section class="mk-section"><div class="mk-narrow"><h1>Sayfa bulunamadı</h1>
     <p>Aradığınız sayfa kaldırılmış ya da adresi değişmiş olabilir.</p><a routerLink="/" class="ds-btn ds-btn--primary">Ana sayfaya dönün</a></div></section>`
 })

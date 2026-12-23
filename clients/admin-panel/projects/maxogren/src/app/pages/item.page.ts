@@ -1,4 +1,4 @@
-import { Component, DestroyRef, ElementRef, computed, effect, inject, input, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, ElementRef, computed, effect, inject, input, signal, viewChild, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { RouterLink } from '@angular/router';
@@ -125,6 +125,7 @@ const REPORT_EVERY_MS = 30_000;
         }
       </div>
     } @else if (error()) { <p class="alert" role="alert">{{ error() }}</p> } @else { <p class="muted" role="status">İçerik yükleniyor…</p> }`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`.head h1{margin:0}.layout{display:grid;gap:16px;grid-template-columns:minmax(0,1fr) 320px;align-items:start;margin-top:16px}
     @media (max-width:900px){.layout{grid-template-columns:1fr}}
     video,audio{width:100%;border-radius:var(--ds-radius-control);background:#000}audio{background:transparent}

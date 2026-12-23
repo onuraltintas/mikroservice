@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { Router } from '@angular/router';
 import { AccountApi, InboxItem } from '../account-api';
 import { problem } from '../session';
@@ -23,6 +23,7 @@ import { problem } from '../session';
         } @empty { <li class="card empty">Henüz bildirimin yok. Öğretmenin ödev verdiğinde burada görürsün.</li> }
       </ul>
     }`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`.head{align-items:baseline}.list{list-style:none;padding:0;margin:0}
     .item{display:grid;gap:4px;width:100%;text-align:left;font-weight:400;border-color:var(--ds-line)}
     .item.unread{border-left:4px solid var(--ds-accent)}.when{font-size:14px}.body{display:block}

@@ -1,4 +1,4 @@
-import { Component, Input } from '@angular/core';
+import { Component, Input, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { MatIconModule } from '@angular/material/icon';
 import { Achievement, UserAchievement } from '../../../core/models/gamification.model';
@@ -8,6 +8,7 @@ import { Achievement, UserAchievement } from '../../../core/models/gamification.
   standalone: true,
   imports: [CommonModule, MatIconModule],
   templateUrl: './badge-card.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./badge-card.component.scss']
 })
 export class BadgeCardComponent {

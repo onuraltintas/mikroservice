@@ -1,7 +1,7 @@
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { Component, output } from '@angular/core';
+import { Component, output, ChangeDetectionStrategy } from '@angular/core';
 import { provideRouter } from '@angular/router';
 import { SocialAuthService } from '@abacritt/angularx-social-login';
 import { Subject } from 'rxjs';
@@ -10,9 +10,11 @@ import { GoogleButtonComponent } from './google-button.component';
 import { LegalConsentComponent } from './legal-consent.component';
 import { RegisterComponent } from './register.component';
 
-@Component({ selector: 'mk-google-button', standalone: true, template: '' })
+@Component({ selector: 'mk-google-button', standalone: true, changeDetection: ChangeDetectionStrategy.Eager,
+ template: '' })
 class GoogleButtonStub { readonly token = output<string>(); }
-@Component({ selector: 'mk-legal-consent', standalone: true, template: '' })
+@Component({ selector: 'mk-legal-consent', standalone: true, changeDetection: ChangeDetectionStrategy.Eager,
+ template: '' })
 class LegalConsentStub { readonly accepted = output<unknown>(); }
 
 describe('RegisterComponent', () => {
@@ -21,7 +23,7 @@ describe('RegisterComponent', () => {
   function setup() {
     TestBed.configureTestingModule({
       imports: [RegisterComponent],
-      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
+      providers: [provideHttpClient(withXhr()), provideHttpClientTesting(), provideRouter([]),
         { provide: SocialAuthService, useValue: { authState: new Subject() } },
         { provide: StaffAuthRecaptchaService, useValue: { createToken: () => Promise.resolve(null) } }]
     });

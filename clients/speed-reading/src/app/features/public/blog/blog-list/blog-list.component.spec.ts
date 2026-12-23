@@ -1,4 +1,4 @@
-import { Component, NO_ERRORS_SCHEMA } from '@angular/core';
+import { Component, NO_ERRORS_SCHEMA, ChangeDetectionStrategy } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
@@ -9,13 +9,16 @@ import { NavbarComponent } from '../../../../shared/components/navbar/navbar';
 import { NewsletterWidgetComponent } from '../../../../shared/components/newsletter-widget/newsletter-widget.component';
 import { BlogListComponent } from './blog-list.component';
 
-@Component({ selector: 'app-navbar', standalone: true, template: '' })
+@Component({ selector: 'app-navbar', standalone: true, changeDetection: ChangeDetectionStrategy.Eager,
+ template: '' })
 class NavbarStubComponent {}
 
-@Component({ selector: 'app-footer', standalone: true, template: '' })
+@Component({ selector: 'app-footer', standalone: true, changeDetection: ChangeDetectionStrategy.Eager,
+ template: '' })
 class FooterStubComponent {}
 
-@Component({ selector: 'app-newsletter-widget', standalone: true, template: '' })
+@Component({ selector: 'app-newsletter-widget', standalone: true, changeDetection: ChangeDetectionStrategy.Eager,
+ template: '' })
 class NewsletterWidgetStubComponent {}
 
 describe('BlogListComponent CMS covers', () => {

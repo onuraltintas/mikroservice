@@ -1,4 +1,4 @@
-import { Component, OnInit, OnDestroy } from '@angular/core';
+import { Component, OnInit, OnDestroy, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
 import { Subject, takeUntil } from 'rxjs';
@@ -18,6 +18,7 @@ import {
     CommonModule
   ],
   templateUrl: './learning-path-page.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./learning-path-page.component.scss']
 })
 export class LearningPathPageComponent implements OnInit, OnDestroy {

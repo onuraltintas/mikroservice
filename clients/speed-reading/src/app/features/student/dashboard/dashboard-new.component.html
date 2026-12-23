@@ -157,7 +157,7 @@
       <div class="db-hero__inner">
         <!-- Left: greeting -->
         <div class="db-hero__left">
-          <div class="db-hero__avatar">{{ getInitials(currentUser?.firstName, currentUser?.lastName) }}</div>
+          <div class="db-hero__avatar">{{ getInitials($safeNavigationMigration(currentUser?.firstName), $safeNavigationMigration(currentUser?.lastName)) }}</div>
           <div>
             <h1 class="db-hero__title">Merhaba, {{ currentUser?.firstName }}!</h1>
             <p class="db-hero__sub">

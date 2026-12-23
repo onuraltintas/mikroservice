@@ -1,7 +1,7 @@
 import { coachingToaster } from '../../../../../../src/app/features/coaching-portal/coaching-feedback';
 import { EDUCATION_STAGES, EducationStage, educationLabel, educationRequest, gradesFor, isStudentStage, stageOf } from '../../../../../../src/app/features/coaching-portal/coaching-education';
 import { CommonModule } from '@angular/common';
-import { Component, DestroyRef, OnInit, ViewChild, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, ViewChild, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
@@ -38,6 +38,7 @@ type InstitutionSection = 'overview' | 'students' | 'teachers' | 'analytics' | '
   standalone: true,
   imports: [CoachingLabelPipe, CommonModule, FormsModule, CoachingInstitutionStudentReportComponent, CoachingInstitutionTeacherReportComponent, CoachingInstitutionAnalyticsComponent, CoachingInstitutionSubscriptionComponent, StaffPendingInvitationsComponent, CoachingFinanceComponent, StaffSectionNavComponent, CoachingInstitutionExamsComponent, CoachingInstitutionMessagesComponent, CoachingMessagesComponent, CoachingInstitutionAnnouncementsComponent, CoachingInstitutionBranchesComponent, CoachingInstitutionWorkloadComponent, CoachingInstitutionBulkImportComponent, StaffMeterComponent, StaffSplitComponent],
   templateUrl: './coaching-institution-workspace.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './coaching-institution-workspace.component.scss'
 })
 export class CoachingInstitutionWorkspaceComponent implements OnInit {

@@ -1,4 +1,4 @@
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
@@ -17,7 +17,7 @@ describe('O12 teacher removes a student', () => {
       { userId: 'independent', firstName: 'Ada', lastName: 'Y', fullName: 'Ada Y', assignmentStartDate: '2026-09-01' },
       { userId: 'member', firstName: 'Bora', lastName: 'K', fullName: 'Bora K', institutionId: 'inst', institutionName: 'Dershane', assignmentStartDate: '2026-09-01' }],
       pageNumber: 1, pageSize: 25, totalCount: 2, totalPages: 1 })), removeStudent: vi.fn(() => of(void 0)) };
-    TestBed.configureTestingModule({ imports: [CoachingTeacherStudentsComponent], providers: [provideHttpClient(), provideHttpClientTesting(), { provide: CoachingTeacherStudentsService, useValue: service }] });
+    TestBed.configureTestingModule({ imports: [CoachingTeacherStudentsComponent], providers: [provideHttpClient(withXhr()), provideHttpClientTesting(), { provide: CoachingTeacherStudentsService, useValue: service }] });
     const fixture = TestBed.createComponent(CoachingTeacherStudentsComponent); fixture.detectChanges(); await fixture.whenStable(); fixture.detectChanges();
     const buttons = [...(fixture.nativeElement as HTMLElement).querySelectorAll('button[data-remove-student]')].map(b => b.getAttribute('data-remove-student'));
     expect(buttons).toEqual(['independent']);
@@ -27,7 +27,7 @@ describe('O12 teacher removes a student', () => {
   });
 
   it('calls the roster API to remove a student', () => {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideHttpClient(withXhr()), provideHttpClientTesting()] });
     TestBed.inject(CoachingTeacherStudentsService).removeStudent('abc').subscribe();
     TestBed.inject(HttpTestingController).expectOne(r => r.method === 'DELETE' && r.url.endsWith('/coaching/teachers/me/students/abc')).flush(null);
   });

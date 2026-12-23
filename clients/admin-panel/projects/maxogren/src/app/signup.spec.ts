@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Router, provideRouter } from '@angular/router';
 import { SocialAuthService } from '@abacritt/angularx-social-login';
@@ -14,7 +14,7 @@ const tick = () => new Promise(resolve => setTimeout(resolve));
 describe('maxöğren kayıt', () => {
   let http: HttpTestingController;
   beforeEach(() => {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
+    TestBed.configureTestingModule({ providers: [provideHttpClient(withXhr()), provideHttpClientTesting(), provideRouter([]),
       { provide: SocialAuthService, useValue: { authState: new Subject(), initState: new Subject() } }] });
     http = TestBed.inject(HttpTestingController);
   });

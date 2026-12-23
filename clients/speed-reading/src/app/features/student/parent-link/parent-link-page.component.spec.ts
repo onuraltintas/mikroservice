@@ -1,5 +1,5 @@
 import { TestBed, ComponentFixture } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
 import { ToasterService } from '../../../core/services/toaster.service';
@@ -35,7 +35,7 @@ describe('ParentLinkPageComponent (Veli bağlantısı)', () => {
     toaster.confirm.and.resolveTo(true);
     TestBed.configureTestingModule({
       imports: [ParentLinkPageComponent],
-      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]), { provide: ToasterService, useValue: toaster },
+      providers: [provideHttpClient(withXhr()), provideHttpClientTesting(), provideRouter([]), { provide: ToasterService, useValue: toaster },
         // A live view of `nav` so a test can swap the browser before the first render.
         { provide: SHARE_NAVIGATOR, useValue: { get clipboard() { return nav.clipboard; }, get share() { return nav.share; } } }]
     });

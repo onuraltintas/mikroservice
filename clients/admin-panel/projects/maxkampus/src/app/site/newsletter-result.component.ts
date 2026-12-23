@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, input } from '@angular/core';
+import { Component, OnInit, inject, input, ChangeDetectionStrategy } from '@angular/core';
 import { SiteNewsletterResultComponent } from '../../../../../src/app/shared/site-forms/site-newsletter-result.component';
 import { Seo } from '../core/seo';
 
@@ -7,6 +7,7 @@ import { Seo } from '../core/seo';
   selector: 'mk-newsletter-result',
   standalone: true,
   imports: [SiteNewsletterResultComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <section class="mk-section"><div class="mk-narrow">
       <app-site-newsletter-result site="maxkampus" [mode]="mode() === 'ayril' ? 'leave' : 'confirm'" />

@@ -1,10 +1,11 @@
-import { Component, input } from '@angular/core';
+import { Component, input, ChangeDetectionStrategy } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 /** The OnAl Site Takip mark: a roof over a check, in the brand teal. */
 @Component({
   selector: 'app-brand',
   imports: [RouterLink],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <a [routerLink]="link()" class="inline-flex items-center gap-2.5 no-underline" style="text-decoration:none" aria-label="OnAl Site Takip ana sayfa">
       <svg width="34" height="34" viewBox="0 0 40 40" aria-hidden="true">

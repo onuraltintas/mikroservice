@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { LearningApi, MasteryLevel, OutcomeMastery, Report, minutesText, percentText } from '../learning-api';
 import { problem } from '../session';
@@ -64,6 +64,7 @@ import { problem } from '../session';
         <button type="button" (click)="download()" [disabled]="downloading()">{{ downloading() ? 'Hazırlanıyor…' : 'Verilerimi indir' }}</button>
       </section>
     } @else if (error()) { <p class="alert" role="alert">{{ error() }}</p> } @else { <p class="muted" role="status">Rapor yükleniyor…</p> }`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`.summary{grid-template-columns:repeat(auto-fill,minmax(200px,1fr));margin-bottom:16px}.summary .card{display:grid;gap:4px}
     .summary strong{font-size:26px;color:var(--ds-primary)}.stack,section{margin-top:16px}
     .split{display:flex;height:16px;padding:0;overflow:hidden;gap:2px}.seg{display:block;min-width:0}

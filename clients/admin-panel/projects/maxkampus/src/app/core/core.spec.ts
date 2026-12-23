@@ -1,4 +1,4 @@
-import { HttpErrorResponse, HttpRequest } from '@angular/common/http';
+import { HttpErrorResponse, HttpRequest, withXhr } from '@angular/common/http';
 import { isMissing } from './seo';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
@@ -60,7 +60,7 @@ describe('maxkampus.com core rules', () => {
   });
 
   it('reads the maxkampüs role from the session token', () => {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideHttpClient(withXhr()), provideHttpClientTesting()] });
     const session = TestBed.inject(MaxkampusSession);
     const exp = Math.floor(Date.now() / 1000) + 600;
     expect(session.apply({ accessToken: token({ sub: 'u1', email: 'test@example.com', exp,

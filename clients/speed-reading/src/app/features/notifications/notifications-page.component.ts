@@ -1,4 +1,4 @@
-import { Component, OnInit, OnDestroy, inject } from '@angular/core';
+import { Component, OnInit, OnDestroy, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
 import { Subject, takeUntil } from 'rxjs';
@@ -26,6 +26,7 @@ import { ToasterService } from '../../core/services/toaster.service';
     MatTabsModule
   ],
   templateUrl: './notifications-page.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./notifications-page.component.scss']
 })
 export class NotificationsPageComponent implements OnInit, OnDestroy {

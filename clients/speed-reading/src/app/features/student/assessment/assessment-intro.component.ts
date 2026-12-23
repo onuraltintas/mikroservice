@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
 import { AssessmentService } from '../../../services/assessment.service';
@@ -10,6 +10,7 @@ import { AssessmentService } from '../../../services/assessment.service';
     CommonModule
   ],
   templateUrl: './assessment-intro.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './assessment-intro.component.scss'
 })
 export class AssessmentIntroComponent {

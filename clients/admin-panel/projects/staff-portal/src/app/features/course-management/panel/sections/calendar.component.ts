@@ -1,4 +1,4 @@
-import { Component, EventEmitter, HostListener, Output, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, EventEmitter, HostListener, Output, computed, effect, inject, signal, untracked, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CourseLesson, CourseLessonSeries, CourseManagementService, TeacherAvailabilityWindow, TeacherTimeOff } from '../../course-management.service';
 import { CoursePanelApi, PanelStudentRow, SeriesPreview, SeriesRequest } from '../panel-api.service';
@@ -226,6 +226,7 @@ type Editor = {
       </div>
     }
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: `
     .hint-line { margin: 0 0 10px; font-size: 14px; }
     .cal-wrap { overflow-x: auto; }

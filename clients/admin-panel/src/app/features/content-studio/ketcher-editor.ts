@@ -1,4 +1,4 @@
-import { Component, ElementRef, OnDestroy, afterNextRender, input, output, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, OnDestroy, afterNextRender, input, output, signal, viewChild, ChangeDetectionStrategy } from '@angular/core';
 
 type Ketcher = { getSmiles: () => Promise<string>; setMolecule: (structure: string) => Promise<void>; editor: { subscribe: (event: string, handler: () => void) => unknown } };
 type Root = { render: (node: unknown) => void; unmount: () => void };
@@ -29,6 +29,7 @@ export function commonJs<T extends object>(module: T): T {
     @if (state() === 'failed') { <p role="alert">Çizim düzenleyicisi açılamadı. Molekülü SMILES olarak yazabilirsiniz.</p> }
     <div #host class="host" [class.hidden]="state() === 'failed'"></div>
   </div>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`.host{height:28rem;border:1px solid var(--ui-brand-soft);border-radius:.4rem;overflow:hidden;position:relative}.hidden{display:none}`]
 })
 export class KetcherEditorComponent implements OnDestroy {

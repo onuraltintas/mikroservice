@@ -1,5 +1,5 @@
 # Build the Angular SSR application in an isolated Node image.
-FROM node:22.14.0-alpine AS build
+FROM node:22.24.0-alpine AS build
 WORKDIR /workspace/clients/admin-panel
 
 COPY admin-panel/package.json admin-panel/package-lock.json ./
@@ -10,7 +10,7 @@ COPY shared/ /workspace/clients/shared/
 RUN npm run build -- --configuration production
 
 # Keep only the production SSR runtime in the final image.
-FROM node:22.14.0-alpine AS runtime
+FROM node:22.24.0-alpine AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=4000

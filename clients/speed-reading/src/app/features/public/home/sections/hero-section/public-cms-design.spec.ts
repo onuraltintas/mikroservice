@@ -1,4 +1,4 @@
-import { Component } from '@angular/core';
+import { Component, ChangeDetectionStrategy } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { HeroSectionComponent } from './hero-section';
@@ -6,6 +6,7 @@ import { HeroSectionComponent } from './hero-section';
 @Component({
   standalone: true,
   imports: [HeroSectionComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="public-cms-home">
       <app-hero-section></app-hero-section>

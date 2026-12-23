@@ -1,4 +1,4 @@
-import { Component, effect, inject, signal, untracked } from '@angular/core';
+import { Component, effect, inject, signal, untracked, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CourseInstallment, CourseManagementService, CourseFinanceSummary, CourseFinanceWorkspaceReport } from '../../course-management.service';
 import { CoursePanelApi, PanelInstallmentRow, PanelPaymentRow, PanelStudentRow } from '../panel-api.service';
@@ -13,6 +13,7 @@ type Tab = 'debts' | 'payments';
   standalone: true,
   imports: [FormsModule],
   styleUrl: '../panel.scss',
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <header class="page-head">
       <div><h1>Tahsilat</h1><p>Taksitler, ödemeler ve ücret anlaşmaları</p></div>

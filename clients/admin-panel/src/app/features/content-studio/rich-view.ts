@@ -1,4 +1,4 @@
-import { Component, ElementRef, ViewEncapsulation, afterNextRender, effect, inject, input, signal } from '@angular/core';
+import { Component, ElementRef, ViewEncapsulation, afterNextRender, effect, inject, input, signal, ChangeDetectionStrategy } from '@angular/core';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import katex from 'katex';
 import 'katex/contrib/mhchem';
@@ -26,6 +26,7 @@ export type AssetResolver = (assetId: string) => Promise<string>;
 @Component({
   selector: 'app-rich-view', standalone: true, encapsulation: ViewEncapsulation.None,
   template: `<div class="rv" [innerHTML]="html()"></div>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`.rv .premise-list{list-style:upper-roman}.rv img{max-width:100%}.rv table{border-collapse:collapse}.rv td,.rv th{border:1px solid var(--ui-brand-soft);padding:.25rem .5rem}
     .rv .gap{display:inline-block;min-width:4rem;border-bottom:2px solid var(--ui-brand);margin:0 .2rem}
     .rv .hottext{border-bottom:1px dotted var(--ui-brand);cursor:pointer}`]

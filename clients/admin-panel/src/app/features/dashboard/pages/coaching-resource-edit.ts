@@ -1,5 +1,5 @@
 import { CommonModule, isPlatformBrowser } from '@angular/common';
-import { Component, inject, OnInit, PLATFORM_ID, signal } from '@angular/core';
+import { Component, inject, OnInit, PLATFORM_ID, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { finalize, Observable } from 'rxjs';
@@ -16,6 +16,7 @@ type Resource = 'session' | 'exam' | 'goal';
   selector: 'app-coaching-resource-edit',
   standalone: true,
   imports: [CommonModule, FormsModule, RouterModule],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <section class="mx-auto max-w-4xl space-y-6">
       <a routerLink="/dashboard/coaching/operations" class="text-sm font-medium text-(--ui-brand-text) hover:underline">← Operasyonlara dön</a>

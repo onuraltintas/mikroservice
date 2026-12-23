@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { LucideDynamicIcon } from '@lucide/angular';
@@ -7,6 +7,7 @@ import { SessionService, errorText } from '../../core/session.service';
 @Component({
   selector: 'app-complete-profile',
   imports: [FormsModule, RouterLink, LucideDynamicIcon],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="max-w-lg mx-auto page">
       <div class="card card-pad stack">

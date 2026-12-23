@@ -1,7 +1,7 @@
 import { coachingFeedback } from '../../../../../../src/app/features/coaching-portal/coaching-feedback';
 import { educationLabel } from '../../../../../../src/app/features/coaching-portal/coaching-education';
 import { CommonModule } from '@angular/common';
-import { Component, EventEmitter, Input, OnInit, Output, inject, signal } from '@angular/core';
+import { Component, EventEmitter, Input, OnInit, Output, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { concatMap, finalize, from, tap, toArray } from 'rxjs';
 import { StaffAuthService } from '../../auth/staff-auth.service';
@@ -20,6 +20,7 @@ import { CoachingLabelPipe } from '../../../../../../src/app/features/coaching-p
   standalone: true,
   imports: [CoachingLabelPipe, CommonModule, FormsModule],
   templateUrl: './coaching-teacher-assignment-form.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './coaching-teacher-assignment-form.component.scss'
 })
 export class CoachingTeacherAssignmentFormComponent implements OnInit {

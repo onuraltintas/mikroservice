@@ -1,4 +1,4 @@
-import { Component, ElementRef, OnDestroy, computed, effect, inject, input, output, viewChild } from '@angular/core';
+import { Component, ElementRef, OnDestroy, computed, effect, inject, input, output, viewChild, ChangeDetectionStrategy } from '@angular/core';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { ToastService } from '../core/toast.service';
 
@@ -6,6 +6,7 @@ import { ToastService } from '../core/toast.service';
 @Component({
   selector: 'app-modal',
   imports: [LucideDynamicIcon],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <dialog #dlg class="modal" (close)="toasts.dialogClosed(uid); closed.emit()" (cancel)="closed.emit()" [attr.aria-labelledby]="'m-' + uid">
       <div class="modal-body">

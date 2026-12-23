@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { finalize } from 'rxjs';
@@ -40,6 +40,7 @@ const STATUS_NAMES: Record<AiJobStatus, string> = { Queued: 'Sırada', Running: 
       }
     }
   </section>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './ai.scss'
 })
 export class AiJobsPage implements OnInit {

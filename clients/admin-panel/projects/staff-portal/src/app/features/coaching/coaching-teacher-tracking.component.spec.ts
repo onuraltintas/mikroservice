@@ -1,6 +1,6 @@
 import { ToasterService } from '../../../../../../src/app/core/services/toaster.service';
 import { TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withXhr } from '@angular/common/http';
 import { of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { CoachingTeacherTrackingComponent } from './coaching-teacher-tracking.component';
@@ -51,7 +51,7 @@ describe('CoachingTeacherTrackingComponent', () => {
   });
   async function setup() {
     const api = { get: vi.fn(() => of(page)) };
-    await TestBed.configureTestingModule({ imports: [CoachingTeacherTrackingComponent], providers: [provideHttpClient(), { provide: CoachingTeacherTrackingService, useValue: api }] }).compileComponents();
+    await TestBed.configureTestingModule({ imports: [CoachingTeacherTrackingComponent], providers: [provideHttpClient(withXhr()), { provide: CoachingTeacherTrackingService, useValue: api }] }).compileComponents();
     const fixture = TestBed.createComponent(CoachingTeacherTrackingComponent); fixture.detectChanges();
     return { fixture, c: fixture.componentInstance, api };
   }

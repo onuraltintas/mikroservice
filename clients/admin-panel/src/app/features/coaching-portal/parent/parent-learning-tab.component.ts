@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, input, signal, ChangeDetectionStrategy } from '@angular/core';
 import { trPercent } from '../../../../../../shared/utils/tr-number';
 import { CsCardComponent, CsProgressBarComponent, CsStatusChipComponent } from '../ui';
 import { CoachingParentService } from './coaching-parent.service';
@@ -14,6 +14,7 @@ type Assignment = ParentLearningOverview['assignments'][number];
   selector: 'app-parent-learning-tab',
   standalone: true,
   imports: [CsCardComponent, CsProgressBarComponent, CsStatusChipComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     @if (forbidden()) { <p class="cp-notice" role="status">{{ name() }} maxöğren ilerlemesini şu an seninle paylaşmıyor ya da veli bağlantısı artık geçerli değil. Çocuklarım sayfasından durumu görebilirsin.</p> }
     @else if (error()) { <p class="cp-alert" role="alert">maxöğren ilerlemesi şu an görüntülenemiyor. Biraz sonra yeniden dene.</p> }

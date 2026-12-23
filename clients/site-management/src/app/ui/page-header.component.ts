@@ -1,10 +1,11 @@
-import { Component, input } from '@angular/core';
+import { Component, input, ChangeDetectionStrategy } from '@angular/core';
 import { LucideDynamicIcon } from '@lucide/angular';
 
 @Component({
   selector: 'app-page-header',
   imports: [LucideDynamicIcon],
   host: { class: 'block' },
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="flex flex-wrap items-center gap-4" [class]="module()">
       @if (icon()) { <span class="icon-tile"><svg [lucideIcon]="icon()!"></svg></span> }

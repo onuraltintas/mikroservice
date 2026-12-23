@@ -1,4 +1,4 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
@@ -45,6 +45,7 @@ import { RegistrationVerifiedComponent } from '../registration-verified.componen
     RegistrationLegalConsentComponent
   ],
   templateUrl: './register-school.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./register-school.component.scss']
 })
 export class RegisterSchoolComponent implements OnInit {

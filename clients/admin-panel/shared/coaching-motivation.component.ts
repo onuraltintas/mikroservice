@@ -1,5 +1,5 @@
 import { HttpClient } from '@angular/common/http';
-import { Component, Input, OnChanges, computed, signal } from '@angular/core';
+import { Component, Input, OnChanges, computed, signal, ChangeDetectionStrategy } from '@angular/core';
 import { Observable } from 'rxjs';
 
 export interface MotivationBadge { code: string; label: string; description: string; earnedOn: string | null; progress?: number; target?: number; }
@@ -34,6 +34,7 @@ const DISMISSED = 'coaching.celebration.dismissed';
     .celebrate{border-radius:.6rem;padding:.6rem .8rem;margin-bottom:.6rem;background:var(--ui-success-soft,#ecfdf5);color:var(--ui-success,#047857);display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;justify-content:space-between}
     button{min-height:2rem;border:1px solid currentColor;border-radius:.5rem;background:transparent;color:inherit;padding:.2rem .6rem;font:inherit;font-size:.78rem;font-weight:600;cursor:pointer}
   `],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     @if (celebration(); as goal) {
       <div class="celebrate" role="status" data-testid="motivation-celebration">

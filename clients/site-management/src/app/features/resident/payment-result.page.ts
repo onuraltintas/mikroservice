@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit, inject, input, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject, input, signal, ChangeDetectionStrategy } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { ApiService } from '../../core/api.service';
@@ -8,6 +8,7 @@ import { MoneyPipe } from '../../ui/pipes';
 @Component({
   selector: 'app-payment-result',
   imports: [RouterLink, LucideDynamicIcon, MoneyPipe],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="max-w-md mx-auto page">
       <div class="card card-pad text-center stack items-center">

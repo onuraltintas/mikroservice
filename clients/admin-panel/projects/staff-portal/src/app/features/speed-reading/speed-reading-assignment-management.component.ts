@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, Input, OnInit, inject, signal } from '@angular/core';
+import { Component, Input, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { finalize } from 'rxjs/operators';
 import {
@@ -19,6 +19,7 @@ type AssignmentStatus = 'all' | 'active' | 'inactive';
   standalone: true,
   imports: [CommonModule, FormsModule],
   templateUrl: './speed-reading-assignment-management.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './speed-reading-assignment-management.component.scss',
 })
 export class SpeedReadingAssignmentManagementComponent implements OnInit {

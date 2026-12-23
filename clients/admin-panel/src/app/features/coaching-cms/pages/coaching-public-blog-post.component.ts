@@ -1,6 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { RevealDirective } from '../../../shared/public-site/reveal.directive';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { SiteSeoService } from '../../../core/services/site-seo.service';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { switchMap } from 'rxjs';
@@ -43,6 +43,7 @@ import { maxkocBlogPost } from '../coaching-public-paths';
       </div>
     }
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './coaching-public-subpage.scss'
 })
 export class CoachingPublicBlogPostComponent implements OnInit {

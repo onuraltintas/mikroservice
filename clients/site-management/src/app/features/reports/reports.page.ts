@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { ApiService } from '../../core/api.service';
@@ -18,6 +18,7 @@ type Tab = 'ozet' | 'mizan' | 'butce' | 'yaslandirma' | 'giderler';
     .bar { height:.6rem; border-radius:999px; background:var(--c-surface-3); overflow:hidden; }
     .bar > span { display:block; height:100%; border-radius:999px; background: var(--accent, var(--c-brand)); transition: width var(--d-slow) var(--ease); }
   `],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="page">
       <app-page-header title="Raporlar" subtitle="Değiştirilemez defterden; denetim kuruluna ve genel kurula hazır" icon="chart-column" module="m-report">

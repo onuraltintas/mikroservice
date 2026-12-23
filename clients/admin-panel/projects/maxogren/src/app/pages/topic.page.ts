@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, signal, ChangeDetectionStrategy } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
 import {
@@ -40,7 +40,7 @@ interface Step { section: TopicSection; state: StepState; done: number; minutes:
         </div>
       </header>
       @if (completed()) {
-        <p class="ok" role="status">Bu konuyu tamamladın{{ progress()?.bestScorePercent !== null && progress()?.bestScorePercent !== undefined ? '; en iyi testin ' + percent(progress()!.bestScorePercent) : '' }}. İstediğin adımı yeniden açabilirsin.</p>
+        <p class="ok" role="status">Bu konuyu tamamladın{{ $safeNavigationMigration(progress()?.bestScorePercent) !== null && $safeNavigationMigration(progress()?.bestScorePercent) !== undefined ? '; en iyi testin ' + percent(progress()!.bestScorePercent) : '' }}. İstediğin adımı yeniden açabilirsin.</p>
       }
       @if (error()) { <p class="alert" role="alert">{{ error() }}</p> }
 
@@ -118,6 +118,7 @@ interface Step { section: TopicSection; state: StepState; done: number; minutes:
         </aside>
       </div>
     } @else if (error()) { <p class="alert" role="alert">{{ error() }}</p> } @else { <p class="muted" role="status">Konu yükleniyor…</p> }`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
     .topic-head{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:20px;align-items:center;margin-bottom:16px}
     .topic-head h1{margin:8px 0 4px}.head-text p{margin:0}

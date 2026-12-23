@@ -1,4 +1,4 @@
-import { Component, effect, inject, input, signal } from '@angular/core';
+import { Component, effect, inject, input, signal, ChangeDetectionStrategy } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
 import { LearningApi, LessonPage, LessonProgressRow, TopicStatus, lessonLabel, minutesText, percentText } from '../learning-api';
@@ -34,6 +34,7 @@ import { problem } from '../session';
         }
       </div>
     } @else if (error()) { <p class="alert" role="alert">{{ error() }}</p> } @else { <p class="muted" role="status">Ders yükleniyor…</p> }`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`.units{margin-top:20px}.topics{list-style:none;margin:0;padding:0;display:grid;gap:6px}
     .topics a{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:12px 14px;border-radius:var(--ds-radius-control);color:var(--ds-text);text-decoration:none;min-height:44px}
     .topics a:hover{background:var(--ds-nav)}.topics .name{flex:1;min-width:12rem;font-weight:500}`]

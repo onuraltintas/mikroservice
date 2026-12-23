@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { ApiService } from '../../core/api.service';
@@ -18,6 +18,7 @@ type Mode = 'new' | 'edit' | 'move' | 'end';
 @Component({
   selector: 'app-exemptions',
   imports: [FormsModule, LucideDynamicIcon, ModalComponent, TrDatePipe],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="stack">
       <div class="alert"><svg lucideIcon="info"></svg>

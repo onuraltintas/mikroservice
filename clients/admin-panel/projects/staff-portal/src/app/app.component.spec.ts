@@ -1,6 +1,6 @@
 import { ToasterService } from '../../../../src/app/core/services/toaster.service';
 import { ChangeDetectorRef, signal } from '@angular/core';
-import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { DeferBlockBehavior, TestBed } from '@angular/core/testing';
 import { DarkModeService } from '../../../../src/app/core/services/dark-mode.service';
@@ -264,7 +264,7 @@ describe('Staff portal maxöğren entry', () => {
   // A token whose payload carries the maxöğren teaching permission (only the payload is read).
   const token = (permission: string[]) => `x.${btoa(JSON.stringify({ permission }))}.x`;
   function open(permission: string[]) {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(),
+    TestBed.configureTestingModule({ providers: [provideHttpClient(withXhr()), provideHttpClientTesting(),
       { provide: StaffAuthService, useValue: { getAccessToken: () => token(permission) } }, { provide: ChangeDetectorRef, useValue: { markForCheck: vi.fn() } }] });
     return { component: TestBed.runInInjectionContext(() => new AppComponent()), http: TestBed.inject(HttpTestingController) };
   }

@@ -1,4 +1,4 @@
-import { Component, Pipe, PipeTransform, computed, input } from '@angular/core';
+import { Component, Pipe, PipeTransform, computed, input, ChangeDetectionStrategy } from '@angular/core';
 
 // Small, dependency-free charts for the staff portal (B design, 21.11.2026). Colours come only from the design tokens;
 // every chart states its values in its accessible name; bars start at zero; nothing moves with reduced motion.
@@ -44,6 +44,7 @@ export class StaffSeriesChartsPipe implements PipeTransform {
         }
       </div>
     </figure>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
     :host { display: block; min-width: 0; }
     .bars { margin: 0; --tone: var(--ds-info); --tone-soft: var(--ds-info-soft); }
@@ -92,6 +93,7 @@ export class StaffBarsComponent {
 @Component({
   selector: 'staff-meter', standalone: true,
   template: `<span class="meter" [class]="'meter tone-' + tone()" role="img" [attr.aria-label]="label() || (value() + ' / ' + max())"><i [style.width.%]="share()"></i></span>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
     :host { display: block; min-width: 3rem; }
     .meter { display: block; height: 8px; border-radius: 999px; background: var(--meter-track, var(--tone-soft)); overflow: hidden; --tone: var(--ds-info); --tone-soft: var(--ds-info-soft); }
@@ -126,6 +128,7 @@ export class StaffMeterComponent {
         }
       </ul>
     </figure>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
     :host { display: block; }
     .split { margin: 0; }

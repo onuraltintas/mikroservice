@@ -1,5 +1,5 @@
 import { Location } from '@angular/common';
-import { Component, inject, input } from '@angular/core';
+import { Component, inject, input, ChangeDetectionStrategy } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { ThemeService } from '../theme';
 
@@ -9,6 +9,7 @@ import { ThemeService } from '../theme';
  */
 @Component({
   selector: 'mo-auth-layout', standalone: true, imports: [RouterLink],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `<div class="ds-auth ds-auth--lively mo-auth">
     <aside class="ds-auth__visual mo-auth__visual" aria-label="maxöğren">
       <span class="mo-auth__glow mo-auth__glow--a" aria-hidden="true"></span>

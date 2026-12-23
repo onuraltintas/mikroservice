@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal, effect, PLATFORM_ID, HostListener } from '@angular/core';
+import { Component, computed, inject, signal, effect, PLATFORM_ID, HostListener, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -19,6 +19,7 @@ import { productRoleLabel, roleName, userProductRoles } from '../../../../core/s
   standalone: true,
   imports: [CommonModule, FormsModule, CreateUserModalComponent, EditUserModalComponent, ChangePasswordModalComponent, UserDetailsModalComponent, RoleManagementModalComponent],
   templateUrl: './user-list.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./user-list.scss']
 })
 export class UserListComponent {

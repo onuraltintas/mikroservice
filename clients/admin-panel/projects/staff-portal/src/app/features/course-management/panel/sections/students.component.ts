@@ -1,5 +1,5 @@
 import { saveXlsx } from '../../../../../../../../src/app/shared/spreadsheet';
-import { Component, EventEmitter, Output, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, EventEmitter, Output, computed, effect, inject, signal, untracked, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CourseManagementService, CourseStudentAccount, StudentCsvImportCommit, StudentGuardianLink } from '../../course-management.service';
 import { courseStudentStatementPdf, courseStudentStatementRows, foldTurkishFileName } from '../../course-management-reports';
@@ -70,6 +70,7 @@ const RELATIONSHIPS = [{ value: 2, label: 'Annesi' }, { value: 3, label: 'Babas�
       .filters .field:first-child { flex-basis: 100%; }
     }
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <header class="page-head">
       <div><h1>Öğrenciler</h1><p>{{ page()?.total ?? 0 }} öğrenci</p></div>

@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, input, signal, ChangeDetectionStrategy } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { BillingCatalogPlan, MaxkampusApi, SiteEntry } from '../core/api';
 import { SiteStore } from '../core/site-store';
@@ -98,6 +98,7 @@ interface Tier { students: number; byPeriod: Map<'month' | 'year', PlanCard>; }
       }
     }
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: `
     :host { display: block; }
     .picker { display: flex; flex-direction: column; gap: 28px; }

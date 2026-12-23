@@ -2,7 +2,7 @@ import { ToasterService } from '../../../../../../src/app/core/services/toaster.
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { CoachingInstitutionAnalyticsComponent } from './coaching-institution-analytics.component';
-import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
@@ -441,7 +441,7 @@ async function createFixture(service = institutionService()) {
     imports: [CoachingInstitutionWorkspaceComponent],
     providers: [
       { provide: CoachingInstitutionService, useValue: service },
-      provideHttpClient(),
+      provideHttpClient(withXhr()),
       provideHttpClientTesting(),
     ]
   });

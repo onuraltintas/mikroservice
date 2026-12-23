@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { StaffAuthService } from './staff-auth.service';
 
@@ -9,7 +9,7 @@ describe('StaffAuthService product-scoped sessions', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      providers: [StaffAuthService, provideHttpClient(), provideHttpClientTesting()]
+      providers: [StaffAuthService, provideHttpClient(withXhr()), provideHttpClientTesting()]
     });
     http = TestBed.inject(HttpTestingController);
     service = TestBed.inject(StaffAuthService);

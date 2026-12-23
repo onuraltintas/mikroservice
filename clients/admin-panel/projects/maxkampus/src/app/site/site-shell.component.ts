@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
 import { MaxkampusSession } from '../core/session.service';
@@ -80,6 +80,7 @@ import { ThemeMenuComponent } from '../core/theme-menu.component';
       <div class="mk-wrap"><p class="foot__copy">© {{ year }} maxkampüs, bir eduivme markası.</p></div>
     </footer>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: `
     :host { display: flex; flex-direction: column; min-height: 100dvh; }
     main { flex: 1; outline: none; }

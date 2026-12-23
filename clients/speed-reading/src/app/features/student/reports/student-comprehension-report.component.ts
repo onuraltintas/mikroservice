@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal, computed } from '@angular/core';
+import { Component, OnInit, inject, signal, computed, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ReportsService } from '../../../core/services/reports.service';
 import { AuthService } from '../../../core/services/auth.service';
@@ -17,6 +17,7 @@ import { BarChartComponent } from '../../../shared/components/charts/bar-chart.c
     BarChartComponent
   ],
   templateUrl: './student-comprehension-report.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./student-comprehension-report.component.scss']
 })
 export class StudentComprehensionReportComponent implements OnInit {

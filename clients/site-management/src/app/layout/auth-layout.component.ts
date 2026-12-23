@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { ThemeService } from '../core/theme.service';
@@ -7,6 +7,7 @@ import { BrandComponent } from './brand.component';
 @Component({
   selector: 'app-auth-layout',
   imports: [RouterOutlet, BrandComponent, LucideDynamicIcon],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="min-h-dvh grid lg:grid-cols-[1fr_minmax(0,34rem)]">
       <section class="hidden lg:flex flex-col justify-between p-12 text-white relative overflow-hidden"

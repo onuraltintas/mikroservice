@@ -1,4 +1,4 @@
-import { Component, EventEmitter, Input, Output, computed, inject, input, signal } from '@angular/core';
+import { Component, EventEmitter, Input, Output, computed, inject, input, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Observable } from 'rxjs';
 import { CourseManagementInstitutionsService, SupportContact, SupportSection } from './course-management-admin.service';
@@ -107,6 +107,7 @@ const PROBLEMS: Record<string, string> = {
       }
     </section>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: `
     .changes { margin-top: 16px; padding: 16px; border: 1px solid var(--ds-line, #E1E4E9); border-radius: 10px; }
     .note { margin: 0 0 12px; color: var(--ds-muted, #555F6D); }

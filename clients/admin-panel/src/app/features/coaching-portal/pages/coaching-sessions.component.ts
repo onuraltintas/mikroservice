@@ -1,6 +1,6 @@
 import { coachingFeedback } from '../coaching-feedback';
 import { CommonModule } from '@angular/common';
-import { Component, inject, OnInit, signal } from '@angular/core';
+import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 import { finalize } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
 import { CoachingPortalViewService } from '../coaching-portal-view.service';
@@ -12,6 +12,7 @@ import { CoachingLabelPipe } from '../coaching-labels';
   standalone: true,
   imports: [CoachingLabelPipe, CommonModule],
   templateUrl: './coaching-sessions.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './coaching-sessions.component.scss'
 })
 export class CoachingSessionsComponent implements OnInit {

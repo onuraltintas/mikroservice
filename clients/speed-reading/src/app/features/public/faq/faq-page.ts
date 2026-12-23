@@ -1,4 +1,4 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { MatExpansionModule } from '@angular/material/expansion';
 import { MatIconModule } from '@angular/material/icon';
@@ -19,6 +19,7 @@ interface FaqItem {
     standalone: true,
     imports: [CommonModule, MatExpansionModule, MatIconModule, NavbarComponent, FooterComponent],
     templateUrl: './faq-page.html',
+    changeDetection: ChangeDetectionStrategy.Eager,
     styleUrl: './faq-page.scss'
 })
 export class FaqPageComponent implements OnInit {

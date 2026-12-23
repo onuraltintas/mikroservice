@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { SessionService } from '../../core/session.service';
@@ -6,6 +6,7 @@ import { SessionService } from '../../core/session.service';
 @Component({
   selector: 'app-start',
   imports: [RouterLink, LucideDynamicIcon],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="max-w-3xl mx-auto page">
       <div class="text-center stack items-center">

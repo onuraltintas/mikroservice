@@ -1,4 +1,4 @@
-import { Component, ElementRef, OnDestroy, afterNextRender, effect, input, output, signal, untracked, viewChild } from '@angular/core';
+import { Component, ElementRef, OnDestroy, afterNextRender, effect, input, output, signal, untracked, viewChild, ChangeDetectionStrategy } from '@angular/core';
 
 type MathField = HTMLElement & { value: string; mathVirtualKeyboardPolicy?: string };
 
@@ -11,6 +11,7 @@ type MathField = HTMLElement & { value: string; mathVirtualKeyboardPolicy?: stri
   template: `<div class="mi"><span class="caption">{{ label() }}</span>
     <div #host class="host" [attr.aria-label]="label()"></div>
     <label class="src">LaTeX<input [value]="value()" (input)="typed($any($event.target).value)" spellcheck="false"></label></div>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`.mi{display:grid;gap:.25rem}.caption{font-weight:600}.host{min-height:44px;border:1px solid var(--ui-brand);border-radius:.4rem;padding:.2rem .4rem}
     .host math-field{width:100%;font-size:1.2rem;border:0;outline:none}.src{display:flex;gap:.4rem;align-items:center;font-size:.85rem;color:var(--ui-text-muted)}
     .src input{flex:1;font-family:ui-monospace,monospace;font-size:.85rem;border:1px solid var(--ui-brand-soft);border-radius:.3rem;padding:.25rem .4rem}`]

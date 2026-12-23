@@ -3,7 +3,7 @@ import { educationLabel } from '../../../../../../src/app/features/coaching-port
 import { CommonModule } from '@angular/common';
 import { moveTabFocus } from '../../navigation/staff-tablist';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, DestroyRef, EventEmitter, Input, OnInit, Output, ViewChild, inject, signal } from '@angular/core';
+import { Component, DestroyRef, EventEmitter, Input, OnInit, Output, ViewChild, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CoachingStaffStudyComponent } from './coaching-staff-study.component';
@@ -37,6 +37,7 @@ import {
   standalone: true,
   imports: [CoachingLabelPipe, CommonModule, FormsModule, CoachingStaffStudyComponent, CoachingFinanceComponent,CoachingTeacherStudentProfileComponent, CoachingMotivationComponent, StudentScoreEstimateComponent, StudentResourcesComponent],
   templateUrl: './coaching-teacher-student-detail.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './coaching-teacher-student-detail.component.scss'
 })
 export class CoachingTeacherStudentDetailComponent implements OnInit {

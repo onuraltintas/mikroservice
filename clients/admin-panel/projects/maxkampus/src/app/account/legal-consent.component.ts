@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, output, signal } from '@angular/core';
+import { Component, OnInit, inject, output, signal, ChangeDetectionStrategy } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { LegalAcceptance, LegalPage, MaxkampusApi } from '../core/api';
 
@@ -25,6 +25,7 @@ export const MAXKAMPUS_LEGAL_SLUGS = ['kvkk', 'privacy', 'course-management-term
       }
     </fieldset>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: `
     .legal { padding-bottom: 12px; display: flex; flex-direction: column; gap: 4px; }
     .item { align-items: flex-start; font-size: 14px; line-height: 1.5; } .item input { flex: none; margin-top: 2px; }

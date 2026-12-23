@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { StaffPendingInvitationsComponent } from './staff-pending-invitations.component';
 
@@ -9,7 +9,7 @@ describe('StaffPendingInvitationsComponent', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
       imports: [StaffPendingInvitationsComponent],
-      providers: [provideHttpClient(), provideHttpClientTesting()],
+      providers: [provideHttpClient(withXhr()), provideHttpClientTesting()],
     });
     http = TestBed.inject(HttpTestingController);
   });

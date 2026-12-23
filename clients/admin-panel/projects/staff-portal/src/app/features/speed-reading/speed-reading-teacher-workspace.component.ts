@@ -1,6 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { SpeedReadingStudentReportComponent } from './speed-reading-institution-student-report.component';
 import { SpeedReadingReportStudent } from './speed-reading-institution.service';
@@ -20,6 +20,7 @@ type StudentStatusFilter = 'all' | 'active' | 'inactive';
   standalone: true,
   imports: [CommonModule, FormsModule, SpeedReadingStudentReportComponent, StaffPendingInvitationsComponent, SpeedReadingAssignmentManagementComponent],
   templateUrl: './speed-reading-teacher-workspace.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './speed-reading-teacher-workspace.component.scss',
 })
 export class SpeedReadingTeacherWorkspaceComponent implements OnInit {

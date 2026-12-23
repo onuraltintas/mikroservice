@@ -1,4 +1,4 @@
-import { Component, DestroyRef, EventEmitter, Input, OnInit, Output, inject, signal } from '@angular/core';
+import { Component, DestroyRef, EventEmitter, Input, OnInit, Output, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subscription } from 'rxjs';
@@ -11,6 +11,7 @@ import { ToasterService } from '../../../core/services/toaster.service';
 /** KM7 (01.11.2026): edits an LGS school of the target catalog. Lessons, units and topics are edited in Müfredat Yönetimi. */
 @Component({
   selector: 'app-coaching-catalog-editor', standalone: true, imports: [FormsModule],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <section aria-labelledby="catalog-editor-title" class="space-y-4 rounded-xl border border-(--ui-brand-soft) bg-(--ui-surface) p-5">
       <p role="status" aria-live="polite" class="sr-only">LGS okulu düzenleme formu açıldı.</p>

@@ -1,4 +1,4 @@
-import { Component, DestroyRef, inject, signal, OnInit, PLATFORM_ID } from '@angular/core';
+import { Component, DestroyRef, inject, signal, OnInit, PLATFORM_ID, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { GoogleSigninButtonModule, SocialAuthService } from '@abacritt/angularx-social-login';
 import { ToasterService } from '../../../../core/services/toaster.service';
@@ -34,6 +34,7 @@ import { RegistrationSuccessCopy, grantedNewProductAccess, readVerificationEmail
         MatInputModule, MatIconModule,
         GoogleSigninButtonModule, RegistrationLegalConsentComponent, PasswordRequirementsComponent, RegistrationSuccessComponent, AuthShellComponent
     ],
+    changeDetection: ChangeDetectionStrategy.Eager,
     templateUrl: './student-register.component.html'
 })
 export class StudentRegisterComponent implements OnInit {

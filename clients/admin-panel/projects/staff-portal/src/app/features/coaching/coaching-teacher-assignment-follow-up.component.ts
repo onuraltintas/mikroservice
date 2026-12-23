@@ -1,11 +1,12 @@
 import { coachingFeedback } from '../../../../../../src/app/features/coaching-portal/coaching-feedback';
 import {CommonModule} from '@angular/common';
-import {Component,DestroyRef,EventEmitter,OnInit,Output,inject,signal} from '@angular/core';
+import {Component, DestroyRef, EventEmitter, OnInit, Output, inject, signal, ChangeDetectionStrategy} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {finalize} from 'rxjs';
 import {CoachingTeacherAssignmentsService,CoachingAssignmentFollowUpItem} from './coaching-teacher-assignments.service';
-@Component({selector:'staff-coaching-assignment-follow-up',standalone:true,imports:[CommonModule,FormsModule],templateUrl:'./coaching-teacher-assignment-follow-up.component.html',styleUrl:'./coaching-teacher-assignment-follow-up.component.scss'})
+@Component({selector:'staff-coaching-assignment-follow-up',standalone:true,imports:[CommonModule,FormsModule],templateUrl:'./coaching-teacher-assignment-follow-up.component.html',changeDetection: ChangeDetectionStrategy.Eager,
+styleUrl:'./coaching-teacher-assignment-follow-up.component.scss'})
 export class CoachingTeacherAssignmentFollowUpComponent implements OnInit {
  private readonly service=inject(CoachingTeacherAssignmentsService);private readonly destroyRef=inject(DestroyRef);private requestVersion=0;
  @Output() readonly openAssignment=new EventEmitter<string>();@Output() readonly close=new EventEmitter<void>();

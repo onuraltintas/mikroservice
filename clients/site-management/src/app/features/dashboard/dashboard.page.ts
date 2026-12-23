@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { OperatorFunction, catchError, forkJoin, of } from 'rxjs';
 import { LucideDynamicIcon } from '@lucide/angular';
@@ -27,6 +27,7 @@ function orElse<S, T>(v: T): OperatorFunction<S, S | T> { return catchError(() =
     .debtor-link { color: inherit; text-decoration: none; transition: background-color var(--d-fast) ease; }
     .debtor-link:hover { text-decoration: none; background: color-mix(in srgb, var(--c-brand-tint) 60%, transparent); }
   `],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="page">
       <div>

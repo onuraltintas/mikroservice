@@ -1,4 +1,4 @@
-import { Component, inject, signal, computed, PLATFORM_ID, HostListener } from '@angular/core';
+import { Component, inject, signal, computed, PLATFORM_ID, HostListener, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { IdentityService, PermissionDto } from '../../../../core/services/identity.service';
 import { ToasterService } from '../../../../core/services/toaster.service';
@@ -13,6 +13,7 @@ import { ADMIN_PERMISSIONS } from '../../../../core/auth/permissions';
     standalone: true,
     imports: [CommonModule, FormsModule, CreatePermissionModalComponent, EditPermissionModalComponent],
     templateUrl: './permission-list.html',
+    changeDetection: ChangeDetectionStrategy.Eager,
     styleUrls: ['./permission-list.scss']
 })
 export class PermissionListComponent {

@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, input, signal, ChangeDetectionStrategy } from '@angular/core';
 import { trNumber, trPercent } from '../../../../../../shared/utils/tr-number';
 import { CsCardComponent, CsProgressBarComponent, CsStatusChipComponent } from '../ui';
 import { CoachingParentService, ParentSpeedReadingSubscription } from './coaching-parent.service';
@@ -18,6 +18,7 @@ const programStatus: Record<string, string> = { active: 'Devam ediyor', complete
   selector: 'app-parent-speed-reading-tab',
   standalone: true,
   imports: [CsCardComponent, CsProgressBarComponent, CsStatusChipComponent, ParentReadingTrendComponent, ParentWeekBarsComponent, CoachingDatePipe],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     @if (forbidden()) { <p class="cp-notice" role="status">{{ name() }} hızlı okuma ilerlemesini şu an seninle paylaşmıyor ya da veli bağlantısı artık geçerli değil. Çocuklarım sayfasından durumu görebilirsin.</p> }
     @else if (error()) { <p class="cp-alert" role="alert">Hızlı okuma ilerlemesi şu an görüntülenemiyor. Biraz sonra yeniden dene.</p> }

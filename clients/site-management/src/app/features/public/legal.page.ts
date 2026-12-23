@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input } from '@angular/core';
+import { Component, computed, effect, inject, input, ChangeDetectionStrategy } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { CompanyService } from '../../core/company.service';
 import { ContentService, LEGAL_IDS, LegalId } from '../../core/content.service';
@@ -12,6 +12,7 @@ import { SeoService } from '../../core/seo.service';
 @Component({
   selector: 'app-legal',
   imports: [RouterLink],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <article class="max-w-3xl mx-auto px-4 py-14 stack page">
       @if (doc(); as d) {

@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { finalize, forkJoin } from 'rxjs';
 import { BillingAdminService, BillingCoupon, BillingPlan, CouponKind, billingErrorMessage } from '../../core/services/billing-admin.service';
@@ -87,6 +87,7 @@ interface CouponDraft {
       </div>
     </main>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [BILLING_PAGE_STYLES, `
     .plans { border: 1px solid var(--ui-border); border-radius: .5rem; padding: .75rem; display: grid; gap: .35rem; }
     .plans legend { padding: 0 .25rem; font-size: .875rem; color: var(--ui-text); }

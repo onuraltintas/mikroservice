@@ -1,4 +1,4 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
 import { FooterComponent } from '../../../shared/components/footer/footer';
 import { NavbarComponent } from '../../../shared/components/navbar/navbar';
 import { SeoService } from '../../../core/services/seo.service';
@@ -10,6 +10,7 @@ import { canonicalPageUrl } from '../../../core/utils/public-site-url';
   host: { 'data-brand': 'ho' },
   standalone: true,
   imports: [NavbarComponent, PricingSectionComponent, FooterComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <app-navbar [forceOpaque]="true"></app-navbar>
     <main class="pricing-page-content">

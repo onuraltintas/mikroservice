@@ -132,7 +132,7 @@
                             gerekli.
                         </mat-error>
                     </mat-form-field>
-                    <app-password-requirements [password]="registerForm.get('password')?.value" describedById="password-rules" />
+                    <app-password-requirements [password]="$safeNavigationMigration(registerForm.get('password')?.value)" describedById="password-rules" />
                     <mat-form-field appearance="outline">
                         <mat-label>Şifre tekrar</mat-label>
                         <input matInput formControlName="confirmPassword"

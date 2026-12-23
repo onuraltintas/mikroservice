@@ -1,9 +1,10 @@
 import { ToasterService } from '../../../core/services/toaster.service';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
-import { of, Subject, throwError } from 'rxjs';
+import { NEVER, of, Subject, throwError } from 'rxjs';
 import { CoachingStudyPlanningService, StudyPlan } from '../../../core/services/coaching-study-planning.service';
 import { CoachingLearningSetupService } from '../../../core/services/coaching-learning-setup.service';
+import { CoachingResourcesService } from '../../../core/services/coaching-resources.service';
 import { StudentStudyPlansComponent } from './student-study-plans.component';
 
 describe('StudentStudyPlansComponent', () => {
@@ -64,6 +65,8 @@ describe('StudentStudyPlansComponent', () => {
       { provide: Router, useValue: router },
       {provide:CoachingLearningSetupService,useValue:{catalog:()=>of({lessons:[{id:'math',name:'Matematik'}]}),catalogForStudent:()=>of({lessons:[{id:'math',name:'Matematik'}]})}},
       { provide: CoachingStudyPlanningService, useValue: service },
+      // Tests set resources themselves; the list request never answers (no real HTTP call).
+      { provide: CoachingResourcesService, useValue: { list: () => NEVER } },
       { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap(requestedPlanId ? { plan: requestedPlanId, ...(requestedTaskId ? {task:requestedTaskId} : {}) } : {}) } } }
     ] });
     const fixture = TestBed.createComponent(StudentStudyPlansComponent);

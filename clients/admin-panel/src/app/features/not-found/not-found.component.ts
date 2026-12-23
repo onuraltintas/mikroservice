@@ -1,5 +1,5 @@
 import { isPlatformBrowser } from '@angular/common';
-import { Component, OnInit, PLATFORM_ID, inject } from '@angular/core';
+import { Component, OnInit, PLATFORM_ID, inject, ChangeDetectionStrategy } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 
@@ -10,6 +10,7 @@ import { AuthService } from '../../core/auth/auth.service';
  */
 @Component({
   selector: 'app-not-found', standalone: true, imports: [RouterLink],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `<main class="p-8" data-testid="not-found"><h1 class="text-xl font-semibold">Sayfa bulunamadı</h1>
     <p class="mt-2">Bu adres yok ya da taşınmış. Başlangıç sayfası açılıyor.</p>
     <a class="mt-4 inline-block font-semibold underline" routerLink="/auth/login">Giriş sayfasına git</a></main>`

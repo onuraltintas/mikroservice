@@ -1,4 +1,4 @@
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { AnswerRow, QuestionSummary, TeacherAnswersComponent } from './teacher-answers.component';
@@ -13,7 +13,7 @@ describe('Öğrenci cevapları', () => {
   const page = (items: AnswerRow[], total = items.length, at = 1) => ({ items, total, page: at, pageSize: 20 });
 
   function open() {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideHttpClient(withXhr()), provideHttpClientTesting()] });
     const http = TestBed.inject(HttpTestingController);
     const fixture = TestBed.createComponent(TeacherAnswersComponent);
     const list = (match: Record<string, string | null>) => http.expectOne(request => request.url === root

@@ -1,5 +1,5 @@
 import { HttpClient } from '@angular/common/http';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { environment } from '../../../environments/environment';
@@ -81,6 +81,7 @@ const PAGE_SIZE = 20;
       </nav>
     }
   </section>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [STUDIO_STYLES + `.table{width:100%;border-collapse:collapse}.table th,.table td{text-align:left;padding:.5rem;border-bottom:1px solid var(--ui-border);vertical-align:top}
     .table td input{min-width:12rem}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
     .filters{display:grid;gap:.75rem;grid-template-columns:repeat(auto-fit,minmax(12rem,1fr));align-items:end;margin-bottom:.5rem}.filters label{display:grid;gap:.25rem}

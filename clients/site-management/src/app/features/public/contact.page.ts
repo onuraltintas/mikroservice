@@ -1,4 +1,4 @@
-import { Component, effect, inject, input, signal } from '@angular/core';
+import { Component, effect, inject, input, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { LucideDynamicIcon } from '@lucide/angular';
@@ -14,6 +14,7 @@ import { ToastService } from '../../core/toast.service';
 @Component({
   selector: 'app-contact',
   imports: [FormsModule, LucideDynamicIcon, RouterLink],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <section class="max-w-5xl mx-auto px-4 py-14 grid gap-8 lg:grid-cols-[1fr_1.2fr] page">
       <div class="stack">

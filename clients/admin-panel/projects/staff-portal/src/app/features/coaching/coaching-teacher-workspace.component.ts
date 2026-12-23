@@ -1,4 +1,4 @@
-import { Component, DestroyRef, ViewChild, inject, signal } from '@angular/core';
+import { Component, DestroyRef, ViewChild, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { StaffLocationService, StaffPlace } from '../../navigation/staff-location.service';
 import { StaffSectionGroup, StaffSectionNavComponent } from '../../navigation/staff-section-nav.component';
@@ -26,6 +26,7 @@ type CoachingTeacherSection = 'students' | 'assignments' | 'sessions' | 'goals' 
   providers: [CoachingTeacherTrackingContext],
   imports: [CoachingTeacherStudentsComponent, CoachingTeacherAssignmentsComponent, CoachingTeacherSessionsComponent, CoachingTeacherGoalsComponent, CoachingTeacherExamsComponent, CoachingTeacherSubscriptionComponent, CoachingFinanceComponent, CoachingProfileComponent,CoachingTeacherStudyOverviewComponent, CoachingTeacherTrackingComponent, StaffSectionNavComponent, CoachingMessagesComponent],
   templateUrl: './coaching-teacher-workspace.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './coaching-teacher-workspace.component.scss'
 })
 export class CoachingTeacherWorkspaceComponent {

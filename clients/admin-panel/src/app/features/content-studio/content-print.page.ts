@@ -1,4 +1,4 @@
-import { Component, DestroyRef, OnInit, ViewEncapsulation, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, ViewEncapsulation, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { firstValueFrom } from 'rxjs';
@@ -32,7 +32,7 @@ type Section = { id: string; title: string; timeLimitMinutes?: number; items: { 
             <div class="cols">
               @for (q of s.items; track q.contentId) {
                 @if (item(q.contentId); as it) {
-                  @if (it.stimulusId && firstOfStimulus(q.contentId)) { <div class="stimulus"><app-rich-view [doc]="b.stimuli[it.stimulusId]?.content" [resolve]="resolver" /></div> }
+                  @if (it.stimulusId && firstOfStimulus(q.contentId)) { <div class="stimulus"><app-rich-view [doc]="$safeNavigationMigration(b.stimuli[it.stimulusId]?.content)" [resolve]="resolver" /></div> }
                   <div class="q"><span class="qn">{{ numberOf(q.contentId) }}.</span><app-question-preview [value]="it.body" [answers]="false" [resolve]="resolver" /></div>
                 }
               }
@@ -46,6 +46,7 @@ type Section = { id: string; title: string; timeLimitMinutes?: number; items: { 
       </article>
     } @else if (!error()) { <p role="status">Kitapçık hazırlanıyor…</p> }
   </div>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`.print-page .bar{display:flex;gap:1rem;align-items:center;margin-bottom:1rem}.print-page .spacer{flex:1}
     .print-page button{font:inherit;border:1px solid var(--ui-brand);border-radius:.4rem;padding:.45rem .8rem;min-height:44px;background:var(--ui-brand);color:var(--ui-on-brand,#fff);cursor:pointer}
     .booklet{background:#fff;color:#000;max-width:210mm;margin:0 auto;padding:12mm;font-size:10.5pt;line-height:1.4}

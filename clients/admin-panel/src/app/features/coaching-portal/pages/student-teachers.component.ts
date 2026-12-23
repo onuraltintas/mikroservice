@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { ToasterService } from '../../../core/services/toaster.service';
 import { CoachingStudentTeacher, CoachingStudentTeachersService } from '../../../core/services/coaching-student-teachers.service';
@@ -11,6 +11,7 @@ import { apiMessage } from '../parent/parent-home.component';
   selector: 'app-student-teachers',
   standalone: true,
   imports: [CommonModule, CoachingDatePipe],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <section class="rounded-2xl border border-(--ui-border) bg-(--ui-surface) p-5" aria-labelledby="my-teachers-heading">
       <h2 id="my-teachers-heading" class="font-semibold">Öğretmenlerim</h2>

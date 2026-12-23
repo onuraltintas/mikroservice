@@ -33,7 +33,7 @@
       <p>“{{ pendingDraft()?.title }}” henüz yayımlanmadı. Onu açıp tamamlayabilir ya da yeni bir plan hazırlayabilirsin. Yeni planı yayımlarken bekleyen taslağı arşivlemen istenir; arşivlenen taslak geçmişte durur.</p>
       <div class="step-actions">
         <button type="button" class="secondary" (click)="continueWithoutDraft()">Yine de yeni plan hazırla</button>
-        <a class="button-link primary-link" routerLink="/coaching-portal/plan" [queryParams]="{ plan: pendingDraft()?.id }">Bekleyen taslağını aç / yayımla</a>
+        <a class="button-link primary-link" routerLink="/coaching-portal/plan" [queryParams]="{ plan: $safeNavigationMigration(pendingDraft()?.id) }">Bekleyen taslağını aç / yayımla</a>
       </div>
     </section>
   } @else if (step() === 'menu') {

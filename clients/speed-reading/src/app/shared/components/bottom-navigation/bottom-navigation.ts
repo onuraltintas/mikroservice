@@ -1,4 +1,4 @@
-import { Component } from '@angular/core';
+import { Component, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router, RouterModule, NavigationEnd } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
@@ -20,6 +20,7 @@ interface NavItem {
     MatIconModule
   ],
   templateUrl: './bottom-navigation.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './bottom-navigation.scss'
 })
 export class BottomNavigationComponent {

@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { MaxkampusApi, SiteEntry } from '../core/api';
 import { Seo } from '../core/seo';
@@ -166,6 +166,7 @@ const WEEK: { day: string; items: { text: string; amber?: boolean }[] }[] = [
       <p class="mk-status" role="status"><span class="ds-spinner" aria-hidden="true"></span> Yükleniyor</p>
     }
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: `
     .plain { list-style: none; margin: 0; padding: 0; }
     /* 27.11.2026: the opening block follows the theme: warm and light by default, graphite in the dark theme.

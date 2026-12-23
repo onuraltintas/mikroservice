@@ -1,4 +1,4 @@
-import { Component, EventEmitter, Output, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, EventEmitter, Output, computed, effect, inject, signal, untracked, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import {
   AnnouncementAudience, AnnouncementTarget, CoursePanelApi, PanelAnnouncement, PanelAnnouncementAudience, PanelStudentRow
@@ -135,6 +135,7 @@ export function deliverySummary(item: PanelAnnouncement): string {
       @if (hasMore()) { <div style="padding: 0 20px 16px"><button type="button" class="btn-quiet" (click)="loadMore()">Daha eski duyurular</button></div> }
     </section>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: `
     .announcements { list-style: none; margin: 0; padding: 0 20px 12px; }
     .announcements li { display: flex; flex-direction: column; gap: 4px; padding: 12px 0; border-top: 1px solid var(--ds-line, #D6DAE0); }

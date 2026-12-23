@@ -1,4 +1,4 @@
-import { Component, DOCUMENT, inject, ViewChild } from '@angular/core';
+import { Component, DOCUMENT, inject, ViewChild, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormBuilder, FormGroup, Validators, FormGroupDirective } from '@angular/forms';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -36,6 +36,7 @@ import { FooterComponent } from '../../../shared/components/footer/footer';
         RouterLink
     ],
     templateUrl: './contact.component.html',
+    changeDetection: ChangeDetectionStrategy.Eager,
     styleUrl: './contact.component.scss'
 })
 export class ContactComponent extends BaseComponent {

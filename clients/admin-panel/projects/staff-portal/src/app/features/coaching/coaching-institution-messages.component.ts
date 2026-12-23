@@ -1,5 +1,5 @@
 import { HttpClient } from '@angular/common/http';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { lastValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
@@ -60,6 +60,7 @@ import { CoachingMessageListComponent, coachingMessageTime, messageOf } from '..
         }
       }
     </section>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`.institution-messages{display:grid;gap:.75rem}.error{color: var(--ui-danger)}.reason{display:grid;gap:.5rem;max-width:40rem}textarea{font:inherit;padding:.5rem;border: 1px solid var(--ui-brand);border-radius:.5rem}.actions{display:flex;gap:.5rem;flex-wrap:wrap}.primary{background: var(--ui-brand);color: var(--ui-brand-contrast);border:0;border-radius:.5rem;padding:.45rem .8rem;font-weight:600}.link{border:0;background:none;color: var(--ui-brand-text);font-weight:600;justify-self:start}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:.5rem;border-bottom: 1px solid var(--ui-brand-soft)}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}`]
 })
 export class CoachingInstitutionMessagesComponent implements OnInit {

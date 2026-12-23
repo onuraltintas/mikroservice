@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { finalize } from 'rxjs';
 import { CourseManagementSupportChangesComponent } from './course-management-support-changes.component';
@@ -128,6 +128,7 @@ const COLUMN_LABELS: Record<string, string> = {
       }
     </section>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: `
     :host { display: block; margin-top: 30px; }
     .panel { border: 1px solid var(--ds-line, #E1E4E9); border-radius: 10px; background: var(--ds-surface, #fff); padding: 20px; color: var(--ds-text, #1C2430); }

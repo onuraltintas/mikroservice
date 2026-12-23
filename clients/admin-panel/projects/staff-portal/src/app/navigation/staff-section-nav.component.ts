@@ -1,4 +1,4 @@
-import { Component, EventEmitter, Input, Output } from '@angular/core';
+import { Component, EventEmitter, Input, Output, ChangeDetectionStrategy } from '@angular/core';
 
 export interface StaffSectionItem { value: string; label: string; testId?: string }
 export interface StaffSectionGroup { label: string; items: StaffSectionItem[] }
@@ -35,6 +35,7 @@ export interface StaffSectionGroup { label: string; items: StaffSectionItem[] }
         }
       </select>
     </label>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
     /* B design (21.11.2026): soft card, pill tabs with a colour dot per group, the chosen tab graphite with an amber dot;
        tabs slide in once and lift under the pointer. Nothing moves with reduced motion. */

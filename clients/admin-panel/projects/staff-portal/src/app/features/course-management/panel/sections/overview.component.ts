@@ -1,4 +1,4 @@
-import { Component, EventEmitter, OnInit, Output, effect, inject, signal } from '@angular/core';
+import { Component, EventEmitter, OnInit, Output, effect, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CoursePanelApi, PanelOverview } from '../panel-api.service';
 import { CoursePanelState, PanelSection, formatDay, formatMoney, formatTime, formatDateTime, problemText } from '../panel-state';
 
@@ -119,6 +119,7 @@ const EMAIL_KINDS: Record<string, string> = {
       </div>
     } @else if (!error()) { <p class="empty" role="status">Yükleniyor…</p> }
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: `
     .setup-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px;
       background: var(--ds-visual-bg); color: var(--ds-visual-text); border-color: transparent; }

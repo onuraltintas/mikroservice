@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute } from '@angular/router';
 import {
@@ -213,6 +213,7 @@ type ChildTab = 'lessons' | 'attendance' | 'assignments' | 'finance';
       </div>
     </mk-panel-frame>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: `
     .page { padding-top: 28px; padding-bottom: 48px; max-width: 820px; }
     .head { display: flex; flex-direction: column; gap: 8px; margin-bottom: 20px; }

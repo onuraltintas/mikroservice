@@ -1,7 +1,7 @@
 import { coachingFeedback } from '../coaching-feedback';
 import { CommonModule } from '@angular/common';
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { Component, DestroyRef, EventEmitter, Input, OnChanges, Output, inject, signal } from '@angular/core';
+import { Component, DestroyRef, EventEmitter, Input, OnChanges, Output, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Subscription, finalize } from 'rxjs';
@@ -33,7 +33,8 @@ interface AdmissionItem {
     li > div { min-width:0; overflow-wrap:anywhere; }
     li > div:last-child { display:flex; flex-wrap:wrap; align-items:center; gap:.75rem; }
     a { color:var(--ui-brand-text); text-decoration:underline; }
-  `], template: `
+  `], changeDetection: ChangeDetectionStrategy.Eager,
+ template: `
   <section aria-label="Doğrulanmış hedef kataloğu" class="mt-4 rounded-lg border p-3">
     <h4 class="font-semibold">{{ kind === 'program' ? 'Üniversite programları, MEBİ kataloğu' : 'LGS okul programları, MEBİ kataloğu' }}</h4>
     <p class="my-2 text-xs">{{kind === 'school' ? 'MEBİ okul programları ve kaynakta gösterilen taban puanları listelenir. Kaynakta puan yılı, yerleştirme aşaması ve kontenjan belirtilmemiştir.' : 'Güncel MEBİ program kataloğu listelenir. Kaynakta bulunmayan bilgiler boş gösterilir. Geçmiş yerleştirme sonucu, gelecek yıl için kabul garantisi değildir.'}}</p>

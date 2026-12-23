@@ -1,4 +1,4 @@
-import { Component, effect, inject } from '@angular/core';
+import { Component, effect, inject, ChangeDetectionStrategy } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { ContentService } from '../../core/content.service';
@@ -8,6 +8,7 @@ import { SeoService } from '../../core/seo.service';
 @Component({
   selector: 'app-pricing',
   imports: [RouterLink, LucideDynamicIcon],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     @let p = c().pricing;
     <section class="max-w-6xl mx-auto px-4 py-14 stack gap-10 page">

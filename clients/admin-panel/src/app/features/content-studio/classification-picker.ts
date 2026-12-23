@@ -1,4 +1,4 @@
-import { Component, DestroyRef, OnInit, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, effect, inject, input, output, signal, untracked, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { BLOOM_LABELS, Classification, ContentStudioService, ExamOption, LessonOption, LessonTree, PURPOSE_LABELS, emptyClassification } from './content-studio.service';
@@ -153,6 +153,7 @@ let pickers = 0;
       </div>
     </section>
   </div>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
     :host{display:block}
     .cp{display:grid;gap:1rem}

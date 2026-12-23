@@ -1,6 +1,6 @@
 import { coachingFeedback } from '../coaching-feedback';
 import { CommonModule } from '@angular/common';
-import { Component, DestroyRef, ElementRef, EventEmitter, Injector, Input, OnInit, Output, ViewChild, afterNextRender, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, EventEmitter, Injector, Input, OnInit, Output, ViewChild, afterNextRender, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { catchError, finalize, forkJoin, map, of, switchMap, throwError } from 'rxjs';
@@ -36,7 +36,8 @@ const dayNumber = (iso: string) => { const [y, m, d] = iso.split('-').map(Number
 @Component({
   selector: 'app-student-study-plan-assistant', standalone: true,
   imports: [CommonModule, RouterLink, WizardHoursStepComponent, WizardCoursesStepComponent, WizardSummaryStepComponent],
-  templateUrl: './student-study-plan-assistant.component.html', styleUrl: './student-study-plan-assistant.component.scss'
+  templateUrl: './student-study-plan-assistant.component.html', changeDetection: ChangeDetectionStrategy.Eager,
+ styleUrl: './student-study-plan-assistant.component.scss'
 })
 export class StudentStudyPlanAssistantComponent implements OnInit {
   @Input() staffStudentId: string | null = null;

@@ -1,4 +1,4 @@
-import { Component, inject, signal, OnInit, computed, PLATFORM_ID } from '@angular/core';
+import { Component, inject, signal, OnInit, computed, PLATFORM_ID, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ConfigurationService, Configuration, ConfigurationDataType } from '../../../../core/services/settings/configuration.service';
@@ -32,6 +32,7 @@ const MFA_CATEGORY_POLICIES: MfaCategoryPolicyDefinition[] = [
     selector: 'app-configurations',
     standalone: true,
     imports: [CommonModule, FormsModule],
+    changeDetection: ChangeDetectionStrategy.Eager,
     template: `
     <div class="p-4 md:p-6 min-h-full">
         <!-- Header -->

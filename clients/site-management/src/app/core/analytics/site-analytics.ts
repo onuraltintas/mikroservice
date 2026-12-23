@@ -1,5 +1,5 @@
 import { DOCUMENT, isPlatformBrowser } from '@angular/common';
-import { Component, Injectable, PLATFORM_ID, inject, signal } from '@angular/core';
+import { Component, Injectable, PLATFORM_ID, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { NavigationEnd, Router, RouterLink } from '@angular/router';
 import { filter } from 'rxjs';
 import {
@@ -80,6 +80,7 @@ export class SiteAnalyticsService {
         </div>
       </section>
     }`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
     .consent { position: fixed; z-index: 60; left: 1rem; right: 1rem; bottom: calc(1rem + env(safe-area-inset-bottom)); max-width: 46rem; margin: 0 auto;
       display: flex; gap: 1rem; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; padding: 1rem 1.1rem;

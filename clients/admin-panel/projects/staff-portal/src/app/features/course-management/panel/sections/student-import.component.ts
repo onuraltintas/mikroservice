@@ -1,5 +1,5 @@
 import { EXCEL_ACCEPT, blobBytes, saveXlsx, spreadsheetAsCsvText } from '../../../../../../../../src/app/shared/spreadsheet';
-import { Component, EventEmitter, Input, Output, computed, inject, signal } from '@angular/core';
+import { Component, EventEmitter, Input, Output, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CourseManagementService, StudentCsvImportCommit, StudentCsvImportPreview, StudentCsvImportRow } from '../../course-management.service';
 import { CoursePanelState, problemText } from '../panel-state';
@@ -12,6 +12,7 @@ import { formatBirthDate } from '../student-age';
   imports: [FormsModule],
   styleUrl: '../panel.scss',
   styles: `:host { display: flex; flex-direction: column; gap: 16px; }`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <p class="muted" style="margin: 0">İlk satır başlık olsun; yalnız <strong>ad</strong> sütunu zorunlu. Önce önizleme gösterilir; aynı kişiler iki kez eklenmez.</p>
     <div><button type="button" class="btn-secondary btn-small" (click)="studentTemplate()">Şablonu indir (Excel)</button></div>

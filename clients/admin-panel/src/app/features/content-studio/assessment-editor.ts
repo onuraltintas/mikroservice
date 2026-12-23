@@ -1,4 +1,4 @@
-import { Component, DestroyRef, OnInit, computed, inject, input, output, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, input, output, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AssessmentTemplate, ContentItemRow, ContentStudioService, JsonDoc, LessonOption } from './content-studio.service';
@@ -78,6 +78,7 @@ export function newFormBody(kind: 'test' | 'mockExam' = 'test'): FormBody {
     }
     <button type="button" (click)="addSection()" [disabled]="f.sections.length >= 20">Bölüm ekle</button>
   </div>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`.ae{display:grid;gap:.75rem}.card{padding:1rem;border:1px solid var(--ui-brand-soft);border-radius:.75rem}.row{display:flex;flex-wrap:wrap;gap:.5rem;align-items:end}
     .grow{flex:1;min-width:12rem}.spacer{flex:1}label{display:grid;gap:.25rem}.check{display:flex;align-items:center;gap:.35rem;min-height:40px}
     input,select,button{font:inherit;border:1px solid var(--ui-brand);border-radius:.4rem;padding:.4rem .6rem;min-height:40px;box-sizing:border-box;background:transparent;color:inherit}

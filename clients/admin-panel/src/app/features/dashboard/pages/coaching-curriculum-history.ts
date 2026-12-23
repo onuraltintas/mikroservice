@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { finalize } from 'rxjs';
@@ -60,6 +60,7 @@ export const CURRICULUM_LISTS: Record<string, string> = {
       <button type="button" [disabled]="loading() || page >= pages()" (click)="load(page + 1)">Sonraki</button>
     </nav>
   </section>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`.history{padding:1rem;border:1px solid var(--ui-brand-soft);border-radius:.75rem}.filters{display:flex;flex-wrap:wrap;gap:.75rem;align-items:end}
     label{display:grid;gap:.3rem}input,select,button{font:inherit;border:1px solid var(--ui-brand);border-radius:.4rem;padding:.5rem;min-height:44px}
     button{cursor:pointer}button:disabled{opacity:.5}.sets{list-style:none;padding:0;display:grid;gap:.5rem}

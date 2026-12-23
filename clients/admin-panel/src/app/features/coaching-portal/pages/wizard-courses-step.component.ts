@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, DestroyRef, EventEmitter, Input, OnChanges, Output, inject, signal } from '@angular/core';
+import { Component, DestroyRef, EventEmitter, Input, OnChanges, Output, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
@@ -30,7 +30,8 @@ interface CourseRow { lessonId: string; name: string; priority: number; difficul
  */
 @Component({
   selector: 'app-wizard-courses-step', standalone: true, imports: [CommonModule, RouterLink],
-  templateUrl: './wizard-courses-step.component.html', styleUrl: './student-study-plan-assistant.component.scss'
+  templateUrl: './wizard-courses-step.component.html', changeDetection: ChangeDetectionStrategy.Eager,
+ styleUrl: './student-study-plan-assistant.component.scss'
 })
 export class WizardCoursesStepComponent implements OnChanges {
   @Input() staffStudentId: string | null = null;
