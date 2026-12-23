@@ -1,5 +1,5 @@
 # Serve the standalone Speed Reading SPA as an immutable static image.
-FROM node:22.14.0-alpine AS build
+FROM node:22.24.0-alpine AS build
 WORKDIR /workspace/clients/speed-reading
 
 COPY speed-reading/package.json speed-reading/package-lock.json ./

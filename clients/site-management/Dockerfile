@@ -1,5 +1,5 @@
 # onalsitetakip.com web app. Build context: clients/ (docker-compose.site-management.production.yml).
-FROM node:22.14.0-alpine AS build
+FROM node:22.24.0-alpine AS build
 WORKDIR /workspace/clients/site-management
 
 COPY site-management/package.json site-management/package-lock.json ./
