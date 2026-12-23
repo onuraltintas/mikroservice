@@ -1,6 +1,6 @@
 # maxkampüs mobil uygulaması: öğretmen ve kurum sahibi
 
-Durum (23.12.2026): M1 kodlandı; öğretmen ve kurum sekmeleri şimdilik "henüz eklenmedi" der. Kapsamı ve "Kararlar" bölümündeki önerileri kullanıcı 23.12.2026'da kabul etti.
+Durum (23.12.2026): M1 (PR #480) ve M2 kodlandı: öğretmenin Bugün sekmesi ve yoklama ekranı çalışır; diğer personel sekmeleri şimdilik "henüz eklenmedi" der. M2, kurs servisinin `PUT /workspaces/{id}/lessons/{dersId}/attendance` ucunu içeren sürümünü ister; uygulama ondan önce dağıtılmaz. Kapsamı ve "Kararlar" bölümündeki önerileri kullanıcı 23.12.2026'da kabul etti.
 
 ## Amaç
 

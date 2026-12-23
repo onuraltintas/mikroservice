@@ -475,11 +475,23 @@ test('institution panel: switched-off student portal and files, teacher homework
     const held = await call(`${ws}/lessons`, owner, 'POST', { id: heldLesson, courseId, groupId, studentId: null, teacherUserId: teacherId,
       startsAt: heldStart.toISOString(), endsAt: heldEnd.toISOString() });
     assert.equal(held.status, 201, await held.clone().text());
+    // The whole class in one request (24.12.2026): all of it is saved, or none of it.
+    const markClass = (items, bearer = teacher) => call(`${ws}/lessons/${heldLesson}/attendance`, bearer, 'PUT', { items });
+    const marks = async () => (await (await call(`${ws}/lessons?from=${new Date(heldStart.getTime() - 60000).toISOString()}&to=${new Date(heldEnd.getTime() + 60000).toISOString()}`, teacher)).json())
+      .find(item => item.id === heldLesson).students.map(item => item.attendanceStatus);
     await new Promise(done => setTimeout(done, heldEnd.getTime() - Date.now() + 500));
-    for (const student of [studentA, studentB])
-      assert.equal((await call(`${ws}/lessons/${heldLesson}/students/${student}/attendance`, teacher, 'PUT', { status: 2 })).status, 200);
+    assert.equal((await markClass([])).status, 400);
+    assert.equal((await markClass([{ studentId: studentA, status: 9 }])).status, 400);
+    assert.equal((await markClass([{ studentId: studentA, status: 1 }, { studentId: studentA, status: 2 }])).status, 400);
+    const withStranger = await markClass([{ studentId: studentA, status: 1 }, { studentId: randomUUID(), status: 1 }]);
+    assert.deepEqual([withStranger.status, (await withStranger.json()).code], [409, 'Attendance.ParticipantsChanged']);
+    assert.deepEqual(await marks(), [null, null], 'a refused class leaves nothing behind');
+    assert.equal((await markClass([{ studentId: studentA, status: 1 }, { studentId: studentB, status: 2 }])).status, 204);
+    assert.equal((await markClass([{ studentId: studentA, status: 2 }])).status, 204, 'one student can be corrected');
+    assert.deepEqual(await marks(), ['Absent', 'Absent']);
     const completed = await call(`${ws}/lessons/${heldLesson}/complete`, teacher, 'POST');
     assert.equal(completed.status, 204, await completed.clone().text());
+    assert.equal((await markClass([{ studentId: studentA, status: 1 }])).status, 409);
     const payBase = `${ws}/finance/teacher-pay`;
     const payOf = async () => {
       const response = await call(`${payBase}?month=${payMonth}`, owner);

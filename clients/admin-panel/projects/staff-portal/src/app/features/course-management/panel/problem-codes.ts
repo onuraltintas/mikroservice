@@ -77,6 +77,8 @@ export const PROBLEM_TEXTS: Record<string, string> = {
   'Attendance.LessonNotStarted': 'Ders henüz başlamadı; yoklama ders başlayınca alınır.',
   'Attendance.LessonClosed': 'Ders tamamlanmış ya da iptal edilmiş; yoklama değiştirilemez.',
   'Attendance.InvalidStatus': 'Yoklama durumu geçersiz.',
+  'Attendance.InvalidInput': 'Yoklama bilgileri geçersiz. Sayfayı yenileyip yeniden deneyin.',
+  'Attendance.ParticipantsChanged': 'Dersin öğrenci listesi değişti. Sayfayı yenileyip yeniden deneyin.',
   'Attendance.ConcurrentUpdate': 'Aynı anda başka bir değişiklik yapıldı. Sayfayı yenileyip yeniden deneyin.',
   'Assignment.NoActiveRecipients': 'Grupta etkin öğrenci yok.',
   'Assignment.InUse': 'Bu ödev işaretlenmiş ya da teslim edilmiş; silinemez, yalnız düzeltilebilir.',
