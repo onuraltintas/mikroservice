@@ -149,7 +149,7 @@
     "clients/speed-reading/angular.json": "aac9d2d711491d1df9c6b19bcb35c1c21953cc0e7eb4a80b8f5e978c1b640833",
     "clients/speed-reading/backend_logic_summary.txt": "cde89e255b43de6e6ad0571fd4c6d34e06fe05bb157aa6c9d7c3ce9215b2619a",
     "clients/speed-reading/generate-sitemap.js": "d987b8ebd30790f9aa991c74ae59f9a938ca3c65cf91ea6ffa3972342c6bd90a",
-    "clients/speed-reading/nginx-security-headers.conf": "60c78e379c3999b92b7a55e300c516cdc12d6a4dce7ec21c500fcdc25ec4fd72",
+    "clients/speed-reading/nginx-security-headers.conf": "32fbff8ec7c469dc1fdaa327d7de648e2793d0c32a7ceb7466d5163156efd8fc",
     "clients/speed-reading/nginx.conf": "a1ca7e49ae88be45576e243efac611bace554159c83d9dd2080f108433d59a3b",
     "clients/speed-reading/package-lock.json": "859ca12f51b419a79a855987f1ea8291ab713094e57464222591a05eb336b89f",
     "clients/speed-reading/package.json": "784b66c6136833f4224475ebe1768ad159bc3ec33f1aa71b7934cb5abef0d879",
