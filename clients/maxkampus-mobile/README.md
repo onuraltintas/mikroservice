@@ -1,6 +1,6 @@
-# maxkampüs mobil (veli)
+# maxkampüs mobil (veli, öğretmen, kurum sahibi)
 
-Plan: `docs/MAXKAMPUS_VELI_PLANI.md` (Aşama 6, mobil). Paket adı: `com.onalyazilim.maxkampus`.
+Plan: `docs/MAXKAMPUS_VELI_PLANI.md` (Aşama 6, mobil) ve `docs/MAXKAMPUS_MOBIL_PERSONEL_PLANI.md` (öğretmen ve kurum sahibi). Paket adı: `com.onalyazilim.maxkampus`.
 Yapı maxkoç uygulamasından (`clients/coaching-mobile`) alındı; kod paylaşılmaz, kopyalanıp uyarlandı.
 
 ```
@@ -11,7 +11,8 @@ flutter run --dart-define=API_BASE_URL=http://10.0.2.2:5000
 ```
 
 - Sunucu adresi verilmezse uygulama `https://maxkampus.com` adresine bağlanır.
-- Yalnızca `CourseGuardian` rolündeki hesaplar girer. Öğretmen ve kurum hesapları maxkampus.com'a yönlendirilir.
+- `CourseGuardian`, `CourseTeacher` ve `CourseInstitutionOwner` rolleri girer; öğrenci hesabı açıklamayla geri çevrilir.
+  Öğretmen mi kurum sahibi mi olduğu, seçili kurumdaki üyelikten (`/me/memberships`) belirlenir.
 - Oturum maxkampüs'ün kendi yenileme çerezini (`eduplatform_course_management_refresh`) kullanır; diğer ürünlerin oturumundan ayrıdır.
 - Canlıda giriş için Firebase App Check gerekir. `config/firebase.example.json` dosyasını `config/firebase.json` olarak
   kopyalayın, MaxKampüs Firebase projesinin değerlerini doldurun ve `--dart-define-from-file=config/firebase.json` ekleyin. Bu dosya depoya girmez.

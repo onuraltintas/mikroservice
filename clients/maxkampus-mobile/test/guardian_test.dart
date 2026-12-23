@@ -122,7 +122,7 @@ Future<void> _see(WidgetTester tester, Finder finder) async {
 }
 
 void main() {
-  testWidgets('signed out: the sign-in screen speaks to guardians', (tester) async {
+  testWidgets('signed out: the sign-in screen opens', (tester) async {
     final env = _Env();
     tester.view.physicalSize = const Size(412, 915);
     tester.view.devicePixelRatio = 1;
@@ -132,7 +132,7 @@ void main() {
       apiProvider.overrideWithValue(env.api), cacheProvider.overrideWithValue(_Cache()), updateRequiredProvider.overrideWith((ref) async => false),
     ], child: const MaxkampusApp()));
     await tester.pumpAndSettle();
-    expect(find.text('maxkampüs veli girişi'), findsOneWidget);
+    expect(find.text('maxkampüs girişi'), findsOneWidget);
   });
 
   testWidgets('children are listed by institution in Turkish order, with four tabs', (tester) async {
@@ -288,7 +288,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(TextButton, 'Çıkış yap'));
     await tester.pumpAndSettle();
-    expect(find.text('maxkampüs veli girişi'), findsOneWidget);
+    expect(find.text('maxkampüs girişi'), findsOneWidget);
     expect(env.server.requests.any((r) => r.path == Api.revokePath), isTrue);
   });
 

@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../core/config.dart';
 import '../core/session.dart';
 import '../core/update.dart';
+import '../core/view.dart';
 import '../features/auth/auth_screens.dart';
 import '../features/guardian/announcements_screen.dart';
 import '../features/guardian/child_screen.dart';
@@ -15,22 +16,24 @@ import '../features/messages/messages_screen.dart';
 import '../features/messages/thread_screen.dart';
 import '../features/notices/notices_screen.dart';
 import '../features/preferences/preferences_screen.dart';
+import '../features/staff/workspace_screens.dart';
 import '../ui/widgets.dart';
 import 'shell.dart';
 
 const _guestPaths = {'/giris', '/sifremi-unuttum'};
-const _subPaths = ['/cocuklar/', '/mesajlar/'];
+const _guardianSubPaths = ['/cocuklar/', '/mesajlar/'];
 
 Widget _tabScreen(NavTab tab) => switch (tab.path) {
       '/cocuklar' => const ChildrenScreen(),
-      '/mesajlar' => const MessagesScreen(),
+      '/mesajlar' => Consumer(builder: (_, ref, _) => ref.watch(viewProvider).isGuardian ? const MessagesScreen() : ComingScreen(icon: tab.icon, title: tab.label)),
       '/duyurular' => const AnnouncementsScreen(),
       '/ben' => const MeScreen(),
+      '/bugun' || '/odevler' || '/ozet' || '/odemeler' || '/giderler' => ComingScreen(icon: tab.icon, title: tab.label),
       _ => throw ArgumentError(tab.path),
     };
 
 /// Where a user should be when opening [path]; null means stay.
-String? redirectFor(SessionState session, String path, {bool updateRequired = false}) {
+String? redirectFor(SessionState session, ViewState view, String path, {bool updateRequired = false}) {
   String? to(String target) => path == target ? null : target;
   if (updateRequired) return to('/guncelle');
   switch (session.status) {
@@ -41,15 +44,19 @@ String? redirectFor(SessionState session, String path, {bool updateRequired = fa
     case SessionStatus.signedOut:
       return _guestPaths.contains(path) ? null : '/giris';
     case SessionStatus.signedIn:
-      if (guardianTabs.any((t) => t.path == path)) return null;
-      if (path == '/bildirim-tercihleri' || path == '/bildirimler' || _subPaths.any(path.startsWith)) return null;
-      return guardianTabs.first.path;
+      if (view.status == ViewStatus.loading) return to('/acilis');
+      if (view.status != ViewStatus.ready) return to('/kurum-yok');
+      final tabs = tabsOf(view.view);
+      if (tabs.any((t) => t.path == path) || path == '/bildirim-tercihleri' || path == '/bildirimler') return null;
+      if (view.isGuardian && _guardianSubPaths.any(path.startsWith)) return null;
+      return tabs.first.path;
   }
 }
 
 class _Changes extends ChangeNotifier {
   _Changes(Ref ref) {
     ref.listen(sessionProvider, (_, _) => notifyListeners());
+    ref.listen(viewProvider, (_, _) => notifyListeners());
     ref.listen(updateRequiredProvider, (_, _) => notifyListeners());
   }
 }
@@ -58,7 +65,7 @@ final routerProvider = Provider<GoRouter>((ref) {
   final changes = _Changes(ref);
   final router = GoRouter(
       initialLocation: '/acilis', refreshListenable: changes,
-      redirect: (_, state) => redirectFor(ref.read(sessionProvider), state.uri.path, updateRequired: ref.read(updateRequiredProvider).valueOrNull ?? false),
+      redirect: (_, state) => redirectFor(ref.read(sessionProvider), ref.read(viewProvider), state.uri.path, updateRequired: ref.read(updateRequiredProvider).valueOrNull ?? false),
       routes: [
         GoRoute(path: '/acilis', builder: (_, _) => const Scaffold(body: Center(child: BrandMark(size: 88)))),
         GoRoute(path: '/baglanti-yok', builder: (_, _) => Scaffold(body: SafeArea(child: StateMessage(
@@ -67,6 +74,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         GoRoute(path: '/guncelle', builder: (_, _) => Scaffold(body: SafeArea(child: StateMessage(
             icon: Icons.system_update_rounded, title: 'Uygulamayı güncelleyin', text: 'Bu sürüm artık kullanılmıyor. Devam etmek için yeni sürümü mağazadan yükleyin.',
             action: 'Mağazayı aç', onAction: () => launchUrl(Uri.parse(AppConfig.storeUrl), mode: LaunchMode.externalApplication))))),
+        GoRoute(path: '/kurum-yok', builder: (_, _) => const NoWorkspaceScreen()),
         GoRoute(path: '/giris', builder: (_, _) => const SignInScreen()),
         GoRoute(path: '/sifremi-unuttum', builder: (_, _) => const ForgotPasswordScreen()),
         GoRoute(path: '/cocuklar/:id', builder: (_, state) => ChildScreen(id: state.pathParameters['id']!)),
@@ -74,7 +82,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         GoRoute(path: '/bildirimler', builder: (_, _) => const NoticesScreen()),
         GoRoute(path: '/bildirim-tercihleri', builder: (_, _) => const PreferencesScreen()),
         ShellRoute(builder: (_, state, child) => AppShell(path: state.uri.path, child: child), routes: [
-          for (final tab in guardianTabs)
+          for (final tab in allTabs)
             GoRoute(
               path: tab.path,
               pageBuilder: (_, state) => NoTransitionPage(key: state.pageKey, child: _tabScreen(tab)),

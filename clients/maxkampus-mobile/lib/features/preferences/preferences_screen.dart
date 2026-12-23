@@ -22,10 +22,10 @@ class Preference {
 
   List<String> get audience => [for (final a in (json['audience'] is List ? json['audience'] as List : const [])) '$a'];
 
-  /// A guardian sees only the categories meant for guardians.
-  static List<Preference> list(dynamic raw, UserRole? role) => [
+  /// Only the categories meant for the account's own roles; student categories stay hidden.
+  static List<Preference> list(dynamic raw, Account? account) => [
         for (final p in asMaps(raw is Map ? raw['data'] : raw).map(Preference.new))
-          if (role == UserRole.guardian && p.audience.contains('Guardian')) p,
+          if (account != null && (account.isGuardian && p.audience.contains('Guardian') || account.isStaff && p.audience.contains('Staff'))) p,
       ];
 }
 
@@ -42,7 +42,7 @@ class _PreferencesScreenState extends ConsumerState<PreferencesScreen> {
 
   Future<bool> _load() async {
     final raw = await ref.read(apiProvider).get(PreferencesScreen.path);
-    if (mounted) _items = Preference.list(raw, ref.read(sessionProvider).account?.role);
+    if (mounted) _items = Preference.list(raw, ref.read(sessionProvider).account);
     return true;
   }
 

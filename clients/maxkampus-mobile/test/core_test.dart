@@ -7,6 +7,7 @@ import 'package:maxkampus_mobile/core/api.dart';
 import 'package:maxkampus_mobile/core/app_check.dart';
 import 'package:maxkampus_mobile/core/push.dart';
 import 'package:maxkampus_mobile/core/session.dart';
+import 'package:maxkampus_mobile/core/view.dart';
 import 'package:maxkampus_mobile/features/guardian/guardian_api.dart';
 import 'package:maxkampus_mobile/features/messages/message_api.dart';
 
@@ -15,11 +16,47 @@ import 'helpers.dart';
 const _role = 'http://schemas.microsoft.com/ws/2008/06/identity/claims/role';
 
 void main() {
-  test('only a course guardian token opens the app', () {
-    expect(Account.fromToken(makeJwt({'sub': 'g-1', _role: ['CourseGuardian', 'CourseTeacher']}))?.role, UserRole.guardian);
-    expect(Account.fromToken(makeJwt({'sub': 't-1', _role: 'CourseTeacher'}))?.role, isNull);
-    // A maxkoç parent is not a maxkampüs guardian.
-    expect(Account.fromToken(makeJwt({'sub': 'p-1', 'role': 'Parent'}))?.role, isNull);
+  test('guardian and staff tokens open the app, others do not', () {
+    Set<UserRole>? roles(Object role) => Account.fromToken(makeJwt({'sub': 'u-1', _role: role}))?.roles;
+    expect(roles(['CourseGuardian', 'CourseTeacher']), {UserRole.guardian, UserRole.staff});
+    expect(roles('CourseTeacher'), {UserRole.staff});
+    expect(roles('CourseInstitutionOwner'), {UserRole.staff});
+    expect(roles('CourseStudent'), isEmpty);
+    // A maxkoç parent or teacher has no pages here.
+    expect(roles(['Parent', 'Teacher']), isEmpty);
+  });
+
+  test('a saved account survives the update that added staff roles', () {
+    expect(Account.fromJson({'id': 'g', 'role': 'guardian'})?.roles, {UserRole.guardian});
+    const both = Account(id: 'b', firstName: '', lastName: '', email: '', roles: {UserRole.guardian, UserRole.staff});
+    expect(Account.fromJson(both.toJson())?.roles, both.roles);
+    expect(Account.fromJson({'id': 'x', 'role': null}), isNull);
+  });
+
+  test('the view follows the roles, the institutions and the choice', () {
+    Account account(Set<UserRole> roles) => Account(id: 'u', firstName: '', lastName: '', email: '', roles: roles);
+    final staff = account({UserRole.staff}), both = account({UserRole.staff, UserRole.guardian});
+    final workspaces = Workspace.list([
+      {'id': 'w-1', 'name': 'Işık Kurs', 'type': 'Institution', 'role': 'Teacher', 'isReadOnly': true},
+      {'id': 'w-2', 'name': 'Deniz Ak', 'type': 'IndependentTeacher', 'role': 'Owner', 'isReadOnly': false},
+      {'id': 'w-3', 'name': 'Öğrenci olduğum', 'type': 'Institution', 'role': 'Student'},
+    ]);
+    expect(workspaces.map((w) => (w.id, w.roleLabel, w.readOnly)), [('w-1', 'Öğretmen', true), ('w-2', 'Bağımsız öğretmen', false)]);
+
+    expect(resolveView(account({UserRole.guardian}), const StaffState()).view, AppView.guardian);
+    expect(resolveView(staff, const StaffState()).status, ViewStatus.loading);
+    // Another user's list is never used.
+    expect(resolveView(staff, StaffState(userId: 'other', workspaces: workspaces)).status, ViewStatus.loading);
+    expect(resolveView(staff, StaffState(userId: 'u', workspaces: workspaces)).view, AppView.teacher);
+    expect(resolveView(staff, StaffState(userId: 'u', workspaces: workspaces, choice: 'w-2')).view, AppView.owner);
+    // The chosen institution removed this teacher.
+    expect(resolveView(staff, StaffState(userId: 'u', workspaces: workspaces, choice: 'gone')).workspace?.id, 'w-1');
+    expect(resolveView(staff, const StaffState(userId: 'u', workspaces: [])).status, ViewStatus.noWorkspace);
+    expect(resolveView(staff, const StaffState(userId: 'u', error: 'x')).status, ViewStatus.failed);
+
+    expect(resolveView(both, StaffState(userId: 'u', workspaces: workspaces)).isGuardian, isTrue);
+    expect(resolveView(both, StaffState(userId: 'u', workspaces: workspaces, choice: 'w-1')).view, AppView.teacher);
+    expect(resolveView(both, const StaffState(userId: 'u', error: 'x')).isGuardian, isTrue);
   });
 
   test('the session uses the maxkampüs cookie and auth paths', () async {
@@ -51,13 +88,13 @@ void main() {
     expect(session.state.account?.firstName, 'Ayşe');
   });
 
-  test('a teacher who signs in here is signed out with a pointer to the website', () async {
+  test('a student who signs in here is signed out with an explanation', () async {
     final env = createApi();
     final session = SessionController(env.api);
     env.adapter
-      ..respondJson(Api.loginPath, {'accessToken': makeJwt({'sub': 't-1', _role: 'CourseTeacher'})})
+      ..respondJson(Api.loginPath, {'accessToken': makeJwt({'sub': 's-1', _role: 'CourseStudent'})})
       ..respondJson(Api.revokePath, {});
-    await expectLater(session.signIn('ogretmen@example.com', 'secret'), throwsA(isA<ApiError>().having((e) => e.message, 'message', contains('maxkampus.com'))));
+    await expectLater(session.signIn('ogrenci@example.com', 'secret'), throwsA(isA<ApiError>().having((e) => e.message, 'message', contains('veliler, öğretmenler'))));
     expect(env.adapter.requests.map((r) => r.path), contains(Api.revokePath));
   });
 
@@ -71,23 +108,35 @@ void main() {
 
   test('notices lead to the right page', () {
     const id = '0b7a6c3e-6d1f-4f43-9c4e-2a1f5b3c9d10';
-    expect(noticeTarget(UserRole.guardian, messageType, id), '/mesajlar/$id');
-    expect(noticeTarget(UserRole.guardian, messageType, '../x'), '/mesajlar');
-    expect(noticeTarget(UserRole.guardian, 'CourseManagement.GuardianAnnouncement', id), '/duyurular');
-    expect(noticeTarget(UserRole.guardian, 'CourseManagement.GuardianAssignmentReviewed', id), '/cocuklar');
-    expect(noticeTarget(UserRole.guardian, 'CourseManagement.AssignmentSubmitted', id), isNull);
+    expect(noticeTarget(AppView.guardian, messageType, id), '/mesajlar/$id');
+    expect(noticeTarget(AppView.guardian, messageType, '../x'), '/mesajlar');
+    expect(noticeTarget(AppView.guardian, 'CourseManagement.GuardianAnnouncement', id), '/duyurular');
+    expect(noticeTarget(AppView.guardian, 'CourseManagement.GuardianAssignmentReviewed', id), '/cocuklar');
+    expect(noticeTarget(AppView.guardian, 'CourseManagement.AssignmentSubmitted', id), isNull);
     expect(noticeTarget(null, messageType, id), isNull);
+    expect(noticeTarget(AppView.teacher, messageType, id), isNull);
+    const teacherAndGuardian = ViewState(ViewStatus.ready, view: AppView.teacher, canBeGuardian: true);
+    expect(viewForNotice(teacherAndGuardian, 'CourseManagement.GuardianAbsence'), AppView.guardian);
+    expect(viewForNotice(teacherAndGuardian, messageType), AppView.teacher);
+    expect(viewForNotice(const ViewState(ViewStatus.ready, view: AppView.teacher), 'CourseManagement.GuardianAbsence'), AppView.teacher);
   });
 
-  test('redirects keep a guardian on the guardian pages', () {
-    const guardian = SessionState(SessionStatus.signedIn, account: Account(id: 'g', firstName: '', lastName: '', email: '', role: UserRole.guardian));
-    expect(redirectFor(guardian, '/cocuklar'), isNull);
-    expect(redirectFor(guardian, '/cocuklar/abc'), isNull);
-    expect(redirectFor(guardian, '/mesajlar/abc'), isNull);
-    expect(redirectFor(guardian, '/bildirim-tercihleri'), isNull);
-    expect(redirectFor(guardian, '/giris'), '/cocuklar');
-    expect(redirectFor(const SessionState(SessionStatus.signedOut), '/cocuklar'), '/giris');
-    expect(redirectFor(guardian, '/cocuklar', updateRequired: true), '/guncelle');
+  test('redirects keep each view on its own pages', () {
+    const guardian = SessionState(SessionStatus.signedIn, account: Account(id: 'g', firstName: '', lastName: '', email: '', roles: {UserRole.guardian}));
+    const asGuardian = ViewState(ViewStatus.ready, view: AppView.guardian), asTeacher = ViewState(ViewStatus.ready, view: AppView.teacher);
+    expect(redirectFor(guardian, asGuardian, '/cocuklar'), isNull);
+    expect(redirectFor(guardian, asGuardian, '/cocuklar/abc'), isNull);
+    expect(redirectFor(guardian, asGuardian, '/mesajlar/abc'), isNull);
+    expect(redirectFor(guardian, asGuardian, '/bildirim-tercihleri'), isNull);
+    expect(redirectFor(guardian, asGuardian, '/giris'), '/cocuklar');
+    expect(redirectFor(const SessionState(SessionStatus.signedOut), asGuardian, '/cocuklar'), '/giris');
+    expect(redirectFor(guardian, asGuardian, '/cocuklar', updateRequired: true), '/guncelle');
+    expect(redirectFor(guardian, asTeacher, '/bugun'), isNull);
+    expect(redirectFor(guardian, asTeacher, '/cocuklar/abc'), '/bugun');
+    expect(redirectFor(guardian, asTeacher, '/giderler'), '/bugun');
+    expect(redirectFor(guardian, const ViewState(ViewStatus.ready, view: AppView.owner), '/giris'), '/ozet');
+    expect(redirectFor(guardian, const ViewState(ViewStatus.loading), '/giris'), '/acilis');
+    expect(redirectFor(guardian, const ViewState(ViewStatus.noWorkspace), '/bugun'), '/kurum-yok');
   });
 
   test('Turkish formats', () {

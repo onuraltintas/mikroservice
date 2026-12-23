@@ -87,7 +87,7 @@ class _SignInState extends ConsumerState<SignInScreen> {
   Widget build(BuildContext context) {
     if (_challenge != null) return _codeStep();
     final notice = _error ?? ref.watch(sessionProvider.select((s) => s.notice));
-    return _AuthPage(title: 'maxkampüs veli girişi', text: 'maxkampus.com’daki veli hesabınızla giriş yapın.', children: [
+    return _AuthPage(title: 'maxkampüs girişi', text: 'maxkampus.com’daki hesabınızla giriş yapın.', children: [
       TextField(controller: _email, keyboardType: TextInputType.emailAddress, autocorrect: false, textInputAction: TextInputAction.next,
           autofillHints: const [AutofillHints.username, AutofillHints.email], decoration: const InputDecoration(labelText: 'E-posta')),
       const SizedBox(height: 12),

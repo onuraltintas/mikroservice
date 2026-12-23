@@ -7,6 +7,7 @@ import '../../core/dates.dart';
 import '../../core/json.dart';
 import '../../core/push.dart';
 import '../../core/session.dart';
+import '../../core/view.dart';
 import '../../ui/widgets.dart';
 
 class _Notice {
@@ -76,7 +77,7 @@ class _NoticesScreenState extends ConsumerState<NoticesScreen> {
 
   @override
   Widget build(BuildContext context) => SubPage(title: 'Bildirimler', child: Loader<bool>(load: _load, isEmpty: (_) => _items.isEmpty,
-      empty: const StateMessage(icon: Icons.notifications_none_rounded, title: 'Bildiriminiz yok', text: 'Çocuğunuzla ilgili yeni haberler burada görünür.'),
+      empty: const StateMessage(icon: Icons.notifications_none_rounded, title: 'Bildiriminiz yok', text: 'Yeni haberler burada görünür.'),
       builder: (context, _) => ListView(physics: const AlwaysScrollableScrollPhysics(), padding: const EdgeInsets.all(16), children: [
         if (_items.any((n) => !n.read)) Align(alignment: Alignment.centerRight, child: TextButton(onPressed: _busy ? null : _readAll, child: const Text('Tümünü okundu say'))),
         for (final n in _items) Padding(padding: const EdgeInsets.only(bottom: 10), child: _card(context, n)),
@@ -85,7 +86,7 @@ class _NoticesScreenState extends ConsumerState<NoticesScreen> {
 
   Widget _card(BuildContext context, _Notice n) {
     final c = context.colors;
-    final leads = noticeTarget(ref.read(sessionProvider).account?.role, n.type, n.related) != null;
+    final leads = noticeTarget(viewForNotice(ref.read(viewProvider), n.type), n.type, n.related) != null;
     return Panel(padding: EdgeInsets.zero, child: InkWell(onTap: leads || !n.read ? () => _tap(n) : null, child: Padding(padding: const EdgeInsets.all(14), child: Row(children: [
       Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         if (!n.read) Text('Yeni', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: c.brandText)),
