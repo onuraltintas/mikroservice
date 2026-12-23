@@ -61,13 +61,3 @@ class ReadOnlyNote extends StatelessWidget {
       width: double.infinity, color: context.colors.muted, padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       child: Text('Kurum salt okunur: kayıtları görebilirsiniz, değişiklik yapamazsınız.', style: TextStyle(color: context.colors.text, fontWeight: FontWeight.w600))));
 }
-
-/// Holds the place of a tab whose stage is not built yet (docs/MAXKAMPUS_MOBIL_PERSONEL_PLANI.md).
-class ComingScreen extends StatelessWidget {
-  const ComingScreen({super.key, required this.icon, required this.title});
-  final IconData icon;
-  final String title;
-  @override
-  Widget build(BuildContext context) => StateMessage(icon: icon, title: title,
-      text: 'Bu bölüm uygulamaya henüz eklenmedi. Şimdilik maxkampus.com’daki panelden kullanabilirsiniz.');
-}

@@ -102,6 +102,20 @@ class SubPage extends StatelessWidget {
       body: SafeArea(child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 720), child: child))));
 }
 
+/// Moves between months; [last] is the latest one offered.
+class MonthBar extends StatelessWidget {
+  const MonthBar({super.key, required this.month, required this.onChanged, this.last});
+  final DateTime month;
+  final DateTime? last;
+  final ValueChanged<DateTime> onChanged;
+  @override
+  Widget build(BuildContext context) => Padding(padding: const EdgeInsets.fromLTRB(8, 4, 8, 0), child: Row(children: [
+        IconButton(onPressed: () => onChanged(DateTime.utc(month.year, month.month - 1)), icon: const Icon(Icons.chevron_left_rounded), tooltip: 'Önceki ay'),
+        Expanded(child: Semantics(liveRegion: true, child: Text(monthYear(month), textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleMedium))),
+        IconButton(onPressed: last == null || month.isBefore(last!) ? () => onChanged(DateTime.utc(month.year, month.month + 1)) : null, icon: const Icon(Icons.chevron_right_rounded), tooltip: 'Sonraki ay'),
+      ]));
+}
+
 /// Loads data for a screen and shows waiting, error (with a retry) and empty states. Pull down to refresh.
 /// [builder] returns a scrollable.
 class Loader<T> extends StatefulWidget {

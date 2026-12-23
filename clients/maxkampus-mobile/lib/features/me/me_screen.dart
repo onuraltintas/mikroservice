@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/theme.dart';
 import '../../core/config.dart';
+import '../../core/money_lock.dart';
 import '../../core/prefs.dart';
 import '../../core/session.dart';
 import '../../core/view.dart';
@@ -61,6 +62,12 @@ class MeScreen extends ConsumerWidget {
         ])
           ListTile(minTileHeight: 56, leading: Icon(icon, color: context.colors.brandText), title: Text(label),
               trailing: Icon(Icons.chevron_right_rounded, color: context.colors.text2), onTap: () => context.push(path)),
+        if (view.view == AppView.owner) SwitchListTile(secondary: Icon(Icons.lock_outline_rounded, color: context.colors.brandText), value: ref.watch(moneyLockProvider).on,
+            title: const Text('Para ekranlarını kilitle'), subtitle: const Text('Tutarlar, ödemeler ve giderler telefonun kilidiyle açılır.'),
+            onChanged: (on) async {
+              final problem = await ref.read(moneyLockProvider.notifier).set(on);
+              if (problem != null && context.mounted) toast(context, problem);
+            }),
       ])),
       const SizedBox(height: 16),
       Panel(padding: const EdgeInsets.symmetric(vertical: 12), child: RadioGroup<ThemeMode>(

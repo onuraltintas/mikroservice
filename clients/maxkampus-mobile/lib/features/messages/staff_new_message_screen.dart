@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/theme.dart';
 import '../../core/api.dart';
 import '../../ui/widgets.dart';
-import '../guardian/guardian_api.dart' show turkishKey;
+import '../staff/student_picker.dart';
 import 'message_api.dart';
 
 /// Picks a student, then one of their guardians, and sends the first message. Pops with the conversation's id.
@@ -15,8 +15,7 @@ class StaffNewMessageScreen extends ConsumerStatefulWidget {
 }
 
 class _StaffNewMessageScreenState extends ConsumerState<StaffNewMessageScreen> {
-  static const _shown = 30;
-  final _search = TextEditingController(), _body = TextEditingController();
+  final _body = TextEditingController();
   final _conversationId = newId();
 
   /// Changes with the text, so an edited message is not taken for the one sent before.
@@ -33,7 +32,6 @@ class _StaffNewMessageScreenState extends ConsumerState<StaffNewMessageScreen> {
 
   @override
   void dispose() {
-    _search.dispose();
     _body.dispose();
     super.dispose();
   }
@@ -89,17 +87,7 @@ class _StaffNewMessageScreenState extends ConsumerState<StaffNewMessageScreen> {
       const SizedBox(height: 8),
       if (_student case final student?) Panel(padding: EdgeInsets.zero, child: ListTile(minTileHeight: 56, title: Text(student.name, style: const TextStyle(fontWeight: FontWeight.w700)),
           trailing: TextButton(onPressed: _busy ? null : () => setState(() { _student = null; _target = null; _targets = const []; _error = null; }), child: const Text('Değiştir'))))
-      else ListenableBuilder(listenable: _search, builder: (context, _) {
-        final wanted = turkishKey(_search.text.trim());
-        final found = [for (final s in students) if (turkishKey(s.name).contains(wanted)) s];
-        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          if (students.length > 8) Padding(padding: const EdgeInsets.only(bottom: 8), child: TextField(controller: _search,
-              decoration: const InputDecoration(labelText: 'Öğrenci ara', prefixIcon: Icon(Icons.search_rounded)))),
-          for (final s in found.take(_shown)) ListTile(minTileHeight: 48, title: Text(s.name), trailing: const Icon(Icons.chevron_right_rounded), onTap: () => _choose(s)),
-          if (found.isEmpty) Text('Bu adla öğrenci bulunamadı.', style: muted),
-          if (found.length > _shown) Text('${found.length - _shown} öğrenci daha var; adını yazarak arayın.', style: muted),
-        ]);
-      }),
+      else StudentPicker(students: students, onPick: _choose),
       if (_student != null) ...[
         const SizedBox(height: 20),
         Text('Veli', style: titles),
