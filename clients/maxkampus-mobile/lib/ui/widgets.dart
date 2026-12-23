@@ -173,5 +173,29 @@ class BusyButton extends StatelessWidget {
       : Text(label));
 }
 
+/// Asks before something that cannot be taken back. False when the user steps back.
+Future<bool> ask(BuildContext context, String title, String text, String action) async => await showDialog<bool>(context: context, builder: (c) => AlertDialog(
+      title: Text(title), content: Text(text), actions: [
+        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Vazgeç')),
+        TextButton(onPressed: () => Navigator.pop(c, true), child: Text(action)),
+      ])) ?? false;
+
+/// Keeps a page open while it is saving, and asks before leaving what was not saved.
+class UnsavedGuard extends StatelessWidget {
+  const UnsavedGuard({super.key, required this.unsaved, required this.busy, required this.title, required this.text, required this.onDiscard, required this.child});
+  final bool unsaved, busy;
+  final String title, text;
+
+  /// Drops what was not saved, so the page may close.
+  final VoidCallback onDiscard;
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => PopScope(canPop: !unsaved && !busy, onPopInvokedWithResult: (popped, _) async {
+        if (popped || busy || !await ask(context, title, text, 'Kaydetmeden çık') || !context.mounted) return;
+        onDiscard();
+        WidgetsBinding.instance.addPostFrameCallback((_) { if (context.mounted) Navigator.of(context).pop(); });
+      }, child: child);
+}
+
 void toast(BuildContext context, String message) =>
     ScaffoldMessenger.of(context)..hideCurrentSnackBar()..showSnackBar(SnackBar(content: Text(message)));

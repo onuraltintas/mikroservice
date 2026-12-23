@@ -83,7 +83,7 @@ class _LessonScreenState extends ConsumerState<LessonScreen> {
   }
 
   Future<void> _complete(Lesson lesson) async {
-    final yes = await _ask('Ders tamamlansın mı?', 'Tamamlanan dersin yoklaması değiştirilemez. Ders başı ücret ya da paket hakkı da bu anda işlenir.', 'Dersi tamamla');
+    final yes = await ask(context, 'Ders tamamlansın mı?', 'Tamamlanan dersin yoklaması değiştirilemez. Ders başı ücret ya da paket hakkı da bu anda işlenir.', 'Dersi tamamla');
     if (!yes || !mounted) return;
     setState(() { _completing = true; _error = null; });
     try {
@@ -96,22 +96,9 @@ class _LessonScreenState extends ConsumerState<LessonScreen> {
     }
   }
 
-  Future<bool> _ask(String title, String text, String action) async => await showDialog<bool>(context: context, builder: (c) => AlertDialog(
-        title: Text(title), content: Text(text), actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Vazgeç')),
-          TextButton(onPressed: () => Navigator.pop(c, true), child: Text(action)),
-        ])) ?? false;
-
   @override
-  Widget build(BuildContext context) => PopScope(
-      canPop: _marks.isEmpty && !_saving && !_completing,
-      onPopInvokedWithResult: (popped, _) async {
-        if (popped || _saving || _completing) return;
-        final leave = await _ask('Yoklama kaydedilmedi', 'Çıkarsanız yaptığınız işaretler silinir.', 'Kaydetmeden çık');
-        if (!leave || !mounted) return;
-        setState(_marks.clear);
-        WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) Navigator.of(this.context).pop(); });
-      },
+  Widget build(BuildContext context) => UnsavedGuard(unsaved: _marks.isNotEmpty, busy: _saving || _completing,
+      title: 'Yoklama kaydedilmedi', text: 'Çıkarsanız yaptığınız işaretler silinir.', onDiscard: () => setState(_marks.clear),
       child: SubPage(title: 'Ders', child: Loader<Lesson>(load: _load, builder: _page)));
 
   Widget _page(BuildContext context, Lesson lesson) {

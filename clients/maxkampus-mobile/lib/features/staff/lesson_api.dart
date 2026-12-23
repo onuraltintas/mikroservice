@@ -90,20 +90,20 @@ class LessonApi {
       [for (final j in asMaps(asMap(await _api.get('${base(workspaceId)}/overview'))?['lessonsWaitingForAttendance'])) WaitingLesson(j)];
 
   /// All of [marks] (student id to a key of attendanceLabels) is saved, or none of it.
-  Future<void> saveAttendance(String workspaceId, String lessonId, Map<String, String> marks) => _explained(() => _api.put(
+  Future<void> saveAttendance(String workspaceId, String lessonId, Map<String, String> marks) => explained<dynamic>(_problems, () => _api.put(
       '${base(workspaceId)}/lessons/$lessonId/attendance',
       {'items': [for (final m in marks.entries) {'studentId': m.key, 'status': _statusNumbers[m.value]}]}));
 
-  Future<void> complete(String workspaceId, String lessonId) => _explained(() => _api.post('${base(workspaceId)}/lessons/$lessonId/complete'));
+  Future<void> complete(String workspaceId, String lessonId) => explained<dynamic>(_problems, () => _api.post('${base(workspaceId)}/lessons/$lessonId/complete'));
+}
 
-  /// The course service answers with a code only.
-  Future<void> _explained(Future<dynamic> Function() call) async {
-    try {
-      await call();
-    } on ApiError catch (e) {
-      final text = _problems[e.code];
-      if (text == null) rethrow;
-      throw ApiError(text, status: e.status, code: e.code);
-    }
+/// The course service answers with a code only: [problems] says it in words.
+Future<T> explained<T>(Map<String, String> problems, Future<T> Function() call) async {
+  try {
+    return await call();
+  } on ApiError catch (e) {
+    final text = problems[e.code];
+    if (text == null) rethrow;
+    throw ApiError(text, status: e.status, code: e.code);
   }
 }
