@@ -13,6 +13,7 @@ import { CalendarSectionComponent } from './sections/calendar.component';
 import { AttendanceSectionComponent } from './sections/attendance.component';
 import { ExpensesSectionComponent } from './sections/expenses.component';
 import { FinanceSectionComponent } from './sections/finance.component';
+import { TeacherPaySectionComponent } from './sections/teacher-pay.component';
 import { TeachersSectionComponent } from './sections/teachers.component';
 import { ReportsSectionComponent } from './sections/reports.component';
 import { SettingsSectionComponent } from './sections/settings.component';
@@ -28,7 +29,7 @@ import { MessagesSectionComponent } from './sections/messages.component';
   selector: 'staff-course-panel',
   standalone: true,
   imports: [FormsModule, OverviewSectionComponent, StudentsSectionComponent, CoursesSectionComponent, CalendarSectionComponent,
-    AttendanceSectionComponent, FinanceSectionComponent, ExpensesSectionComponent, TeachersSectionComponent, ReportsSectionComponent, SettingsSectionComponent, PanelConfirmDialogComponent, SetupWizardComponent,
+    AttendanceSectionComponent, FinanceSectionComponent, ExpensesSectionComponent, TeacherPaySectionComponent, TeachersSectionComponent, ReportsSectionComponent, SettingsSectionComponent, PanelConfirmDialogComponent, SetupWizardComponent,
     AnnouncementsSectionComponent, MessagesSectionComponent],
   providers: [CoursePanelState],
   styleUrl: './panel.scss',
@@ -88,6 +89,7 @@ import { MessagesSectionComponent } from './sections/messages.component';
             @case ('messages') { <course-messages-section /> }
             @case ('finance') { <course-finance-section /> }
             @case ('expenses') { <course-expenses-section /> }
+            @case ('pay') { <course-teacher-pay-section /> }
             @case ('teachers') { <course-teachers-section /> }
             @case ('reports') { <course-reports-section /> }
             @case ('settings') { <course-settings-section (navigate)="go($event)" /> }
@@ -137,6 +139,7 @@ export class CoursePanelComponent implements OnInit {
    */
   readonly visibleSections = computed(() => SECTIONS.filter(item => (this.state.isOwner() || !item.ownerOnly)
     && (item.id !== 'setup' || this.state.isInstitutionOwner())
+    && (item.id !== 'pay' || this.state.seesPay())
     && (item.id !== 'announcements' || this.state.features().announcements)
     && (item.id !== 'messages' || this.state.features().messaging)));
   /** The side menu, grouped by daily use; "Kurulum (x/8)" sits on top until the owner finishes or closes the guide. */

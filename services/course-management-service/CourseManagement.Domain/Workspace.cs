@@ -27,6 +27,11 @@ public sealed class Workspace
     /// <summary>When the owner closed the setup guide for good; null while it may still open on its own.</summary>
     public DateTimeOffset? SetupClosedAt { get; private set; }
 
+    /// <summary>Whether teachers see their own pay (23.12.2026); the owner decides, off at first.</summary>
+    public bool TeachersSeePay { get; private set; }
+
+    public void SetTeachersSeePay(bool visible) => TeachersSeePay = visible;
+
     public static Workspace Create(Guid id, Guid ownerUserId, string name, WorkspaceType type)
     {
         if (id == Guid.Empty || ownerUserId == Guid.Empty || !Enum.IsDefined(type))

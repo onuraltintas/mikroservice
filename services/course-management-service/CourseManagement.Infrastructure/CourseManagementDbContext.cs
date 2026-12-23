@@ -52,6 +52,8 @@ public sealed class CourseManagementDbContext(DbContextOptions<CourseManagementD
     public DbSet<Payment> Payments => Set<Payment>();
     public DbSet<PaymentAllocation> PaymentAllocations => Set<PaymentAllocation>();
     public DbSet<Expense> Expenses => Set<Expense>();
+    public DbSet<TeacherPayRule> TeacherPayRules => Set<TeacherPayRule>();
+    public DbSet<PaymentTeacherShare> PaymentTeacherShares => Set<PaymentTeacherShare>();
     public DbSet<PackageMovement> PackageMovements => Set<PackageMovement>();
     public DbSet<CourseManagementReminder> Reminders => Set<CourseManagementReminder>();
     public DbSet<CourseManagementErasureAssessment> ErasureAssessments => Set<CourseManagementErasureAssessment>();
@@ -484,7 +486,26 @@ public sealed class CourseManagementDbContext(DbContextOptions<CourseManagementD
             entity.Property(expense => expense.Amount).HasPrecision(12, 2);
             entity.Property(expense => expense.Description).HasMaxLength(Expense.MaxDescriptionLength);
             entity.HasIndex(expense => new { expense.WorkspaceId, expense.SpentOn });
+            entity.HasIndex(expense => new { expense.WorkspaceId, expense.PayMonth }).HasFilter("\"PayMonth\" IS NOT NULL");
             entity.HasOne<Workspace>().WithMany().HasForeignKey(expense => expense.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<TeacherPayRule>(entity =>
+        {
+            entity.ToTable("TeacherPayRules");
+            entity.HasKey(rule => rule.Id);
+            entity.Property(rule => rule.Rate).HasPrecision(12, 2);
+            entity.HasIndex(rule => new { rule.WorkspaceId, rule.TeacherUserId, rule.StartsOn }).IsUnique();
+            entity.HasOne<Workspace>().WithMany().HasForeignKey(rule => rule.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<PaymentTeacherShare>(entity =>
+        {
+            entity.ToTable("PaymentTeacherShares");
+            entity.HasKey(share => share.Id);
+            entity.Property(share => share.Amount).HasPrecision(12, 2);
+            entity.HasIndex(share => new { share.PaymentId, share.TeacherUserId }).IsUnique();
+            entity.HasIndex(share => share.WorkspaceId);
+            entity.HasOne<Workspace>().WithMany().HasForeignKey(share => share.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<Payment>().WithMany().HasForeignKey(share => share.PaymentId).OnDelete(DeleteBehavior.Restrict);
         });
         modelBuilder.Entity<PaymentAllocation>(entity =>
         {
@@ -590,6 +611,7 @@ public sealed class CourseManagementDbContext(DbContextOptions<CourseManagementD
             entity.Property(workspace => workspace.Name).HasMaxLength(200).IsRequired();
             entity.Property(workspace => workspace.InstitutionCategory);
             entity.Property(workspace => workspace.IsErasureReadOnly).HasDefaultValue(false);
+            entity.Property(workspace => workspace.TeachersSeePay).HasDefaultValue(false);
             entity.Property(workspace => workspace.SetupSkippedSteps).HasMaxLength(200);
             entity.HasIndex(workspace => workspace.OwnerUserId);
         });

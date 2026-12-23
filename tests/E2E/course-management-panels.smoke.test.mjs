@@ -843,6 +843,8 @@ test('institution panel: student filters stay in the address, a year-long series
     const courseId = '1c1d6f0c-5a43-4d44-9d47-6a3a8d1f2b10';
     const groupId = '2d2e7a1d-6b54-4e55-8e58-7b4b9e2a3c21';
     const workspace = { id: workspaceId, name: 'TEST Deneme Kursu', type: 'Institution', institutionCategory: null, role: 'Owner', isReadOnly: false };
+    const payRules = [];
+    const payouts = [];
     const searches = [];
     const seriesBodies = [];
     let savedEmailSettings = null;
@@ -895,6 +897,13 @@ test('institution panel: student filters stay in the address, a year-long series
         counts: { teachers: 0, invited: 0, rooms: 0, courses: 1, groups: 1, students: 1, unplaced: 0, withoutFee: 0, futureLessons: 0 } });
       if (path.endsWith('/email-settings') && request.method() === 'PUT') { savedEmailSettings = request.postDataJSON(); return reply(emailSettings()); }
       if (path.endsWith('/email-settings')) return reply(emailSettings());
+      if (path.endsWith('/finance/teacher-pay') && request.method() === 'GET') return reply({ month: url.searchParams.get('month'), teachersSeePay: false, unassigned: 0,
+        teachers: [{ teacherUserId: groupId, teacherName: 'TEST Öğretmen', isActive: true, rules: payRules, lessons: [], payments: payouts.map(item => ({ ...item })),
+          lines: payRules.map(rule => ({ kind: 'PerLesson', rate: rule.rate, quantity: 3, amount: rule.rate * 3 })),
+          earned: payRules.length * 1200, paid: payouts.length * 1200, remaining: (payRules.length - payouts.length) * 1200 }] });
+      if (path.endsWith(`/finance/teacher-pay/${groupId}/rule`)) {
+        payRules.push({ ...request.postDataJSON(), id: 'rule-1', kind: 'PerLesson' }); return reply(payRules[0]); }
+      if (path.endsWith(`/finance/teacher-pay/${groupId}/payments`)) { payouts.push(request.postDataJSON()); return reply({}, 201); }
       if (path.endsWith('/emails')) return reply([]);
       if (path.startsWith(`/api/course-management/v1/workspaces/${workspaceId}/`) && request.method() === 'GET') return reply([]);
       // The panel asks which switched features are on (21.11.2026); both stay off here.
@@ -952,6 +961,20 @@ test('institution panel: student filters stay in the address, a year-long series
     await page.getByText('49 ders eklendi; çakışan 1 ders atlandı.').waitFor();
     assert.equal(seriesBodies[1].skipConflicts, true);
     assert.equal(seriesBodies[1].preview, undefined);
+
+    // Hakedişler: a rule, then the payment of what the month came to.
+    await page.getByRole('link', { name: 'Hakedişler' }).click();
+    await page.getByText('Kural yok').waitFor();
+    await page.getByRole('button', { name: 'Kural', exact: true }).click();
+    await page.getByLabel('Ders başı tutar (TL)').fill('400');
+    await page.getByRole('button', { name: 'Kuralı kaydet' }).click();
+    await page.getByText(/3 ders × /).waitFor();
+    await page.getByRole('button', { name: 'Öde', exact: true }).click();
+    assert.equal(await page.getByLabel('Tutar (TL)').inputValue(), '1200', 'the remaining amount is offered');
+    await page.getByRole('button', { name: 'Ödemeyi kaydet' }).click();
+    await page.getByText(/ödeme kaydedildi/).waitFor();
+    assert.deepEqual([payRules[0].rate, payouts[0].amount, payouts[0].month.length], [400, 1200, 7]);
+    if (process.env.PAY_SHOT) await page.screenshot({ path: process.env.PAY_SHOT, fullPage: true });
 
     // E-mails: turning one on needs the institution's confirmation that students and guardians were told.
     await page.getByRole('link', { name: 'Ayarlar' }).click();

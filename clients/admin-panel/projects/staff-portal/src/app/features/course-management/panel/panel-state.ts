@@ -8,7 +8,7 @@ import { PROBLEM_TEXTS } from './problem-codes';
 /** Where the panel runs: the maxkampüs site or the eduivme staff portal (kurum.eduivme.com). */
 export type PanelSite = 'maxkampus' | 'eduivme';
 
-export type PanelSection = 'setup' | 'overview' | 'students' | 'courses' | 'calendar' | 'attendance' | 'announcements' | 'messages' | 'finance' | 'expenses' | 'teachers' | 'reports' | 'settings';
+export type PanelSection = 'setup' | 'overview' | 'students' | 'courses' | 'calendar' | 'attendance' | 'announcements' | 'messages' | 'finance' | 'expenses' | 'pay' | 'teachers' | 'reports' | 'settings';
 
 /** Side menu groups (20.11.2026 decision: by daily use, not by setup order). */
 export type SectionGroup = 'setup' | 'daily' | 'institution' | 'other';
@@ -31,6 +31,8 @@ export const SECTIONS: { id: PanelSection; label: string; slug: string; ownerOnl
   { id: 'students', label: 'Öğrenciler', slug: 'ogrenciler', ownerOnly: false, group: 'institution' },
   { id: 'courses', label: 'Kurslar ve gruplar', slug: 'kurslar', ownerOnly: true, group: 'institution' },
   { id: 'teachers', label: 'Öğretmenler', slug: 'ogretmenler', ownerOnly: true, group: 'institution' },
+  // The institution's owner; a teacher sees their own when the owner allows it (CoursePanelComponent.visibleSections).
+  { id: 'pay', label: 'Hakedişler', slug: 'hakedisler', ownerOnly: false, group: 'institution' },
   { id: 'reports', label: 'Raporlar', slug: 'raporlar', ownerOnly: false, group: 'other' },
   { id: 'settings', label: 'Ayarlar', slug: 'ayarlar', ownerOnly: true, group: 'other' }
   // The earlier single-page screen ("Önceki ekran") was removed on 21.11.2026; its tools live in these sections.
@@ -72,6 +74,7 @@ export class CoursePanelState {
   readonly id = computed(() => this.workspace()?.id ?? '');
   /** The setup guide and teacher invitations are for an institution's owner, not for a teacher's own private-lesson space. */
   readonly isInstitutionOwner = computed(() => this.isOwner() && this.workspace()?.type === 'Institution');
+  readonly seesPay = computed(() => this.isInstitutionOwner() || (this.workspace()?.role === 'Teacher' && this.workspace()?.teachersSeePay === true));
   /** Who can be given groups and lessons: the owner, active teachers and (for the owner) teachers invited but not yet in. */
   readonly teachers = computed<PanelMember[]>(() => {
     const workspace = this.workspace();

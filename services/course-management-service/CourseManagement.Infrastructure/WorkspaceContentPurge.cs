@@ -18,6 +18,8 @@ public static class WorkspaceContentPurge
     public static readonly IReadOnlyList<string> TablesInDeleteOrder =
     [
         "Expenses",
+        "TeacherPayRules",
+        "PaymentTeacherShares",
         "PaymentAllocations",
         "Payments",
         "PackageMovements",

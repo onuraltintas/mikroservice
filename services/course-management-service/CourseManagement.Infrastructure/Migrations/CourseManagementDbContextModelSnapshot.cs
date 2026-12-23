@@ -932,6 +932,9 @@ namespace CourseManagement.Infrastructure.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<DateOnly?>("PayMonth")
+                        .HasColumnType("date");
+
                     b.Property<Guid>("RecordedByUserId")
                         .HasColumnType("uuid");
 
@@ -941,10 +944,16 @@ namespace CourseManagement.Infrastructure.Migrations
                     b.Property<DateOnly>("SpentOn")
                         .HasColumnType("date");
 
+                    b.Property<Guid?>("TeacherUserId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid>("WorkspaceId")
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("WorkspaceId", "PayMonth")
+                        .HasFilter("\"PayMonth\" IS NOT NULL");
 
                     b.HasIndex("WorkspaceId", "SpentOn");
 
@@ -1557,6 +1566,35 @@ namespace CourseManagement.Infrastructure.Migrations
                     b.ToTable("PaymentAllocations", (string)null);
                 });
 
+            modelBuilder.Entity("CourseManagement.Domain.PaymentTeacherShare", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
+
+                    b.Property<Guid>("PaymentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TeacherUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("WorkspaceId");
+
+                    b.HasIndex("PaymentId", "TeacherUserId")
+                        .IsUnique();
+
+                    b.ToTable("PaymentTeacherShares", (string)null);
+                });
+
             modelBuilder.Entity("CourseManagement.Domain.StudentGroupEnrollment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1914,6 +1952,39 @@ namespace CourseManagement.Infrastructure.Migrations
                     b.ToTable("TeacherEmailInvitations", (string)null);
                 });
 
+            modelBuilder.Entity("CourseManagement.Domain.TeacherPayRule", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("Rate")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
+
+                    b.Property<DateOnly>("StartsOn")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("TeacherUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("WorkspaceId", "TeacherUserId", "StartsOn")
+                        .IsUnique();
+
+                    b.ToTable("TeacherPayRules", (string)null);
+                });
+
             modelBuilder.Entity("CourseManagement.Domain.TeacherTimeOff", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1989,6 +2060,11 @@ namespace CourseManagement.Infrastructure.Migrations
                     b.Property<string>("SetupSkippedSteps")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
+
+                    b.Property<bool>("TeachersSeePay")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
 
                     b.Property<int>("Type")
                         .HasColumnType("integer");
@@ -2891,6 +2967,21 @@ namespace CourseManagement.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("CourseManagement.Domain.PaymentTeacherShare", b =>
+                {
+                    b.HasOne("CourseManagement.Domain.Payment", null)
+                        .WithMany()
+                        .HasForeignKey("PaymentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("CourseManagement.Domain.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("CourseManagement.Domain.StudentGroupEnrollment", b =>
                 {
                     b.HasOne("CourseManagement.Domain.CourseGroup", null)
@@ -2974,6 +3065,15 @@ namespace CourseManagement.Infrastructure.Migrations
                         .WithMany()
                         .HasForeignKey("WorkspaceId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CourseManagement.Domain.TeacherPayRule", b =>
+                {
+                    b.HasOne("CourseManagement.Domain.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 

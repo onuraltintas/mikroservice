@@ -29,11 +29,11 @@ public static class WorkspaceEndpoints
                     where membership.UserId == UserId(user) && membership.IsActive
                     orderby workspace.Name
                     select new { workspace.Id, workspace.Name, workspace.Type, workspace.InstitutionCategory, membership.Role,
-                        workspace.IsErasureReadOnly, workspace.OwnerUserId }).Take(100).ToListAsync(ct);
+                        workspace.IsErasureReadOnly, workspace.OwnerUserId, workspace.TeachersSeePay }).Take(100).ToListAsync(ct);
                 var answer = new List<object>();
                 foreach (var row in rows)
                     answer.Add(new { row.Id, row.Name, type = row.Type.ToString(), institutionCategory = row.InstitutionCategory?.ToString(),
-                        role = row.Role.ToString(), isReadOnly = row.IsErasureReadOnly || !(await billing.GetAsync(row.OwnerUserId, ct)).CanWriteAt(now) });
+                        role = row.Role.ToString(), row.TeachersSeePay, isReadOnly = row.IsErasureReadOnly || !(await billing.GetAsync(row.OwnerUserId, ct)).CanWriteAt(now) });
                 return Results.Ok(answer);
             }
             var memberships = await (from membership in db.Memberships.AsNoTracking()
@@ -50,6 +50,7 @@ public static class WorkspaceEndpoints
                     type = workspace.Type.ToString(),
                     institutionCategory = workspace.InstitutionCategory.HasValue ? workspace.InstitutionCategory.Value.ToString() : null,
                     role = membership.Role.ToString(),
+                    workspace.TeachersSeePay,
                     isReadOnly = workspace.IsErasureReadOnly || (subscription != null && (subscription.AccessStatus != WorkspaceAccessStatus.Active
                         || subscription.StartsAt > now || subscription.EndsAt <= now))
                 }).Take(100).ToListAsync(ct);
@@ -199,6 +200,7 @@ public static class WorkspaceEndpoints
             if (member.Role == WorkspaceRole.Owner) return Results.Conflict(new { code = "Membership.OwnerProtected" });
             if (!member.IsActive) return Results.NoContent();
             member.Revoke();
+            await TeacherPayEndpoints.StopAsync(db, workspaceId, memberId, ct);
             Audit(db, workspaceId, UserId(user), memberId, "Membership.Revoked");
             await db.SaveChangesAsync(ct);
             return Results.NoContent();

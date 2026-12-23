@@ -10,7 +10,8 @@ public sealed record CreateExpenseRequest(Guid Id, ExpenseCategory Category, dec
 public sealed record UpdateExpenseRequest(ExpenseCategory Category, decimal Amount, DateOnly SpentOn, string? Description);
 /// <summary>WithFollowing also cancels the later months of the same monthly expense.</summary>
 public sealed record CancelExpenseRequest(bool WithFollowing = false);
-public sealed record ExpenseView(Guid Id, string Category, decimal Amount, DateOnly SpentOn, string? Description, bool IsMonthly);
+public sealed record ExpenseView(Guid Id, string Category, decimal Amount, DateOnly SpentOn, string? Description, bool IsMonthly,
+    string? TeacherName = null, DateOnly? PayMonth = null);
 
 /// <summary>Expenses and the net income report (23.12.2026). Owner only, like the other money pages.</summary>
 public static class ExpenseEndpoints
@@ -31,7 +32,7 @@ public static class ExpenseEndpoints
             var sum = await rows.SumAsync(item => (decimal?)item.Amount, ct) ?? 0m;
             var page = await rows.OrderByDescending(item => item.SpentOn).ThenBy(item => item.Id)
                 .Skip(skip ?? 0).Take(take ?? 25).ToListAsync(ct);
-            return Results.Ok(new { total, sum, skip = skip ?? 0, take = take ?? 25, items = page.Select(ToView) });
+            return Results.Ok(new { total, sum, skip = skip ?? 0, take = take ?? 25, items = await ToViewsAsync(db, page, ct) });
         });
 
         api.MapPost("/workspaces/{workspaceId:guid}/finance/expenses", async (Guid workspaceId, CreateExpenseRequest request,
@@ -64,6 +65,7 @@ public static class ExpenseEndpoints
                 return Results.BadRequest(new { code = "Expense.InvalidInput" });
             var expense = await Active(db, workspaceId).SingleOrDefaultAsync(item => item.Id == expenseId, ct);
             if (expense is null) return Results.NotFound();
+            if (expense.TeacherUserId is not null && request.Category != ExpenseCategory.Salary) return Results.BadRequest(new { code = "Expense.TeacherPaymentCategory" });
             expense.Update(request.Category, request.Amount, request.SpentOn, request.Description);
             Audit(db, workspaceId, user, expenseId, "Finance.ExpenseUpdated");
             await db.SaveChangesAsync(ct);
@@ -104,7 +106,7 @@ public static class ExpenseEndpoints
             var report = ProfitReport.Build(payments,
                 expenses.Select(item => new ExpenseAmount(item.Category, item.SpentOn, item.Amount)).ToArray());
             return Results.Ok(new { from = first, to = last, report.Income, report.Expense, report.Net, report.ByMonth, report.ByCategory,
-                expenses = expenses.Select(ToView) });
+                expenses = await ToViewsAsync(db, expenses, ct) });
         });
     }
 
@@ -113,6 +115,16 @@ public static class ExpenseEndpoints
 
     private static ExpenseView ToView(Expense item) =>
         new(item.Id, item.Category.ToString(), item.Amount, item.SpentOn, item.Description, item.SeriesId is not null);
+
+    /// <summary>With the teacher's name where the expense is a payment to a teacher; the name is not stored with the expense.</summary>
+    private static async Task<IReadOnlyList<ExpenseView>> ToViewsAsync(CourseManagementDbContext db, IReadOnlyCollection<Expense> items, CancellationToken ct)
+    {
+        var teacherIds = items.Where(item => item.TeacherUserId is not null).Select(item => item.TeacherUserId!.Value).Distinct().ToArray();
+        var names = await db.UserProfiles.AsNoTracking().Where(item => Enumerable.Contains(teacherIds, item.UserId))
+            .ToDictionaryAsync(item => item.UserId, item => item.DisplayName, ct);
+        return items.Select(item => item.TeacherUserId is Guid teacher
+            ? ToView(item) with { TeacherName = names.GetValueOrDefault(teacher) ?? "Öğretmen", PayMonth = item.PayMonth } : ToView(item)).ToArray();
+    }
 
     private static IResult Repeated(Expense existing, Guid workspaceId, CreateExpenseRequest request) =>
         existing.WorkspaceId == workspaceId && existing.CancelledAt is null && existing.Category == request.Category
