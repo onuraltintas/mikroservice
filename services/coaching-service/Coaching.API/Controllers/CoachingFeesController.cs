@@ -1,4 +1,5 @@
 using Coaching.Application.Finance;
+using Coaching.Domain.Entities;
 using Coaching.Infrastructure.Finance;
 using EduPlatform.Shared.Contracts.Authorization;
 using EduPlatform.Shared.Kernel.Exceptions;
@@ -15,9 +16,18 @@ namespace Coaching.API.Controllers;
 public sealed class CoachingFeesController(CoachingFeeService fees, ICurrentUserService actor) : CoachingFinanceControllerBase
 {
     private const string StaffRoles = "Teacher,InstitutionAdmin,InstitutionOwner";
+    [HttpGet("summary"), Authorize(Roles = StaffRoles)]
+    public Task<IActionResult> Summary(CancellationToken ct) => Respond(async () =>
+        Ok(new { success = true, data = await fees.GetSummaryAsync(ct) }));
+    [HttpGet("students"), Authorize(Roles = StaffRoles)]
+    public Task<IActionResult> Students(CancellationToken ct) => Respond(async () =>
+        Ok(new { success = true, data = await fees.GetStudentsAsync(ct) }));
+    [HttpGet("coaches"), Authorize(Roles = "InstitutionAdmin,InstitutionOwner")]
+    public Task<IActionResult> Coaches([FromQuery, BindRequired] DateOnly fromDate, [FromQuery, BindRequired] DateOnly toDate, CancellationToken ct) => Respond(async () =>
+        Ok(new { success = true, data = await fees.GetCoachesAsync(fromDate, toDate, ct) }));
     [HttpGet("receivables"), Authorize(Roles = StaffRoles)]
-    public Task<IActionResult> Receivables(int pageNumber = 1, int pageSize = 25, CancellationToken ct = default) => Respond(async () =>
-        Ok(new { success = true, data = await fees.GetReceivablesAsync(pageNumber, pageSize, ct) }));
+    public Task<IActionResult> Receivables(int pageNumber = 1, int pageSize = 25, Guid? studentId = null, CancellationToken ct = default) => Respond(async () =>
+        Ok(new { success = true, data = await fees.GetReceivablesAsync(pageNumber, pageSize, ct, studentId) }));
     [HttpGet("me"), Authorize(Roles = "Student")]
     public Task<IActionResult> MyAccount(int pageNumber = 1, int pageSize = 25, CancellationToken ct = default) => Respond(async () =>
         Ok(new { success = true, data = await fees.GetStudentAsync(actor.UserId ?? Guid.Empty, pageNumber, pageSize, ct, studentView: true) }));
@@ -45,8 +55,8 @@ public sealed class CoachingFeesController(CoachingFeeService fees, ICurrentUser
         Ok(new { success = true, data = await fees.GetPaymentsAsync(studentId, feeId, pageNumber, pageSize, ct) }));
     [HttpGet("cash"), Authorize(Roles = StaffRoles)]
     public Task<IActionResult> Cash([FromQuery, BindRequired] DateOnly fromDate, [FromQuery, BindRequired] DateOnly toDate,
-        int pageNumber = 1, int pageSize = 25, CancellationToken ct = default) => Respond(async () =>
-        Ok(new { success = true, data = await fees.GetCashAsync(fromDate, toDate, pageNumber, pageSize, ct) }));
+        int pageNumber = 1, int pageSize = 25, Guid? studentId = null, CoachingFeePaymentMethod? method = null, CancellationToken ct = default) => Respond(async () =>
+        Ok(new { success = true, data = await fees.GetCashAsync(fromDate, toDate, pageNumber, pageSize, ct, studentId, method) }));
 
     [HttpPost("students/{studentId:guid}/fees"), Authorize(Roles = StaffRoles), MfaCategory(MfaOperationCategories.Coaching),
      RequestSizeLimit(16384), EnableRateLimiting("study-planning-write")]
@@ -72,9 +82,12 @@ public sealed class CoachingFeesController(CoachingFeeService fees, ICurrentUser
 [HasPermission(PlatformPermissions.Coaching.View), MfaCategory(MfaOperationCategories.Coaching)]
 public sealed class CoachingAdminFeesController(CoachingFeeService fees) : CoachingFinanceControllerBase
 {
+    [HttpGet("summary")]
+    public Task<IActionResult> Summary(CancellationToken ct) => Respond(async () =>
+        Ok(new { success = true, data = await fees.GetSummaryAsync(ct) }));
     [HttpGet("receivables")]
-    public Task<IActionResult> Receivables(int pageNumber = 1, int pageSize = 25, CancellationToken ct = default) => Respond(async () =>
-        Ok(new { success = true, data = await fees.GetReceivablesAsync(pageNumber, pageSize, ct) }));
+    public Task<IActionResult> Receivables(int pageNumber = 1, int pageSize = 25, Guid? studentId = null, CancellationToken ct = default) => Respond(async () =>
+        Ok(new { success = true, data = await fees.GetReceivablesAsync(pageNumber, pageSize, ct, studentId) }));
     [HttpGet("students/{studentId:guid}")]
     public Task<IActionResult> Account(Guid studentId, int pageNumber = 1, int pageSize = 25, CancellationToken ct = default) => Respond(async () =>
         Ok(new { success = true, data = await fees.GetStudentAsync(studentId, pageNumber, pageSize, ct) }));
@@ -83,8 +96,8 @@ public sealed class CoachingAdminFeesController(CoachingFeeService fees) : Coach
         Ok(new { success = true, data = await fees.GetPaymentsAsync(studentId, feeId, pageNumber, pageSize, ct) }));
     [HttpGet("cash")]
     public Task<IActionResult> Cash([FromQuery, BindRequired] DateOnly fromDate, [FromQuery, BindRequired] DateOnly toDate,
-        int pageNumber = 1, int pageSize = 25, CancellationToken ct = default) => Respond(async () =>
-        Ok(new { success = true, data = await fees.GetCashAsync(fromDate, toDate, pageNumber, pageSize, ct) }));
+        int pageNumber = 1, int pageSize = 25, Guid? studentId = null, CoachingFeePaymentMethod? method = null, CancellationToken ct = default) => Respond(async () =>
+        Ok(new { success = true, data = await fees.GetCashAsync(fromDate, toDate, pageNumber, pageSize, ct, studentId, method) }));
 }
 
 public abstract class CoachingFinanceControllerBase : ControllerBase

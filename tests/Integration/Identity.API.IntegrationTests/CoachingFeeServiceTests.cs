@@ -2,9 +2,12 @@ using System.Security.Claims;
 using Coaching.Application.Authorization;
 using Coaching.Application.Finance;
 using Coaching.Application.Interfaces;
+using Coaching.Application.Profiles;
 using Coaching.Domain.Entities;
+using Coaching.Domain.Profiles;
 using Coaching.Infrastructure.Data;
 using Coaching.Infrastructure.Finance;
+using EduPlatform.Shared.Contracts.Coaching;
 using EduPlatform.Shared.Kernel.Exceptions;
 using EduPlatform.Shared.Security.Interfaces;
 using Microsoft.EntityFrameworkCore;
@@ -44,6 +47,111 @@ public sealed class CoachingFeeServiceTests(PostgresFixture postgres)
             await Assert.ThrowsAsync<ArgumentException>(() => service.GetReceivablesAsync(pageSize: 101));
             actor.Roles = ["Student"]; actor.UserId = student;
             await Assert.ThrowsAsync<BusinessRuleException>(() => service.GetReceivablesAsync());
+        } finally { await db.Database.EnsureDeletedAsync(); }
+    }
+
+    [Fact]
+    public async Task SummaryCountsNetReceiptsAndUnpaidInstallmentsByMonthWithinTheCoachsOwnFees()
+    {
+        await using var db = new CoachingDbContext(Options); await db.Database.EnsureDeletedAsync(); await db.Database.EnsureCreatedAsync();
+        try {
+            var student = Guid.NewGuid(); var actor = new Actor(Guid.NewGuid(), "Teacher");
+            var service = new CoachingFeeService(db, actor, new Identity(student), new Scope(CoachingAdminScope.Global), Time);
+            // Overdue 400, today 100, next month 300, later than six months 200.
+            var fee = await service.CreateAsync(student, new(Guid.NewGuid(), "Dönem", 1000m,
+                [new(Today.AddDays(-1), 400m), new(Today, 100m), new(Today.AddMonths(1), 300m), new(Today.AddMonths(6), 200m)]));
+            fee = await service.PayAsync(student, fee.Id, new(Guid.NewGuid(), fee.Version, 150m, CoachingFeePaymentMethod.Cash, Today.AddMonths(-1), null));
+            fee = await service.PayAsync(student, fee.Id, new(Guid.NewGuid(), fee.Version, 50m, CoachingFeePaymentMethod.BankTransfer, Today, null));
+            var mistake = Guid.NewGuid(); fee = await service.PayAsync(student, fee.Id, new(mistake, fee.Version, 80m, CoachingFeePaymentMethod.Cash, Today, null));
+            fee = await service.ReverseAsync(student, fee.Id, mistake, new(Guid.NewGuid(), fee.Version, Today, "Hatalı"));
+            await service.PayAsync(student, fee.Id, new(Guid.NewGuid(), fee.Version, 10m, CoachingFeePaymentMethod.Cash, Today.AddMonths(-12), null));
+            var cancelled = await service.CreateAsync(student, Input()); await service.CancelAsync(student, cancelled.Id, new(cancelled.Version, "Vazgeçildi"));
+
+            var summary = await service.GetSummaryAsync();
+            Assert.Equal(12, summary.Collected.Count); Assert.Equal((2025, 11), (summary.Collected[0].Year, summary.Collected[0].Month));
+            Assert.Equal(new CoachingCollectedMonth(2026, 9, 150m, 0m, 150m), summary.Collected[10]);
+            Assert.Equal(new CoachingCollectedMonth(2026, 10, 0m, 50m, 50m), summary.Collected[11]);
+            Assert.Equal(200m, summary.CollectedTotal);
+            Assert.Equal([100m, 300m, 0m, 0m, 0m, 0m], summary.Expected.Select(x => x.Amount)); Assert.Equal(1, summary.Expected[0].InstallmentCount);
+            Assert.Equal(200m, summary.ExpectedLater); Assert.Equal(190m, summary.OverdueAmount);
+            Assert.Equal((await service.GetReceivablesAsync()).Balance, summary.OverdueAmount + summary.Expected.Sum(x => x.Amount) + summary.ExpectedLater);
+
+            var other = await new CoachingFeeService(db, new Actor(Guid.NewGuid(), "Teacher"), new Identity(student), new Scope(CoachingAdminScope.Global), Time).GetSummaryAsync();
+            Assert.Equal(0m, other.CollectedTotal + other.OverdueAmount + other.ExpectedLater + other.Expected.Sum(x => x.Amount));
+            actor.Roles = ["Student"]; actor.UserId = student;
+            await Assert.ThrowsAsync<BusinessRuleException>(() => service.GetSummaryAsync());
+        } finally { await db.Database.EnsureDeletedAsync(); }
+    }
+
+    [Fact]
+    public async Task ListsFilterByStudentAndMethodWithoutLeavingTheCoachsScope()
+    {
+        await using var db = new CoachingDbContext(Options); await db.Database.EnsureDeletedAsync(); await db.Database.EnsureCreatedAsync();
+        try {
+            Guid first = Guid.NewGuid(), second = Guid.NewGuid(); var actor = new Actor(Guid.NewGuid(), "Teacher");
+            CoachingFeeService For(Guid student, Actor who) => new(db, who, new Identity(student), new Scope(CoachingAdminScope.Global), Time, new Directory(first));
+            async Task Fee(Guid student, Actor who, decimal cash, decimal bank) {
+                var service = For(student, who); var fee = await service.CreateAsync(student, Input());
+                fee = await service.PayAsync(student, fee.Id, new(Guid.NewGuid(), fee.Version, cash, CoachingFeePaymentMethod.Cash, Today, null));
+                await service.PayAsync(student, fee.Id, new(Guid.NewGuid(), fee.Version, bank, CoachingFeePaymentMethod.BankTransfer, Today, null));
+            }
+            await Fee(first, actor, 10m, 20m); await Fee(second, actor, 30m, 40m); var foreign = Guid.NewGuid(); await Fee(foreign, new Actor(Guid.NewGuid(), "Teacher"), 50m, 60m);
+            var mine = For(first, actor);
+            var cash = await mine.GetCashAsync(Today, Today, student: first, method: CoachingFeePaymentMethod.BankTransfer);
+            Assert.Equal((0m, 20m, 1), (cash.CashTotal, cash.BankTransferTotal, cash.TotalCount));
+            Assert.Equal(970m, (await mine.GetReceivablesAsync(student: first)).Balance);
+            Assert.Equal(0, (await mine.GetCashAsync(Today, Today, student: foreign)).TotalCount); Assert.Equal(0m, (await mine.GetReceivablesAsync(student: foreign)).Balance);
+            Assert.Equal([new(first, "Ali Kaya"), new(second, null)], await mine.GetStudentsAsync());
+            await Assert.ThrowsAsync<BusinessRuleException>(() => mine.GetCoachesAsync(Today, Today));
+            actor.Roles = ["SystemAdmin"]; await Assert.ThrowsAsync<BusinessRuleException>(() => mine.GetStudentsAsync());
+        } finally { await db.Database.EnsureDeletedAsync(); }
+    }
+
+    [Fact]
+    public async Task TheInstitutionSeesEachStudentsMoneyOnceUnderTheCoachOfToday()
+    {
+        await using var db = new CoachingDbContext(Options); await db.Database.EnsureDeletedAsync(); await db.Database.EnsureCreatedAsync();
+        try {
+            var institution = Guid.NewGuid(); Guid coach = Guid.NewGuid(), former = Guid.NewGuid(), other = Guid.NewGuid();
+            Guid moved = Guid.NewGuid(), shared = Guid.NewGuid(), alone = Guid.NewGuid(); var actor = new Actor(Guid.NewGuid(), "InstitutionAdmin");
+            var service = new CoachingFeeService(db, actor, new Identity(moved), new Scope(new(false, institution, [moved, shared, alone])), Time, new Directory(coach));
+            CoachingTeacherStudentAssignment Link(Guid teacher, Guid student, string? subject = null, Guid? place = null) =>
+                CoachingTeacherStudentAssignment.Create(teacher, student, place ?? institution, subject, actor.UserId!.Value);
+            db.AddRange(new[] { moved, shared, alone }.Select(CoachingStudentProfile.Create)); db.AddRange(new[] { coach, former, other }.Select(CoachingTeacherProfile.Create));
+            await db.SaveChangesAsync();
+            var ended = Link(former, moved); ended.SetActive(false, actor.UserId!.Value);
+            // Two subjects with one coach are one coach; a link in another institution does not count.
+            db.AddRange(ended, Link(coach, moved, "Matematik"), Link(coach, moved, "Türkçe"), Link(other, moved, null, Guid.NewGuid()), Link(coach, shared), Link(other, shared));
+            await db.SaveChangesAsync();
+            foreach (var (student, amount) in new[] { (moved, 100m), (shared, 200m), (alone, 300m) }) {
+                var fee = await service.CreateAsync(student, Input());
+                fee = await service.PayAsync(student, fee.Id, new(Guid.NewGuid(), fee.Version, amount, CoachingFeePaymentMethod.Cash, Today, null));
+                await service.PayAsync(student, fee.Id, new(Guid.NewGuid(), fee.Version, 50m, CoachingFeePaymentMethod.Cash, Today.AddDays(-40), null));
+            }
+            var rows = await service.GetCoachesAsync(Today.AddDays(-1), Today);
+            Assert.Equal([
+                new(CoachingFinanceCoachRowKind.Coach, coach, "Ali Kaya", 1, 100m, 850m, 250m),
+                new(CoachingFinanceCoachRowKind.SeveralCoaches, null, null, 1, 200m, 750m, 150m),
+                new(CoachingFinanceCoachRowKind.NoCoach, null, null, 1, 300m, 650m, 50m)], rows);
+            var open = await service.GetReceivablesAsync(); Assert.Equal((open.Balance, open.OverdueAmount), (rows.Sum(x => x.Balance), rows.Sum(x => x.OverdueAmount)));
+            await Assert.ThrowsAsync<ArgumentException>(() => service.GetCoachesAsync(Today, Today.AddDays(-1)));
+        } finally { await db.Database.EnsureDeletedAsync(); }
+    }
+
+    [Fact]
+    public async Task StaffListsNameTheStudentAndKeepTheAmountsWhenTheDirectoryIsDown()
+    {
+        await using var db = new CoachingDbContext(Options); await db.Database.EnsureDeletedAsync(); await db.Database.EnsureCreatedAsync();
+        try {
+            var student = Guid.NewGuid(); var directory = new Directory(student);
+            var service = new CoachingFeeService(db, new Actor(Guid.NewGuid(), "Teacher"), new Identity(student), new Scope(CoachingAdminScope.Global), Time, directory);
+            var fee = await service.CreateAsync(student, Input());
+            await service.PayAsync(student, fee.Id, new(Guid.NewGuid(), fee.Version, 100m, CoachingFeePaymentMethod.Cash, Today, null));
+            Assert.Equal("Ali Kaya", Assert.Single((await service.GetReceivablesAsync()).Items).StudentName);
+            Assert.Equal("Ali Kaya", Assert.Single((await service.GetCashAsync(Today, Today)).Items).StudentName);
+            directory.Down = true;
+            var rows = await service.GetReceivablesAsync(); Assert.Null(Assert.Single(rows.Items).StudentName); Assert.Equal(900m, rows.Balance);
+            Assert.Null(Assert.Single((await service.GetCashAsync(Today, Today)).Items).StudentName);
         } finally { await db.Database.EnsureDeletedAsync(); }
     }
 
@@ -236,6 +344,16 @@ public sealed class CoachingFeeServiceTests(PostgresFixture postgres)
     private sealed class Actor(Guid id, params string[] roles) : ICurrentUserService {
         public Guid? UserId { get; set; } = id; public IEnumerable<string> Roles { get; set; } = roles;
         public string? Email => null; public string? FullName => null; public bool IsAuthenticated => true; public ClaimsPrincipal? User => null;
+    }
+    private sealed class Directory(Guid student) : ICoachingAccountDirectory {
+        public bool Down { get; set; }
+        public Task<IReadOnlyList<CoachingAccount>> GetAccountsAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct) => Down
+            ? throw new HttpRequestException("Identity is down")
+            : Task.FromResult<IReadOnlyList<CoachingAccount>>(ids.Where(x => x == student).Select(x => new CoachingAccount(x, "Ali", "Kaya", "ali@example.test", true, true, ["Student"], null)).ToArray());
+        public Task<CoachingAccount?> FindByEmailAsync(string email, CancellationToken ct) => throw new NotSupportedException();
+        public Task<CoachingAdminAccessScope?> AuthorizeAdminAsync(Guid id, CancellationToken ct) => throw new NotSupportedException();
+        public Task<bool> IsActiveInstitutionAsync(Guid id, CancellationToken ct) => throw new NotSupportedException();
+        public Task<CoachingAgreementRepresentativeAuthorization?> AuthorizeRepresentativeAsync(Guid viewer, Guid target, CancellationToken ct) => throw new NotSupportedException();
     }
     private sealed class Scope(CoachingAdminScope value) : ICoachingAdminScopeAuthorization {
         public CoachingAdminScope Value { get; set; } = value;
