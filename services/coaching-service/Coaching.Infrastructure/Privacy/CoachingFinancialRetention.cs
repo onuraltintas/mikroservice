@@ -9,7 +9,7 @@ namespace Coaching.Infrastructure.Privacy;
 
 /// <summary>
 /// Subscription, seat, trial, bank transfer and payment records of an erased user (and the notices a parent sent for a
-/// child) are kept unchanged for <see cref="CoachingErasureExecution.FinancialRetentionYears"/> years after the erasure.
+/// child), and a coach's own expenses, are kept unchanged for <see cref="CoachingErasureExecution.FinancialRetentionYears"/> years after the erasure.
 /// After that the personal fields (name, e-mail, payer name, notes, withdrawal reasons, the buyer in the accepted
 /// documents) are removed and the user id is replaced by a random id; amounts, dates, plans and payment references stay
 /// for the accounts.
@@ -38,7 +38,8 @@ public static class CoachingFinancialRetention
         // Coaching audit K1: notices a parent sent for a child are the parent's financial records too.
         + await db.CoachingBankTransferRequests.CountAsync(x => x.UserId == subjectUserId || x.SubmittedByUserId == subjectUserId, ct)
         + await db.CoachingPaymentRecords.CountAsync(x => x.UserId == subjectUserId, ct)
-        + await db.Set<CoachingSubscriptionTrial>().CountAsync(x => x.UserId == subjectUserId, ct);
+        + await db.Set<CoachingSubscriptionTrial>().CountAsync(x => x.UserId == subjectUserId, ct)
+        + await db.CoachingExpenses.CountAsync(x => x.CoachId == subjectUserId, ct);
 
     internal static async Task AnonymizeAsync(CoachingDbContext db, Guid subjectUserId, DateTime now, CancellationToken ct)
     {
@@ -84,6 +85,8 @@ public static class CoachingFinancialRetention
         }
         foreach (var trial in await db.Set<CoachingSubscriptionTrial>().Where(x => x.UserId == subjectUserId).ToListAsync(ct))
             trial.UserId = surrogate;
+        foreach (var expense in await db.CoachingExpenses.Where(x => x.CoachId == subjectUserId).ToListAsync(ct))
+            expense.Anonymize(surrogate, now);
         foreach (var payment in await db.CoachingPaymentRecords.Where(x => x.UserId == subjectUserId).ToListAsync(ct))
         {
             payment.UserId = surrogate;

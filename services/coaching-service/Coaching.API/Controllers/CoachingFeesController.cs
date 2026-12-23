@@ -102,13 +102,15 @@ public sealed class CoachingAdminFeesController(CoachingFeeService fees) : Coach
 
 public abstract class CoachingFinanceControllerBase : ControllerBase
 {
+    protected virtual string InvalidMessage => "Ücret, taksit, tahsilat, tarih ve işlem kimliği alanlarını kontrol edin.";
+    protected virtual string ChangedMessage => "Ücret kaydı değişti. Güncel bilgileri yükleyin.";
     protected async Task<IActionResult> Respond(Func<Task<IActionResult>> action)
     {
         try { return await action(); }
-        catch (ArgumentException) { return BadRequest(new { success = false, message = "Ücret, taksit, tahsilat, tarih ve işlem kimliği alanlarını kontrol edin." }); }
+        catch (ArgumentException) { return BadRequest(new { success = false, message = InvalidMessage }); }
         catch (BusinessRuleException error) when (error.Code == "Authorization.Forbidden") { return StatusCode(403, new { success = false, message = error.Message, code = error.Code }); }
         catch (BusinessRuleException error) when (error.Code == "Finance.NotFound") { return NotFound(new { success = false, message = error.Message, code = error.Code }); }
         catch (BusinessRuleException error) when (error.Code == "Finance.Conflict") { return Conflict(new { success = false, message = error.Message, code = error.Code }); }
-        catch (ConcurrencyException) { return Conflict(new { success = false, message = "Ücret kaydı değişti. Güncel bilgileri yükleyin.", code = "Finance.Conflict" }); }
+        catch (ConcurrencyException) { return Conflict(new { success = false, message = ChangedMessage, code = "Finance.Conflict" }); }
     }
 }

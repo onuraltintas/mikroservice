@@ -9,6 +9,7 @@ import { CoachingTeacherStudentsComponent } from './coaching-teacher-students.co
 import { CoachingTeacherExamsComponent } from './coaching-teacher-exams.component';
 import { CoachingTeacherSubscriptionComponent } from './coaching-teacher-subscription.component';
 import { CoachingFinanceComponent } from '../../../../../../src/app/features/coaching-portal/pages/coaching-finance.component';
+import { CoachingExpensesComponent } from './coaching-expenses.component';
 import { CoachingProfileComponent } from '../../../../../../shared/coaching-profile.component';
 import { CoachingMessagesComponent } from '../../../../../../shared/coaching-messages.component';
 import { environment } from '../../../environments/environment';
@@ -18,13 +19,13 @@ import { CoachingTeacherTrackingComponent } from './coaching-teacher-tracking.co
 import { CoachingTeacherTrackingContext } from './coaching-teacher-tracking.service';
 import type { WeeklyDestination } from '../../../../../../shared/coaching-notification-target';
 
-type CoachingTeacherSection = 'students' | 'assignments' | 'sessions' | 'goals' | 'exams' | 'subscription' | 'finance' | 'profile' | 'study' | 'tracking' | 'messages';
+type CoachingTeacherSection = 'students' | 'assignments' | 'sessions' | 'goals' | 'exams' | 'subscription' | 'finance' | 'expenses' | 'profile' | 'study' | 'tracking' | 'messages';
 
 @Component({
   selector: 'staff-coaching-teacher-workspace',
   standalone: true,
   providers: [CoachingTeacherTrackingContext],
-  imports: [CoachingTeacherStudentsComponent, CoachingTeacherAssignmentsComponent, CoachingTeacherSessionsComponent, CoachingTeacherGoalsComponent, CoachingTeacherExamsComponent, CoachingTeacherSubscriptionComponent, CoachingFinanceComponent, CoachingProfileComponent,CoachingTeacherStudyOverviewComponent, CoachingTeacherTrackingComponent, StaffSectionNavComponent, CoachingMessagesComponent],
+  imports: [CoachingTeacherStudentsComponent, CoachingTeacherAssignmentsComponent, CoachingTeacherSessionsComponent, CoachingTeacherGoalsComponent, CoachingTeacherExamsComponent, CoachingTeacherSubscriptionComponent, CoachingFinanceComponent, CoachingExpensesComponent, CoachingProfileComponent,CoachingTeacherStudyOverviewComponent, CoachingTeacherTrackingComponent, StaffSectionNavComponent, CoachingMessagesComponent],
   templateUrl: './coaching-teacher-workspace.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './coaching-teacher-workspace.component.scss'
@@ -88,7 +89,8 @@ export class CoachingTeacherWorkspaceComponent {
     this.remember({ section: 'messages', id });
   }
   @ViewChild(CoachingFinanceComponent) financePanel?: Pick<CoachingFinanceComponent, 'canLeavePage'>;
-  async canLeavePage(): Promise<boolean> { return (await this.tracking?.canLeavePage() ?? true) && (await this.study?.canLeavePage()??true) && (await this.profile?.canLeavePage() ?? true) && (await this.financePanel?.canLeavePage() ?? true) && (await this.students?.canLeavePage() ?? true) && (await this.goals?.canLeavePage() ?? true) && (await this.assignments?.canLeavePage() ?? true); }
+  @ViewChild(CoachingExpensesComponent) expensesPanel?: Pick<CoachingExpensesComponent, 'canLeavePage'>;
+  async canLeavePage(): Promise<boolean> { return (await this.tracking?.canLeavePage() ?? true) && (await this.study?.canLeavePage()??true) && (await this.profile?.canLeavePage() ?? true) && (await this.financePanel?.canLeavePage() ?? true) && (await this.expensesPanel?.canLeavePage() ?? true) && (await this.students?.canLeavePage() ?? true) && (await this.goals?.canLeavePage() ?? true) && (await this.assignments?.canLeavePage() ?? true); }
   // Roadmap O2: the teacher starts on the tracking centre; sections are grouped and kept in the address.
   readonly activeSection = signal<CoachingTeacherSection>('tracking');
   readonly sectionGroups: StaffSectionGroup[] = [
@@ -105,6 +107,7 @@ export class CoachingTeacherWorkspaceComponent {
     { label: 'Hesabım', items: [
       { value: 'profile', label: 'Koçluk profilim ve davetlerim', testId: 'teacher-profile-tab' },
       { value: 'finance', label: 'Tahsilat hareketleri', testId: 'teacher-finance-tab' },
+      { value: 'expenses', label: 'Giderler ve net kazanç', testId: 'teacher-expenses-tab' },
       { value: 'subscription', label: 'Öğretmen planım', testId: 'teacher-subscription-tab' }] }
   ];
   private readonly staffLocation = inject(StaffLocationService, { optional: true });

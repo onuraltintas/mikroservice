@@ -45,7 +45,9 @@ public sealed record CoachingDataExportDto(
     // Schema 1.13 (Paket H4a): the plan preferences (exam focus and tempo), when saved.
     Coaching.Application.StudyPlanning.StudyPlanPreferencesView? StudyPlanPreferences = null,
     // Schema 1.14 (KocApp uyumu, 22.11.2026): the student's books and sets with their progress.
-    IReadOnlyList<Coaching.Application.StudyPlanning.StudentResourceView>? StudyResources = null)
+    IReadOnlyList<Coaching.Application.StudyPlanning.StudentResourceView>? StudyResources = null,
+    // Schema 1.15 (23.12.2026): a coach's own expenses, cancelled ones too.
+    IReadOnlyList<CoachingDataExpenseDto>? Expenses = null)
 {
     public static CoachingDataExportDto Empty(Guid studentId, DateTimeOffset exportedAt) =>
         new("1.0", studentId, exportedAt, [], [], [], [], []);
@@ -110,6 +112,8 @@ public sealed record CoachingDataPaymentDto(Guid Id, Guid PlanId, string PlanNam
 public sealed record CoachingDataConversationDto(Guid Id, Guid TeacherUserId, DateTime CreatedAt, IReadOnlyList<CoachingDataMessageDto> Messages);
 public sealed record CoachingDataMessageDto(Guid Id, Guid SenderUserId, string Body, DateTime SentAt, IReadOnlyList<string> AttachmentNames);
 public sealed record CoachingDataReminderDto(Guid Id, Guid SourceId, string Kind, DateTime DueAt, DateTime QueuedAt);
+public sealed record CoachingDataExpenseDto(Guid Id, string Category, string? Description, decimal Amount, string Currency, DateOnly SpentOn,
+    bool IsCancelled, string? CancellationReason, DateTime? CancelledAt, DateTime CreatedAt);
 public sealed record CoachingDataFeeInstallmentDto(Guid Id, int Sequence, DateOnly DueOn, decimal Amount);
 public sealed record CoachingDataFeeDto(Guid Id, Guid? InstitutionId, Guid? CoachId, Guid CreatedByUserId, string Title,
     string Currency, decimal TotalAmount, decimal PaidAmount, bool IsCancelled, Guid? CancelledByUserId,

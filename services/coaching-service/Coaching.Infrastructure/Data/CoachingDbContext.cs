@@ -38,6 +38,7 @@ public class CoachingDbContext : DbContext
     public DbSet<CoachingFeeAgreement> CoachingFeeAgreements => Set<CoachingFeeAgreement>();
     public DbSet<CoachingFeeInstallment> CoachingFeeInstallments => Set<CoachingFeeInstallment>();
     public DbSet<CoachingFeePayment> CoachingFeePayments => Set<CoachingFeePayment>();
+    public DbSet<CoachingExpense> CoachingExpenses => Set<CoachingExpense>();
     public DbSet<Assignment> Assignments => Set<Assignment>();
     public DbSet<AssignmentStudent> AssignmentStudents => Set<AssignmentStudent>();
     public DbSet<AssignmentSubmissionAttachment> AssignmentSubmissionAttachments => Set<AssignmentSubmissionAttachment>();

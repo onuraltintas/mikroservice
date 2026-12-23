@@ -1,0 +1,10 @@
+// Shared look: coaching-finance.component.scss; here only what the expense screen adds.
+h4 { margin: 0; font-size: .9375rem; }
+button, input, select { min-height: 44px; } .check input { min-height: 0; width: 1.25rem; height: 1.25rem; } .check { min-height: 44px; }
+.primary { border-color: var(--ui-brand); background: var(--ui-brand); color: var(--ui-brand-contrast); font-weight: 600; }
+.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: .75rem; }
+.actions { justify-content: flex-start; }
+.filters { align-items: end; }
+.expense { padding-bottom: .75rem; border-bottom: 1px solid var(--border-color, var(--ui-border)); }
+.void { text-decoration: line-through; color: var(--text-secondary, var(--ui-text-muted)); }
+.meter.spent { margin-top: .2rem; background: var(--ds-orange-soft); } .meter.spent i { background: var(--ds-orange); }

@@ -19,6 +19,7 @@ import { CoachingInstitutionSubscriptionComponent } from './coaching-institution
 import { CoachingInstitutionTeacherReportComponent } from './coaching-institution-teacher-report.component';
 import { StaffPendingInvitationsComponent } from '../staff-pending-invitations.component';
 import { CoachingFinanceComponent } from '../../../../../../src/app/features/coaching-portal/pages/coaching-finance.component';
+import { CoachingExpensesComponent } from './coaching-expenses.component';
 
 import { CoachingLabelPipe } from '../../../../../../src/app/features/coaching-portal/coaching-labels';
 import { StaffLocationService, StaffPlace } from '../../navigation/staff-location.service';
@@ -31,12 +32,12 @@ import { CoachingMessagesComponent } from '../../../../../../shared/coaching-mes
 import { environment } from '../../../environments/environment';
 import { StaffMeterComponent, StaffSplitComponent } from '../../shared/staff-charts';
 import { CoachingInstitutionBranchesComponent, CoachingInstitutionBulkImportComponent, CoachingInstitutionWorkloadComponent } from './coaching-institution-reports';
-type InstitutionSection = 'overview' | 'students' | 'teachers' | 'analytics' | 'exams' | 'messages' | 'parent-messages' | 'announcements' | 'subscription' | 'finance';
+type InstitutionSection = 'overview' | 'students' | 'teachers' | 'analytics' | 'exams' | 'messages' | 'parent-messages' | 'announcements' | 'subscription' | 'finance' | 'expenses';
 
 @Component({
   selector: 'staff-coaching-institution-workspace',
   standalone: true,
-  imports: [CoachingLabelPipe, CommonModule, FormsModule, CoachingInstitutionStudentReportComponent, CoachingInstitutionTeacherReportComponent, CoachingInstitutionAnalyticsComponent, CoachingInstitutionSubscriptionComponent, StaffPendingInvitationsComponent, CoachingFinanceComponent, StaffSectionNavComponent, CoachingInstitutionExamsComponent, CoachingInstitutionMessagesComponent, CoachingMessagesComponent, CoachingInstitutionAnnouncementsComponent, CoachingInstitutionBranchesComponent, CoachingInstitutionWorkloadComponent, CoachingInstitutionBulkImportComponent, StaffMeterComponent, StaffSplitComponent],
+  imports: [CoachingLabelPipe, CommonModule, FormsModule, CoachingInstitutionStudentReportComponent, CoachingInstitutionTeacherReportComponent, CoachingInstitutionAnalyticsComponent, CoachingInstitutionSubscriptionComponent, StaffPendingInvitationsComponent, CoachingFinanceComponent, CoachingExpensesComponent, StaffSectionNavComponent, CoachingInstitutionExamsComponent, CoachingInstitutionMessagesComponent, CoachingMessagesComponent, CoachingInstitutionAnnouncementsComponent, CoachingInstitutionBranchesComponent, CoachingInstitutionWorkloadComponent, CoachingInstitutionBulkImportComponent, StaffMeterComponent, StaffSplitComponent],
   templateUrl: './coaching-institution-workspace.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './coaching-institution-workspace.component.scss'
@@ -52,6 +53,7 @@ export class CoachingInstitutionWorkspaceComponent implements OnInit {
   @ViewChild(CoachingInstitutionSubscriptionComponent) subscriptionPanel?: Pick<CoachingInstitutionSubscriptionComponent, 'canLeavePage'>;
   @ViewChild(CoachingInstitutionStudentReportComponent) studentReportPanel?: Pick<CoachingInstitutionStudentReportComponent, 'canLeavePage'>;
   @ViewChild(CoachingFinanceComponent) financePanel?: Pick<CoachingFinanceComponent, 'canLeavePage'>;
+  @ViewChild(CoachingExpensesComponent) expensesPanel?: Pick<CoachingExpensesComponent, 'canLeavePage'>;
   @ViewChild(CoachingInstitutionAnnouncementsComponent) announcementsPanel?: Pick<CoachingInstitutionAnnouncementsComponent, 'canLeavePage'>;
   readonly apiUrl = environment.apiUrl;
   /** The open conversation of "Veli mesajları". */
@@ -104,7 +106,7 @@ export class CoachingInstitutionWorkspaceComponent implements OnInit {
   membershipDirty = false;
 
   async canLeavePage(): Promise<boolean> {
-    if (!(await this.studentReportPanel?.canLeavePage() ?? true) || !(await this.financePanel?.canLeavePage() ?? true)) return false;
+    if (!(await this.studentReportPanel?.canLeavePage() ?? true) || !(await this.financePanel?.canLeavePage() ?? true) || !(await this.expensesPanel?.canLeavePage() ?? true)) return false;
     if (!(await this.subscriptionPanel?.canLeavePage() ?? true) || !(await this.announcementsPanel?.canLeavePage() ?? true)) return false;
     if (this.isMembershipSaving()) { this.membershipError.set('Üye işlemi sürüyor. Tamamlanmasını bekleyin.'); return false; }
     return !this.membershipDirty || await this.toaster.confirm('Kaydedilmemiş öğrenci değişikliklerinden vazgeçerek ayrılmak istiyor musunuz?');
@@ -239,7 +241,8 @@ export class CoachingInstitutionWorkspaceComponent implements OnInit {
       { value: 'messages', label: 'Yazışmalar', testId: 'institution-messages-tab' }] },
     { label: 'Ödeme', items: [
       { value: 'subscription', label: 'Abonelik ve kontenjan', testId: 'institution-subscription-tab' },
-      { value: 'finance', label: 'Tahsilat hareketleri', testId: 'institution-finance-tab' }] }
+      { value: 'finance', label: 'Tahsilat hareketleri', testId: 'institution-finance-tab' },
+      { value: 'expenses', label: 'Giderler ve net kazanç', testId: 'institution-expenses-tab' }] }
   ];
   private readonly staffLocation = inject(StaffLocationService, { optional: true });
   constructor() {
