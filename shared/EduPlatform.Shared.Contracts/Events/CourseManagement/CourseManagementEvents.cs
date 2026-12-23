@@ -71,7 +71,9 @@ public sealed record CourseManagementReminderDueV1(
     Guid WorkspaceId,
     Guid RecipientUserId,
     string ReminderType,
-    DateTimeOffset TargetAt);
+    DateTimeOffset TargetAt,
+    /// <summary>What the notice opens; only for reminders that lead somewhere.</summary>
+    string? RelatedEntityId = null);
 
 /// <summary>
 /// An institution's e-mail to a student or guardian (19.11.2026). Course Management decides whether, whom and what;

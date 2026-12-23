@@ -151,12 +151,15 @@ public sealed class CourseManagementReminderDueConsumer(ICourseManagementNotific
                 "CourseManagement.InstallmentUpcomingReminder"),
             "InstallmentDue" => ("Bugünkü vade", "Kurs finans özetinde bugün bir vade bulunuyor. Güncel bakiyeni kurs panelinden görebilirsin.",
                 "CourseManagement.InstallmentDueReminder"),
+            // Mobil personel planı M4 (23.12.2026): to the teacher, half an hour after the lesson.
+            "AttendanceMissing" => ("Yoklaması alınmamış dersiniz var", $"{TurkeyTime.Format(message.TargetAt)} tarihinde biten dersin yoklaması henüz alınmadı.",
+                "CourseManagement.AttendanceReminder"),
             _ => throw new InvalidOperationException($"Unsupported course-management reminder type: {message.ReminderType}.")
         };
 
         return CourseManagementDelivery.DispatchAsync(context, () => dispatcher.SendAsync(
             MessageIds.Require(context), [message.RecipientUserId],
-            reminder.Item1, reminder.Item2, reminder.Item3, null, context.CancellationToken));
+            reminder.Item1, reminder.Item2, reminder.Item3, message.RelatedEntityId, context.CancellationToken));
     }
 }
 

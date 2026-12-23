@@ -114,7 +114,10 @@ void main() {
     expect(noticeTarget(AppView.guardian, 'CourseManagement.GuardianAssignmentReviewed', id), '/cocuklar');
     expect(noticeTarget(AppView.guardian, 'CourseManagement.AssignmentSubmitted', id), isNull);
     expect(noticeTarget(null, messageType, id), isNull);
-    expect(noticeTarget(AppView.teacher, messageType, id), isNull);
+    expect(noticeTarget(AppView.teacher, messageType, id), '/mesajlar/$id');
+    expect(noticeTarget(AppView.teacher, submittedType, id), '/odev/$id');
+    expect(noticeTarget(AppView.owner, attendanceType, '$id/$id/2026-12-23'), '/ders/$id?gun=2026-12-23');
+    for (final bad in [null, id, '$id/x/2026-12-23', '$id/$id/../ben']) { expect(noticeTarget(AppView.teacher, attendanceType, bad), isNull); }
     const teacherAndGuardian = ViewState(ViewStatus.ready, view: AppView.teacher, canBeGuardian: true);
     expect(viewForNotice(teacherAndGuardian, 'CourseManagement.GuardianAbsence'), AppView.guardian);
     expect(viewForNotice(teacherAndGuardian, messageType), AppView.teacher);

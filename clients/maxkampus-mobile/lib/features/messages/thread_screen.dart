@@ -8,6 +8,7 @@ import '../../app/theme.dart';
 import '../../core/api.dart';
 import '../../core/dates.dart';
 import '../../core/files.dart';
+import '../../core/view.dart';
 import '../../ui/widgets.dart';
 import 'message_api.dart';
 import 'unread.dart';
@@ -32,11 +33,15 @@ class _ThreadScreenState extends ConsumerState<ThreadScreen> {
   /// Kept while a send is unanswered, so trying again does not store it twice.
   String? _draftId;
 
-  MessageApi get _api => ref.read(messageApiProvider);
+  /// Stays with the side and institution the page was opened in, also under a page of another one.
+  late final MessageApi _api;
+  late final bool _readOnly;
 
   @override
   void initState() {
     super.initState();
+    _api = ref.read(messageApiProvider);
+    _readOnly = ref.read(viewProvider).workspace?.readOnly == true;
     _load();
     _api.filesEnabled().then((on) { if (mounted) setState(() => _files = on); });
     // New replies show up while the page is open, even without phone notices.
@@ -163,17 +168,17 @@ class _ThreadScreenState extends ConsumerState<ThreadScreen> {
                 child: Text(receipt, style: TextStyle(fontSize: 13, color: c.text2))),
           ]))),
       if (_progress != null) LinearProgressIndicator(value: _progress! >= 1 ? null : _progress, semanticsLabel: _progress! >= 1 ? 'Dosya kontrol ediliyor' : 'Dosya gönderiliyor'),
-      if (thread.canWrite) _composer() else Padding(padding: const EdgeInsets.all(16),
-          child: Text('Bu yazışmaya artık yanıt yazılamıyor.', style: TextStyle(color: c.text2))),
+      if (thread.canWrite && !_readOnly) _composer() else Padding(padding: const EdgeInsets.all(16),
+          child: Text(_readOnly ? 'Kurum salt okunur olduğu için yanıt yazılamıyor.' : 'Bu yazışmaya artık yanıt yazılamıyor.', style: TextStyle(color: c.text2))),
     ]));
   }
 
   Widget _bubble(Message m) {
     final c = context.colors;
-    return Align(alignment: m.mine ? Alignment.centerRight : Alignment.centerLeft, child: ConstrainedBox(
+    return Align(alignment: m.ours ? Alignment.centerRight : Alignment.centerLeft, child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .8),
         child: Container(margin: const EdgeInsets.only(bottom: 10), padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(color: m.mine ? c.brandSoft : c.surface, borderRadius: BorderRadius.circular(radiusCard),
+            decoration: BoxDecoration(color: m.ours ? c.brandSoft : c.surface, borderRadius: BorderRadius.circular(radiusCard),
                 border: Border.all(color: c.border)),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text([m.mine ? 'Siz' : m.senderName, if (m.sentAt != null) istanbulDateTime(m.sentAt!)].join(' · '),

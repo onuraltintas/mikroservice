@@ -77,6 +77,8 @@ class NewHomeworkScreen extends ConsumerStatefulWidget {
 }
 
 class _NewHomeworkScreenState extends ConsumerState<NewHomeworkScreen> {
+  /// The institution the page was opened in, also under a page of another one.
+  late final String _workspace = ref.read(viewProvider).workspace!.id;
   final _id = newId();
   final _title = TextEditingController(), _instructions = TextEditingController();
   Group? _group;
@@ -92,7 +94,7 @@ class _NewHomeworkScreenState extends ConsumerState<NewHomeworkScreen> {
   }
 
   Future<List<Group>> _load() async {
-    final groups = [for (final g in await ref.read(homeworkApiProvider).groups(ref.read(viewProvider).workspace!.id)) if (!g.archived && g.studentCount > 0) g];
+    final groups = [for (final g in await ref.read(homeworkApiProvider).groups(_workspace)) if (!g.archived && g.studentCount > 0) g];
     if (groups.length == 1) _group ??= groups.single;
     return groups;
   }
@@ -113,7 +115,7 @@ class _NewHomeworkScreenState extends ConsumerState<NewHomeworkScreen> {
     FocusScope.of(context).unfocus();
     setState(() { _busy = true; _error = null; });
     try {
-      await ref.read(homeworkApiProvider).create(ref.read(viewProvider).workspace!.id, id: _id, group: _group!, title: title,
+      await ref.read(homeworkApiProvider).create(_workspace, id: _id, group: _group!, title: title,
           instructions: instructions.isEmpty ? null : instructions, day: _day!);
       if (!mounted) return;
       setState(() { _busy = false; _sent = true; });

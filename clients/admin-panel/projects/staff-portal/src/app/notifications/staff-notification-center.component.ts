@@ -172,7 +172,8 @@ export class StaffNotificationCenterComponent implements OnChanges, OnInit {
         'CourseManagement.AssignmentSubmitted': 'Ödev teslim edildi',
         'CourseManagement.AssignmentReviewed': 'Ödev değerlendirildi',
         'CourseManagement.PaymentRecorded': 'Finans özeti güncellendi',
-        'CourseManagement.MessageReceived': 'Yeni mesaj'
+        'CourseManagement.MessageReceived': 'Yeni mesaj',
+        'CourseManagement.AttendanceReminder': 'Alınmamış yoklama'
       };
       return courseLabels[type] ?? coachingNotificationLabel(type);
     }

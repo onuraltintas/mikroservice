@@ -5,12 +5,14 @@ import 'package:go_router/go_router.dart';
 import '../../app/theme.dart';
 import '../../core/api.dart';
 import '../../core/dates.dart';
+import '../../core/view.dart';
 import '../../ui/widgets.dart';
 import '../guardian/guardian_api.dart';
 import 'message_api.dart';
+import 'staff_new_message_screen.dart';
 import 'unread.dart';
 
-/// The guardian's conversations, newest first, and the way to start one.
+/// The guardian's or the staff member's conversations, newest first, and the way to start one.
 class MessagesScreen extends ConsumerStatefulWidget {
   const MessagesScreen({super.key});
   @override
@@ -18,14 +20,16 @@ class MessagesScreen extends ConsumerStatefulWidget {
 }
 
 class _MessagesScreenState extends ConsumerState<MessagesScreen> {
-  final _loader = GlobalKey<LoaderState<List<Conversation>>>();
+  final _loader = GlobalKey<LoaderState<List<Conversation>?>>();
+  late final MessageApi _api = ref.read(messageApiProvider);
 
   /// Null while messaging is switched off on the server.
   Future<List<Conversation>?> _load() async {
     try {
-      final list = await ref.read(messageApiProvider).conversations();
+      final list = await _api.conversations();
       ref.read(unreadProvider.notifier).refresh();
-      return list;
+      // The owner opens a teacher's conversation in the web panel, with a reason.
+      return [for (final c in list) if (!c.reviewOnly) c];
     } on ApiError catch (e) {
       if (e.status == 404) return null;
       rethrow;
@@ -38,20 +42,21 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
   }
 
   Future<void> _new() async {
-    final id = await Navigator.of(context).push<String>(MaterialPageRoute(builder: (_) => const NewMessageScreen(), fullscreenDialog: true));
+    final id = await Navigator.of(context).push<String>(MaterialPageRoute(builder: (_) => _api.staff ? const StaffNewMessageScreen() : const NewMessageScreen(), fullscreenDialog: true));
     if (id != null && mounted) await _open(id);
   }
 
   @override
   Widget build(BuildContext context) {
     ref.listen(messageArrivedProvider, (_, _) => _loader.currentState?.reload());
+    final workspace = ref.watch(viewProvider).workspace;
     return Scaffold(
         backgroundColor: Colors.transparent,
-        floatingActionButton: FloatingActionButton.extended(onPressed: _new, icon: const Icon(Icons.edit_outlined), label: const Text('Yeni mesaj')),
+        floatingActionButton: workspace?.readOnly == true ? null : FloatingActionButton.extended(onPressed: _new, icon: const Icon(Icons.edit_outlined), label: const Text('Yeni mesaj')),
         body: Loader<List<Conversation>?>(key: _loader, load: _load,
             isEmpty: (list) => list == null || list.isEmpty,
-            empty: const StateMessage(icon: Icons.chat_bubble_outline_rounded, title: 'Henüz mesaj yok',
-                text: 'Çocuğunuzla ilgili kuruma ya da öğretmene buradan yazabilirsiniz.'),
+            empty: StateMessage(icon: Icons.chat_bubble_outline_rounded, title: 'Henüz mesaj yok',
+                text: _api.staff ? 'Öğrencilerinizin velilerine buradan yazabilirsiniz.' : 'Çocuğunuzla ilgili kuruma ya da öğretmene buradan yazabilirsiniz.'),
             builder: (context, list) => ListView(physics: const AlwaysScrollableScrollPhysics(), padding: const EdgeInsets.fromLTRB(16, 16, 16, 96), children: [
               for (final c in list!) Padding(padding: const EdgeInsets.only(bottom: 10), child: Panel(padding: EdgeInsets.zero, child: ListTile(
                   minTileHeight: 64, contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
@@ -59,7 +64,7 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
                     Expanded(child: Text(c.counterpart, style: const TextStyle(fontWeight: FontWeight.w700))),
                     if (c.unread) CountBadge(1, label: 'Okunmamış mesaj var'),
                   ]),
-                  subtitle: Text([c.studentName, if (c.lastMessageAt != null) istanbulDateTime(c.lastMessageAt!)].join(' · ')),
+                  subtitle: Text([c.studentName, if (workspace?.isOwner == true && !workspace!.independent) c.institution ? 'Kurum adına' : 'Öğretmen olarak', if (c.lastMessageAt != null) istanbulDateTime(c.lastMessageAt!)].join(' · ')),
                   trailing: Icon(Icons.chevron_right_rounded, color: context.colors.text2),
                   onTap: () => _open(c.id)))),
             ])));

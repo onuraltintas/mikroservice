@@ -22,6 +22,8 @@ class LessonScreen extends ConsumerStatefulWidget {
 }
 
 class _LessonScreenState extends ConsumerState<LessonScreen> {
+  /// The institution the page was opened in, also under a page of another one.
+  late final String _workspace = ref.read(viewProvider).workspace!.id;
   /// Marked here and not saved yet.
   final _marks = <String, String>{};
 
@@ -40,7 +42,7 @@ class _LessonScreenState extends ConsumerState<LessonScreen> {
 
   Future<Lesson> _load() async {
     final saves = _saves;
-    final lessons = await ref.read(lessonApiProvider).ofDay(ref.read(viewProvider).workspace!.id, widget.day);
+    final lessons = await ref.read(lessonApiProvider).ofDay(_workspace, widget.day);
     final lesson = lessons.where((l) => l.id == widget.id).firstOrNull;
     if (lesson == null) throw const ApiError('Ders bulunamadı. Saati değişmiş ya da size ait olmayabilir.', status: 404);
     if (saves == _saves) _saved.clear();
@@ -74,7 +76,7 @@ class _LessonScreenState extends ConsumerState<LessonScreen> {
     final sent = {for (final m in _marks.entries) if (listed.contains(m.key)) m.key: m.value};
     setState(() { _saving = true; _error = null; });
     try {
-      await ref.read(lessonApiProvider).saveAttendance(ref.read(viewProvider).workspace!.id, lesson.id, sent);
+      await ref.read(lessonApiProvider).saveAttendance(_workspace, lesson.id, sent);
       if (!mounted) return;
       setState(() { _saves++; _saved.addAll(sent); _marks.clear(); _saving = false; });
     } catch (e) {
@@ -87,7 +89,7 @@ class _LessonScreenState extends ConsumerState<LessonScreen> {
     if (!yes || !mounted) return;
     setState(() { _completing = true; _error = null; });
     try {
-      await ref.read(lessonApiProvider).complete(ref.read(viewProvider).workspace!.id, lesson.id);
+      await ref.read(lessonApiProvider).complete(_workspace, lesson.id);
       if (!mounted) return;
       toast(context, 'Ders tamamlandı.');
       Navigator.of(context).pop();

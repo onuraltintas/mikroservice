@@ -11,6 +11,9 @@ import 'package:maxkampus_mobile/core/view.dart';
 import 'package:maxkampus_mobile/features/guardian/guardian_api.dart';
 import 'package:maxkampus_mobile/core/session.dart';
 import 'package:maxkampus_mobile/features/preferences/preferences_screen.dart';
+import 'package:maxkampus_mobile/core/push.dart';
+import 'package:maxkampus_mobile/features/messages/message_api.dart';
+import 'package:maxkampus_mobile/features/messages/thread_screen.dart';
 import 'package:maxkampus_mobile/features/staff/homework_api.dart';
 import 'package:maxkampus_mobile/features/staff/homework_screen.dart';
 import 'package:maxkampus_mobile/features/staff/lesson_api.dart';
@@ -70,6 +73,15 @@ Future<void> _openHomework(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+const _talk = '0b7a6c3e-6d1f-4f43-9c4e-2a1f5b3c9d10';
+Map<String, dynamic> _conversation({String id = _talk, String kind = 'TeacherGuardian', bool unread = false, bool reviewOnly = false, String guardian = 'Ayşe Can'}) => {
+  'id': id, 'kind': kind, 'workspaceId': 'w-1', 'workspaceName': 'Kurum', 'studentName': 'Ali Can', 'guardianName': guardian, 'teacherName': 'Deniz Ak',
+  'lastMessageAt': '2026-12-22T10:00:00Z', 'unread': unread, 'reviewOnly': reviewOnly};
+Map<String, dynamic> _talkDetail({String kind = 'TeacherGuardian', List<Map<String, dynamic>> more = const []}) => {
+  'conversation': _conversation(kind: kind), 'reviews': <dynamic>[], 'otherSideReadAt': null, 'canWrite': true, 'messages': [
+    {'id': 'm-1', 'side': 'Guardian', 'senderName': 'Ayşe Can', 'mine': false, 'body': 'Yarın gelemiyoruz.', 'sentAt': '2026-12-22T09:00:00Z'}, ...more]};
+String _talks(String workspace) => '${LessonApi.base(workspace)}/conversations';
+
 /// A lesson that began [start] from now; [marks] are the students' saved attendance.
 Map<String, dynamic> _lesson({Duration start = const Duration(minutes: -90), Duration length = const Duration(hours: 1), String status = 'Scheduled', List<String?> marks = const [null, null]}) {
   final from = DateTime.now().toUtc().add(start);
@@ -98,7 +110,6 @@ void main() {
     expect(find.byIcon(Icons.swap_horiz_rounded), findsNothing);
     await tester.tap(_tab('Mesajlar'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('henüz eklenmedi'), findsOneWidget);
     expect(server.requests.where((r) => r.path.startsWith(GuardianApi.base)), isEmpty);
     await tester.tap(_tab('Ben'));
     await tester.pumpAndSettle();
@@ -395,6 +406,120 @@ void main() {
     await tester.tap(find.text('Not ve puan').first);
     await tester.pumpAndSettle();
     expect(find.byType(EvaluationScreen), findsOneWidget);
+    await check();
+    handle.dispose();
+  });
+
+  testWidgets('a teacher reads a guardian and answers from the institution side', (tester) async {
+    final server = await _open(tester);
+    server
+      ..respondJson(_talks('w-1'), [_conversation(unread: true)])
+      ..respondJson('${_talks('w-1')}/$_talk', _talkDetail())
+      ..respondJson('${_talks('w-1')}/$_talk/messages', _talkDetail(more: [{'id': 'm-2', 'side': 'Staff', 'senderName': 'Deniz Ak', 'mine': true, 'body': 'Tamam.', 'sentAt': '2026-12-22T10:00:00Z'}]));
+    await tester.tap(_tab('Mesajlar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ayşe Can'), findsOneWidget);
+    await tester.tap(find.text('Ayşe Can'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ali Can hakkında'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'Tamam.');
+    await tester.tap(find.byTooltip('Gönder'));
+    await tester.pumpAndSettle();
+    expect(find.text('Henüz okunmadı'), findsOneWidget);
+    expect(server.requests.where((r) => r.path.startsWith(GuardianApi.base)), isEmpty);
+  });
+
+  test('a colleague in the shared inbox is on this side but not "Siz"', () {
+    final thread = Thread(_talkDetail(more: [{'id': 'm-2', 'side': 'Staff', 'senderName': 'Ece Ak', 'mine': false, 'body': 'Tamam.', 'sentAt': '2026-12-22T10:00:00Z'}]), staff: true);
+    expect([for (final m in thread.messages) (m.ours, m.mine)], [(false, false), (true, false)]);
+    expect(thread.receipt, 'Henüz okunmadı');
+  });
+
+  testWidgets('the owner does not see teachers\' conversations and picks in whose name to write', (tester) async {
+    final server = await _open(tester, role: 'CourseInstitutionOwner', workspaces: [{..._owner, 'isReadOnly': false}]);
+    final base = LessonApi.base(_owner['id']! as String), talks = '$base/conversations';
+    server
+      ..on(talks, (o) => FakeAdapter.jsonResponse(o.method == 'POST' ? _talkDetail(kind: 'InstitutionGuardian')
+          : [_conversation(kind: 'InstitutionGuardian'), _conversation(id: 'x', reviewOnly: true, guardian: 'Başka Veli')]))
+      ..respondJson('$talks/$_talk', _talkDetail(kind: 'InstitutionGuardian'))
+      ..respondJson('$base/students', [{'id': 's-1', 'displayName': 'Ali Can', 'isActive': true}, {'id': 's-2', 'displayName': 'Eski Öğrenci', 'isActive': false}])
+      ..respondJson('$base/students/s-1/message-targets', [
+        {'guardianId': 'v-1', 'name': 'Ayşe Can', 'relationship': 'Mother', 'hasAccount': true, 'asTeacher': true, 'asInstitution': true},
+        {'guardianId': 'v-2', 'name': 'Can Can', 'relationship': 'Father', 'hasAccount': false, 'asTeacher': true, 'asInstitution': true}]);
+    await tester.tap(_tab('Mesajlar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Başka Veli'), findsNothing);
+    await tester.tap(find.text('Yeni mesaj'));
+    await tester.pumpAndSettle();
+    expect(find.text('Eski Öğrenci'), findsNothing);
+    await tester.tap(find.text('Ali Can').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Can Can (babası): maxkampüs hesabı yok, mesaj yazılamaz.'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'Merhaba');
+    await tester.pump();
+    await tester.ensureVisible(find.text('Gönder'));
+    await tester.tap(find.text('Gönder'));
+    await tester.pumpAndSettle();
+    expect(find.text('Kimin adına yazacağınızı seçin.'), findsOneWidget);
+    await tester.tap(find.text('Kurum adına').last);
+    await tester.pump();
+    await tester.ensureVisible(find.text('Gönder'));
+    await tester.tap(find.text('Gönder'));
+    await tester.pumpAndSettle();
+    final sent = server.requests.lastWhere((r) => r.method == 'POST' && r.path == talks).data as Map;
+    expect(sent, allOf(containsPair('kind', 2), containsPair('guardianId', 'v-1'), containsPair('studentId', 's-1'), containsPair('body', 'Merhaba')));
+    expect(find.byType(ThreadScreen), findsOneWidget);
+  });
+
+  testWidgets('a notice opens the right institution, and Back leads to its tabs', (tester) async {
+    const a = '11111111-1111-4111-8111-111111111111', b = '22222222-2222-4222-8222-222222222222', lesson = '33333333-3333-4333-8333-333333333333';
+    final server = await _open(tester, workspaces: [{..._teacher, 'id': a, 'name': 'Birinci'}, {..._teacher, 'id': b, 'name': 'İkinci'}]);
+    for (final w in [a, b]) {
+      server
+        ..respondJson('${LessonApi.base(w)}/lessons', [{..._lesson(), 'id': lesson}])
+        ..respondJson('${LessonApi.base(w)}/overview', {'lessonsWaitingForAttendance': <dynamic>[]})
+        ..respondJson(_talks(w), w == b ? [_conversation()] : <dynamic>[]);
+    }
+    server.respondJson('${_talks(b)}/$_talk', _talkDetail());
+    final container = ProviderScope.containerOf(tester.element(find.byType(MaxkampusApp)));
+    container.read(pushProvider).open({'type': messageType, 'id': _talk});
+    await tester.pumpAndSettle();
+    expect(find.text('Yarın gelemiyoruz.'), findsOneWidget);
+    expect(container.read(viewProvider).workspace!.id, b);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.text('İkinci'), findsOneWidget);
+    container.read(pushProvider).open({'type': attendanceType, 'id': '$a/$lesson/2026-12-23'});
+    await tester.pumpAndSettle();
+    expect(container.read(viewProvider).workspace!.id, a);
+    expect(find.text('Ders'), findsOneWidget);
+    expect(server.requests.last.path, '${LessonApi.base(a)}/lessons');
+    // An institution the teacher left opens nothing.
+    container.read(pushProvider).open({'type': attendanceType, 'id': '$lesson/$lesson/2026-12-23'});
+    await tester.pumpAndSettle();
+    expect(container.read(viewProvider).workspace!.id, a);
+  });
+
+  testWidgets('the staff message pages fit a small phone with large text and meet the guidelines', (tester) async {
+    final server = await _open(tester, size: const Size(360, 640), textScale: 2);
+    server
+      ..respondJson(_talks('w-1'), [_conversation(unread: true)])
+      ..respondJson('${LessonApi.base('w-1')}/students', [{'id': 's-1', 'displayName': 'Ali Can', 'isActive': true}])
+      ..respondJson('${LessonApi.base('w-1')}/students/s-1/message-targets', [{'guardianId': 'v-1', 'name': 'Ayşe Can', 'relationship': 'Mother', 'hasAccount': true, 'asTeacher': true, 'asInstitution': false}]);
+    final handle = tester.ensureSemantics();
+    Future<void> check() async {
+      expect(tester.takeException(), isNull);
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
+    }
+    await tester.tap(_tab('Mesajlar'));
+    await tester.pumpAndSettle();
+    await check();
+    await tester.tap(find.text('Yeni mesaj'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ali Can').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Ayşe Can (annesi)'), findsOneWidget);
     await check();
     handle.dispose();
   });

@@ -27,11 +27,11 @@ import 'shell.dart';
 
 const _guestPaths = {'/giris', '/sifremi-unuttum'};
 const _guardianSubPaths = ['/cocuklar/', '/mesajlar/'];
-const _staffSubPaths = ['/ders/', '/odev/'];
+const _staffSubPaths = ['/ders/', '/odev/', '/mesajlar/'];
 
 Widget _tabScreen(NavTab tab) => switch (tab.path) {
       '/cocuklar' => const ChildrenScreen(),
-      '/mesajlar' => Consumer(builder: (_, ref, _) => ref.watch(viewProvider).isGuardian ? const MessagesScreen() : ComingScreen(icon: tab.icon, title: tab.label)),
+      '/mesajlar' => const MessagesScreen(),
       '/duyurular' => const AnnouncementsScreen(),
       '/ben' => const MeScreen(),
       '/bugun' => const TodayScreen(),
