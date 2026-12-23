@@ -160,6 +160,7 @@ export const PROBLEM_TEXTS: Record<string, string> = {
   'PackageMovement.AlreadyReversed': 'Bu hareket zaten geri alınmış.',
   'PackageMovement.InvalidReversal': 'Bu hareket geri alınamaz.',
   'Finance.InvalidDateRange': 'Tarih aralığı hatalı; bitiş başlangıçtan sonra olmalı.',
+  'Finance.RangeTooLong': 'Dönem çok uzun; en fazla üç yıl seçin.',
   'Finance.InvalidFilter': 'Filtreyi kontrol edin.',
   'Finance.PackageExpired': 'Ders paketinin süresi doldu.',
   'Finance.PackageInsufficient': 'Ders paketinde yeterli hak kalmadı.',

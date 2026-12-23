@@ -417,6 +417,32 @@ test('institution panel: switched-off student portal and files, teacher homework
     assert.equal(debts.total, 0);
     assert.equal((await call(`${ws}/finance/installments?status=nope`, owner)).status, 400);
 
+    // The collections report (23.12.2026): a payment reaches its course through the installment; a reversal is shown apart.
+    const reportFee = { id: randomUUID(), studentId: studentB, courseId, model: 5, amount: 400, billingUnit: null, packageSessions: null, packageExpiresAt: null };
+    assert.equal((await call(`${ws}/finance/fee-agreements`, owner, 'POST', reportFee)).status, 201);
+    const reportDebt = randomUUID();
+    assert.equal((await call(`${ws}/finance/fee-agreements/${reportFee.id}/installments`, owner, 'POST', { id: reportDebt,
+      label: 'TEST Kitap', amount: 400, dueOn: turkeyDay(5) })).status, 201);
+    const reportPayment = randomUUID();
+    assert.equal((await call(`${ws}/finance/payments`, owner, 'POST', { id: reportPayment, studentId: studentB, method: 2, amount: 250,
+      receivedAt: new Date().toISOString(), note: 'GİZLİ NOT', allocations: [{ installmentId: reportDebt, amount: 250 }] })).status, 201);
+    const collectionsPath = `${ws}/finance/collections?from=${turkeyDay(-1)}&to=${turkeyDay(1)}`;
+    const collectionsText = await (await call(collectionsPath, owner)).text();
+    assert.doesNotMatch(collectionsText, /GİZLİ NOT/);
+    const collections = JSON.parse(collectionsText);
+    assert.equal(collections.total.net, 350);
+    assert.deepEqual(collections.byCourse.map(item => [item.key, item.net]), [[courseId, 250], ['', 100]]);
+    assert.deepEqual(collections.byMethod.map(item => [item.key, item.net]), [['BankTransfer', 250], ['Cash', 100]]);
+    assert.equal(collections.payments.find(item => item.id === reportPayment).courseNames.length, 1);
+    assert.equal((await call(`${ws}/finance/payments/${reportPayment}/reverse`, owner, 'POST', { id: randomUUID(),
+      receivedAt: new Date().toISOString(), reason: 'TEST yanlış kayıt' })).status, 201);
+    const afterReverse = await (await call(collectionsPath, owner)).json();
+    assert.deepEqual([afterReverse.total.collected, afterReverse.total.reversed, afterReverse.total.net], [350, 250, 100]);
+    assert.equal((await (await call(`${ws}/finance/collections?from=2020-01-01&to=2020-02-01`, owner)).json()).payments.length, 0);
+    assert.equal((await call(`${ws}/finance/collections?from=2026-02-01&to=2026-01-01`, owner)).status, 400);
+    assert.equal((await call(`${ws}/finance/collections?from=2020-01-01&to=2026-01-01`, owner)).status, 400);
+    assert.equal((await call(collectionsPath, teacher)).status, 404);
+
     // The student list: search, filters and pages; a teacher sees no contact details or money.
     const search = (query, bearer = owner) => call(`${ws}/students/search?${query}`, bearer).then(response => response.json());
     assert.equal((await search('q=mehmet')).total, 1);
