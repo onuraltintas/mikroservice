@@ -1,4 +1,4 @@
-import { Component, Inject } from '@angular/core';
+import { Component, Inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { firstValueFrom } from 'rxjs';
@@ -31,6 +31,7 @@ export interface ProgramCompletionData {
     CommonModule
   ],
   templateUrl: './program-completion-modal.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./program-completion-modal.scss']
 })
 export class ProgramCompletionModalComponent {

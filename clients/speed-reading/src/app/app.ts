@@ -1,4 +1,4 @@
-import { Component, signal, inject, OnInit } from '@angular/core';
+import { Component, signal, inject, OnInit, ChangeDetectionStrategy } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { SettingsService } from './core/services/settings.service';
 import { SiteAnalyticsService } from './core/services/site-analytics.service';
@@ -8,6 +8,7 @@ import { CookieConsentComponent } from './shared/components/cookie-consent/cooki
   selector: 'app-root',
   imports: [RouterOutlet, CookieConsentComponent],
   templateUrl: './app.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './app.scss'
 })
 export class App implements OnInit {

@@ -1,4 +1,4 @@
-import { Component, computed, OnInit, inject, signal } from '@angular/core';
+import { Component, computed, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 
@@ -21,6 +21,7 @@ import { forkJoin } from 'rxjs';
     RouterModule
   ],
   templateUrl: './level-badges-widget.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./level-badges-widget.component.scss']
 })
 export class LevelBadgesWidgetComponent implements OnInit {

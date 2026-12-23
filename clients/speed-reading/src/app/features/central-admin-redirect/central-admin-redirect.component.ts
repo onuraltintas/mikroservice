@@ -1,5 +1,5 @@
 import { isPlatformBrowser } from '@angular/common';
-import { Component, OnInit, PLATFORM_ID, inject } from '@angular/core';
+import { Component, OnInit, PLATFORM_ID, inject, ChangeDetectionStrategy } from '@angular/core';
 import { environment } from '../../../environments/environment';
 
 const LEGACY_ADMIN_PATHS: Record<string, string> = {
@@ -73,6 +73,7 @@ export function resolveCentralAdminPath(pathname: string): string {
 @Component({
   selector: 'app-central-admin-redirect',
   standalone: true,
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <main aria-labelledby="admin-moved-title" class="admin-moved">
       <h1 id="admin-moved-title">Yönetim paneli taşındı</h1>

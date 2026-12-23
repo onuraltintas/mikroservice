@@ -1,4 +1,4 @@
-import { Component, Input, NO_ERRORS_SCHEMA } from '@angular/core';
+import { Component, Input, NO_ERRORS_SCHEMA, ChangeDetectionStrategy } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { PublicCmsService, BlogPostDto } from '../../../../core/services/public-cms.service';
@@ -7,12 +7,14 @@ import { FooterComponent } from '../../../../shared/components/footer/footer';
 import { NavbarComponent } from '../../../../shared/components/navbar/navbar';
 import { BlogDetailComponent } from './blog-detail.component';
 
-@Component({ selector: 'app-navbar', standalone: true, template: '' })
+@Component({ selector: 'app-navbar', standalone: true, changeDetection: ChangeDetectionStrategy.Eager,
+ template: '' })
 class NavbarStubComponent {
   @Input() forceOpaque = false;
 }
 
-@Component({ selector: 'app-footer', standalone: true, template: '' })
+@Component({ selector: 'app-footer', standalone: true, changeDetection: ChangeDetectionStrategy.Eager,
+ template: '' })
 class FooterStubComponent {}
 
 describe('BlogDetailComponent CMS covers', () => {

@@ -1,4 +1,4 @@
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { PlatformLegalPagesService } from './platform-legal-pages.service';
@@ -6,7 +6,7 @@ import { PlatformLegalPagesService } from './platform-legal-pages.service';
 describe('PlatformLegalPagesService', () => {
   it('loads published shared legal documents through the common API route', () => {
     TestBed.configureTestingModule({
-      providers: [PlatformLegalPagesService, provideHttpClient(), provideHttpClientTesting()]
+      providers: [PlatformLegalPagesService, provideHttpClient(withXhr()), provideHttpClientTesting()]
     });
     const service = TestBed.inject(PlatformLegalPagesService);
     const http = TestBed.inject(HttpTestingController);
@@ -20,7 +20,7 @@ describe('PlatformLegalPagesService', () => {
 
   it('supports additional shared legal document slugs', () => {
     TestBed.configureTestingModule({
-      providers: [PlatformLegalPagesService, provideHttpClient(), provideHttpClientTesting()]
+      providers: [PlatformLegalPagesService, provideHttpClient(withXhr()), provideHttpClientTesting()]
     });
     const service = TestBed.inject(PlatformLegalPagesService);
     const http = TestBed.inject(HttpTestingController);

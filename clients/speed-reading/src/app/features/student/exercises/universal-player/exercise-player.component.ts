@@ -8,7 +8,7 @@
 import { awaitsServerResult, examCorrectAnswer, focusSummary, resultPerformanceLevel, scanningResultMessage, serverErrorCount } from './result-display';
 import { trNumber, trPercent } from '../../../../../../../shared/utils/tr-number';
 import { exerciseDisplayName, exerciseTypeLabel } from '../../../../shared/utils/exercise-type-label';
-import { Component, OnInit, OnDestroy, ChangeDetectorRef, ViewChild, ElementRef, AfterViewChecked, HostListener, inject } from '@angular/core';
+import { Component, OnInit, OnDestroy, ChangeDetectorRef, ViewChild, ElementRef, AfterViewChecked, HostListener, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
@@ -100,6 +100,7 @@ interface ParsedConfig {
     RouterModule,
   ],
   templateUrl: './exercise-player.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./exercise-player.component.scss']
 })
 export class ExercisePlayerComponent implements OnInit, OnDestroy, AfterViewChecked {

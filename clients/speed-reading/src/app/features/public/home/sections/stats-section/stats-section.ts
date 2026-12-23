@@ -1,4 +1,4 @@
-import { Component, OnInit, AfterViewInit, ElementRef, ViewChildren, QueryList, inject } from '@angular/core';
+import { Component, OnInit, AfterViewInit, ElementRef, ViewChildren, QueryList, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { MatIconModule } from '@angular/material/icon';
 import { PublicCmsService } from '../../../../../core/services/public-cms.service';
@@ -28,6 +28,7 @@ interface PublishedEvidenceMetric {
   standalone: true,
   imports: [CommonModule, MatIconModule],
   templateUrl: './stats-section.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './stats-section.scss'
 })
 export class StatsSectionComponent implements OnInit, AfterViewInit {

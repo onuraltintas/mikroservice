@@ -1,12 +1,12 @@
 import { TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { AccountSecurityComponent } from './account-security.component';
 
 // Live test 16.11.2026 (#56): the Hızlı Okuma student changes password and e-mail address like in Koçluk.
 describe('AccountSecurityComponent', () => {
   function setup() {
-    TestBed.configureTestingModule({ imports: [AccountSecurityComponent], providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ imports: [AccountSecurityComponent], providers: [provideHttpClient(withXhr()), provideHttpClientTesting()] });
     const fixture = TestBed.createComponent(AccountSecurityComponent);
     const http = TestBed.inject(HttpTestingController);
     fixture.detectChanges();

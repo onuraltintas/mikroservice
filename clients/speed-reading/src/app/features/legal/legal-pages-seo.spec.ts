@@ -1,7 +1,7 @@
 import { Type } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { of } from 'rxjs';
 import { PlatformLegalPagesService } from '../../core/services/platform-legal-pages.service';
@@ -90,7 +90,7 @@ describe('Legal pages SEO', () => {
           imports: [page.component],
           providers: [
             provideRouter([]),
-            provideHttpClient(),
+            provideHttpClient(withXhr()),
             provideHttpClientTesting(),
             { provide: PlatformLegalPagesService, useValue: { getPage } }
           ]

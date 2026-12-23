@@ -1,5 +1,5 @@
 import { ExerciseProgramService } from '../../../core/services/exercise-program.service';
-import { Component, OnInit, inject, signal, computed } from '@angular/core';
+import { Component, OnInit, inject, signal, computed, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ReportsService } from '../../../core/services/reports.service';
 import { AuthService } from '../../../core/services/auth.service';
@@ -24,6 +24,7 @@ import { RouterModule } from '@angular/router';
     BarChartComponent
   ],
   templateUrl: './student-dashboard-report.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./student-dashboard-report.component.scss']
 })
 export class StudentDashboardReportComponent implements OnInit {

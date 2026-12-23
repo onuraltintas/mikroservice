@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal, computed } from '@angular/core';
+import { Component, OnInit, inject, signal, computed, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ReportsService } from '../../../core/services/reports.service';
 import { AuthService } from '../../../core/services/auth.service';
@@ -11,6 +11,7 @@ import { HeatmapComponent } from '../../../shared/components/charts/heatmap.comp
   standalone: true,
   imports: [CommonModule, BarChartComponent, HeatmapComponent],
   templateUrl: './student-activity-report.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./student-activity-report.component.scss']
 })
 export class StudentActivityReportComponent implements OnInit {

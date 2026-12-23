@@ -1,4 +1,4 @@
-import { Component, Input, inject } from '@angular/core';
+import { Component, Input, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router, RouterModule } from '@angular/router';
 import { DEFAULT_HOME_PAGE_CONTENT, HomeHeroContent } from '../../home-page-content';
@@ -13,6 +13,7 @@ interface Stat {
   standalone: true,
   imports: [CommonModule, RouterModule],
   templateUrl: './hero-section.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './hero-section.scss'
 })
 export class HeroSectionComponent {

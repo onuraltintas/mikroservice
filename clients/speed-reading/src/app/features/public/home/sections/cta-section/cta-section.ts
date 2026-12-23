@@ -1,4 +1,4 @@
-import { Component, Input, inject } from '@angular/core';
+import { Component, Input, inject, ChangeDetectionStrategy } from '@angular/core';
 import { Router } from '@angular/router';
 import { DEFAULT_HOME_PAGE_CONTENT, HomeSectionHeading } from '../../home-page-content';
 
@@ -7,6 +7,7 @@ import { DEFAULT_HOME_PAGE_CONTENT, HomeSectionHeading } from '../../home-page-c
   standalone: true,
   imports: [],
   templateUrl: './cta-section.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './cta-section.scss'
 })
 export class CtaSectionComponent {

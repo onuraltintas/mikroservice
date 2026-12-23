@@ -1,4 +1,4 @@
-import { Component, Input, OnInit, inject } from '@angular/core';
+import { Component, Input, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
@@ -23,6 +23,7 @@ import { AuthService } from '../../../core/services/auth.service';
     MatTooltipModule
   ],
   templateUrl: './reading-profile-widget.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./reading-profile-widget.component.scss']
 })
 export class ReadingProfileWidgetComponent implements OnInit {

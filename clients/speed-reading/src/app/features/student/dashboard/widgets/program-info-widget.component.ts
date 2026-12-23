@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { StudentProgramService, StudentProgramInfo, ProgramType } from '../../../../core/services/student-program.service';
 
@@ -13,6 +13,7 @@ import { StudentProgramService, StudentProgramInfo, ProgramType } from '../../..
     CommonModule
   ],
   templateUrl: './program-info-widget.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./program-info-widget.component.scss']
 })
 export class ProgramInfoWidgetComponent implements OnInit {

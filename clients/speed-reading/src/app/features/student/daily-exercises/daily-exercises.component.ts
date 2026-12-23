@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { exerciseDisplayName, exerciseTypeLabel } from '../../../shared/utils/exercise-type-label';
 import { difficultyLabel } from '../../../shared/utils/difficulty-label';
@@ -20,6 +20,7 @@ import { canUseStaffTraining } from '../../../core/guards/staff-training.guard';
   standalone: true,
   imports: [CommonModule, RouterModule],
   templateUrl: './daily-exercises.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./daily-exercises.component.scss']
 })
 export class DailyExercisesComponent extends BaseComponent implements OnInit {

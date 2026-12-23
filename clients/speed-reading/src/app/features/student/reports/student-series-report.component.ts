@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ReportsService } from '../../../core/services/reports.service';
 import { AuthService } from '../../../core/services/auth.service';
@@ -12,6 +12,7 @@ import { tr } from 'date-fns/locale';
   standalone: true,
   imports: [CommonModule, LineChartComponent],
   templateUrl: './student-series-report.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./student-series-report.component.scss']
 })
 export class StudentSeriesReportComponent implements OnInit {

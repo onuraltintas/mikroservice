@@ -1,4 +1,4 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
 import { BaseComponent } from '../../../core/components/base.component';
@@ -35,6 +35,7 @@ interface ExerciseCard {
     MatDialogModule
   ],
   templateUrl: './exercises-list.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./exercises-list.component.scss']
 })
 export class ExercisesListComponent extends BaseComponent implements OnInit {

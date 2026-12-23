@@ -1,4 +1,4 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
 import { PublicCmsService } from '../../../core/services/public-cms.service';
 import { DEFAULT_HOME_PAGE_CONTENT, HomePageContent, parseHomePageContent } from './home-page-content';
 import { CommonModule } from '@angular/common';
@@ -34,6 +34,7 @@ import { FooterComponent } from '../../../shared/components/footer/footer';
         FooterComponent
     ],
     templateUrl: './home.component.html',
+    changeDetection: ChangeDetectionStrategy.Eager,
     styleUrls: ['./home.component.scss']
 })
 export class HomeComponent implements OnInit {

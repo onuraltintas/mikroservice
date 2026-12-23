@@ -1,4 +1,4 @@
-import { Component, computed, OnInit, inject, signal } from '@angular/core';
+import { Component, computed, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { AuthService } from '../../../core/services/auth.service';
@@ -35,6 +35,7 @@ import { AccountSecurityComponent } from './account-security.component';
         AccountSecurityComponent
     ],
     templateUrl: './profile.component.html',
+    changeDetection: ChangeDetectionStrategy.Eager,
     styleUrls: ['./profile.component.scss']
 })
 export class ProfileComponent implements OnInit {

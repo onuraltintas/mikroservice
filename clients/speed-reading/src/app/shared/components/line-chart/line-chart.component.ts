@@ -1,4 +1,4 @@
-import { Component, Input, OnChanges, SimpleChanges } from '@angular/core';
+import { Component, Input, OnChanges, SimpleChanges, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 
 export interface ChartDataPoint {
@@ -11,6 +11,7 @@ export interface ChartDataPoint {
   standalone: true,
   imports: [CommonModule],
   templateUrl: './line-chart.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./line-chart.component.scss']
 })
 export class LineChartComponent implements OnChanges {

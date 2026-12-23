@@ -1,4 +1,4 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -40,6 +40,7 @@ interface Category {
         FooterComponent
     ],
     templateUrl: './blog-list.component.html',
+    changeDetection: ChangeDetectionStrategy.Eager,
     styleUrl: './blog-list.component.scss'
 })
 export class BlogListComponent implements OnInit {

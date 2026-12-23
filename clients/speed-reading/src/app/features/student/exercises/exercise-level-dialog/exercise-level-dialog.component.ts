@@ -1,4 +1,4 @@
-import { Component, Inject } from '@angular/core';
+import { Component, Inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { MatDialogRef, MAT_DIALOG_DATA, MatDialogModule } from '@angular/material/dialog';
 import { Exercise } from '../../../../core/models/student.model';
@@ -11,6 +11,7 @@ import { Exercise } from '../../../../core/models/student.model';
         MatDialogModule
     ],
     templateUrl: './exercise-level-dialog.component.html',
+    changeDetection: ChangeDetectionStrategy.Eager,
     styleUrls: ['./exercise-level-dialog.component.scss']
 })
 export class ExerciseLevelDialogComponent {

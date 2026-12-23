@@ -1,5 +1,5 @@
 import { isPlatformBrowser } from '@angular/common';
-import { Component, OnInit, PLATFORM_ID, inject } from '@angular/core';
+import { Component, OnInit, PLATFORM_ID, inject, ChangeDetectionStrategy } from '@angular/core';
 import { environment } from '../../../environments/environment';
 
 export function resolveCoachingDestination(pathname: string): string {
@@ -11,6 +11,7 @@ export function resolveCoachingDestination(pathname: string): string {
 @Component({
   selector: 'app-coaching-redirect',
   standalone: true,
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `<main><h1>Koçluk paneli</h1><p>Güncel koçluk çalışma alanı açılıyor.</p><a [href]="destination">Koçluk panelini aç</a></main>`
 })
 export class CoachingRedirectComponent implements OnInit {

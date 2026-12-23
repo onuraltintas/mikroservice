@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, Component, inject, OnInit, OnDestroy } from '@angular/core';
+import { ChangeDetectorRef, Component, inject, OnInit, OnDestroy, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Subject, takeUntil, forkJoin, timeout } from 'rxjs';
 import { GamificationService } from '../../../core/services/gamification.service';
@@ -14,6 +14,7 @@ interface AchievementWithStatus extends Achievement {
   standalone: true,
   imports: [CommonModule, BadgeCardComponent],
   templateUrl: './achievements.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './achievements.component.scss'
 })
 export class AchievementsComponent implements OnInit, OnDestroy {

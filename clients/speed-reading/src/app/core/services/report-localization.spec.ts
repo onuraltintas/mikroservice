@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ReportsService } from './reports.service';
 import { StudentActivityReportComponent } from '../../features/student/reports/student-activity-report.component';
@@ -33,7 +33,7 @@ describe('Turkish student report labels', () => {
     expect(StudentDashboardReportComponent.prototype.formatDate('2026-10-16T12:00:00Z')).toBe('16 Eki 2026');
   });
   it('translates categories, chart labels and improvement areas while retaining scores and category identifiers', () => {
-    TestBed.configureTestingModule({ providers: [ReportsService, provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [ReportsService, provideHttpClient(withXhr()), provideHttpClientTesting()] });
     const http = TestBed.inject(HttpTestingController);
     let report: any;
     TestBed.inject(ReportsService).getStudentComprehensionReport('self', new Date('2026-10-01'), new Date('2026-10-16')).subscribe(value => report = value);

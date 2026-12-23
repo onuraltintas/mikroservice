@@ -1,4 +1,4 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, RouterModule } from '@angular/router';
 import { MatCardModule } from '@angular/material/card';
@@ -19,6 +19,7 @@ import { PublicCmsService } from '../../../core/services/public-cms.service';
         MatIconModule
     ],
     templateUrl: './unsubscribe.component.html',
+    changeDetection: ChangeDetectionStrategy.Eager,
     styles: [`
     .unsubscribe-container {
       display: flex;

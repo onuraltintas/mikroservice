@@ -1,4 +1,4 @@
-import { Component, Input, inject } from '@angular/core';
+import { Component, Input, inject, ChangeDetectionStrategy } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
 import { ThemeService } from '../../core/services/theme.service';
@@ -10,6 +10,7 @@ type RegistrationAccount = 'student' | 'teacher' | 'institution';
   standalone: true,
   imports: [RouterLink, MatIconModule],
   templateUrl: './registration-shell.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './registration-shell.component.scss'
 })
 export class RegistrationShellComponent {
