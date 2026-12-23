@@ -164,9 +164,9 @@ describe('CoachingFinanceComponent', () => {
     await cashView(); expect(api.coaches).not.toHaveBeenCalled();
     const rows = [{ kind: 'Coach' as const, coachId: 'c', coachName: 'Ahmet Keke', studentCount: 2, collected: 100, balance: 50, overdueAmount: 0 }, { kind: 'SeveralCoaches' as const, coachId: null, coachName: null, studentCount: 1, collected: 20.5, balance: 0, overdueAmount: 0 }];
     api.coaches.mockReturnValue(of(rows)); const fixture = await cashView(true);
-    const text = fixture.nativeElement.querySelector('[data-testid="coach-rows"]').textContent; expect(text).toContain('Ahmet Keke'); expect(text).toContain('Birden fazla koçu olan öğrenciler');
+    const text = fixture.nativeElement.querySelector('[data-testid="coach-rows"]').textContent; expect(text).toContain('Ahmet Keke'); expect(text).toContain('Birden fazla öğretmeni olan öğrenciler');
     fixture.componentInstance.fromDate = '2026-10-01'; fixture.componentInstance.toDate = '2026-10-31'; fixture.componentInstance.showMovements(); expect(api.coaches).toHaveBeenLastCalledWith('2026-10-01', '2026-10-31');
-    expect(coachRows(rows)[2]).toEqual(['Birden fazla koçu olan öğrenciler', '1', '20.50', '0.00', '0.00']);
+    expect(coachRows(rows)[2]).toEqual(['Birden fazla öğretmeni olan öğrenciler', '1', '20.50', '0.00', '0.00']);
   });
   it('writes corrections as negative amounts and only unpaid installments, earliest due first', () => {
     const cash = cashRows([{ id: 'a', agreementId: 'f', studentId: 's', recordedByUserId: 'm', reversalOfPaymentId: 'b', method: 'BankTransfer', amount: -80.5, receivedOn: '2026-10-02', reference: 'Hatalı', createdAt: '' }]);

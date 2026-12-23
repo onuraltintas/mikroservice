@@ -55,14 +55,14 @@
       <button type="submit" [disabled]="pending() || loading()">Hareketleri göster</button>
       <button type="button" data-export-cash [disabled]="!!exporting() || !cash()?.totalCount" (click)="exportExcel('cash')">{{ exporting() === 'cash' ? 'Hazırlanıyor…' : 'Hareketleri Excel olarak indir' }}</button>
     </form>
-    @if (coachesFailed()) { <p role="alert" class="error">Koçlara göre döküm yüklenemedi.</p><button type="button" (click)="loadCoaches()">Dökümü yeniden yükle</button> }
+    @if (coachesFailed()) { <p role="alert" class="error">Öğretmenlere göre döküm yüklenemedi.</p><button type="button" (click)="loadCoaches()">Dökümü yeniden yükle</button> }
     @if (coaches(); as report) {
-      <section class="history" aria-label="Koçlara göre döküm">
-        <header><h3>Koçlara göre döküm</h3>@if (report.rows.length) { <button type="button" data-export-coaches (click)="exportCoaches()">Dökümü Excel olarak indir</button> }</header>
-        <p class="hint">Bütün ödemeler öğrencinin şu anki koçuna yazılır. Alınan tutar {{ report.from | date:'dd.MM.yyyy' }} ile {{ report.to | date:'dd.MM.yyyy' }} arasındadır; borçlar bugünkü durumdur.</p>
+      <section class="history" aria-label="Öğretmenlere göre döküm">
+        <header><h3>Öğretmenlere göre döküm</h3>@if (report.rows.length) { <button type="button" data-export-coaches (click)="exportCoaches()">Dökümü Excel olarak indir</button> }</header>
+        <p class="hint">Bütün ödemeler öğrencinin şu anki öğretmenine yazılır. Alınan tutar {{ report.from | date:'dd.MM.yyyy' }} ile {{ report.to | date:'dd.MM.yyyy' }} arasındadır; borçlar bugünkü durumdur.</p>
         @if (report.rows.length) {
           <div class="table-wrap"><table data-testid="coach-rows">
-            <thead><tr><th scope="col">Koç</th><th scope="col" class="num">Ücretli öğrenci</th><th scope="col" class="num">Alınan</th><th scope="col" class="num">Kalan borç</th><th scope="col" class="num">Vadesi geçen</th></tr></thead>
+            <thead><tr><th scope="col">Öğretmen</th><th scope="col" class="num">Ücretli öğrenci</th><th scope="col" class="num">Alınan</th><th scope="col" class="num">Kalan borç</th><th scope="col" class="num">Vadesi geçen</th></tr></thead>
             <tbody>@for (row of report.rows; track row.coachId ?? row.kind) {
               <tr><th scope="row">{{ coachRowName(row) }}</th><td class="num" data-label="Ücretli öğrenci">{{ row.studentCount }}</td><td class="num total" data-label="Alınan">{{ currency(row.collected) }}</td><td class="num" data-label="Kalan borç">{{ currency(row.balance) }}</td><td class="num" [class.overdue]="row.overdueAmount > 0" data-label="Vadesi geçen">{{ currency(row.overdueAmount) }}</td></tr>
             }</tbody>

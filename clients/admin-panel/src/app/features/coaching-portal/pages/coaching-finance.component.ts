@@ -173,7 +173,7 @@ export class CoachingFinanceComponent implements OnChanges, OnInit, OnDestroy {
       error: error => { if (generation === this.generation) { this.coaches.set(null); this.coachesFailed.set(true); if (error instanceof HttpErrorResponse && error.status === 403) this.fail(error); } } });
   }
   showMovements(): void { void this.loadCash(); this.loadCoaches(); }
-  exportCoaches(): void { const report = this.coaches(); if (report) saveXlsx(coachRows(report.rows), `koclara-gore-${report.from}-${report.to}`, 'Koçlara göre'); }
+  exportCoaches(): void { const report = this.coaches(); if (report) saveXlsx(coachRows(report.rows), `ogretmenlere-gore-${report.from}-${report.to}`, 'Öğretmenlere göre'); }
   /** Every record of the list, not only the page on screen; the file is given only when it is complete. */
   async exportExcel(kind: 'cash' | 'receivables'): Promise<void> {
     const mode = this.mode;

@@ -19,11 +19,11 @@ export function cashRows(payments: CoachingFeePayment[]): Rows {
 }
 
 export function coachRowName(row: CoachingFinanceCoachRow): string {
-  return row.kind === 'SeveralCoaches' ? 'Birden fazla koçu olan öğrenciler' : row.kind === 'NoCoach' ? 'Şu an koçu olmayan öğrenciler' : row.coachName ?? UNNAMED;
+  return row.kind === 'SeveralCoaches' ? 'Birden fazla öğretmeni olan öğrenciler' : row.kind === 'NoCoach' ? 'Şu an öğretmeni olmayan öğrenciler' : row.coachName ?? UNNAMED;
 }
 
 export function coachRows(rows: CoachingFinanceCoachRow[]): Rows {
-  return [['Koç', 'Ücretli öğrenci', 'Alınan (TL)', 'Kalan borç (TL)', 'Vadesi geçen (TL)'],
+  return [['Öğretmen', 'Ücretli öğrenci', 'Alınan (TL)', 'Kalan borç (TL)', 'Vadesi geçen (TL)'],
     ...rows.map(row => [coachRowName(row), String(row.studentCount), money(row.collected), money(row.balance), money(row.overdueAmount)])];
 }
 
