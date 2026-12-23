@@ -303,6 +303,16 @@ public sealed class CourseManagementAccountErasureService(
             message.SubjectUserId, anonymizedUserId, cancellationToken);
         referenceCount += await ReplaceReferencesAsync<FeeAgreement>(nameof(FeeAgreement.CreatedByUserId),
             message.SubjectUserId, anonymizedUserId, cancellationToken);
+        // A note typed on a payment to the erased teacher may name them; the amounts stay the institution's record.
+        foreach (var expense in await context.Expenses.Where(item => item.TeacherUserId == message.SubjectUserId && item.Description != null)
+                     .ToListAsync(cancellationToken))
+            context.Entry(expense).Property(nameof(Expense.Description)).CurrentValue = null;
+        referenceCount += await ReplaceReferencesAsync<Expense>(nameof(Expense.TeacherUserId),
+            message.SubjectUserId, anonymizedUserId, cancellationToken);
+        referenceCount += await ReplaceReferencesAsync<TeacherPayRule>(nameof(TeacherPayRule.TeacherUserId),
+            message.SubjectUserId, anonymizedUserId, cancellationToken);
+        referenceCount += await ReplaceReferencesAsync<PaymentTeacherShare>(nameof(PaymentTeacherShare.TeacherUserId),
+            message.SubjectUserId, anonymizedUserId, cancellationToken);
         referenceCount += await ReplaceReferencesAsync<Expense>(nameof(Expense.RecordedByUserId),
             message.SubjectUserId, anonymizedUserId, cancellationToken);
         referenceCount += await ReplaceReferencesAsync<Payment>(nameof(Payment.RecordedByUserId),

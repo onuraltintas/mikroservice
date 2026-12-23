@@ -20,6 +20,7 @@ public static class TeacherInvitationHandOver
         foreach (var window in await db.TeacherAvailabilityWindows.Where(item => item.WorkspaceId == workspaceId && item.TeacherUserId == invitationId).ToListAsync(ct)) { window.ChangeTeacher(teacherUserId); count++; }
         foreach (var block in await db.TeacherTimeOffs.Where(item => item.WorkspaceId == workspaceId && item.TeacherUserId == invitationId).ToListAsync(ct)) { block.ChangeTeacher(teacherUserId); count++; }
         foreach (var student in await db.Students.Where(item => item.WorkspaceId == workspaceId && item.OneToOneTeacherUserId == invitationId).ToListAsync(ct)) { student.ReplaceOneToOneTeacher(invitationId, teacherUserId); count++; }
+        foreach (var share in await db.PaymentTeacherShares.Where(item => item.WorkspaceId == workspaceId && item.TeacherUserId == invitationId).ToListAsync(ct)) { db.Entry(share).Property(nameof(PaymentTeacherShare.TeacherUserId)).CurrentValue = teacherUserId; count++; }
         return count;
     }
 

@@ -1,9 +1,9 @@
 import { Component, effect, inject, signal, untracked, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { CourseExpense, CourseManagementService, EXPENSE_CATEGORIES, courseReportPeriod, expenseCategoryLabel } from '../../course-management.service';
+import { CourseExpense, CourseManagementService, EXPENSE_CATEGORIES, courseReportPeriod, expenseCategoryLabel, expenseNote } from '../../course-management.service';
 import { CoursePanelState, formatDate, formatMoney, problemText } from '../panel-state';
 
-interface ExpenseForm { id: string; isNew: boolean; category: string; amount: number; day: string; description: string; monthly: boolean; months: number; }
+interface ExpenseForm { id: string; isNew: boolean; isPay: boolean; category: string; amount: number; day: string; description: string; monthly: boolean; months: number; }
 
 /** Giderler (23.12.2026): what the owner spends, once or every month. Net income is in Raporlar. Owner only. */
 @Component({
@@ -36,7 +36,7 @@ interface ExpenseForm { id: string; isNew: boolean; category: string; amount: nu
                 <tr>
                   <td class="num">{{ day(row.spentOn) }}</td>
                   <th scope="row">{{ label(row.category) }}</th>
-                  <td>@if (row.isMonthly) { <span class="badge">Her ay</span> } {{ row.description ?? '' }}</td>
+                  <td>@if (row.isMonthly) { <span class="badge">Her ay</span> } {{ note(row) ?? '' }}</td>
                   <td class="right num">{{ money(row.amount) }}</td>
                   @if (!state.readOnly()) {
                     <td class="right"><button type="button" class="btn-quiet" (click)="openEdit(row)">Düzenle</button>
@@ -63,7 +63,7 @@ interface ExpenseForm { id: string; isNew: boolean; category: string; amount: nu
           <h2 id="expense-title">{{ item.isNew ? 'Gider ekle' : 'Gideri düzenle' }}</h2>
           @if (dialogError()) { <p class="alert" role="alert">{{ dialogError() }}</p> }
           <div class="form-grid">
-            <label class="field">Kategori<select [(ngModel)]="item.category">
+            <label class="field">Kategori<select [(ngModel)]="item.category" [disabled]="item.isPay">
               @for (option of categories; track option.key) { <option [value]="option.key">{{ option.label }}</option> }</select></label>
             <label class="field">Tutar (TL)<input type="number" min="0.01" step="0.01" [(ngModel)]="item.amount"></label>
             <label class="field">Tarih<input type="date" [(ngModel)]="item.day"></label>
@@ -105,6 +105,7 @@ export class ExpensesSectionComponent {
   private readonly service = inject(CourseManagementService);
   readonly categories = EXPENSE_CATEGORIES;
   readonly label = expenseCategoryLabel;
+  readonly note = expenseNote;
   readonly money = formatMoney;
   readonly page = signal<{ total: number; sum: number; skip: number; take: number; items: CourseExpense[] } | null>(null);
   readonly form = signal<ExpenseForm | null>(null);
@@ -138,11 +139,11 @@ export class ExpensesSectionComponent {
   openNew(): void {
     this.dialogError.set('');
     // The id is made once for the dialog, so pressing save again after a lost answer does not record the expense twice.
-    this.form.set({ id: crypto.randomUUID(), isNew: true, category: 'Rent', amount: 0, day: courseReportPeriod('thisMonth').to, description: '', monthly: false, months: 12 });
+    this.form.set({ id: crypto.randomUUID(), isNew: true, isPay: false, category: 'Rent', amount: 0, day: courseReportPeriod('thisMonth').to, description: '', monthly: false, months: 12 });
   }
   openEdit(row: CourseExpense): void {
     this.dialogError.set('');
-    this.form.set({ id: row.id, isNew: false, category: row.category, amount: row.amount, day: row.spentOn, description: row.description ?? '', monthly: false, months: 1 });
+    this.form.set({ id: row.id, isNew: false, isPay: !!row.teacherName, category: row.category, amount: row.amount, day: row.spentOn, description: row.description ?? '', monthly: false, months: 1 });
   }
   openCancel(row: CourseExpense): void { this.dialogError.set(''); this.withFollowing = false; this.cancelling.set(row); }
 

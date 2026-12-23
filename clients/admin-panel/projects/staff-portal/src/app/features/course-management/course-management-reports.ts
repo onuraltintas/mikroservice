@@ -1,5 +1,5 @@
 import type {
-  CourseAssignment, CourseCollectionTotal, CourseCollectionsReport, CourseProfitReport, CourseReceivable, CourseFinanceSummary, CourseFinanceWorkspaceReport, CourseLesson,
+  CourseAssignment, CourseCollectionTotal, CourseCollectionsReport, CourseExpense, CourseProfitReport, CourseReceivable, TeacherPayLine, TeacherPayMonth, CourseFinanceSummary, CourseFinanceWorkspaceReport, CourseLesson,
   CourseReportCell, CourseReportTable, CourseStudent, CourseStudentAccount
 } from './course-management.service';
 import type { PanelPdfDocument } from './panel/panel-api.service';
@@ -374,7 +374,7 @@ export function courseReportPeriod(id: CoursePeriodId, now = new Date()): { from
   }
 }
 
-const monthName = (key: string) => new Intl.DateTimeFormat('tr-TR', { timeZone: 'UTC', month: 'long', year: 'numeric' })
+export const monthName = (key: string) => new Intl.DateTimeFormat('tr-TR', { timeZone: 'UTC', month: 'long', year: 'numeric' })
   .format(new Date(`${key}-01T00:00:00Z`));
 
 /** The detailed collections report as sections; Excel and PDF hold the same rows. */
@@ -412,6 +412,39 @@ export const EXPENSE_CATEGORIES = [
 ];
 export const expenseCategoryLabel = (key: string) => EXPENSE_CATEGORIES.find(item => item.key === key)?.label ?? key;
 
+/** What the expense was for; a payment to a teacher names the teacher and the month. */
+export function expenseNote(item: CourseExpense): string | null {
+  const pay = item.teacherName && item.payMonth ? `Hakediş: ${item.teacherName}, ${monthName(item.payMonth.slice(0, 7))}` : null;
+  return [pay, item.description].filter(Boolean).join('. ') || null;
+}
+
+/** How a line of a teacher's month was worked out, for example "12 ders × 400,00 TL". */
+export function teacherPayLineText(line: TeacherPayLine, month: string): string {
+  const count = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 2 }).format(line.quantity);
+  const [year, monthNumber] = month.split('-').map(Number);
+  switch (line.kind) {
+    case 'PerLesson': return `${count} ders × ${pdfMoney(line.rate)}`;
+    case 'PerHour': return `${count} saat × ${pdfMoney(line.rate)}`;
+    case 'Percent': return `${pdfMoney(line.quantity)} tahsilatın %${new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 2 }).format(line.rate)} payı`;
+    default: return line.quantity === new Date(Date.UTC(year, monthNumber, 0)).getUTCDate()
+      ? `Aylık ${pdfMoney(line.rate)}` : `Aylık ${pdfMoney(line.rate)}, ${count} gün`;
+  }
+}
+
+export function buildTeacherPayReport(report: TeacherPayMonth): CourseReportTable {
+  const sum = (pick: 'earned' | 'paid' | 'remaining') => report.teachers.reduce((total, item) => total + Math.round(item[pick] * 100), 0) / 100;
+  return {
+    title: 'Öğretmen hakedişleri',
+    scope: `${monthName(report.month)}. Yüzde, tahsil edilen paradan hesaplanır.`,
+    headers: ['Öğretmen', 'Hesap', 'Hakediş (TL)', 'Ödenen (TL)', 'Kalan (TL)'],
+    rows: [
+      ...report.teachers.map(item => [item.teacherName ?? 'Adı girilmemiş', item.lines.map(line => teacherPayLineText(line, report.month)).join('; ') || null,
+        money(item.earned), money(item.paid), money(item.remaining)]),
+      ...(report.teachers.length ? [['Toplam', null, money(sum('earned')), money(sum('paid')), money(sum('remaining'))]] : [])
+    ]
+  };
+}
+
 /** Net income (23.12.2026): money collected less money spent in the period. */
 function profitSections(report: CourseProfitReport): ReportSection[] {
   return [
@@ -419,7 +452,7 @@ function profitSections(report: CourseProfitReport): ReportSection[] {
       rows: report.byMonth.map(item => [monthName(item.month), money(item.income), money(item.expense), money(item.net)]) },
     { heading: 'Kategoriye göre gider', headers: ['Kategori', 'Tutar (TL)'], rows: report.byCategory.map(item => [expenseCategoryLabel(item.category), money(item.amount)]) },
     { heading: 'Giderler', headers: ['Tarih', 'Kategori', 'Açıklama', 'Tutar (TL)'],
-      rows: report.expenses.map(item => [trDate(item.spentOn), expenseCategoryLabel(item.category), item.description, money(item.amount)]) }
+      rows: report.expenses.map(item => [trDate(item.spentOn), expenseCategoryLabel(item.category), expenseNote(item), money(item.amount)]) }
   ];
 }
 const profitScope = (report: CourseProfitReport) => `${trDate(report.from)}–${trDate(report.to)}`;

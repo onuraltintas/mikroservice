@@ -22,9 +22,13 @@ export {
   courseCollectionsPdf,
   courseCollectionsRows,
   EXPENSE_CATEGORIES,
+  buildTeacherPayReport,
   courseProfitPdf,
   courseProfitRows,
   expenseCategoryLabel,
+  expenseNote,
+  monthName,
+  teacherPayLineText,
   courseReportPeriod,
   courseStudentStatementPdf,
   courseStudentStatementRows,
@@ -32,7 +36,7 @@ export {
 } from './course-management-reports';
 
 export interface CourseProfile { userId: string; displayName: string; }
-export interface CourseWorkspace { id: string; name: string; type: string; institutionCategory?: LegacyInstitutionCategory | null; role: string; isReadOnly: boolean; }
+export interface CourseWorkspace { id: string; name: string; type: string; institutionCategory?: LegacyInstitutionCategory | null; role: string; isReadOnly: boolean; teachersSeePay?: boolean; }
 export interface CourseWorkspaceSubscription {
   workspaceId: string; workspaceName: string; workspaceType: string; activeStudentCount: number;
   subscription: { planName: string | null; activeStudentLimit: number | null; startsAt: string | null; endsAt: string; accessStatus: string } | null;
@@ -135,7 +139,17 @@ export interface CourseCollectionsReport {
   payments: { id: string; studentId: string; studentName: string; receivedAt: string; method: string; amount: number;
     isReversal: boolean; courseNames: string[] }[];
 }
-export interface CourseExpense { id: string; category: string; amount: number; spentOn: string; description: string | null; isMonthly: boolean; }
+export interface CourseExpense { id: string; category: string; amount: number; spentOn: string; description: string | null; isMonthly: boolean;
+  /** Set on a payment to a teacher; `payMonth` is the first day of the month it is for. */
+  teacherName?: string | null; payMonth?: string | null; }
+export interface TeacherPayRule { id: string; kind: string; rate: number; startsOn: string; }
+export interface TeacherPayLine { kind: string; rate: number; quantity: number; amount: number; }
+export interface TeacherPayStatement {
+  teacherUserId: string; teacherName: string | null; isActive: boolean; rules: TeacherPayRule[]; lines: TeacherPayLine[];
+  lessons: { startsAt: string; minutes: number; courseName: string; groupName: string | null }[];
+  payments: { id: string; amount: number; paidOn: string }[]; earned: number; paid: number; remaining: number;
+}
+export interface TeacherPayMonth { month: string; teachersSeePay: boolean; unassigned: number; teachers: TeacherPayStatement[]; }
 export interface CourseProfitReport {
   from: string; to: string; income: number; expense: number; net: number;
   byMonth: { month: string; income: number; expense: number; net: number }[];
@@ -440,6 +454,24 @@ export class CourseManagementService {
   }
   cancelExpense(workspaceId: string, id: string, withFollowing: boolean) {
     return firstValueFrom(this.http.post<{ cancelled: number }>(`${this.base}/workspaces/${workspaceId}/finance/expenses/${id}/cancel`, { withFollowing }));
+  }
+  getTeacherPay(workspaceId: string, month: string) {
+    return firstValueFrom(this.http.get<TeacherPayMonth>(`${this.base}/workspaces/${workspaceId}/finance/teacher-pay`, { params: { month } }));
+  }
+  getMyPay(workspaceId: string, month: string) {
+    return firstValueFrom(this.http.get<{ month: string; statement: TeacherPayStatement }>(`${this.base}/workspaces/${workspaceId}/me/pay`, { params: { month } }));
+  }
+  setTeacherPayVisibility(workspaceId: string, visible: boolean) {
+    return firstValueFrom(this.http.put<{ teachersSeePay: boolean }>(`${this.base}/workspaces/${workspaceId}/finance/teacher-pay/visibility`, { visible }));
+  }
+  setTeacherPayRule(workspaceId: string, teacherId: string, body: { kind: number; rate: number; startsOn: string }) {
+    return firstValueFrom(this.http.put<TeacherPayRule>(`${this.base}/workspaces/${workspaceId}/finance/teacher-pay/${teacherId}/rule`, body));
+  }
+  removeTeacherPayRule(workspaceId: string, ruleId: string) {
+    return firstValueFrom(this.http.delete<void>(`${this.base}/workspaces/${workspaceId}/finance/teacher-pay/rules/${ruleId}`));
+  }
+  payTeacher(workspaceId: string, teacherId: string, body: { id: string; month: string; amount: number; paidOn: string }) {
+    return firstValueFrom(this.http.post<unknown>(`${this.base}/workspaces/${workspaceId}/finance/teacher-pay/${teacherId}/payments`, body));
   }
   /** Every unpaid installment, whatever its due date. */
   getReceivablesForReport(workspaceId: string): Promise<CourseReceivable[]> {

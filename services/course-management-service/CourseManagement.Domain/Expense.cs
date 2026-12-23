@@ -17,6 +17,9 @@ public sealed class Expense
     public Guid WorkspaceId { get; private set; }
     public Guid RecordedByUserId { get; private set; }
     public Guid? SeriesId { get; private set; }
+    /// <summary>Set when the expense is a payment to a teacher for a month (the first day of it).</summary>
+    public Guid? TeacherUserId { get; private set; }
+    public DateOnly? PayMonth { get; private set; }
     public ExpenseCategory Category { get; private set; }
     public decimal Amount { get; private set; }
     public DateOnly SpentOn { get; private set; }
@@ -40,9 +43,20 @@ public sealed class Expense
         }).ToArray();
     }
 
+    /// <summary>Money paid to a teacher for a month: a salary expense, so net income counts it once.</summary>
+    public static Expense CreateTeacherPayment(Guid id, Guid workspaceId, Guid recordedByUserId, Guid teacherUserId, DateOnly month,
+        decimal amount, DateOnly paidOn, DateTimeOffset now)
+    {
+        if (teacherUserId == Guid.Empty) throw new ArgumentException("Teacher is required.", nameof(teacherUserId));
+        var expense = Create(id, workspaceId, recordedByUserId, ExpenseCategory.Salary, amount, paidOn, null, 1, now)[0];
+        (expense.TeacherUserId, expense.PayMonth) = (teacherUserId, new DateOnly(month.Year, month.Month, 1));
+        return expense;
+    }
+
     public void Update(ExpenseCategory category, decimal amount, DateOnly spentOn, string? description)
     {
         if (CancelledAt is not null) throw new InvalidOperationException("A cancelled expense cannot be changed.");
+        if (TeacherUserId is not null && category != ExpenseCategory.Salary) throw new InvalidOperationException("A teacher payment stays a salary.");
         var text = Check(category, amount, spentOn, description);
         (Category, Amount, SpentOn, Description) = (category, amount, spentOn, text);
     }

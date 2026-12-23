@@ -29,7 +29,7 @@ describe('setup guide', () => {
     const of = (group: string) => SECTIONS.filter(item => item.group === group).map(item => item.label);
     expect(of('setup')).toEqual(['Kurulum']);
     expect(of('daily')).toEqual(['Genel bakış', 'Takvim', 'Yoklama ve ödev', 'Duyurular', 'Mesajlar', 'Tahsilat', 'Giderler']);
-    expect(of('institution')).toEqual(['Öğrenciler', 'Kurslar ve gruplar', 'Öğretmenler']);
+    expect(of('institution')).toEqual(['Öğrenciler', 'Kurslar ve gruplar', 'Öğretmenler', 'Hakedişler']);
     expect(SECTIONS.find(item => item.id === 'setup')?.ownerOnly).toBe(true);
   });
 

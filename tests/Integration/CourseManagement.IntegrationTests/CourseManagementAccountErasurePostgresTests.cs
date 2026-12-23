@@ -180,8 +180,12 @@ public sealed class CourseManagementAccountErasurePostgresTests
                 seed.FeeAgreements.Add(agreement);
                 seed.Installments.Add(installment);
                 seed.Payments.Add(payment);
-                seed.Expenses.AddRange(Expense.Create(Guid.NewGuid(), institution.Id, subjectId, ExpenseCategory.Rent, 50,
-                    new DateOnly(2026, 12, 1), null, 1, DateTimeOffset.UtcNow));
+                var teacherPayment = Expense.CreateTeacherPayment(Guid.NewGuid(), institution.Id, subjectId, subjectId,
+                    new DateOnly(2026, 11, 1), 50, new DateOnly(2026, 12, 1), DateTimeOffset.UtcNow);
+                teacherPayment.Update(ExpenseCategory.Salary, 50, new DateOnly(2026, 12, 1), "Öğretmenin adı");
+                seed.Expenses.Add(teacherPayment);
+                seed.TeacherPayRules.Add(TeacherPayRule.Create(institution.Id, subjectId, TeacherPayKind.Percent, 40, new DateOnly(2026, 11, 1), DateTimeOffset.UtcNow));
+                seed.PaymentTeacherShares.Add(PaymentTeacherShare.Create(payment.WorkspaceId, payment.Id, subjectId, 200));
                 seed.Groups.Add(teacherGroup);
                 await seed.SaveChangesAsync();
             }
@@ -261,7 +265,10 @@ public sealed class CourseManagementAccountErasurePostgresTests
                 Assert.Equal(200, retainedPayment.Amount);
                 Assert.Null(retainedPayment.Note);
                 Assert.Equal(anonymizedOwnerId, retainedPayment.RecordedByUserId);
-                Assert.Equal(anonymizedOwnerId, (await verification.Expenses.SingleAsync()).RecordedByUserId);
+                var retainedExpense = await verification.Expenses.SingleAsync();
+                Assert.Equal((anonymizedOwnerId, (Guid?)anonymizedOwnerId, null), (retainedExpense.RecordedByUserId, retainedExpense.TeacherUserId, retainedExpense.Description));
+                Assert.Equal(anonymizedOwnerId, (await verification.TeacherPayRules.SingleAsync()).TeacherUserId);
+                Assert.Equal(anonymizedOwnerId, (await verification.PaymentTeacherShares.SingleAsync()).TeacherUserId);
 
                 Assert.True(retainedWorkspace.IsErasureReadOnly);
                 Assert.NotEqual(subjectId, retainedWorkspace.OwnerUserId);

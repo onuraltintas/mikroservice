@@ -466,6 +466,65 @@ test('institution panel: switched-off student portal and files, teacher homework
     assert.equal((await (await call(expenses, owner)).json()).total, 0);
     assert.equal((await (await call(profitPath, owner)).json()).net, 100);
 
+    // Teacher pay (23.12.2026): a held lesson counts though nobody came; a percentage is of the money collected.
+    const heldLesson = randomUUID();
+    // A lesson can only be added ahead of time, so a one-second lesson is held here and now.
+    const heldStart = new Date(Date.now() + 3000);
+    const heldEnd = new Date(heldStart.getTime() + 1000);
+    const payMonth = new Date(heldStart.getTime() + 3 * 3600000).toISOString().slice(0, 7);
+    const held = await call(`${ws}/lessons`, owner, 'POST', { id: heldLesson, courseId, groupId, studentId: null, teacherUserId: teacherId,
+      startsAt: heldStart.toISOString(), endsAt: heldEnd.toISOString() });
+    assert.equal(held.status, 201, await held.clone().text());
+    await new Promise(done => setTimeout(done, heldEnd.getTime() - Date.now() + 500));
+    for (const student of [studentA, studentB])
+      assert.equal((await call(`${ws}/lessons/${heldLesson}/students/${student}/attendance`, teacher, 'PUT', { status: 2 })).status, 200);
+    const completed = await call(`${ws}/lessons/${heldLesson}/complete`, teacher, 'POST');
+    assert.equal(completed.status, 204, await completed.clone().text());
+    const payBase = `${ws}/finance/teacher-pay`;
+    const payOf = async () => {
+      const response = await call(`${payBase}?month=${payMonth}`, owner);
+      assert.equal(response.status, 200, await response.clone().text());
+      return (await response.json()).teachers.find(item => item.teacherUserId === teacherId);
+    };
+    const setRule = (kind, rate, bearer = owner) => call(`${payBase}/${teacherId}/rule`, bearer, 'PUT', { kind, rate, startsOn: `${payMonth}-01` });
+    assert.equal((await payOf()).earned, 0, 'no rule, no pay');
+    assert.equal((await setRule(1, 400, teacher)).status, 404);
+    assert.equal((await setRule(3, 101)).status, 400);
+    assert.equal((await setRule(1, 400)).status, 200);
+    const byLesson = await payOf();
+    assert.deepEqual([byLesson.earned, byLesson.lessons.length, byLesson.lessons[0].minutes], [400, 1, 0]);
+    const feePayment = randomUUID();
+    assert.equal((await call(`${ws}/finance/payments`, owner, 'POST', { id: feePayment, studentId: studentB, method: 1, amount: 200,
+      receivedAt: heldStart.toISOString(), note: null, allocations: [{ installmentId: reportDebt, amount: 200 }] })).status, 201);
+    assert.equal((await setRule(3, 25)).status, 200, 'the same day replaces the rule');
+    const byPercent = await payOf();
+    assert.deepEqual([byPercent.rules.length, byPercent.lines[0].quantity, byPercent.earned], [1, 200, 50]);
+    const payout = { id: randomUUID(), month: payMonth, amount: 30, paidOn: turkeyDay(0) };
+    assert.equal((await call(`${payBase}/${teacherId}/payments`, teacher, 'POST', payout)).status, 404);
+    assert.equal((await call(`${payBase}/${teacherId}/payments`, owner, 'POST', payout)).status, 201);
+    assert.equal((await call(`${payBase}/${teacherId}/payments`, owner, 'POST', payout)).status, 200, 'a repeated request pays nothing new');
+    assert.deepEqual([(await payOf()).paid, (await payOf()).remaining], [30, 20]);
+    const salary = (await (await call(expenses, owner)).json()).items[0];
+    assert.deepEqual([salary.category, salary.teacherName, salary.payMonth], ['Salary', 'TEST Öğretmen', `${payMonth}-01`]);
+    assert.equal((await call(`${expenses}/${payout.id}`, owner, 'PUT', { category: 1, amount: 30, spentOn: turkeyDay(0), description: null })).status, 400);
+    // The teacher sees their own only after the owner allows it, and never the owner's list.
+    const myPay = `${ws}/me/pay?month=${payMonth}`;
+    assert.equal((await call(myPay, teacher)).status, 404);
+    assert.equal((await call(`${payBase}/visibility`, teacher, 'PUT', { visible: true })).status, 404);
+    assert.equal((await call(`${payBase}/visibility`, owner, 'PUT', { visible: true })).status, 200);
+    const ownPay = (await (await call(myPay, teacher)).json()).statement;
+    assert.deepEqual([ownPay.teacherUserId, ownPay.earned, ownPay.paid], [teacherId, 50, 30]);
+    assert.equal((await call(myPay, outsider)).status, 404);
+    assert.equal((await call(payBase, teacher)).status, 404);
+    assert.equal((await (await call('/me/memberships', teacher)).json()).find(item => item.id === workspaceId).teachersSeePay, true);
+    // Put back what later steps count: the payment is reversed (its share goes too) and the payout deleted.
+    assert.equal((await call(`${ws}/finance/payments/${feePayment}/reverse`, owner, 'POST', { id: randomUUID(),
+      receivedAt: heldStart.toISOString(), reason: 'TEST geri alma' })).status, 201);
+    assert.equal((await call(`${expenses}/${payout.id}/cancel`, owner, 'POST', {})).status, 200);
+    const unpaid = await payOf();
+    assert.deepEqual([unpaid.earned, unpaid.paid], [0, 0]);
+    assert.equal((await call(`${payBase}/rules/${unpaid.rules[0].id}`, owner, 'DELETE')).status, 204);
+
     // The student list: search, filters and pages; a teacher sees no contact details or money.
     const search = (query, bearer = owner) => call(`${ws}/students/search?${query}`, bearer).then(response => response.json());
     assert.equal((await search('q=mehmet')).total, 1);
@@ -815,6 +874,14 @@ test('institution panel: switched-off student portal and files, teacher homework
     assert.equal(Buffer.from(await pdf.arrayBuffer()).subarray(0, 5).toString('ascii'), '%PDF-');
     assert.equal((await call(`${ws}/documents/pdf`, outsider, 'POST', { title: 'X', sections: [{ headers: ['A'], rows: [] }] })).status, 404);
     assert.equal((await (await call(`${ws}/documents/pdf`, owner, 'POST', { title: 'X', sections: [] })).json()).code, 'Pdf.InvalidDocument');
+
+    // A teacher taken out of the institution earns nothing from the next day on; the month so far stays (23.12.2026).
+    assert.equal((await setRule(1, 400)).status, 200);
+    assert.equal((await call(`${ws}/members/${teacherId}/revoke`, owner, 'POST')).status, 204);
+    const gone = await payOf();
+    assert.deepEqual([gone.isActive, gone.earned, gone.rules.at(-1).kind], [false, 400, 'None']);
+    assert.equal((await call(myPay, teacher)).status, 404);
+    assert.equal((await setRule(1, 500)).status, 404, 'no new rule for someone who left');
   } finally {
     child.kill();
     stub.close();

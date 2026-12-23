@@ -360,6 +360,8 @@ public static class FinanceEndpoints
             foreach (var allocation in allocationRequests)
                 db.PaymentAllocations.Add(PaymentAllocation.Create(Guid.NewGuid(), workspaceId, payment.Id,
                     allocation.InstallmentId, allocation.Amount, now));
+            db.PaymentTeacherShares.AddRange(await PaymentTeacherShares.ResolveAsync(db, workspaceId,
+                allocationRequests.Select(item => (payment.Id, item.InstallmentId, item.Amount)).ToArray(), ct));
             foreach (var allocation in allocationRequests)
             {
                 var installment = targets.Single(item => item.Id == allocation.InstallmentId);
@@ -400,6 +402,8 @@ public static class FinanceEndpoints
             db.Payments.Add(reversal);
             foreach (var allocation in originalAllocations)
                 db.PaymentAllocations.Add(PaymentAllocation.CreateReversal(Guid.NewGuid(), allocation, reversal.Id, now));
+            foreach (var share in await db.PaymentTeacherShares.AsNoTracking().Where(item => item.PaymentId == payment.Id).ToListAsync(ct))
+                db.PaymentTeacherShares.Add(PaymentTeacherShare.Create(workspaceId, reversal.Id, share.TeacherUserId, -share.Amount));
             var affectedInstallmentIds = originalAllocations.Select(item => item.InstallmentId).Distinct().ToArray();
             if (affectedInstallmentIds.Length > 0)
             {
