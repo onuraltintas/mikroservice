@@ -9,6 +9,7 @@ import 'core/app_check.dart';
 import 'core/prefs.dart';
 import 'core/push.dart';
 import 'core/session.dart';
+import 'core/view.dart';
 import 'features/messages/unread.dart';
 
 Future<void> main() async {
@@ -45,6 +46,7 @@ class _MaxkampusAppState extends ConsumerState<MaxkampusApp> with WidgetsBinding
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) return;
+    ref.read(staffProvider.notifier).refresh();
     ref.read(unreadProvider.notifier).refresh();
     ref.read(pushProvider).register();
   }

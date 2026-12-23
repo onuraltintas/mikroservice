@@ -7,7 +7,9 @@ import '../../app/theme.dart';
 import '../../core/config.dart';
 import '../../core/prefs.dart';
 import '../../core/session.dart';
+import '../../core/view.dart';
 import '../../ui/widgets.dart';
+import '../staff/workspace_screens.dart';
 
 class MeScreen extends ConsumerWidget {
   const MeScreen({super.key});
@@ -35,14 +37,21 @@ class MeScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final account = ref.watch(sessionProvider).account;
     if (account == null) return const SizedBox.shrink();
+    final view = ref.watch(viewProvider);
     final text = Theme.of(context).textTheme;
     return ListView(padding: const EdgeInsets.all(16), children: [
       Panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(account.fullName.isEmpty ? account.email : account.fullName, style: text.titleMedium),
         if (account.fullName.isNotEmpty) Text(account.email, style: TextStyle(color: context.colors.text2)),
         const SizedBox(height: 4),
-        Text('Veli hesabı', style: TextStyle(color: context.colors.text2)),
+        Text(view.workspace == null ? 'Veli hesabı' : '${view.workspace!.roleLabel} · ${view.workspace!.name}', style: TextStyle(color: context.colors.text2)),
       ])),
+      if (view.hasChoice) ...[
+        const SizedBox(height: 16),
+        Panel(padding: EdgeInsets.zero, child: ListTile(minTileHeight: 56, leading: Icon(Icons.swap_horiz_rounded, color: context.colors.brandText),
+            title: Text(view.canBeGuardian ? 'Veli ya da kurum sayfalarına geç' : 'Başka kuruma geç'),
+            trailing: Icon(Icons.chevron_right_rounded, color: context.colors.text2), onTap: () => chooseView(context))),
+      ],
       const SizedBox(height: 16),
       Panel(padding: EdgeInsets.zero, child: Column(children: [
         for (final (path, label, icon) in [

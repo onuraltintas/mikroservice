@@ -7,30 +7,32 @@ import 'api.dart';
 import 'cache.dart';
 import 'secure_cookies.dart';
 
-/// This app has screens only for guardians; teachers and institutions use the website.
-enum UserRole { guardian }
+/// Guardians, and staff: teachers and institution owners. Which of the two a staff account is depends on the institution (view.dart).
+enum UserRole { guardian, staff }
 
-/// Who the access token belongs to. Null role: an account this app has no screens for (teacher, institution).
+/// Who the access token belongs to. No roles: an account this app has no screens for (a student).
 @immutable
 class Account {
-  const Account({required this.id, required this.firstName, required this.lastName, required this.email, required this.role});
+  const Account({required this.id, required this.firstName, required this.lastName, required this.email, required this.roles});
   final String id, firstName, lastName, email;
-  final UserRole? role;
+  final Set<UserRole> roles;
+  bool get isGuardian => roles.contains(UserRole.guardian);
+  bool get isStaff => roles.contains(UserRole.staff);
   String get fullName => '$firstName $lastName'.trim();
 
-  Json toJson() => {'id': id, 'firstName': firstName, 'lastName': lastName, 'email': email, 'role': role?.name};
+  Json toJson() => {'id': id, 'firstName': firstName, 'lastName': lastName, 'email': email, 'roles': [for (final r in roles) r.name]};
 
   static Account? fromJson(Json j) {
-    final id = j['id'], roleName = j['role'];
-    if (id is! String || id.isEmpty || roleName is! String) return null;
-    final role = UserRole.values.where((r) => r.name == roleName).firstOrNull;
-    if (role == null) return null;
+    // Versions before staff sign-in saved a single 'role'.
+    final id = j['id'], names = j['roles'] is List ? j['roles'] as List : [j['role']];
+    final roles = {for (final r in UserRole.values) if (names.contains(r.name)) r};
+    if (id is! String || id.isEmpty || roles.isEmpty) return null;
     return Account(
         id: id,
         firstName: j['firstName'] is String ? j['firstName'] as String : '',
         lastName: j['lastName'] is String ? j['lastName'] as String : '',
         email: j['email'] is String ? j['email'] as String : '',
-        role: role);
+        roles: roles);
   }
 
   static Account? fromToken(String token) {
@@ -43,7 +45,10 @@ class Account {
       if (id.isEmpty) return null;
       return Account(
           id: id, firstName: text(['given_name', 'firstName']), lastName: text(['family_name', 'lastName']), email: text(['email', 'unique_name']),
-          role: roles.contains('CourseGuardian') ? UserRole.guardian : null);
+          roles: {
+            if (roles.contains('CourseGuardian')) UserRole.guardian,
+            if (roles.contains('CourseTeacher') || roles.contains('CourseInstitutionOwner')) UserRole.staff,
+          });
     } catch (_) {
       return null;
     }
@@ -121,8 +126,8 @@ class SessionController extends StateNotifier<SessionState> {
   /// Removal of the last user's data; the next sign-in waits for it.
   Future<void> _cleaning = Future.value();
   static const _accountKey = 'account';
-  static const notForThisApp = 'Bu uygulama veliler için. Öğretmen ve kurum paneli maxkampus.com’dan açılır. '
-      'Veli davetini kabul ettiyseniz bir kez maxkampus.com’dan giriş yapıp tekrar deneyin.';
+  static const notForThisApp = 'Bu uygulama veliler, öğretmenler ve kurum sahipleri için. '
+      'Daveti yeni kabul ettiyseniz bir kez maxkampus.com’dan giriş yapıp tekrar deneyin.';
   static const _explained = {'Auth.NoRoleForProduct', 'Auth.ProductAccessDenied', 'Auth.UserInactive'};
 
   /// On start the saved session is renewed; without internet a saved account opens offline mode, otherwise unreachable.
@@ -135,7 +140,7 @@ class SessionController extends StateNotifier<SessionState> {
         state = const SessionState(SessionStatus.signedOut);
       } else if (await api.renew() == Renewal.unreachable) {
         final saved = await _loadAccount();
-        if (saved?.role != null) {
+        if (saved != null) {
           api.expectsSession = true;
           state = SessionState(SessionStatus.signedIn, account: saved);
         } else {
@@ -167,7 +172,7 @@ class SessionController extends StateNotifier<SessionState> {
     final token = r['accessToken'];
     final account = token is String ? Account.fromToken(token) : null;
     if (account == null) throw const ApiError('Giriş tamamlanamadı. Tekrar deneyin.');
-    if (account.role == null) {
+    if (account.roles.isEmpty) {
       await _endOnServer();
       throw const ApiError(notForThisApp);
     }
@@ -180,12 +185,12 @@ class SessionController extends StateNotifier<SessionState> {
 
   void _apply(String token) {
     final account = Account.fromToken(token);
-    if (account?.role == null) {
+    if (account == null || account.roles.isEmpty) {
       _cleaning = _endOnServer();
       state = const SessionState(SessionStatus.signedOut, notice: notForThisApp);
     } else {
       api.expectsSession = true;
-      _saveAccount(account!);
+      _saveAccount(account);
       state = SessionState(SessionStatus.signedIn, account: account);
     }
   }

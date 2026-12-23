@@ -2,14 +2,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api.dart';
 import '../../core/session.dart';
+import '../../core/view.dart';
 import 'message_api.dart';
 
-/// How many conversations have something unread: the number on the Mesajlar tab.
+/// How many of the guardian's conversations have something unread: the number on the Mesajlar tab.
 final unreadProvider = StateNotifierProvider<UnreadController, int>((ref) {
   final controller = UnreadController(ref.read(apiProvider));
-  ref.listen(sessionProvider.select((s) => s.status == SessionStatus.signedIn ? s.account?.id : null), (_, user) => controller.follow(user), fireImmediately: true);
+  ref.listen(_guardianProvider, (_, user) => controller.follow(user), fireImmediately: true);
   return controller;
 });
+
+final _guardianProvider = Provider<String?>((ref) => ref.watch(viewProvider).isGuardian ? ref.watch(sessionProvider).account?.id : null);
 
 /// Goes up when a message notice arrives while the app is open, so an open conversation or list reads again.
 final messageArrivedProvider = StateProvider<int>((ref) => 0);

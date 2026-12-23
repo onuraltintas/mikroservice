@@ -12,6 +12,7 @@ import '../features/messages/unread.dart';
 import 'api.dart';
 import 'config.dart';
 import 'session.dart';
+import 'view.dart';
 
 final _uuid = RegExp(r'^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$');
 
@@ -19,12 +20,16 @@ const messageType = 'CourseManagement.MessageReceived';
 
 /// Where a notice leads; null for one this app has no page for. An id that is not one is never put in a path.
 /// A child's notice carries the lesson or homework id, not the child's, so it opens the children list.
-String? noticeTarget(UserRole? role, String type, String? id) {
-  if (role != UserRole.guardian) return null;
+String? noticeTarget(AppView? view, String type, String? id) {
+  if (view != AppView.guardian) return null;
   if (type == messageType) return id != null && _uuid.hasMatch(id) ? '/mesajlar/$id' : '/mesajlar';
   if (type == 'CourseManagement.GuardianAnnouncement') return '/duyurular';
   return type.startsWith('CourseManagement.Guardian') ? '/cocuklar' : null;
 }
+
+/// The pages a notice belongs to: a notice about a child is the guardian's, whichever view is open.
+AppView? viewForNotice(ViewState state, String type) =>
+    state.canBeGuardian && type.startsWith('CourseManagement.Guardian') ? AppView.guardian : state.view;
 
 /// What the app needs from the phone's push service; replaced in tests.
 abstract class PushPort {
@@ -178,7 +183,7 @@ class PushController {
           action: _target(notice.data) == null ? null : SnackBarAction(label: 'Aç', onPressed: () => open(notice.data))));
   }
 
-  String? _target(Json data) => noticeTarget(_ref.read(sessionProvider).account?.role, '${data['type'] ?? ''}', data['id'] is String ? data['id'] as String : null);
+  String? _target(Json data) => noticeTarget(viewForNotice(_ref.read(viewProvider), '${data['type'] ?? ''}'), '${data['type'] ?? ''}', data['id'] is String ? data['id'] as String : null);
   String get _location {
     final matches = _ref.read(routerProvider).routerDelegate.currentConfiguration;
     return matches.isEmpty ? '' : matches.last.matchedLocation;
@@ -191,7 +196,10 @@ class PushController {
 
   void _go(Json data) {
     final target = _target(data);
-    if (target == null || target == _location) return;
+    if (target == null) return;
+    // A notice about a child opens the guardian pages also while an institution is on the screen.
+    if (!_ref.read(viewProvider).isGuardian) _ref.read(staffProvider.notifier).choose(guardianChoice);
+    if (target == _location) return;
     final router = _ref.read(routerProvider);
     // A page goes on top, so Back returns to where the user was; a tab takes its own place.
     guardianTabs.any((t) => t.path == target) ? router.go(target) : unawaited(router.push(target));
