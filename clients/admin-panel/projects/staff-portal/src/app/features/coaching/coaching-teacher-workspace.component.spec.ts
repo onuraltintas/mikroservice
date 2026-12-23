@@ -1,3 +1,4 @@
+import { StaffSectionMenuComponent } from '../../navigation/staff-section-menu.component';
 import { ToasterService } from '../../../../../../src/app/core/services/toaster.service';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
@@ -15,6 +16,12 @@ import { CoachingTeacherSubscriptionService } from './coaching-teacher-subscript
 import { CoachingTeacherWorkspaceComponent } from './coaching-teacher-workspace.component';
 import { CoachingTeacherTrackingComponent } from './coaching-teacher-tracking.component';
 import { CoachingTeacherTrackingService } from './coaching-teacher-tracking.service';
+
+/** The sections are links in the side menu (user decision 23.12.2026). */
+function sectionLink(testId: string): HTMLAnchorElement | null {
+  const menu = TestBed.createComponent(StaffSectionMenuComponent); menu.detectChanges();
+  return menu.nativeElement.querySelector(`a[data-testid="${testId}"]`);
+}
 
 describe('CoachingTeacherWorkspaceComponent', () => {
   it('opens weekly notifications in tracking while retaining guarded sections',async()=>{
@@ -132,7 +139,7 @@ describe('CoachingTeacherWorkspaceComponent', () => {
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Sınavlarım');
 
-    const subscriptionTab = fixture.nativeElement.querySelector('[data-testid="teacher-subscription-tab"]') as HTMLButtonElement;
+    const subscriptionTab = sectionLink('teacher-subscription-tab');
     expect(subscriptionTab).toBeTruthy();
     await fixture.componentInstance.selectSection('subscription');
     fixture.detectChanges();

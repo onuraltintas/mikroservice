@@ -1,6 +1,6 @@
 import { Location } from '@angular/common';
 import { provideLocationMocks, SpyLocation } from '@angular/common/testing';
-import { ChangeDetectorRef, Component, signal } from '@angular/core';
+import { ChangeDetectorRef, DestroyRef, EnvironmentInjector, createEnvironmentInjector, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
 import { ToasterService } from '../../../../../src/app/core/services/toaster.service';
@@ -11,7 +11,7 @@ import { CoachingTeacherWorkspaceComponent } from '../features/coaching/coaching
 import { CoachingInstitutionWorkspaceComponent } from '../features/coaching/coaching-institution-workspace.component';
 import { CoachingInstitutionService } from '../features/coaching/coaching-institution.service';
 import { formatStaffPath, labelTableCells, parseStaffPath, StaffLocationService } from './staff-location.service';
-import { StaffSectionNavComponent } from './staff-section-nav.component';
+import { StaffSectionMenuComponent, StaffSectionMenuService } from './staff-section-menu.component';
 
 // Roadmap O2: the staff portal has addresses, groups its sections and works on the phone.
 beforeEach(() => TestBed.overrideProvider(ToasterService, { useValue: { confirm: vi.fn().mockResolvedValue(true), success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() } }));
@@ -88,50 +88,55 @@ describe('O2 institution workspace', () => {
   });
 });
 
-describe('O2 grouped section menu', () => {
-  @Component({ standalone: true, imports: [StaffSectionNavComponent], template: `<staff-section-nav label="Bölüm" [groups]="groups" [active]="active()" (select)="picked.push($event)" />` })
-  class Host {
-    readonly active = signal('b'); readonly picked: string[] = [];
-    readonly groups = [{ label: 'Günlük takip', items: [{ value: 'a', label: 'A', testId: 'a-tab' }, { value: 'b', label: 'B' }] }, { label: 'Hesabım', items: [{ value: 'c', label: 'C' }] }];
+describe('section menu in the side menu', () => {
+  function setup(ready = signal(true)) {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [provideLocationMocks(), StaffLocationService] });
+    const service = TestBed.inject(StaffSectionMenuService), active = signal('students');
+    const owner = createEnvironmentInjector([], TestBed.inject(EnvironmentInjector));
+    const select = vi.fn(async (value: string) => active.set(value));
+    service.register({ role: 'institution', label: 'Kurum bölümleri', active, select, ready, groups: [
+      { label: 'Kişiler', items: [{ value: 'students', label: 'Öğrenciler', testId: 'students-tab' }, { value: 'teachers', label: 'Öğretmenler' }] },
+      { label: 'Ödeme', items: [{ value: 'finance', label: 'Tahsilat hareketleri' }] }] }, owner.get(DestroyRef));
+    const fixture = TestBed.createComponent(StaffSectionMenuComponent); fixture.detectChanges();
+    const picked: string[] = []; fixture.componentInstance.chosen.subscribe(value => picked.push(value));
+    return { service, active, owner, fixture, picked, page: fixture.nativeElement as HTMLElement };
   }
 
-  it('shows labelled groups as buttons and the same choices as a menu for the phone', () => {
-    const fixture = TestBed.createComponent(Host); fixture.detectChanges();
-    const page = fixture.nativeElement as HTMLElement;
-    expect([...page.querySelectorAll('.section-group-label')].map(x => x.textContent?.trim())).toEqual(['Günlük takip', 'Hesabım']);
-    expect(page.querySelector('[data-testid=a-tab]')).not.toBeNull();
-    expect(page.querySelector('[role=tab][aria-selected=true]')?.textContent?.trim()).toBe('B');
-    const select = page.querySelector('select') as HTMLSelectElement;
-    expect([...select.querySelectorAll('optgroup')].map(x => x.label)).toEqual(['Günlük takip', 'Hesabım']);
-    expect(select.value).toBe('b');
-    (page.querySelector('[data-testid=a-tab]') as HTMLButtonElement).click();
-    select.value = 'c'; select.dispatchEvent(new Event('change'));
-    expect(fixture.componentInstance.picked).toEqual(['a', 'c']);
+  it('shows labelled groups of links with their own address and marks the open section', () => {
+    const { page, fixture, active, service } = setup();
+    expect(page.querySelector('nav')?.getAttribute('aria-label')).toBe('Kurum bölümleri');
+    expect([...page.querySelectorAll('ul')].map(list => page.querySelector('#' + list.getAttribute('aria-labelledby'))?.textContent)).toEqual(['Kişiler', 'Ödeme']);
+    const links = [...page.querySelectorAll('a')];
+    expect(links.map(link => link.getAttribute('href'))).toEqual(['/coaching/institution/students', '/coaching/institution/teachers', '/coaching/institution/finance']);
+    expect(page.querySelector('[data-testid=students-tab]')).toBe(links[0]);
+    active.set('finance'); fixture.detectChanges();
+    expect(links.map(link => link.getAttribute('aria-current'))).toEqual([null, null, 'page']);
+    expect(service.activeLabel()).toBe('Tahsilat hareketleri');
   });
-});
 
-describe('D4 section tabs', () => {
-  @Component({ standalone: true, imports: [StaffSectionNavComponent], template: `<staff-section-nav label="Bölüm" idPrefix="demo" [groups]="groups" [active]="active()" (select)="active.set($event); picked.push($event)" />` })
-  class Host {
-    readonly active = signal('b'); readonly picked: string[] = [];
-    readonly groups = [{ label: 'Günlük takip', items: [{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }] }, { label: 'Hesabım', items: [{ value: 'c', label: 'C' }] }];
-  }
+  it('asks for the section on a plain click and leaves a new tab to the browser', () => {
+    const { page, picked } = setup(); const link = page.querySelectorAll('a')[1];
+    const plain = new MouseEvent('click', { bubbles: true, cancelable: true }); link.dispatchEvent(plain);
+    expect(plain.defaultPrevented).toBe(true); expect(picked).toEqual(['teachers']);
+    let prevented = true;
+    page.addEventListener('click', event => { prevented = event.defaultPrevented; event.preventDefault(); }, { once: true });
+    link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true }));
+    expect(prevented).toBe(false); expect(picked).toEqual(['teachers']);
+  });
 
-  it('is one tab stop with arrow, Home and End keys and points at the workspace panel', () => {
-    const fixture = TestBed.createComponent(Host); fixture.detectChanges();
-    const page = fixture.nativeElement as HTMLElement; document.body.appendChild(page);
-    const list = page.querySelector('[role=tablist]') as HTMLElement;
-    expect(list.getAttribute('aria-label')).toBe('Bölüm');
-    const tabs = [...page.querySelectorAll<HTMLButtonElement>('[role=tab]')];
-    expect(tabs.map(x => x.tabIndex)).toEqual([-1, 0, -1]);
-    expect(tabs.every(x => x.getAttribute('aria-controls') === 'demo-panel')).toBe(true);
-    expect(tabs[1].id).toBe('demo-tab-b');
-    const key = (k: string) => { list.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true })); fixture.detectChanges(); };
-    key('ArrowRight'); expect(document.activeElement?.id).toBe('demo-tab-c');
-    key('ArrowRight'); key('End'); key('Home'); key('ArrowLeft');
-    expect(fixture.componentInstance.picked).toEqual(['c', 'a', 'c', 'a', 'c']);
-    expect(page.querySelector('[role=tab][aria-selected=true]')?.id).toBe('demo-tab-c');
-    page.remove();
+  it('is empty until the workspace is ready and after it is gone', () => {
+    const ready = signal(false); const { page, fixture, owner, service } = setup(ready);
+    expect(page.querySelector('nav')).toBeNull(); expect(service.activeLabel()).toBeNull();
+    ready.set(true); fixture.detectChanges(); expect(page.querySelector('nav')).not.toBeNull();
+    owner.destroy(); fixture.detectChanges(); expect(page.querySelector('nav')).toBeNull();
+  });
+
+  it('keeps the menu of the workspace that opened when the previous one closes later', () => {
+    const { owner, service } = setup();
+    const next = createEnvironmentInjector([], TestBed.inject(EnvironmentInjector));
+    service.register({ role: 'teacher', label: 'Öğretmen bölümleri', groups: [], active: () => '', select: async () => undefined }, next.get(DestroyRef));
+    owner.destroy(); expect(service.menu()?.role).toBe('teacher');
   });
 });
 
@@ -157,6 +162,17 @@ describe('O2 portal shell', () => {
     await component.selectWorkspaceRole('institution');
     expect(location.path()).toBe('/coaching/institution');
     expect(component.hasPhoneMenu).toBe(true);
+  });
+
+  it('closes the phone menu and changes the section of the open workspace', async () => {
+    const { component } = app('/coaching/teacher');
+    const workspace = TestBed.runInInjectionContext(() => new CoachingTeacherWorkspaceComponent());
+    component.menuOpen.set(true);
+    await component.chooseSectionFromMenu('goals');
+    expect(component.menuOpen()).toBe(false); expect(workspace.activeSection()).toBe('goals');
+    workspace.financePanel = { canLeavePage: async () => false };
+    await component.chooseSectionFromMenu('exams');
+    expect(workspace.activeSection()).toBe('goals');
   });
 });
 

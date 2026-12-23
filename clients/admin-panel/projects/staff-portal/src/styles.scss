@@ -52,13 +52,23 @@ body {
     .product-list { grid-template-columns: 1fr; }
     .teacher-drawer-close { display: grid; align-self: flex-end; margin-bottom: 12px; }
     .teacher-menu-toggle { display: grid; }
+    .topbar { flex-wrap: wrap; gap: 8px 12px; height: auto; min-height: 60px; padding: 10px 16px; }
+    .breadcrumb { flex: 1; }
     .teacher-scrim { display: block; position: fixed; inset: 0; z-index: 89; background: color-mix(in srgb, var(--ui-text) 66%, transparent); border: 0; }
+  }
+}
+
+@media (max-width: 600px) {
+  .portal-shell.staff-phone-menu:not(.coaching-staff-shell) {
+    .breadcrumb > span { display: none; }
+    .topbar-actions { width: 100%; }
+    .account-button, .logout-button { flex: 1 1 auto; justify-content: center; min-height: 44px; font-size: 13px; }
   }
 }
 
 /* Roadmap O13: institution and student reports are printed from the browser (print or "save as PDF") without the portal chrome. */
 @media print {
-  .sidebar, .topbar, .teacher-skip, .teacher-scrim, .teacher-menu-toggle, staff-section-nav, .no-print { display: none !important; }
+  .sidebar, .topbar, .teacher-skip, .teacher-scrim, .teacher-menu-toggle, .no-print { display: none !important; }
   .portal-shell { display: block !important; }
   .main-area { margin: 0 !important; padding: 0 !important; }
   html, body { background: var(--ui-surface) !important; color: var(--ui-text) !important; }

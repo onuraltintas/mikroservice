@@ -1,6 +1,7 @@
 import { AfterViewInit, ChangeDetectorRef, Component, DestroyRef, ElementRef, HostListener, ViewChild, effect, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { StaffLocationService, StaffPlace, labelTableCells } from './navigation/staff-location.service';
+import { StaffSectionMenuComponent, StaffSectionMenuService } from './navigation/staff-section-menu.component';
 import { CdkTrapFocus } from '@angular/cdk/a11y';
 import { DarkModeService } from '../../../../src/app/core/services/dark-mode.service';
 import { CoachingIconComponent } from '../../../../src/app/features/coaching-portal/coaching-icon.component';
@@ -28,7 +29,7 @@ type StaffWorkspaceRole = 'teacher' | 'institution';
 @Component({
   selector: 'staff-root',
   standalone: true,
-  imports: [FormsModule, CdkTrapFocus, StaffLearningPanelComponent, CoachingIconComponent, CoachingTeacherWorkspaceComponent, CoachingInstitutionWorkspaceComponent, SpeedReadingTeacherWorkspaceComponent, SpeedReadingInstitutionWorkspaceComponent, StaffAccountSettingsComponent, StaffNotificationCenterComponent, CoursePanelComponent, CourseManagementEnrollmentComponent],
+  imports: [FormsModule, CdkTrapFocus, StaffSectionMenuComponent, StaffLearningPanelComponent, CoachingIconComponent, CoachingTeacherWorkspaceComponent, CoachingInstitutionWorkspaceComponent, SpeedReadingTeacherWorkspaceComponent, SpeedReadingInstitutionWorkspaceComponent, StaffAccountSettingsComponent, StaffNotificationCenterComponent, CoursePanelComponent, CourseManagementEnrollmentComponent],
   templateUrl: './app.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './app.component.scss'
@@ -50,6 +51,15 @@ export class AppComponent implements AfterViewInit {
   closeTeacherMenu(): void { this.menuOpen.set(false); this.teacherMenuToggle?.nativeElement.focus(); }
   @HostListener('document:keydown.escape') closeTeacherMenuOnEscape(): void { if (this.menuOpen()) this.closeTeacherMenu(); }
   async chooseProductFromMenu(product: StaffProduct): Promise<void> { this.closeTeacherMenu(); await this.switchProduct(product); }
+  readonly sections = inject(StaffSectionMenuService);
+  async chooseSectionFromMenu(section: string): Promise<void> {
+    if (this.menuOpen()) this.closeTeacherMenu();
+    const menu = this.sections.menu(), before = menu?.active();
+    await menu?.select(section);
+    // The side menu stays in view on a scrolled page; the new section starts from its top.
+    const view = this.document.defaultView;
+    if (menu && menu.active() !== before && view && view.scrollY > 0) view.scrollTo({ top: 0 });
+  }
   private readonly document = inject(DOCUMENT);
   private readonly changeDetector = inject(ChangeDetectorRef);
   // Roadmap O2: product and workspace are kept in the address (see StaffLocationService).
