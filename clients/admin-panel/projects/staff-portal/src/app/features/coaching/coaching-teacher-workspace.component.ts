@@ -1,7 +1,7 @@
 import { Component, DestroyRef, ViewChild, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { StaffLocationService, StaffPlace } from '../../navigation/staff-location.service';
-import { StaffSectionGroup, StaffSectionNavComponent } from '../../navigation/staff-section-nav.component';
+import { StaffSectionGroup, StaffSectionMenuService } from '../../navigation/staff-section-menu.component';
 import { CoachingTeacherAssignmentsComponent } from './coaching-teacher-assignments.component';
 import { CoachingTeacherSessionsComponent } from './coaching-teacher-sessions.component';
 import { CoachingTeacherGoalsComponent } from './coaching-teacher-goals.component';
@@ -25,7 +25,7 @@ type CoachingTeacherSection = 'students' | 'assignments' | 'sessions' | 'goals' 
   selector: 'staff-coaching-teacher-workspace',
   standalone: true,
   providers: [CoachingTeacherTrackingContext],
-  imports: [CoachingTeacherStudentsComponent, CoachingTeacherAssignmentsComponent, CoachingTeacherSessionsComponent, CoachingTeacherGoalsComponent, CoachingTeacherExamsComponent, CoachingTeacherSubscriptionComponent, CoachingFinanceComponent, CoachingExpensesComponent, CoachingProfileComponent,CoachingTeacherStudyOverviewComponent, CoachingTeacherTrackingComponent, StaffSectionNavComponent, CoachingMessagesComponent],
+  imports: [CoachingTeacherStudentsComponent, CoachingTeacherAssignmentsComponent, CoachingTeacherSessionsComponent, CoachingTeacherGoalsComponent, CoachingTeacherExamsComponent, CoachingTeacherSubscriptionComponent, CoachingFinanceComponent, CoachingExpensesComponent, CoachingProfileComponent,CoachingTeacherStudyOverviewComponent, CoachingTeacherTrackingComponent, CoachingMessagesComponent],
   templateUrl: './coaching-teacher-workspace.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './coaching-teacher-workspace.component.scss'
@@ -113,6 +113,8 @@ export class CoachingTeacherWorkspaceComponent {
   private readonly staffLocation = inject(StaffLocationService, { optional: true });
 
   constructor() {
+    inject(StaffSectionMenuService).register({ role: 'teacher', label: 'Öğretmen bölümleri', groups: this.sectionGroups, active: this.activeSection,
+      select: section => this.selectSection(section as CoachingTeacherSection) }, inject(DestroyRef));
     const place = this.staffLocation?.place();
     if (this.isMine(place)) this.applyPlace(place!);
     this.staffLocation?.pops.pipe(takeUntilDestroyed(inject(DestroyRef))).subscribe(next => { if (this.isMine(next)) void this.followAddress(next!); });
@@ -127,7 +129,6 @@ export class CoachingTeacherWorkspaceComponent {
     this.remember({ section });
   }
 
-  chooseSection(section: string): void { void this.selectSection(section as CoachingTeacherSection); }
 
   private isMine(place: StaffPlace | null | undefined): boolean { return place?.product === 'coaching' && place.role === 'teacher'; }
 

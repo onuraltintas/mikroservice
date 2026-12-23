@@ -23,7 +23,7 @@ import { CoachingExpensesComponent } from './coaching-expenses.component';
 
 import { CoachingLabelPipe } from '../../../../../../src/app/features/coaching-portal/coaching-labels';
 import { StaffLocationService, StaffPlace } from '../../navigation/staff-location.service';
-import { StaffSectionGroup, StaffSectionNavComponent } from '../../navigation/staff-section-nav.component';
+import { StaffSectionGroup, StaffSectionMenuService } from '../../navigation/staff-section-menu.component';
 import { CoachingInstitutionExamsComponent } from './coaching-institution-exams.component';
 import { CoachingInstitutionSelection } from './coaching-institution-selection';
 import { CoachingInstitutionMessagesComponent } from './coaching-institution-messages.component';
@@ -37,7 +37,7 @@ type InstitutionSection = 'overview' | 'students' | 'teachers' | 'analytics' | '
 @Component({
   selector: 'staff-coaching-institution-workspace',
   standalone: true,
-  imports: [CoachingLabelPipe, CommonModule, FormsModule, CoachingInstitutionStudentReportComponent, CoachingInstitutionTeacherReportComponent, CoachingInstitutionAnalyticsComponent, CoachingInstitutionSubscriptionComponent, StaffPendingInvitationsComponent, CoachingFinanceComponent, CoachingExpensesComponent, StaffSectionNavComponent, CoachingInstitutionExamsComponent, CoachingInstitutionMessagesComponent, CoachingMessagesComponent, CoachingInstitutionAnnouncementsComponent, CoachingInstitutionBranchesComponent, CoachingInstitutionWorkloadComponent, CoachingInstitutionBulkImportComponent, StaffMeterComponent, StaffSplitComponent],
+  imports: [CoachingLabelPipe, CommonModule, FormsModule, CoachingInstitutionStudentReportComponent, CoachingInstitutionTeacherReportComponent, CoachingInstitutionAnalyticsComponent, CoachingInstitutionSubscriptionComponent, StaffPendingInvitationsComponent, CoachingFinanceComponent, CoachingExpensesComponent, CoachingInstitutionExamsComponent, CoachingInstitutionMessagesComponent, CoachingMessagesComponent, CoachingInstitutionAnnouncementsComponent, CoachingInstitutionBranchesComponent, CoachingInstitutionWorkloadComponent, CoachingInstitutionBulkImportComponent, StaffMeterComponent, StaffSplitComponent],
   templateUrl: './coaching-institution-workspace.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './coaching-institution-workspace.component.scss'
@@ -246,6 +246,9 @@ export class CoachingInstitutionWorkspaceComponent implements OnInit {
   ];
   private readonly staffLocation = inject(StaffLocationService, { optional: true });
   constructor() {
+    inject(StaffSectionMenuService).register({ role: 'institution', label: 'Kurum bölümleri', groups: this.sectionGroups, active: this.activeSection,
+      ready: () => this.institutionId() !== null,
+      select: section => this.selectSection(section as InstitutionSection) }, this.destroyRef);
     const place = this.staffLocation?.place();
     if (this.isMine(place) && place!.section) this.activeSection.set(place!.section as InstitutionSection);
     this.staffLocation?.pops.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(next => {
@@ -256,7 +259,6 @@ export class CoachingInstitutionWorkspaceComponent implements OnInit {
       });
     });
   }
-  chooseSection(section: string): void { void this.selectSection(section as InstitutionSection); }
   private isMine(place: StaffPlace | null | undefined): boolean { return place?.product === 'coaching' && place.role === 'institution'; }
   private rememberSection(replace = false): void {
     this.staffLocation?.go({ product: 'coaching', role: 'institution', section: this.activeSection(), id: null, week: null }, replace);

@@ -1,7 +1,7 @@
 import {test,expect} from '@playwright/test';
 import {studentShell} from '../support/coaching-student-shell.mjs';
-// The teacher sections are tabs on wide screens and a "Öğretmen bölümleri" select on phones.
-async function openSection(page,name){if(test.info().project.name==='mobile')await page.getByRole('combobox',{name:'Öğretmen bölümleri',exact:true}).selectOption({label:name});else await page.getByRole('tab',{name,exact:true}).click();}
+// The teacher sections are links in the side menu; on phones the menu button opens it.
+async function openSection(page,name){if(test.info().project.name==='mobile')await page.getByRole('button',{name:'Personel menüsünü aç',exact:true}).click();await page.getByRole('navigation',{name:'Öğretmen bölümleri',exact:true}).getByRole('link',{name,exact:true}).click();}
 const token=()=>{const e=x=>Buffer.from(JSON.stringify(x)).toString('base64url');return `${e({alg:'HS256'})}.${e({sub:'student',role:'Student',platform_product:'coaching',exp:Math.floor(Date.now()/1000)+3600})}.fixture`;};
 test('restore keeps completed work and outcome IDs and archives the exact active plan',async({page,context})=>{
  const task={id:'kept',title:'Korunan çalışma',plannedDate:'2026-10-19',plannedStartMinute:1080,plannedMinutes:30,isCompleted:true,actualMinutes:17,actualQuestions:0,completedAt:'2026-10-17T12:00:00Z',outcomes:[{outcomeId:'o',code:'TEST.1',name:'Korunan kazanım',allocatedMinutes:30,estimateNumber:2}]};

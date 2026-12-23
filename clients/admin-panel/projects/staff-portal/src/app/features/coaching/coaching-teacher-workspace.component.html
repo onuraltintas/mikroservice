@@ -8,8 +8,7 @@
     </div>
   </div>
 
-  <staff-section-nav label="Öğretmen bölümleri" idPrefix="teacher-section" [groups]="sectionGroups" [active]="activeSection()" (select)="chooseSection($event)" />
-  <div role="tabpanel" id="teacher-section-panel" [attr.aria-labelledby]="'teacher-section-tab-' + activeSection()">
+  <div id="teacher-section-panel">
 
   @if(activeSection()==='tracking'){
     @defer (on immediate) {

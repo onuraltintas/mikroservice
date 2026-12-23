@@ -1,3 +1,4 @@
+import { StaffSectionMenuComponent } from '../../navigation/staff-section-menu.component';
 import { ToasterService } from '../../../../../../src/app/core/services/toaster.service';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
@@ -9,6 +10,12 @@ import { vi } from 'vitest';
 import { CoachingInstitutionService, CoachingInstitutionStudent, CoachingInstitutionTeacher } from './coaching-institution.service';
 import { CoachingInstitutionSelection } from './coaching-institution-selection';
 import { CoachingInstitutionWorkspaceComponent } from './coaching-institution-workspace.component';
+
+/** The sections are links in the side menu (user decision 23.12.2026). */
+function sectionLink(testId: string): HTMLAnchorElement | null {
+  const menu = TestBed.createComponent(StaffSectionMenuComponent); menu.detectChanges();
+  return menu.nativeElement.querySelector(`a[data-testid="${testId}"]`);
+}
 
 describe('CoachingInstitutionWorkspaceComponent', () => {
   it('Roadmap O13: shows workload, prints and starts over after a branch switch or bulk upload', async () => {
@@ -62,7 +69,7 @@ describe('CoachingInstitutionWorkspaceComponent', () => {
   });
   it('opens institution subscription management and delegates its pending navigation guard', async () => {
     const service = institutionService(); const fixture = await createFixture(service); fixture.detectChanges();
-    const tab = fixture.nativeElement.querySelector('[data-testid="institution-subscription-tab"]') as HTMLButtonElement;
+    const tab = sectionLink('institution-subscription-tab');
     expect(tab).toBeTruthy(); await fixture.componentInstance.selectSection('subscription'); fixture.detectChanges();
     expect(service.getSubscription).toHaveBeenCalled();
     fixture.componentInstance.subscriptionPanel = { canLeavePage: () => false };
@@ -227,7 +234,7 @@ describe('CoachingInstitutionWorkspaceComponent', () => {
     const fixture = await createFixture(); fixture.detectChanges();
     const http = TestBed.inject(HttpTestingController);
     http.expectNone(request => request.url.includes('/reports/institution/'));
-    const tab = fixture.nativeElement.querySelector('[data-testid="institution-analytics-tab"]') as HTMLButtonElement;
+    const tab = sectionLink('institution-analytics-tab');
     expect(tab).toBeTruthy(); await fixture.componentInstance.selectSection('analytics'); fixture.detectChanges();
     const comparison = http.expectOne(request => request.url === '/api/reports/institution/institution-1/comparison');
     const warnings = http.expectOne(request => request.url === '/api/reports/institution/institution-1/early-warnings');

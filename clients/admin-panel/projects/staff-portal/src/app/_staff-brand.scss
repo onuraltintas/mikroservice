@@ -47,3 +47,10 @@ html[data-brand='eduivme'] .portal-shell {
   .secure-dot { background: var(--ds-success); box-shadow: none; }
   .topbar { background: color-mix(in srgb, var(--ds-bg) 92%, transparent); border-color: var(--ds-line); color: var(--ds-text); }
 }
+
+// The side menu lists the workspace's sections (23.12.2026): it scrolls when it is longer than the window.
+html[data-brand='eduivme'] .portal-shell .sidebar { overflow-y: auto; > * { flex-shrink: 0; } }
+// The phone drawer lies over the page, so the see-through menu colour gets the page colour under it.
+@media (max-width: 850px) {
+  html[data-brand='eduivme'] .portal-shell.staff-phone-menu .sidebar { background: linear-gradient(var(--ds-nav), var(--ds-nav)), var(--ds-bg); }
+}
