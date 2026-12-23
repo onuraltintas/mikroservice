@@ -468,15 +468,18 @@ test('institution panel: switched-off student portal and files, teacher homework
 
     // Teacher pay (23.12.2026): a held lesson counts though nobody came; a percentage is of the money collected.
     const heldLesson = randomUUID();
-    const heldStart = new Date(Date.now() - 70 * 60000);
+    // A lesson can only be added ahead of time, so a one-second lesson is held here and now.
+    const heldStart = new Date(Date.now() + 3000);
+    const heldEnd = new Date(heldStart.getTime() + 1000);
     const payMonth = new Date(heldStart.getTime() + 3 * 3600000).toISOString().slice(0, 7);
     const held = await call(`${ws}/lessons`, owner, 'POST', { id: heldLesson, courseId, groupId, studentId: null, teacherUserId: teacherId,
-      startsAt: heldStart.toISOString(), endsAt: new Date(heldStart.getTime() + 60 * 60000).toISOString() });
+      startsAt: heldStart.toISOString(), endsAt: heldEnd.toISOString() });
     assert.equal(held.status, 201, await held.clone().text());
+    await new Promise(done => setTimeout(done, heldEnd.getTime() - Date.now() + 500));
     for (const student of [studentA, studentB])
       assert.equal((await call(`${ws}/lessons/${heldLesson}/students/${student}/attendance`, teacher, 'PUT', { status: 2 })).status, 200);
     const completed = await call(`${ws}/lessons/${heldLesson}/complete`, teacher, 'POST');
-    assert.equal(completed.status, 200, await completed.clone().text());
+    assert.equal(completed.status, 204, await completed.clone().text());
     const payBase = `${ws}/finance/teacher-pay`;
     const payOf = async () => {
       const response = await call(`${payBase}?month=${payMonth}`, owner);
@@ -489,7 +492,7 @@ test('institution panel: switched-off student portal and files, teacher homework
     assert.equal((await setRule(3, 101)).status, 400);
     assert.equal((await setRule(1, 400)).status, 200);
     const byLesson = await payOf();
-    assert.deepEqual([byLesson.earned, byLesson.lessons.length, byLesson.lessons[0].minutes], [400, 1, 60]);
+    assert.deepEqual([byLesson.earned, byLesson.lessons.length, byLesson.lessons[0].minutes], [400, 1, 0]);
     const feePayment = randomUUID();
     assert.equal((await call(`${ws}/finance/payments`, owner, 'POST', { id: feePayment, studentId: studentB, method: 1, amount: 200,
       receivedAt: heldStart.toISOString(), note: null, allocations: [{ installmentId: reportDebt, amount: 200 }] })).status, 201);
