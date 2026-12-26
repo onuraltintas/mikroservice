@@ -551,6 +551,8 @@ internal sealed partial class OwnedSpeedReadingExerciseSessions(
         var actionName = request.Action?.Trim().ToLowerInvariant();
         var response = IsTargetHunt(state)
             ? ValidateTargetHunt(session, state, request, now)
+            : IsWordPairs(state)
+            ? ValidateWordPairs(session, state, request, now)
             : IsErrorAnalysis(state)
             ? ValidateErrorAnalysis(session, state, request, now)
             : IsScanning(state)
@@ -675,6 +677,12 @@ internal sealed partial class OwnedSpeedReadingExerciseSessions(
         {
             if (!state.TargetHuntCompleted || state.TargetHuntItems.Length == 0)
                 throw IncompleteSession("Hedef avı doğrulanmış dokunuş/bitirme akışıyla tamamlanmalıdır.");
+            state.Questions.Clear();
+        }
+        if (IsWordPairs(state))
+        {
+            if (!state.WordPairsCompleted || state.WordPairsCards.Length == 0)
+                throw IncompleteSession("Kelime çiftleri doğrulanmış dokunuş/bitirme akışıyla tamamlanmalıdır.");
             state.Questions.Clear();
         }
         if (IsErrorAnalysis(state))
@@ -813,6 +821,7 @@ internal sealed partial class OwnedSpeedReadingExerciseSessions(
             ? state.ReadingPausedSeconds + IdleSeconds(state.ReadingIdleExcessMilliseconds)
             : GetTimingPausedSeconds(session, state) + IdleSeconds(state.IdleExcessMilliseconds);
         var timeSpent = IsTargetHunt(state) ? Math.Max(0, (int)Math.Round(state.TargetHuntElapsedMs / 1000d))
+            : IsWordPairs(state) ? Math.Max(0, (int)Math.Round(state.WordPairsElapsedMs / 1000d))
             : IsErrorAnalysis(state) ? Math.Max(0, (int)Math.Round(state.ErrorAnalysisElapsedMs / 1000d))
             : IsFocusExercise(state) && state.FocusStartTime.HasValue
             ? Math.Max(0, (int)Math.Round((((state.FocusEndTime ?? now) - state.FocusStartTime.Value).TotalMilliseconds
@@ -830,14 +839,14 @@ internal sealed partial class OwnedSpeedReadingExerciseSessions(
         var accuracy = ResultAccuracy(session, state);
         var wordsRead = state.Tachistoscope is not null || IsScanning(state) || IsTextFade(state)
             || IsRsvp(state) || IsSkimming(state) || IsErrorAnalysis(state) || IsVocabularyState(state)
-            || IsFocusExercise(state) || IsTargetHunt(state)
+            || IsFocusExercise(state) || IsTargetHunt(state) || IsWordPairs(state)
             || IsVisualizationExercise(state.ExerciseTypeName) || IsEngineType(state.EngineType, "visualization")
             || IsEngineType(state.EngineType, "regression_reduction") || IsEngineType(state.EngineType, "subvocalization_reduction")
             ? null : state.WordCount > 0 ? (int?)state.WordCount : null;
         var adaptiveTransferResult = IsAdaptiveFluency(state)
             ? state.AdaptiveStageResults.SingleOrDefault(item => item.Stage == 3)
             : null;
-        var rawWpmCandidate = IsErrorAnalysis(state) || IsTargetHunt(state) || state.ComprehensionMode == "learning" ? null : adaptiveTransferResult?.Wpm
+        var rawWpmCandidate = IsErrorAnalysis(state) || IsTargetHunt(state) || IsWordPairs(state) || state.ComprehensionMode == "learning" ? null : adaptiveTransferResult?.Wpm
             ?? CalculateReadingWpm(state, timeSpent);
         var measurementStatus = IsSelfReportedVocabulary(state)
             // H21 (decision 30.10.2026): learning/review cards are the student's own report; only the quiz measures.
@@ -848,6 +857,7 @@ internal sealed partial class OwnedSpeedReadingExerciseSessions(
             session.IncorrectCount,
             hasValidWpm: (IsErrorAnalysis(state) && state.ErrorAnalysisCompleted)
                 || (IsTargetHunt(state) && state.TargetHuntCompleted)
+                || (IsWordPairs(state) && state.WordPairsCompleted)
                 || (IsScanning(state) && (ScanningComplete(state) || state.ScanningTimedOut))
                 || (rawWpmCandidate.HasValue && SupportsServerReadingMeasurement(state) && !IsFreeReadingPractice(state))
                 || (IsFocusExercise(state) && state.FocusCompleted && HasFocusStimulus(state))
@@ -869,6 +879,7 @@ internal sealed partial class OwnedSpeedReadingExerciseSessions(
                 : SpeedReadingExerciseSessionRules.CalculateCompositeScore(comprehension, rawWpm,
                     rawWpm.HasValue ? await GetTargetWpmAsync(session.StudentId, cancellationToken) : null)
             : IsTargetHunt(state) ? TargetHuntScore(state)
+            : IsWordPairs(state) ? WordPairsScore(state)
             : IsErrorAnalysis(state) ? ErrorAnalysisScore(state)
             : IsScanning(state) ? SpeedReadingExerciseSessionRules.CalculateScanningScore(accuracy, session.IncorrectCount) : accuracy;
         var weightedKdp = rawWpm.HasValue && !IsFreeReadingPractice(state) && !state.AssessmentTextReviewAllowed
@@ -1310,7 +1321,7 @@ internal sealed partial class OwnedSpeedReadingExerciseSessions(
             tachistoscope.ExpectedStimulus = string.Empty;
             tachistoscope.PresentedAt = null;
         }
-        if (IsErrorAnalysis(state) || IsTargetHunt(state) || IsScanning(state) || state.ReadingStartTime.HasValue && !state.ReadingEndTime.HasValue)
+        if (IsErrorAnalysis(state) || IsTargetHunt(state) || IsWordPairs(state) || IsScanning(state) || state.ReadingStartTime.HasValue && !state.ReadingEndTime.HasValue)
             state.ReadingPausedAt = now;
         if (IsVisualExpansionExercise(state) && state.VisualExpansionPresentedAt.HasValue)
             state.VisualExpansionPausedAt = now;
@@ -2111,6 +2122,7 @@ internal sealed partial class OwnedSpeedReadingExerciseSessions(
         }
         if (IsErrorAnalysis(state)) InitializeErrorAnalysis(state, effectiveConfig);
         if (IsTargetHunt(state)) InitializeTargetHunt(state, effectiveConfig);
+        if (IsWordPairs(state)) InitializeWordPairs(state, effectiveConfig);
         if (IsPacedHighlight(state))
         {
             var pacer = ReadObject(effectiveConfig, "pacer");
@@ -3389,7 +3401,7 @@ internal sealed partial class OwnedSpeedReadingExerciseSessions(
     }
 
     private static bool IsTimedOut(ExerciseSession session, SessionState state, DateTime now) =>
-        !IsErrorAnalysis(state) && !IsTargetHunt(state) && !IsScanning(state) && !IsSkimming(state) && !(state.TimingStartsOnAction && !state.TimingStartedAt.HasValue)
+        !IsErrorAnalysis(state) && !IsTargetHunt(state) && !IsWordPairs(state) && !IsScanning(state) && !IsSkimming(state) && !(state.TimingStartsOnAction && !state.TimingStartedAt.HasValue)
         && session.IsTimedOut(now, state.TimingStartedAt, state.TimingPausedSecondsBeforeStart);
 
     private static void EnsureTimingStarted(
@@ -3997,6 +4009,7 @@ internal sealed partial class OwnedSpeedReadingExerciseSessions(
     /// <summary>H21: one accuracy for the result, the stored XP and the result screen.</summary>
     private static decimal ResultAccuracy(ExerciseSession session, SessionState state) =>
         IsTargetHunt(state) ? TargetHuntAccuracy(state)
+            : IsWordPairs(state) ? WordPairsAccuracy(state)
             : IsErrorAnalysis(state) ? ErrorAnalysisAccuracy(state)
             : IsScanning(state) ? ScanningAccuracy(state)
             : SpeedReadingExerciseSessionRules.CalculateResultAccuracy(session.CorrectCount, session.IncorrectCount,
