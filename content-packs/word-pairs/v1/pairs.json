@@ -1,0 +1,66 @@
+{
+  "young": {
+    "1": [
+      ["kasa", "masa"], ["kol", "yol"], ["kaş", "taş"], ["göz", "söz"], ["ders", "ters"], ["para", "kara"],
+      ["kale", "lale"], ["sarı", "yarı"], ["boru", "soru"], ["koyun", "boyun"], ["kedi", "yedi"], ["fare", "kare"],
+      ["tava", "hava"], ["bilek", "dilek"], ["yurt", "kurt"], ["bal", "dal"], ["tuz", "buz"], ["yağ", "dağ"],
+      ["gece", "hece"], ["yün", "gün"], ["yaş", "baş"], ["tane", "nane"], ["kabak", "tabak"], ["çatı", "katı"]
+    ],
+    "2": [
+      ["yarın", "yarım"], ["kadın", "kalın"], ["masal", "masaj"], ["kapı", "kazı"], ["okul", "okur"], ["kazan", "kazak"],
+      ["bilet", "bilek"], ["tabak", "tarak"], ["kapak", "kayak"], ["yazı", "yapı"], ["kutu", "kuru"], ["gemi", "geri"],
+      ["bebek", "benek"], ["deve", "dere"], ["kurt", "kurs"], ["limon", "liman"], ["kayık", "kazık"], ["çilek", "çiçek"],
+      ["soba", "soda"], ["boya", "boza"], ["duvar", "duyar"], ["yemek", "yelek"], ["uçak", "uzak"], ["ördek", "örnek"]
+    ],
+    "3": [
+      ["acı", "açı"], ["kıl", "kil"], ["sık", "şık"], ["dış", "diş"], ["cam", "çam"], ["işim", "isim"],
+      ["kul", "kül"], ["koy", "köy"], ["bol", "böl"], ["son", "sön"], ["sal", "şal"], ["sus", "süs"],
+      ["tur", "tür"], ["bas", "baş"], ["tas", "taş"], ["saç", "sac"], ["yas", "yaş"], ["kır", "kir"],
+      ["ekşi", "eksi"], ["masa", "maşa"], ["asık", "aşık"], ["geçe", "gece"], ["çok", "çök"], ["kısa", "kışa"]
+    ],
+    "4": [
+      ["resim", "resmi"], ["şehir", "şehri"], ["fikir", "fikri"], ["burun", "burnu"], ["boyun", "boynu"], ["ağız", "ağzı"],
+      ["oğul", "oğlu"], ["akıl", "aklı"], ["isim", "ismi"], ["karın", "karnı"], ["omuz", "omzu"], ["alın", "alnı"],
+      ["göğüs", "göğsü"], ["nehir", "nehri"], ["sabır", "sabrı"], ["şekil", "şekli"], ["beyin", "beyni"], ["ömür", "ömrü"],
+      ["izin", "izni"], ["vakit", "vakti"], ["metin", "metni"], ["emir", "emri"], ["keyif", "keyfi"], ["gönül", "gönlü"]
+    ],
+    "5": [
+      ["çalışma", "çatışma"], ["anlatım", "anlatıp"], ["yazılar", "yazılır"], ["kapılar", "yapılar"], ["kasalar", "masalar"], ["kolları", "yolları"],
+      ["taşları", "kaşları"], ["gözleri", "sözleri"], ["kediler", "yediler"], ["fareler", "kareler"], ["çiçekler", "çilekler"], ["limonlar", "limanlar"],
+      ["tabaklar", "taraklar"], ["kazaklar", "kazanlar"], ["örnekler", "ördekler"], ["yemekler", "yelekler"], ["kaçırmak", "kaçınmak"], ["kayıklar", "kazıklar"],
+      ["geceler", "heceler"], ["beklemek", "beslemek"], ["saklamak", "sallamak"], ["toplamak", "hoplamak"], ["yarışmak", "barışmak"], ["başladı", "taşladı"]
+    ]
+  },
+  "adult": {
+    "1": [
+      ["karar", "zarar"], ["yazar", "pazar"], ["savaş", "yavaş"], ["yalın", "kalın"], ["derin", "serin"], ["vergi", "sergi"],
+      ["sanık", "tanık"], ["kanıt", "yanıt"], ["yargı", "sargı"], ["kaygı", "saygı"], ["varış", "yarış"], ["dizgi", "çizgi"],
+      ["gezgin", "bezgin"], ["bilim", "dilim"], ["kesim", "resim"], ["durum", "kurum"], ["bölge", "gölge"], ["dolgun", "solgun"],
+      ["yorum", "forum"], ["saygın", "baygın"], ["seçim", "geçim"], ["basım", "kasım"], ["sözlük", "gözlük"], ["sanat", "kanat"]
+    ],
+    "2": [
+      ["karar", "kadar"], ["durum", "duyum"], ["bakım", "bakış"], ["yapım", "yapıt"], ["kural", "kurul"], ["sorun", "sorum"],
+      ["geçit", "geçim"], ["satış", "satır"], ["kayıp", "kayıt"], ["düzen", "düzey"], ["yayın", "yayım"], ["işlem", "işlek"],
+      ["bölüm", "bölük"], ["verim", "verir"], ["sanat", "sanal"], ["kesin", "kesit"], ["deney", "denek"], ["toplum", "toplam"],
+      ["yakın", "yakıt"], ["etken", "etkin"], ["tarım", "takım"], ["seçmen", "seçmek"], ["geliş", "gelir"], ["sınır", "sınıf"]
+    ],
+    "3": [
+      ["başın", "basın"], ["başım", "basım"], ["sacı", "saçı"], ["alım", "alim"], ["katı", "kati"], ["acılı", "açılı"],
+      ["acılar", "açılar"], ["aşkı", "askı"], ["kasım", "kaşım"], ["başar", "basar"], ["yaşa", "yasa"], ["yaşama", "yasama"],
+      ["kışa", "kısa"], ["kur", "kür"], ["suçu", "sucu"], ["isli", "işli"], ["taşı", "tası"], ["yaşlı", "yaslı"],
+      ["kası", "kaşı"], ["aşma", "asma"], ["koca", "koça"], ["halı", "hali"], ["malı", "mali"], ["acısı", "açısı"]
+    ],
+    "4": [
+      ["cisim", "cismi"], ["zihin", "zihni"], ["nesil", "nesli"], ["asıl", "aslı"], ["hüküm", "hükmü"], ["seyir", "seyri"],
+      ["devir", "devri"], ["kısım", "kısmı"], ["asır", "asrı"], ["fasıl", "faslı"], ["lütuf", "lütfu"], ["zulüm", "zulmü"],
+      ["hacim", "hacmi"], ["nabız", "nabzı"], ["ufuk", "ufku"], ["özür", "özrü"], ["nutuk", "nutku"], ["keşif", "keşfi"],
+      ["tavır", "tavrı"], ["ilim", "ilmi"], ["sihir", "sihri"], ["vasıf", "vasfı"], ["şükür", "şükrü"], ["ritim", "ritmi"]
+    ],
+    "5": [
+      ["yapılması", "yazılması"], ["toplamda", "toplumda"], ["kurallar", "kurullar"], ["yapımlar", "yapıtlar"], ["satışlar", "satırlar"], ["kayıplar", "kayıtlar"],
+      ["düzenler", "düzeyler"], ["bölümler", "bölükler"], ["deneyler", "denekler"], ["yakınlar", "yakıtlar"], ["sınırlar", "sınıflar"], ["sorunlu", "sorumlu"],
+      ["kararsız", "zararsız"], ["yazarlar", "pazarlar"], ["vergiler", "sergiler"], ["sanıklar", "tanıklar"], ["kanıtlar", "yanıtlar"], ["kaygısız", "saygısız"],
+      ["bölgeler", "gölgeler"], ["birleşim", "birleşik"], ["danışman", "danışmak"], ["öğretmen", "öğretmek"], ["kullanım", "kullanıp"], ["düşünce", "düşünme"]
+    ]
+  }
+}

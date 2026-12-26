@@ -76,6 +76,20 @@
                         <span class="target-hunt-example__hint">Yeşil olanlar dokunulacak hedefler.</span>
                     </div>
                 </ng-container>
+                <ng-container *ngIf="engine.engineType === 'word_pairs' && asWordPairs as pairs">
+                    <p class="description">
+                        Her kartta iki kelime var. Kelimeler farklıysa karta dokun, aynıysa geç.
+                        {{ pairs.getRoundCount() }} tur var, her turda {{ pairs.getDifferentPerRound() }} farklı çift bulacaksın.
+                        Toplam süre {{ pairs.getTimeLimitSeconds() }} saniye; tur aralarında süre durur. Yanlış dokunuş puanı düşürür.
+                    </p>
+                    <div class="target-hunt-example" role="img"
+                        aria-label="Örnek: kitap, kitap aynı olduğu için geçilir; yarın, yarım farklı olduğu için dokunulur">
+                        <span class="target-hunt-example__label">Örnek:</span>
+                        <span class="target-hunt-example__item">kitap&nbsp;&nbsp;kitap</span>
+                        <span class="target-hunt-example__item is-target">yarın&nbsp;&nbsp;yarım</span>
+                        <span class="target-hunt-example__hint">Yeşil karta dokunulur; son harfleri farklı.</span>
+                    </div>
+                </ng-container>
                 <ng-container *ngIf="engine.engineType === 'visual_expansion'">
                     <p class="description visual-expansion-ready">
                         Gözünü ortadaki işarete dik; başını ve gözünü çevirme. Kenarlarda bir an için harfler belirecek.
@@ -870,6 +884,42 @@
             <button type="button" class="ep-btn ep-btn--ghost" (click)="finishTargetHunt()"
                 [disabled]="engineState.isPaused || hunt.isAwaitingServer()">Bitirdim, sonucu göster</button>
         </div>
+    </div>
+
+    <!-- Exercise Running - Word Pairs (Kelime Çiftleri) -->
+    <div *ngIf="engine && engineState.isRunning && engine.engineType === 'word_pairs' && asWordPairs as pairs"
+        class="game-container word-pairs-container">
+        <p *ngIf="pairs.hasFailedAction() && !engineState.isPaused" role="alert">Dokunuşun kaydedilemedi.
+            <button type="button" class="ep-btn ep-btn--ghost" (click)="retryWordPairsAction()">Tekrar dene</button>
+        </p>
+        <div class="game-header">
+            <div class="timer">
+                <span class="material-icons">compare_arrows</span>
+                Tur {{ pairs.getRound() }}/{{ pairs.getRoundCount() }}
+            </div>
+            <div class="progress-info">
+                <span>Bulunan {{ pairs.getFoundInRound() }}/{{ pairs.getDifferentPerRound() }}</span>
+                <div class="ep-progress-bar"><div class="ep-progress-bar__fill"
+                    [style.width.%]="(pairs.getFoundInRound() / pairs.getDifferentPerRound()) * 100"></div></div>
+            </div>
+            <button *ngIf="!pairs.isInReview()" class="ep-btn ep-btn--icon" (click)="togglePause()"
+                [attr.aria-label]="engineState.isPaused ? 'Devam et' : 'Duraklat'">
+                <span class="material-icons">{{ engineState.isPaused ? 'play_arrow' : 'pause' }}</span>
+            </button>
+            <button class="ep-btn ep-btn--icon ep-btn--warn ep-back-button" (click)="goBack()" aria-label="Çık">
+                <span class="material-icons">close</span>
+            </button>
+        </div>
+        <div class="target-hunt-instruction" *ngIf="!pairs.isInReview()">
+            <strong>Farklı olan çiftlere dokun</strong>
+            <span class="target-hunt-instruction__stats">
+                <span class="target-hunt-stat">Yanlış dokunuş: {{ pairs.getFalseTapCount() }}</span>
+                <span class="target-hunt-stat" [class.target-hunt-stat--urgent]="pairs.getRemainingSeconds() <= 10">
+                    <span class="material-icons">timer</span> {{ pairs.getRemainingSeconds() }} sn
+                </span>
+            </span>
+        </div>
+        <app-word-pairs-board [engine]="pairs" [paused]="engineState.isPaused" (changed)="onWordPairsChanged()" />
     </div>
 
     <!-- Exercise Running - Error Analysis (Hata Analizi / Proofreading) -->
@@ -1887,6 +1937,18 @@
                     <div class="stat-card"><div class="stat-value">{{ result?.details?.falseTaps }}</div><div class="stat-label">Yanlış dokunuş</div></div>
                 </div>
                 <p class="measurement-not-available">Dikkat ve görsel ayırt etme alıştırmasıdır; puan, bulunan hedef yüzdesinden yanlış dokunuş başına 5 puan düşülerek hesaplanır. Okuma hızı ve anlama ölçülmez.</p>
+            </div>
+            <div *ngIf="asWordPairs as pairs">
+                <div class="stats-row">
+                    <div class="stat-card"><div class="stat-value">{{ result?.details?.found }} / {{ result?.details?.totalTargets }}</div><div class="stat-label">Bulunan çift</div></div>
+                    <div class="stat-card"><div class="stat-value">{{ result?.details?.missed }}</div><div class="stat-label">Kaçırılan çift</div></div>
+                    <div class="stat-card"><div class="stat-value">{{ result?.details?.falseTaps }}</div><div class="stat-label">Yanlış dokunuş</div></div>
+                </div>
+                <section *ngIf="pairs.getMissedPairs().length" class="word-pairs-missed" aria-label="Kaçırdığın çiftler">
+                    <h3>Kaçırdığın çiftler</h3>
+                    <app-word-pairs-list [pairs]="pairs.getMissedPairs()" [showVerdict]="false" />
+                </section>
+                <p class="measurement-not-available">Dikkat ve görsel ayırt etme alıştırmasıdır; puan, bulunan çift yüzdesinden yanlış dokunuş başına 5 puan düşülerek hesaplanır. Okuma hızı ve anlama ölçülmez.</p>
             </div>
             <div *ngIf="engine?.engineType === 'error_analysis'">
                 <div class="stats-row">

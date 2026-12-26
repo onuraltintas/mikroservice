@@ -22,7 +22,7 @@ describe('exerciseTypeLabel (live test 16.11.2026, #51)', () => {
 describe('exercise names (live test 19.11.2026)', () => {
   const codes = ['Chunking', 'Comprehension', 'ErrorAnalysis', 'ExamSimulation', 'EyeTracking', 'Fixation', 'Focus', 'FreeReading',
     'ParagrafSimulasyonu', 'PeripheralVision', 'RSVP', 'RapidSerial', 'RegressionReduction', 'Saccade', 'Scanning', 'SchulteTable',
-    'ScrollingText', 'Skimming', 'SpeedReading', 'SubvocalizationReduction', 'Tachistoscope', 'TargetHunt', 'TextFading',
+    'ScrollingText', 'Skimming', 'SpeedReading', 'SubvocalizationReduction', 'Tachistoscope', 'TargetHunt', 'WordPairs', 'TextFading',
     'VerticalReading', 'VisualExpansion', 'Visualization', 'VisualizationExercise', 'Vocabulary', 'VocabularyBuilder', 'WordGroups'];
 
   it('names every exercise type the platform sends in Turkish', () => {

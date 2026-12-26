@@ -8422,8 +8422,20 @@ h1 {
   }
 }
 
-.target-hunt-container {
+.target-hunt-container,
+.word-pairs-container {
   max-width: 880px;
+}
+
+// The shared card has a fixed white background, unreadable in the dark theme.
+.word-pairs-container {
+  background: var(--sp-surface);
+  box-shadow: var(--sp-shadow-card);
+}
+
+.word-pairs-missed {
+  margin: 16px 0;
+  text-align: left;
 }
 
 .target-hunt-instruction {

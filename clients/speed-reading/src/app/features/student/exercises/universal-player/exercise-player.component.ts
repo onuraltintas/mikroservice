@@ -48,6 +48,8 @@ import { MotionPathEngine } from './engines/motion-path.engine';
 import { ScanFindEngine } from './engines/scan-find.engine';
 import { ErrorAnalysisEngine } from './engines/error-analysis.engine';
 import { TargetHuntEngine } from './engines/target-hunt.engine';
+import { WordPairsEngine } from './engines/word-pairs.engine';
+import { WordPairsBoardComponent, WordPairsListComponent } from './word-pairs-board.component';
 import { distributeExpansionAnswer } from './expansion-answer-input';
 import { RegressionReductionEngine } from './engines/regression-reduction.engine';
 import { SubvocalizationReductionEngine } from './engines/subvocalization-reduction.engine';
@@ -74,6 +76,12 @@ import { readPreviewTextUses, recordPreviewTextUse } from './preview-text-uses';
 /** User decision 26.11.2026: every word-grouping (Chunking) exercise asks exactly four comprehension questions. */
 const WORD_GROUPING_QUESTION_COUNT = 4;
 
+/** The request did not get through; the same request may work a little later. */
+function isConnectionError(error: unknown): boolean {
+  const status = Number((error as any)?.status ?? (error as any)?.error?.status);
+  return [0, 502, 503, 504].includes(status);
+}
+
 interface ExerciseData {
   id: string;
   title: string;
@@ -98,6 +106,8 @@ interface ParsedConfig {
     CommonModule,
     FormsModule,
     RouterModule,
+    WordPairsBoardComponent,
+    WordPairsListComponent,
   ],
   templateUrl: './exercise-player.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -197,6 +207,20 @@ export class ExercisePlayerComponent implements OnInit, OnDestroy, AfterViewChec
 
   retryTargetHuntAction(): void {
     this.asTargetHunt?.retryServerAction();
+  }
+
+  // --- Word Pairs (Kelime Çiftleri) Helpers ---
+
+  get asWordPairs(): WordPairsEngine | null {
+    return this.engine?.engineType === 'word_pairs' ? this.engine as WordPairsEngine : null;
+  }
+
+  onWordPairsChanged(): void {
+    this.cdr.detectChanges();
+  }
+
+  retryWordPairsAction(): void {
+    this.asWordPairs?.retryServerAction();
   }
 
   // --- Mental Registration (Focus) Helpers ---
@@ -1470,7 +1494,8 @@ export class ExercisePlayerComponent implements OnInit, OnDestroy, AfterViewChec
           this.waitForPendingActions(() => this.finishReadingTracking(finalizeCompletion, result.details?.timedOut === true));
         },
         onError: (error) => {
-          if ((this.engine?.engineType === 'error_analysis' || this.engine?.engineType === 'target_hunt') && this.engine.state.isRunning) {
+          if ((this.engine?.engineType === 'error_analysis' || this.engine?.engineType === 'target_hunt'
+            || this.engine?.engineType === 'word_pairs') && this.engine.state.isRunning) {
             this.toaster.error(error); this.cdr.detectChanges(); return;
           }
           this.error = error;
@@ -1524,6 +1549,12 @@ export class ExercisePlayerComponent implements OnInit, OnDestroy, AfterViewChec
             const huntEngine = this.engine as TargetHuntEngine;
             void this.enqueueAction(action as ActionData, response => huntEngine.reconcileServerResponse(action, response), false)
               .catch(() => huntEngine.reconcileServerResponse(action, { isValid: false }));
+            return;
+          }
+          if (this.engine?.engineType === 'word_pairs') {
+            const pairsEngine = this.engine as WordPairsEngine;
+            void this.enqueueAction(action as ActionData, response => pairsEngine.reconcileServerResponse(action, response), false)
+              .catch(() => pairsEngine.reconcileServerResponse(action, { isValid: false }));
             return;
           }
           // Backend motoruna aksiyonu bildir
@@ -1881,9 +1912,7 @@ export class ExercisePlayerComponent implements OnInit, OnDestroy, AfterViewChec
         return await firstValueFrom(this.sessionService.validateAction(sessionId, action));
       } catch (error) {
         lastError = error;
-        const status = Number((error as any)?.status || (error as any)?.error?.status);
-        const isTransient = status === 0 || status === 502 || status === 503 || status === 504;
-        if (!isTransient || attempt === 1) break;
+        if (!isConnectionError(error) || attempt === 1) break;
         await new Promise(resolve => setTimeout(resolve, 500));
       }
     }
@@ -2075,6 +2104,7 @@ export class ExercisePlayerComponent implements OnInit, OnDestroy, AfterViewChec
     if (this.hasEngineFinished()) return;
     if (this.engine?.engineType === 'error_analysis' && (this.engine as ErrorAnalysisEngine).isAwaitingServer()) return;
     if (this.engine?.engineType === 'target_hunt' && (this.engine as TargetHuntEngine).isAwaitingServer()) return;
+    if (this.engine?.engineType === 'word_pairs' && !this.engineState.isPaused && !(this.engine as WordPairsEngine).canPause()) return;
     if (this.usesServerPause()) {
       this.isPauseTransitionPending = true;
       const resuming = this.engineState.isPaused;
@@ -2082,7 +2112,8 @@ export class ExercisePlayerComponent implements OnInit, OnDestroy, AfterViewChec
       this.tachistoscopeAnswer = '';
       this.tachistoscopeFeedback = null;
       try {
-        await this.actionQueue;
+        // Kelime Çiftleri keeps an unsent tap and sends it after the resume, so its failure does not end the pause.
+        await this.actionQueue.catch(error => { if (!this.asWordPairs) throw error; });
         // The last pending action (e.g. scan_timeout) may have ended the attempt meanwhile.
         if (this.hasEngineFinished()) return;
         if (resuming && this.autoPauseNotSynced) {
@@ -2096,8 +2127,14 @@ export class ExercisePlayerComponent implements OnInit, OnDestroy, AfterViewChec
           : this.sessionService.pauseSession(this.sessionId!));
         if (resuming) this.engine?.resume();
       } catch (error) {
-        this.engine?.stop();
-        this.error = this.getActionValidationErrorMessage(error);
+        if (this.asWordPairs && !this.hasEngineFinished() && isConnectionError(error)) {
+          // Stays paused on the screen; the pause is reported before the resume.
+          if (!resuming) this.autoPauseNotSynced = true;
+          else this.showToast('Bağlantı kurulamadı. Biraz sonra yeniden dene.', 'error', 5000);
+        } else {
+          this.engine?.stop();
+          this.error = this.getActionValidationErrorMessage(error);
+        }
       } finally {
         this.isPauseTransitionPending = false;
         this.cdr.detectChanges();
@@ -2115,6 +2152,7 @@ export class ExercisePlayerComponent implements OnInit, OnDestroy, AfterViewChec
   private usesServerPause(): boolean {
     return (this.isTachistoscopeMode() || this.shouldTrackReading() || this.isFixationMode() || this.isSaccadeMode()
       || this.engine?.engineType === 'error_analysis' || this.engine?.engineType === 'target_hunt'
+      || this.engine?.engineType === 'word_pairs'
       || this.engine?.engineType === 'scan_find' || this.engine?.engineType === 'visual_expansion'
       || this.engine?.engineType === 'grid_interaction')
       && !!this.sessionId && this.sessionId !== 'preview-mode';
@@ -2188,6 +2226,8 @@ export class ExercisePlayerComponent implements OnInit, OnDestroy, AfterViewChec
         return ['scene', 'questions'].includes(this.getVisualizationPhase());
       case 'target_hunt':
         return !(engine as TargetHuntEngine).isAwaitingServer();
+      case 'word_pairs':
+        return (engine as WordPairsEngine).canPause();
       case 'error_analysis':
         return this.getErrorAnalysisPhase() === 'active' && !(engine as ErrorAnalysisEngine).isAwaitingServer();
       case 'word_highlight':
@@ -3292,6 +3332,7 @@ export class ExercisePlayerComponent implements OnInit, OnDestroy, AfterViewChec
   getEngineTone(): 'mint' | 'sand' | 'peach' | 'sea' {
     switch (this.engine?.engineType) {
       case 'grid_interaction': case 'motion_path': case 'visual_expansion': case 'target_hunt': case 'focus': case 'attention_training':
+      case 'word_pairs':
         return 'mint';
       case 'scan_find': case 'scanning': case 'skimming': case 'error_analysis': return 'peach';
       case 'text_stream': case 'word_highlight': case 'word_group': case 'text_fade': return 'sand';
@@ -4109,6 +4150,12 @@ export class ExercisePlayerComponent implements OnInit, OnDestroy, AfterViewChec
               found: sessionResult.detailedResults.targetHuntHits.length,
               missed: Math.max(0, sessionResult.detailedResults.totalSteps - sessionResult.detailedResults.targetHuntHits.length),
               falseTaps: sessionResult.detailedResults.targetHuntFalseTaps?.length ?? 0
+            } : {}),
+            ...(this.engine?.engineType === 'word_pairs' && Array.isArray(sessionResult.detailedResults?.wordPairsHits) ? {
+              totalTargets: sessionResult.detailedResults.totalSteps,
+              found: sessionResult.detailedResults.wordPairsHits.length,
+              missed: Math.max(0, sessionResult.detailedResults.totalSteps - sessionResult.detailedResults.wordPairsHits.length),
+              falseTaps: sessionResult.detailedResults.wordPairsFalseTaps?.length ?? 0
             } : {}),
             ...(tachistoscope ? {
               trials,
