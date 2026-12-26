@@ -24,3 +24,10 @@ test('exercise surfaces follow the theme through tokens, with no fixed colours (
   const fixed = styles.split('\n').filter((line) => /^\s*[a-z-]+\s*:[^;]*(#[0-9a-fA-F]{3,8}\b|rgba?\(\s*\d)/.test(line));
   assert.deepEqual(fixed, []);
 });
+
+test('exercise screens name no colour in words either (26.12.2026: white cards in the dark theme)', () => {
+  const screens = ['exercise-player.component.scss', '../exercises-list.component.scss', '../exercise-level-dialog/exercise-level-dialog.component.scss'];
+  const named = screens.flatMap((file) => readFileSync(new URL(file, dir), 'utf8').split('\n')
+    .filter((line) => /^\s*(?:color|background|background-color|border[a-z-]*|box-shadow|text-shadow|fill|stroke)\s*:[^;]*\b(?:white|black)\b/.test(line)).map((line) => `${file}: ${line.trim()}`));
+  assert.deepEqual(named, []);
+});
