@@ -318,6 +318,8 @@ export class GridInteractionEngine implements BaseEngine {
                 performanceScore: performanceScore,
                 benchmarks: benchmarks,
                 heatmapData: heatmapData,
+                // Same cell order as heatmapData: the number shown in each cell.
+                gridValues: [...this.grid],
                 clickHistory: this.clickHistory,
                 slowestCells: this.getSlowestCells(3),
                 fastestCells: this.getFastestCells(3)

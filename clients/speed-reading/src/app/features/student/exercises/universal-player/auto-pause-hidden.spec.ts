@@ -97,8 +97,20 @@ describe('auto-pause when the page is hidden', () => {
     expect(pending.sessionService.pauseSession).not.toHaveBeenCalled();
   });
 
-  it('pauses engines without a server pause only locally', async () => {
+  it('reports a Schulte pause and resume to the server, whose clock enforces the time limit', async () => {
     const value = player('grid_interaction');
+    value.onVisibilityChange();
+    await settle();
+    expect(value.engine.pause).toHaveBeenCalledTimes(1);
+    expect(value.sessionService.pauseSession).toHaveBeenCalledOnceWith('session');
+    await value.togglePause();
+    expect(value.sessionService.resumeSession).toHaveBeenCalledOnceWith('session');
+    expect(value.engineState.isPaused).toBeFalse();
+  });
+
+  it('pauses a preview only locally', async () => {
+    const value = player('grid_interaction');
+    value.sessionId = 'preview-mode';
     value.onVisibilityChange();
     await settle();
     expect(value.engine.pause).toHaveBeenCalledTimes(1);

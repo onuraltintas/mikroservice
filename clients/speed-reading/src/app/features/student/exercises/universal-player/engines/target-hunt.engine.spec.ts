@@ -80,6 +80,17 @@ describe('TargetHuntEngine', () => {
     expect(engine.state.isRunning).toBeFalse(); expect(error).toContain('Hedef');
   });
 
+  it('gives no points for tapping every item in preview', () => {
+    let result: any; const engine = new TargetHuntEngine();
+    engine.initialize({ engineConfig: { ...serverConfig.engineConfig, rows: 7, columns: 10, targetCount: 17 } },
+      callbacks({ onComplete: (value: any) => result = value }));
+    engine.start();
+    const layout = engine.getItems();
+    layout.forEach((item, index) => { if (item !== 'b') engine.handleInput({ type: 'tap', index }); });
+    layout.forEach((item, index) => { if (item === 'b') engine.handleInput({ type: 'tap', index }); });
+    expect(result.details.found).toBe(17); expect(result.score).toBe(0); engine.destroy();
+  });
+
   it('builds its own layout in preview without a server session', () => {
     let result: any; const engine = new TargetHuntEngine();
     engine.initialize({ engineConfig: serverConfig.engineConfig }, callbacks({ onComplete: (value: any) => result = value }));
