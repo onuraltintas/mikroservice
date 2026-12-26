@@ -15,7 +15,7 @@ public static class ExerciseConfigurationRules
         "visual_expansion", "scan_find", "reading_comprehension", "exam_simulation",
         "free_reading", "regression_reduction", "subvocalization_reduction", "visualization",
         "attention_training", "focus", "vocabulary_builder", "error_analysis",
-        "adaptive_fluency", "scanning", "skimming", "target_hunt"
+        "adaptive_fluency", "scanning", "skimming", "target_hunt", "word_pairs"
     };
 
     private static readonly IReadOnlyDictionary<string, string> LegacyAliases =
@@ -47,7 +47,8 @@ public static class ExerciseConfigurationRules
             ["vocabularybuilder"] = "vocabulary_builder",
             ["erroranalysis"] = "error_analysis",
             ["adaptivefluency"] = "adaptive_fluency",
-            ["targethunt"] = "target_hunt"
+            ["targethunt"] = "target_hunt",
+            ["wordpairs"] = "word_pairs"
         };
 
     public static IReadOnlyList<string> GetSupportedEngineTypes() =>
@@ -162,6 +163,8 @@ public static class ExerciseConfigurationRules
             }
             if (configured == SpeedReading.Domain.Sessions.TargetHuntRules.EngineType)
                 SpeedReading.Domain.Sessions.TargetHuntRules.Read(nested ?? root);
+            if (configured == SpeedReading.Domain.Sessions.WordPairsRules.EngineType)
+                SpeedReading.Domain.Sessions.WordPairsRules.Read(nested ?? root);
             if (configured is "focus" or "attention_training")
             {
                 ValidateFocusConfiguration(root);

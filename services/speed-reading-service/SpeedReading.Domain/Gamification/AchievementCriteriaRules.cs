@@ -13,7 +13,7 @@ public static class AchievementCriteriaRules
     {
         "Comprehension", "FreeReading", "Tachistoscope", "SchulteTable", "TargetHunt", "VisualExpansion", "Fixation",
         "Scanning", "Skimming", "RSVP", "TextFading", "RegressionReduction", "SubvocalizationReduction", "Visualization",
-        "ErrorAnalysis", "Vocabulary", "ExamSimulation"
+        "ErrorAnalysis", "Vocabulary", "ExamSimulation", "WordPairs"
     };
 
     public static void Validate(string criteriaType, string criteriaValue, bool isRepeatable)
