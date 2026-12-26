@@ -345,14 +345,28 @@ export class WordPairsEngine implements BaseEngine {
         const number = (name: string) => Number.isInteger(config[name]) ? config[name] as number : 0;
         const rounds = number('rounds'), perRound = number('cardsPerRound'), different = number('differentPerRound');
         const equal = perRound - different;
-        if (rounds < 1 || different < 1 || equal < 1 || pairs.length < rounds * different + Math.ceil(rounds * equal / 2)) return [];
+        if (rounds < 1 || different < 1 || equal < different || pairs.length < rounds * different + Math.ceil(rounds * equal / 2)) return [];
         const shuffled = WordPairsEngine.shuffle(pairs);
         const spareWords = WordPairsEngine.shuffle(shuffled.slice(rounds * different).flat());
-        return Array.from({ length: rounds }, (_, round) => WordPairsEngine.shuffle([
-            ...shuffled.slice(round * different, (round + 1) * different)
-                .map(pair => Math.random() < 0.5 ? { first: pair[0], second: pair[1] } : { first: pair[1], second: pair[0] }),
-            ...spareWords.slice(round * equal, (round + 1) * equal).map(word => ({ first: word, second: word }))
-        ])).flat();
+        return Array.from({ length: rounds }, (_, round) => {
+            const differentCards = shuffled.slice(round * different, (round + 1) * different)
+                .map(pair => Math.random() < 0.5 ? { first: pair[0], second: pair[1] } : { first: pair[1], second: pair[0] });
+            const equalCards = spareWords.slice(round * equal, (round + 1) * equal).map(word => ({ first: word, second: word }));
+            const positions = WordPairsEngine.spreadPositions(perRound, different);
+            return Array.from({ length: perRound }, (_, index) => (positions.has(index) ? differentCards : equalCards).shift()!);
+        }).flat();
+    }
+
+    /** Same rule as the server's SpreadPositions: never one right after another, at most one pair below each other. */
+    private static spreadPositions(cards: number, different: number): Set<number> {
+        let best = new Set<number>(), fewest = Infinity;
+        for (let attempt = 0; attempt < 40 && fewest > 1; attempt++) {
+            const row = WordPairsEngine.shuffle(Array.from({ length: cards - different + 1 }, (_, index) => index));
+            const positions = new Set(row.slice(0, different).sort((left, right) => left - right).map((place, index) => place + index));
+            const stacked = [...positions].reduce((sum, place) => sum + Number(positions.has(place + 2)) + Number(positions.has(place + 4)), 0);
+            if (stacked < fewest) { fewest = stacked; best = positions; }
+        }
+        return best;
     }
 
     private static shuffle<T>(values: T[]): T[] {
