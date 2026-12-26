@@ -19,6 +19,7 @@ test('Schulte results keep metrics and heatmap in one compact section', () => {
     assert.ok(section.includes(value), `${value} must be inside the same summary`);
   }
   assert.equal((html.match(/class="heatmap-grid-new"/g) ?? []).length, 1);
+  assert.match(section, /gridValues\?\.\[i\]/, 'each time must be labelled with the number of its cell');
 });
 
 test('Schulte compact section is responsive and other results retain their layout', () => {

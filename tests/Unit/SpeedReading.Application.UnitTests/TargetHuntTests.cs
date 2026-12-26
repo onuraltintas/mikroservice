@@ -59,11 +59,14 @@ public sealed class TargetHuntTests
     }
 
     [Fact]
-    public void Score_is_found_targets_minus_five_per_wrong_tap_capped_at_thirty()
+    public void Score_is_found_targets_minus_five_per_wrong_tap()
     {
         Assert.Equal(100m, TargetHuntRules.Score(hits: 12, falseTaps: 0, targets: 12));
         Assert.Equal(45m, TargetHuntRules.Score(hits: 6, falseTaps: 1, targets: 12));
-        Assert.Equal(70m, TargetHuntRules.Score(hits: 12, falseTaps: 9, targets: 12));
+        Assert.Equal(70m, TargetHuntRules.Score(hits: 12, falseTaps: 6, targets: 12));
+        Assert.Equal(55m, TargetHuntRules.Score(hits: 12, falseTaps: 9, targets: 12));
+        // Tapping all 70 items must not reach the passing score.
+        Assert.Equal(0m, TargetHuntRules.Score(hits: 17, falseTaps: 53, targets: 17));
         Assert.Equal(0m, TargetHuntRules.Score(hits: 1, falseTaps: 9, targets: 12));
         Assert.Equal(25m, TargetHuntRules.Accuracy(hits: 1, falseTaps: 1, targets: 3));
     }

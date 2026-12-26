@@ -12,8 +12,8 @@ public sealed record TargetHuntSettings(
 
 /// <summary>
 /// "Hedef Avı" (decision 29.10.2026, replaces N-back in programs): rows of letters or short words in which the student
-/// taps every occurrence of one target among look-alike distractors before time runs out. Scoring matches error
-/// analysis: found-target percentage minus five points per wrong tap, at most thirty.
+/// taps every occurrence of one target among look-alike distractors before time runs out. Score: found-target
+/// percentage minus five points per wrong tap, without a cap, so tapping every item cannot reach the passing score.
 /// </summary>
 public static class TargetHuntRules
 {
@@ -63,7 +63,7 @@ public static class TargetHuntRules
         ? Math.Round(100m * hits / (targets + falseTaps), 2) : 0;
 
     public static decimal Score(int hits, int falseTaps, int targets) => targets > 0
-        ? Math.Max(0, Math.Round(100m * hits / targets - Math.Min(falseTaps * 5, 30), 2)) : 0;
+        ? Math.Max(0, Math.Round(100m * hits / targets - falseTaps * 5, 2)) : 0;
 
     private static string Token(JsonElement config, string name, string label)
     {
