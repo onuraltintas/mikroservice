@@ -13,7 +13,7 @@
     padding: 16px 24px;
     margin-bottom: 16px;
     background: var(--ui-brand);
-    color: white;
+    color: var(--ui-brand-contrast);
     border-radius: 12px;
     box-shadow: 0 4px 12px color-mix(in srgb, var(--ui-text) 30%, transparent);
 
@@ -34,7 +34,7 @@
     gap: 20px;
     margin-bottom: 32px;
     padding: 24px;
-    background: white;
+    background: var(--ui-surface);
     border-radius: 16px;
     box-shadow: 0 4px 6px color-mix(in srgb, var(--ui-text) 10%, transparent);
 }
@@ -210,7 +210,7 @@
     font-size: 48px;
     width: 48px;
     height: 48px;
-    color: white;
+    color: var(--ui-brand-contrast);
     filter: drop-shadow(0 2px 4px color-mix(in srgb, var(--ui-text) 20%, transparent));
     z-index: 1;
 }
@@ -331,7 +331,7 @@ mat-card-actions {
 .empty-state {
     text-align: center;
     padding: 80px 20px;
-    background: white;
+    background: var(--ui-surface);
     border-radius: 16px;
     box-shadow: 0 4px 6px color-mix(in srgb, var(--ui-text) 10%, transparent);
 }
