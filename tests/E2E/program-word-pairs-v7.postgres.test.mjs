@@ -110,12 +110,17 @@ test('keeps a started day 6 and changes only the warm-up of days 13, 18 and 25',
   const read = () => JSON.parse(sql('SELECT "ScheduleJson" FROM speed_reading.student_program_progress;').stdout);
   const types = new Map(sql(`SELECT e.id||'|'||t.name||'|'||e.difficulty_level FROM speed_reading.exercises e JOIN speed_reading.exercise_types t ON t.id=e.exercise_type_id;`)
     .stdout.trim().split(/\r?\n/).map(row => row.split('|')).map(([id, ...rest]) => [id, rest.join('/')]));
+  const ages = new Map(sql('SELECT id||$$|$$||target_age_group_id FROM speed_reading.exercises;').stdout.trim().split(/\r?\n/).map(row => row.split('|')));
+  // Day 18 was adapted one level up.
+  const [up] = [...types].find(([id, name]) => name === 'TargetHunt/4' && ages.get(id) === plan.ageId);
+  const index = read().findIndex(slot => dayOf(slot) === 18 && slot.Order === 1);
+  sql(`UPDATE speed_reading.student_program_progress SET "ScheduleJson"=jsonb_set("ScheduleJson",'{${index},ExerciseId}','"${up}"');`);
   const before = read();
   const prepared = prepare();
   assert.equal(prepared.status, 0, prepared.stderr);
   release('apply.sql');
   const changed = read().filter((slot, index) => slot.ExerciseId !== before[index].ExerciseId);
-  assert.deepEqual(changed.map(slot => [dayOf(slot), slot.Order, types.get(slot.ExerciseId)]), [[13, 1, 'WordPairs/3'], [18, 1, 'WordPairs/3'], [25, 1, 'WordPairs/3']]);
+  assert.deepEqual(changed.map(slot => [dayOf(slot), slot.Order, types.get(slot.ExerciseId)]), [[13, 1, 'WordPairs/3'], [18, 1, 'WordPairs/4'], [25, 1, 'WordPairs/3']]);
 });
 
 test('stops when training activity changed after the snapshot', { skip }, () => {
@@ -125,6 +130,13 @@ test('stops when training activity changed after the snapshot', { skip }, () => 
   const failed = release('apply.sql', false);
   assert.notEqual(failed.status, 0); assert.match(failed.stderr, /fresh snapshot/);
   assert.equal(inventory(), current);
+});
+
+test('stops when only a new session exists', { skip }, () => {
+  assert.equal(prepare().status, 0);
+  sql(`INSERT INTO speed_reading.exercise_sessions VALUES('${uuid('66666666', 2)}','${studentId}',NULL,'2026-12-21T00:00:00Z');`);
+  const failed = release('apply.sql', false);
+  assert.notEqual(failed.status, 0); assert.match(failed.stderr, /fresh snapshot/);
 });
 
 test('rollback refuses after new activity', { skip }, () => {

@@ -92,6 +92,8 @@ SELECT table_name||'|'||records||'|'||fingerprint FROM protected_inventory ORDER
 COMMIT;
 `;
 fs.mkdirSync(destination, { recursive: true });
+fs.rmSync(path.join(destination, 'rehearsed.sha256'), { force: true });
+fs.writeFileSync(path.join(destination, 'snapshot.json'), JSON.stringify(snapshot));
 fs.writeFileSync(path.join(destination, 'apply.sql'), header + updates);
 fs.writeFileSync(path.join(destination, 'rollback.sql'), header + rollback);
 fs.writeFileSync(path.join(destination, 'inventory-protected.sql'), inventory);

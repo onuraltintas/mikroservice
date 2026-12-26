@@ -28,7 +28,7 @@ Haftada bir gün Hedef Avı yerine Kelime Çiftleri gelir:
 - Görev sayısı değişmez: Çocuk 168, diğerleri 182.
 - Seviye: şablonda programın seviyesi. Açık programda o günkü Hedef Avı'nın seviyesi korunur.
 - Program açıklamaları değişmez; "ısınma (göz ya da dikkat)" hâlâ doğru.
-- **Açık programlar:** bitmiş, başlanmış ve geçmiş günlere dokunulmaz. Kalan bu dört günde yalnız ilk egzersiz değişir;
+- **Açık programlar:** bitmiş, başlanmış ve geçmiş günlere dokunulmaz (daha önce çalışmış öğrencinin bulunduğu gün de korunur). Kalan bu dört günde yalnız ilk egzersiz değişir;
   günün diğer egzersizleri aynı kalır.
 
 ## Yaklaşımlar
