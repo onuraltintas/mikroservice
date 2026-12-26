@@ -2,21 +2,21 @@
   "young": {
     "1": [
       ["kasa", "masa"], ["kol", "yol"], ["kaş", "taş"], ["göz", "söz"], ["ders", "ters"], ["para", "kara"],
-      ["kale", "lale"], ["sarı", "darı"], ["boru", "soru"], ["koyun", "boyun"], ["kedi", "yedi"], ["fare", "kare"],
-      ["tava", "hava"], ["bilek", "dilek"], ["yurt", "kurt"], ["kemer", "semer"], ["tuz", "buz"], ["yağ", "dağ"],
+      ["kale", "lale"], ["sarı", "yarı"], ["boru", "soru"], ["koyun", "boyun"], ["kedi", "yedi"], ["fare", "kare"],
+      ["tava", "hava"], ["bilek", "dilek"], ["yurt", "kurt"], ["bal", "dal"], ["tuz", "buz"], ["yağ", "dağ"],
       ["gece", "hece"], ["yün", "gün"], ["yaş", "baş"], ["tane", "nane"], ["kabak", "tabak"], ["çatı", "katı"]
     ],
     "2": [
       ["yarın", "yarım"], ["kadın", "kalın"], ["masal", "masaj"], ["kapı", "kazı"], ["okul", "okur"], ["kazan", "kazak"],
-      ["çorap", "çorak"], ["tabak", "tarak"], ["kapak", "kayak"], ["yazı", "yapı"], ["kutu", "kuru"], ["gemi", "geri"],
-      ["tavuk", "tavus"], ["deve", "dere"], ["kurt", "kurs"], ["limon", "liman"], ["kayık", "kazık"], ["çilek", "çiçek"],
+      ["bilet", "bilek"], ["tabak", "tarak"], ["kapak", "kayak"], ["yazı", "yapı"], ["kutu", "kuru"], ["gemi", "geri"],
+      ["bebek", "benek"], ["deve", "dere"], ["kurt", "kurs"], ["limon", "liman"], ["kayık", "kazık"], ["çilek", "çiçek"],
       ["soba", "soda"], ["boya", "boza"], ["duvar", "duyar"], ["yemek", "yelek"], ["uçak", "uzak"], ["ördek", "örnek"]
     ],
     "3": [
-      ["acı", "açı"], ["kıl", "kil"], ["sık", "şık"], ["dış", "diş"], ["cam", "çam"], ["kor", "kör"],
+      ["acı", "açı"], ["kıl", "kil"], ["sık", "şık"], ["dış", "diş"], ["cam", "çam"], ["işim", "isim"],
       ["kul", "kül"], ["koy", "köy"], ["bol", "böl"], ["son", "sön"], ["sal", "şal"], ["sus", "süs"],
       ["tur", "tür"], ["bas", "baş"], ["tas", "taş"], ["saç", "sac"], ["yas", "yaş"], ["kır", "kir"],
-      ["ekşi", "eksi"], ["masa", "maşa"], ["asık", "aşık"], ["geçe", "gece"], ["çok", "çök"], ["şeker", "seker"]
+      ["ekşi", "eksi"], ["masa", "maşa"], ["asık", "aşık"], ["geçe", "gece"], ["çok", "çök"], ["kısa", "kışa"]
     ],
     "4": [
       ["resim", "resmi"], ["şehir", "şehri"], ["fikir", "fikri"], ["burun", "burnu"], ["boyun", "boynu"], ["ağız", "ağzı"],
@@ -27,7 +27,7 @@
     "5": [
       ["çalışma", "çatışma"], ["anlatım", "anlatıp"], ["yazılar", "yazılır"], ["kapılar", "yapılar"], ["kasalar", "masalar"], ["kolları", "yolları"],
       ["taşları", "kaşları"], ["gözleri", "sözleri"], ["kediler", "yediler"], ["fareler", "kareler"], ["çiçekler", "çilekler"], ["limonlar", "limanlar"],
-      ["tabaklar", "taraklar"], ["kazaklar", "kazanlar"], ["örnekler", "ördekler"], ["yemekler", "yelekler"], ["sarılmak", "sarınmak"], ["kayıklar", "kazıklar"],
+      ["tabaklar", "taraklar"], ["kazaklar", "kazanlar"], ["örnekler", "ördekler"], ["yemekler", "yelekler"], ["kaçırmak", "kaçınmak"], ["kayıklar", "kazıklar"],
       ["geceler", "heceler"], ["beklemek", "beslemek"], ["saklamak", "sallamak"], ["toplamak", "hoplamak"], ["yarışmak", "barışmak"], ["başladı", "taşladı"]
     ]
   },
@@ -47,8 +47,8 @@
     "3": [
       ["başın", "basın"], ["başım", "basım"], ["sacı", "saçı"], ["alım", "alim"], ["katı", "kati"], ["acılı", "açılı"],
       ["acılar", "açılar"], ["aşkı", "askı"], ["kasım", "kaşım"], ["başar", "basar"], ["yaşa", "yasa"], ["yaşama", "yasama"],
-      ["kışa", "kısa"], ["geçen", "gecen"], ["suçu", "sucu"], ["açar", "acar"], ["kısım", "kışım"], ["kesif", "keşif"],
-      ["şaka", "saka"], ["aşma", "asma"], ["koca", "koça"], ["halı", "hali"], ["malı", "mali"], ["acısı", "açısı"]
+      ["kışa", "kısa"], ["kur", "kür"], ["suçu", "sucu"], ["isli", "işli"], ["taşı", "tası"], ["yaşlı", "yaslı"],
+      ["kası", "kaşı"], ["aşma", "asma"], ["koca", "koça"], ["halı", "hali"], ["malı", "mali"], ["acısı", "açısı"]
     ],
     "4": [
       ["cisim", "cismi"], ["zihin", "zihni"], ["nesil", "nesli"], ["asıl", "aslı"], ["hüküm", "hükmü"], ["seyir", "seyri"],
