@@ -32,7 +32,8 @@ Farklı olan çiftlere dokun     Tur 1/3    Bulunan 2/4    38 sn
 ```
 
 1. **Hazırlık ekranı:** kural ve biri aynı, biri farklı iki örnek kart.
-2. **Tur:** 12 kart, 4'ü farklı. Toplam 3 tur. Telefonda 2, geniş ekranda 4 sütun.
+2. **Tur:** 12 kart, 4'ü farklı. Toplam 3 tur. Telefonda 2, geniş ekranda 4 sütun. Farklı çiftler dağınık yerleşir: hiçbir zaman
+   peş peşe gelmez, en çok bir kez alt alta gelir (kullanıcı geri bildirimi, 26.12.2026).
 3. **Dokunma:** kart hemen doğru veya yanlış olur; renge ek olarak simge de gösterilir. Kart ikinci kez seçilemez.
    Ekran sunucu yanıtını beklemez.
 4. **Tur sonu:** 4 farklı çift bulununca veya "Turu bitir" ile. Farklı çiftler listelenir, ayrılan harfler vurgulanır,

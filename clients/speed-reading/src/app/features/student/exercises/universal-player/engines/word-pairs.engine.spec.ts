@@ -193,6 +193,18 @@ describe('WordPairsEngine', () => {
     expect(result.score).toBe(65); expect(result.errors).toBe(7);
   });
 
+  it('spreads the different cards in the preview', () => {
+    for (let game = 0; game < 50; game++) {
+      const engine = new WordPairsEngine();
+      engine.initialize({ engineConfig }, callbacks());
+      const at = engine.getRoundCards().map((card, index) => card.first !== card.second ? index : -1).filter(index => index >= 0);
+      expect(at.length).toBe(4);
+      expect(at.some(index => at.includes(index + 1))).withContext(at.join()).toBeFalse();
+      expect(at.filter(index => at.includes(index + 2)).length + at.filter(index => at.includes(index + 4)).length)
+        .withContext(at.join()).toBeLessThanOrEqual(1);
+    }
+  });
+
   it('refuses to start without cards', () => {
     const errors: string[] = []; const engine = new WordPairsEngine();
     engine.initialize({ serverAuthoritative: true, engineConfig }, callbacks({ onError: (message: string) => errors.push(message) }));

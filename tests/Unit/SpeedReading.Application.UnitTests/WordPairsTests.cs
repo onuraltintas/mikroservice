@@ -43,6 +43,44 @@ public sealed class WordPairsTests
         }
     }
 
+    /// <summary>Feedback 26.12.2026: plain shuffling put different cards next to each other in 75% of the rounds.</summary>
+    [Fact]
+    public void Layout_spreads_the_different_cards_without_a_fixed_pattern()
+    {
+        var settings = WordPairsRules.Read(Config());
+        var seen = new HashSet<string>();
+        var used = new HashSet<int>();
+        for (var seed = 0; seed < 300; seed++)
+        foreach (var round in WordPairsRules.CreateLayout(settings, new Random(seed)).Chunk(12))
+        {
+            var at = Enumerable.Range(0, 12).Where(index => IsDifferent(round[index])).ToArray();
+            Assert.Equal(4, at.Length);
+            Assert.DoesNotContain(at, index => at.Contains(index + 1));
+            // Below each other in the two-column (phone) or four-column grid: at most one such pair.
+            Assert.True(at.Count(index => at.Contains(index + 2)) + at.Count(index => at.Contains(index + 4)) <= 1, string.Join(",", at));
+            seen.Add(string.Join(",", at));
+            used.UnionWith(at);
+        }
+        Assert.True(seen.Count >= 40, $"{seen.Count} arrangements");
+        Assert.Equal(12, used.Count);
+    }
+
+    [Theory]
+    [InlineData(6, 3)]
+    [InlineData(12, 6)]
+    [InlineData(16, 8)]
+    [InlineData(12, 1)]
+    public void Layout_keeps_different_cards_apart_for_every_allowed_count(int cards, int different)
+    {
+        var settings = WordPairsRules.Read(Config(Pairs(24), rounds: 1, cards: cards, different: different));
+        for (var seed = 0; seed < 50; seed++)
+        {
+            var layout = WordPairsRules.CreateLayout(settings, new Random(seed));
+            Assert.Equal(different, layout.Count(IsDifferent));
+            for (var index = 1; index < cards; index++) Assert.False(IsDifferent(layout[index - 1]) && IsDifferent(layout[index]));
+        }
+    }
+
     [Fact]
     public void Read_rejects_inconsistent_settings_with_a_message()
     {

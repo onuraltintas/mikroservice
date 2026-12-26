@@ -72,12 +72,36 @@ public static class WordPairsRules
         var equalPerRound = settings.CardsPerRound - settings.DifferentPerRound;
         return Enumerable.Range(0, settings.Rounds).SelectMany(round =>
         {
-            var cards = different.Skip(round * settings.DifferentPerRound).Take(settings.DifferentPerRound)
-                .Concat(spareWords.Skip(round * equalPerRound).Take(equalPerRound).Select(word => new WordPairCard(word, word)))
-                .ToArray();
-            random.Shuffle(cards);
-            return cards;
+            var differentCards = new Queue<WordPairCard>(different.Skip(round * settings.DifferentPerRound).Take(settings.DifferentPerRound));
+            var equalWords = new Queue<string>(spareWords.Skip(round * equalPerRound).Take(equalPerRound));
+            var positions = SpreadPositions(settings.CardsPerRound, settings.DifferentPerRound, random);
+            return Enumerable.Range(0, settings.CardsPerRound).Select(index => positions.Contains(index)
+                ? differentCards.Dequeue()
+                : new WordPairCard(equalWords.Peek(), equalWords.Dequeue())).ToArray();
         }).ToArray();
+    }
+
+    /// <summary>
+    /// Random places for the different cards: never one right after another and, where the settings allow it, at most one
+    /// pair below each other in the two-column (phone) or four-column grid. Some closeness stays, so the places cannot be
+    /// predicted.
+    /// </summary>
+    private static HashSet<int> SpreadPositions(int cards, int different, Random random)
+    {
+        HashSet<int> best = [];
+        var fewest = int.MaxValue;
+        for (var attempt = 0; attempt < 40 && fewest > 1; attempt++)
+        {
+            // Choosing from a shorter row and widening it by one place per card leaves a gap between any two of them.
+            var row = Enumerable.Range(0, cards - different + 1).ToArray();
+            random.Shuffle(row);
+            var positions = row.Take(different).Order().Select((place, index) => place + index).ToHashSet();
+            var stacked = positions.Count(place => positions.Contains(place + 2)) + positions.Count(place => positions.Contains(place + 4));
+            if (stacked >= fewest) continue;
+            fewest = stacked;
+            best = positions;
+        }
+        return best;
     }
 
     public static decimal Accuracy(int hits, int falseTaps, int targets) => targets > 0
