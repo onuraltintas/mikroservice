@@ -72,6 +72,7 @@ export class ExercisesListComponent extends BaseComponent implements OnInit {
     'TextFading': 'Odaklanma',
     'Focus': 'Odaklanma',
     'TargetHunt': 'Odaklanma',
+    'WordPairs': 'Odaklanma',
     'Comprehension': 'Kavrama',
     'Chunking': 'Kavrama',
     'Vocabulary': 'Kavrama',

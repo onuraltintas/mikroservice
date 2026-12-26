@@ -50,6 +50,7 @@ const reportLabels: Readonly<Record<string, string>> = {
   'exam simulation': 'Sınav simülasyonu',
   'adaptive fluency': 'Uyarlanabilir akıcılık',
   'target hunt': 'Hedef avı',
+  'word pairs': 'Kelime çiftleri',
   'eye tracking exercise': 'Göz takibi',
   reading: 'Okuma',
   exercise: 'Egzersiz',

@@ -48,6 +48,8 @@ import { MotionPathEngine } from './engines/motion-path.engine';
 import { ScanFindEngine } from './engines/scan-find.engine';
 import { ErrorAnalysisEngine } from './engines/error-analysis.engine';
 import { TargetHuntEngine } from './engines/target-hunt.engine';
+import { WordPairsEngine } from './engines/word-pairs.engine';
+import { WordPairsBoardComponent, WordPairsListComponent } from './word-pairs-board.component';
 import { distributeExpansionAnswer } from './expansion-answer-input';
 import { RegressionReductionEngine } from './engines/regression-reduction.engine';
 import { SubvocalizationReductionEngine } from './engines/subvocalization-reduction.engine';
@@ -98,6 +100,8 @@ interface ParsedConfig {
     CommonModule,
     FormsModule,
     RouterModule,
+    WordPairsBoardComponent,
+    WordPairsListComponent,
   ],
   templateUrl: './exercise-player.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -197,6 +201,20 @@ export class ExercisePlayerComponent implements OnInit, OnDestroy, AfterViewChec
 
   retryTargetHuntAction(): void {
     this.asTargetHunt?.retryServerAction();
+  }
+
+  // --- Word Pairs (Kelime Çiftleri) Helpers ---
+
+  get asWordPairs(): WordPairsEngine | null {
+    return this.engine?.engineType === 'word_pairs' ? this.engine as WordPairsEngine : null;
+  }
+
+  onWordPairsChanged(): void {
+    this.cdr.detectChanges();
+  }
+
+  retryWordPairsAction(): void {
+    this.asWordPairs?.retryServerAction();
   }
 
   // --- Mental Registration (Focus) Helpers ---
@@ -1470,7 +1488,8 @@ export class ExercisePlayerComponent implements OnInit, OnDestroy, AfterViewChec
           this.waitForPendingActions(() => this.finishReadingTracking(finalizeCompletion, result.details?.timedOut === true));
         },
         onError: (error) => {
-          if ((this.engine?.engineType === 'error_analysis' || this.engine?.engineType === 'target_hunt') && this.engine.state.isRunning) {
+          if ((this.engine?.engineType === 'error_analysis' || this.engine?.engineType === 'target_hunt'
+            || this.engine?.engineType === 'word_pairs') && this.engine.state.isRunning) {
             this.toaster.error(error); this.cdr.detectChanges(); return;
           }
           this.error = error;
@@ -1524,6 +1543,12 @@ export class ExercisePlayerComponent implements OnInit, OnDestroy, AfterViewChec
             const huntEngine = this.engine as TargetHuntEngine;
             void this.enqueueAction(action as ActionData, response => huntEngine.reconcileServerResponse(action, response), false)
               .catch(() => huntEngine.reconcileServerResponse(action, { isValid: false }));
+            return;
+          }
+          if (this.engine?.engineType === 'word_pairs') {
+            const pairsEngine = this.engine as WordPairsEngine;
+            void this.enqueueAction(action as ActionData, response => pairsEngine.reconcileServerResponse(action, response), false)
+              .catch(() => pairsEngine.reconcileServerResponse(action, { isValid: false }));
             return;
           }
           // Backend motoruna aksiyonu bildir
@@ -2075,6 +2100,7 @@ export class ExercisePlayerComponent implements OnInit, OnDestroy, AfterViewChec
     if (this.hasEngineFinished()) return;
     if (this.engine?.engineType === 'error_analysis' && (this.engine as ErrorAnalysisEngine).isAwaitingServer()) return;
     if (this.engine?.engineType === 'target_hunt' && (this.engine as TargetHuntEngine).isAwaitingServer()) return;
+    if (this.engine?.engineType === 'word_pairs' && !this.engineState.isPaused && !(this.engine as WordPairsEngine).canPause()) return;
     if (this.usesServerPause()) {
       this.isPauseTransitionPending = true;
       const resuming = this.engineState.isPaused;
@@ -2115,6 +2141,7 @@ export class ExercisePlayerComponent implements OnInit, OnDestroy, AfterViewChec
   private usesServerPause(): boolean {
     return (this.isTachistoscopeMode() || this.shouldTrackReading() || this.isFixationMode() || this.isSaccadeMode()
       || this.engine?.engineType === 'error_analysis' || this.engine?.engineType === 'target_hunt'
+      || this.engine?.engineType === 'word_pairs'
       || this.engine?.engineType === 'scan_find' || this.engine?.engineType === 'visual_expansion')
       && !!this.sessionId && this.sessionId !== 'preview-mode';
   }
@@ -2187,6 +2214,8 @@ export class ExercisePlayerComponent implements OnInit, OnDestroy, AfterViewChec
         return ['scene', 'questions'].includes(this.getVisualizationPhase());
       case 'target_hunt':
         return !(engine as TargetHuntEngine).isAwaitingServer();
+      case 'word_pairs':
+        return (engine as WordPairsEngine).canPause();
       case 'error_analysis':
         return this.getErrorAnalysisPhase() === 'active' && !(engine as ErrorAnalysisEngine).isAwaitingServer();
       case 'word_highlight':
@@ -3291,6 +3320,7 @@ export class ExercisePlayerComponent implements OnInit, OnDestroy, AfterViewChec
   getEngineTone(): 'mint' | 'sand' | 'peach' | 'sea' {
     switch (this.engine?.engineType) {
       case 'grid_interaction': case 'motion_path': case 'visual_expansion': case 'target_hunt': case 'focus': case 'attention_training':
+      case 'word_pairs':
         return 'mint';
       case 'scan_find': case 'scanning': case 'skimming': case 'error_analysis': return 'peach';
       case 'text_stream': case 'word_highlight': case 'word_group': case 'text_fade': return 'sand';
@@ -4108,6 +4138,12 @@ export class ExercisePlayerComponent implements OnInit, OnDestroy, AfterViewChec
               found: sessionResult.detailedResults.targetHuntHits.length,
               missed: Math.max(0, sessionResult.detailedResults.totalSteps - sessionResult.detailedResults.targetHuntHits.length),
               falseTaps: sessionResult.detailedResults.targetHuntFalseTaps?.length ?? 0
+            } : {}),
+            ...(this.engine?.engineType === 'word_pairs' && Array.isArray(sessionResult.detailedResults?.wordPairsHits) ? {
+              totalTargets: sessionResult.detailedResults.totalSteps,
+              found: sessionResult.detailedResults.wordPairsHits.length,
+              missed: Math.max(0, sessionResult.detailedResults.totalSteps - sessionResult.detailedResults.wordPairsHits.length),
+              falseTaps: sessionResult.detailedResults.wordPairsFalseTaps?.length ?? 0
             } : {}),
             ...(tachistoscope ? {
               trials,

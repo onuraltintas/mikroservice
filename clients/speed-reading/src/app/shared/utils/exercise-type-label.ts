@@ -21,6 +21,7 @@ const EXERCISE_TYPE_LABELS: Record<string, string> = {
   examsimulation: 'Sınav Provası',
   attention: 'Dikkat',
   targethunt: 'Hedef Avı',
+  wordpairs: 'Kelime Çiftleri',
   freereading: 'Serbest Okuma',
   saccade: 'Göz Sıçraması',
   textfading: 'Silinen Metin',

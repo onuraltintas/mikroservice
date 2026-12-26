@@ -264,6 +264,7 @@ export class DailyExercisesComponent extends BaseComponent implements OnInit {
     'TextFading': 'linear-gradient(135deg, #f57c00 0%, #ffb74d 100%)',
     'Focus': 'linear-gradient(135deg, #f57c00 0%, #ffb74d 100%)',
     'TargetHunt': 'linear-gradient(135deg, #f57c00 0%, #ffb74d 100%)',
+    'WordPairs': 'linear-gradient(135deg, #f57c00 0%, #ffb74d 100%)',
     'SubvocalizationReduction': 'linear-gradient(135deg, #ef6c00 0%, #ff9800 100%)',
     'RegressionReduction': 'linear-gradient(135deg, #ef6c00 0%, #ff9800 100%)',
 
@@ -298,7 +299,7 @@ export class DailyExercisesComponent extends BaseComponent implements OnInit {
    *  scanning peach, reading and meaning sea) instead of an arbitrary colour. */
   getExerciseTone(typeName: string): 'mint' | 'sand' | 'peach' | 'sea' {
     const name = (typeName || '').toLowerCase();
-    if (/saccade|eyetracking|fixation|peripheral|visualexpansion|schulte|targethunt|focus|attention/.test(name)) return 'mint';
+    if (/saccade|eyetracking|fixation|peripheral|visualexpansion|schulte|targethunt|wordpairs|focus|attention/.test(name)) return 'mint';
     if (/scanning|skimming|scan/.test(name)) return 'peach';
     if (/speedreading|tachistoscope|rapidserial|rsvp|wordgroup|chunking|textfading|scrolling|vertical/.test(name)) return 'sand';
     return 'sea';
@@ -331,6 +332,7 @@ export class DailyExercisesComponent extends BaseComponent implements OnInit {
       'SubvocalizationReduction': 'volume_off',
       'Fixation': 'center_focus_strong',
       'TargetHunt': 'ads_click',
+      'WordPairs': 'compare_arrows',
       'Chunking': 'view_module',
       'VocabularyBuilder': 'school',
       'Vocabulary': 'school',
