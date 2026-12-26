@@ -2115,7 +2115,8 @@ export class ExercisePlayerComponent implements OnInit, OnDestroy, AfterViewChec
   private usesServerPause(): boolean {
     return (this.isTachistoscopeMode() || this.shouldTrackReading() || this.isFixationMode() || this.isSaccadeMode()
       || this.engine?.engineType === 'error_analysis' || this.engine?.engineType === 'target_hunt'
-      || this.engine?.engineType === 'scan_find' || this.engine?.engineType === 'visual_expansion')
+      || this.engine?.engineType === 'scan_find' || this.engine?.engineType === 'visual_expansion'
+      || this.engine?.engineType === 'grid_interaction')
       && !!this.sessionId && this.sessionId !== 'preview-mode';
   }
 

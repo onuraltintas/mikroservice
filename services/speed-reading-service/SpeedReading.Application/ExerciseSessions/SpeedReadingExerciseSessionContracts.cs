@@ -204,7 +204,7 @@ public static class SpeedReadingExerciseSessionRules
     public static decimal CalculateResultAccuracy(int correctCount, int incorrectCount, decimal? transferComprehension) =>
         transferComprehension ?? CalculateAccuracy(correctCount, incorrectCount);
 
-    /// <summary>H21: scanning loses 10 points per wrong tap, at most 30, like Hedef Avı and error analysis.</summary>
+    /// <summary>H21: scanning loses 10 points per wrong tap, at most 30, like error analysis.</summary>
     public static decimal CalculateScanningScore(decimal accuracy, int incorrectCount) =>
         Math.Max(0, accuracy - Math.Min(30m, Math.Max(0, incorrectCount) * 10m));
 

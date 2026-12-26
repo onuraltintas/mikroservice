@@ -219,7 +219,7 @@ export class TargetHuntEngine implements BaseEngine {
         this.syncState();
         const found = this.hits.size, falseTaps = this.falseTaps.size;
         const localScore = this.targetCount > 0
-            ? Math.max(0, Math.round((100 * found / this.targetCount - Math.min(falseTaps * 5, 30)) * 100) / 100) : 0;
+            ? Math.max(0, Math.round((100 * found / this.targetCount - falseTaps * 5) * 100) / 100) : 0;
         const localAccuracy = this.targetCount > 0 ? Math.round(10000 * found / (this.targetCount + falseTaps)) / 100 : 0;
         this.state.score = this.serverScore ?? localScore;
         this.state.accuracy = this.serverAccuracy ?? localAccuracy;

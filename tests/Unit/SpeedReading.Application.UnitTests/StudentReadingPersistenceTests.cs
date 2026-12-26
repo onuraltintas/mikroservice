@@ -975,6 +975,45 @@ public sealed class StudentReadingPersistenceTests
     }
 
     [Fact]
+    public async Task Schulte_pause_longer_than_the_time_limit_does_not_end_the_session()
+    {
+        await using var context = CreateContext();
+        var studentId = Guid.NewGuid();
+        var typeId = Guid.NewGuid();
+        var exerciseId = Guid.NewGuid();
+        context.ExerciseTypes.Add(ExerciseType.Create(typeId, "Schulte", "Grid", "grid_interaction"));
+        context.Exercises.Add(Exercise.Create("Schulte 3×3", "grid_interaction",
+            """{"engineType":"grid_interaction","engineConfig":{"grid":{"rows":3,"cols":3},"rules":{"timeLimit":45}}}""",
+            1, studentId, typeId, id: exerciseId));
+        await context.SaveChangesAsync();
+        var service = CreateExerciseSessionService(context);
+        var started = await service.StartAsync(studentId,
+            new StartExerciseSessionRequest { ExerciseId = exerciseId }, CancellationToken.None);
+        var cells = started.InitialData.GetProperty("grid").EnumerateArray()
+            .SelectMany(row => row.EnumerateArray()).Select(cell => cell.GetInt32()).ToArray();
+        Task<ExerciseActionValidationResponse> Click(int number) => service.ValidateActionAsync(studentId, started.SessionId,
+            new ExerciseActionRequest { Action = "grid_click", Number = number, Index = Array.IndexOf(cells, number) },
+            CancellationToken.None);
+        (await Click(1)).IsValid.Should().BeTrue();
+        await service.PauseAsync(studentId, started.SessionId);
+
+        // Ten seconds of work followed by a ten-minute break.
+        var session = await context.ExerciseSessions.SingleAsync(item => item.Id == started.SessionId);
+        var state = System.Text.Json.Nodes.JsonNode.Parse(session.SessionDataJson)!;
+        state["timingStartedAt"] = DateTime.UtcNow.AddSeconds(-610);
+        session.SetState(state.ToJsonString());
+        context.Entry(session).Property(item => item.PausedAt).CurrentValue = DateTime.UtcNow.AddSeconds(-600);
+        await context.SaveChangesAsync();
+
+        await service.ResumeAsync(studentId, started.SessionId);
+        for (var number = 2; number <= 9; number++)
+            (await Click(number)).IsValid.Should().BeTrue();
+        var result = await service.CompleteAsync(studentId, started.SessionId,
+            new CompleteExerciseSessionRequest(), CancellationToken.None);
+        result.TimeSpentSeconds.Should().BeInRange(9, 12);
+    }
+
+    [Fact]
     public async Task Schulte_6x6_session_uses_grid_rows_and_validates_the_visible_layout()
     {
         await using var context = CreateContext();
