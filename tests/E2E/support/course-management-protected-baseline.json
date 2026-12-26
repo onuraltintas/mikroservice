@@ -607,7 +607,7 @@
     "clients/speed-reading/src/app/features/student/exercises/universal-player/exercise-action-queue.spec.ts": "e7fcfcab7aa41322212e964725bb5a8f49401c963076cf21e125fc7c4ed10144",
     "clients/speed-reading/src/app/features/student/exercises/universal-player/exercise-action-queue.ts": "3d002aa57bec17e5c95b1bdaf6c9ae2d3dc471ca6ac5f49681dc53264b6de472",
     "clients/speed-reading/src/app/features/student/exercises/universal-player/exercise-player.component.html": "539c838e37f60fbbd6be9c01b4457219d77a122e0c3cd156f898187be9137570",
-    "clients/speed-reading/src/app/features/student/exercises/universal-player/exercise-player.component.scss": "0c7e8d0279062d0d8253310e0605b10ca3d35836d1eeec2bd14dee4d6f0d7384",
+    "clients/speed-reading/src/app/features/student/exercises/universal-player/exercise-player.component.scss": "5df556f99abbef0d9e42c75dc09b334b29cd0cf74c124192f07cd36b609cf6e4",
     "clients/speed-reading/src/app/features/student/exercises/universal-player/exercise-player.component.ts": "4ab5ef00906b7c82b5cee95e139f330bbbaa1c1e7735794f38378eacb08584b7",
     "clients/speed-reading/src/app/features/student/exercises/universal-player/exercise-preview-role.spec.ts": "6b042fcfaa60487736a38b0d68836717397a3cd270b27049a3144aa1566f7f65",
     "clients/speed-reading/src/app/features/student/exercises/universal-player/expansion-answer-input.spec.ts": "f651cd09cfd52050b93b684f6bb244ee3185ac5a3f3ed7dbda265c4ad83dc1b3",

@@ -15,7 +15,7 @@
 
     // The highlight behind these words is a fixed light colour chosen in the exercise settings.
     // It must not fade in or out: the words would be unreadable meanwhile.
-    .chunk-group {
+    .highlight-display-area .chunk-group {
         transition: none;
     }
 
