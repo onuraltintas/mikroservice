@@ -58,7 +58,7 @@ export class WordPairsListComponent {
         </div>
       </section>
     } @else {
-      <div class="word-pairs-grid" [class.paused]="paused" [class.has-long-words]="hasLongWords()" role="group" aria-label="Kelime çiftleri"
+      <div #grid class="word-pairs-grid" [class.paused]="paused" [class.has-long-words]="hasLongWords()" role="group" aria-label="Kelime çiftleri"
         [style.--word-pairs-columns]="engine.getColumns()" (keydown)="moveFocus($event)">
         @for (card of engine.getRoundCards(); track card.index; let position = $index) {
           <button type="button" class="word-pair-card" [class.is-hit]="engine.isHit(card.index)"
@@ -103,8 +103,10 @@ export class WordPairsListComponent {
     .word-pairs-review h2 { margin: 0; font-size: 1.25rem; }
     .word-pairs-review h2:focus { outline: none; }
     .word-pairs-review p { margin: 4px 0 14px; color: var(--sp-text-2, var(--ui-text-muted)); }
-    @media (max-width: 600px) {
+    @media (max-width: 767px) {
       .word-pairs-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    }
+    @media (max-width: 600px) {
       .word-pairs-grid.has-long-words { grid-template-columns: minmax(0, 1fr); }
       .word-pair-card { padding: 10px 2px; font-size: clamp(0.72rem, 3.6vw, 1rem); }
     }
@@ -119,10 +121,18 @@ export class WordPairsBoardComponent {
 
   focused = 0;
   lastCorrect: boolean | null = null;
+  private focusFirstCard = false;
 
   /** Moves the screen and the reader to the review as soon as it opens. */
   @ViewChild('reviewHeading') set reviewHeading(heading: ElementRef<HTMLElement> | undefined) {
     heading?.nativeElement.focus();
+  }
+
+  /** The button that opened the round is gone, so the focus goes on to its first card. */
+  @ViewChild('grid') set grid(grid: ElementRef<HTMLElement> | undefined) {
+    if (!grid || !this.focusFirstCard) return;
+    this.focusFirstCard = false;
+    grid.nativeElement.querySelector<HTMLButtonElement>('.word-pair-card')?.focus();
   }
 
   /** Two such words do not fit side by side in a narrow card, so the grid gets fewer columns. */
@@ -151,6 +161,7 @@ export class WordPairsBoardComponent {
   nextRound(): void {
     this.focused = 0;
     this.lastCorrect = null;
+    this.focusFirstCard = true;
     this.engine.nextRound();
     this.changed.emit();
   }

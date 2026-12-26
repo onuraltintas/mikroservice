@@ -889,7 +889,7 @@
     <!-- Exercise Running - Word Pairs (Kelime Çiftleri) -->
     <div *ngIf="engine && engineState.isRunning && engine.engineType === 'word_pairs' && asWordPairs as pairs"
         class="game-container word-pairs-container">
-        <p *ngIf="pairs.hasFailedAction()" role="alert">Dokunuşun kaydedilemedi.
+        <p *ngIf="pairs.hasFailedAction() && !engineState.isPaused" role="alert">Dokunuşun kaydedilemedi.
             <button type="button" class="ep-btn ep-btn--ghost" (click)="retryWordPairsAction()">Tekrar dene</button>
         </p>
         <div class="game-header">

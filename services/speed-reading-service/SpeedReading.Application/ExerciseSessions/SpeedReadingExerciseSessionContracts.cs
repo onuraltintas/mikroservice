@@ -50,6 +50,8 @@ public sealed class ExerciseActionRequest
     public Guid? QuestionId { get; init; }
     public bool IsTimeout { get; init; }
     public int? ResponseTime { get; init; }
+    /// <summary>Active exercise time on the student's screen when the action was made (Kelime Çiftleri).</summary>
+    public long? ElapsedMs { get; init; }
     public DateTime Timestamp { get; init; } = DateTime.UtcNow;
     public double? EyeX { get; init; }
     public double? EyeY { get; init; }

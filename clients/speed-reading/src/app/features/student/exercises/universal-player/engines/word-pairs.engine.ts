@@ -49,6 +49,8 @@ export class WordPairsEngine implements BaseEngine {
     /** Actions the server has not confirmed yet; only the first one is on its way. */
     private outbox: any[] = [];
     private sendFailed = false;
+    /** The server is paused too, so the next action waits for the resume. */
+    private heldByPause = false;
     private timer: ReturnType<typeof setInterval> | null = null;
     private lastTick = 0;
     private serverScore: number | null = null;
@@ -108,7 +110,11 @@ export class WordPairsEngine implements BaseEngine {
     resume(): void {
         if (!this.state.isRunning || !this.state.isPaused) return;
         this.state.isPaused = false;
+        // Taps held back during the pause, and one that could not be sent before it, go out now.
+        const held = this.sendFailed || this.heldByPause;
+        this.sendFailed = this.heldByPause = false;
         this.startTimer();
+        if (held) this.sendNext();
         this.callbacks?.onResume?.();
         this.callbacks?.onStateChange?.(this.state);
     }
@@ -175,6 +181,7 @@ export class WordPairsEngine implements BaseEngine {
     reconcileServerResponse(action: any, response: any): void {
         if (action !== this.outbox[0] || !this.state.isRunning || this.state.isCompleted) return;
         if (!response?.isValid || !response.feedbackData) {
+            if (this.sendFailed) return;
             this.sendFailed = true;
             this.callbacks?.onError?.(response?.message || 'Dokunuşun kaydedilemedi. Lütfen tekrar dene.');
             this.callbacks?.onStateChange?.(this.state);
@@ -184,11 +191,14 @@ export class WordPairsEngine implements BaseEngine {
         const data = response.feedbackData;
         if (typeof data.score === 'number') this.serverScore = data.score;
         if (typeof data.accuracy === 'number') this.serverAccuracy = data.accuracy;
+        this.updateElapsed();
         // Until every tap is confirmed the server is behind the screen, so its marks are taken only at the end.
         if (!this.outbox.length || response.isCompleted) {
             this.hits = new Set((Array.isArray(data.hits) ? data.hits : []).filter(Number.isInteger));
             this.falseTaps = new Set((Array.isArray(data.falseTaps) ? data.falseTaps : []).filter(Number.isInteger));
-            if (typeof data.timeElapsed === 'number') { this.state.timeElapsed = data.timeElapsed; this.lastTick = Date.now(); }
+            // The answer is older than the screen; the server's time counts only when it is ahead.
+            if (typeof data.timeElapsed === 'number')
+                this.state.timeElapsed = response.isCompleted ? data.timeElapsed : Math.max(this.state.timeElapsed, data.timeElapsed);
         }
         this.syncState();
         if (response.isCompleted) { this.complete(); return; }
@@ -197,7 +207,7 @@ export class WordPairsEngine implements BaseEngine {
     }
 
     retryServerAction(): void {
-        if (!this.sendFailed || !this.state.isRunning) return;
+        if (!this.sendFailed || !this.state.isRunning || this.state.isPaused) return;
         this.sendFailed = false;
         this.sendNext();
     }
@@ -227,7 +237,7 @@ export class WordPairsEngine implements BaseEngine {
     }
     isAwaitingServer(): boolean { return this.outbox.length > 0; }
     hasFailedAction(): boolean { return this.sendFailed; }
-    canPause(): boolean { return !this.inReview && !this.finishing && !this.outbox.length; }
+    canPause(): boolean { return !this.inReview && !this.finishing; }
     getRemainingSeconds(): number { return Math.max(0, Math.ceil((this.timeLimitMs - this.state.timeElapsed) / 1000)); }
     getTimeLimitSeconds(): number { return Math.round(this.timeLimitMs / 1000); }
 
@@ -282,7 +292,7 @@ export class WordPairsEngine implements BaseEngine {
     private resetProgress(): void {
         this.round = 0; this.inReview = false; this.finishing = false;
         this.hits = new Set(); this.falseTaps = new Set();
-        this.outbox = []; this.sendFailed = false;
+        this.outbox = []; this.sendFailed = false; this.heldByPause = false;
         this.serverScore = null; this.serverAccuracy = null;
         this.state = WordPairsEngine.initialState(this.getTargetCount());
     }
@@ -297,11 +307,13 @@ export class WordPairsEngine implements BaseEngine {
 
     private submit(action: string, index?: number): void {
         if (!this.serverAuthoritative) return;
-        this.outbox.push({ action, index, timestamp: new Date(), actionId: crypto.randomUUID() });
+        this.updateElapsed();
+        this.outbox.push({ action, index, elapsedMs: Math.round(this.state.timeElapsed), timestamp: new Date(), actionId: crypto.randomUUID() });
         if (this.outbox.length === 1) this.sendNext();
     }
 
     private sendNext(): void {
+        if (this.state.isPaused) { this.heldByPause = this.outbox.length > 0; return; }
         if (this.outbox.length && !this.sendFailed) this.callbacks?.onAction?.(this.outbox[0]);
     }
 

@@ -76,6 +76,12 @@ import { readPreviewTextUses, recordPreviewTextUse } from './preview-text-uses';
 /** User decision 26.11.2026: every word-grouping (Chunking) exercise asks exactly four comprehension questions. */
 const WORD_GROUPING_QUESTION_COUNT = 4;
 
+/** The request did not get through; the same request may work a little later. */
+function isConnectionError(error: unknown): boolean {
+  const status = Number((error as any)?.status ?? (error as any)?.error?.status);
+  return [0, 502, 503, 504].includes(status);
+}
+
 interface ExerciseData {
   id: string;
   title: string;
@@ -1906,9 +1912,7 @@ export class ExercisePlayerComponent implements OnInit, OnDestroy, AfterViewChec
         return await firstValueFrom(this.sessionService.validateAction(sessionId, action));
       } catch (error) {
         lastError = error;
-        const status = Number((error as any)?.status || (error as any)?.error?.status);
-        const isTransient = status === 0 || status === 502 || status === 503 || status === 504;
-        if (!isTransient || attempt === 1) break;
+        if (!isConnectionError(error) || attempt === 1) break;
         await new Promise(resolve => setTimeout(resolve, 500));
       }
     }
@@ -2108,7 +2112,8 @@ export class ExercisePlayerComponent implements OnInit, OnDestroy, AfterViewChec
       this.tachistoscopeAnswer = '';
       this.tachistoscopeFeedback = null;
       try {
-        await this.actionQueue;
+        // Kelime Çiftleri keeps an unsent tap and sends it after the resume, so its failure does not end the pause.
+        await (this.asWordPairs ? this.actionQueue.catch(() => undefined) : this.actionQueue);
         // The last pending action (e.g. scan_timeout) may have ended the attempt meanwhile.
         if (this.hasEngineFinished()) return;
         if (resuming && this.autoPauseNotSynced) {
@@ -2122,8 +2127,14 @@ export class ExercisePlayerComponent implements OnInit, OnDestroy, AfterViewChec
           : this.sessionService.pauseSession(this.sessionId!));
         if (resuming) this.engine?.resume();
       } catch (error) {
-        this.engine?.stop();
-        this.error = this.getActionValidationErrorMessage(error);
+        if (this.asWordPairs && !this.hasEngineFinished() && isConnectionError(error)) {
+          // Stays paused on the screen; the pause is reported before the resume.
+          if (!resuming) this.autoPauseNotSynced = true;
+          else this.showToast('Bağlantı kurulamadı. Biraz sonra yeniden dene.', 'error', 5000);
+        } else {
+          this.engine?.stop();
+          this.error = this.getActionValidationErrorMessage(error);
+        }
       } finally {
         this.isPauseTransitionPending = false;
         this.cdr.detectChanges();

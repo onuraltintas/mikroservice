@@ -41,6 +41,7 @@ export interface ActionData {
   questionId?: string;  // For SpeedReading
   isTimeout?: boolean;  // For timed comprehension questions
   responseTime?: number;  // Response time in milliseconds
+  elapsedMs?: number;  // Active time on the screen when the action was made (word pairs)
   timestamp: Date;
 
   // Eye tracking data (optional)

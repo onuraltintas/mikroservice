@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
-import { of } from 'rxjs';
+import { HttpErrorResponse } from '@angular/common/http';
+import { of, throwError } from 'rxjs';
 import { ExercisePlayerComponent } from './exercise-player.component';
 import { WordPairsBoardComponent, WordPairsListComponent } from './word-pairs-board.component';
 import { WordPairsEngine } from './engines/word-pairs.engine';
@@ -62,7 +63,9 @@ describe('Kelime Çiftleri screens', () => {
     expect(rows.filter(text => text?.includes('Kaçırdın')).length).toBe(3);
     expect(rows[1]).toContain('Buldun');
     expect([...element.querySelectorAll('.word-pairs-list li:first-child mark')].map(mark => mark.textContent)).toEqual(['k', 'm']);
+    document.body.appendChild(element);
     button('Sonraki tur').click(); refresh();
+    expect(document.activeElement).toBe(buttons()[0]); element.remove();
     expect(value.getRound()).toBe(2); expect(buttons()[0].getAttribute('aria-label')).toBe('kasa12, masa12');
     value.destroy();
   });
@@ -83,14 +86,33 @@ describe('Kelime Çiftleri screens', () => {
       isPauseTransitionPending: false, result: null, error: null, actionQueue: Promise.resolve(),
       engineState: { isRunning: true, isPaused: false, isCompleted: false }, cdr: { detectChanges: () => undefined },
       isPreviewSession: () => false, isTachistoscopeMode: () => false, isFixationMode: () => false, isSaccadeMode: () => false, showToast: () => undefined,
-      sessionService: { pauseSession: jasmine.createSpy('pause').and.returnValue(of({})) } });
+      sessionService: { pauseSession: jasmine.createSpy('pause').and.returnValue(of({})),
+        resumeSession: jasmine.createSpy('resume').and.returnValue(of({})) } });
     return component;
   }
 
-  it('pauses on the server in a round, and never in the review or while a tap is on its way', async () => {
+  it('pauses with an unsent tap, stays paused while offline, and tells the server before going on', async () => {
+    const actions: any[] = []; const value = engine(actions); const component = player(value);
+    component.engineState = value.state;
+    value.reconcileServerResponse(actions[0], { isValid: false });
+    component.actionQueue = Promise.reject(new Error('offline')); component.actionQueue.catch(() => undefined);
+    const { pauseSession, resumeSession } = component.sessionService;
+    pauseSession.and.returnValue(throwError(() => new HttpErrorResponse({ status: 0, error: new ProgressEvent('error') })));
+    expect(component.canAutoPause()).toBeTrue();
+    await component.togglePause();
+    expect(value.state.isPaused).toBeTrue(); expect(value.state.isRunning).toBeTrue(); expect(component.error).toBeNull();
+    await component.togglePause();
+    expect(value.state.isPaused).toBeTrue(); expect(resumeSession).not.toHaveBeenCalled(); expect(component.error).toBeNull();
+    pauseSession.and.returnValue(of({}));
+    await component.togglePause();
+    expect(pauseSession).toHaveBeenCalledBefore(resumeSession);
+    expect(value.state.isPaused).toBeFalse(); expect(actions[1].actionId).toBe(actions[0].actionId);
+    value.destroy();
+  });
+
+  it('pauses on the server in a round, and never in the review', async () => {
     const actions: any[] = []; const value = engine(actions); const component = player(value);
     expect(component.usesServerPause()).toBeTrue();
-    expect(component.canAutoPause()).toBeFalse();
     value.reconcileServerResponse(actions[0], { isValid: true, feedbackData: { hits: [], falseTaps: [], timeElapsed: 0 } });
     expect(component.canAutoPause()).toBeTrue();
     value.endRound();

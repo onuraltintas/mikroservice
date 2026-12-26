@@ -119,6 +119,17 @@ test('long words stay side by side inside the card on a 360px phone', async ({ p
   await page.screenshot({ path: info.outputPath('360.png'), fullPage: true });
 });
 
+test('nine-letter words fit their cards on a phone held sideways', async ({ page }) => {
+  await page.setViewportSize({ width: 640, height: 760 });
+  await open(page);
+  await page.locator('.start-button-large').click();
+  await page.getByRole('button', { name: 'Turu bitir' }).click();
+  await page.getByRole('button', { name: 'Sonraki tur' }).click();
+  await expect(card(page, 1)).toHaveAttribute('aria-label', 'sorunsuzu, sorunsuza');
+  await expect(card(page, 0)).toBeFocused();
+  expect(await overflowing(page)).toEqual([]);
+});
+
 test('dark theme keeps the cards readable', async ({ page }, info) => {
   await page.addInitScript(() => localStorage.setItem('sp-theme', 'dark'));
   await open(page);

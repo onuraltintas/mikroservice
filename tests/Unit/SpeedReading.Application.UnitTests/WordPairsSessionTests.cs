@@ -128,6 +128,40 @@ public sealed class WordPairsSessionTests
     }
 
     [Fact]
+    public async Task Connection_outage_across_a_round_end_is_not_counted()
+    {
+        await using var play = await Play.Start();
+        await play.TapDifferent(0, 3);
+        // The fourth tap was made at 10 s, but the connection came back 140 s later.
+        await play.Wait(150);
+        var last = await play.TapDifferent(0, 1, skip: 3, elapsedMs: 10_000);
+        Assert.True(last.IsCorrect); Assert.True(Review(last)); Assert.Equal(10_000, Elapsed(last));
+        await play.Act("word_pairs_next_round", 10_000);
+        await play.Wait(5);
+        Assert.InRange(Elapsed(await play.TapDifferent(1, 1, elapsedMs: 15_000)), 15_000, 15_500);
+    }
+
+    [Fact]
+    public async Task Reported_time_never_goes_back_or_past_the_server_clock()
+    {
+        await using var play = await Play.Start();
+        await play.Wait(30);
+        Assert.InRange(Elapsed(await play.TapDifferent(0, 1)), 30_000, 30_500);
+        await play.Wait(5);
+        Assert.InRange(Elapsed(await play.TapDifferent(0, 1, skip: 1, elapsedMs: 0)), 30_000, 30_500);
+        Assert.InRange(Elapsed(await play.TapDifferent(0, 1, skip: 2, elapsedMs: 90_000)), 30_000, 30_500);
+    }
+
+    [Fact]
+    public async Task Outage_allowance_is_limited()
+    {
+        await using var play = await Play.Start();
+        await play.Wait(13 * 60);
+        var tap = await play.TapDifferent(0, 1, elapsedMs: 1000);
+        Assert.Null(tap.IsCorrect); Assert.True(tap.IsCompleted);
+    }
+
+    [Fact]
     public async Task A_round_that_ends_after_the_limit_finishes_the_exercise()
     {
         await using var play = await Play.Start();
@@ -152,6 +186,9 @@ public sealed class WordPairsSessionTests
         var error = await Assert.ThrowsAnyAsync<Exception>(play.Complete);
         Assert.Contains("Kelime çiftleri", error.Message);
     }
+
+    private static long Elapsed(ExerciseActionValidationResponse response) =>
+        response.FeedbackData!.Value.GetProperty("timeElapsed").GetInt64();
 
     private static bool Review(ExerciseActionValidationResponse response) =>
         response.FeedbackData!.Value.GetProperty("inReview").GetBoolean();
@@ -183,17 +220,17 @@ public sealed class WordPairsSessionTests
 
         public int[] Same(int round) => Enumerable.Range(round * 12, 12).Where(index => !Different[index]).ToArray();
 
-        public Task<ExerciseActionValidationResponse> Act(string action) =>
-            service.ValidateActionAsync(user, Started.SessionId, new() { Action = action });
+        public Task<ExerciseActionValidationResponse> Act(string action, long? elapsedMs = null) =>
+            service.ValidateActionAsync(user, Started.SessionId, new() { Action = action, ElapsedMs = elapsedMs });
 
-        public Task<ExerciseActionValidationResponse> Tap(int index, Guid? id = null) =>
-            service.ValidateActionAsync(user, Started.SessionId, new() { Action = "word_pairs_tap", Index = index, ActionId = id });
+        public Task<ExerciseActionValidationResponse> Tap(int index, Guid? id = null, long? elapsedMs = null) =>
+            service.ValidateActionAsync(user, Started.SessionId, new() { Action = "word_pairs_tap", Index = index, ActionId = id, ElapsedMs = elapsedMs });
 
-        public async Task<ExerciseActionValidationResponse> TapDifferent(int round, int count, int skip = 0)
+        public async Task<ExerciseActionValidationResponse> TapDifferent(int round, int count, int skip = 0, long? elapsedMs = null)
         {
             ExerciseActionValidationResponse last = null!;
             foreach (var index in Enumerable.Range(round * 12, 12).Where(index => Different[index]).Skip(skip).Take(count).ToArray())
-                last = await Tap(index);
+                last = await Tap(index, elapsedMs: elapsedMs);
             return last;
         }
 

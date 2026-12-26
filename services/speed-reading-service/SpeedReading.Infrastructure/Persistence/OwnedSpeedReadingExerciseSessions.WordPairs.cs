@@ -15,6 +15,9 @@ internal sealed partial class OwnedSpeedReadingExerciseSessions
     /// <summary>A tap made in time may reach the server this much later and still counts.</summary>
     private const long WordPairsLateTapMs = 2000;
 
+    /// <summary>At most this much connection delay is taken off the clock in one session.</summary>
+    private const long WordPairsMaxDelayMs = 10 * 60_000;
+
     private static bool IsWordPairs(SessionState state)
     {
         if (string.IsNullOrWhiteSpace(state.EngineType)) return false;
@@ -39,6 +42,7 @@ internal sealed partial class OwnedSpeedReadingExerciseSessions
         state.WordPairsFalseTaps = [];
         state.WordPairsCompleted = false;
         state.WordPairsElapsedMs = 0;
+        state.WordPairsDelayMs = 0;
         state.TotalSteps = settings.Rounds * settings.DifferentPerRound;
         state.TimeLimitSeconds = settings.TimeLimitSeconds;
         state.Questions.Clear();
@@ -73,6 +77,7 @@ internal sealed partial class OwnedSpeedReadingExerciseSessions
             return Invalid("Bu tur bitti. Sonraki tura geçin.");
 
         var limitMs = (state.TimeLimitSeconds ?? 60) * 1000L;
+        if (!state.WordPairsInReview) ForgiveWordPairsDelay(state, request.ElapsedMs, now);
         var elapsed = state.WordPairsInReview ? state.WordPairsElapsedMs : ErrorAnalysisActiveMs(state, now);
         bool? correct = null;
         if (action == "word_pairs_finish" || elapsed >= limitMs + WordPairsLateTapMs)
@@ -101,6 +106,20 @@ internal sealed partial class OwnedSpeedReadingExerciseSessions
                 inReview = state.WordPairsInReview, timeElapsed = state.WordPairsElapsedMs,
                 accuracy = WordPairsAccuracy(state), score = WordPairsScore(state)
             }, JsonOptions));
+    }
+
+    /// <summary>
+    /// A tap can arrive long after it was made. The time between the two is not exercise time, so it is taken off the
+    /// clock: never below the last confirmed time, and only up to a fixed total.
+    /// </summary>
+    private static void ForgiveWordPairsDelay(SessionState state, long? reportedMs, DateTime now)
+    {
+        if (reportedMs is not { } reported) return;
+        var delay = ErrorAnalysisActiveMs(state, now) - Math.Max(reported, state.WordPairsElapsedMs);
+        delay = Math.Min(delay, WordPairsMaxDelayMs - state.WordPairsDelayMs);
+        if (delay <= 0) return;
+        state.WordPairsDelayMs += delay;
+        state.ReadingPausedMilliseconds = (state.ReadingPausedMilliseconds ?? 0) + delay;
     }
 
     private static bool IsDifferentPair(WordPairCard card) => card.First != card.Second;
@@ -135,5 +154,6 @@ internal sealed partial class OwnedSpeedReadingExerciseSessions
         public List<int> WordPairsFalseTaps { get; set; } = [];
         public bool WordPairsCompleted { get; set; }
         public long WordPairsElapsedMs { get; set; }
+        public long WordPairsDelayMs { get; set; }
     }
 }

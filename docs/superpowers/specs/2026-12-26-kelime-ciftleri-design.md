@@ -49,6 +49,7 @@ Farklı olan çiftlere dokun     Tur 1/3    Bulunan 2/4    38 sn
 - **Süre:** tek toplam süre. Duraklatmada ve tur sonu ekranında durur. Süre dolunca bulunanlar puanlanır.
 - **Gecikme payı:** süre dolmadan yapılıp en çok 2 saniye geç ulaşan dokunuş sayılır.
 - **Bağlantı hatası:** gönderilemeyen dokunuş kaybolmaz; "Tekrar dene" aynı dokunuşu bir kez saydırır.
+- **Bağlantı gecikmesi süreden sayılmaz:** her dokunuş ekrandaki süreyi de taşır; sunucu dokunuş ile ulaşması arasındaki farkı oturum başına en çok 10 dakika düşer. Bağlantı yokken de duraklatılabilir.
 - **Yerleşim:** farklı çiftlerin yeri ve iki kelimenin sırası rastgeledir. Aynı kelimeli kartlar, o oyunda farklı çift
   olarak kullanılmayan çiftlerin kelimelerinden yapılır; böylece kelimenin kendisi ipucu vermez. Bir oyunda kelime
   tekrarlanmaz.

@@ -104,13 +104,57 @@ describe('WordPairsEngine', () => {
     engine.destroy();
   });
 
-  it('ignores a pause while a tap is being sent', () => {
-    const { engine, answer, tap } = serverPlay();
-    engine.start(); answer(); tap(0); engine.pause();
-    expect(engine.state.isPaused).toBeFalse();
-    answer(); engine.pause();
+  it('pauses at once while a tap is being sent and holds the later taps until the resume', () => {
+    const { engine, actions, answer, tap } = serverPlay();
+    engine.start(); answer(); tap(0); tap(1); engine.pause();
     expect(engine.state.isPaused).toBeTrue();
-    tap(1); expect(engine.isHit(1)).toBeFalse();
+    const remaining = engine.getRemainingSeconds();
+    tap(2); expect(engine.isHit(2)).toBeFalse();
+    answer(); jasmine.clock().tick(60000);
+    expect(actions.length).toBe(2); expect(engine.getRemainingSeconds()).toBe(remaining);
+    engine.resume();
+    expect(actions.length).toBe(3); expect(actions[2].index).toBe(1);
+    engine.destroy();
+  });
+
+  it('pauses after a failed send and sends that tap again on resume', () => {
+    const { engine, actions, tap, answer } = serverPlay();
+    engine.start(); answer(); tap(0);
+    engine.reconcileServerResponse(actions[1], { isValid: false });
+    engine.pause(); expect(engine.state.isPaused).toBeTrue();
+    engine.retryServerAction(); expect(actions.length).toBe(2);
+    engine.resume();
+    expect(engine.hasFailedAction()).toBeFalse(); expect(actions[2].actionId).toBe(actions[1].actionId);
+    engine.destroy();
+  });
+
+  it('sends the time on the screen, so an outage across a round end costs nothing', () => {
+    const { engine, actions, server, answer, tap } = serverPlay();
+    engine.start(); answer(); jasmine.clock().tick(5000);
+    [0, 1, 2, 3].forEach(tap);
+    engine.reconcileServerResponse(actions[1], { isValid: false });
+    jasmine.clock().tick(30000); engine.nextRound(); jasmine.clock().tick(2000); tap(12);
+    engine.retryServerAction();
+    for (let sent = 0; sent < 6; sent++) { server.timeElapsed = 0; answer(); }
+    expect(actions.filter(action => action.index === 12 || action.action === 'word_pairs_next_round').map(action => action.elapsedMs))
+      .toEqual([5000, 7000]);
+    expect(engine.state.timeElapsed).toBe(7000);
+    engine.destroy();
+  });
+
+  it('follows the server clock when it is ahead', () => {
+    const { engine, server, answer, tap } = serverPlay();
+    engine.start(); answer(); tap(0); server.timeElapsed = 40000; answer();
+    expect(engine.getRemainingSeconds()).toBe(80);
+    engine.destroy();
+  });
+
+  it('reports one failed send once', () => {
+    const { engine, actions, errors } = serverPlay();
+    engine.start();
+    engine.reconcileServerResponse(actions[0], { isValid: false, message: 'Sunucu iletisi' });
+    engine.reconcileServerResponse(actions[0], { isValid: false });
+    expect(errors).toEqual(['Sunucu iletisi']);
     engine.destroy();
   });
 
