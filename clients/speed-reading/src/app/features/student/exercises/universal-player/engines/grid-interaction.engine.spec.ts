@@ -49,6 +49,25 @@ describe('GridInteractionEngine', () => {
     } finally { jasmine.clock().uninstall(); }
   });
 
+  it('labels each search time in the result with the number shown in that cell', () => {
+    jasmine.clock().install();
+    jasmine.clock().mockDate(new Date(0));
+    try {
+      const layout = [[9, 8, 7], [6, 5, 4], [3, 2, 1]];
+      const { engine, complete } = create({ gridSize: 3, serverGrid: layout });
+      engine.start();
+      for (let value = 1; value <= 9; value++) {
+        jasmine.clock().tick(value * 100);
+        engine.handleInput({ cellIndex: engine.getGrid().indexOf(value), value });
+      }
+      const details = complete.calls.mostRecent().args[0].details;
+      expect(details.gridValues).toEqual(layout.flat());
+      details.gridValues.forEach((value: number, index: number) =>
+        expect(details.heatmapData[index]).toBeCloseTo(value / 9, 5));
+      engine.destroy();
+    } finally { jasmine.clock().uninstall(); }
+  });
+
   it('does not accept a number submitted for another cell', () => {
     const { engine } = create({ gridSize: 3 });
     engine.start();

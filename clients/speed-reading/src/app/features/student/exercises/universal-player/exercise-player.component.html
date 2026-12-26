@@ -1820,7 +1820,7 @@
                             [style.grid-template-columns]="'repeat(' + (result?.details?.gridSize || 5) + ', 1fr)'">
                             <div *ngFor="let value of result?.details?.heatmapData; let i = index; trackBy: trackByIdx"
                                 class="heatmap-cell-new" [style.background]="getHeatmapColor(value)"
-                                [attr.aria-label]="(i + 1) + '. sayı'">{{ i + 1 }}</div>
+                                [attr.aria-label]="'Sayı ' + (result?.details?.gridValues?.[i] ?? '')">{{ result?.details?.gridValues?.[i] }}</div>
                         </div>
                         <div class="schulte-summary__legend"><span>● Hızlı</span><span>● Yavaş</span></div>
                     </div>
@@ -1936,7 +1936,7 @@
                     <div class="stat-card"><div class="stat-value">{{ result?.details?.missed }}</div><div class="stat-label">Kaçırılan hedef</div></div>
                     <div class="stat-card"><div class="stat-value">{{ result?.details?.falseTaps }}</div><div class="stat-label">Yanlış dokunuş</div></div>
                 </div>
-                <p class="measurement-not-available">Dikkat ve görsel ayırt etme alıştırmasıdır; puan, bulunan hedef yüzdesinden yanlış dokunuş başına 5 puan (en fazla 30) düşülerek hesaplanır. Okuma hızı ve anlama ölçülmez.</p>
+                <p class="measurement-not-available">Dikkat ve görsel ayırt etme alıştırmasıdır; puan, bulunan hedef yüzdesinden yanlış dokunuş başına 5 puan düşülerek hesaplanır. Okuma hızı ve anlama ölçülmez.</p>
             </div>
             <div *ngIf="asWordPairs as pairs">
                 <div class="stats-row">

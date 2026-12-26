@@ -2113,7 +2113,7 @@ export class ExercisePlayerComponent implements OnInit, OnDestroy, AfterViewChec
       this.tachistoscopeFeedback = null;
       try {
         // Kelime Çiftleri keeps an unsent tap and sends it after the resume, so its failure does not end the pause.
-        await (this.asWordPairs ? this.actionQueue.catch(() => undefined) : this.actionQueue);
+        await this.actionQueue.catch(error => { if (!this.asWordPairs) throw error; });
         // The last pending action (e.g. scan_timeout) may have ended the attempt meanwhile.
         if (this.hasEngineFinished()) return;
         if (resuming && this.autoPauseNotSynced) {
@@ -2153,7 +2153,8 @@ export class ExercisePlayerComponent implements OnInit, OnDestroy, AfterViewChec
     return (this.isTachistoscopeMode() || this.shouldTrackReading() || this.isFixationMode() || this.isSaccadeMode()
       || this.engine?.engineType === 'error_analysis' || this.engine?.engineType === 'target_hunt'
       || this.engine?.engineType === 'word_pairs'
-      || this.engine?.engineType === 'scan_find' || this.engine?.engineType === 'visual_expansion')
+      || this.engine?.engineType === 'scan_find' || this.engine?.engineType === 'visual_expansion'
+      || this.engine?.engineType === 'grid_interaction')
       && !!this.sessionId && this.sessionId !== 'preview-mode';
   }
 
